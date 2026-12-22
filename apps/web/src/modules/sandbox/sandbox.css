@@ -11244,7 +11244,7 @@
 /* Téléphone : les outils qui modifient sont refusés pendant la vue éclatée ; ils laissent la place aux étages. */
 @media (max-width: 760px) {
   .sandbox-planche .planche[data-vue-eclatee] .planche-outils,
-  .sandbox-planche .planche[data-vue-eclatee] .planche-loupe,
+  .sandbox-planche .planche[data-vue-eclatee] .planche-recherche-carte,
   .sandbox-planche .planche[data-vue-eclatee] .barre-actions {
     display: none;
   }

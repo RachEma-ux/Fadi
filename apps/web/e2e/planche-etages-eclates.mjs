@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -37,9 +37,10 @@ function immeuble() {
     m = ajouterRectangle(m, { x: 1, y: 1, z: 3 * i }, { x: 4, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }).modele;
     m = ok(creerLocal(m, Object.keys(m.racine.faces).find((k) => !avant.has(k)), { numero: `${i}01`, nom: "Pièce" })).modele;
   }
-  murs(3, 5.8, niveaux[1], [[0, 7], [10, 7]]);
+  murs(3, 6, niveaux[1], [[0, 7], [10, 7]]);
   return modifierAnnotations(m, (a) => {
     a.cotes["entre"] = { id: "entre", genre: "lineaire", a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 6 }, position: { x: -2, y: 0, z: 0 } };
+    a.cotes["etage"] = { id: "etage", genre: "lineaire", a: { x: 0, y: 0, z: 3 }, b: { x: 0, y: 0, z: 5.8 }, position: { x: -1, y: 0, z: 3 } };
   }).modele;
 }
 const fichier = (modele) => {
@@ -87,6 +88,9 @@ async function souris() {
   await page.locator("[data-etages-fermer]").click();
   await charger(page);
   const avant = await lire(page);
+  const cotes = async () => (await page.locator(".planche-etiquette-cote").allTextContents()).sort().join(" | ");
+  const reelles = await cotes();
+  check(`${l} : deux cotes lues avant d'éclater, 2,80 m et 6 m`, /2,8/.test(reelles) && /6/.test(reelles), reelles);
   const menus = await page.locator("[data-planche-menus-bandeau] > .planche-bandeau-menu > button").allInnerTexts();
   check(`${l} : « Vues » vient juste après « Caméra »`, menus.indexOf("Vues") === menus.indexOf("Caméra") + 1, menus.join(", "));
   await page.locator("[data-planche-menu-bandeau=vues]").click();
@@ -113,6 +117,9 @@ async function souris() {
   check(`${l} : seule la valeur qui a bougé est écrite`, (await page.locator("[data-etage-valeurs] span").count()) === 1);
   check(`${l} : le bandeau le dit, affichage seulement`, /^R\+1 déplacé, affichage seulement/.test(await resume(page)), await resume(page));
   await page.screenshot({ path: `${out}/1-deplace-1280.png` });
+  // Témoin : la vraie distance ou rien, jamais l'écart affiché (la cote de 6 m en relierait 9 ou plus dans la vue).
+  const eclatees = await cotes();
+  check(`${l} : la cote d'un étage garde la vraie distance, aucune cote ne montre l'écart affiché`, eclatees !== "" && reelles.split(" | ").includes(eclatees) && /2,8/.test(eclatees), `${reelles} → ${eclatees}`);
   check(`${l} : le modèle n'a pas changé d'un octet`, (await lire(page)) === avant);
 
   await page.locator("[data-planche-vue]").focus();
@@ -150,14 +157,21 @@ async function souris() {
   check(`${l} : ou se masque`, (await pastilles.count()) === 3 && /masqués/.test(await page.locator("[data-etages-section=ouvrages]").innerText()));
   await page.locator("[data-etages-deplier]").click();
 
-  const [image] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => { window.fadiPlanche.telechargerPng(); })]);
-  assert(image.suggestedFilename().endsWith(".png"));
+  // Panneau « Fichier natif et image » : l'avis et « Rassembler » précèdent l'export.
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Alt+F1");
+  const avis = page.locator("[data-etages-avis-image]");
+  await avis.waitFor();
+  check(`${l} : le panneau d'image prévient avant l'export, « Rassembler » à côté`, /L'image montre la vue éclatée/.test(await avis.innerText()) && (await avis.locator("button").isVisible()));
+  const [image] = await Promise.all([page.waitForEvent("download"), page.locator("[data-planche-image-exporter]").click()]);
+  check(`${l} : image PNG téléchargée`, readFileSync(await image.path()).subarray(1, 4).toString() === "PNG");
   await page.waitForFunction(() => document.querySelector("[data-etages-resume]")?.getAttribute("data-etages-resume") === "image");
   check(`${l} : l'image exportée est annoncée éclatée`, /L'image montre la vue éclatée/.test(await resume(page)));
 
   await page.locator("[data-etages-rassembler]").click();
   await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
   check(`${l} : « Rassembler » remet tout, le modèle affiché est le modèle`, (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) === avant && (await lire(page)) === avant);
+  check(`${l} : les deux cotes reviennent, mêmes valeurs`, (await cotes()) === reelles, await cotes());
   await page.locator("[data-planche-etages]").click();
   await pastilles.first().waitFor();
   check(`${l} : « Étages » ouvre la même vue, sans déplacement gardé`, /3 étages, écart 3/.test(await resume(page)), await resume(page));

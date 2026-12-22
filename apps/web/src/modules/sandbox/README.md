@@ -65,6 +65,12 @@ comportement ni d'apparence.
   extensions actives). Motif « Menubar » : clic, survol d'un titre voisin, flèches, Échap, clic ailleurs ; une case ou
   un choix radio laisse le menu ouvert. Les quatre titres restent visibles à toute largeur, comme sur la maquette (resserrés sous 1180 px). Rien n'est écrit dans
   la Planche par Affichage et Caméra (R10).
+- **Étages éclatés** (22 décembre 2026, `planche/etages-eclates.tsx`, calcul pur `etages-eclates.ts` du paquet) : « Éclater
+  l'axonométrie », seule entrée du menu « Vues » (après Caméra ; bouton « Vues » de la colonne au téléphone), et bouton
+  « Étages » de la colonne, second accès à la même commande, gardé dans un premier temps (le retirer ne change rien à
+  « Vues »). Une pastille par étage : l'étage pris se déplace à plat ou en hauteur. Affichage seulement : le modèle, les
+  cotes, les métrés et les exports ne changent pas ; les outils sont refusés avec leur raison ; Ctrl+Z agit sur la vue ;
+  l'image exportée est annoncée éclatée ; « Rassembler » remet tout. Sans niveau d'étage déclaré : « non évalué ».
 - **Nom de la Planche dans le fil d'Ariane** (26 novembre 2026, maquette validée, `fil-ariane-planche.ts`) : dans la
   page, le bandeau ne porte que « Planche » ; le nom de la Planche ouverte termine le fil « Studio / Console / Sandbox /
   <nom> ». Détachée (fenêtre ou plein écran), la Planche remet son nom dans son bandeau.
