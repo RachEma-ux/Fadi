@@ -265,7 +265,8 @@ export const scenariosDiagrammes: Scenario[] = [
           coucheId, versionId, empreinte: EMPREINTE_SOURCE, analytique: true, spatial: spatialGDE("CRS84"),
         })),
         decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
-        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
+          timeline: [{ id: "chapitre-1", titre: "Démonstration 1", instantMs: 0, couches: composition.couches.map(c => c.coucheId) }] },
       };
       const calcul = await appel("/decoupages", definition);
       assert.equal(calcul.status, 200, JSON.stringify(calcul));
@@ -291,6 +292,8 @@ export const scenariosDiagrammes: Scenario[] = [
       assert.equal(relue.status, 200, JSON.stringify(relue));
       assert.deepEqual(relue.definition.demande, definition.demande);
       assert.deepEqual(relue.definition.resultats, definition.resultats);
+      // GDE-L13 : le récit enregistré avec le diagramme reste celui de l'auteur, du brouillon à la publication.
+      assert.deepEqual(relue.definition.presentation.timeline, definition.presentation.timeline);
       return chemin;
     };
 

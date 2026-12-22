@@ -22,7 +22,8 @@ Mis à jour : 2026-12-21 (UTC).
 
 - Rejouer depuis la racine, sur base jetable migrée avec l'API locale : `FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=/tmp/gde-p118 node apps/web/e2e/gde-p118.mjs`. Rapport dans `OUT`.
 - GDE-L13b (22.12.2026) : L06 à L09, L10b et L11 écrits pour P.118, joués sur base locale par l'intégration (9 vérifiés, 6 partiels, 0 échec ; la CI fait foi) ; L06, L07 et L11 sur une révision analytique adossée à L02 ; ce qui ne peut être prouvé est nommé « non évalué » (lot partiel). [Fiche](GDE-L13b-P118.md)
-- Prochaine action : recette verte en CI, puis baselines de performance (L13).
+- GDE-L13, fin (22.12.2026) : mesures sans seuil, robustesse, récit enregistré, partiels levés ; sections du récit et légende pliées par défaut, L07 et L10b vérifiés, L06 en lot à part ; [fiche](GDE-L13-FIN-P118.md).
+- Prochaine action : recette verte en CI, puis acceptation du démonstrateur.
 
 ## Checkpoint A14.3 · schémas appelés par un paquet (21.12.2026)
 

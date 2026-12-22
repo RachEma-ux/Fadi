@@ -13,13 +13,15 @@
  *   étapes pour l'affichage seulement. L'écart entre deux instants ne change pas
  *   la durée de lecture.
  *
- * Un chapitre est désigné par l'id de son étape : aucun titre n'est inventé.
+ * Un chapitre est désigné par le titre écrit par l'auteur, sinon par l'id de son étape : aucun titre n'est inventé.
  * Caméra et éclatement sont hors de ce modèle (L10b, voir la fiche GDE-L10).
  */
 import type { DefinitionDiagramme, EtatRenduDiagramme } from "./contrats-diagramme.js";
 
 export interface EtapeTimeline {
   readonly id: string;
+  /** Titre écrit par l'auteur du récit ; absent s'il n'en a pas donné. */
+  readonly titre?: string;
   readonly instantMs: number;
   readonly couches: readonly string[];
 }
@@ -71,7 +73,7 @@ const ETAT_ABSENT: EtatTimeline = Object.freeze({ etat: "absente" });
 export function lireTimeline(definition: DefinitionDiagramme): TimelineDiagramme {
   const brute = definition.presentation.timeline;
   if (!brute || brute.length === 0) return ABSENTE;
-  const etapes = brute.map(e => Object.freeze({ id: e.id, instantMs: e.instantMs,
+  const etapes = brute.map(e => Object.freeze({ id: e.id, ...(e.titre === undefined ? {} : { titre: e.titre }), instantMs: e.instantMs,
     couches: Object.freeze([...e.couches]) }));
   return Object.freeze({ etat: "presente", etapes: Object.freeze(etapes) });
 }

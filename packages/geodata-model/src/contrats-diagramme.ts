@@ -86,6 +86,8 @@ const ancienneAnnotation = z.strictObject({ id, coucheId: id, texte, position: z
 const annotation = z.union([ancienneAnnotation, schemaAnnotationPlan]);
 const etape = z.strictObject({
   id, instantMs: distance, couches: z.array(id),
+  // Titre du chapitre écrit par l'auteur du récit (« Démonstration … » pour une démonstration) ; absent, l'id le désigne.
+  titre: texte.optional(),
   espacementM: distance.optional(),
   camera: z.strictObject({
     azimutDeg: z.number().min(-360).max(360),

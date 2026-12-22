@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 const zone={id:"t03",revision:1,nature:"zone",nom:"T03",provenance:"dessin",
   geometrie:{type:"Polygon",coordinates:[[[0,0],[0,0.01],[0.01,0.01],[0,0]]]}};
 const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
@@ -66,7 +67,7 @@ try{
     await publication.click();await btn("Confirmer la publication","Confirm publication").click();
     await d.locator("section select:disabled").waitFor();
     assert.equal(versions.length,3);
-    await btn("Révisions","Revisions").click();
+    await btn("Révisions","Revisions").click();await deplierSection(d,"revisions");
     await btn("Actualiser les sources","Refresh sources").click();
     await btn("Confirmer l’actualisation","Confirm refresh").click();
     assert.equal(versions.length,3);

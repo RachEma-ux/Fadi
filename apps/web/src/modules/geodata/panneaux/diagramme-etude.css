@@ -118,3 +118,7 @@
 .gd-diagramme .gd-source-version>summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}
 .gd-diagramme .gd-source-version .gd-resume{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .gd-diagramme .gd-source-version>:not(summary){display:block;margin-top:4px}
+.gd-diagramme .gd-section-diagramme{margin:0;min-width:0}
+.gd-section-diagramme .gd-jeu-sommaire{align-items:center}
+.gd-section-diagramme .gd-jeu-texte{flex:1}
+.gd-section-diagramme .gd-jeu-texte>.gd-discret{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
