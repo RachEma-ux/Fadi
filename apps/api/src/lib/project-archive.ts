@@ -30,7 +30,8 @@ import {
 } from "@parcours/domain-model";
 import { contenuFichier, rangerFichier } from "./stockage-objet/index.js";
 import { atelierCommands, parcels, programmeCases, programmeRepartitions, projects, projectSteps, projectPlans, projectPlanBaselines, stepFiles } from "../db/schema.js";
-import { CONTRAT_COMMANDES, SCHEMA_IFC, TYPE_RESTAURER, empreinteDe, importerModeleNatif, verifierModele, type ModeleAtelier, type RapportImport } from "@parcours/atelier-model";
+import { CONTRAT_COMMANDES, SCHEMA_IFC, TYPE_RESTAURER, etapesEmpreinteDe, importerModeleNatif, verifierModele, type ModeleAtelier, type RapportImport } from "@parcours/atelier-model";
+import { parEtapes } from "./rendre-la-main.js";
 import { chargerModele, remplacerModele } from "../lib/atelier-modele.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS } from "../data/parcours.js";
 import { newId } from "./ids.js";
@@ -60,7 +61,7 @@ function repartitionMode(mode: string): ArchiveRepartition["mode"] {
 }
 
 /** Manifeste du paquet natif : versions, unités, repères, identités et empreinte du modèle (lot 6). */
-export function manifestePaquet(project: ProjectRow, etat: ModeleAtelier | null): ManifestePaquet {
+function manifestePaquet(project: ProjectRow, etat: ModeleAtelier | null, empreinteModele: string | null): ManifestePaquet {
   const parcelle = etat?.site.parcelle ?? null;
   return {
     format: MANIFESTE_PAQUET_FORMAT,
@@ -76,7 +77,7 @@ export function manifestePaquet(project: ProjectRow, etat: ModeleAtelier | null)
       projet: project.code,
       revision: project.modelRevision,
       // Empreinte du modèle tel qu'il est écrit en JSON (valeurs indéfinies omises), recalculable à la relecture.
-      empreinteModele: etat ? empreinteDe(JSON.parse(JSON.stringify(etat))) : null,
+      empreinteModele,
       niveaux: etat ? Object.keys(etat.niveaux).length : 0,
       objets: etat ? Object.keys(etat.objets).length : 0,
       definitions: etat ? Object.keys(etat.definitions).length : 0,
@@ -95,6 +96,7 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
   const planningBaselines = planning ? await q.select().from(projectPlanBaselines).where(eq(projectPlanBaselines.projectId, project.id)).orderBy(asc(projectPlanBaselines.version)) : [];
   const parcelRows = await q.select().from(parcels).where(eq(parcels.projectId, project.id)).orderBy(asc(parcels.number));
   const charge = await chargerModele(q, project.id);
+  const empreinteModele = charge ? await parEtapes(etapesEmpreinteDe(charge.etat)) : null;
   const files = await q.select().from(stepFiles).where(eq(stepFiles.projectId, project.id)).orderBy(asc(stepFiles.addedAt));
   // Studio, droits et fichiers figés des paquets (R.1-02) : lignes telles quelles et manifeste ; absent sans donnée Studio.
   // Audience (E1) : `teamThreads: false` (exportateur hors de l'équipe) retire les fils réservés à l'équipe.
@@ -142,7 +144,7 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
     parcels: parcelRows.map((p) => ({ id: p.id, number: p.number, name: p.name, crs: p.crs, parcelNumber: p.parcelNumber, data: p.data, revision: p.revision })),
     modele: charge ? { nativeId: charge.nativeId, etat: charge.etat as unknown as Record<string, unknown> } : null,
     natif: null,
-    manifeste: manifestePaquet(project, (charge?.etat as ModeleAtelier | undefined) ?? null),
+    manifeste: manifestePaquet(project, (charge?.etat as ModeleAtelier | undefined) ?? null, empreinteModele),
     stageAttachments,
     planning: planning ? { revision: planning.revision, baselineVersion: planning.baselineVersion, steps: planning.steps, baselines: planningBaselines.map((b) => ({ version: b.version, steps: b.steps, sourceRevision: b.sourceRevision, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy })) } : null,
     ...(studio ? { studio: studio as unknown as Record<string, unknown> } : {}),
@@ -235,7 +237,7 @@ export async function importProjectArchive(tx: Tx, ownerId: string, archive: Pro
   let rapport: RapportImport | null = null;
   if (archive.modele) {
     const attendue = archive.manifeste?.identites.empreinteModele;
-    if (attendue && empreinteDe(archive.modele.etat) !== attendue) warnings.push("Le modèle de l'archive ne correspond pas à l'empreinte de son manifeste (fichier modifié hors de Fadi) : il a été revalidé objet par objet avant import.");
+    if (attendue && (await parEtapes(etapesEmpreinteDe(archive.modele.etat))) !== attendue) warnings.push("Le modèle de l'archive ne correspond pas à l'empreinte de son manifeste (fichier modifié hors de Fadi) : il a été revalidé objet par objet avant import.");
     const v = verifierModele(archive.modele.etat);
     if (!v.ok) throw new ArchiveModeleError(v.erreurs);
     modele = v.modele;

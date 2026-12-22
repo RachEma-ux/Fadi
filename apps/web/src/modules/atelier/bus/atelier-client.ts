@@ -59,8 +59,8 @@ export const MESSAGE_ECHEC = "Le serveur n'a pas pu enregistrer votre dernière 
 /** Projet occupé par une autre écriture : nouvel envoi après cette pause, et ce nombre de fois de suite au plus. */
 const PAUSE_OCCUPEE_MS = 10_000;
 const REPRISES_OCCUPEE = 30;
-export const MESSAGE_OCCUPEE = "Une autre écriture est en cours sur ce projet. Vos modifications sont gardées et repartent d'elles-mêmes dans quelques secondes.";
-export const MESSAGE_OCCUPEE_LONG = "Ce projet reste occupé par une autre écriture. Vos modifications sont gardées : elles repartiront à la prochaine modification ou à la réouverture.";
+export const MESSAGE_OCCUPEE = "Modifications gardées. Une autre écriture est en cours sur ce projet : elles repartent d'elles-mêmes dans quelques secondes.";
+export const MESSAGE_OCCUPEE_LONG = "Modifications gardées. Une autre écriture occupe encore ce projet : elles repartiront à la prochaine modification ou à la réouverture.";
 
 type Ecouteur = () => void;
 

@@ -33,7 +33,6 @@ import {
   libelleCleReservation,
   commandeRestaurerVers,
   comparerModeles,
-  empreinteDe,
   modeleVide,
   planifierReprise,
   REFERENCE_EXTERNE,
@@ -237,18 +236,19 @@ atelierVersionsRouter.post("/variantes", async (req, res) => {
   const p = varianteSchema.safeParse(req.body ?? {});
   if (!p.success) return void invalide(res, "nom requis (80 caractères au plus)", "nom");
   const now = new Date().toISOString();
+  // Une photographie cohérente de l'étude suffit à la copier : aucun verrou n'est pris sur elle, sans quoi la copie d'une
+  // étude lourde refuserait pendant des dizaines de secondes l'enregistrement de tous ceux qui y travaillent.
   const created = await db.transaction(async (tx) => {
-    await lockProject(tx, project.id);
-    const charge = await chargerModele(tx, project.id);
-    if (!charge) return null;
-    const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0]!;
+    const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0];
+    if (!source) return null;
     const archive = await exportProjectArchive(tx, source, now);
+    if (!archive.modele) return null;
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
-    await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: empreinteDe(charge.etat), statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
-    return copie.project;
-  });
+    await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: archive.manifeste!.identites.empreinteModele!, statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
+    return { ...copie.project, forkRevision: source.modelRevision };
+  }, { isolationLevel: "repeatable read" });
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
-  res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: project.modelRevision });
+  res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: created.forkRevision });
 });
 
 async function contexteFusion(req: Request, res: Response, need: "read" | "modify") {

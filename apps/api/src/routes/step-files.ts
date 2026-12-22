@@ -92,11 +92,14 @@ stepFilesRouter.post("/", raw({ type: () => true, limit: STEP_FILE_LIMIT }), asy
   // BD-9.1 : contenu en base ou dans le stockage objet (FADI_STOCKAGE) ; empreinte toujours enregistrée.
   const range = await rangerFichier("step_files", content, type);
   const row = { id: randomUUID(), projectId: scope.projectId, stepNumber: scope.stepNumber, name, type, size: content.length, content: range.content, objetCle: range.objetCle, empreinte: range.sha256, addedAt: new Date() };
-  await db.transaction(async (tx) => {
+  const depose = await db.transaction(async (tx) => {
     await lockProject(tx, scope.projectId);
+    // Projet supprimé pendant l'envoi du fichier : il n'y a plus rien à compléter.
+    if (!(await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, scope.projectId)).returning({ id: projects.id })).length) return false;
     await tx.insert(stepFiles).values(row);
-    await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, scope.projectId));
+    return true;
   });
+  if (!depose) return void res.status(404).json({ error: "not_found" });
   res.status(201).json({ file: metadata(row) });
 });
 
