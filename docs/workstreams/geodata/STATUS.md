@@ -10,6 +10,14 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Couverture d'une analyse et unités du site (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2 :
+  la part hors couverture vient de l'aire de l'union des intersections (`superficie-zone.ts`), deux surfaces superposées
+  ne comptent qu'une fois ; les analyses de version 1 restent telles quelles, signalées « à recalculer ». Site de projet :
+  une parcelle sans unité, ou en pieds, n'est plus lue en mètres (série de Codex E, #825) ; refus nommé à l'import,
+  « non évaluée » à la lecture de l'historique. **Vérifié localement** : tsc web et API 0 ; vitest web 3 416 ; recettes
+  `geodata-couverture-analyse` (50 % attendus à la main), `sites-projet-unites`, `sites-projet`. **Non joué ici** :
+  suites DB-3 (CI) ; nombre de sites historiques concernés en préproduction, « non évalué ».
+
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
   de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
   site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests

@@ -17,6 +17,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Couverture et unités du site (22 décembre 2026)** : branche `claude/project-thread-mubwy4-unites`, posée sur le stock
+  GeoData (bce555a7), sans migration. Suite, dans la PR suivante : « Que sait-on d'ici ? » en sections pliées, soleil
+  commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).
+
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
   main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
   migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de
