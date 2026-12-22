@@ -73,3 +73,18 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   message renvoie à la liste des territoires.
 - Limites : territoires et catalogue fictifs dans la recette (le vrai serveur relève de L16-6) ; la recherche ne porte que
   sur les pays ; aucun budget de temps par appareil n'est décidé.
+
+## ASP-L16, lot 4 côté écran : accessibilité et planches (22.12.2026)
+
+- `apps/web/e2e/studio05-accessibilite.mjs` (QA-02, QA-30) : sept onglets, globe et seize familles d'Analyser, 1 280 px
+  en français et 390 px en anglais. axe-core (WCAG 2.2 A et AA, déjà au dépôt), contour de focus mesuré à chaque arrêt
+  de Tab (2 px, contraste 3, ni coupé ni recouvert), page agrandie à 200 % sans défilement en largeur, texte coupé ni
+  commande perdue.
+- Corrigé : contour coupé dans la barre des onglets et dans la colonne du globe, onglet à demi caché au clavier, petits
+  textes à 3,57 de contraste, contour perdu sur le bouton du calendrier, résumés de sections tronqués à l'étroit.
+- `planches.test.ts` (QA-03) : sept écrans, 16 familles, 10 modes et 9 vues égaux au manifeste ; 34 planches uniques,
+  même destination dans le manifeste et dans le plan, aucune pour Globe-Map. Les 36 références GDE restent à
+  `registre-gde.test.ts`.
+- Limites : le 200 % est joué par une fenêtre deux fois plus étroite (320 px au moins), sur une étude neuve, avec un
+  catalogue et des territoires fictifs. Aucun lecteur d'écran réel n'a été essayé. Ces essais ne disent pas quelles
+  planches sont réalisées : ils comptent leur nombre et leur destination.

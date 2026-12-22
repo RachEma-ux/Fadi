@@ -2665,6 +2665,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-globe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Accessibilité » (ASP-L16-4, QA-02, QA-30) — sept onglets, globe et seize familles, axe-core WCAG 2.2 A et AA, contour de focus mesuré à chaque arrêt de Tab, agrandissement à 200 % sans commande ni texte perdus, FR 1280 et EN 390 (apps/web/e2e/studio05-accessibilite.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-accessibilite.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
