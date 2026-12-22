@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SiteOuvert } from "../../../lib/sites/client";
 import { lectureSite, SoleilSite } from "./SoleilSite";
@@ -41,5 +41,17 @@ describe("SoleilSite", () => {
     expect(html.match(/<details class="as-section-pliee">/g)).toHaveLength(5);
     expect(html).toContain("Non évalué : aucun obstacle ni récepteur référencé.");
     expect(html).toContain("Non évalué : aucune méthode énergétique.");
+  });
+
+  describe("jour de l’année (relecture #884, P3)", () => {
+    afterEach(() => { vi.useRealTimers(); });
+    it("le curseur atteint le 31 décembre d’une année bissextile", () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2024-12-31T12:00:00Z"));
+      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
+      expect(html).toMatch(/<input type="range" min="1" max="366" value="366"/);
+      vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
+      expect(renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />)).toMatch(/<input type="range" min="1" max="365" value="365"/);
+    });
   });
 });

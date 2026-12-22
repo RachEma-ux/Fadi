@@ -116,7 +116,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
     const r = svg.current.getBoundingClientRect();
     const az = ((e.clientX - r.left) / r.width) * 360;
     const proche = jour.reduce((a, b) => Math.abs(b.azimut - az) < Math.abs(a.azimut - az) ? b : a);
-    definirMinute(minuteCurseur(proche.utc, minuit, fuseau.trim()));
+    definirMinute(minuteCurseur(proche.utc, fuseau.trim()));
   }
   const position = heure?.position ?? null;
   const resumeEmplacement = !lieuValide ? M.nonEvalue
