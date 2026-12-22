@@ -20,7 +20,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
   "public.geodata_entites_administratives", "public.geodata_espaces", "public.geodata_exports", "public.geodata_fichiers",
   "public.geodata_imports", "public.geodata_indicateurs", "public.geodata_journal", "public.geodata_membres",
-  "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_pays",
+  "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_osm_mailles", "public.geodata_osm_requetes", "public.geodata_pays",
   "public.geodata_prix_agregats_publies", "public.geodata_prix_biens", "public.geodata_prix_biens_observations",
   "public.geodata_prix_cellules", "public.geodata_prix_decisions_doublons", "public.geodata_prix_decisions_rattachement",
   "public.geodata_prix_editions", "public.geodata_prix_instantanes", "public.geodata_prix_lots",
