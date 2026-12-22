@@ -5,14 +5,20 @@ import {
 } from "@parcours/sandbox-planche-model";
 
 import type { ProjectionEtudeEscalier } from "./escaliers-v2-bim-etude";
+import type { previsualiserTremiesEscalier } from "@parcours/sandbox-planche-model";
+
+type PlansTremie = NonNullable<Parameters<typeof previsualiserTremiesEscalier>[2]>;
 
 const IDS = ["modele-3d", "plans-coupes", "quantitatifs", "tremies", "ifc-json", "controles"] as const;
-export type IdBimEscalier = (typeof IDS)[number];
+/** F07.4 P2 : réédition offerte seulement aux formes natives courbe et hélicoïdale, après les six commandes. */
+const MODIFIER_FORME = "modifier-forme" as const;
+export type IdBimEscalier = (typeof IDS)[number] | typeof MODIFIER_FORME;
 const actionDe = <T extends IdBimEscalier>(id: T): `bim-${T}` => `bim-${id}`;
 export type ActionCarteBim = ReturnType<typeof actionDe>;
 const libelles = {
   titre: "Objet Escalier BIM", description: "Données et actions de l’escalier sélectionné dans la Planche.",
-  motifs: { vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
+  modifierForme: "Modifier la forme",
+  motifs: { lecture: "Planche en lecture seule.", reedition: "Réédition indisponible.", vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
   commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "IFC/JSON", "Contrôles"],
 } as const;
 
@@ -20,7 +26,7 @@ export interface CarteBimEscalier {
   readonly titre: string;
   readonly description: string;
   readonly commandes: readonly (
-    | { readonly id: IdBimEscalier; readonly libelle: string; readonly action: ActionCarteBim }
+    | { readonly id: IdBimEscalier; readonly libelle: string; readonly action: ActionCarteBim | "modifier-forme" }
     | { readonly id: IdBimEscalier; readonly libelle: string; readonly motif: string }
   )[];
 }
@@ -101,7 +107,7 @@ type ExportJson = { readonly ok: true; readonly contenu: string; readonly nom?: 
 type Tremie =
   | { readonly etat: "a-confirmer"; readonly dalle: Id; readonly escalier: Id; readonly contour: readonly Vec3[] }
   | { readonly etat: "deja-percee"; readonly dalle: Id }
-  | { readonly etat: "indisponible"; readonly raison: string };
+  | { readonly etat: "indisponible"; readonly raison: string; readonly motif?: string };
 type ProjetTremie = Extract<Tremie, { etat: "a-confirmer" }>;
 type FormatExport = "json" | "ifc";
 
@@ -114,7 +120,8 @@ export interface CapacitesBimEscalier {
   readonly proposerTremie?: (c: CibleBimEscalier) => Tremie;
   /** Ces deux capacités, si absentes, laissent la trémie à l’état de proposition. */
   readonly demanderConfirmationPercement?: (proposition: ProjetTremie) => Promise<boolean>;
-  readonly percerTremieNativement?: (c: CibleBimEscalier, p: ProjetTremie) => boolean;
+  /** `plans` : moteur plan de la carte, requis par la préparation transactionnelle des formes radiales. */
+  readonly percerTremieNativement?: (c: CibleBimEscalier, p: ProjetTremie, plans?: PlansTremie) => boolean;
   /** Doit appeler le validateur/émetteur JSON v2 ; pas de fichier arbitraire fourni par une extension. */
   readonly exporterJsonV2?: (c: CibleBimEscalier) => ExportJson;
   /** Relit le résultat avec le validateur JSON v2 du modèle. */
@@ -123,6 +130,8 @@ export interface CapacitesBimEscalier {
   readonly exporterIfcNatifProuve?: (c: CibleBimEscalier) => ExportNatif;
   /** Le service de fichiers hôte présente le contenu/nom et reçoit la confirmation avant l'enregistrement. */
   readonly enregistrerFichierConfirme?: (fichier: Fichier) => Promise<boolean>;
+  /** Dialogue de réédition natif existant (même action que « Modifier » du panneau) ; vrai si l’objet a été réédité. */
+  readonly modifierFormeNative?: (c: CibleBimEscalier) => Promise<boolean>;
 }
 
 type Refus = { readonly etat: "refusee"; readonly raison: "perimee" | "indisponible" | "lecture-seule" | "non-confirmee" | "echec" };
@@ -149,22 +158,28 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
     if (services.exporterJsonV2 && services.relireJsonV2) formats.push("json");
     if (natif && services.exporterIfcNatifProuve && rubriqueBim(cible.modele, cible.occurrence)?.origine === "escalier") formats.push("ifc");
   }
+  const lu = lireEscalierNatifParOccurrence(cible.modele, cible.occurrence);
+  const formeNative = lu?.genre === "v2-etude" && lu.objet.version === 2 && lu.geometrie === "intacte";
   const diagrammeNatif = natif ? projeterEscalierBimNatif(cible.modele, cible.occurrence) : null;
-  const motifs: Record<IdBimEscalier, string | undefined> = {
+  const formeRadiale = formeNative && lu.objet.version === 2 && (lu.objet.parametres.type === "courbe" || lu.objet.parametres.type === "helicoidal");
+  const motifModifier = cible.lecture ? libelles.motifs.lecture : services.modifierFormeNative ? undefined : libelles.motifs.reedition;
+  const motifs: Record<(typeof IDS)[number], string | undefined> = {
     "modele-3d": services.cadrerDansVueNative ? undefined : libelles.motifs.vue,
     "plans-coupes": diagrammeNatif || services.lirePlansCoupes ? undefined : libelles.motifs.mesures,
     quantitatifs: services.quantifier ? undefined : libelles.motifs.mesures,
-    tremies: natif && services.proposerTremie ? undefined : libelles.motifs.tremie,
+    tremies: (natif || formeNative) && services.proposerTremie ? undefined : libelles.motifs.tremie,
     "ifc-json": formats.length ? undefined : libelles.motifs.export,
     controles: services.controler ? undefined : libelles.motifs.controle,
   };
   const carte: CarteBimEscalier = {
     titre: libelles.titre, description: libelles.description,
-    commandes: IDS.map((id, index) => {
+    commandes: IDS.map((id, index): CarteBimEscalier["commandes"][number] => {
       const motif = motifs[id];
       const libelle = id === "ifc-json" && formats.length === 1 && formats[0] === "json" ? "JSON" : libelles.commandes[index]!;
       return motif === undefined ? { id, libelle, action: actionDe(id) } : { id, libelle, motif };
-    }),
+    }).concat(formeRadiale ? [motifModifier === undefined
+      ? { id: MODIFIER_FORME, libelle: libelles.modifierForme, action: MODIFIER_FORME }
+      : { id: MODIFIER_FORME, libelle: libelles.modifierForme, motif: motifModifier }] : []),
   };
   const actuel = () => {
     const c = lireCible();
@@ -178,6 +193,7 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
       const c = actuel();
       if (!c) return refus("perimee");
       const id = IDS.find((i) => actionDe(i) === action);
+      // La réédition est asynchrone : `modifierForme` seulement.
       if (!id || motifs[id] !== undefined) return refus("indisponible");
       aConfirmer = null;
       formatsChoisis = false;
@@ -203,6 +219,15 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
           formatsChoisis = true;
           return { etat: "choix-export", formats: [...formats] };
       }
+    },
+    async modifierForme(): Promise<Reponse> {
+      const c = actuel();
+      if (!c) return refus("perimee");
+      if (c.lecture) return refus("lecture-seule");
+      if (!formeRadiale || !services.modifierFormeNative) return refus("indisponible");
+      aConfirmer = null;
+      formatsChoisis = false;
+      return await services.modifierFormeNative(c) ? { etat: "effectuee" } : refus("non-confirmee");
     },
     async confirmerTremie(): Promise<Reponse> {
       const p = aConfirmer;

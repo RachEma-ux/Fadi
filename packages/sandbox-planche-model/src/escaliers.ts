@@ -56,6 +56,7 @@ export interface Escalier {
   readonly arrivee: Id;
   readonly occurrence: Id;
   readonly signature: string;
+  readonly bouclesOrientees?: string;
   /** Optionnel : les documents natifs historiques n’ont pas de déclaration de contexte. */
   readonly contexteV2?: ContexteEscalierDroitV2;
 }
@@ -207,13 +208,31 @@ export function poserEscalier(m: Modele, a: Vec3, b: Vec3, p: ParametresEscalier
   let id = "";
   modele = modifierAnnotations(modele, (an, nouvelId) => {
     id = nouvelId("e");
-    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature, ...(contexteV2 ? { contexteV2: { ...contexteV2 } } : {}) };
+    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature, bouclesOrientees: signatureBoucles(contexte(modele,c.occurrence)), ...(contexteV2 ? { contexteV2: { ...contexteV2 } } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }
 
-export function escalierIntact(m: Modele, e: Pick<Escalier, "occurrence" | "signature">): boolean {
-  return signatureGroupe(m, e.occurrence) === e.signature;
+function signatureBoucles(c: Contexte): string {
+  return JSON.stringify(Object.values(c.faces).map(f => [f.id,f.exterieur,f.trous]).sort());
+}
+
+export function escalierIntact(m: Modele, e: Pick<Escalier, "occurrence" | "signature" | "bouclesOrientees">): boolean {
+  if (signatureGroupe(m,e.occurrence) !== e.signature) return false;
+  const c = contexte(m,e.occurrence);
+  if (e.bouclesOrientees !== undefined) return e.bouclesOrientees === signatureBoucles(c);
+  // Anciens documents sans empreinte de boucles. Comparer à la construction
+  // native en coordonnées locales, sans exiger les mêmes numéros de sommets.
+  const ancien = Object.values(m.annotations?.escaliers ?? {}).find(x => x.occurrence === e.occurrence);
+  if (!ancien) return false;
+  const n = ancien.contremarches;
+  const haut = Math.max(...Object.values(c.sommets).map(s => s.position.z));
+  const h = Math.round((haut-ancien.a.z)*n/(n-1)*1e9)/1e9;
+  const ref = construire(modeleVide(),ancien.a,ancien.b,ancien.a.z,h,ancien);
+  if (!ref) return false;
+  const boucles = (t: Contexte) => Object.values(t.faces).map(f => JSON.stringify(
+    [f.exterieur,...f.trous].map(b => b.map(id => t.sommets[id]?.position)))).sort();
+  return JSON.stringify(boucles(c)) === JSON.stringify(boucles(contexte(ref.modele,ref.occurrence)));
 }
 
 /** Forme topologique et attributs des sous-entités, sans les identifiants alloués par le noyau. */
@@ -294,7 +313,7 @@ export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<Par
     const signature = signatureGroupe(modifie, o.id);
     if (!signature || !estSolide(modifie, o.id)) return echec;
     const modele = modifierAnnotations(modifie, (a) => {
-      a.escaliers[id] = { ...e, a: aNiveau, b: bNiveau, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature };
+      a.escaliers[id] = { ...e, a: aNiveau, b: bNiveau, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature, bouclesOrientees: signatureBoucles(contexte(modifie,o.id)) };
     }).modele;
     return { ok: true, modele, id };
   } catch {
@@ -370,6 +389,7 @@ export function estEscalier(id: Id, v: unknown): v is Escalier {
     typeof d["arrivee"] === "string" &&
     typeof d["occurrence"] === "string" &&
     typeof d["signature"] === "string" &&
+    (d["bouclesOrientees"] === undefined || typeof d["bouclesOrientees"] === "string") &&
     (d["contexteV2"] === undefined || estContexteEscalierDroitV2(d["contexteV2"]))
   );
 }

@@ -32,6 +32,8 @@ export interface Dalle {
   readonly decalage: number;
   readonly occurrence: Id;
   readonly signature: string;
+  /** Confirmation explicite, indexée dans le même ordre que les trémies. */
+  readonly escaliersTremies?: readonly (Id | null)[];
 }
 
 export interface ParametresDalle {
@@ -222,7 +224,12 @@ export function modifierDalle(m: Modele, id: Id, changement: Partial<ParametresD
     id,
     modele: modifierAnnotations(repris, (a) => {
       delete a.dalles[r.id];
-      a.dalles[id] = { ...nouvelle, id, signature };
+      // Ne conserver une attribution que pour le même contour en plan.
+      const escaliersTremies = nouvelle.tremies.map(t => {
+        const i = d.tremies.findIndex(b => b.length === t.length && b.every((p,j) => p.x === t[j]!.x && p.y === t[j]!.y));
+        return d.escaliersTremies?.[i] ?? null;
+      });
+      a.dalles[id] = { ...nouvelle, id, signature, ...(escaliersTremies.some(Boolean) ? { escaliersTremies } : {}) };
     }).modele,
   };
 }
@@ -258,6 +265,9 @@ export function estDalle(id: Id, v: unknown): v is Dalle {
     Array.isArray(d["tremies"]) &&
     d["tremies"].length <= 1000 &&
     d["tremies"].every(boucle) &&
+    (d["escaliersTremies"] === undefined || (Array.isArray(d["escaliersTremies"]) &&
+      d["escaliersTremies"].length === d["tremies"].length &&
+      d["escaliersTremies"].every(x => x === null || (typeof x === "string" && x.length > 0)))) &&
     fini(d["epaisseur"]) &&
     d["epaisseur"] > 0 &&
     (d["usage"] === null || (USAGES_DALLE as readonly unknown[]).includes(d["usage"])) &&
