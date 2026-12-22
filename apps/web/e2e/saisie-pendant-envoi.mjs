@@ -98,7 +98,10 @@ async function passage(largeur, langue) {
   page.setDefaultTimeout(20_000);
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("dialog", (d) => void d.accept());
+  /** Demandes de confirmation du navigateur ; `rester` : la personne choisit de ne pas quitter la page. */
+  const dialogues = [];
+  let rester = false;
+  page.on("dialog", (d) => { dialogues.push(d.type()); void (rester ? d.dismiss() : d.accept()); });
   const api = async (m, chemin, data) => {
     const r = await ctx.request.fetch(`${BASE}${chemin}`, { method: m, headers: { origin: BASE }, ...(data === undefined ? {} : { data }) });
     return { status: r.status(), body: await r.json().catch(() => null) };
@@ -186,6 +189,39 @@ async function passage(largeur, langue) {
       await captures("parcours-autre-valeur");
       await champ.press("Enter");
       check(`${nom} · Parcours : valider de nouveau la remplace`, await devient(() => servi(), "Ma saisie"));
+    });
+    await etape("Rechargement", async () => {
+      // Une frappe pas encore envoyée : recharger, ou changer de langue, demande confirmation ; rester garde la saisie.
+      await page.goto(`${BASE}/projets/${pid}?module=parcours&etape=2`);
+      await champ.waitFor();
+      const avant = await champ.inputValue();
+      await champ.click();
+      await champ.press("End");
+      await champ.pressSequentially(" suite");
+      const langues = page.locator("select[data-choix-langue]").first();
+      dialogues.length = 0;
+      rester = true;
+      await page.evaluate(() => { location.reload(); });
+      check(`${nom} · Rechargement : une saisie pas encore envoyée demande confirmation`, await devient(async () => dialogues.join(), "beforeunload"));
+      check(`${nom} · Rechargement : rester garde la saisie`, (await champ.inputValue()) === `${avant} suite`);
+      rester = false;
+      await champ.press("Tab");
+      check(`${nom} · Rechargement : la saisie validée est enregistrée`, await devient(() => servi(), `${avant} suite`));
+      await page.waitForLoadState("networkidle");
+      dialogues.length = 0;
+      await page.reload();
+      await champ.waitFor();
+      check(`${nom} · Rechargement : rien à perdre, rien n'est demandé`, dialogues.length === 0 && (await champ.inputValue()) === `${avant} suite`, dialogues.join());
+      if (await langues.isVisible()) {
+        await champ.click();
+        await champ.pressSequentially("x");
+        rester = true;
+        await langues.selectOption(langue === "fr" ? "en" : "fr");
+        check(`${nom} · Rechargement : changer de langue avec une saisie en cours demande confirmation`, await devient(async () => dialogues.join(), "beforeunload"));
+        rester = false;
+        await page.evaluate((l) => localStorage.setItem("fadi.langue", l), langue);
+        await champ.press("Backspace").catch(() => undefined);
+      }
     });
     await etape("Projets", async () => {
       // 5. D'un projet à l'autre sans rechargement : aucun texte ne passe dans le second.

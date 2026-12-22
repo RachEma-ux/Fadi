@@ -27,6 +27,8 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   "fadi.atelier.ensembles-sync",
   // Bac à sable : contexte de travail par planche.
   "fadi.sandbox.contexte-travail.",
+  // Empreintes des dessins de la Planche écrits par cet onglet et pas encore acceptés par le serveur.
+  "sandbox-planche-ecrits/",
   // Conflits d'écriture affichés (déjà vidés par `conflictsStore.clearAll`, repris ici par sûreté).
   "fadi.conflicts.",
   // Clé d'API MapTiler active : un secret, retiré avec la session. Si l'utilisateur a demandé de la conserver, elle est

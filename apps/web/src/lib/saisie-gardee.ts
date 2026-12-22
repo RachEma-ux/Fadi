@@ -126,6 +126,8 @@ export class SaisieGardee<T> {
   private suivant = 1;
   /** Change quand la saisie est oubliée (`fermer`) : ce qui attendait encore son tour ne part plus. */
   private epoque = 0;
+  /** Envois confiés à une file qui survit au rechargement. */
+  private readonly durables = new Set<number>();
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
@@ -146,6 +148,12 @@ export class SaisieGardee<T> {
   /** Rien à garder : ni envoi, ni texte différent du serveur. */
   propre(): boolean {
     return this.courant.envois.length === 0 && this.egal(this.courant.saisie, this.courant.base);
+  }
+
+  /** Recharger ou fermer la page perdrait quelque chose : texte pas encore envoyé, ou envoi que rien ne reprendrait. */
+  enDanger(): boolean {
+    const dernier = this.courant.envois.at(-1);
+    return !this.egal(this.courant.saisie, dernier ? dernier.saisie : this.courant.base) || this.courant.envois.some((x) => !this.durables.has(x.id));
   }
 
   affichee(): boolean { return this.ecouteurs.size > 0; }
@@ -181,6 +189,7 @@ export class SaisieGardee<T> {
     }
     const epoque = this.epoque;
     const id = this.suivant++;
+    if (file) this.durables.add(id);
     this.poser({ saisie: e.saisie, base, envois: [...e.envois, { id, saisie: e.saisie, attendu }], autre: null, echec: false });
     const partir = async () => {
       if (epoque !== this.epoque) return;
@@ -212,6 +221,23 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }
+/** Marque d'une clé à usage unique (étude pas encore créée) : quitté, cet écran ne retrouve plus sa saisie. */
+export const CLE_USAGE_UNIQUE = ":session-";
+/** Une saisie que l'application retrouverait encore serait perdue par un rechargement. */
+export const saisieEnDanger = (): boolean =>
+  [...gardees].some(([cle, s]) => s.enDanger() && (s.affichee() || !cle.includes(CLE_USAGE_UNIQUE)));
+/**
+ * Recharger, fermer l'onglet, quitter le site ou changer de langue : le navigateur demande confirmation tant qu'une saisie
+ * serait perdue. Une fois pour toute l'application (`main.tsx`) ; changer d'écran dans Fadi garde la saisie et ne demande rien.
+ */
+export function prevenirAvantDePerdre(fenetre: Pick<Window, "addEventListener">): void {
+  fenetre.addEventListener("beforeunload", (e) => {
+    if (!saisieEnDanger()) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+}
+
 /** Demande de création restée sans réponse : son contenu et sa clé. */
 export interface MemoireDemande { demande: { contenu: string; cle: string } | null }
 /** Par bouton : un panneau fermé puis rouvert après un échec renvoie la même demande, sans créer un second objet. */

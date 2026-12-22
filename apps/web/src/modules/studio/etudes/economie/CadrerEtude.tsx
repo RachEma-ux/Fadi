@@ -4,7 +4,7 @@ import {
   type Sensibilite,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
-import { EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
+import { CLE_USAGE_UNIQUE, EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../lib/use-saisie-gardee";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -317,7 +317,7 @@ const editeurDe = (etude: EtudeEconomique, lues: SourceVue[]): Editeur => ({
 });
 const empreinteDe = (e: Editeur) => empreinteEditeur(e.saisie, e.sources, e.scenarios, e.sensibilites, e.diagnostic);
 /** Clé de la saisie gardée : l'étude ouverte, ou une session neuve tant qu'elle n'a pas été rouverte. */
-const cleEtude = (id: string | null) => `studio06:etude:${id ?? `session-${crypto.randomUUID()}`}:contenu`;
+const cleEtude = (id: string | null) => (id === null ? `studio06:etude${CLE_USAGE_UNIQUE}${crypto.randomUUID()}:contenu` : `studio06:etude:${id}:contenu`);
 type Maj<T> = T | ((courant: T) => T);
 /** Issue d'un envoi, lue une fois la saisie gardée à jour (l'envoi part dans sa file, après le précédent). */
 type Issue =
