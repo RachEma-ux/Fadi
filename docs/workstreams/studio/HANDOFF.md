@@ -1,5 +1,13 @@
 # Reprise — Studio
 
+## Reprise groupe B — 2026-12-22 (heure suisse 16:30)
+
+PR #914 (`claude/project-thread-1sgn9b-groupe-b3`) réunit IP-2, la suite Studio 05 (soleil, Comparer 1 à 8c, contours lot A), la façade P.118, le déplacement d'un mur et la feuille vide, sur le groupe A (#913).
+
+- Fusion seule si la CI est verte ; #912 et #913 sont alors fermées avec renvoi.
+- La révision 1 de la façade P.118 ajoute la fenêtre `EX118-rdc-windows-22` : le modèle typé de l'exemple compte 1754 objets.
+- Les scénarios de l'essai DB-3 des sites sont rangés sous `apps/api/src/testing/` (INV-010).
+
 ## Reprise IP-1b — 2026-12-22 (heure suisse 13:45)
 
 PR #911 porte la saisie gardée, l'aiguillage et IP-1b (import de la Planche dans les cartes 01 à 04). Détail et limites : `IMPORT-PLANCHE.md`.
