@@ -4,7 +4,7 @@
  * Studio 05 ne dépend pas du module GeoData : seulement du client API partagé et du modèle pur `@parcours/geodata-model`.
  * Un compte inconnu est « Non évalué », jamais zéro ; une couche en dépassement ou non évaluée n'est jamais importée.
  */
-import { ATTRIBUTION_OSM, coucheOsmDeId, LIMITES_LECTURE_EMPRISE, type EtatCoucheJeu } from "@parcours/geodata-model";
+import { coucheOsmDeId, LIMITES_LECTURE_EMPRISE, type EtatCoucheJeu } from "@parcours/geodata-model";
 import { CONTEXTES_GEODATA_MAX_STUDIO05, FORMAT_CONTEXTE_GEODATA_STUDIO05, type ContexteGeoDataStudio05 } from "@parcours/domain-model";
 
 /** Chemins de l'API GeoData lus par Studio 05 (client API partagé). */
@@ -31,6 +31,8 @@ export interface CoucheEtat {
 export interface EtatJeu {
   readonly revision: number;
   readonly couches: readonly CoucheEtat[];
+  /** Attribution OpenStreetMap de la fiche de source rendue par GeoData ; `null` sans fiche valide (jamais de repli). */
+  readonly attributionOsm?: string | null;
 }
 
 /** Couche importée : objets et provenance de la version, telles que GeoData les rend. */
@@ -84,8 +86,10 @@ const lireEtatCouche = (c: unknown): CoucheEtat | null => {
 /** État d'un jeu (`/etat`, ou corps d'un 409 d'import) ; une couche mal formée devient « non évaluée », jamais prête. */
 export function lireEtatJeu(corps: unknown): EtatJeu | null {
   if (!objet(corps) || !entier(corps["revision"]) || !Array.isArray(corps["couches"])) return null;
+  const a = corps["attributionOsm"];
   return {
     revision: corps["revision"],
+    attributionOsm: objet(a) && typeof a["attribution"] === "string" && a["attribution"] ? a["attribution"] : null,
     couches: corps["couches"].map((c) => lireEtatCouche(c) ?? {
       coucheId: objet(c) && typeof c["coucheId"] === "string" ? c["coucheId"] : "?", versionId: objet(c) && typeof c["versionId"] === "string" ? c["versionId"] : "?",
       titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 0, motif: "etat-illisible" },
@@ -163,14 +167,17 @@ export function ligneCouche(c: CoucheEtat): string {
 export const texteImporter = (n: number): string => (n === 0 ? "Aucune couche prête à importer" : pluriel(n, "Importer la couche prête", "Importer les {0} couches prêtes"));
 
 /**
- * Attribution affichée tant qu'une couche OpenStreetMap figure dans le jeu (ODbL), et rappel que chaque couche publiée
- * garde la source et la licence de sa version.
+ * Attribution affichée tant qu'une couche OpenStreetMap figure dans le jeu : celle de la fiche de source rendue par
+ * GeoData (GEO-OSM P3-1, aucune valeur de repli dans le code), et rappel que chaque couche publiée garde la source et la
+ * licence de sa version.
  */
 export function texteAttribution(e: EtatJeu): string | null {
   const osm = e.couches.some((c) => coucheOsmDeId(c.coucheId) !== null);
   const publiees = e.couches.some((c) => coucheOsmDeId(c.coucheId) === null);
   if (!osm && !publiees) return null;
-  return [...(osm ? [ATTRIBUTION_OSM] : []), ...(publiees ? ["couches publiées : source et licence de leur version"] : [])].join(" · ");
+  const fiche = osm ? e.attributionOsm ?? null : null;
+  if (!fiche && !publiees) return null;
+  return [...(fiche ? [fiche] : []), ...(publiees ? ["couches publiées : source et licence de leur version"] : [])].join(" · ");
 }
 
 /** Provenance d'une couche importée, en une ligne : nombre d'objets, source, licence, libellé de version. */

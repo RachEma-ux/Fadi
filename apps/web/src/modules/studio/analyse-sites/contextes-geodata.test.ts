@@ -5,7 +5,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ATTRIBUTION_OSM, COUCHES_OSM_EMPRISE } from "@parcours/geodata-model";
+import { COUCHES_OSM_EMPRISE } from "@parcours/geodata-model";
+
+/** Attribution de la fiche de source, telle que GeoData la rend (donnée d'essai). */
+const ATTRIBUTION_OSM = "© contributeurs OpenStreetMap (ODbL)";
 import { Traducteur } from "../../../lib/i18n/traduire";
 import en from "../../../lib/i18n/en.json";
 import { CarteJeu, CarteRetenue, IMPORT_DE_SESSION } from "./ContextesGeoData";
@@ -25,6 +28,7 @@ const etatBrut = {
       etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 2000, motif: "maille-non-lue", zones: [[6.6, 46.5, 6.63, 46.53], [6.63, 46.5, 6.66, 46.53]] } },
   ],
   resume: { pretes: 2, depassement: 1, nonEvaluees: 1 },
+  attributionOsm: { attribution: ATTRIBUTION_OSM, liens: { copyright: "https://www.openstreetmap.org/copyright", correction: "https://www.openstreetmap.org/fixthemap" } },
 };
 const etat = ops.lireEtatJeu(etatBrut)!;
 
@@ -70,6 +74,8 @@ describe("T12-5 · mise en mots (maquette, écran 5)", () => {
   it("import, attribution et refus", () => {
     expect([0, 1, 2].map(ops.texteImporter)).toEqual(["Aucune couche prête à importer", "Importer la couche prête", "Importer les 2 couches prêtes"]);
     expect(ops.texteAttribution(etat)).toBe(`${ATTRIBUTION_OSM} · couches publiées : source et licence de leur version`);
+    // Sans fiche valide rendue par GeoData, aucune attribution OSM n'est inventée (GEO-OSM P3-1).
+    expect(ops.texteAttribution(ops.lireEtatJeu({ ...etatBrut, attributionOsm: null })!)).toBe("couches publiées : source et licence de leur version");
     expect(ops.texteRefusImport("etat-change", ["voirie-p118"], etat)).toBe("La couche « Voirie P.118 » n'est plus prête : rien n'a été importé. États recomptés.");
     expect(ops.texteRefusImport("revision_conflict", [], null)).toMatch(/^Le jeu a été modifié dans GeoData/);
   });

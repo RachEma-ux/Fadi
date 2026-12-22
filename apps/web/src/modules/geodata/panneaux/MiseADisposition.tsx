@@ -11,7 +11,8 @@ import {
   validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
   type GeometrieSite, type OrigineCentre,
 } from "@parcours/geodata-model";
-import { apiContexte, apiOsm, ErreurGeoData, type JeuContexteRecu, type ResumeJeuContexteRecu } from "../client";
+import { apiContexte, apiOsm, ErreurGeoData, type AttributionFicheRecue, type JeuContexteRecu, type ResumeJeuContexteRecu } from "../client";
+import { AttributionOsm } from "./ContexteOsm";
 import type { HabillageBornage } from "../carte/moteur";
 import {
   anneauBornage, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, ICONES_GESTES, libelleBornage, LIBELLES_GESTES,
@@ -139,6 +140,8 @@ export function MiseADisposition(p: {
   const [couches, setCouches] = useState<CoucheJeu[]>([]);
   const [plafondsSaisis, setPlafondsSaisis] = useState<Readonly<Record<string, string>>>({});
   const [comptes, setComptes] = useState<ReadonlyMap<string, CompteObjets>>(new Map());
+  // Attribution de la fiche OSM rendue avec un compte OSM (coordinateur 22.12.2026 : un nombre tiré d'OSM montre l'attribution).
+  const [attributionOsm, setAttributionOsm] = useState<AttributionFicheRecue | null>(null);
   const [filtreOuvert, setFiltreOuvert] = useState<string | null>(null);
   const [bornageOuvert, setBornageOuvert] = useState(false);
   const [lectureZones, setLectureZones] = useState<string | null>(null);
@@ -185,7 +188,7 @@ export function MiseADisposition(p: {
         const arret = new AbortController();
         enVol.current.set(k, arret);
         apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, arret.signal)
-          .then((compte) => compteDeReponse({ ok: true, compte }))
+          .then((compte) => { if (compte.attributionOsm) setAttributionOsm(compte.attributionOsm); return compteDeReponse({ ok: true, compte }); })
           .catch((e: unknown) => (arret.signal.aborted ? null : compteDeReponse({ ok: false, statut: e instanceof ErreurGeoData ? e.statut : 0 })))
           .then((compte) => {
             if (enVol.current.get(k) === arret) enVol.current.delete(k);
@@ -396,6 +399,9 @@ export function MiseADisposition(p: {
           {horsCatalogue.map((c) => carte(null, c.coucheId))}
         </ul>
       </details>
+      {attributionOsm && emprise && couches.some((c) => coucheOsmDeId(c.coucheId) !== null && comptes.has(cleCompte(c, emprise))) && (
+        <div data-gd-jeu-attribution-osm><AttributionOsm attribution={attributionOsm.attribution} liens={attributionOsm.liens} /></div>
+      )}
 
       <div className="gd-actions">
         <button type="button" disabled={enCours || !nom.trim() || !emprise} onClick={() => void enregistrer()} data-gd-jeu-enregistrer>

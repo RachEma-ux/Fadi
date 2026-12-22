@@ -727,6 +727,9 @@ export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte
   motifCentre: string | null;
 };
 export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
+/** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
+export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
+
 export interface EtatJeuContexteRecu {
   id: string; revision: number; emprise: [number, number, number, number] | null;
   couches: { coucheId: string; versionId: string; etat: import("@parcours/geodata-model").EtatCoucheJeu }[];
@@ -755,7 +758,7 @@ export const apiContexte = {
     const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
     // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
     if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
-    return appeler<import("@parcours/geodata-model").CompteObjets>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
+    return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
   },
   /** `utilisations` (nombre de jeux par gabarit, absent = aucun) n'est rendu qu'à l'administrateur GeoData. */
   gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean; utilisations?: Record<string, number> }>("/contexte/gabarits"),

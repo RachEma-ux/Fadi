@@ -96,7 +96,8 @@ jeuxContexteRouter.get("/couches/:id/objets-emprise/compte", async (req, res) =>
   if (r === null) return introuvable(res);
   if (r === "filtre-refuse") return erreur(res, 400, "invalid_input", "Propriété de filtre non exposée par la couche.", { champs: ["propriete"] });
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(r);
+  // Un nombre tiré d'OSM porte l'attribution de la fiche de source (jamais de repli dans le code).
+  res.json(coucheOsmDeId(coucheId.data) ? { ...r, attributionOsm: attributionFicheOsm() } : r);
 });
 
 // ——— Gabarits ———
@@ -320,6 +321,12 @@ async function titreLisible(userId: string, coucheId: string, versionId: string)
 }
 
 /** Bornage et état de chaque couche d'un jeu lu, recomptés maintenant ; une couche devenue illisible est « non évaluée ». */
+/** Attribution et liens de la fiche de source OSM, seulement si elle est valide ; sinon `null`. */
+function attributionFicheOsm(): { attribution: string; liens: { copyright: string; correction: string } } | null {
+  const fiche = ficheOsm();
+  return fiche.etat === "valide" ? { attribution: fiche.fiche.attribution, liens: { copyright: fiche.fiche.liens.copyright, correction: fiche.fiche.liens.correction } } : null;
+}
+
 async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) {
   const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
   const couches: { coucheId: string; versionId: string; titre: string | null; etat: EtatCoucheJeu }[] = [];
@@ -329,7 +336,10 @@ async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<type
       : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
     couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: await titreLisible(userId, c.coucheId, c.versionId), etat: etatCoucheJeu(c, compte) });
   }
-  return { emprise: j.centre && b.ok ? b.emprise : null, couches, resume: resumeJeu(couches.map((c) => c.etat)) };
+  // Attribution OpenStreetMap : celle de la fiche de source, dès qu'une couche OSM figure au jeu (un nombre tiré d'OSM
+  // est montré, comptage compris) ; aucune valeur de repli dans le code (GEO-OSM P3-1).
+  const attributionOsm = j.jeu.couches.some((c) => coucheOsmDeId(c.coucheId)) ? attributionFicheOsm() : null;
+  return { emprise: j.centre && b.ok ? b.emprise : null, couches, resume: resumeJeu(couches.map((c) => c.etat)), attributionOsm };
 }
 
 /** État de chaque couche, recompté maintenant ; une couche devenue illisible est « non évaluée », jamais révélée. */
