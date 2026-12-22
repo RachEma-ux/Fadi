@@ -6,7 +6,25 @@ import { afficherRaccourci, nomOutil } from "./outils-planche";
 export type ModeCasesBois = "egale" | "pourcentages" | "cotes";
 export const CHAMPS_CAISSON = ["largeur", "hauteur", "profondeur", "epaisseur", "fondEpaisseur", "fondRecul", "rainure", "assiseHauteur", "assiseRetrait", "assiseEpaisseur", "piedLargeur", "piedProfondeur"] as const;
 export type ChampCaisson = typeof CHAMPS_CAISSON[number];
+/** Aménagement saisi d'une colonne d'armoire (Skrine, M2) ; genre vide = non choisi, ce qui bloque la pose. */
+export type GenreAmenagement = "vide" | "etageres" | "penderie" | "tiroirs";
+export interface SaisieAmenagement {
+  readonly genre: "" | GenreAmenagement;
+  readonly modeCases: ModeCasesBois;
+  readonly cases: string;
+  readonly penderie: string;
+  readonly tiroirs: string;
+  readonly jeu: string;
+  readonly jeuCoulisse: string;
+  readonly profondeurTiroir: string;
+}
+export const amenagementVide = (): SaisieAmenagement => ({ genre:"", modeCases:"egale", cases:"", penderie:"", tiroirs:"", jeu:"", jeuCoulisse:"", profondeurTiroir:"" });
 export type SaisieCaisson = Readonly<Record<ChampCaisson, string>> & {
+  /** Armoire : un aménagement par colonne à la place des rangées communes. */
+  readonly armoire: boolean;
+  readonly amenagements: readonly SaisieAmenagement[];
+  /** Hauteur utile minimale saisie : une case plus basse est signalée, jamais corrigée. */
+  readonly hauteurUtileMin: string;
   readonly fond: "" | "rapporte" | "rainure";
   readonly assise: "aucune" | "socle" | "pieds";
   readonly modeColonnes: ModeCasesBois;
@@ -19,7 +37,8 @@ export type SaisieCaisson = Readonly<Record<ChampCaisson, string>> & {
 export function saisieCaissonVide(): SaisieCaisson {
   return { largeur:"", hauteur:"", profondeur:"", epaisseur:"", fondEpaisseur:"", fondRecul:"", rainure:"",
     assiseHauteur:"", assiseRetrait:"", assiseEpaisseur:"", piedLargeur:"", piedProfondeur:"", fond:"", assise:"aucune",
-    modeColonnes:"egale", modeRangees:"egale", colonnes:"", rangees:"", matiere:"", matiereSourcee:"" };
+    modeColonnes:"egale", modeRangees:"egale", colonnes:"", rangees:"", matiere:"", matiereSourcee:"",
+    armoire:false, amenagements:[], hauteurUtileMin:"" };
 }
 
 export interface BarreCaissonProps {
@@ -31,9 +50,13 @@ export interface BarreCaissonProps {
   readonly lecture: boolean;
   readonly valide: boolean;
   readonly onConfirmer: () => void;
+  /** Ouvre le panneau Armoire (aménagement des colonnes). */
+  readonly onAmenager?: () => void;
 }
 
-export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, lecture, valide, onConfirmer }: BarreCaissonProps) {
+const PICTO_AMENAGER = { source:"tabler", nom:"layout-columns", teinte:"objets" } as const;
+
+export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, lecture, valide, onConfirmer, onAmenager }: BarreCaissonProps) {
   const outil = entreeOutil(outilId);
   const modifier = <K extends keyof SaisieCaisson>(k: K, v: SaisieCaisson[K]) => onSaisie({ ...saisie, [k]:v });
   const arreter = (e:{ stopPropagation():void }) => e.stopPropagation();
@@ -78,7 +101,9 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     </label>
     {saisie.fond && champ("fondEpaisseur")}
     {saisie.fond === "rainure" && (["fondRecul","rainure"] as const).map(champ)}
-    {repartition("colonnes")}{repartition("rangees")}
+    {repartition("colonnes")}{!saisie.armoire && repartition("rangees")}
+    {outilId === "caisson" && <label className="planche-mur-champ"><input type="checkbox" checked={saisie.armoire} disabled={lecture} onChange={e=>{ modifier("armoire",e.target.checked); if (e.target.checked) onAmenager?.(); }} onKeyDown={arreter} data-planche-caisson-armoire /><span>{t("planche.armoire.bascule")}</span></label>}
+    {outilId === "caisson" && saisie.armoire && onAmenager && <button type="button" onClick={onAmenager} data-planche-caisson-amenager><Pictogramme picto={PICTO_AMENAGER} /> {t("planche.armoire.amenager")}</button>}
     <label className="planche-mur-champ"><span>{t("planche.caisson.assise")}</span>
       <select value={saisie.assise} onChange={e=>modifier("assise",e.target.value as SaisieCaisson["assise"])} onKeyDown={arreter} disabled={lecture}>
         {(["aucune","socle","pieds"] as const).map(x=><option key={x} value={x}>{t(`planche.caisson.${x}`)}</option>)}

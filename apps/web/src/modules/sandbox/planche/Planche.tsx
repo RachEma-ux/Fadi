@@ -1048,12 +1048,13 @@ import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
 import { PanneauConge, type SaisieConge } from "./panneau-conge";
 import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { PanneauArmoire } from "./panneau-armoire";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, recalculVolumeHorsFilRequis, recalculerVolumeHorsFil, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
 import { type DecoupeMatiere, optimiserDecoupe, pagesPlansDecoupe } from "@parcours/sandbox-planche-model";
-import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
+import { chantsParMatiere, csvDebitPanneaux, csvReservationsBois, etiquettesPanneaux, reservationsBoisDuModele, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
@@ -1325,7 +1326,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "armoire" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1338,7 +1339,7 @@ const COLONNE: readonly { readonly id: Panneau; readonly picto: DescriptionPicto
 /** Pictogramme d'un panneau, lu au registre. */
 const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).pictogramme;
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
-const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
+const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures", "armoire"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
 const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
@@ -5382,8 +5383,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const donneesDebitPanneaux = useMemo(() => {
     const m = hist.present.modele;
     const mats = m.annotations?.materiaux ?? {};
+    // Skrine, M2 : réservations de quincaillerie (tringles, coulisses), même portée, comptées à part du débit.
+    const reservations = reservationsBoisDuModele(m, { portee: reglagesDebit.portee, selection: dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1) });
     return {
       lignes: lignesPanneaux,
+      reservations,
+      onCsvReservations: () => telechargerFichier(new Blob([csvReservationsBois(reservations)], { type: "text/csv;charset=utf-8" }), "reservations-quincaillerie.csv"),
       totaux: totauxParMatiere(m, lignesPanneaux),
       chants: chantsParMatiere(lignesPanneaux),
       nomMatiere: (id: string) => mats[id]?.nom ?? id,
@@ -9635,6 +9640,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSaisieCaisson(saisi);
     setEditionCaisson(id);
     choisirOutil("caisson");
+    // Skrine, M2 : une armoire se rouvre avec ses colonnes, dans son panneau.
+    if (saisi.armoire) setPanneau("armoire");
     return true;
   };
   const parametresCaisson = useMemo(() => {
@@ -19733,6 +19740,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onFermer={() => setPanneau(null)}
               />
             )}
+            {panneau === "armoire" && (outilId === "caisson" && saisieCaisson.armoire ? (
+              <PanneauArmoire
+                saisie={saisieCaisson}
+                onSaisie={setSaisieCaisson}
+                separateur={SEPARATEUR_DECIMAL}
+                lecture={readOnly}
+                valide={parametresCaisson !== null}
+                edition={editionCaisson !== null}
+                onPoser={() => envoyer({ genre: "touche", touche: "Entree", etat: "enfoncee" })}
+              />
+            ) : (
+              <p className="inspecteur-aide" data-planche-armoire-inactif>{t("planche.armoire.inactif")}</p>
+            ))}
             {panneau === "conge" && (
               <PanneauConge
                 mode={modeConge}
@@ -21666,7 +21686,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {(outilId === "caisson" || outilId === "boite-en-caisson") && (
         <BarreCaisson outilId={outilId} saisie={saisieCaisson} onSaisie={setSaisieCaisson} catalogue={catalogueCaisson}
           matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresCaisson !== null}
-          onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} />
+          onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} onAmenager={() => setPanneau("armoire")} />
       )}
       {(outilId === "facades-tiroirs" || outilId === "lineaire-niche") && (
         <BarreAgencementBois id={outilId} s={saisieAgencement} modifier={setSaisieAgencement} catalogue={catalogueCaisson}

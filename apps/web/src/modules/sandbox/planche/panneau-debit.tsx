@@ -10,7 +10,7 @@
  * ouvert. Aucun prix, aucune chute ni surcote.
  */
 import { useEffect, useState } from "react";
-import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, type TableauExport, COTES_PANNEAU, cellulesDebit, cellulesDebitPanneaux, mmAuDixieme } from "@parcours/sandbox-planche-model";
+import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, type TableauExport, type LigneReservationBois, COTES_PANNEAU, cellulesDebit, cellulesDebitPanneaux, mmAuDixieme } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { type CleMessage, LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -20,6 +20,12 @@ import type { ReglagesDebit } from "./reglages-debit";
 import { imprimerTableau, type OuvrirFenetre } from "./imprimer-tableau";
 
 const PICTO_IMPRIMER = { source: "tabler", nom: "printer", teinte: "objets" } as const;
+const PICTO_CSV_RESERVATIONS = { source: "tabler", nom: "file-type-csv", teinte: "objets" } as const;
+/** Nombres de réservations par genre (0 si absent). */
+export const comptesReservations = (r: readonly LigneReservationBois[] = []) => ({
+  tringles: String(r.find((x) => x.genre === "tringle")?.nombre ?? 0),
+  coulisses: String(r.find((x) => x.genre === "coulisses")?.nombre ?? 0),
+});
 
 /** Source lisible et traduite : les noms, éditions, pages et lignes sont des données ; seuls les mots sont traduits. */
 function texteSource(s: SourceSection): string {
@@ -76,6 +82,10 @@ export interface DonneesDebitPanneaux {
   readonly totaux: readonly TotalMatiere[];
   readonly chants: readonly TotalChant[];
   readonly nomMatiere: (id: Id) => string;
+  /** Skrine, M2 : réservations de quincaillerie (tringles, coulisses), comptées à part, jamais comme panneaux. */
+  readonly reservations?: readonly LigneReservationBois[];
+  /** Télécharge le CSV des réservations, fichier séparé du gabarit de découpe. */
+  readonly onCsvReservations?: () => void;
   /** Format brut (« longueur × largeur » en mm, vide = effacé) ou source de la matière, saisis dans les totaux. */
   readonly onMatiere: (id: Id, valeurs: { readonly format?: string; readonly source?: string }) => void;
 }
@@ -113,7 +123,7 @@ const langueImprimee = (): "fr" | "en" => (LANGUE_INTERFACE === "en" ? "en" : "f
  * en pied, les pièces mises à l'échelle (écartées du débit) sont comptées et nommées sous le tableau ; profilés : le pied
  * du CSV.
  */
-export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles: readonly LigneDebit[], panneaux: Pick<DonneesDebitPanneaux, "lignes" | "nomMatiere">): TableauExport | null {
+export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles: readonly LigneDebit[], panneaux: Pick<DonneesDebitPanneaux, "lignes" | "nomMatiere" | "reservations">): TableauExport | null {
   const fr = langueImprimee() === "fr";
   // Mêmes nombres que le CSV ; en français, la virgule décimale (le CSV garde le point).
   const nombreImprime = (v: string | number): string | number => (fr && typeof v === "number" ? String(v).replace(".", ",") : v);
@@ -133,6 +143,8 @@ export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles
     const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === 1 && pieces ? t(pieces === 1 ? "planche.debit.imprimer.total.ecartees.un" : "planche.debit.imprimer.total.ecartees", { n: String(pieces) }) : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
     const noms = ecartees.map((l) => [l.reperes.join(", "), l.designation].filter(Boolean).join(" ") + (l.nombre > 1 ? ` × ${l.nombre}` : "")).join(" ; ");
     const notes = pieces ? [t(pieces === 1 ? "planche.debit.imprimer.ecartees.un" : "planche.debit.imprimer.ecartees", { n: String(pieces), noms })] : [];
+    // Réservations de quincaillerie (M2) : sous le tableau, jamais dans ses lignes.
+    if (panneaux.reservations?.length) notes.push(t("planche.debit.imprimer.reservations", comptesReservations(panneaux.reservations)));
     return { titre: t("planche.debit.imprimer.titre"), langue: langueImprimee(), entetes: entetesImprimes(COLONNES_IMPRIMEES_PANNEAUX), lignes, total, notes };
   }
   if (profiles.length === 0) return null;
@@ -330,6 +342,16 @@ function OngletPanneaux({ donnees, reglages, onReglages, onLigne, lecture }: { d
         </tfoot>
       </table>
       <p className="inspecteur-aide">{t("planche.debit.panneaux.aide")}</p>
+      {!!donnees.reservations?.length && (
+        <div className="planche-debit-reservations" data-planche-debit-reservations>
+          <p>{t("planche.debit.reservations", comptesReservations(donnees.reservations))}</p>
+          {donnees.onCsvReservations && (
+            <button type="button" onClick={donnees.onCsvReservations} data-planche-debit-reservations-csv>
+              <Pictogramme picto={PICTO_CSV_RESERVATIONS} /> {t("planche.debit.reservations.csv")}
+            </button>
+          )}
+        </div>
+      )}
       <table className="planche-debit-table" data-planche-debit-totaux>
         <thead>
           <tr>

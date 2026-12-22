@@ -1,11 +1,13 @@
 /** F08.3/4. Sources de recette uniques et contrôles API/Chromium. Exécuter exclusivement sur une base jetable. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 
+mkdirSync(process.env.OUT ?? "atelier-captures/planche-caissons-bois", { recursive:true });
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const loopback = url => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
 if (!process.env.DATABASE_URL || !loopback(base) || !loopback(process.env.DATABASE_URL) || process.env.FADI_BOIS_BASE_JETABLE !== "1") {
@@ -112,8 +114,51 @@ try {
   await bibliotheque.locator(`[data-planche-bois-reference="${id}@2"]`).waitFor();
   await bibliotheque.locator("[data-planche-bois-variantes]").waitFor();
   assert.match(await bibliotheque.innerText(), /ESSAI-01/);
+
+  // Skrine, M2 : armoire en colonnes. Même outil, un aménagement par colonne, champs vides bloquants, un pas.
+  await vue.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.press("Shift+B");
+  await page.keyboard.press("3");
+  await page.waitForFunction(()=>window.fadiPlanche.outil() === "caisson");
+  for (const [k,v] of Object.entries({ largeur:"2,4 m", hauteur:"2,3 m", profondeur:"60 cm", epaisseur:"19 mm", colonnes:"3" })) await champ(k).fill(v);
+  await barre.locator("[data-planche-caisson-armoire]").check();
+  const armoire = page.locator("[data-planche-armoire]");
+  await armoire.waitFor();
+  const poser = armoire.locator("[data-planche-armoire-poser]");
+  assert.equal(await poser.isEnabled(),false);
+  assert.equal(await armoire.locator("[data-planche-armoire-motif]").getAttribute("data-planche-armoire-motif"),"planche.armoire.motif.genre");
+  const colonne = async (i, genre, champs) => {
+    await armoire.locator(`[data-planche-armoire-colonne="${i}"]`).click();
+    await armoire.locator("[data-planche-armoire-genre]").selectOption(genre);
+    for (const [k,v] of Object.entries(champs)) await armoire.locator(`[data-planche-armoire-champ="${k}"]`).fill(v);
+  };
+  await colonne(0,"etageres",{ cases:"5" });
+  await armoire.locator("[data-planche-armoire-plus]").click();
+  await colonne(1,"penderie",{ penderie:"1,7" });
+  await colonne(2,"tiroirs",{ tiroirs:"0,2; 0,2", jeu:"2 mm", jeuCoulisse:"12,5 mm", profondeurTiroir:"45 cm" });
+  await armoire.locator("[data-planche-armoire-apercu]").filter({ hasText:"tringles 1, paires de coulisses 2" }).waitFor();
+  const pasArmoire = await page.evaluate(()=>window.fadiPlanche.pas());
+  const origine = await pointVisiblePlanche(page, {x:3,y:0,z:0});
+  assert.ok(origine);
+  await page.mouse.click(origine.x,origine.y);
+  await page.waitForFunction(()=>!!window.fadiPlanche.etatOutil()?.origine);
+  await poser.click();
+  await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().definitions).some(d=>d.nom === "Armoire" && d.donnees?.bois?.cotes?.amenagements?.length === 3));
+  const posee = await page.evaluate(()=>{
+    const defs = Object.values(window.fadiPlanche.modele().definitions);
+    return { reservations:defs.filter(d=>d.donnees?.bois?.format === "reservation-bois/1").map(d=>d.donnees.bois.genre).sort(), pas:window.fadiPlanche.pas() };
+  });
+  assert.deepEqual(posee.reservations,["coulisses","coulisses","tringle"]);
+  assert.equal(posee.pas,pasArmoire+1);
+  await page.screenshot({ path:`${process.env.OUT ?? "atelier-captures/planche-caissons-bois"}/armoire-bureau.png` });
+  // Téléphone 390 px : croquis pleine largeur, boutons de 44 px.
+  await page.setViewportSize({ width:390, height:844 });
+  const hPlus = await armoire.locator("[data-planche-armoire-suivante]").evaluate(b=>b.getBoundingClientRect().height);
+  assert.ok(hPlus >= 44, `bouton ▸ de ${hPlus} px`);
+  await page.screenshot({ path:`${process.env.OUT ?? "atelier-captures/planche-caissons-bois"}/armoire-telephone.png` });
   assert.deepEqual(erreurs,[]);
-  console.log("F08 : aperçu sans écriture, import atomique et versionné, outils référencés, caisson natif posé en un seul pas.");
+  console.log("F08 : aperçu sans écriture, import atomique et versionné, outils référencés, caisson natif posé en un seul pas ; M2 : armoire en colonnes, réservations hors débit, 390 px.");
 } finally {
   if (navigateur) await navigateur.close();
   // Versions de catalogue immuables (déclencheurs de 0061) : rien à retirer, l'identifiant de recette est unique.
