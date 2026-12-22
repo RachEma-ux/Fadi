@@ -19,6 +19,8 @@ import type { Camera, Composition, PointGeographique } from "@parcours/geodata-m
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
+import { viderSiInchange } from "../../../lib/saisie-gardee";
+import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -58,6 +60,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   };
   useEffect(charger, [archives, p.carte?.revision, p.carte?.id]);
   const [enCours, enregistrer] = useState(false);
+  const copie = useUnSeulEnvoi();
   const boutonVue = useRef<HTMLButtonElement>(null);
   const formulaire = vue || !p.carte || !!p.enregistrerSous;
   function fermerSaisie() {
@@ -122,7 +125,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           )}
           <p className="gd-discret" data-gd-collections-de-carte>{p.carte.collections.length ? <>{"Dans les collections : "}<span translate="no">{p.carte.collections.map((c) => c.nom).join(", ")}</span></> : "Dans aucune collection."}</p>
           <div className="gd-actions">
-            <button type="button" onClick={() => void agir(async () => p.onOuvrir((await api.dupliquerCarte(p.carte!.id)).id))}>Dupliquer</button>
+            <button type="button" disabled={copie.enCours} onClick={() => void agir(async () => { const c = await copie.lancer(p.carte!.id, (cle) => api.dupliquerCarte(p.carte!.id, {}, cle)); if (c) p.onOuvrir(c.id); })}>Dupliquer</button>
             <button type="button" onClick={() => void agir(async () => { await api.archiverCarte(p.carte!.id); p.onNouvelle(); })}>Archiver</button>
             <button type="button" onClick={p.onNouvelle}>Nouvelle carte</button>
           </div>
@@ -179,6 +182,8 @@ export function Etudes(p: {
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
+  const creation = useUnSeulEnvoi();
+  const recalcul = useUnSeulEnvoi();
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
@@ -186,8 +191,10 @@ export function Etudes(p: {
   const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
     try {
       setErreur(null);
-      await api.creerZone({ nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance });
-      setNom(""); setTexte("");
+      const corps = { nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance };
+      // Un double clic n'envoie qu'une demande ; la même demande renvoyée après un échec ne crée pas une seconde zone.
+      if (!(await creation.lancer(corps, (cle) => api.creerZone(corps, cle)))) return;
+      setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
       p.onAnnulerTrace();
       p.onZonesChangees();
     } catch (e) {
@@ -215,7 +222,7 @@ export function Etudes(p: {
           <h3>{p.tracePret.outil === "zone" ? "Enregistrer la zone dessinée" : "Enregistrer l'annotation"}</h3>
           <label className="gd-champ">Nom<input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} data-gd-nom-zone /></label>
           <label className="gd-champ">Texte<textarea value={texte} onChange={(e) => setTexte(e.target.value)} maxLength={2000} /></label>
-          <button type="submit" data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
+          <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
         </form>
       )}
       <details className="gd-formulaire" data-gd-zone-par-coordonnees>
@@ -229,7 +236,7 @@ export function Etudes(p: {
           <p className="gd-discret">WGS 84, en degrés décimaux.</p>
           {(["lonMin", "latMin", "lonMax", "latMax"] as const).map((k) => <label key={k} className="gd-champ">{({ lonMin: "Longitude minimale", latMin: "Latitude minimale", lonMax: "Longitude maximale", latMax: "Latitude maximale" })[k]}<input inputMode="decimal" value={bbox[k]} onChange={(e) => setBbox({ ...bbox, [k]: e.target.value })} required /></label>)}
           <label className="gd-champ">Nom<input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} /></label>
-          <button type="submit">Créer la zone</button>
+          <button type="submit" disabled={creation.enCours}>Créer la zone</button>
         </form>
       </details>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
@@ -262,7 +269,7 @@ export function Etudes(p: {
       {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
       <h3>Analyses</h3>
       {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await api.analyser(a.zoneId, a.coucheId); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
+      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
     </div>
   );
 }

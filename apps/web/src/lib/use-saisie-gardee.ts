@@ -1,0 +1,30 @@
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { UnSeulEnvoi, saisiePour, type Egal, type EtatSaisie, type SaisieGardee } from "./saisie-gardee";
+
+/**
+ * Relie un champ à sa saisie gardée (`saisie-gardee.ts`). `valeur` : la valeur du serveur telle que l'écran l'afficherait.
+ * `cle` nomme l'objet modifié (projet, étape, champ…), unique et stable : quand l'écran passe d'un objet à l'autre sans
+ * être recréé, le champ prend la saisie du nouvel objet et celle du premier reste gardée sous sa clé.
+ * L'écran appelle `controle.taper(...)` à la frappe et `controle.soumettre(...)` à la validation, et montre `etat.echec` et `etat.autre`.
+ */
+export function useSaisieGardee<T>(valeur: T, { cle, egal }: { cle: string; egal?: Egal<T> }): { etat: EtatSaisie<T>; controle: SaisieGardee<T> } {
+  const [lien, setLien] = useState(() => ({ cle, controle: saisiePour(cle, valeur, egal) }));
+  let { controle } = lien;
+  if (lien.cle !== cle) {
+    // Pendant le rendu : aucun affichage ne montre la saisie d'un autre objet.
+    controle = saisiePour(cle, valeur, egal);
+    setLien({ cle, controle });
+  }
+  // Troisième argument : rendu sans navigateur (`renderToStaticMarkup`, essais et documents), le même état.
+  const etat = useSyncExternalStore(controle.abonner, controle.etat, controle.etat);
+  // Avant l'affichage : la valeur relue ne clignote pas. `recevoir` est sans effet quand rien n'a changé.
+  useLayoutEffect(() => { controle.recevoir(valeur); }, [controle, valeur]);
+  return { etat, controle };
+}
+
+/** Un seul envoi à la fois pour un bouton qui crée : `disabled={enCours}` et `lancer(contenu, (cle) => …)`. */
+export function useUnSeulEnvoi(): { enCours: boolean; lancer: UnSeulEnvoi["lancer"] } {
+  const [enCours, setEnCours] = useState(false);
+  const [verrou] = useState(() => new UnSeulEnvoi(setEnCours));
+  return { enCours, lancer: verrou.lancer };
+}

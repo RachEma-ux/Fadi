@@ -45,6 +45,8 @@ export async function appelerFichier(chemin: string): Promise<Blob> {
   return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
+/** Création : `cle` identifie la demande ; la même demande renvoyée rend l'objet déjà créé au lieu d'un second. */
+const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), headers: { "Idempotency-Key": cle } });
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
@@ -511,15 +513,15 @@ export const api = {
   creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
     envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
-  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
+  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),
   collections: () => appeler<{ collections: CollectionRecue[] }>("/collections"),
   collection: (id: string) => appeler<CollectionDetail>(`/collections/${encodeURIComponent(id)}`),
-  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>("/collections", "POST", corps),
+  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }, cle: string) => creer<CollectionDetail>("/collections", corps, cle),
   enregistrerCollection: (id: string, corps: { revisionAttendue: number; nom?: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>(`/collections/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerCollection: (id: string) => envoyer<void>(`/collections/${encodeURIComponent(id)}`, "DELETE"),
   emplacements: () => appeler<{ emplacements: EmplacementRecu[] }>("/emplacements"),
-  creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
+  creerEmplacement: (e: EmplacementGeoData, cle: string) => creer<EmplacementRecu>("/emplacements", e, cle),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
   // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
@@ -537,7 +539,7 @@ export const api = {
     return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
-  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
+  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),

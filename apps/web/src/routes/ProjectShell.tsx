@@ -154,7 +154,8 @@ export function ProjectShell() {
       )}
       <ConflictPanel projectId={projectId} />
 
-      <main className={`module-content${activeModule === "parcours" || activeModule === "atelier" ? " module-content-parcours" : ""}`}>
+      {/* `key` : d'un projet à l'autre, les écrans sont recréés ; ni texte en cours ni envoi en attente ne passe dans le second. */}
+      <main key={projectId} className={`module-content${activeModule === "parcours" || activeModule === "atelier" ? " module-content-parcours" : ""}`}>
         {activeModule === "parcours" && <ParcoursModule projectId={projectId} />}
         {activeModule !== "parcours" && notice && <HarmonieToast text={notice} onDone={() => navigate(`${location.pathname}${location.search}`, { replace: true, state: null })} />}
         {activeModule === "atelier" && (

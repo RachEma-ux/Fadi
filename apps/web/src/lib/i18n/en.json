@@ -19742,5 +19742,16 @@
 "Plus de 5000 objets dans la zone : rien n'est tronqué ni affiché en partie.": "More than 5000 features in the zone: nothing is truncated or partly displayed.",
 "Réponse du fournisseur trop lourde pour la zone : rien n'est tronqué ni affiché en partie.": "Provider response too large for the zone: nothing is truncated or partly displayed.",
 "Réponse du fournisseur illisible.": "Unreadable provider response.",
-"Zone non lue.": "Zone not read."
+"Zone non lue.": "Zone not read.",
+"{0} : modifié entre-temps, le serveur porte « {1} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.": "{0}: changed in the meantime, the server now holds “{1}”. Your entry is kept; confirm again to replace it.",
+"Données du site modifiées entre-temps. Le serveur porte : {0}. Votre saisie est gardée ; enregistrez de nouveau pour les remplacer.": "Site data changed in the meantime. The server now holds: {0}. Your entry is kept; save again to replace it.",
+"vide": "empty",
+"Côté d’approche étudié « {0} »": "Approach side studied “{0}”",
+"Nature de l’approche « {0} »": "Nature of the approach “{0}”",
+"Priorité du scénario « {0} »": "Scenario priority “{0}”",
+"Contexte côté approche « {0} »": "Context on the approach side “{0}”",
+"Contexte à l’arrière « {0} »": "Context at the rear “{0}”",
+"Source / date / portée « {0} »": "Source / date / scope “{0}”",
+"Observation ou hypothèse de contexte « {0} »": "Observation or context assumption “{0}”",
+"Repère géographique du centre": "Geographic marker of the centre"
 }

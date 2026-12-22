@@ -19,6 +19,7 @@ import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/
 /** Propriétaire ou éditeur : choisit l'audience d'un fil (le serveur en décide et filtre). */
 const deLEquipe = (role: string | undefined) => role === "proprietaire" || role === "editeur";
 import { LOCALE } from "../../../lib/i18n";
+import { viderSiInchange } from "../../../lib/saisie-gardee";
 import { ancrageSelection, objetsPresents, regrouperFils } from "./fils";
 import { ObservationCommentaire, type ContexteObservation } from "./Observation";
 import { compterFiltres, FILTRE_LIBELLE, FILTRES, filtrerFils, type FiltreObservations } from "./observations";
@@ -115,6 +116,8 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
   const [error, setError] = useState("");
   const enCours = useRef(false);
   const demande = useRef<{ cle: string; id: string } | null>(null);
+  const bodyCourant = useRef(body);
+  bodyCourant.current = body;
   const { citables, nonEnregistres } = ancrageSelection(props.selection, props.revision);
   const objets = !props.parentId && ancrer ? citables : [];
   async function envoyer(e: FormEvent) {
@@ -126,8 +129,10 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
     const input = { body: texte, ...(props.parentId ? { parentId: props.parentId } : {}), ...(objets.length ? { objectIds: objets, revisionId: props.revisionId } : {}), ...(!props.parentId && props.equipe && lecteurs ? { audience: "projet" as const } : {}) };
     try {
       await api.createStudioComment(props.projectId, props.studyId, props.variantId, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
-      demande.current = null; setBody(""); setLecteurs(false);
-      props.surEnvoye(); props.surFermer?.();
+      demande.current = null;
+      props.surEnvoye();
+      // Le message commencé pendant l'envoi reste à l'écran.
+      if (viderSiInchange(texte)(bodyCourant.current) === "") { setBody(""); setLecteurs(false); props.surFermer?.(); }
     } catch (err) {
       setError(err instanceof ApiError && err.status < 500 && err.status !== 408 ? "Commentaire refusé par le serveur." : "Envoi non confirmé. Réessayez : le même commentaire sera rejoué sans doublon.");
     } finally { enCours.current = false; setEnvoi(false); }
