@@ -9,7 +9,7 @@ import "./section-pliable.css";
  * n'importe rien du Studio (independance.test.ts) : ce composant est l'équivalent de `SectionPliee`.
  */
 export function SectionPliable({ nom, titre, resume, resultat, alerte = false, children }: {
-  nom: string; titre: string; resume: ReactNode; resultat?: unknown; alerte?: boolean; children: ReactNode;
+  nom: string; titre: ReactNode; resume: ReactNode; resultat?: unknown; alerte?: boolean; children: ReactNode;
 }) {
   const [ouverte, setOuverte] = useState(resultat !== undefined);
   useEffect(() => { if (resultat !== undefined) setOuverte(true); }, [resultat]);

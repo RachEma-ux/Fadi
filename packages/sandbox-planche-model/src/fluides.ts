@@ -220,10 +220,37 @@ function calculerBilan(f: Fluides, traversees: readonly { conduit: string; porte
   return { reperes, piquages, lignes: [...lignes.values()], tes, constats, coordinationEvaluee: traversees !== null };
 }
 
+/** Rangs d'usage (« Équipement 1 », « Conduit 3 », « Raccord 2 ») : ordre de création, lu dans le numéro de l'identifiant,
+ * donc le même à chaque affichage et dans le CSV. Couper un conduit donne un rang neuf au tronçon aval seulement. */
+export function rangsFluides(f: Fluides) {
+  const numero = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
+  const rangs = (elements: readonly { readonly id: string }[]) => {
+    const tries = elements.map(e => e.id).sort((a, b) => {
+      const na = numero(a), nb = numero(b);
+      return na === nb ? (a < b ? -1 : a > b ? 1 : 0) : na - nb;
+    });
+    return new Map(tries.map((id, i) => [id, i + 1]));
+  };
+  return { equipements: rangs(f.equipements), conduits: rangs(f.conduits), raccords: rangs(f.piquages) };
+}
+
+/** Repère d'un port tel qu'il s'affiche : une lettre seule en capitale, sauf si elle se confondrait avec un autre port. */
+export function nomPortFluide(f: Fluides, equipement: string, port: string): string {
+  if (!/^[a-z]$/.test(port)) return port;
+  const majuscule = port.toUpperCase();
+  return f.equipements.find(e => e.id === equipement)?.ports.some(p => p.id === majuscule) ? port : majuscule;
+}
+
 /** Lignes de la section Fluides dans le CSV à sept colonnes de la nomenclature F21.3. */
 export function lignesCsvFluides(f: Fluides): string[] {
   const { lignes, tes, reperes, piquages } = calculerBilan(f, null);
-  const noms = new Map(f.reseaux.map(r => [r.id, r.nom + " [" + r.id + "]"]));
+  const rangs = rangsFluides(f);
+  // Deux réseaux homonymes se distinguent par leur rang de création, jamais par un identifiant technique.
+  const noms = new Map(f.reseaux.map(r => {
+    const homonymes = f.reseaux.filter(x => x.nom === r.nom);
+    return [r.id, homonymes.length > 1 ? `${r.nom} (${homonymes.indexOf(r) + 1})` : r.nom];
+  }));
+  const conduits = (liste: string[]) => liste.map(id => "Conduit " + rangs.conduits.get(id)).join(", ");
   const texte = (s: string) => '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"';
   const mesure = (n: number | null) => n === null ? "non évaluée" : String(n).replace(".", ",") + " mm";
   const resultat: string[] = [];
@@ -233,11 +260,11 @@ export function lignesCsvFluides(f: Fluides): string[] {
     const designation = s.forme === "tuyau" ? "Tuyau Ø " + mesure(s.diametre) : "Gaine " + mesure(s.largeur) + " × " + mesure(s.hauteur);
     const longueur = l.longueur === null ? texte("non évaluée") : l.longueur.toFixed(3).replace(".", ",");
     const debut = [texte("Fluides"), texte(noms.get(l.reseau)!)];
-    resultat.push([...debut, texte(designation), texte(ids.conduits.join(", ")), l.nombre, longueur, texte("tracé")].join(";"));
-    if (l.coudes) resultat.push([...debut, texte("Coude " + designation), texte(ids.coudes.join(", ")), l.coudes, "", texte("tracé")].join(";"));
+    resultat.push([...debut, texte(designation), texte(conduits(ids.conduits)), l.nombre, longueur, texte("tracé")].join(";"));
+    if (l.coudes) resultat.push([...debut, texte("Coude " + designation), texte(conduits(ids.coudes)), l.coudes, "", texte("tracé")].join(";"));
   }
   for (const [id, nombre] of tes) {
-    resultat.push([texte("Fluides"), texte(noms.get(id)!), texte("Té"), texte(piquages.get(id)!.join(", ")), nombre, "", texte("piquage")].join(";"));
+    resultat.push([texte("Fluides"), texte(noms.get(id)!), texte("Té"), texte(piquages.get(id)!.map(p => "Raccord " + rangs.raccords.get(p)).join(", ")), nombre, "", texte("piquage")].join(";"));
   }
   return resultat;
 }

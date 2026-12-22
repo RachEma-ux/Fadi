@@ -48,7 +48,7 @@ export function apercuConduit(e:EtatConduit,ctx:ContexteOutil) {
     :{forme:e.forme,largeur:valeurs[0]??null,hauteur:valeurs[1]??null};
   const niveau=eq?.niveau ?? (eq?.origine.genre==="composant"?ctx.modele.racine.occurrences[eq.origine.instance]?.niveau:undefined);
   const sol=niveau?ctx.modele.annotations?.niveaux?.[niveau]?.altitude:undefined;
-  if (h!==null && sol===undefined) return "Altitude non évaluée. Niveau de départ absent.";
+  if (h!==null && sol===undefined) return "Non évalué : niveau de départ absent.";
   const altitude=h===null?null:sol!+h;
   const valeur={reseau:e.reseau,depart,coins:e.coins,section,altitude,pente,...(ctx.baliseCourante?{balise:ctx.baliseCourante}:{})};
   try {

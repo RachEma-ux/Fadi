@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { bilanFluides, entreeOutil, ID_CONDUIT, type apercuConduit, type EtatConduit, type Fluides, type ReseauFluide } from "@parcours/sandbox-planche-model";
+import { bilanFluides, nomPortFluide, rangsFluides, entreeOutil, ID_CONDUIT, type apercuConduit, type EtatConduit, type Fluides, type ReseauFluide } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { t, LANGUE_INTERFACE } from "../messages";
 import "./panneau-fluides.css";
@@ -29,20 +29,23 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
   // Le profil relatif dépend uniquement de la pente saisie. Les cotes restent inconnues sans ancrage.
   const pente=vue?.valeur.pente;
   const dy=pente==null?null:Math.max(-26,Math.min(26,110*pente/100));
-  const bout=(b:EtatConduit["arrivee"])=>!b?"":("port" in b?b.equipement+" / "+b.port:t("planche.fluides.te")+" "+b.cible);
+  const rangs=rangsFluides(f);
+  const bout=(b:EtatConduit["arrivee"])=>!b?"":("port" in b
+    ?t("planche.fluides.nom.equipement",{n:String(rangs.equipements.get(b.equipement)??""),port:nomPortFluide(f,b.equipement,b.port)})
+    :t("planche.fluides.te")+" · "+t("planche.fluides.nom.conduit",{n:String(rangs.conduits.get(b.cible)??"")}));
   return <section className="fadi-fluides" data-fluides="5b" onKeyDown={ev=>{
     ev.stopPropagation();
     if(ev.key==="Escape"){ouvrir(false);if(e)configurer("annuler","");}
   }}>
     {!e && <button type="button" disabled={lecture} onClick={activer}><Pictogramme picto={entreeOutil(ID_CONDUIT).pictogramme}/>{t("planche.fluides.titre")}</button>}
-    {e?.element && <p>{e.element.nom} — {t("planche.fluides.poser")}</p>}
+    {e?.element && <p><span translate="no">{e.element.nom}</span> — {t("planche.fluides.poser")}</p>}
     {e && !e.element && <>
       <select aria-label={t("planche.fluides.choix")} disabled={lecture} value={r?.id??""} onChange={ev=>configurer("reseau",ev.target.value)}>
         <option value="">{t("planche.fluides.choix")}</option>
-        {f.reseaux.map(x=><option key={x.id} value={x.id}>{x.nom}</option>)}
+        {f.reseaux.map(x=><option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
       </select>
       {r && <article>
-        <strong><i style={{backgroundColor:r.couleur}}/> {r.nom}</strong> {r.nature}
+        <strong><i style={{backgroundColor:r.couleur}}/> <span translate="no">{r.nom}</span></strong> <span translate="no">{r.nature}</span>
         <p>{t("planche.fluides.ecoulement")} {t(r.ecoulement?"planche.fluides.oui":"planche.fluides.non")}</p>
         <p>{t("planche.fluides.conduits")} {conduits.length} / {t("planche.fluides.longueur")} {total===null?t("planche.fluides.sansPente"):format(total)}</p>
       </article>}

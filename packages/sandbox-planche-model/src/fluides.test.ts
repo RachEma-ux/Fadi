@@ -4,7 +4,7 @@ import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePl
 import { modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { csvNomenclatureElectrique } from "./nomenclature-electrique.js";
 import { describe, expect, it } from "vitest";
-import { axeFluide, bilanFluides, lignesCsvFluides, piquerConduit, type Fluides, type ConduitFluide, type PortFluide } from "./fluides.js";
+import { axeFluide, bilanFluides, lignesCsvFluides, nomPortFluide, piquerConduit, rangsFluides, type Fluides, type ConduitFluide, type PortFluide } from "./fluides.js";
 
 const section = { forme: "tuyau", diametre: 42 } as const;
 const port = (id: string, x: number, y: number): PortFluide => ({ id, x, y, section: null });
@@ -54,7 +54,7 @@ describe("F21.5 · fluides", () => {
     ] };
     const b = bilanFluides(f, null);
     expect(b.tes.get("r")).toBe(1);
-    expect(lignesCsvFluides(f)).toContain('"Fluides";"R [r]";"Té";"t";1;;"piquage"');
+    expect(lignesCsvFluides(f)).toContain('"Fluides";"R";"Té";"Raccord 1";1;;"piquage"');
     const fluides = {...f, conduits:f.conduits.map(c => c.id === "d" ? {...c,section:{...section,diametre:null}} : c)};
     const m = modifierAnnotations(modeleVide(), a => { a.fluides = fluides; }).modele;
     expect(controleFluides(m).filter(c => "bout" in c && "piquage" in c.bout).map(c => c.genre))
@@ -74,7 +74,7 @@ describe("F21.5 · fluides", () => {
 it("exporte sept colonnes, protège les noms saisis et garde les valeurs absentes", () => {
   const f = { ...modele, reseaux: modele.reseaux.map(r => ({ ...r, nom: '=A;"B"' })),
     conduits: [{ ...conduit, pente: null, section: { ...section, diametre: null } }] };
-  expect(lignesCsvFluides(f)).toEqual(['"Fluides";"\'=A;""B"" [r]";"Tuyau Ø non évaluée";"c";1;"non évaluée";"tracé"']);
+  expect(lignesCsvFluides(f)).toEqual(['"Fluides";"\'=A;""B""";"Tuyau Ø non évaluée";"Conduit 1";1;"non évaluée";"tracé"']);
 });
 
 it("scinde au piquage explicite sans déplacer la conduite ni inventer l’altitude de la branche", () => {
@@ -143,7 +143,14 @@ it("conserve les ports sourcés après rotation et laisse une altitude absente n
 it("distingue les réseaux homonymes et ne cite que les conduits coudés sur la ligne des coudes", () => {
   const lignes = lignesCsvFluides({...modele, reseaux:[...modele.reseaux,{...modele.reseaux[0]!,id:"bis"}],
     conduits:[conduit,{...conduit,id:"d",coins:[{x:2,y:1}]},{...conduit,id:"e",reseau:"bis"}]});
-  expect(lignes[0]).toContain('"R [r]";"Tuyau Ø 42 mm";"c, d";2;');
-  expect(lignes[1]).toContain('"R [r]";"Coude Tuyau Ø 42 mm";"d";1;');
-  expect(lignes[2]).toContain('"R [bis]";"Tuyau Ø 42 mm";"e";1;');
+  expect(lignes[0]).toContain('"R (1)";"Tuyau Ø 42 mm";"Conduit 1, Conduit 2";2;');
+  expect(lignes[1]).toContain('"R (1)";"Coude Tuyau Ø 42 mm";"Conduit 2";1;');
+  expect(lignes[2]).toContain('"R (2)";"Tuyau Ø 42 mm";"Conduit 3";1;');
+});
+
+it("numérote dans l'ordre de création, quel que soit le rangement, et garde un port distinct d'un autre", () => {
+  const f = { ...modele, conduits: ["fluide12", "fluide3", "fluide9"].map(id => ({ ...conduit, id })),
+    equipements: [{ ...modele.equipements[0]!, ports: [port("a", 0, 0), port("b", 4, 0), port("B", 2, 3), port("eau", 1, 1)] }] };
+  expect([...rangsFluides(f).conduits]).toEqual([["fluide3", 1], ["fluide9", 2], ["fluide12", 3]]);
+  expect(["a", "b", "B", "eau"].map(p => nomPortFluide(f, "A", p))).toEqual(["A", "b", "B", "eau"]);
 });

@@ -8,7 +8,7 @@
  * s'affiche « non évaluée ».
  */
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
@@ -115,6 +115,8 @@ export interface LigneCable {
 export interface PropsPanneauReseaux {
   readonly fluides?: ReactNode;
   readonly controleFluides?: ReactNode;
+  /** Commande « Contrôler les réseaux » : le contrôle seul, sous l'en-tête du panneau et sa croix. */
+  readonly controleSeul?: boolean;
   readonly nomenclatureFluides?: ReactNode;
   readonly lignes: readonly LigneCircuit[];
   readonly appareils: readonly AppareilElectrique[];
@@ -175,6 +177,12 @@ const ONGLETS: readonly OngletReseaux[] = ["circuits", "appareils", "fluides", "
 
 export function PanneauReseaux(p: PropsPanneauReseaux) {
   const [edition, setEdition] = useState<{ readonly id: string; readonly v: SaisieCircuit } | null>(null);
+  // Les onglets tiennent sur une ligne qui défile : l'onglet ouvert reste visible.
+  const onglets = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const barre = onglets.current, actif = barre?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (barre && actif) barre.scrollLeft = actif.offsetLeft - barre.offsetLeft - (barre.clientWidth - actif.offsetWidth) / 2;
+  }, [p.onglet]);
   const nonSaisi = t("planche.reseaux.non-saisi");
   const nonEvaluee = t("planche.reseaux.non-evaluee");
   const nomCircuit = (id: string | null) => (id ? (p.lignes.find((l) => l.circuit.id === id)?.circuit.nom ?? id) : "");
@@ -199,7 +207,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
   const pose = p.pose;
   return (
     <div className="planche-controle planche-reseaux" data-planche-reseaux={p.onglet}>
-      <div className="planche-reseaux-onglets" role="tablist">
+      <div className="planche-reseaux-onglets" role="tablist" ref={onglets}>
         {ONGLETS.map((o) => (
           <button key={o} type="button" role="tab" aria-selected={p.onglet === o} className={p.onglet === o ? "actif" : ""} onClick={() => p.onOnglet(o)} data-planche-reseaux-onglet={o}>
             {t(`planche.reseaux.onglet.${o}` as CleMessage)}
@@ -318,7 +326,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
-      {p.onglet === "fluides" && <>{p.fluides}{p.controleFluides}</>}
+      {p.onglet === "fluides" && <>{!p.controleSeul && p.fluides}{p.controleFluides}</>}
       {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );

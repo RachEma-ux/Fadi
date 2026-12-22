@@ -19831,7 +19831,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "solaire" && outilId === ID_PANNEAUX_SOLAIRES ? (vueOutilErreurSolaire() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
-                onOnglet={setReseauOnglet}
+                onOnglet={(o) => { ouvrirControle(0); setReseauOnglet(o); }}
+                controleSeul={controleActif}
                 onChoisir={setReseauChoisi}
                 onNouveau={nouveauCircuit}
                 onModifier={modifierCircuitUi}

@@ -10,6 +10,11 @@ const {outputFiles}=await build({
     import {createRoot} from "react-dom/client";
     import Planche from "./modules/sandbox/SandboxPlanche";
     import "./style.css";
+    import {LANGUE} from "./lib/i18n";
+    import {Traducteur} from "./lib/i18n/traduire";
+    import {demarrerTraductionDom} from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    if(LANGUE==="en")demarrerTraductionDom(new Traducteur(en));
     createRoot(document.getElementById("root")).render(<Planche/>);
   `},bundle:true,minify:true,write:false,outdir:"out",jsx:"automatic",format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"},
@@ -87,14 +92,19 @@ try {
     await viser(b);
     await valider.waitFor({timeout:5000});
     await saisir("section","42");
-    assert.match(await panel.innerText(),/Pente absente|Missing slope/);
+    assert.match(await panel.innerText(),/pente absente|missing slope/);
     await valider.click();
     assert.equal((await etat()).conduits[0].pente,null);
     await porte("Shift+Digit3");
-    const sansPente=page.locator("[data-constat=pente-inconnue]");
-    assert.match(await sansPente.innerText(),/Pente non saisie|No slope entered/);
+    // Règle des cartes : chaque section naît pliée, son résumé d'une ligne reste visible.
+    const deplier=async racine=>{
+      assert.equal(await racine.locator("details[open]").count(),0);
+      for(const s of await racine.locator("details > summary").all()) await s.click();
+    };
+    assert.match(await page.locator("[data-section-pliable=fluides-pente-inconnue] summary").innerText(),/pente non saisie.*1 constat|no slope entered.*1 finding/s);
     await page.locator("[data-planche-reseaux-onglet=nomenclature]").click();
-    assert.match(await page.locator("[data-nomenclature-fluides]").innerText(),/Pente absente|Missing slope/);
+    await deplier(page.locator("[data-nomenclature-fluides]"));
+    assert.match(await page.locator("[data-nomenclature-fluides]").innerText(),/pente absente|missing slope/);
     await vue.focus();
     await page.keyboard.press("Control+z");
     assert.deepEqual(await etat(),f);
@@ -108,6 +118,8 @@ try {
     await saisir("pente","0");
     assert.equal(await pas(),avant);
     assert.equal(await panel.locator("article svg[role=img]").count(),1);
+    assert.match(await panel.locator("article").first().innerText(),/^\s*R Essai/);
+    assert.match(await panel.innerText(),/(Équipement|Equipment) 1, port A[\s\S]*(Équipement|Equipment) 1, port B/);
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth));
     assert.equal(await panel.locator("button:not(:has(svg))").count(),0);
     if(process.env.OUT){
@@ -137,10 +149,20 @@ try {
     const controle=page.locator("[data-controle-fluides]");
     await porte("Shift+Digit3");
     await page.waitForFunction(()=>document.activeElement?.hasAttribute("data-controle-fluides"),null,{timeout:5000});
+    assert(await page.locator("[data-planche-panneau=reseaux-electriques] .canevas-fermer").isVisible());
+    const tete=await page.locator("[data-planche-panneau=reseaux-electriques]").evaluate(n=>{
+      const croix=n.querySelector(".canevas-fermer").getBoundingClientRect(),cadre=n.getBoundingClientRect();
+      const onglets=[...n.querySelectorAll("[role=tab]")].map(o=>Math.round(o.getBoundingClientRect().top));
+      return {croix:croix.top>=cadre.top&&croix.right<=cadre.right,lignes:new Set(onglets).size};
+    });
+    assert.deepEqual(tete,{croix:true,lignes:1});
+    if(process.env.OUT) await page.screenshot({path:process.env.OUT+"/controle-plie-"+width+".png"});
+    await deplier(controle);
+    assert.doesNotMatch(await controle.innerText(),/fluide\d/);
     assert.equal(await controle.locator("[data-constat=contre-pente]").count(),1);
     const ecart=controle.locator("[data-constat=sections-differentes]");
-    assert.match(await ecart.innerText(),langue==="fr"?/Raccord.*Diamètre 42 mm.*Diamètre 56 mm/s:/Fitting.*Diameter 42 mm.*Diameter 56 mm/s);
-    assert.doesNotMatch(await controle.innerText(),/[Ø×·]/);
+    assert.match(await ecart.innerText(),langue==="fr"?/Raccord 1.*Diamètre 42 mm.*Diamètre 56 mm/s:/Fitting 1.*Diameter 42 mm.*Diameter 56 mm/s);
+    assert.doesNotMatch(await controle.innerText(),/[Ø×]/);
     assert.equal((await ecart.locator("button").innerText()).trim(),langue==="fr"?"Voir":"View");
     assert.match(await controle.innerText(),/Contre-pente|Adverse slope/);
     assert.equal(await controle.locator("button:not(:has(svg))").count(),0);
@@ -151,10 +173,11 @@ try {
     if(process.env.OUT) await page.screenshot({path:process.env.OUT+"/controle-"+width+".png"});
     await page.locator("[data-planche-reseaux-onglet=nomenclature]").click();
     const liste=page.locator("[data-nomenclature-fluides]");
+    await deplier(liste);
     // Aucun porteur déclaré : la coordination n'est pas évaluée, aucun conduit compté « non évalué » (constat à part).
     assert.equal(await liste.locator("[data-fluides-non-evalues]").count(),0);
     assert.match(await liste.innerText(),/Tés 1|Tees 1/);
-    assert.doesNotMatch(await liste.innerText(),/[Ø×·]/);
+    assert.doesNotMatch(await liste.innerText(),/[Ø×]|fluide\d/);
     const exporter=page.locator("[data-planche-reseaux-exporter-csv]");
     assert.equal((await exporter.innerText()).trim(),langue==="fr"?"Exporter en CSV":"Export as CSV");
     assert.equal(await exporter.locator("svg").count(),1);
@@ -164,11 +187,12 @@ try {
     const lignes=readFileSync(await download.path(),"utf8").split(/\r?\n/).filter(l=>l.startsWith('"Fluides";'));
     assert.equal(lignes.length,3);
     assert(lignes.every(l=>l.split(";").length===7));
-    assert(lignes.every(l=>l.split(";")[1]===`"R [${te.reseaux[0].id}]"`));
-    const reperes=diametre=>te.conduits.filter(c=>c.section.diametre===diametre).map(c=>c.id).join(", ");
+    assert(lignes.every(l=>l.split(";")[1]==='"R"'));
+    const numeros=te.conduits.map(c=>+c.id.match(/\d+$/)[0]).sort((x,y)=>x-y),rang=id=>numeros.indexOf(+id.match(/\d+$/)[0])+1;
+    const reperes=diametre=>te.conduits.filter(c=>c.section.diametre===diametre).map(c=>"Conduit "+rang(c.id)).join(", ");
     assert(lignes.some(l=>l.includes(`42 mm";"${reperes(42)}";2;`)));
     assert(lignes.some(l=>l.includes(`56 mm";"${reperes(56)}";1;`)));
-    assert(lignes.some(l=>l.includes(`"Té";"${te.piquages[0].id}";1;`)));
+    assert(lignes.some(l=>l.includes(`"Té";"Raccord 1";1;`)));
     assert.equal(await pas(),avant+2);
     await vue.focus();
     await page.keyboard.press("Control+z");
