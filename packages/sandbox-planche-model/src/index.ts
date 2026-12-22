@@ -296,3 +296,5 @@ export * from "./planche-c3-pc6.js";
 export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
 export * from "./visibilite-etiquettes.js";
+export * from "./copie-sans-position.js";
+export * from "./presentation-sans-position.js";

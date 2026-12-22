@@ -883,14 +883,14 @@ import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
-import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
+import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from "./serveur-planche";
 import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSauvegarde, type EtatSauvegarde } from "./sauvegarde-brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
-import { type PlancheChargee, type RegleOuverture, regleOuverture } from "./ouverture-vue";
+import { type PlancheChargee, gardeLaVue } from "./ouverture-vue";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
 import { lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { DEFINITIONS_IMAGES_SCENES, REGLAGES_IMAGES_SCENES, planifierImagesScenes, segmentFichier, type ReglagesImagesScenes } from "@parcours/sandbox-planche-model";
@@ -1938,10 +1938,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [dessinCharge, setDessinCharge] = useState(0);
   /** Caméra au début du chargement : si elle a bougé à la fin, la vue a été choisie (personne, scène, session) et reste. */
   const cameraAvantOuverture = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
-  /** Planche affichée, dessins déjà ouverts dans l'onglet et règle de vue du dernier chargement. */
+  /** Planche affichée ; `vueGardee` : le dernier chargement a relu la même Planche, la vue ne bouge pas. */
   const plancheChargee = useRef<PlancheChargee | null>(null);
-  const dessinsOuverts = useRef(new Set<string>());
-  const regleVue = useRef<RegleOuverture>("cadrer");
+  const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
       const id = indexRef.current.courante;
@@ -3274,18 +3273,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     return { min, max };
   }, []);
-  // Première ouverture d'une Planche dans l'onglet (ou fichier importé) : si la vue ne montre pas tout le dessin, il est
-  // cadré comme par « Cadrer ». Le même dessin rechargé garde la vue de la personne (`regleOuverture`).
+  // Passage à une autre Planche (ou première ouverture, fichier importé) : si la vue ne montre pas tout le dessin, il est
+  // cadré comme par « Cadrer ». La même Planche rechargée garde la vue de la personne (`gardeLaVue`).
   const ouvertureCadree = useRef(0);
   useEffect(() => {
     const v = vueRef.current;
     if (!v || dessinCharge === 0 || ouvertureCadree.current === dessinCharge) return;
     ouvertureCadree.current = dessinCharge;
-    if (regleVue.current === "garder") return;
+    if (vueGardee.current) return;
     const avant = cameraAvantOuverture.current;
     if (avant && JSON.stringify(v.etatCamera()) !== JSON.stringify(avant)) return;
     const boite = v.emprise();
-    if (regleVue.current === "si-invisible" && boite && v.toucheVue(boite)) return;
     const { cadre, couvert } = margesOuverture(racineRef.current);
     if (boite && !v.estCadre(boite, couvert)) v.cadrer(boite, cadre);
   }, [dessinCharge, webgl]);
@@ -4393,7 +4391,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setBrouillonCharge(true);
         const { id, brouillonDe } = plancheDe(idx);
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
-        regleVue.current = regleOuverture(plancheChargee.current, chargee, videAvant, dessinsOuverts.current);
+        vueGardee.current = gardeLaVue(plancheChargee.current, chargee, videAvant);
         plancheChargee.current = chargee;
         setDessinCharge((n) => n + 1);
         rafraichir();
@@ -7382,6 +7380,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       (e: unknown) => setGeodataErreur(t(e instanceof ErreurEmplacementsGeoData && e.statut === 404 ? "planche.emplacement.geodata.introuvable" : "planche.emplacement.geodata.erreur")),
     );
   }, [brouillonCharge, readOnly]);
+  // Adresse `/sandbox?planche=<id>` (« Ouvrir » de la page du projet) : même ouverture que « Ouvrir une Planche ».
+  const plancheAOuvrir = useRef(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(PARAMETRE_PLANCHE));
+  useEffect(() => {
+    const id = plancheAOuvrir.current;
+    if (!brouillonCharge || !id) return;
+    plancheAOuvrir.current = null;
+    const adresse = new URL(window.location.href);
+    adresse.searchParams.delete(PARAMETRE_PLANCHE);
+    window.history.replaceState(window.history.state, "", `${adresse.pathname}${adresse.search}${adresse.hash}`);
+    void actionsMenu.listerCompte().then((l) => (l.locales.some((p) => p.info.id === id) ? actionsMenu.ouvrir(id) : actionsMenu.ouvrirDuCompte(id)));
+  }, [brouillonCharge, actionsMenu]);
   // Ouverture depuis GeoData : l'extension « Emplacement » est activée si elle ne l'est pas (choix explicite de la personne,
   // réversible dans Personnaliser), une fois les préférences du compte lues, puis son panneau s'ouvre.
   const [ouvrirEmplacementGeoData, setOuvrirEmplacementGeoData] = useState(false);

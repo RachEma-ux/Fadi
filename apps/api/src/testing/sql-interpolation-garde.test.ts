@@ -22,6 +22,9 @@ const ACCEPTE: Record<string, number> = {
   // SELECT sans verrou propre, quel que soit l'appelant : GET Portfolio (transaction READ ONLY) et POST /versions
   // (transaction d'écriture déjà sous verrous projet, accès et FOR SHARE de la décision, pris hors de ce fragment).
   "lib/autorite-portfolio-studio06.ts": 1,
+  // Pile Studio 05 (#896) : `executeurDeTransaction` découpe un texte SQL écrit dans le code aux marques `$n` ; les
+  // valeurs passent par `sql.param`, seuls les morceaux de texte constants passent par `sql.raw`.
+  "lib/executeur-transaction.ts": 1,
   "db/valider-contraintes.ts": 1,
   "lib/fin-participation.ts": 1,
   "lib/geodata/prix/sauvegarde.ts": 1,
@@ -32,7 +35,15 @@ const ACCEPTE: Record<string, number> = {
   // BD-9.1 : noms de tables de la liste blanche `TABLES_FICHIERS` (quatre tables de fichiers fixes), jamais une saisie.
   "lib/stockage-objet/reprise.ts": 3,
   "lib/studio-archive.ts": 2,
+  // ASP-L14b3 : clause fixe « FOR SHARE » ajoutée selon un booléen, aucune valeur interpolée.
+  "lib/studio05-recit-relecture.ts": 1,
   "lib/volumes-gc.ts": 1,
+  // Pile Studio 05 (#896) : fragments fixes du module — verrou « FOR SHARE OF v » seulement hors READ ONLY (etudes),
+  // SELECTION_ADMIN et taille de page constante PAGE_DECISIONS (publications), SELECT_RESULTAT et verrou fixe
+  // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
+  "routes/analyse-sites-etudes.ts": 1,
+  "routes/analyse-sites-publications.ts": 2,
+  "routes/analyse-sites-resultats.ts": 4,
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,
   "routes/geodata/consultation.ts": 7,

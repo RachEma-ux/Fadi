@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import {
-  cleEtudeStudio, cleReferenceModele, lireContenuK5, lireContratK4, lireHandoffK5, memePublication, referenceK5Publication, texteContrat,
+  cleEtudeStudio, cleReferenceModele, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
+  memePublicationSite, referenceK5Publication, referenceK5PublicationSite, texteContrat,
   type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
   type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DroitsReferencesContrat, type ElementPortfolio,
-  type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type ReferenceK4,
-  type ReferenceK5, type ReferencePortfolio,
+  type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type PublicationSite,
+  type ReferenceK4, type ReferenceK5, type ReferencePortfolio,
 } from "@parcours/domain-model";
 import type { Tx } from "./step-rows.js";
 
@@ -31,6 +32,14 @@ type SourceK5 = {
   readonly publication: PublicationHandoffK5;
   readonly presentation: PresentationPortfolio<EtudeK5>;
 };
+/** Publication figée de Studio 05 (ASP-L14d) : relue telle qu'enregistrée, avec le contenu K5 proposé. */
+type SourceStudio05 = {
+  readonly famille: "k5";
+  readonly origine: "studio05";
+  readonly publicationId: string;
+  readonly publication: PublicationSite;
+  readonly contenu: unknown;
+};
 /** Publication figée de Studio 06 (ECO-L08b-3) : relue telle qu'enregistrée, avec le contenu K5 proposé. */
 type SourceStudio06 = {
   readonly famille: "k5";
@@ -39,25 +48,28 @@ type SourceStudio06 = {
   readonly publication: PublicationEconomique;
   readonly contenu: unknown;
 };
-export type SourcePortfolio = SourceK4 | SourceK5 | SourceStudio06;
+export type SourcePortfolio = SourceK4 | SourceK5 | SourceStudio05 | SourceStudio06;
 
 export type DecisionPortfolio = { readonly famille: "k4"; readonly decision: DecisionK4 }
   | { readonly famille: "k5"; readonly decision: DecisionHandoffK5 }
-  | { readonly famille: "k5"; readonly origine: "studio06"; readonly decision: DecisionK5 };
+  | { readonly famille: "k5"; readonly origine: "studio05" | "studio06"; readonly decision: DecisionK5 };
 
 type DroitsK5 = Pick<AutoriteHandoffK5, "etape" | "droitsHandoff" | "droitsK5"> & {
   readonly famille: "k5";
   readonly contexte: ContexteHandoffK5;
 };
-type DroitsStudio06 = {
+type DroitsStudio<O extends "studio05" | "studio06"> = {
   readonly famille: "k5";
-  readonly origine: "studio06";
+  readonly origine: O;
   readonly contexte: PorteeK5;
   /** Compte pour lequel les relectures « destinataire » ont été résolues. */
   readonly lecteur: string;
   readonly droitsK5: DroitsReferencesContrat<ReferenceK5> | null;
 };
-export type DroitsPortfolio = { readonly famille: "k4"; readonly references: DroitsReferencesContrat<ReferenceK4> | null } | DroitsK5 | DroitsStudio06;
+export type DroitsPortfolio = { readonly famille: "k4"; readonly references: DroitsReferencesContrat<ReferenceK4> | null } | DroitsK5
+  | DroitsStudio05 | DroitsStudio06;
+type DroitsStudio05 = DroitsStudio<"studio05">;
+type DroitsStudio06 = DroitsStudio<"studio06">;
 
 /** Chaque lecture est résolue par l'autorité dans la transaction du dossier. */
 export interface AutoritePortfolio {
@@ -70,9 +82,49 @@ export interface AutoritePortfolio {
 
 /**
  * Aucune autorité de production ne rattache les remises Studio (manifestes `studio.parcours-handoff/1`) aux décisions
- * et destinataires. L'autorité de production de Studio 06 est `autoritePortfolioStudio06`, montée par L08c.
+ * et destinataires. Les autorités de production de Studio 05 (`autoritePortfolioStudio05`, ASP-L14d) et de Studio 06
+ * (`autoritePortfolioStudio06`, L08c) sont montées ensemble sur la route Portfolio (`composerAutoritesPortfolio`, ASP-L14e).
  */
 export const autoritePortfolioNonQualifiee: AutoritePortfolio | null = null;
+
+/** Une autorité et les identités qu'elle seule résout (ASP-L14e). */
+export interface PartAutoritePortfolio {
+  readonly autorite: AutoritePortfolio;
+  readonly possede: (id: IdentitePortfolio) => boolean;
+}
+
+/** Décisions K5 de Studio 05 : identifiants préfixés `s05-<id>`. */
+export const possedeStudio05 = (id: IdentitePortfolio) => id.famille === "k5" && idDecisionK5Studio05(id.decision) !== null;
+/** Décisions K5 de Studio 06 : identifiants numériques nus (ECO-L08b-3). */
+export const possedeStudio06 = (id: IdentitePortfolio) => id.famille === "k5" && /^[1-9]\d{0,17}$/.test(id.decision);
+
+/**
+ * ASP-L14e : autorité composite de production (Studio 05 et Studio 06 pour la famille K5). Chaque identité est résolue
+ * par la seule part qui la possède et sert sa famille ; une identité revendiquée par deux parts, ou par aucune, n'est
+ * pas qualifiée (`null`), jamais attribuée au hasard. Les identifiants sont ceux que chaque part liste et possède,
+ * lus l'un après l'autre dans la transaction du dossier. Montage, à l'intégration des deux piles :
+ *   creerPortfolioRouter(composerAutoritesPortfolio([
+ *     { autorite: autoritePortfolioStudio05, possede: possedeStudio05 },
+ *     { autorite: autoritePortfolioStudio06, possede: possedeStudio06 },
+ *   ]))
+ */
+export function composerAutoritesPortfolio(parts: readonly PartAutoritePortfolio[]): AutoritePortfolio {
+  const partDe = (id: IdentitePortfolio): AutoritePortfolio | null => {
+    const candidates = parts.filter((p) => p.autorite.familles.includes(id.famille) && p.possede(id));
+    return candidates.length === 1 ? candidates[0]!.autorite : null;
+  };
+  return {
+    familles: [...new Set(parts.flatMap((p) => p.autorite.familles))],
+    async identifiants(tx, c) {
+      const ids: IdentitePortfolio[] = [];
+      for (const p of parts) for (const id of await p.autorite.identifiants(tx, c)) if (partDe(id) === p.autorite) ids.push(id);
+      return ids;
+    },
+    async decision(tx, c, id) { return (await partDe(id)?.decision(tx, c, id)) ?? null; },
+    async droits(tx, c, id) { return (await partDe(id)?.droits(tx, c, id)) ?? null; },
+    async source(tx, c, id) { return (await partDe(id)?.source(tx, c, id)) ?? null; },
+  };
+}
 export const cleReferencePortfolio = (r: IdentitePortfolio) => JSON.stringify([r.famille, r.decision]);
 export const empreintePortfolio = (valeur: unknown) => createHash("sha256").update(JSON.stringify(valeur)).digest("hex");
 
@@ -131,6 +183,25 @@ function qualifierK5(source: SourceK5, decision: DecisionHandoffK5, droits: Droi
 }
 
 /**
+ * Réception d'une publication Studio 05 (ASP-L14d) : le contenu K5 est relu sous la décision approuvée et les deux
+ * droits, puis `memePublicationSite` vérifie qu'il désigne exactement la publication figée. Rien n'est recalculé. Le
+ * titre est le nom de l'étude, ou sa question si elle n'a pas de nom ; sans l'un ni l'autre, rien n'est reçu.
+ */
+function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits: DroitsStudio05): ElementPortfolio | null {
+  const lu = lireContenuK5(source.contenu, droits.contexte, decision, droits.droitsK5);
+  if (!lu.ok) return null;
+  const contenu = lu.contenu;
+  const reference = referenceK5PublicationSite(source.publication, source.publicationId);
+  if (!reference || !memePublicationSite(source.publication, source.publicationId, contenu)) return null;
+  const cle = cleEtudeStudio(reference);
+  if (!contenu.etudes.every((e) => cleEtudeStudio(e.ref) === cle && e.empreinte === source.publication.empreinte)) return null;
+  const { nom, question } = source.publication.rapport.cadre;
+  const titre = nom.trim() ? nom : question;
+  if (!texteContrat(titre, 500)) return null;
+  return elementStudio(source, contenu, reference, titre);
+}
+
+/**
  * Réception d'une publication Studio 06 : le contenu K5 est relu sous la décision approuvée et les deux droits,
  * puis `memePublication` vérifie qu'il désigne exactement la publication figée. Aucun montant, aucun recalcul (A19).
  */
@@ -144,7 +215,11 @@ function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits:
   if (!contenu.etudes.every((e) => cleEtudeStudio(e.ref) === cle && e.empreinte === source.publication.empreinte)) return null;
   const titre = source.publication.rapport.question;
   if (!texteContrat(titre, 500)) return null;
+  return elementStudio(source, contenu, reference, titre);
+}
 
+/** Élément reçu d'une publication figée de Studio 05 ou 06 : empreinte de la publication et des conclusions relues. */
+function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: ContenuK5, reference: { readonly revision: string }, titre: string): ElementPortfolio {
   const conclusions = [...contenu.conclusions].sort((a, b) => ordre(a.id, b.id));
   const sha256 = empreintePortfolio([
     source.publication.format, source.publicationId, source.publication.etude, source.publication.etudeRevision,
@@ -152,7 +227,7 @@ function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits:
     lignes(contenu.etudes.map(identiteEtude)),
     lignes(conclusions.map((c) => [c.id, cleEtudeStudio(c.source), c.texte, c.empreinte])),
   ]);
-  // Studio 06 n'a pas d'adresse native épinglée sur une publication : aucun lien n'est fabriqué.
+  // Studio 05 et Studio 06 n'ont pas d'adresse native épinglée sur une publication : aucun lien n'est fabriqué.
   return {
     ref: { famille: "k5", decision: contenu.decision, sha256 },
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
@@ -178,7 +253,10 @@ export async function qualifierElementPortfolio(tx: Tx, autorite: AutoritePortfo
   }
   if (source?.famille === "k5" && "origine" in source && approbation.famille === "k5" && "origine" in approbation
       && droits.famille === "k5" && "origine" in droits) {
-    return qualifierStudio06(source, approbation.decision, droits);
+    return source.origine === "studio05" && droits.origine === "studio05"
+      ? qualifierStudio05(source, approbation.decision, droits)
+      : source.origine === "studio06" && droits.origine === "studio06"
+        ? qualifierStudio06(source, approbation.decision, droits) : null;
   }
   if (source?.famille === "k5" && !("origine" in source) && approbation.famille === "k5" && !("origine" in approbation)
       && droits.famille === "k5" && !("origine" in droits)) {

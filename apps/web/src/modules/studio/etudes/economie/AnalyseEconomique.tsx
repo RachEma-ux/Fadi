@@ -43,11 +43,14 @@ type Onglet = (typeof ONGLETS)[number];
 /** Horizon de Cadrer retenu seulement s'il est un entier de 1 à 1 200 périodes (sinon Cadrer le signale). */
 const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h) && h >= 1 && h <= 1200 ? h : null);
 
-export default function PageAnalyseEconomique() {
+export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeInitiale?: string | null }) {
   const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
+  // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
+  const { ouvrir } = etude;
+  useEffect(() => { if (etudeInitiale) void ouvrir(etudeInitiale); }, [etudeInitiale, ouvrir]);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
   const { scenarios, setSensibilites, setDiagnostic } = etude;
   useEffect(() => {

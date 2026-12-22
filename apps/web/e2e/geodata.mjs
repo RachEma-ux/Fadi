@@ -182,7 +182,7 @@ await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris), Échap la ferme", lignesAide === 26 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (29 lignes), Échap la ferme", lignesAide === 29 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");
@@ -806,7 +806,7 @@ await page.locator("[data-gd-collection-valider-sous]").click();
 await page.waitForFunction((id) => { const e = document.querySelector("[data-gd-collection-ouverte]"); return e && e.getAttribute("data-gd-collection-ouverte") !== id; }, idCollection);
 const idCopie = await panneauCol.getAttribute("data-gd-collection-ouverte");
 const copieBase = await page.evaluate(async (id) => (await (await fetch(`/geodata/api/collections/${id}`)).json()), idCopie);
-check("collection : Enregistrer sous crée une copie (nouveau titre, mêmes cartes dans le même ordre)", copieBase.nom === "Atlas de recette (copie)" && JSON.stringify(copieBase.cartes.map((c) => c.id)) === JSON.stringify([carteB.id, carteA.id]));
+check("collection : Enregistrer sous crée une copie (nouveau titre, mêmes cartes dans le même ordre)", copieBase.nom === "Atlas de recette (copie)" && JSON.stringify(copieBase.cartes.map((c) => c.id)) === JSON.stringify([carteB.id, carteA.id]), JSON.stringify({ nom: copieBase.nom, cartes: copieBase.cartes }));
 // Rouvrir l'originale : tout est conservé ; un clic sur une carte l'ouvre.
 await entreeMenu(page, "collection:ouvrir");
 await page.locator(`[data-gd-collection-ouvrir='${idCollection}']`).click();

@@ -24,7 +24,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -104,6 +104,35 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   res.json({ presentation: presentation(r.rows[0]) });
 });
 
+interface LigneCopie { nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
+const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: PublicationPresentation } => ({
+  nom: l.nom,
+  creeLe: l.cree_le.toISOString(),
+  publication: {
+    format: FORMAT_PUBLICATION,
+    nom: l.nom,
+    scenes: { complete: l.scene_complete.toString("base64"), allegee: l.scene_allegee.toString("base64") },
+    ambiance: l.reglages.ambiance,
+    sons: l.reglages.sons,
+    soleil: l.reglages.soleil,
+  },
+});
+
+/**
+ * Copie encore active d'un compte, telle que rangée ; `null` si elle ne l'est plus. Elle porte la position : elle n'est
+ * servie aux membres d'un projet qu'après `presentationSansPosition`.
+ */
+export async function lirePublicationActive(auteur: string, jeton: string): Promise<(PresentationLue & { creeLe: string }) | null> {
+  const r = await pool.query<LigneCopie>(
+    `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
+      WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
+        AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,
+    [jeton, auteur],
+  );
+  const l = r.rows[0];
+  return l ? { nom: l.nom, creeLe: l.cree_le.toISOString(), scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons } : null;
+}
+
 /** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */
 export const presentationLectureRouter = Router();
 presentationLectureRouter.use(prive);
@@ -112,7 +141,7 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Présentation indisponible." });
   if (!JETON.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }>(
+  const r = await pool.query<LigneCopie>(
     `SELECT s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
       WHERE s.jeton = $1 AND ${ACTIVE}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
@@ -124,13 +153,5 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const l = r.rows[0];
   if (!l) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  const publication: PublicationPresentation = {
-    format: FORMAT_PUBLICATION,
-    nom: l.nom,
-    scenes: { complete: l.scene_complete.toString("base64"), allegee: l.scene_allegee.toString("base64") },
-    ambiance: l.reglages.ambiance,
-    sons: l.reglages.sons,
-    soleil: l.reglages.soleil,
-  };
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), publication });
+  res.json(copieLue(l));
 });

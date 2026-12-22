@@ -89,12 +89,26 @@ const entier = (page) => page.evaluate(() => {
 });
 const camera = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.camera()));
 /** Ouverture : le dessin est cadré ; une vue bougée pendant le chargement, une Planche vide ou un enregistrement ne le sont pas. */
-/** Vue choisie sur un détail : le même dessin rechargé (brouillon, original, version du serveur) ne la reprend jamais. */
-async function vueGardee(page, l) {
+/** Molette au milieu de la vue, jusque dans le dessin. */
+async function zoomer(page) {
   const toile = page.locator("[data-planche-vue] canvas");
   const b = await toile.boundingBox();
   for (let i = 0; i < 8; i++) await toile.dispatchEvent("wheel", { deltaY: -240, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true });
   await posee(page);
+}
+
+/** Ouvre par le menu une Planche de ce navigateur ; `attendre` : ce que sa ligne doit d'abord montrer. */
+async function ouvrirParLeMenu(page, id, attendre = null) {
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  const ligne = page.locator(`[data-planche-ouvrir='${id}']`);
+  if ((await ligne.count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
+  if (attendre) await page.locator(attendre).first().waitFor();
+  await ligne.click();
+}
+
+/** Vue choisie sur un détail : la même Planche rechargée (brouillon, original, version du serveur) ne la reprend jamais. */
+async function vueGardee(page, l) {
+  await zoomer(page);
   const choisie = await camera(page);
   check(`${l} : vue choisie sur un détail`, !(await entier(page)));
   /** Attend le dessin rechargé, puis le temps d'un cadrage. */
@@ -132,14 +146,11 @@ async function vueGardee(page, l) {
     return p.id;
   }, nom);
   await recharger("version plus récente du serveur prise", async () => {
-    await page.locator("[data-planche-menu-ouvrir]").click();
-    const ligne = page.locator(`[data-planche-ouvrir='${id}']`);
-    if ((await ligne.count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
-    await ligne.locator("[data-planche-plus-recente]").or(page.locator("[data-planche-plus-recente]")).first().waitFor();
-    await ligne.click();
+    await ouvrirParLeMenu(page, id, "[data-planche-plus-recente]");
     await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.niveaux).some((n) => n.nom === "Rez"));
   });
   await page.keyboard.press("Escape");
+  return id;
 }
 
 async function ouverture(largeur) {
@@ -171,7 +182,20 @@ async function ouverture(largeur) {
   await page.waitForFunction(() => window.__bougee === true);
   await posee(page);
   check(`${l} : vue bougée avant la fin du chargement, elle n'est pas reprise`, !(await entier(page)));
-  await vueGardee(page, l);
+  const idA = await vueGardee(page, l);
+  // Planche A, puis B (même taille), zoom dans B, retour à A : A est cadrée, elle ne garde pas la caméra de B.
+  await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
+  await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(modele));
+  await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
+  await posee(page);
+  check(`${l} : autre Planche ouverte, elle est cadrée`, await entier(page));
+  await zoomer(page);
+  check(`${l} : zoom dans le dessin de la seconde`, !(await entier(page)));
+  await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
+  await ouvrirParLeMenu(page, idA);
+  await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
+  await page.waitForTimeout(500);
+  check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
   await c.close();
 }
 /** Première image du .zip « série d'images des scènes » (rangée sans compression). */

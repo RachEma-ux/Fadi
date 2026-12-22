@@ -131,6 +131,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       16: "0e81600af39ff2e62efb6d2b5a9f53821f7bf8c948deb194091c76393d63c526",
       // LOD-S2 : dalles percées (profil à vides) et épaisseur de représentation sans volume dans Fadi_StudioSlab.
       17: "97a147474a8f3d88a665dacf5e3514df6cd063037d1a0cc3e5ac56a98f68083f",
+      // Révision 18 (22.12.2026) : publication Studio 05 exportée en HTML autonome depuis Livrer (ASP-L14), export seul.
+      18: "947fdaed1e8d31134760f8496a908d94e2c000ee99766f4fcfa16564e26b9ff4",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

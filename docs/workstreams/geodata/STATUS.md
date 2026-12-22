@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
@@ -9,6 +9,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **GEO-OSM, voirie et bâti OpenStreetMap lus à l'emprise (22 décembre 2026)** — mailles fixes de 0,01°, bloc anonymisé
+  de 3 × 3 mailles, cache en base (migration 0126 : `geodata_osm_mailles`, `geodata_osm_requetes`), route
+  `GET /osm/:couche/mailles`, couches servies à `objets-emprise` (409 nommant chaque maille non évaluée). Fournisseur réglé
+  par l'environnement, sans valeur par défaut ; réglage du serveur après fusion et accord du coordinateur.
+  [GEO-OSM](GEO-OSM.md). **Vérifié localement** : tsc modèle / API / web 0, tests modèle 603, API sans base 1 619,
+  web 2 726. **Non joué ici** : suites DB-3 (CI seulement).
 
 - **F09.9, lecture des objets exacts d'une emprise (21 décembre 2026)** — route en lecture seule
   `GET /couches/:id/objets-emprise?version=&bbox=` : géométrie exacte (GeoJSON, sept décimales, ni découpe ni

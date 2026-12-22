@@ -377,3 +377,33 @@
     padding: 0;
   }
 }
+
+.analyse-sites .as-situation-plan {
+  margin: 12px 0;
+}
+
+.analyse-sites .as-situation-plan svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.analyse-sites .as-situation-plan figcaption {
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-capacites-gde {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 10px;
+  padding-inline-start: 22px;
+}
+
+.analyse-sites .as-capacites-gde p {
+  margin: 2px 0 0;
+}
+/* Récit du dossier imprimé (Livrer, maquette visée) : cartes à référence numérotées. */
+.as-dossier-recit { margin: 0 0 12px; padding-left: 1.6em; }
+.as-dossier-recit li { margin: 0 0 12px; }
+.as-dossier-recit li p { margin: 4px 0 0; }
+.as-dossier-recit .as-dossier-fait { font-size: 0.9em; }

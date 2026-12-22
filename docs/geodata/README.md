@@ -143,6 +143,10 @@ Fiches de source : `docs/geodata/sources/*.json` (producteur, adresse, empreinte
 usage, précision, conditions). Le jeu `apps/api/test-corpus/geodata/synthetique-unites.*` est **synthétique** (tests et
 recette uniquement), n'est pas embarqué dans l'image et ne doit jamais être publié sur un environnement réel.
 
+Fiches de connecteur à la demande : `docs/geodata/sources/connecteurs/*.json` (règle du 22.12.2026, sources lues par
+zones à la demande sans version importée ; ce qu'elles qualifient et ce qu'elles ne qualifient pas :
+[CONNECTEURS-A-LA-DEMANDE.md](CONNECTEURS-A-LA-DEMANDE.md)).
+
 ## Sources ouvertes livrées avec leurs données (D-GD-12)
 
 Couches vectorielles d'OpenStreetMap (ODbL) et d'OurAirports (domaine public), préparées par

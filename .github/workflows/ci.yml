@@ -1054,6 +1054,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # Contenus du projet : deux comptes, contenus rattachés puis montrés ; aucune réponse servie au membre ne porte la
+      # position, un onglet déjà ouvert se ferme quand le contenu n'est plus montré. E2E_DEFAUT reprend cet appel.
+      - name: Recette Contenus du projet — rattacher, montrer, lire à deux comptes (apps/web/e2e/projet-contenus.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.
@@ -2499,6 +2506,16 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-terrain.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Récit » (ASP-L13 / J5, QA-23, GS-12) — récit vide et trois cartes, éditeur, lecteur C2 en dialogue, accès direct, relecture de chaque référence, lecture de 5 s sous horloge pilotée, FR 1280 et EN 390 tactile en mouvement réduit (apps/web/e2e/studio05-recit.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

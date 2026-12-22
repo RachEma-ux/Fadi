@@ -4117,14 +4117,6 @@ export class VuePlanche {
       && Math.max((d - g) / this.largeur, (b - h) / this.hauteur) >= 0.1;
   }
 
-  /** Une partie de la boîte du dessin est à l'écran. */
-  toucheVue(boite: { min: Vec3; max: Vec3 }): boolean {
-    const camera = this.cameraRendue();
-    camera.updateMatrixWorld();
-    const champ = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    return champ.intersectsBox(new THREE.Box3(v3(boite.min), v3(boite.max)));
-  }
-
   /** Zoom fenêtre : la zone écran [de, a] remplit la vue. */
   zoomFenetre(de: Point2, a: Point2): void {
     const cx = (de.x + a.x) / 2;
