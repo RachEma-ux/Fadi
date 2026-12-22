@@ -32,6 +32,8 @@ const L = {
     rattacher: "Rattacher à un projet", projet: "Projet de rattachement",
     avisProjet: "À l’enregistrement, l’étude sera rattachée au projet R-01, Maison de recette. Ce rattachement ne pourra plus changer.",
     nonRelu: "Étude enregistrée, relecture impossible. Votre saisie est gardée.", relire: "Relire l’étude",
+    saisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
+    creeeNonRelue: (n) => `Révision ${n} créée. Rouvrez l’étude pour la voir.`,
     rattacheeAilleurs: "Étude rattachée entre-temps au projet R-01, Maison de recette. Votre saisie y restera rattachée.",
   },
   en: {
@@ -53,6 +55,8 @@ const L = {
     rattacher: "Attach to a project", projet: "Project to attach to",
     avisProjet: "On saving, the study will be attached to project R-01, Maison de recette. This attachment can no longer change.",
     nonRelu: "Study saved, reading it back not possible. Your input is kept.", relire: "Read the study again",
+    saisieEnCours: "Study saved. Your input has unsaved changes.",
+    creeeNonRelue: (n) => `Revision ${n} created. Reopen the study to see it.`,
     rattacheeAilleurs: "Study attached meanwhile to project R-01, Maison de recette. Your input will stay attached to it.",
   },
 };
@@ -150,10 +154,13 @@ async function intercepter(context, appels, etat) {
       }
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       v.push({ etude: { ...corps.etude, responsable: "compte-recette-saisie" }, le: "2026-12-22T11:00:00Z" });
-      etat.demandes.set(corps.requestId, v.length);
+      const ecrite = v.length;
+      etat.demandes.set(corps.requestId, ecrite);
+      // Un autre onglet écrit entre cette écriture et sa relecture.
+      if (etat.autreApres) { etat.autreApres = false; v.push({ etude: { ...corps.etude, perimetre: "Écrit par l’autre onglet après" }, le: "2026-12-22T11:45:00Z" }); }
       if (etat.couperRelecture) { etat.couperRelecture = false; etat.couperGet = true; }
       if (etat.perdre) { etat.perdre = false; return route.abort("connectionreset"); }
-      return json({ id: "1", revision: v.length });
+      return json({ id: "1", revision: ecrite });
     }
     const rep = /^\/studio06\/api\/etudes\/1\/versions\/(\d+)\/repartir$/.exec(pathname);
     if (rep && methode === "POST") {
@@ -161,6 +168,7 @@ async function intercepter(context, appels, etat) {
       const corps = requete.postDataJSON();
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       v.push({ etude: structuredClone(v[r - 1].etude), le: "2026-12-22T11:30:00Z", repriseDe: r });
+      if (etat.couperRelecture) { etat.couperRelecture = false; etat.couperGet = true; }
       return json({ id: "1", revision: v.length, repriseDe: r });
     }
     return json({ error: "not_found" }, 404);
@@ -467,6 +475,101 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(await relireBouton.count(), 0);
   assert.equal(await perimetre.inputValue(), "Relue à la demande");
   await page.locator(`[data-studio-revision="${avantCoupure + 3}"]`).waitFor();
+  const enregistree = new RegExp(`^${T.enregistre.replace(".", "\\.")}$`);
+
+  // « Relire l’étude » après une frappe : enregistrée, avec des changements non enregistrés ; la saisie reste.
+  await perimetre.fill("Relue puis tapée");
+  etat.couperRelecture = true;
+  await enregistrer.click();
+  await relireBouton.waitFor();
+  await perimetre.fill("Relue puis tapée, suite");
+  await relireBouton.click();
+  await avis.filter({ hasText: T.saisieEnCours }).waitFor();
+  assert.equal(await perimetre.inputValue(), "Relue puis tapée, suite");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0, "Sa propre révision n'est pas un conflit.");
+  await enregistrer.click();
+  await avis.filter({ hasText: enregistree }).waitFor();
+
+  // « Relire l’étude » quand un autre onglet a écrit après la révision créée : le conflit est montré, rien n'est écrit,
+  // l'autre version ne remplace pas la saisie et ne devient pas la base de l'envoi suivant. Essai sans frappe, puis avec.
+  for (const frappe of [false, true]) {
+    const mien = `Coupée avant l’autre onglet (${frappe ? "avec" : "sans"} frappe)`;
+    await perimetre.fill(mien);
+    etat.couperRelecture = true;
+    await enregistrer.click();
+    await relireBouton.waitFor();
+    const autre = etat.versions.length + 1;
+    etat.versions.push({ etude: { ...structuredClone(etat.versions.at(-1).etude), perimetre: "Écrit par l’autre onglet" }, le: "2026-12-22T11:45:00Z" });
+    const saisie = frappe ? `${mien}, suite` : mien;
+    if (frappe) await perimetre.fill(saisie);
+    const ecritsAvant = ecritures().length;
+    await relireBouton.click();
+    const conflitRelu = page.locator(`[data-studio-etude-conflit="${autre}"]`);
+    await conflitRelu.waitFor();
+    await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
+    assert.equal(ecritures().length, ecritsAvant, "Relire n'écrit rien.");
+    assert.equal(await perimetre.inputValue(), saisie, "L'autre version ne remplace pas la saisie.");
+    assert.equal(await enregistrer.isDisabled(), true, "Aucun enregistrement avant le choix.");
+    if (frappe) {
+      await capturer(page, `saisie-relire-conflit-${langue}-${largeur}`);
+      await conflitRelu.getByRole("button", { name: T.remplacer, exact: true }).click();
+      await avis.filter({ hasText: enregistree }).waitFor();
+      assert.equal(ecritures().at(-1).corps.expectedRevision, autre, "« Garder ma saisie » écrit sur la révision montrée.");
+      assert.equal(etat.versions.at(-1).etude.perimetre, saisie);
+    } else {
+      await conflitRelu.getByRole("button", { name: T.reprendre, exact: true }).click();
+      await avis.filter({ hasText: T.versionReprise }).waitFor();
+      assert.equal(ecritures().length, ecritsAvant, "Reprendre l'autre version n'écrit rien.");
+      assert.equal(await perimetre.inputValue(), "Écrit par l’autre onglet");
+    }
+  }
+
+  // Un autre onglet écrit entre l'écriture et sa relecture : la tête relue est montrée en conflit, jamais prise en silence.
+  await perimetre.fill("Écrite juste avant l’autre onglet");
+  etat.autreApres = true;
+  await enregistrer.click();
+  const conflitApres = page.locator(`[data-studio-etude-conflit="${etat.versions.length}"]`);
+  await conflitApres.waitFor();
+  assert.equal(etat.versions.at(-2).etude.perimetre, "Écrite juste avant l’autre onglet", "Sa propre écriture a eu lieu.");
+  assert.equal(await perimetre.inputValue(), "Écrite juste avant l’autre onglet", "La saisie reste.");
+  await conflitApres.getByRole("button", { name: T.reprendre, exact: true }).click();
+  await avis.filter({ hasText: T.versionReprise }).waitFor();
+  assert.equal(await perimetre.inputValue(), "Écrit par l’autre onglet après");
+
+  // Réponse perdue, puis saisie changée : la demande perdue est rejouée telle quelle, puis la nouvelle saisie part de la
+  // révision qu'elle a créée. Aucun conflit avec sa propre écriture.
+  await perimetre.fill("Perdue puis changée");
+  const avantPerte2 = etat.versions.length;
+  etat.perdre = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: T.echec }).waitFor();
+  await perimetre.fill("Perdue puis changée, suite");
+  const ecritsPerte = ecritures().length;
+  await enregistrer.click();
+  await avis.filter({ hasText: enregistree }).waitFor();
+  const [perdue2, rejouee2, nouvelle2] = ecritures().slice(-3);
+  assert.equal(ecritures().length, ecritsPerte + 2, "La demande perdue rejouée, puis la nouvelle saisie.");
+  assert.equal(rejouee2.corps.requestId, perdue2.corps.requestId, "La demande perdue est rejouée telle quelle.");
+  assert.equal(nouvelle2.corps.expectedRevision, avantPerte2 + 1, "La nouvelle saisie part de sa propre révision.");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0, "Aucun conflit avec sa propre écriture.");
+  assert.equal(etat.versions.length, avantPerte2 + 2);
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Perdue puis changée, suite");
+
+  // « Repartir » réussi mais non relu : l'enregistrement suivant part de la révision créée, sans conflit avec elle.
+  await page.getByRole("button", { name: T.consulter(1), exact: true }).click();
+  const revisionUne = page.locator('[data-studio-revision-consultee="1"][data-etat="ouverte"]');
+  await revisionUne.waitFor();
+  const creee = etat.versions.length + 1;
+  etat.couperRelecture = true;
+  await revisionUne.getByRole("button", { name: T.repartir, exact: true }).click();
+  await revisionUne.locator("[data-studio-revision-confirmation]").getByRole("button", { name: T.confirmer, exact: true }).click();
+  await page.getByText(T.creeeNonRelue(creee), { exact: true }).waitFor();
+  assert.equal(etat.versions.length, creee, "La révision a été créée.");
+  await perimetre.fill("Après une reprise non relue");
+  await enregistrer.click();
+  await avis.filter({ hasText: enregistree }).waitFor();
+  assert.equal(ecritures().at(-1).corps.expectedRevision, creee, "Écrit sur la révision créée par la reprise.");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0, "Aucun conflit avec sa propre reprise.");
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -484,7 +587,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { retenir: false, liberer: null, echouer: false, perdre: false, demandes: new Map(), versions: [{ etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" }] };
+      const etat = { retenir: false, liberer: null, echouer: false, perdre: false, autreApres: false, demandes: new Map(), versions: [{ etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" }] };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue, largeur);
     } catch (cause) {
@@ -494,7 +597,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, « Relire » face à un autre onglet avec et sans frappe, écriture suivie d'un autre onglet, réponse perdue puis saisie changée, reprise non relue, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }

@@ -320,6 +320,8 @@ const empreinteDe = (e: Editeur) => empreinteEditeur(e.saisie, e.sources, e.scen
 const cleEtude = (id: string | null) => `studio06:etude:${id ?? `session-${crypto.randomUUID()}`}:contenu`;
 type Maj<T> = T | ((courant: T) => T);
 /** Issue d'un envoi, lue une fois la saisie gardée à jour (l'envoi part dans sa file, après le précédent). */
+/** Écriture en cours, gardée telle quelle (corps compris) pour être rejouée après une réponse perdue. */
+interface DemandeEcriture { cle: string; surTete: string | null; url: string; methode: "PUT" | "POST"; corps: string }
 type Issue =
   | { type: "enregistree"; o: EtudeOuverte; projet: ProjetEnregistre; editeur: Editeur }
   | { type: "conflit"; o: EtudeOuverte | null; projet: ProjetEnregistre; editeur: Editeur | null }
@@ -329,6 +331,13 @@ type Issue =
   | { type: "abandon" };
 /** Levée dans un envoi pour une issue qui n'écrit rien : la saisie est gardée, l'écran dit pourquoi. */
 class EnvoiRefuse extends Error {}
+/**
+ * Écriture réussie, mais la tête relue n'est déjà plus la révision écrite : un autre onglet a écrit entre les deux.
+ * Rien de l'autre version ne devient la base sans être montré : l'écran ouvre le conflit, comme pour un 409.
+ */
+class TeteDepassee extends Error {
+  constructor(readonly relu: { o: EtudeOuverte; projet: ProjetEnregistre; editeur: Editeur }) { super("tete_depassee"); }
+}
 /** Parties où la tête relue diffère de ce que l'écran avait lu. */
 const partiesChangees = (lue: Editeur, tete: Editeur): PartieEditeur[] => PARTIES_EDITEUR.filter((k) => !memeContenu(lue[k], tete[k]));
 
@@ -383,7 +392,7 @@ export function useEtudeEconomique() {
   const conflitEnAttente = useRef(false);
   const setConflit = useCallback((c: typeof conflit) => { conflitEnAttente.current = c !== null; setConflitEtat(c); }, []);
   /** Identifiant de l'écriture en cours, gardé pour un nouvel essai du même contenu sur la même révision (réponse perdue). */
-  const demandeEcriture = useRef<{ cle: string; id: string } | null>(null);
+  const demandeEcriture = useRef<DemandeEcriture | null>(null);
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
   const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
   const lecteur = useRef<AbortController | null>(null);
@@ -497,6 +506,15 @@ export function useEtudeEconomique() {
    * Envoie `attendu` par la saisie gardée : `ecrire` fait l'écriture (révision lue au départ) et rend la tête relue.
    * Un conflit (409) relit la tête : la saisie reste, la valeur de l'autre membre est montrée. Rend l'issue.
    */
+  /** Montre la tête relue en conflit (choix de la personne) ; elle ne devient pas la base de l'envoi suivant. */
+  const ouvrirConflit = useCallback((relu: { o: EtudeOuverte; projet: ProjetEnregistre; editeur: Editeur }) => {
+    const lue = relu.o.revisions.find((r) => r.revision === relu.o.revision);
+    const avant = teteLue.current?.projet ?? null;
+    const rattacheA = !avant && relu.projet ? projetAffiche(relu.projet) : undefined;
+    setConflit({ revision: relu.o.revision, enregistreLe: lue?.enregistre_le ?? null, parties: partiesChangees(controle.etat().base, relu.editeur),
+      ...(rattacheA ? { rattacheA } : {}), o: relu.o, projet: relu.projet, editeur: relu.editeur });
+  }, [controle, setConflit]);
+
   const envoyer = useCallback(async (attendu: Editeur, ecrire: (tete: EtudeOuverte | null, signal: AbortSignal) => Promise<Issue>): Promise<Issue> => {
     const c = new AbortController();
     controleur.current = c;
@@ -508,6 +526,10 @@ export function useEtudeEconomique() {
         issue = await ecrire(tete, c.signal);
       } catch (e) {
         if (c.signal.aborted) { issue = { type: "abandon" }; throw e; }
+        if (e instanceof TeteDepassee) {
+          issue = { type: "conflit", ...e.relu };
+          throw new EcartServeur(e.relu.editeur);
+        }
         // 422 « attachment_immutable » : l'étude a été rattachée à un projet entre-temps (autre onglet, autre appareil).
         // Même choix qu'un conflit de révision : la tête est relue, la saisie reste.
         const rattacheeAilleurs = e instanceof ApiError && e.status === 422 && e.code === "attachment_immutable";
@@ -541,15 +563,11 @@ export function useEtudeEconomique() {
         setRelue((r) => ({ cle: r.cle, editeur: fin.editeur }));
       } else if (fin.type === "conflit" && fin.o && fin.editeur) {
         // La tête relue ne devient pas la base : aucun enregistrement avant le choix de la personne (relecture, P1).
-        const lue = fin.o.revisions.find((r) => r.revision === fin.o!.revision);
-        const avant = teteLue.current?.projet ?? null;
-        const rattacheA = !avant && fin.projet ? projetAffiche(fin.projet) : undefined;
-        setConflit({ revision: fin.o.revision, enregistreLe: lue?.enregistre_le ?? null, parties: partiesChangees(controle.etat().base, fin.editeur),
-          ...(rattacheA ? { rattacheA } : {}), o: fin.o, projet: fin.projet, editeur: fin.editeur });
+        ouvrirConflit({ o: fin.o, projet: fin.projet, editeur: fin.editeur });
       }
     }
     return issue as Issue;
-  }, [controle, identifier, lireTete, setConflit]);
+  }, [controle, identifier, lireTete, ouvrirConflit]);
 
   /** Rien de saisi depuis la dernière réponse : sinon l'écran dit que des changements ne sont pas enregistrés. */
   const intacte = () => controle.etat().envois.length === 0 && empreinteDe(controle.etat().saisie) === empreinteDe(controle.etat().base);
@@ -573,34 +591,59 @@ export function useEtudeEconomique() {
     }
     setOccupe(true);
     setAvis({ ton: "info", texte: M.enregistrement });
-    const issue = await envoyer({ ...e0, demande: crypto.randomUUID() }, async (tete, signal) => {
+    const issue = await envoyer({ ...e0, demande: crypto.randomUUID() }, async (teteDepart, signal) => {
+      const ecrireUne = async (d: DemandeEcriture) => {
+        try {
+          const r = await apiRequest<{ id: string; revision?: number }>(d.url, { method: d.methode, body: d.corps, headers: { "Content-Type": "application/json" }, signal });
+          demandeEcriture.current = null;
+          return r;
+        } catch (e) {
+          // Réponse du serveur (refus, conflit) : la demande est close. Sans réponse, elle reste à rejouer telle quelle.
+          if (e instanceof ApiError && e.status >= 400 && e.status < 500) demandeEcriture.current = null;
+          throw e;
+        }
+      };
+      const surTete = (t: EtudeOuverte | null) => (t ? `${t.id}:${t.revision}` : null);
+      const cleDe = (t: EtudeOuverte | null) => JSON.stringify({ tete: surTete(t), etude: doc.etude });
+      let tete = teteDepart;
+      // Un essai précédent est resté sans réponse et la saisie a changé depuis : il est d'abord rejoué tel quel (le
+      // serveur le reconnaît, aucune seconde révision), et la nouvelle saisie part de la révision qu'il a créée. Sans
+      // cela, elle partirait de l'ancienne révision et entrerait en conflit avec sa propre écriture.
+      const perdue = demandeEcriture.current;
+      if (perdue && perdue.cle !== cleDe(tete) && perdue.surTete === surTete(tete)) {
+        const r0 = await ecrireUne(perdue);
+        const revision = typeof r0.revision === "number" ? r0.revision : (tete?.revision ?? 0) + 1;
+        tete = tete ? { ...tete, revision } : { id: r0.id, revision, revisions: [], projet: null };
+      }
       // Même contenu sur la même révision qu'un essai sans réponse : même identifiant, que le serveur reconnaît
       // (aucune seconde étude, aucun conflit avec sa propre écriture). Tout autre contenu en reçoit un neuf.
-      const cle = JSON.stringify({ tete: tete ? [tete.id, tete.revision] : null, etude: doc.etude });
-      if (demandeEcriture.current?.cle !== cle) demandeEcriture.current = { cle, id: crypto.randomUUID() };
-      const { id } = demandeEcriture.current;
-      const corps = tete ? { requestId: id, expectedRevision: tete.revision, etude: doc.etude } : { creationId: id, etude: doc.etude };
-      let r: { id: string; revision?: number };
-      try {
-        r = await apiRequest<{ id: string }>(tete ? `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(tete.id)}` : API_ETUDES_ECONOMIQUES, {
-          method: tete ? "PUT" : "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, signal,
-        });
-      } catch (e) {
-        // Réponse du serveur (refus, conflit) : la demande est close. Sans réponse, elle reste à rejouer telle quelle.
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500) demandeEcriture.current = null;
-        throw e;
+      const cle = cleDe(tete);
+      if (demandeEcriture.current?.cle !== cle) {
+        const id = crypto.randomUUID();
+        demandeEcriture.current = {
+          cle, surTete: surTete(tete),
+          url: tete ? `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(tete.id)}` : API_ETUDES_ECONOMIQUES, methode: tete ? "PUT" : "POST",
+          corps: JSON.stringify(tete ? { requestId: id, expectedRevision: tete.revision, etude: doc.etude } : { creationId: id, etude: doc.etude }),
+        };
       }
-      demandeEcriture.current = null;
+      const r = await ecrireUne(demandeEcriture.current);
+      // La révision rendue est la sienne ; seule la relecture peut manquer.
+      const ecrite = typeof r.revision === "number" ? r.revision : (tete?.revision ?? 0) + 1;
+      let relu: Awaited<ReturnType<typeof lireTete>>;
       try {
-        return { type: "enregistree", ...await lireTete(r.id, signal) };
+        relu = await lireTete(r.id, signal);
       } catch (e) {
         if (signal.aborted) throw e;
-        // L'écriture a réussi : la révision rendue est la sienne ; seule la relecture manque.
-        const revision = typeof r.revision === "number" ? r.revision : (tete?.revision ?? 0) + 1;
         const { demande: _demande, ...envoye } = e0;
-        const o: EtudeOuverte = tete ? { ...tete, revision } : { id: r.id, revision, revisions: [], projet: null };
+        const o: EtudeOuverte = tete ? { ...tete, revision: ecrite } : { id: r.id, revision: ecrite, revisions: [], projet: null };
         return { type: "nonRelue", o, editeur: envoye };
       }
+      // Un autre onglet a écrit entre l'écriture et sa relecture : sa version est montrée, jamais prise en silence.
+      if (relu.o.revision !== ecrite) {
+        teteLue.current = tete ? { ...tete, revision: ecrite } : { ...relu.o, revision: ecrite };
+        throw new TeteDepassee(relu);
+      }
+      return { type: "enregistree", ...relu };
     });
     if (issue.type === "abandon") return;
     setOccupe(false);
@@ -686,10 +729,19 @@ export function useEtudeEconomique() {
       }
       demandeReprise.current = null;
       creee = r.revision;
-      // Révision créée : si sa relecture échoue, l'écran le dit, sans prétendre le contraire.
-      try { return { type: "enregistree", ...await relire() }; } catch {
+      // Révision créée : si sa relecture échoue, l'écran le dit, sans prétendre le contraire ; l'enregistrement suivant
+      // part de cette révision (la sienne), pas de celle d'avant, et n'entre pas en conflit avec elle.
+      let l: Awaited<ReturnType<typeof relire>>;
+      try { l = await relire(); } catch (e) {
+        if (signal.aborted) throw e;
+        teteLue.current = { ...(tete ?? ouverte), revision: r.revision };
         return refuser(gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creeeNonRelue, r.revision));
       }
+      if (l.o.revision !== r.revision) {
+        teteLue.current = { ...(tete ?? ouverte), revision: r.revision };
+        throw new TeteDepassee(l);
+      }
+      return { type: "enregistree", ...l };
     });
     enReprise.current = false;
     setReprise(false);
@@ -738,16 +790,25 @@ export function useEtudeEconomique() {
     try {
       const l = await lireTete(id, c.signal);
       if (c.signal.aborted) return;
+      // La tête n'est plus la révision écrite : un autre onglet a écrit depuis. Sa version est montrée en conflit,
+      // jamais prise pour la sienne : ni la base de l'envoi suivant, ni le contenu de l'éditeur.
+      if (l.o.revision !== teteLue.current?.revision) {
+        ouvrirConflit(l);
+        setAvis({ ton: "erreur", texte: M.conflitChoix });
+        void charger();
+        return;
+      }
+      const sansFrappe = intacte();
       identifier(l.o, l.projet);
       setRelue((r) => ({ cle: r.cle, editeur: l.editeur }));
-      setAvis({ ton: "info", texte: M.enregistre });
+      setAvis(sansFrappe ? { ton: "info", texte: M.enregistre } : { ton: "avertissement", texte: M.enregistreSaisieEnCours });
       void charger();
     } catch {
       if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.relectureImpossible, relire: true });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [identifier, lireTete, charger]);
+  }, [identifier, lireTete, charger, ouvrirConflit]);
 
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });

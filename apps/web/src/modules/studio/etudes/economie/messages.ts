@@ -94,6 +94,7 @@ export const MESSAGES_CADRE = {
   echecGarde: "Enregistrement impossible. Votre saisie est gardée.",
   enregistreNonRelu: "Étude enregistrée, relecture impossible. Votre saisie est gardée.",
   relectureImpossible: "Relecture impossible. Votre saisie est gardée.",
+  enregistreSaisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
   relireEtude: "Relire l’étude",
   ouvertureImpossible: "Étude indisponible.",
   motifCadre: "Renseignez la question et le périmètre pour enregistrer l’étude.",
