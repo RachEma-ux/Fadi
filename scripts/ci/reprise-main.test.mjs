@@ -2,12 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decider, controlerJobs, shaTesteDuJournal, db3Actif, DEPOT, FICHIER_CI, REQUIS } from "./reprise-main.mjs";
 
+
 const h = (c) => c.repeat(40);
 const MAIN = h("a"), ARBRE = h("b"), BASE = h("c"), TETE = h("d"), TESTE = h("e");
 const maintenant = Date.parse("2026-12-22T20:00:00Z");
 
+const etapes = { "Studio V1 — API, navigateur et réouverture sur PostGIS neuf": [{ name: "Recette non exécutée (PR hors périmètre Studio)", conclusion: "skipped" }, { name: "Profil neuf, recette réelle et redémarrage borné", conclusion: "success" }], validate: [{ name: "Tests API réunis — chaque fichier", conclusion: "success" }] };
 const jobsVerts = () => [
-  ...REQUIS.map((name) => ({ name, conclusion: "success" })),
+  ...REQUIS.map((name) => ({ name, conclusion: "success", steps: etapes[name] ?? [] })),
   { name: "validate-api (p7)", conclusion: "success" },
   { name: "validate-api (reste)", conclusion: "success" },
   { name: "e2e (planche)", conclusion: "success" },
@@ -45,7 +47,7 @@ test("refus : variable absente, autre événement, autre branche, commit à un p
 });
 
 test("refus : arbre différent (main a bougé entre la CI de la PR et la fusion)", async () => {
-  const d = await decider(cas({ commitTeste: async () => ({ arbre: h("f"), parents: [h("9"), TETE] }) }));
+  const d = await decider(cas({ commitTeste: async () => ({ arbre: h("f"), parents: [BASE, TETE] }) }));
   assert.equal(d.reprendre, false);
   assert.match(d.motif, /arbre testé/);
 });
@@ -88,4 +90,19 @@ test("refus : commit testé absent ou différent selon les tranches ; commit tes
 
 test("API en panne : la lecture lève, la décision le laisse remonter (le principal joue alors tout)", async () => {
   await assert.rejects(decider(cas({ jobsDe: async () => { throw new Error("API 502"); } })));
+});
+
+test("refus : Studio V1 vert sans recette jouée (PR hors périmètre), tests API réunis sautés", async () => {
+  const horsPerimetre = jobsVerts().map((j) => (j.name.startsWith("Studio V1") ? { ...j, steps: [{ name: "Recette non exécutée (PR hors périmètre Studio)", conclusion: "success" }, { name: "Profil neuf, recette réelle et redémarrage borné", conclusion: "skipped" }] } : j));
+  const d = await decider(cas({ jobsDe: async () => horsPerimetre }));
+  assert.equal(d.reprendre, false);
+  assert.match(d.motif, /non jouée/);
+  const sansApi = jobsVerts().map((j) => (j.name === "validate" ? { ...j, steps: [] } : j));
+  assert.equal((await decider(cas({ jobsDe: async () => sansApi }))).reprendre, false);
+});
+
+test("refus : commit testé sur une autre base que main (premier parent différent), même avec un arbre égal", async () => {
+  const d = await decider(cas({ commitTeste: async () => ({ arbre: ARBRE, parents: [h("3"), TETE] }) }));
+  assert.equal(d.reprendre, false);
+  assert.match(d.motif, /autre base/);
 });

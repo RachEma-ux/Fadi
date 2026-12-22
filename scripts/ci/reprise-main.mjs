@@ -12,7 +12,8 @@
  *   - chaque job réussi, ou sauté et dans la liste connue ; validate, e2e, Studio V1, image et toutes les tranches
  *     présents et réussis ;
  *   - commit testé lu dans le journal des tranches API (`DB3_COMMIT_SHA`, le même dans chacune), relu par l'API :
- *     second parent = tête de la PR, arbre = arbre du commit de main ;
+ *     premier parent = premier parent du commit de main (même base), second parent = tête de la PR, même arbre ;
+ *   - étapes de contrôle réellement jouées (ETAPES_REQUISES : recette Studio V1, tests API réunis) ;
  *   - DB-3 réellement jouée : journal de `validate` « ✓ DB-3 actif ».
  *
  *   node scripts/ci/reprise-main.mjs        (dans le job `reprise` ; écrit GITHUB_OUTPUT et le résumé)
@@ -33,6 +34,14 @@ export const SAUTES_ADMIS = Object.freeze([
 /** Jobs qui doivent être présents et réussis ; les tranches (préfixes) au moins une fois chacune. */
 export const REQUIS = Object.freeze(["validate", "e2e", "image", "validate-noyau", "Studio V1 — API, navigateur et réouverture sur PostGIS neuf"]);
 export const PREFIXES_REQUIS = Object.freeze(["validate-api (", "e2e ("]);
+/**
+ * Étapes qui doivent avoir réellement tourné (conclusion success, jamais skipped) : un job vert dont le contrôle a été
+ * sauté ne prouve rien. Studio V1 saute sa recette pour une PR hors de son périmètre (relecture E-27 du 22.12, P1).
+ */
+export const ETAPES_REQUISES = Object.freeze({
+  "Studio V1 — API, navigateur et réouverture sur PostGIS neuf": ["Profil neuf, recette réelle et redémarrage borné"],
+  validate: ["Tests API réunis"],
+});
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -53,6 +62,13 @@ export function controlerJobs(jobs) {
     refus.push(`job « ${j.name} » : ${j.conclusion ?? j.status}`);
   }
   for (const n of REQUIS) if (!jobs.some((j) => j.name === n && j.conclusion === "success")) refus.push(`job requis absent ou non réussi : ${n}`);
+  for (const [job, etapes] of Object.entries(ETAPES_REQUISES)) {
+    const j = jobs.find((x) => x.name === job);
+    for (const e of etapes) {
+      const etape = j?.steps?.find((x) => x.name.startsWith(e));
+      if (etape?.conclusion !== "success") refus.push(`étape « ${e} » de « ${job} » non jouée (${etape?.conclusion ?? "absente"})`);
+    }
+  }
   for (const p of PREFIXES_REQUIS) if (!jobs.some((j) => j.name.startsWith(p) && j.conclusion === "success")) refus.push(`aucune tranche « ${p}… » réussie`);
   return refus;
 }
@@ -96,7 +112,8 @@ export async function decider(e) {
     const teste = [...shas][0];
     if (!db3Actif(await e.journalValidateDe(run.id))) { motifs.push(`${run.id} : DB-3 non jouée`); continue; }
     const c = await e.commitTeste(teste);
-    if (c.parents.length !== 2 || c.parents[1] !== tete) { motifs.push(`${run.id} : le commit testé ${teste} ne fusionne pas la tête ${tete}`); continue; }
+    if (c.parents.length !== 2 || c.parents[0] !== parents[0]) { motifs.push(`${run.id} : le commit testé ${teste} part d'une autre base que main (${c.parents[0]} ≠ ${parents[0]})`); continue; }
+    if (c.parents[1] !== tete) { motifs.push(`${run.id} : le commit testé ${teste} ne fusionne pas la tête ${tete}`); continue; }
     if (c.arbre !== arbre) { motifs.push(`${run.id} : arbre testé ${c.arbre} ≠ arbre de main ${arbre}`); continue; }
     return { reprendre: true, passage: run, teste, motif: `arbre ${arbre} identique au commit testé ${teste} par le passage ${run.id}` };
   }
@@ -140,7 +157,7 @@ async function principal() {
   const lien = d.passage ? d.passage.html_url : "";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `reprendre=${d.reprendre ? "oui" : "non"}\npassage=${lien}\n`);
   const resume = d.reprendre
-    ? `### Résultat repris de la CI de la PR\n\nLes jobs lourds (validate-noyau, validate-api, construction, tranches e2e, Studio V1) ne sont pas rejoués : ${d.motif}.\n\nPassage repris : ${lien}\n\nL'image de production est construite ici ; la recette de nuit rejoue tout.\n`
+    ? `### Résultat repris de la CI de la PR\n\nLes jobs lourds (validate-noyau, validate-api, construction, tranches e2e, Studio V1) ne sont pas rejoués : ${d.motif}.\n\nPassage repris : ${lien}\n\nL'image de production est construite ici. La recette de nuit rejoue les tranches e2e, pas validate ni Studio V1.\n`
     : `### Tout est joué\n\n${d.motif}\n`;
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, resume);
   console.log(resume);

@@ -46,10 +46,15 @@ jobs:
   # Agit seulement sur un push sur main et si la variable de dépôt CI_REPRISE_MAIN vaut « oui » (absente = éteinte) :
   # quand l'API GitHub prouve que la PR fusionnée a eu une CI entièrement verte (même dépôt, DB-3 jouée, < 24 h) sur un
   # commit testé de même arbre que ce commit, les jobs lourds sont sautés et `validate` / `e2e` citent le passage repris.
+  # Preuve exigée aussi : base identique (premier parent), recette Studio V1 et tests API réunis réellement joués.
   # Toute preuve manquante ou illisible = « non » = tout est joué. `image` est toujours construite ; la recette de nuit
-  # rejoue tout. Un échec de ce job ne saute rien (les jobs lourds testent `!cancelled()` et « != 'oui' »).
+  # rejoue les tranches e2e seulement. Un échec de ce job ne saute rien (les jobs lourds testent `!cancelled()` et
+  # « != 'oui' »).
   reprise:
     name: reprise du résultat de la PR (main seulement)
+    # Sauté hors d'un push sur main : aucune attente de runner pour les PR ni la nuit (les jobs qui en dépendent testent
+    # `!cancelled()` ou `always()`, un besoin sauté ne les saute pas).
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
