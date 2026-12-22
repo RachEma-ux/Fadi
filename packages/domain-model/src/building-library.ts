@@ -264,7 +264,7 @@ export function draftProgrammeTexts(data: BuildingLibraryData, c: BuildingCase, 
   const header = `[EXEMPLE / HYPOTHÈSE · ${c.title} · ${s.label} · V${data.version}]`;
   const spaceText = s.spaces.map((x) => `${x.id} · ${x.name} : ${x.quantity ?? NON_EVALUE} × ${x.unitArea ?? NON_EVALUE} = ${surf(surfaceLigne(x))} ; ${labels[x.bucket] ?? labels.supportAutres} ; ${x.capacity || "capacité à préciser"}`).join("\n");
   const partiel = programmePartiel(s.spaces);
-  const connu = partiel ? ` (partiel : ${partiel.nonEvalues} non évalué(s), ${fmt(partiel.sommes.programme, 3)} m² connus hors parois)` : "";
+  const connu = partiel ? ` (partiel : ${partiel.nonEvalues} non évalué${partiel.nonEvalues < 2 ? "" : "s"}, ${fmt(partiel.sommes.programme, 3)} m² connus hors parois)` : "";
   const val = (v: number | null) => (v === null ? NON_EVALUE : fmt(v, 3));
   const area = `Programme ${surf(t.programme)}${connu} = principaux ${val(t.principal)} + support/circulations ${val(t.support)}. ${t.parois === null ? "Parois séparées non évaluées" : t.parois ? "Parois séparées " + fmt(t.parois, 3) + " m²" : "Parois / gaines non chiffrées (0 m² alloué)"} ; total de travail ${surf(t.total)}. Ni surface réglementaire, ni emprise.`;
   const adj = c.adjacencies.map(([a, b, r, d]) => `${a} ↔ ${b} : ${LIBRARY_RELATION_LABELS[r] ?? r} · ${d}`).join("\n");

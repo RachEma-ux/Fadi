@@ -105,7 +105,10 @@ const CAS_STUDIO: [string, string][] = [
   [accord(2, "entité avec une cote Z non nulle : projetée sur le plan, Z ignoré.", "entités avec une cote Z non nulle : projetées sur le plan, Z ignoré."), "2 entities with a non-zero Z: projected onto the plane, Z ignored."],
   [`partiel : ${accord(1, "non évalué", "non évalués")}`, "partial: 1 not evaluated"],
   [`partiel : ${accord(3, "ajustement")} sur des valeurs non évaluées`, "partial: 3 adjustments on unevaluated values"],
-  [`Dossier « Plans » : ${accord(1, "pièce")}, chacune avec sa source.`, "Dossier “Plans”: 1 document, each with its source."],
+  ["Dossier « Plans » : 1 pièce, avec sa source.", "Dossier “Plans”: 1 document, with its source."],
+  ["Dossier « Plans » : 2 pièces, chacune avec sa source.", "Dossier “Plans”: 2 documents, each with its source."],
+  [`Non pris : ${accord(1, "élément, listé", "éléments, listés")} par type.`, "Not imported: 1 item, listed by type."],
+  [`Non pris : ${accord(2, "élément, listé", "éléments, listés")} par type.`, "Not imported: 2 items, listed by type."],
   [accord(2, "ajouté"), "2 added"], ["dont 1 déplacé", "including 1 moved"], ["dont 4 déplacés", "including 4 moved"],
   [`Ancêtre commun : révision abcd1234. Source : ${accord(1, "changement")} ; cette variante : ${accord(0, "changement")}.`, "Common ancestor: revision abcd1234. Source: 1 change; this variant: 0 changes."],
   [`${accord(1, "conflit sans choix", "conflits sans choix")} : gardez la source ou la cible pour chacun.`, "1 conflict without a choice: keep the source or the target for each."],
@@ -118,6 +121,13 @@ const CAS_STUDIO: [string, string][] = [
   [`Import BCF : ${accord(1, "observation créée", "observations créées")}, ${accord(0, "sujet déjà importé", "sujets déjà importés")} dans ce contexte, ${accord(2, "identifiant déjà connu", "identifiants déjà connus")} dans un autre contexte (observations distinctes), ${accord(1, "sujet absent", "sujets absents")} (aucune clôture).`,
     "BCF import: 1 observation created, 0 topics already imported in this context, 2 identifiers already known in another context (distinct observations), 1 missing topic (no closure)."],
   ["(1 objet)", "(1 object)"], ["(7 objets)", "(7 objects)"],
+  // Saisie gardée, reprise hors ligne et report d'un brouillon.
+  [`partiel : ${accord(1, "non évalué", "non évalués")}, 80 m² connus`, "partial: 1 not evaluated, 80 m² known"],
+  [`Hors ligne : ${accord(1, "enveloppe en attente, conservée", "enveloppes en attente, conservées")} sur cet appareil. Elle partira d’elle-même au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`,
+    "Offline: 1 pending envelope, kept on this device. It will be sent automatically when the network returns, with the same identifiers: nothing will be saved twice."],
+  [`Hors ligne : ${accord(2, "enveloppe en attente, conservée", "enveloppes en attente, conservées")} sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`,
+    "Offline: 2 pending envelopes, kept on this device. They will be sent automatically when the network returns, with the same identifiers: nothing will be saved twice."],
+  ["2 locaux liés à une ligne non évaluée du programme : pas de cible à comparer.", "2 rooms linked to a programme line that is not evaluated: no target to compare."],
   [`${accord(2, "connecté")} · hôte : Ana`, "2 connected · host: Ana"],
 ];
 

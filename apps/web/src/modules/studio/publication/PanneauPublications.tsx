@@ -206,7 +206,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
       </dl>
       {p.manifest?.dossier && (
         <div className="studio-publication-paquet" data-studio-publication-pieces>
-          <p>{`Dossier « ${p.manifest.dossier.titre} » : ${accord(p.manifest.dossier.pieces.length, "pièce")}, chacune avec sa source.`}</p>
+          <p>{`Dossier « ${p.manifest.dossier.titre} » : ${accord(p.manifest.dossier.pieces.length, "pièce")}, ${p.manifest.dossier.pieces.length < 2 ? "" : "chacune "}avec sa source.`}</p>
           <ol>{p.manifest.dossier.pieces.map((x) => <li key={x.documentId} data-nature={x.nature} data-origine={x.origine} data-presentation={x.presentation}>
             {`${x.nature === "feuille" ? "Feuille (dessin 2D)" : "Vue de coupe (dérivée de la maquette)"} · ${x.presentation === "extrait-synchronise" ? "extrait synchronisé" : "document indépendant"} · `}
             <span translate="no">{x.sources.map((s) => court(s.revisionId)).join(", ")}</span>

@@ -109,7 +109,7 @@ describe("bibliothèque des bâtiments", () => {
     expect(rep.baseArea).toBeNull();
     expect(Object.values(rep.custom).every((x) => x === null)).toBe(true);
     const textes = JSON.stringify(draftProgrammeTexts(DATA, c, { ...c.scenarios[0]!, spaces: vide.spaces }, "Maroc", NOW));
-    expect(textes).toContain("Programme Non évalué (partiel : 1 non évalué(s)");
+    expect(textes).toContain("Programme Non évalué (partiel : 1 non évalué,");
     expect(textes).not.toMatch(/null|NaN/);
     const ligne = programmeCsv(c, { label: "A", spaces: [vide.spaces.find((x) => x.id === s0!.id)!] }).split("\r\n")[1]!;
     expect(ligne.match(/"Non évalué"/g)).toHaveLength(2);

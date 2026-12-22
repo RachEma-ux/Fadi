@@ -179,7 +179,7 @@ export function Rapport({ nom, resultat, unite, surUnite, enCours = false }: { n
       {r.zIgnores > 0 && <p>{accord(r.zIgnores, "entité avec une cote Z non nulle : projetée sur le plan, Z ignoré.", "entités avec une cote Z non nulle : projetées sur le plan, Z ignoré.")}</p>}
       {nonPris === 0
         ? <p data-studio-import-tout-pris>Toutes les entités lues sont prises.</p>
-        : <><p>{`Non pris : ${accord(nonPris, "élément")}, listés par type.`}</p>
+        : <><p>{`Non pris : ${accord(nonPris, "élément, listé", "éléments, listés")} par type.`}</p>
           <ul className="studio-import-non-pris">{r.nonPris.map((x) => {
             const t = typeNonPris(x.type);
             return <li key={x.type} data-studio-import-non-pris-type={x.type} data-studio-import-non-pris-nombre={x.nombre}><span translate="no">{t.base}</span>{t.precision && <> (<span>{t.precision}</span>)</>} : <span translate="no">{x.nombre}</span></li>;

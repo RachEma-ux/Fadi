@@ -10,5 +10,5 @@ it("une valeur absente s'affiche « Non évalué », 0 s'affiche 0", () => {
   const m2 = (v: number) => `${v} m²`;
   expect([null, undefined, 0].map((v) => ouNonEvalue(v, m2))).toEqual(["Non évalué", "Non évalué", "0 m²"]);
   expect([null, undefined, 0].map(texteSaisi)).toEqual(["", "", "0"]);
-  expect(textePartiel(2, "80 m²")).toBe("partiel : 2 non évalué(s), 80 m² connus");
+  expect(textePartiel(2, "80 m²")).toBe("partiel : 2 non évalués, 80 m² connus");
 });

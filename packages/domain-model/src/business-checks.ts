@@ -201,7 +201,8 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
             detail = "Aucun cas de programme appliqué : pas de cible à comparer.";
           } else if (r.rooms.some((x) => x.cibleNonEvaluee)) {
             status = "non-evalue";
-            detail = `${r.rooms.filter((x) => x.cibleNonEvaluee).length} local(aux) lié(s) à une ligne non évaluée du programme : pas de cible à comparer.`;
+            const n = r.rooms.filter((x) => x.cibleNonEvaluee).length;
+            detail = `${n} ${n < 2 ? "local lié" : "locaux liés"} à une ligne non évaluée du programme : pas de cible à comparer.`;
           } else if (!linked.length) {
             status = "non-evalue";
             detail = "Aucun local lié à une ligne du programme.";

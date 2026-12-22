@@ -371,7 +371,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     // Revalidation par le modèle sur la nouvelle tête ; les éléments changés des deux côtés sont nommés avant tout report.
     const r = reporterSurTete(tete.revision.document, brouillon.pas, context.revision.document);
     if (!r.ok) { setError(local.current ? "Les commandes en attente ne s’appliquent pas à la nouvelle version courante : le brouillon hors ligne reste conservé pour une résolution manuelle." : "Les commandes en attente ne s’appliquent pas à la nouvelle version courante : le brouillon reste dans cette page pour une résolution manuelle."); return; }
-    if (r.chevauchements.length && !window.confirm(`Élément(s) modifié(s) aussi dans la nouvelle version courante : ${identifiantsCites(r.chevauchements)}. Reporter vos commandes remplacerait ces changements. Reporter quand même ?`)) {
+    if (r.chevauchements.length && !window.confirm(`${r.chevauchements.length < 2 ? "Élément modifié" : "Éléments modifiés"} aussi dans la nouvelle version courante : ${identifiantsCites(r.chevauchements)}. Reporter vos commandes remplacerait ces changements. Reporter quand même ?`)) {
       setError("Report abandonné : rien n’a été modifié. Votre brouillon reste conservé ; rechargez la version serveur ou reportez après vérification.");
       return;
     }
@@ -413,4 +413,4 @@ const headDe = (e: ApiError): string | null => {
   return b && typeof b.headRevisionId === "string" ? b.headRevisionId : null;
 };
 
-const messageAttente = (n: number) => `Hors ligne : ${n} enveloppe(s) en attente, conservée(s) sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;
+const messageAttente = (n: number) => `Hors ligne : ${accord(n, "enveloppe en attente, conservée", "enveloppes en attente, conservées")} sur cet appareil. ${n < 2 ? "Elle partira d’elle-même" : "Elles partiront d’elles-mêmes"} au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;
