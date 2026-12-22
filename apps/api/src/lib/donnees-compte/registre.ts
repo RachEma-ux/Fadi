@@ -53,6 +53,16 @@ const BIBLIOTHEQUE = "Bibliothèque commune de la Planche.";
 const EXTENSIONS = "Extensions proposées à tous les comptes.";
 
 export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
+  "public.projets_contenus": exporte("projets/contenus-rattaches", "Contenus rattachés par le compte à des projets",
+    "SELECT to_jsonb(t) AS ligne FROM projets_contenus t WHERE t.auteur_id = $1 ORDER BY t.rattache_le"),
+  "public.studio05_publications": exporte("etudes/site-publications", "Publications des études de site",
+    "SELECT to_jsonb(t) - 'requete_id' AS ligne FROM studio05_publications t JOIN studio05_etudes e ON e.id = t.etude_id WHERE e.utilisateur_id = $1 ORDER BY t.id", 5),
+  "public.studio05_decisions_k5": exporte("etudes/site-decisions", "Décisions demandées sur les études de site",
+    "SELECT to_jsonb(t) - ARRAY['requete_id', 'decide_par'] AS ligne FROM studio05_decisions_k5 t WHERE t.demandeur_id = $1 ORDER BY t.id", 5),
+  "public.studio05_resultats": exporte("etudes/site-resultats", "Résultats enregistrés des études de site",
+    "SELECT to_jsonb(t) - 'requete_id' AS ligne FROM studio05_resultats t JOIN studio05_etudes e ON e.id = t.etude_id WHERE e.utilisateur_id = $1 ORDER BY t.enregistre_le, t.id", 5),
+  "public.studio05_representations": exporte("etudes/site-representations", "Représentations des résultats des études de site",
+    "SELECT to_jsonb(t) AS ligne FROM studio05_representations t JOIN studio05_resultats r ON r.id = t.resultat_id JOIN studio05_etudes e ON e.id = r.etude_id WHERE e.utilisateur_id = $1 ORDER BY t.enregistre_le, t.id", 5),
   // --- Compte ---------------------------------------------------------------------------------------------------------
   "public.users": exporte("compte/profil", "Profil, préférences et dates du compte",
     "SELECT to_jsonb(t) - ARRAY['password_hash', 'totp_secret_enc', 'totp_last_step', 'failed_login_count', 'locked_until'] AS ligne FROM users t WHERE t.id = $1"),
