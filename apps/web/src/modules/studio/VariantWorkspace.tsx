@@ -535,24 +535,23 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       return true;
     } catch (e) { setError(messageRefus(e)); return false; }
   }
-  /** Copie d'une Planche : plan cadré sur un seul niveau, sinon ils se superposent. Rend la phrase qui le dit. */
-  function montrerPlanche(doc: StudioDocument): string {
+  /** Copie d'une Planche : plan cadré sur un seul niveau, sinon ils se superposent. */
+  function montrerPlanche(doc: StudioDocument) {
     const niveau = niveauDAccueil(doc);
     if (niveau !== null) { setVueNiveau(niveau); setNiveauDuPlanSeul(true); }
     poserCadre(cadrer(emprise(niveau === null ? doc : studioVueNiveau(doc, niveau), (l) => estVisible(doc, l))));
-    return niveau === null ? "" : `Le plan montre un seul niveau : « ${doc.niveaux?.find((n) => n.id === niveau)?.nom ?? ""} » ; l’outil Niveau permet d’en changer.`;
   }
   function montrerImportPlanche(cs: StudioCommand[], nom: string) {
     if (!brouillon) return;
-    const suite = montrerPlanche(documentBrouillon(appliquerBrouillon(brouillon, cs)));
-    setInfo(`Planche « ${nom.trim() || NOM_PLANCHE_VIDE} » ajoutée au brouillon. Enregistrez pour l’envoyer au serveur.${suite ? ` ${suite}` : ""}`);
+    montrerPlanche(documentBrouillon(appliquerBrouillon(brouillon, cs)));
+    setInfo(`Planche « ${nom.trim() || NOM_PLANCHE_VIDE} » ajoutée au brouillon. Enregistrez pour l’envoyer au serveur.`);
   }
   // Même vue à l'ouverture d'une variante qui porte une copie de Planche, une fois par ouverture.
   const plancheMontree = useRef(false);
   useEffect(() => {
     if (loading || !drawing || plancheMontree.current) return;
     plancheMontree.current = true;
-    if (sourcesPlanche(drawing).length) setInfo(montrerPlanche(drawing));
+    if (sourcesPlanche(drawing).length) montrerPlanche(drawing);
   }, [loading, !!drawing]);
   const layerId = () => layerIdPour(actif?.id ?? STUDIO_DEFAULT_LAYER_ID);
   const creation = (): ContexteCreation => ({
@@ -877,6 +876,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   useEffect(() => { enr.noterApercu(outilApercu); }, [outilApercu]);
   // Document affiché par la planche et la vue 3D : le document entier, ou sa vue par niveau (dérivée, jamais enregistrée).
   const choixNiveau = choixVueValide(drawing ?? null, vueNiveau);
+  // Dit sous le plan seulement : la 3D garde tous les niveaux.
+  const niveauSeul = niveauDuPlanSeul && plan2d ? drawing?.niveaux?.find((n) => n.id === choixNiveau)?.nom : undefined;
   const docVue = (() => {
     if (!drawing || choixNiveau === null) return drawing;
     try { return studioVueNiveau(drawing, choixNiveau, { libres: masquerLibres ? "masquer" : "garder" }); } catch { return drawing; }
@@ -958,6 +959,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
       {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
+      {niveauSeul !== undefined && <p className="studio-info" role="status" data-studio-plan-un-niveau>{`Le plan montre un seul niveau : « ${niveauSeul} » ; l’outil Niveau permet d’en changer.`}</p>}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
     </div>
   </div> : null;

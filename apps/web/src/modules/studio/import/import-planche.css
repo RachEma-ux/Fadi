@@ -14,13 +14,17 @@
 .studio-bilan[open] summary>svg:last-child{transform:rotate(180deg)}
 .studio-bilan ul{margin:0;padding:0 14px 12px 42px;font-size:13.5px;line-height:1.5}
 .studio-bilan li{padding:2px 0}
-.studio-bilan[data-studio-bilan=repris]>summary>svg:first-child{color:#2f7a52}
-.studio-bilan[data-studio-bilan=converti]>summary>svg:first-child{color:#8a6a1f}
-.studio-bilan[data-studio-bilan=absent]>summary>svg:first-child{color:#9a4326}
-.studio-import-message{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:#fbf1ec;border:1px solid #e6c9bb;font-size:14px;line-height:1.45;margin:8px 0}
+.studio-bilan[data-studio-bilan=repris]>summary>svg:first-child{color:var(--done)}
+.studio-bilan[data-studio-bilan=converti]>summary>svg:first-child{color:var(--gold)}
+.studio-bilan[data-studio-bilan=absent]>summary>svg:first-child{color:var(--muted)}
+.studio-import-message{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--cream);border:1px solid var(--line);font-size:14px;line-height:1.45;margin:8px 0}
 .studio-import-message svg{flex:none}
 .studio-source-planche{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 8px;min-width:0;color:var(--ink);margin:0}
 .studio-source-planche svg{flex:none}
 .studio-source-planche>span:last-child{flex:none}
 .studio-source-planche>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:700px){
+  .studio-import-dxf .studio-planches{max-height:220px}
+  .studio-bilan ul{padding:0 12px 12px 30px}
+  .studio-source-planche{padding:3px 10px}
+}

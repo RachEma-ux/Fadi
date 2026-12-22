@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioDocument } from "@parcours/atelier-model";
 import {
-  ajouterNiveau, ajouterRectangle, ajouterScenes, creerLocal, modeleVide, poserBaie, poserDalle, poserMurs, v3, type Modele,
+  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, modeleVide, poserBaie,
+  poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
-import { convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
+import { CODES_OBJETS, convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
 
 type Ok<T> = Extract<T, { ok: true }>;
 const oui = <T extends { ok: boolean }>(r: T): Ok<T> => { if (!r.ok) throw new Error(JSON.stringify(r)); return r as Ok<T>; };
@@ -28,7 +29,7 @@ describe("convertirPlanche", () => {
   it("reprend niveaux, murs, baies et dalle percée au même volume, angles et raccords en T compris", () => {
     const r = pret(convertirPlanche(maison(), "pl-a"));
     const { repris, converti, absent } = r.bilan;
-    expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 3, 1, 1, 1]);
+    expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 1, 1, 1, 1]);
     expect(converti.filter((l) => l.ecart !== undefined)).toEqual([]);
     expect(nombre(converti, "angles-murs")).toBe(2);
     expect(nombre(absent, "sens-ouverture")).toBe(2);
@@ -73,5 +74,42 @@ describe("convertirPlanche", () => {
     expect(nombre(r.bilan.absent, "famille:familleFuture")).toBe(2);
     expect(nombre(r.bilan.absent, "emplacement")).toBe(1);
     expect(JSON.stringify(r)).not.toMatch(/33\.123456|7\.654321|latitude|longitude/);
+  });
+
+  it("ne copie ni terrain, ni limite, ni voisinage, même groupés, et compte chaque objet une seule fois", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    // Site fictif : nombres reconnaissables, sans rapport avec un lieu.
+    const face = (x: number, l: number, z: number) => [[v3(x, 71.717, z), v3(x + l, 71.717, z), v3(x + l, 71.717 + l, z)]];
+    const info = { pas: 5, source: "fictive", emprise: "secret-emprise" } as never;
+    let m = poserTerrainSite(base, [face(-61.616, 33.333, 1.919)], info, "Terrain naturel · GeoData").modele;
+    const limite = tracerLimite(m, { crs: "EPSG:26191", units: "m", parcelNumber: "SECRET-1", officialArea: null, vertices: [[1000, 2000], [1041.414, 2000], [1041.414, 2052.525]] },
+      { e: 1000, n: 2000, systeme: "EPSG:26191", rotation: 0 }, "Limite");
+    expect(limite).not.toBeNull();
+    m = limite!.modele;
+    const voisin = creerGroupeDepuisFaces(m, [face(-82.828, 7.373, 0)], { nom: "Bâti voisin", tolerance: 1e-6 });
+    m = definirDonneesOccurrence(voisin.modele, voisin.occurrence, { "contexte-analyses": { attributs: { hauteur: 9 } } }).modele;
+    // Gabarit : désigné par les données du projet de l'extension, sans marque sur l'objet.
+    const gabarit = creerGroupeDepuisFaces(m, [face(-93.939, 7.171, 0)], { nom: "Gabarit", tolerance: 1e-6 });
+    m = { ...gabarit.modele, annotations: { ...gabarit.modele.annotations!, reglages: { ...gabarit.modele.annotations?.reglages, donneesExtensions: { "gabarits-servitudes": { "gabarit.objet": { id: gabarit.occurrence } } } } as never } };
+    // Voisinage rangé dans un groupe avec un objet du projet : le groupe reste, le voisinage sort.
+    const banc = creerGroupeDepuisFaces(m, [[[v3(1, 1, 0), v3(2, 1, 0), v3(2, 2, 0)]]], { nom: "Banc", tolerance: 1e-6 });
+    m = grouper(banc.modele, [banc.occurrence, voisin.occurrence] as Id[], { nom: "Extérieurs" } as never).modele;
+    const traits = grouperVide(m, { nom: "Axes" });
+    m = ajouterSegments(traits.modele, [[v3(0, 0, 0), v3(1, 0, 0)]], { dans: traits.occurrence }).modele;
+
+    const r = pret(convertirPlanche(m, "pl-a")), texte = JSON.stringify([r, ouvrir(r)]);
+    expect(nombre(r.bilan.absent, "objets-site")).toBe(4);
+    expect(texte).not.toMatch(/61\.616|28\.283|71\.717|1\.919|41\.414|52\.525|82\.828|75\.455|93\.939|secret|EPSG|GeoData|parcel/i);
+    // Hors du banc, la copie est celle de la même Planche sans site.
+    expect(r.commandes.length).toBe(propre.commandes.length + 1);
+    const compter = (codes: readonly string[], l: readonly { code: string; nombre: number }[]) => codes.reduce((t, c) => t + nombre(l, c), 0);
+    const total = compter(CODES_OBJETS.repris, r.bilan.repris) + compter(CODES_OBJETS.converti, r.bilan.converti) + compter(CODES_OBJETS.absent, r.bilan.absent);
+    // Quatre objets de la maison, le groupe « Extérieurs », les axes, et les quatre objets du site.
+    expect(total).toBe(Object.keys(base.racine.occurrences).length + 2 + 4);
+  });
+
+  it("refuse comme vide une Planche qui ne contient que le site", () => {
+    const m = poserTerrainSite(modeleVide(), [[[v3(0, 0, 0), v3(5, 0, 0), v3(5, 5, 1)]]], { pas: 5 } as never, "Terrain").modele;
+    expect(convertirPlanche(m, "pl-a")).toEqual({ statut: "refuse", motif: "vide" });
   });
 });

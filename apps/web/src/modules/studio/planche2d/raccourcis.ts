@@ -117,11 +117,11 @@ export const COMMANDES_EDITEUR: readonly CommandeEditeur[] = Object.freeze([
   // tirer la face » du lot F1 ; F9 seul est la grille), libre et non réservé. Rapport de pertes et éléments non natifs à
   // l’aperçu ; écriture du brouillon.
   { id: "importer-ifc", libelleFR: "Importer IFC", raccourci: "Shift+F9", iconeSymbolique: "studio-import-ifc", groupe: "import", ecrit: true },
-  // Modèles externes (lot F3, TR-EX-066) : réception, comparaison, acceptation ou refus ; Maj+F2 (F2 est « Mettre à jour la
-  // scène »), libre et non réservé. Lecture admise (un lecteur consulte la liste et le journal).
   // Copie d'une Planche du compte (IP-1b) : Inser, la touche qui insère ; la série Ctrl+Maj+F1 à F12 est entièrement prise.
   // Libre et non réservée ; sans effet dans un champ de saisie, comme toute commande sans `dansUnChamp`.
   { id: "importer-planche", libelleFR: "Importer depuis la Planche", raccourci: "Insert", iconeSymbolique: "studio-import-planche", groupe: "import", ecrit: true },
+  // Modèles externes (lot F3, TR-EX-066) : réception, comparaison, acceptation ou refus ; Maj+F2 (F2 est « Mettre à jour la
+  // scène »), libre et non réservé. Lecture admise (un lecteur consulte la liste et le journal).
   { id: "modeles-externes", libelleFR: "Modèles externes", raccourci: "Shift+F2", iconeSymbolique: "studio-external-models", groupe: "import", ecrit: false },
   { id: "exporter-svg", libelleFR: "Exporter SVG", raccourci: "Shift+V", iconeSymbolique: "studio-export-svg", groupe: "export", ecrit: false, telechargement: "svg" },
   { id: "exporter-dxf", libelleFR: "Exporter DXF", raccourci: "Shift+X", iconeSymbolique: "studio-export-dxf", groupe: "export", ecrit: false, telechargement: "dxf" },

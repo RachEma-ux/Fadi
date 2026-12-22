@@ -65,7 +65,8 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
         {lecture.isError && <p role="alert">Cette Planche n’a pas pu être lue. <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
         {r?.statut === "refuse" && <Message alerte={r.motif}><b>Rien à importer.</b> <span>{MESSAGES_REFUS_PLANCHE[r.motif]}</span>{doc && <> <span>La variante reste inchangée.</span></>}</Message>}
         {deja && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}
-        {r?.statut === "pret" && !deja && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={r.bilan} /></>}
+        {r?.statut === "pret" && !deja && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={r.bilan} />
+          <p className="studio-dialogue-aide" data-studio-import-planche-site>Un terrain ou une limite redessiné à la main n’est pas reconnu et sera copié.</p></>}
         {!modifiable && <p role="status">Lecture seule : l’import est indisponible.</p>}
         {refus && <Message alerte="echec">{refus}</Message>}
         <div className="studio-import-actions">

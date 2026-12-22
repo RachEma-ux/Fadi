@@ -55,7 +55,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   poteaux: ["n poteau", "n poteaux"],
   couleurs: ["Couleur de n matière", "Couleur de n matières"],
   scenes: ["n scène : point de vue, cible, champ de vision", "n scènes : point de vue, cible, champ de vision"],
-  "angles-murs": ["n mur d’angle : son bout en biais devient droit, même volume", "n murs d’angle : leur bout en biais devient droit, même volume"],
+  "angles-murs": ["n mur d’angle : même volume, son bout en biais devient droit", "n murs d’angle : même volume, leur bout en biais devient droit"],
   "murs-ecart": ["n mur dont le volume change", "n murs dont le volume change"],
   "dalles-ecart": ["n dalle dont le volume change", "n dalles dont le volume change"],
   "poteaux-ecart": ["n poteau dont le volume change", "n poteaux dont le volume change"],
@@ -72,6 +72,16 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "baies-mur-forme": ["n baie d’un mur importé comme forme", "n baies de murs importés comme formes"],
   "couches-mur": ["Couches de n mur", "Couches de n murs"],
   "formes-refusees": ["n forme refusée par Studio", "n formes refusées par Studio"],
+  "objets-site": ["n objet du site (terrain, limite, voisinage) : jamais copié dans Studio", "n objets du site (terrain, limite, voisinage) : jamais copiés dans Studio"],
+  "point-de-base": ["Point de base : jamais copié dans Studio", "Point de base : jamais copié dans Studio"],
+  "objets-traits": ["n objet sans surface, fait de traits seulement", "n objets sans surface, faits de traits seulement"],
+  "famille:escaliers": ["n escalier sans forme visible", "n escaliers sans forme visible"],
+  "famille:escaliersV2": ["n escalier sans forme visible", "n escaliers sans forme visible"],
+  "famille:toitures": ["n toiture sans forme visible", "n toitures sans forme visible"],
+  "famille:balises": ["n balise", "n balises"],
+  "famille:plansDeCoupe": ["n plan de coupe", "n plans de coupe"],
+  "famille:feuilles": ["n feuille de mise en page", "n feuilles de mise en page"],
+  "famille:typesMurs": ["n type de mur", "n types de murs"],
   "objets-masques": ["n objet masqué dans la Planche", "n objets masqués dans la Planche"],
   "couleurs-refusees": ["Couleur de n objet", "Couleur de n objets"],
   "noms-matieres": ["Nom de n matière", "Nom de n matières"],
@@ -103,14 +113,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x.startsWith("formes-"), ["forme en volume sans quantités", "formes en volume sans quantités"]),
       ...c((x) => x === "locaux", ["local en contour nommé", "locaux en contour nommé"]), ...c((x) => x === "angles-murs", ["mur d’angle à bout droit", "murs d’angle à bout droit"])],
-    absent: [...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

@@ -13,7 +13,7 @@
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
  */
 import { chromium } from "playwright";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 
@@ -28,7 +28,7 @@ const check = (nom, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${n
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 async function compte(nom, options) {
   const context = await browser.newContext(options);
-  const r = await inscrireAvecContexte(context.request, BASE, { email: `ip1b-${nom}-${Date.now()}@example.com`, password: "import-planche-ci-123", displayName: nom });
+  const r = await inscrireAvecContexte(context.request, BASE, { email: `ip1b-${nom}-${Date.now()}@example.com`, password: randomBytes(18).toString("hex"), displayName: nom });
   if (r.status !== 201) throw new Error(`inscription ${r.status}`);
   const api = async (methode, chemin, data) => {
     const x = await context.request[methode](`${BASE}${chemin}`, data === undefined ? {} : { data, headers: { origin: BASE } });
@@ -57,6 +57,7 @@ try {
   await boite.locator('[data-studio-planche="maison"]').check();
   await boite.locator('[data-studio-bilan="repris"]').waitFor();
   check("2a. trois sections pliées", (await boite.locator("details").count()) === 3 && (await boite.locator("details[open]").count()) === 0);
+  check("2a bis. avertissement avant de valider", await boite.locator("[data-studio-import-planche-site]").isVisible());
   await photo(page, "accueil-boite-390");
   const debord = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check("2b. aucun débordement à 390 px", debord <= 0, `${debord} px`);
@@ -64,7 +65,7 @@ try {
   check("2c. bouton d’au moins 44 px", (cible?.height ?? 0) >= 44);
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   await page.waitForURL(/\/variantes\//);
-  await page.locator(".studio-info", { hasText: "Le plan montre un seul niveau : « Rez »" }).waitFor();
+  await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).waitFor();
   check("2d. étude créée et ouverte, plan cadré sur un seul niveau", true);
   const adresse = new URL(page.url()).pathname;
   for (const [i, domaine] of ["dessin", "bim", "visualisation", "documentation"].entries()) {
@@ -73,6 +74,12 @@ try {
     await source.waitFor();
     check(`3. carte 0${i + 1} : ligne « Source »`, /^Source : Planche Maison ?copie du /.test((await source.innerText()).replace(/\s+/g, " ").trim()));
     if (domaine === "documentation") check("3b. carte 04 : formes sans quantités", (await page.locator("[data-studio-metre-sans-quantites]").getAttribute("data-studio-metre-sans-quantites")) === "1");
+    if (domaine === "visualisation") {
+      const decompte = page.locator("[data-studio-vue3d-decompte]", { hasText: "mur" });
+      await decompte.waitFor();
+      check("3c. carte 03 : le décompte nomme murs et formes", /\d+ murs? · .*\d+ formes?/.test(await decompte.innerText()), await decompte.innerText());
+      check("3d. carte 03 : aucune phrase de plan sous la 3D", (await page.locator("[data-studio-plan-un-niveau]").count()) === 0);
+    }
     await photo(page, `carte-0${i + 1}-390`);
   }
 
@@ -95,7 +102,7 @@ try {
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   const source = page.locator("[data-studio-source-planche]");
   await source.waitFor();
-  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator(".studio-info", { hasText: "Le plan montre un seul niveau : « Rez »" }).count()) === 1);
+  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).count()) === 1);
   await page.keyboard.press("Control+z");
   await source.waitFor({ state: "detached" });
   check("4d. un seul Annuler retire tout l’import", true);
@@ -129,9 +136,11 @@ try {
   await b.page.locator("[data-planche-vue]").focus();
   await b.page.keyboard.press("Alt+F1");
   const [choix] = await Promise.all([b.page.waitForEvent("filechooser"), b.page.locator("[data-planche-natif-importer]").click()]);
+  const enregistree = b.page.waitForResponse((x) => x.request().method() === "PUT" && x.url().includes("/sandbox/planches/") && x.ok() && (x.request().postData() ?? "").includes("Maison reçue"), { timeout: 45000 });
   await choix.setFiles({ name: "maison.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fichier)) });
-  let recue;
-  for (let i = 0; i < 60 && !recue; i++) { recue = (await b.api("get", "/studio/api/planches")).body.planches.find((x) => x.nom === "Maison reçue"); if (!recue) await b.page.waitForTimeout(500); }
+  // La Planche s'enregistre seule : on attend l'envoi accepté par le serveur, pas une durée.
+  await enregistree;
+  const recue = (await b.api("get", "/studio/api/planches")).body.planches.find((x) => x.nom === "Maison reçue");
   check("5c. un fichier .planche importé apparaît seul dans la liste de Studio", !!recue && (await b.api("get", `/studio/api/planches/${recue.id}/import`)).body?.statut === "pret");
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
