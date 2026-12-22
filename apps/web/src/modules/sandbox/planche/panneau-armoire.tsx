@@ -10,7 +10,7 @@ import { controlesArmoire, lireNombreSaisi, planCaisson, type CotesCaisson } fro
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { amenagementVide, type GenreAmenagement, type ModeCasesBois, type SaisieAmenagement, type SaisieCaisson } from "./barre-caisson";
-import { amenagementsAlignes, lireAmenagement, lireCotesCaisson } from "./saisie-caisson";
+import { amenagementsAlignes, changerNombreTiroirs, lireAmenagement, lireCotesCaisson, placesTiroirs } from "./saisie-caisson";
 
 const picto = (nom: string) => ({ source: "tabler", nom, teinte: "objets" }) as const;
 const PICTO_PRECEDENTE = picto("chevron-left");
@@ -57,7 +57,7 @@ export function resumeAmenagement(a: SaisieAmenagement): string {
   if (!a.genre) return t("planche.armoire.a-choisir");
   if (a.genre === "etageres") return a.cases.trim() ? t("planche.armoire.resume.etageres", { n: a.cases.trim() }) : t("planche.armoire.genre.etageres");
   if (a.genre === "tiroirs") {
-    const n = a.tiroirs.split(";").filter((x) => x.trim()).length;
+    const n = placesTiroirs(a.tiroirs).length;
     return n ? t("planche.armoire.resume.tiroirs", { n: String(n) }) : t("planche.armoire.genre.tiroirs");
   }
   return t(`planche.armoire.genre.${a.genre}`);
@@ -76,6 +76,8 @@ export function PanneauArmoire(p: PropsPanneauArmoire) {
   const controles = cotes ? controlesArmoire(cotes, lireNombreSaisi(s.hauteurUtileMin)) : null;
   const nombre = (x: number, d: number) => x.toFixed(d).replace(".", p.separateur);
   const mm = (x: number) => nombre(x * 1000, 0);
+  // Largeur à répartir entre les colonnes : hors tout, moins les joues et les séparations (celle que le contrôle compare).
+  const largeurARepartir = cotes ? cotes.largeur - (n + 1) * cotes.epaisseur : 0;
 
   const ecrire = (liste: readonly SaisieAmenagement[]) => p.onSaisie({ ...s, amenagements: liste });
   const modifier = (k: keyof SaisieAmenagement, v: string) => ecrire(amenagements.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
@@ -122,7 +124,7 @@ export function PanneauArmoire(p: PropsPanneauArmoire) {
           {t("planche.armoire.colonnes.resume", { n: String(n) })}
           {controles?.ecartColonnes != null && (Math.abs(controles.ecartColonnes) < 5e-5
             ? <span data-planche-armoire-somme="ok"> · <Pictogramme picto={PICTO_OK} /> {t("planche.armoire.somme.ok")}</span>
-            : <span data-planche-armoire-somme="ecart"> · <Pictogramme picto={PICTO_ECART} /> {t("planche.armoire.somme.ecart", { mm: nombre(controles.ecartColonnes * 1000, 1) })}</span>)}
+            : <span data-planche-armoire-somme="ecart"> · <Pictogramme picto={PICTO_ECART} /> {t("planche.armoire.somme.ecart", { mm: nombre(controles.ecartColonnes * 1000, 1), l: nombre(largeurARepartir * 1000, 1) })}</span>)}
         </summary>
         <label className="planche-debit-champ">
           <span>{t("planche.caisson.colonnes")}</span>
@@ -210,7 +212,19 @@ export function PanneauArmoire(p: PropsPanneauArmoire) {
                   {x.genre === "penderie" && champ("penderie", "m")}
                   {x.genre === "tiroirs" && (
                     <>
-                      {champ("tiroirs", "m")}
+                      <div className="planche-debit-champ">
+                        <span>{t("planche.armoire.tiroirs")}</span>
+                        <span className="planche-armoire-pas">
+                          <button type="button" disabled={p.lecture || placesTiroirs(x.tiroirs).length <= 1} aria-label={t("planche.armoire.tiroir-moins")} title={t("planche.armoire.tiroir-moins")} onClick={() => modifier("tiroirs", changerNombreTiroirs(x.tiroirs, -1))} data-planche-armoire-tiroir-moins>
+                            <Pictogramme picto={PICTO_MOINS} />
+                          </button>
+                          <output data-planche-armoire-tiroirs={placesTiroirs(x.tiroirs).length}>{placesTiroirs(x.tiroirs).length}</output>
+                          <button type="button" disabled={p.lecture || placesTiroirs(x.tiroirs).length >= 20} aria-label={t("planche.armoire.tiroir-plus")} title={t("planche.armoire.tiroir-plus")} onClick={() => modifier("tiroirs", changerNombreTiroirs(x.tiroirs, 1))} data-planche-armoire-tiroir-plus>
+                            <Pictogramme picto={PICTO_PLUS} />
+                          </button>
+                        </span>
+                      </div>
+                      {champ("tiroirs", "m", true)}
                       {champ("jeu", "m")}
                       {champ("jeuCoulisse", "m")}
                       {champ("profondeurTiroir", "m")}
@@ -264,11 +278,11 @@ export function PanneauArmoire(p: PropsPanneauArmoire) {
     </div>
   );
 
-  function champ(k: "penderie" | "tiroirs" | "jeu" | "jeuCoulisse" | "profondeurTiroir", unite: string) {
+  function champ(k: "penderie" | "tiroirs" | "jeu" | "jeuCoulisse" | "profondeurTiroir", unite: string, large = false) {
     return (
       <label className="planche-debit-champ">
         <span>{t(`planche.armoire.champ.${k}`)}</span>
-        <span className="planche-reduire-saisie">
+        <span className={large ? "planche-reduire-saisie est-large" : "planche-reduire-saisie"}>
           <input value={a![k]} inputMode="decimal" disabled={p.lecture} onChange={(ev) => modifier(k, ev.target.value)} onKeyDown={arreter} data-planche-armoire-champ={k} /> {unite}
         </span>
       </label>

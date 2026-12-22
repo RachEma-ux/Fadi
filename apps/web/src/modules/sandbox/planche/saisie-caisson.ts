@@ -30,6 +30,16 @@ export function amenagementsAlignes(s: SaisieCaisson): readonly SaisieAmenagemen
   const n = nombreColonnesSaisi(s);
   return Array.from({ length:n }, (_, i) => s.amenagements[i] ?? amenagementVide());
 }
+/** Façades saisies d'une colonne de tiroirs, une place par tiroir ; une place ajoutée par « + » reste vide et bloque la pose. */
+export const placesTiroirs = (tiroirs: string): readonly string[] => tiroirs === "" ? [] : tiroirs.split(";").map(k=>k.trim());
+/** Ajoute une place vide ou retire la dernière (de 1 à 20). Aucune hauteur n'est proposée. */
+export function changerNombreTiroirs(tiroirs: string, d: 1 | -1): string {
+  const places = placesTiroirs(tiroirs);
+  if (d < 0 ? places.length <= 1 : places.length >= 20) return tiroirs;
+  const suite = d < 0 ? places.slice(0, -1) : [...places, ""];
+  // Une seule place vide s'écrit avec une espace : la chaîne vide veut dire « aucun tiroir ».
+  return suite.join("; ") || " ";
+}
 /** Motif de saisie d'un aménagement (clé du champ manquant), sinon l'aménagement lu. */
 export function lireAmenagement(a: SaisieAmenagement, separateurDecimal: "." | ","): { readonly ok: true; readonly amenagement: AmenagementColonne } | { readonly ok: false; readonly champ: "genre" | "cases" | "penderie" | "tiroirs" | "jeu" | "jeuCoulisse" | "profondeurTiroir" } {
   const { mesure, cases } = lecteurs(separateurDecimal);
@@ -43,7 +53,7 @@ export function lireAmenagement(a: SaisieAmenagement, separateurDecimal: "." | "
     const h = mesure(a.penderie);
     return h === null ? { ok:false, champ:"penderie" } : { ok:true, amenagement:{ genre:"penderie", hauteur:h } };
   }
-  const jetons = a.tiroirs.split(";").map(k=>k.trim()).filter(Boolean);
+  const jetons = placesTiroirs(a.tiroirs);
   const hauteurs = jetons.map(k=>mesure(k));
   if (!jetons.length || jetons.length > 20 || !hauteurs.every((h):h is number=>h !== null)) return { ok:false, champ:"tiroirs" };
   const jeu = mesure(a.jeu, true), jeuCoulisse = mesure(a.jeuCoulisse), profondeur = mesure(a.profondeurTiroir);
@@ -68,9 +78,11 @@ export function lireCotesCaisson(s: SaisieCaisson, boite: boolean, separateurDec
   const { mesure, cases } = lecteurs(separateurDecimal);
   const [largeur, hauteur, profondeur] = boite ? [0,0,0] : [mesure(s.largeur), mesure(s.hauteur), mesure(s.profondeur)];
   const e = mesure(s.epaisseur), epaisseurFond = mesure(s.fondEpaisseur);
-  const colonnes = cases(s.modeColonnes,s.colonnes), rangees = s.armoire ? { mode:"egale" as const, nombre:1 } : cases(s.modeRangees,s.rangees);
+  // « Boîte en caisson » ignore l'armoire : ses rangées sont celles de la barre.
+  const armoire = s.armoire && !boite;
+  const colonnes = cases(s.modeColonnes,s.colonnes), rangees = armoire ? { mode:"egale" as const, nombre:1 } : cases(s.modeRangees,s.rangees);
   // Armoire : chaque colonne doit avoir son aménagement lisible.
-  const lus = s.armoire && !boite ? amenagementsAlignes(s).map(a => lireAmenagement(a, separateurDecimal)) : null;
+  const lus = armoire ? amenagementsAlignes(s).map(a => lireAmenagement(a, separateurDecimal)) : null;
   if (lus && (!lus.length || lus.some(a => !a.ok))) return null;
   const amenagements = lus?.map(a => (a as Extract<typeof a, { ok: true }>).amenagement);
   if (largeur == null || hauteur == null || profondeur == null || e == null || epaisseurFond == null || !colonnes || !rangees || !s.fond) return null;

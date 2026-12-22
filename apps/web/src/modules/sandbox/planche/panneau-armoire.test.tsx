@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { amenagementVide, BarreCaisson, saisieCaissonVide, type SaisieCaisson } from "./barre-caisson";
-import { lireCotesCaisson, lireSaisieCaisson, lireSaisieCaissonSauvee, nombreColonnesSaisi } from "./saisie-caisson";
+import { changerNombreTiroirs, lireAmenagement, lireCotesCaisson, lireSaisieCaisson, lireSaisieCaissonSauvee, nombreColonnesSaisi } from "./saisie-caisson";
 import { motifArmoire, PanneauArmoire } from "./panneau-armoire";
 import { comptesReservations, tableauDebitImprimable } from "./panneau-debit";
 import { CATALOGUE, t } from "../messages";
@@ -73,6 +73,30 @@ describe("M2 · armoire en colonnes, saisie et panneau", () => {
     expect(html).toContain("data-planche-caisson-armoire");
     expect(html).toContain("data-planche-caisson-amenager");
     expect(html).not.toContain('data-planche-caisson-repartition="rangees"');
+  });
+  it("« Boîte en caisson » garde ses rangées, même si l'armoire est restée cochée", () => {
+    const boite = { ...complete, rangees: "3" };
+    const html = renderToStaticMarkup(createElement(BarreCaisson, { outilId: "boite-en-caisson", saisie: boite, catalogue: [m], matieres: [], lecture: false, valide: true, onSaisie: () => {}, onConfirmer: () => {}, onAmenager: () => {} }));
+    expect(html).toContain('data-planche-caisson-repartition="rangees"');
+    expect(html).not.toContain("data-planche-caisson-amenager");
+    const p = lireSaisieCaisson(boite, [m], true, ",");
+    expect(p?.cotes.rangees).toEqual({ mode: "egale", nombre: 3 });
+    expect(p?.cotes.amenagements).toBeUndefined();
+    expect(lireSaisieCaisson({ ...boite, rangees: "" }, [m], true, ",")).toBeNull();
+  });
+  it("− et + changent le nombre de tiroirs ; la place ajoutée est vide et bloque la pose", () => {
+    const un = changerNombreTiroirs("", 1);
+    expect(changerNombreTiroirs(un, 1)).toBe("; ");
+    expect(changerNombreTiroirs(un, -1)).toBe(un);
+    expect(changerNombreTiroirs("0,2; 0,25", -1)).toBe("0,2");
+    const tiroirs = { ...complete.amenagements[2]!, tiroirs: changerNombreTiroirs("0,2; 0,2", 1) };
+    expect(lireAmenagement(tiroirs, ",")).toEqual({ ok: false, champ: "tiroirs" });
+    expect(lireAmenagement({ ...tiroirs, tiroirs: tiroirs.tiroirs + "0,25" }, ",")).toMatchObject({ ok: true, amenagement: { hauteurs: [0.2, 0.2, 0.25] } });
+    expect(changerNombreTiroirs(Array(20).fill("0,1").join("; "), 1).split(";")).toHaveLength(20);
+  });
+  it("l'écart de largeur nomme la largeur intérieure comparée", () => {
+    const html = renderToStaticMarkup(createElement(PanneauArmoire, props({ ...complete, modeColonnes: "cotes", colonnes: "0,8; 0,8; 0,8" })));
+    expect(html).toContain(t("planche.armoire.somme.ecart", { mm: "76,0", l: "2324,0" }));
   });
   it("débit imprimé : les réservations sont nommées sous le tableau, jamais dans ses lignes", () => {
     const reservations = [{ genre: "tringle", nombre: 1 }, { genre: "coulisses", nombre: 2 }] as const;
