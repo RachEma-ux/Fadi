@@ -483,7 +483,10 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
   // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
   const rapport = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read") ? lu.publication : null;
-  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions: d.conclusions, publicationFigee: rapport });
+  // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
+  // l'administrateur n'en reçoit que la référence et l'empreinte (comme Studio 06).
+  const conclusions = rapport ? d.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
+  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: rapport });
 });
 
 const MESSAGES_DECISION = {

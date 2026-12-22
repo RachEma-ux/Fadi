@@ -245,6 +245,12 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect([nouvelle.status, nouvelle.body.error]).toEqual([422, "source_reference_unavailable"]);
     await droits(true);
     expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).status).toBe(200);
+    // Revue P3 : une version publiée dont les droits refusent l'export n'est jamais publiable (droits.export relus).
+    const fermee = await versionDeRecette(false);
+    const idFermee = await etude(a.client, "Étude à source non exportable", [fermee]);
+    expect((await a.client.put(`${etudes}/${idFermee}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const refusee = await a.client.post(`${etudes}/${idFermee}/publications`).send(demande(1));
+    expect([refusee.status, refusee.body.error]).toEqual([422, "source_reference_unavailable"]);
   });
 
   it("exige le droit d'écriture sur le projet pour publier, et la lecture pour relire", async () => {
@@ -430,6 +436,10 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
     expect(detail.body.etudes).toHaveLength(1);
+    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence et empreinte seules.
+    expect(detail.body.conclusions).toHaveLength(1);
+    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette.");
 
     // Une source retirée de l'export bloque l'approbation (QA-28).
     const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
