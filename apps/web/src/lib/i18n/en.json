@@ -19475,6 +19475,7 @@
 "Terminer l’import de la Planche": "Finish importing the Planche",
 "Une partie de cette Planche manque dans la variante. Ce qui manque s’ajoute, sans doublon ; ce que vous avez changé dans Studio reste.": "Part of this Planche is missing from the variant. What is missing is added, without duplicates; what you changed in Studio stays.",
 "Une partie de cette Planche est déjà dans la variante. Créez une étude pour l’importer en entier.": "Part of this Planche is already in the variant. Create a study to import it in full.",
+"L’import est à réparer.": "The import needs repair.",
 "Cette Planche est inscrite deux fois dans les sources de la variante. La mise à jour n’en garde qu’une ; aucun objet n’est retiré pour cela.": "This Planche is listed twice in the sources of the variant. The update keeps only one; no object is removed because of this.",
 "{0} forme refusée": "{0} shape refused",
 "{0} formes refusées": "{0} shapes refused",
