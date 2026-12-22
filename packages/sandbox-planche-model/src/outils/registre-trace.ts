@@ -18,8 +18,9 @@ import { machineGardeCorps } from "./garde-corps.js";
 import { machineRampe } from "./rampe.js";
 import { machineMenuiserie } from "./menuiserie.js";
 import { machineSolPlinthes } from "./sol-plinthes.js";
+import { machineProfilChemin } from "./profil-chemin.js";
 import { machineReserve } from "./reserve.js";
 import { machineCalage } from "./calage.js";
 import { machineSelection } from "./selection.js";
 
-export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineMenuiserie, machineSolPlinthes, machineAppareilElectrique, machineTracerCables, machinePanneauxSolaires, machineReserve, machineCalage];
+export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineMenuiserie, machineSolPlinthes, machineProfilChemin, machineAppareilElectrique, machineTracerCables, machinePanneauxSolaires, machineReserve, machineCalage];
