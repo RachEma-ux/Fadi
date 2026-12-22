@@ -152,7 +152,7 @@ export type TourDeLecture = <R>(lire: () => Promise<R>, lourde?: (lue: R) => boo
 export const LECTURES_SIMULTANEES = 1;
 export const DEMANDES_MAX = 6;
 /** Fichiers reçus en même temps, et ce qu'ils peuvent occuper ensemble en mémoire : un envoi lent n'y tient presque pas de place. */
-export const RECEPTIONS_MAX = 40;
+export const RECEPTIONS_MAX = 100;
 export const OCTETS_RECUS_MAX = 256 * 1024 * 1024;
 
 let enCours = 0;

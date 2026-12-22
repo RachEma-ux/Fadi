@@ -1,14 +1,15 @@
-/** Réception d'un fichier avant sa lecture à part : taille contrôlée avant le premier octet, durée d'envoi bornée. */
+/** Réception d'un fichier avant sa lecture à part : taille contrôlée avant le premier octet, envoi arrêté quand il n'avance plus. */
 import express, { type Request, type Response } from "express";
 import { LecturesOccupees, type CompterOctets } from "./lecture-a-part.js";
 
-/** Durée admise pour un envoi : une marge fixe, puis le temps d'une liaison lente (500 Ko par seconde). */
-export const dureeReception = (octets: number): number => 15_000 + octets / 500;
-/** Un envoi avance toujours : sous ce débit sur toute une période, il est arrêté. */
-const PERIODE_MS = 10_000, DEBIT_MIN = 20_000;
+/**
+ * Un envoi n'est jamais arrêté pour sa durée : un téléphone sur un réseau faible peut y mettre des minutes. Il l'est
+ * quand il n'avance plus, moins de `PROGRES_MIN` octets reçus pendant toute une période.
+ */
+const PERIODE_MS = 30_000, PROGRES_MIN = 60_000;
 
-/** `null` : la réponse est déjà faite (trop gros, trop lent, illisible), ou le client est parti. */
-export async function recevoirFichier(req: Request, res: Response, limite: number, o: { readonly inflate?: boolean; readonly type?: string[]; readonly duree?: (octets: number) => number; readonly periode?: number; readonly compter?: CompterOctets } = {}): Promise<Buffer | null> {
+/** `null` : la réponse est déjà faite (trop gros, arrêté en route, illisible), ou le client est parti. */
+export async function recevoirFichier(req: Request, res: Response, limite: number, o: { readonly inflate?: boolean; readonly type?: string[]; readonly periode?: number; readonly compter?: CompterOctets } = {}): Promise<Buffer | null> {
   const annonce = req.get("Content-Length");
   const taille = annonce === undefined ? limite : Number(annonce);
   /** Le reste de l'envoi n'est pas attendu : la connexion se ferme avec la réponse. */
@@ -28,13 +29,12 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
   const compresse = !/^(?:identity)?$/i.test(req.get("Content-Encoding") ?? "");
   if (compresse && o.compter?.(limite) === false) throw new LecturesOccupees();
   const recevoir = express.raw({ type: o.type ?? (() => true), limit: limite, inflate: o.inflate ?? true });
-  let minuterie: NodeJS.Timeout | undefined, avance: NodeJS.Timeout | undefined;
+  let avance: NodeJS.Timeout | undefined;
   const periode = o.periode ?? PERIODE_MS;
   const lent = new Promise<"lent">((r) => {
-    minuterie = setTimeout(() => r("lent"), (o.duree ?? dureeReception)(taille));
     let vus = 0;
     avance = setInterval(() => {
-      if (octets - vus < (DEBIT_MIN * periode) / 1000 && octets < taille) r("lent");
+      if (octets - vus < (PROGRES_MIN * periode) / PERIODE_MS && octets < taille) r("lent");
       vus = octets;
     }, periode);
   });
@@ -47,15 +47,12 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
       else if (!compresse && o.compter?.(d.length) === false) r("occupe");
     });
   });
-  const issue = await Promise.race([recu, lent, depasse]).finally(() => {
-    clearTimeout(minuterie);
-    clearInterval(avance);
-  });
+  const issue = await Promise.race([recu, lent, depasse]).finally(() => clearInterval(avance));
   if (issue === "occupe") {
     if (!res.headersSent) abandonner();
     throw new LecturesOccupees();
   }
-  if (issue === "lent") return refuser(408, "envoi-trop-long", "L'envoi du fichier est trop lent. Réessayez avec une meilleure connexion, ou avec un fichier plus petit.");
+  if (issue === "lent") return refuser(408, "envoi-trop-long", "L'envoi du fichier s'est arrêté en route. Votre dessin est inchangé : réessayez avec une meilleure connexion.");
   if (issue === "gros") return tropGros();
   if (issue !== null) {
     const { type, status } = issue as { type?: string; status?: number };

@@ -4538,7 +4538,7 @@
 "Fichier DXF (ASCII)": "DXF file (ASCII)",
 "Fichier IFC attendu (STEP ISO-10303-21, texte).": "IFC file expected (STEP ISO-10303-21, text).",
 "Fichier IFC illisible : {0}": "Unreadable IFC file: {0}",
-"L'envoi du fichier est trop lent. Réessayez avec une meilleure connexion, ou avec un fichier plus petit.": "The file upload is too slow. Try again on a better connection, or with a smaller file.",
+"L'envoi du fichier s'est arrêté en route. Votre dessin est inchangé : réessayez avec une meilleure connexion.": "The file upload stopped partway. Your drawing is unchanged: try again on a better connection.",
 "Le corps de la requête dépasse la taille admise.": "The request body exceeds the allowed size.",
 "Le format d'envoi du fichier n'est pas pris en charge.": "The file upload format is not supported.",
 "Un fichier STEP ne s'ajoute pas par une commande : importez-le depuis le menu Fichier.": "A STEP file cannot be added by a command: import it from the File menu.",
