@@ -135,6 +135,12 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
   });
 
   it.each([
+    ["studioDocument.objects[2] : ouverture o1 incompatible avec son mur : empiète sur une jonction d’angle du mur hôte m1 (partie courante du segment 1 : de 0,2 m à 3 m le long de l’axe)", "studioDocument.objects[2]: opening o1 incompatible with its wall: overlaps a corner joint of host wall m1 (straight part of segment 1: from 0.2 m to 3 m along the axis)"],
+    ["studioDocument.contraintes[0] : contrainte c9 : cercle c1 : pas de segment", "studioDocument.contraintes[0]: constraint c9: circle c1: has no segment"],
+    ["studioDocument.contraintes[0] : contrainte c9 : polyligne p1 : désignez un sommet", "studioDocument.contraintes[0]: constraint c9: polyline p1: choose a vertex"],
+    ["studioDocument.contraintes[0] : contrainte c9 : deux segments droits sont attendus", "studioDocument.contraintes[0]: constraint c9: choose two straight segments"],
+    ["studioDocument.proprietes[0] : propriété « Feu » : objet introuvable : o1", "studioDocument.proprietes[0]: property “Feu”: object not found: o1"],
+    ["connexion k1 (t1:a — t2:b) : systèmes différents (eau / chauffage) ; ports distants de 12 mm", "connection k1 (t1:a — t2:b): different systems (eau / chauffage); ports 12 mm apart"],
     ["operandes[0].extrusion.hauteur : ≥ 0.000001 attendu", "operandes[0].extrusion.hauteur: enter a value ≥ 0.000001"],
     ["angleDeg : ≤ 360 attendu", "angleDeg: enter a value ≤ 360"],
     ["type : opération inconnue : pli", "type: unknown operation: pli"],
@@ -157,7 +163,7 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["walls[0].height : hauteur strictement positive attendue", "walls[0].height: enter a height greater than 0"],
     ["walls[0].axis : angle trop aigu au sommet 2 de l’axe : l’onglet dépasserait 4 fois l’épaisseur (limite d’onglet technique, celle du SVG) ; scindez le mur", "walls[0].axis: angle too sharp at vertex 2 of the axis: the mitre would exceed 4 times the thickness (technical mitre limit, the same as SVG); split the wall"],
     ["contraintes : sur-contrainte : c1 est redondante ou contradictoire avec c2, c3 (aucun degré de liberté propre)", "constraints: over-constrained: c1 is redundant or contradicts c2, c3 (no degree of freedom of its own); remove one of them"],
-    ["walls[0].height : hauteur de 1 000 000 m au plus", "walls[0].height : enter a height of 1 000 000 m at most"],
+    ["walls[0].height : hauteur de 1 000 000 m au plus", "walls[0].height : enter a height of 1 000 000 m at most"],
     ["contraintes[0].cibles : 1 ou 2 cibles attendues pour « distance »", "contraintes[0].cibles : choose 1 or 2 targets for “distance”"],
     ["le mur m1 porte 1 ouverture (o1) : supprimez-la d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)", "wall m1 carries 1 opening (o1): delete it first, or use “Delete the wall and its openings” (explicit cascade)"],
     ["le composant c1 a encore 2 occurrences (a, b) : supprimez-les d’abord, ou choisissez-les avec lui", "component c1 still has 2 instances (a, b): delete them first, or select them with the component"],
@@ -167,7 +173,7 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["champ « Surface » : valeur de 40 caractères au plus", "field “Surface”: enter a value of 40 characters at most"],
     ["Fusionner deux pièces refusé : l'assemblage a1 contient 2 pièces : indiquer avecPieces = true pour les supprimer avec lui", "Merge two rooms refused: assembly a1 contains 2 parts: set avecPieces = true to delete them as well"],
     ["Approbation refusée : vous avez produit 2 révisions de ce dossier et vous l'avez soumis, et l'auto-contrôle n'est pas autorisé pour votre compte. Demandez à un autre approbateur du projet.", "Approval refused: you produced 2 revisions of this dossier and submitted it, and self-checking is not allowed for your account. Ask another approver of the project."],
-    ["p1 n'est pas une armature", "p1 is not a reinforcement"],
+    ["p1 n'est pas une armature", "p1 is not reinforcement"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
   });

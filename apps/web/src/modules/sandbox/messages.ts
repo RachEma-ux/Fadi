@@ -19104,7 +19104,7 @@ const EN: Record<CleMessage, string> = {
   "extensions.avis.delai": "Add-on stopped: it did not respond within {secondes} seconds.",
   "extensions.avis.erreur": "“{commande}” failed: {detail}",
   "extensions.avis.refusee": "“{commande}” was not applied: the drawing changed while it was running.",
-  "extensions.avis.schema": "Parametric schema refused: nothing was applied (reason: {motif}).",
+  "extensions.avis.schema": "Parametric schematic refused: nothing was applied (reason: {motif}).",
   "extensions.avis.lecture": "“{commande}” was not applied: the drawing is read-only.",
   "extensions.avis.demarrage": "The add-on could not start: {detail}",
   "extensions.avis.demarrage.import": "The add-on could not start: the word “import” is not allowed in it.",
