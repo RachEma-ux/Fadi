@@ -192,6 +192,7 @@ async function reperes(largeur) {
   if (doigt) {
     const zone = await bouton.evaluate((e) => { const r = e.getBoundingClientRect(); const x = r.left + r.width / 2; return [r.top + r.height / 2 - 20, r.top + r.height / 2 + 20].every((y) => document.elementFromPoint(x, y) === e); });
     check(`${largeur} : « 4 niveaux » a 44 px de zone au toucher`, zone);
+    check(`${largeur} : « 4 niveaux », aucun voile du navigateur au toucher`, (await bouton.evaluate((e) => getComputedStyle(e).webkitTapHighlightColor)) === "rgba(0, 0, 0, 0)");
     await bouton.tap();
   } else {
     await bouton.focus();

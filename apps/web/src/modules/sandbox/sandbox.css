@@ -935,6 +935,11 @@
     border: 1px solid var(--atelier-ligne, #dce5df);
     border-radius: 6px;
   }
+  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
+     dépasse en bas) : la rangée ne s'élargit pas. */
+  .sandbox-planche .planche-saisie .planche-choix-icone > label {
+    inset: -7px -2px -3px;
+  }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
   .sandbox-planche .planche-ok {
@@ -4828,6 +4833,7 @@
   border-radius: 3px;
   pointer-events: auto;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .sandbox-planche .planche-niveaux-pile.planche-etiquette[hidden] {
   display: none;
