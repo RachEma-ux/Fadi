@@ -215,19 +215,21 @@ async function siteDuJeu(ex: Executeur, espaceId: string, jeu: JeuContexte): Pro
   return s.id;
 }
 
-class RefusJeu extends Error {
+export class RefusJeu extends Error {
   constructor(readonly statut: 400 | 404 | 409, readonly motifs: readonly string[] = []) { super("refus"); }
 }
 
 /**
- * Dans la transaction d'écriture : le gabarit désigné est relu et verrouillé (FOR SHARE, l'archivage attend) ; un
- * gabarit archivé ne peut plus être rattaché, sauf au jeu qui le désignait déjà (`gabaritAvant`, relu sous verrou).
+ * Dans la transaction d'écriture : le gabarit désigné est relu en entier et verrouillé (FOR SHARE : son archivage ou sa
+ * révision attend), puis le jeu est revalidé contre lui. Un gabarit archivé ne peut plus être rattaché, sauf au jeu qui
+ * le désignait déjà (`gabaritAvant`, relu sous verrou) ; un côté maximal abaissé entre-temps est vu.
  */
-async function verifierGabarit(ex: Executeur, gabaritId: string | null, gabaritAvant: string | null | undefined): Promise<void> {
-  if (gabaritId === null) return;
-  const [g] = await requete<{ etat: string }>("SELECT etat FROM geodata_gabarits_contexte WHERE id = $1 FOR SHARE", [gabaritId], ex);
-  if (!g) throw new RefusJeu(400, ["gabarit-introuvable"]);
-  if (g.etat === "archive" && gabaritAvant !== gabaritId) throw new RefusJeu(400, ["gabarit-archive"]);
+export async function verifierGabarit(ex: Executeur, jeu: JeuContexte, gabaritAvant: string | null | undefined): Promise<void> {
+  if (jeu.gabaritId === null) return;
+  const [l] = await requete<LigneGabarit>(`SELECT ${COLONNES_GABARIT} FROM geodata_gabarits_contexte WHERE id = $1 FOR SHARE`, [jeu.gabaritId], ex);
+  if (!l) throw new RefusJeu(400, ["gabarit-introuvable"]);
+  const v = validerJeu(jeu, versGabarit(l), gabaritAvant !== jeu.gabaritId);
+  if (!v.ok) throw new RefusJeu(400, v.motifs);
 }
 
 async function ecrireCouches(ex: Executeur, jeuId: string, espaceId: string, couches: readonly CoucheJeu[]) {
@@ -285,11 +287,13 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
   const j = v.jeu;
   try {
     await transaction(async (client) => {
-      // Plafond par espace, compté sous le verrou de l'espace (deux créations simultanées ne le dépassent pas).
-      await client.query("SELECT 1 FROM geodata_espaces WHERE id = $1 FOR UPDATE", [espaceId]);
+      // Plafond par espace, compté sous un verrou consultatif propre aux jeux de l'espace : deux créations simultanées ne le
+      // dépassent pas, sans verrouiller la ligne de l'espace (ni import concurrent bloqué, ni interblocage avec la
+      // suppression du compte).
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('geodata_jeux_contexte:' || $1, 0))", [espaceId]);
       const [n] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE espace_id = $1", [espaceId], client);
       if (Number(n?.n ?? 0) >= JEUX_CONTEXTE_MAX_PAR_ESPACE) throw new RefusJeu(409, ["plafond-de-jeux"]);
-      await verifierGabarit(client, j.gabaritId, undefined);
+      await verifierGabarit(client, j, undefined);
       const siteId = await siteDuJeu(client, espaceId, j);
       await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id)
         VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11)`,
@@ -327,7 +331,7 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
       const [ligne] = await requete<{ gabarit_id: string | null; revision: number }>(
         "SELECT gabarit_id, revision FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id.data, espaceId], client);
       if (!ligne || Number(ligne.revision) !== r.data) return false;
-      await verifierGabarit(client, j.gabaritId, ligne.gabarit_id);
+      await verifierGabarit(client, j, ligne.gabarit_id);
       const siteId = await siteDuJeu(client, espaceId, j);
       await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326), motif_centre = NULL,
           origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()

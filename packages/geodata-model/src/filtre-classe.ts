@@ -19,14 +19,17 @@ export function objetRetenuParFiltre(proprietes: Readonly<Record<string, unknown
 }
 
 /**
- * Filtre lu d'une requête (`propriete`, `valeurs` séparées par des virgules), ensemble ou pas du tout : `null` sans
- * filtre, `undefined` si la saisie est invalide ou hors bornes.
+ * Filtre lu d'une requête : `propriete` et `valeurs`, ensemble ou pas du tout. Chaque valeur est un paramètre `valeurs`
+ * répété (`valeurs=primary&valeurs=secondary`) : une valeur réelle peut contenir une virgule, elle n'est jamais découpée.
+ * `null` sans filtre, `undefined` si la saisie est invalide ou hors bornes.
  */
-export function lireFiltreClasse(propriete: string | undefined, valeurs: string | undefined): FiltreClasse | null | undefined {
+export function lireFiltreClasse(propriete: unknown, valeurs: unknown): FiltreClasse | null | undefined {
   if (propriete === undefined && valeurs === undefined) return null;
   const { valeursMax, longueurMax } = BORNES_FILTRE_CLASSE;
-  const liste = (valeurs ?? "").split(",").map((v) => v.trim()).filter(Boolean);
-  const p = (propriete ?? "").trim();
-  if (!p || p.length > longueurMax || liste.length < 1 || liste.length > valeursMax || liste.some((v) => v.length > longueurMax)) return undefined;
+  const brutes = typeof valeurs === "string" ? [valeurs] : Array.isArray(valeurs) ? valeurs : [];
+  if (typeof propriete !== "string" || brutes.some((v) => typeof v !== "string")) return undefined;
+  const liste = [...new Set((brutes as string[]).map((v) => v.trim()))];
+  const p = propriete.trim();
+  if (!p || p.length > longueurMax || liste.length < 1 || liste.length > valeursMax || liste.some((v) => !v || v.length > longueurMax)) return undefined;
   return { propriete: p, valeurs: liste };
 }

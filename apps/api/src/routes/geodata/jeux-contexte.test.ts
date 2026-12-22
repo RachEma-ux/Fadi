@@ -13,7 +13,7 @@ import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.j
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { compterObjets, jeuxContexteRouter, saisieDeCorps } = await import("./jeux-contexte.js");
+const { compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -37,17 +37,26 @@ const envoyer = (methode: string, chemin: string, corps?: unknown) => fetch(`${b
   : { method: methode, headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
 
 describe("T12-2 · filtre de compte", () => {
-  it("lit propriété et valeurs ensemble, ou aucun filtre", () => {
+  it("lit propriété et valeurs ensemble (paramètre répété), ou aucun filtre ; une virgule reste dans la valeur", () => {
     expect(lireFiltreRequete(undefined, undefined)).toBeNull();
-    expect(lireFiltreRequete("highway", "primary, secondary")).toEqual({ propriete: "highway", valeurs: ["primary", "secondary"] });
+    expect(lireFiltreRequete("highway", ["primary", "secondary"])).toEqual({ propriete: "highway", valeurs: ["primary", "secondary"] });
+    expect(lireFiltreRequete("name", "Rue A, nord")).toEqual({ propriete: "name", valeurs: ["Rue A, nord"] });
   });
   it("refuse un filtre incomplet ou trop long", () => {
     expect(lireFiltreRequete("highway", undefined)).toBeUndefined();
     expect(lireFiltreRequete(undefined, "primary")).toBeUndefined();
-    expect(lireFiltreRequete("highway", ", ,")).toBeUndefined();
     expect(lireFiltreRequete(" ", "primary")).toBeUndefined();
-    expect(lireFiltreRequete("highway", Array.from({ length: 21 }, (_, i) => `v${i}`).join(","))).toBeUndefined();
+    expect(lireFiltreRequete("highway", Array.from({ length: 21 }, (_, i) => `v${i}`))).toBeUndefined();
     expect(lireFiltreRequete("highway", "x".repeat(65))).toBeUndefined();
+  });
+  it("répète le paramètre `valeurs` dans l'adresse : la route lit chaque valeur entière", async () => {
+    const v = COUCHES_OSM_EMPRISE.voirie;
+    // Propriété exposée, deux valeurs dont une avec virgule : la demande passe la validation (puis 404/compte selon la base).
+    const q = new URLSearchParams([["version", v.versionId], ["bbox", "6.631,46.511,6.638,46.518"], ["propriete", "surface"], ["valeurs", "a, b"], ["valeurs", "c"]]);
+    const r = await fetch(`${base}/couches/${v.id}/objets-emprise/compte?${q}`);
+    // `surface` n'est pas exposée par la voirie : refus nommé, preuve que le filtre a été lu en entier.
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ champs: ["propriete"] });
   });
 });
 
@@ -164,5 +173,27 @@ describe("T12-2 · demandes refusées avant toute lecture", () => {
       expect(r.status, c).toBe(403);
       expect(query.mock.calls.some(([sql]) => String(sql).includes("geodata_journal"))).toBe(true);
     }
+  });
+});
+
+describe("T12-2 · gabarit revalidé sous verrou", () => {
+  const G = "01941f2a-7c00-7abc-8def-0123456789aa";
+  const ligne = (etat: string, coteMax: number) => ({ id: G, nom: "Voirie", description: "", couches: [{ propriete: "highway", geometrie: "ligne", plafond: 500 }],
+    cote_defaut_m: Math.min(600, coteMax), cote_max_m: coteMax, etat, revision: 2 });
+  const ex = (rows: unknown[]) => ({ query: vi.fn().mockResolvedValue({ rows, rowCount: rows.length }) });
+  const jeu = { nom: "J", gabaritId: G, centre: { repere: "geographic" as const, longitude: 6.6, latitude: 46.5 }, origineCentre: "vue" as const, coteM: 800, couches: [] };
+  const motifs = async (p: Promise<void>) => p.then(() => null, (e: unknown) => (e instanceof RefusJeu ? e.motifs : e));
+
+  it("relit le gabarit en entier sous FOR SHARE ; introuvable ou archivé (nouveau rattachement) refusé", async () => {
+    const e = ex([]);
+    expect(await motifs(verifierGabarit(e as never, jeu, undefined))).toEqual(["gabarit-introuvable"]);
+    expect(String(e.query.mock.calls[0]![0])).toMatch(/FOR SHARE/);
+    expect(await motifs(verifierGabarit(ex([ligne("archive", 1000)]) as never, jeu, undefined))).toEqual(["gabarit-archive"]);
+    expect(await motifs(verifierGabarit(ex([ligne("archive", 1000)]) as never, jeu, "01941f2a-7c00-7abc-8def-0123456789ab"))).toEqual(["gabarit-archive"]);
+  });
+  it("un jeu qui désignait déjà le gabarit archivé reste enregistrable ; un côté maximal abaissé entre-temps est vu", async () => {
+    expect(await motifs(verifierGabarit(ex([ligne("archive", 1000)]) as never, jeu, G))).toBeNull();
+    expect(await motifs(verifierGabarit(ex([ligne("actif", 700)]) as never, jeu, undefined))).toEqual(["cote-au-dela-du-gabarit"]);
+    expect(await motifs(verifierGabarit(ex([]) as never, { ...jeu, gabaritId: null }, undefined))).toBeNull();
   });
 });

@@ -46,7 +46,7 @@ describe("F09.9 · emprise de lecture", () => {
       "?version=v&bbox=a,0,0.001,0.001", "?version=v/x&bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,0.001,0.001&autre=1",
       // T12 : filtre incomplet ou hors bornes (mêmes règles que le comptage).
       "?version=v&bbox=0,0,0.001,0.001&propriete=highway", "?version=v&bbox=0,0,0.001,0.001&valeurs=primary",
-      `?version=v&bbox=0,0,0.001,0.001&propriete=highway&valeurs=${Array.from({ length: 21 }, (_, i) => `v${i}`).join(",")}`]) {
+      `?version=v&bbox=0,0,0.001,0.001&propriete=highway&${Array.from({ length: 21 }, (_, i) => `valeurs=v${i}`).join("&")}`]) {
       const r = await fetch(`${base}/couches/c1/objets-emprise${q}`);
       expect(r.status, q).toBe(400);
     }

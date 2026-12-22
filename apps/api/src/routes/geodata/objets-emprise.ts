@@ -52,9 +52,10 @@ const demande = z.strictObject({
   version: identifiant,
   bbox: z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v)))).pipe(
     z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
-  // T12 : filtre par classe (propriété exposée, valeurs séparées par des virgules), le même que celui du comptage.
+  // T12 : filtre par classe (propriété exposée, une valeur par paramètre `valeurs` répété), le même que celui du comptage.
+  // Une valeur par paramètre `valeurs` répété ; bornes appliquées par `lireFiltreClasse` (modèle).
   propriete: z.string().max(200).optional(),
-  valeurs: z.string().max(2000).optional(),
+  valeurs: z.union([z.string().max(200), z.array(z.string().max(200)).max(50)]).optional(),
 });
 export { demande as demandeEmprise };
 

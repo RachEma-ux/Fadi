@@ -9,6 +9,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { JEUX_CONTEXTE_MAX_PAR_ESPACE } from "@parcours/geodata-model";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -90,5 +91,36 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     await pool.query("DELETE FROM users WHERE id = $1", [u.id]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].n).toBe(0);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [j.body.id])).rows[0].n).toBe(0);
+  });
+
+  it("plafond de 200 jeux par espace : la création au-delà est refusée (409 quota), la liste reste bornée", async () => {
+    const a = await compte("jeu-e@example.com");
+    const espace = (await a.get("/geodata/api/espace")).body.espace.id as string;
+    const [u] = (await pool.query("SELECT id FROM users WHERE lower(email) = 'jeu-e@example.com'")).rows;
+    await pool.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, centre, origine_centre, cote_m)
+      SELECT gen_random_uuid(), $1, $2, 'J' || n, ST_SetSRID(ST_MakePoint(6.6, 46.5), 4326), 'vue', 500 FROM generate_series(1, $3::int) n`,
+      [espace, u.id, JEUX_CONTEXTE_MAX_PAR_ESPACE]);
+    const r = await a.post(JEUX).send(jeu("vue"));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ error: "quota", motifs: ["plafond-de-jeux"] });
+    expect((await a.get(JEUX)).body.jeux).toHaveLength(JEUX_CONTEXTE_MAX_PAR_ESPACE);
+  });
+
+  it("gabarit archivé : refusé pour un nouveau jeu, gardé par le jeu qui le désignait ; gabarit inconnu refusé", async () => {
+    const a = await compte("jeu-f@example.com");
+    const g = "01941f2a-7c00-7abc-8def-0123456789aa";
+    await pool.query(`INSERT INTO geodata_gabarits_contexte (id, nom, couches, cote_defaut_m, cote_max_m)
+      VALUES ($1, 'Voirie', '[{"propriete":"highway","geometrie":"ligne","plafond":500}]', 600, 1000)`, [g]);
+    const avant = await a.post(JEUX).send({ ...jeu("vue"), gabaritId: g });
+    expect(avant.status).toBe(201);
+    await pool.query("UPDATE geodata_gabarits_contexte SET etat = 'archive', revision = revision + 1 WHERE id = $1", [g]);
+    const nouveau = await a.post(JEUX).send({ ...jeu("vue"), gabaritId: g });
+    expect(nouveau.status).toBe(400);
+    expect(nouveau.body.motifs).toEqual(["gabarit-archive"]);
+    const garde = await a.put(`${JEUX}/${avant.body.id}`).send({ ...jeu("vue"), gabaritId: g, nom: "Voirie gardée", revisionAttendue: 1 });
+    expect(garde.status).toBe(200);
+    const inconnu = await a.post(JEUX).send({ ...jeu("vue"), gabaritId: "01941f2a-7c00-7abc-8def-0123456789ab" });
+    expect(inconnu.status).toBe(400);
+    expect(inconnu.body.motifs).toEqual(["gabarit-introuvable"]);
   });
 });
