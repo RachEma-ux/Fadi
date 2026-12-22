@@ -31,6 +31,7 @@
   font-size: 14px;
   margin: 14px 0 4px;
 }
+.analyse-sites .as-choisir-fichier,
 .analyse-sites .as-livrer button {
   display: inline-flex;
   align-items: center;

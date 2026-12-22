@@ -146,8 +146,10 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
       ? {
         libelle: Object.hasOwn(T.grandeurs, x.grandeur) ? T.grandeurs[x.grandeur as keyof typeof T.grandeurs] : x.grandeur,
         // Écrit à la française ; le traducteur de l'interface convertit le nombre avec sa phrase.
-        texte: (Object.hasOwn(T.unites, x.unite) ? T.unites[x.unite as keyof typeof T.unites] : "{0} " + x.unite)
-          .replace("{0}", x.valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 })),
+        // Une surface s'arrondit au mètre carré, comme celle de la zone d'étude du même dossier ; jamais « 0 » si elle n'est pas nulle.
+        texte: x.unite === "m2" && x.valeur > 0 && x.valeur < 0.5 ? T.moinsDeUnM2
+          : (Object.hasOwn(T.unites, x.unite) ? T.unites[x.unite as keyof typeof T.unites] : "{0} " + x.unite)
+            .replace("{0}", x.valeur.toLocaleString("fr-FR", { maximumFractionDigits: x.unite === "m2" ? 0 : 2 })),
       } : null) ?? null;
     if (valeurs?.some((x) => x === null)) return null;
     const methode = m.methode.id + "/" + m.methode.revision;
@@ -161,8 +163,9 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
   return mesures.every((m) => m !== null) ? mesures as MesurePubliee[] : null;
 }
 
-/** Limites des méthodes citées, sans répétition. */
-export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => [...new Set(r.mesures.flatMap((m) => m.limites))];
+/** Limites des méthodes citées, sans répétition, puis ce que la publication tait de la couche mesurée. */
+export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => r.mesures.length === 0 ? []
+  : [...new Set(r.mesures.flatMap((m) => m.limites)), P.coucheNonNommee];
 /** Phrase « Non évalué : motif » d'une carte « résultat » sans valeurs ; `null` si ses valeurs sont figées. */
 export const mesureNonEvaluee = (m: MesurePubliee | undefined) => !m ? P.nonFigee : m.valeurs === null ? P.illisible : null;
 export const dateMesure = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });

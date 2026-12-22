@@ -175,6 +175,7 @@ try {
   const mesure = publication.locator("[data-livrer-mesure]");
   assert.equal(await valeurDe(mesure, "Part du périmètre").innerText(), "62,77 %");
   proche(nombre(await valeurDe(mesure, "Surface du périmètre mesuré").innerText()), PARCELLE_M2, 5, "surface publiée");
+  assert.equal(nombre(await valeurDe(mesure, "Surface du périmètre mesuré").innerText()) % 1, 0, "surfaces du dossier au mètre carré, comme la zone");
   assert.match(await valeurDe(mesure, "Surface du périmètre mesuré").innerText(), / m²$/);
   assert.equal(await valeurDe(mesure, "Méthode").innerText(), "Emprise d’une couche dans le périmètre, version 1");
   assert.match(await valeurDe(mesure, "Mesure enregistrée le").innerText(), /^\d\d\.\d\d\.\d\d(\d\d)?,? \d\d:\d\d$/);

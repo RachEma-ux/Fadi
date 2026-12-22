@@ -194,6 +194,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
+  const champImport = useRef<HTMLInputElement>(null);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
   const idEtude = versionLiee?.id;
   // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
@@ -504,34 +505,38 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 <SectionPliee titre={M.importerConfiguration} entier data-cadrer-section="import"
                   ouvrirSi={importation !== null || erreur !== ""}
                   resume={erreur ? M.resumeImportErreur : importation ? M.resumeImportLu : M.resumeImportAucun}>
-                <label>
-                  Importer une configuration
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={async (e) => {
-                      const generation = ++lectureImport.current;
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      setImportation(null);
-                      setErreur("");
-                      if (!file) return;
-                      try {
-                        if (file.size > 2_000_000)
-                          throw Error("Fichier trop volumineux.");
-                        const document = lireImportEtude(JSON.parse(await file.text()));
-                        if (document.type === "site") {
-                          lireBrouillonEtude({ ...brouillon, referenceSite: document.reference });
-                        }
-                        if (generation === lectureImport.current) setImportation(document);
-                      } catch {
-                        if (generation === lectureImport.current) {
-                          setErreur(M.configurationInvalide);
-                        }
+                {/* Le bouton est celui de l'application, traduit : celui du navigateur suit la langue du navigateur. */}
+                <button type="button" className="as-choisir-fichier" onClick={() => champImport.current?.click()}>
+                  <Icon name="upload" size={16} />{M.choisirFichier}
+                </button>
+                <input
+                  ref={champImport}
+                  type="file"
+                  hidden
+                  aria-label={M.importerConfiguration}
+                  accept=".json,application/json"
+                  onChange={async (e) => {
+                    const generation = ++lectureImport.current;
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    setImportation(null);
+                    setErreur("");
+                    if (!file) return;
+                    try {
+                      if (file.size > 2_000_000)
+                        throw Error("Fichier trop volumineux.");
+                      const document = lireImportEtude(JSON.parse(await file.text()));
+                      if (document.type === "site") {
+                        lireBrouillonEtude({ ...brouillon, referenceSite: document.reference });
                       }
-                    }}
-                  />
-                </label>
+                      if (generation === lectureImport.current) setImportation(document);
+                    } catch {
+                      if (generation === lectureImport.current) {
+                        setErreur(M.configurationInvalide);
+                      }
+                    }
+                  }}
+                />
                 {erreur && <p role="alert">{erreur}</p>}
                 {importation && (
                   <article>

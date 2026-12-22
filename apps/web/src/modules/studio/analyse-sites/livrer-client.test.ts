@@ -150,12 +150,16 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     const lue = avec([mesure])!;
     expect(lue.rapport.mesures[0]).toMatchObject({
       methode: "Emprise d’une couche dans le périmètre, version 1", limites: ["Mesure descriptive de couverture polygonale"],
-      valeurs: [{ libelle: "Part du périmètre", texte: "62,77 %" }, { libelle: "Surface du périmètre mesuré", texte: "40\u202f215,59 m²" }],
+      valeurs: [{ libelle: "Part du périmètre", texte: "62,77 %" }, { libelle: "Surface du périmètre mesuré", texte: "40\u202f216 m²" }],
       references: ["res-1 / 1", "emprise-couche-sur-perimetre/1 / EPSG:6933", "gdver_1 / " + "b".repeat(64)],
     });
     const html = htmlPublication(lue, "P.118");
     for (const t of ["<dd>62,77 %</dd>", "22.12.26 16:00", "<li>Mesure descriptive de couverture polygonale</li>", "gdver_1"]) expect(html).toContain(t);
-    expect(limitesDesMesures({ mesures: [lue.rapport.mesures[0]!, lue.rapport.mesures[0]!] })).toHaveLength(1);
+    expect(limitesDesMesures({ mesures: [lue.rapport.mesures[0]!, lue.rapport.mesures[0]!] }))
+      .toEqual(["Mesure descriptive de couverture polygonale", MESSAGES_MESURES_PUBLIEES.coucheNonNommee]);
+    // Une très petite surface n'est jamais arrondie à zéro ; zéro reste zéro.
+    const surface = (valeur: number) => avec([{ ...mesure, valeurs: [{ grandeur: "numerateur", valeur, unite: "m2" }] }])!.rapport.mesures[0]!.valeurs![0]!.texte;
+    expect([surface(0.2), surface(0.6), surface(0)]).toEqual(["moins de 1 m²", "1 m²", "0 m²"]);
     // Publication d'avant ce lot, puis mesure enregistrée illisible : jamais un zéro ni un vide.
     expect(htmlPublication(avec()!, "P.118")).toContain(MESSAGES_MESURES_PUBLIEES.nonFigee);
     expect(htmlPublication(avec([{ ...mesure, valeurs: null }])!, "P.118")).toContain(MESSAGES_MESURES_PUBLIEES.illisible);
