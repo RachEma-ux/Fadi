@@ -277,6 +277,26 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect((await envoyer(trouee, sans)).body.resultat.couverture).toBeNull();
 
     expect((await envoyer(dehors)).body).toMatchObject({ error: "result_unavailable", message: "La variante sort de la zone d’étude." });
+    // Côté oblique de 5 km, sommets à 7 décimales comme dans GeoData : un point au milieu du côté n'est pas un dépassement,
+    // 5 cm au-delà le restent.
+    const milieu = (dx: number) => [Number((-7.6 + 0.025 + dx).toFixed(7)), Number((33.5 + 0.0186667).toFixed(7))];
+    const reelle = async (nom: string, sommets: number[][]) => {
+      const { body } = await auteur.client.post(API + "/zones")
+        .send({ nature: "zone", nom, geometrie: { type: "Polygon", coordinates: [[...sommets, sommets[0]]] } }).expect(201);
+      return { id: body.id as string, revision: body.revision as number };
+    };
+    const zoneReelle = await reelle("Zone réelle", [[-7.6, 33.5], [-7.55, 33.5373333], [-7.6, 33.55]]);
+    const secondeEtude = await etudeVide(auteur.client);
+    await retenirZones(secondeEtude, 2, [zoneReelle]);
+    for (const [nom, sommets, statut] of [
+      ["Sur le côté oblique", [[-7.6, 33.5], milieu(0), [-7.6, 33.54]], 201],
+      ["Cinq centimètres dehors", [[-7.6, 33.5], milieu(9e-7), [-7.6, 33.54]], 409],
+    ] as const) {
+      const r = await auteur.client.post("/studio05/api/studies/" + secondeEtude + "/versions/2/mesures-variantes")
+        .send({ requeteId: randomUUID(), entrees: { perimetre: zoneReelle, variante: await reelle(nom, sommets as unknown as number[][]), couche: await couche(publiee) } });
+      expect(r.status).toBe(statut);
+    }
+
     const autre = await compte("gd-variante-autre@example.com");
     expect((await envoyer(trouee, publiee, autre.client)).status).toBe(404);
     await auteur.client.put(API + "/zones/" + trouee.id).send({ revisionAttendue: trouee.revision, nom: "Renommée" }).expect(200);
