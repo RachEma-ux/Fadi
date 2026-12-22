@@ -8,7 +8,7 @@
  */
 import type { StudioCommand } from "@parcours/atelier-model";
 import type { StudioContext } from "../../../lib/api";
-import { accuserLot, enveloppeSuivante, planEnvoi, type PlanEnvoi } from "../import/envoi";
+import { accuserLot, decouperCommandes, enveloppeSuivante, planEnvoi, type PlanEnvoi } from "../import/envoi";
 
 export interface EtatTransfert {
   projectId: string;
@@ -41,6 +41,7 @@ export async function transfererVersProjet(o: {
 }): Promise<Cible> {
   const { client, projectId, nom, commandes, requestId, etat } = o;
   if (!etat.current) {
+    decouperCommandes(commandes); // Une commande trop lourde se refuse avant de créer l'étude, jamais après.
     const c = await client.createStudioStudy(projectId, nom, requestId);
     etat.current = { projectId, nom, studyId: c.study.id, variantId: c.variant.id, plan: planEnvoi(commandes, c.revision.id, o.nouvelId ?? (() => crypto.randomUUID())) };
   }

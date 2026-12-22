@@ -878,7 +878,7 @@ import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
-import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
+import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
@@ -2340,6 +2340,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
     }
+    // Mémoire d'un site importé (terrain, limite, IFC d'origine non prouvée) : un dessin de session la reçoit déjà marquée.
+    if (!_options.distant) h = suivreSiteHistorique(avantHist, h);
     const changeModele = h.present.modele !== avantHist.present.modele;
     const prise = priseGestesRef.current;
     if (prise && changeModele && !_options.distant && _options.sourceGeste) {
