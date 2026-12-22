@@ -138,7 +138,7 @@ try {
     assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée : aucune surface définie pour cet objet \(genre sans surface, ou copie dont l'original a été refait\)";"[0-9]+,[0-9]+"/);
     assert.match(csv, /"Surface de toutes les faces \(m², sans prix\)"/);
     assert.match(csv, /"Non classés"/);
-    await panneau.locator("[data-metre-classe-faces]").getByText(lib(/^Surface de toutes les faces : .* m² \(sans prix\)$/, /^Area of all faces: .* m² \(not priced\)$/)).waitFor();
+    await panneau.locator("[data-metre-classe-faces]").getByText(lib(/^Surface de toutes les faces\s: .*\sm² \(sans prix\)$/, /^Area of all faces: .*\sm² \(not priced\)$/)).waitFor();
     // Les objets non classés disent leur motif et leur nombre, au résumé comme dans le fichier.
     const provenance = panneau.locator("[data-metre-classe-provenance='1']");
     await provenance.waitFor();
@@ -164,6 +164,8 @@ try {
     await murs.locator("[data-metre-classe-definition]").getByText(lib("Une face, à l'axe du mur, baies déduites.", "One face, at the wall axis, openings deducted."), { exact: true }).waitFor();
     await murs.locator("[data-metre-classe-murs-absents='2']").getByText(lib("2 murs non évalués, absents du total", "2 walls not assessed, not included in the total"), { exact: true }).waitFor();
     assert.match(await metre.locator("[data-metre-classe-ligne='M1']").textContent() ?? "", new RegExp(`${nb("41,3")} m²`));
+    await metre.locator("[data-metre-classe-ligne='M1']").getByText(lib("3 murs évalués sur 5", "3 of 5 walls assessed"), { exact: true }).waitFor();
+    assert.deepEqual(await murs.locator("thead th").allTextContents(), lib(["Nombre", "Surface"], ["Number", "Area"]));
     const seuil = metre.locator("[data-metre-classe-seuil]");
     assert.equal(await seuil.inputValue(), "", "Aucun seuil n'est proposé.");
     assert.equal(await lireLigne("deduites"), `2 ${nb("3,7")} m²`);

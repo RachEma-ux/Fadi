@@ -45,7 +45,7 @@ const MSG_ERREUR: Record<string, string> = {
 const messageErreur = (e: unknown) => mot(e instanceof RefusChiffrage ? (MSG_ERREUR[e.code] ?? "reseau") : "reseau");
 const estAnnule = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-const seuilLu = (v: number | null) => v === null ? mot("seuil-baies.aucun") : `${new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 6 }).format(v)} m²`;
+const seuilLu = (v: number | null) => v === null ? mot("seuil-baies.aucun") : `${new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 6 }).format(v)}\u00a0m²`;
 
 function Calcul({ vue, seuilBaies }: { readonly vue: Vue; readonly seuilBaies: number | null }) {
   const r = vue.calcul;

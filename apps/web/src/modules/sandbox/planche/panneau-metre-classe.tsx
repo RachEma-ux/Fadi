@@ -51,6 +51,9 @@ const sansSurface = (vs: readonly CouvertureMetreClasse[]) => vs.filter(v => v.u
 /** Le résumé d'une section pliée dit combien d'objets n'ont pas de surface. */
 const resumeSurface = (n: number) => n ? [n === 1 ? t("planche.metre-classe.provenance.nombre-un") : t("planche.metre-classe.provenance.nombre", { n: String(n) })] : [];
 const nombreMurs = (n: number) => n === 1 ? t("planche.metre-classe.mur.effectif-un") : t("planche.metre-classe.mur.effectif", { n: String(n) });
+/** Une ligne de murs dit combien sont dans le chiffre ; les autres lignes gardent leur nombre d'objets. */
+const effectif = (objets: readonly { readonly mur?: unknown }[], b: BilanMurs | undefined) => b && objets.every(o => o.mur !== undefined)
+  ? t(b.evalues < 2 ? "planche.metre-classe.mur.evalues-un" : "planche.metre-classe.mur.evalues", { evalues: String(b.evalues), n: String(objets.length) }) : nombre(objets.length);
 const nombreNonEvalues = (b: BilanMurs | undefined) => b?.nonEvalues.reduce((s, x) => s + x.n, 0) ?? 0;
 const MotifProvenance = ({ n }: { n: number }) => <span className="planche-metre-classe-motif" data-metre-classe-provenance={n}>
   {t("planche.metre-classe.motif.provenance-non-prouvee")} ({nombre(n)}) {t("planche.metre-classe.provenance.geste")}</span>;
@@ -77,7 +80,7 @@ function SurfaceMurs({ nom, bilan: b, seuil, children }: { nom: string; bilan: B
     {absents > 0 && <p data-metre-classe-murs-absents={absents}><b>{absents === 1 ? t("planche.metre-classe.mur.non-evalues-un") : t("planche.metre-classe.mur.non-evalues", { n: String(absents) })}</b></p>}
     <SectionPliable nom={`murs-${nom}`} titre={t("planche.metre-classe.mur.detail")} resume={nombreMurs(b.evalues + absents)}>
       {b.nonEvalues.map(x => <span key={x.motif} className="planche-metre-classe-motif" data-metre-classe-mur-motif={x.motif}>{t(`planche.metre-classe.mur.motif.${x.motif}`)} ({nombreMurs(x.n)})</span>)}
-      {b.evalues > 0 && <table><tbody>{lignes.map(([cle, p]) => <tr key={cle} data-metre-classe-mur-ligne={cle}>
+      {b.evalues > 0 && <table><thead><tr><td/><th scope="col">{t("planche.metre-classe.mur.nombre")}</th><th scope="col">{t("planche.metre-classe.mur.surface")}</th></tr></thead><tbody>{lignes.map(([cle, p]) => <tr key={cle} data-metre-classe-mur-ligne={cle}>
         <th scope="row">{t(`planche.metre-classe.mur.${cle}`)}</th><td>{p.n}</td><td>{formatVue.format(p.surface)} m²</td></tr>)}</tbody></table>}
       {b.sansMesure > 0 && <span className="planche-metre-classe-motif">{t("planche.metre-classe.mur.sans-mesure", { n: String(b.sansMesure) })}</span>}
       {children}
@@ -242,7 +245,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
             <span><b>{couleurs && categorie.couleur && <i aria-hidden="true" className="planche-metre-classe-puce" style={{ backgroundColor: categorie.couleur }} />}<span translate="no">{categorie.libelle}</span></b><small translate="no">{categorie.codeOuvrage}</small></span>
-            <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}<small>{nombre(objets.length)}</small></span>
+            <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}<small>{effectif(objets, murs)}</small></span>
           </button>
           {murs && <SurfaceMurs nom={categorie.id} bilan={murs} seuil={seuil}><DetailsSurface objets={objets}/></SurfaceMurs>}
           {objets.some(x => x.mur === undefined && x.motif || !murs && x.toutesFaces) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.mur === undefined && x.motif ? [x.motif] : []))]

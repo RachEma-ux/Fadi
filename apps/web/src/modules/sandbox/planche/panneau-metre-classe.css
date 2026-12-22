@@ -37,6 +37,6 @@
 .planche-metre-classe-murs > p { margin-block: .15rem; }
 .planche-metre-classe-murs table { width: 100%; border-collapse: collapse; }
 .planche-metre-classe-murs :is(th, td) { padding: .15rem 0; font-weight: inherit; text-align: start; vertical-align: top; }
-.planche-metre-classe-murs td { text-align: end; white-space: nowrap; padding-inline-start: .5rem; }
+.planche-metre-classe-murs :is(td, thead th) { text-align: end; white-space: nowrap; padding-inline-start: .5rem; }
 /* Au téléphone, « replier la barre » passe sur le bord droit du panneau : le texte s'arrête avant lui. */
 @media (max-width: 600px) { .planche-metre-classe-murs { padding-inline: .35rem 1.9rem; } }
