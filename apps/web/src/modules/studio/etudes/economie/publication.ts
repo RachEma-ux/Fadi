@@ -63,7 +63,8 @@ export function lireDetail(brut: unknown): PublicationDetail | null {
 export interface SourceRefusee { id: string; titre: string | null; export: boolean }
 export function sourcesRefusees(corps: unknown): SourceRefusee[] {
   const liste = objet(corps) && Array.isArray(corps.sources) ? corps.sources : [];
-  return liste.flatMap((s: unknown) => (objet(s) && texte(s.id) ? [{ id: s.id, titre: texte(s.titre) ? s.titre : null, export: s.usage === "export" }] : []));
+  return liste.flatMap((source: unknown) => (objet(source) && texte(source.id)
+    ? [{ id: source.id, titre: texte(source.titre) ? source.titre : null, export: source.usage === "export" }] : []));
 }
 
 const ETATS: readonly EtatTransmission[] = ["non-validee", "approuvee", "retiree"];
