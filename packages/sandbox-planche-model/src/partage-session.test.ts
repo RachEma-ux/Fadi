@@ -4,7 +4,8 @@ import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
-import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, rendreReserve } from "./partage-session.js";
+import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, proprietesNonPartagees, rendreReserve } from "./partage-session.js";
+import { jeuxProprietesDe, poserProprieteIfc } from "./proprietes-ifc.js";
 import { v3 } from "./vecteur.js";
 
 const PRIVES = ["12 rue Témoin", "PARCELLE-118", "LIEU-TEMOIN", "33.6543", "NOTE-TIERCE", "ADRESSE-OBJET", "432109.5"];
@@ -106,6 +107,40 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     expect(rendreReserve(vide, m, "emplacement").racine).toBe(vide.racine);
     const invite = modeleVide();
     expect(rendreReserve(p, invite, "emplacement")).toBe(p); // un invité n'a rien à rendre
+  });
+
+  describe("propriétés IFC : seules celles de la norme déclarées sans position partent", () => {
+    const LUES = { Pset_WallCommon: { IsExternal: "vrai", Commentaire: "SECRET-A" }, Localisation: { Rue: "SECRET-B", X_MN95: "SECRET-C" }, Qto_WallBaseQuantities: { Length: "4" } };
+    const TYPES = { Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Commentaire: "IFCLABEL" }, Localisation: { Rue: "IFCLABEL" } };
+    const importe = (): Modele => {
+      const m = dessinHote();
+      return { ...m, definitions: Object.fromEntries(Object.entries(m.definitions).map(([id, d]) => [id, { ...d, donnees: { ifc: { globalId: null, classe: "IfcWall", etage: "Rez", proprietes: LUES, types: TYPES, cleFuture: "SECRET-D" } } }])) };
+    };
+    const saisi = (): Modele => {
+      const m = importe(), id = Object.keys(m.definitions)[0]!;
+      return { ...m, definitions: { ...m.definitions, [id]: { ...m.definitions[id]!, proprietesIfc: jeuxProprietesDe(m, id) } } };
+    };
+    it.each([["lues à l'import", importe], ["saisies", saisi]] as const)("%s : rien de libre chez l'invité, IFC compris ; compté ; rendu à l'hôte", (_cas, faire) => {
+      const m = faire(), id = Object.keys(m.definitions)[0]!, p = modelePartage(m, "les-deux");
+      expect(JSON.stringify(m)).toContain("SECRET-B");
+      expect(JSON.stringify(p)).not.toContain("SECRET");
+      expect(JSON.stringify(deltaPartage(differencePlanche(modeleVide(), m)!, "les-deux"))).not.toContain("SECRET");
+      expect(exporterIfcStructure(p, { schema: "IFC4", georef: false, nom: "Invité", maintenant: new Date(0), reference: null }).contenu).not.toContain("SECRET");
+      expect(jeuxProprietesDe(p, id).map((j) => [j.nom, j.proprietes.map((x) => x.nom)])).toEqual([["Pset_WallCommon", ["IsExternal"]], ["Qto_WallBaseQuantities", ["Length"]]]);
+      expect(proprietesNonPartagees(m)).toBe(3);
+      expect(proprietesNonPartagees(p)).toBe(0);
+      expect(modelePartage(p, "les-deux")).toBe(p);
+      expect(differencePlanche(rendreReserve(p, m, "les-deux"), m)).toBeNull();
+    });
+    it("l'invité change une propriété transmise : l'hôte la reçoit et garde les siennes", () => {
+      const m = importe(), id = Object.keys(m.definitions)[0]!, p = modelePartage(m, null), occ = Object.keys(p.racine.occurrences)[0]!;
+      const change = poserProprieteIfc(p, occ, { jeu: "Pset_WallCommon", nom: "IsExternal", genre: "booleen", valeur: "non" });
+      if (!change.ok) throw new Error(change.erreur);
+      const r = rendreReserve(change.modele, m, null), jeux = jeuxProprietesDe(r, id);
+      expect(jeux.find((j) => j.nom === "Pset_WallCommon")!.proprietes.map((x) => [x.nom, x.valeur])).toEqual([["IsExternal", false], ["Commentaire", "SECRET-A"]]);
+      expect(jeux.find((j) => j.nom === "Localisation")!.proprietes).toHaveLength(2);
+      expect(differencePlanche(modelePartage(r, null), change.modele)).toBeNull();
+    });
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {

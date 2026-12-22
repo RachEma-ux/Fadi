@@ -1,7 +1,8 @@
 import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import type { Fond } from "./fonds.js";
-import type { Contexte, Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
+import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
 /**
@@ -13,6 +14,10 @@ import type { ChampFiche, FicheProjet } from "./versions-l7.js";
  *   sur des coordonnées suivent le point de base ; le terrain et le contexte du site suivent l'Emplacement.
  * - Pour le reste, seuls partent les champs **déclarés ici sans position**. Un champ, une donnée d'extension ou une
  *   section que cette version ne connaît pas reste chez l'hôte, adresse, parcelle et lieu compris.
+ *
+ * - Les propriétés IFC, lues dans un fichier ou saisies, portent des noms et des valeurs libres (adresse, coordonnées) :
+ *   seules celles de la norme déclarées ici sans position partent (`PROPRIETES_IFC`), les autres sont comptées
+ *   (`proprietesNonPartagees`) et annoncées à l'hôte.
  *
  * Même règle des deux côtés : le navigateur ne l'envoie pas, le serveur le retire de ce qu'il reçoit et de ce qu'il
  * rend. L'hôte garde ses valeurs (`rendreReserve`), l'invité ne les a jamais. Limite : un texte libre (note, nom, titre
@@ -84,18 +89,94 @@ function situe(v: unknown, profondeur = 0): boolean {
   return Object.entries(v).some(([k, x]) => situeNom(k) || (typeof x === "string" && REPERES_TERRAIN.has(x)) || situe(x, profondeur + 1));
 }
 
+/** Jeux IFC normalisés d'un ouvrage ; un jeu d'un autre nom (site, bâtiment, logiciel, agence) reste chez l'hôte. */
+const OUVRAGES_IFC = "Wall|Slab|Roof|Door|Window|Column|Beam|Member|Plate|Stair|StairFlight|Ramp|RampFlight|Railing|Covering|CurtainWall|Footing|Pile|Space|OpeningElement|BuildingElementProxy";
+const JEUX_IFC = new RegExp(`^(?:Pset_(?:${OUVRAGES_IFC})Common|Qto_(?:${OUVRAGES_IFC})BaseQuantities|BaseQuantities)$`);
+/** Propriétés et quantités de ces jeux qui décrivent l'ouvrage, jamais le lieu. */
+const PROPRIETES_IFC = new Set([
+  "Reference", "Status", "AcousticRating", "FireRating", "SecurityRating", "DurabilityRating", "HygrothermalRating", "WaterTightnessRating",
+  "MechanicalLoadRating", "WindLoadRating", "Combustible", "SurfaceSpreadOfFlame", "FlammabilityRating", "FragilityRating", "ThermalTransmittance",
+  "IsExternal", "LoadBearing", "ExtendToStructure", "Compartmentation", "PitchAngle", "Slope", "Span", "Roll", "Finish", "TotalThickness",
+  "HandicapAccessible", "FireExit", "SelfClosing", "SmokeStop", "HasDrive", "HasSillExternal", "HasSillInternal", "GlazingAreaFraction",
+  "NumberOfRiser", "NumberOfTreads", "RiserHeight", "TreadLength", "NosingLength", "WalkingLineOffset", "TreadLengthAtOffset", "TreadLengthAtInnerSide",
+  "WaistThickness", "Headroom", "RequiredHeadroom", "RequiredSlope", "HasNonSkidSurface", "Height", "Diameter",
+  "Length", "Width", "Depth", "Perimeter", "Area", "CrossSectionArea", "OuterSurfaceArea", "TotalSurfaceArea", "ProjectedArea",
+  "GrossSurfaceArea", "NetSurfaceArea", "GrossFootprintArea", "NetFootprintArea", "GrossSideArea", "NetSideArea", "GrossArea", "NetArea",
+  "GrossFloorArea", "NetFloorArea", "GrossWallArea", "NetWallArea", "GrossCeilingArea", "NetCeilingArea", "GrossPerimeter", "NetPerimeter",
+  "FinishCeilingHeight", "FinishFloorHeight", "GrossVolume", "NetVolume", "GrossWeight", "NetWeight",
+]);
+const proprietePart = (jeu: string, nom: string) => JEUX_IFC.test(jeu) && PROPRIETES_IFC.has(nom);
+/** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
+const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
+const JEUX_LUS = new Set(["proprietes", "types"]);
+type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
+
+function separerJeux(jeux: JeuxLus): { readonly partage: JeuxLus; readonly reserve: JeuxLus } {
+  const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
+  for (const [jeu, valeurs] of Object.entries(jeux)) for (const [nom, v] of Object.entries(valeurs)) ((proprietePart(jeu, nom) ? partage : reserve)[jeu] ??= {})[nom] = v;
+  return { partage, reserve };
+}
+/** Jeux saisis sans leurs propriétés réservées ; un jeu qui n'en garde aucune ne part pas. */
+function jeuxPartages(jeux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
+  const r = jeux.flatMap((j) => {
+    const proprietes = j.proprietes.filter((x) => proprietePart(j.nom, x.nom));
+    return proprietes.length === j.proprietes.length && JEUX_IFC.test(j.nom) ? [j] : proprietes.length ? [{ ...j, proprietes }] : [];
+  });
+  return r.length === jeux.length && r.every((j, i) => j === jeux[i]) ? jeux : r;
+}
+/** Jeux de l'hôte dans leur ordre, valeurs transmises reprises de la session ; ses propriétés réservées restent. */
+function rendreJeux(recus: readonly JeuProprietesIfc[], locaux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
+  const reste = new Map(recus.map((j) => [j.nom, j]));
+  const r: JeuProprietesIfc[] = [];
+  for (const l of locaux) {
+    const recu = reste.get(l.nom);
+    reste.delete(l.nom);
+    const lues = new Map(recu?.proprietes.map((x) => [x.nom, x]));
+    const gardees = l.proprietes.flatMap((x) => {
+      if (!proprietePart(l.nom, x.nom)) return [x];
+      const y = lues.get(x.nom);
+      lues.delete(x.nom);
+      return y ? [y] : [];
+    });
+    const proprietes = [...gardees, ...lues.values()];
+    if (recu || proprietes.length || !JEUX_IFC.test(l.nom)) r.push({ ...(recu ?? l), proprietes });
+  }
+  return [...r, ...reste.values()];
+}
+
+/** Propriétés IFC que les invités ne reçoivent pas, comptées une fois par composant. */
+export function proprietesNonPartagees(m: Modele): number {
+  let n = 0;
+  for (const id of Object.keys(m.definitions)) for (const j of jeuxProprietesDe(m, id)) for (const x of j.proprietes) if (!proprietePart(j.nom, x.nom)) n++;
+  return n;
+}
+
 /** Sépare des données d'extension : ce qui part (`partage`) et ce qui reste chez l'hôte (`reserve`), clé par clé. */
 function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
   const declarees = projet ? DONNEES_PROJET : DONNEES_OBJET;
   for (const [extension, entrees] of Object.entries(d ?? {})) for (const [cle, valeur] of Object.entries(entrees)) {
+    if (!projet && extension === "ifc") {
+      if (JEUX_LUS.has(cle) && estJeuxLus(valeur)) {
+        const s = separerJeux(valeur), retenues = Object.keys(s.reserve).length > 0;
+        (partage[extension] ??= {})[cle] = retenues ? s.partage : valeur;
+        if (retenues) (reserve[extension] ??= {})[cle] = s.reserve;
+      } else ((CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve)[extension] ??= {})[cle] = valeur;
+      continue;
+    }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));
     ((part ? partage : reserve)[extension] ??= {})[cle] = valeur;
   }
   return { ...(Object.keys(partage).length ? { partage } : {}), ...(Object.keys(reserve).length ? { reserve } : {}) };
 }
+const joindreJeux = (a: JeuxLus, b: JeuxLus): JeuxLus => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((j) => [j, { ...a[j], ...b[j] }]));
 const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensions): DonneesExtensions =>
-  Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => [x, { ...partage?.[x], ...reserve[x] }]));
+  Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => {
+    const p = partage?.[x], q = reserve[x], r: Record<string, unknown> = { ...p, ...q };
+    if (x === "ifc") for (const cle of JEUX_LUS) if (estJeuxLus(p?.[cle]) && estJeuxLus(q?.[cle])) r[cle] = joindreJeux(p[cle], q[cle]);
+    return [x, r];
+  }));
 
 type Porteur = { readonly donnees?: DonneesExtensions };
 const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T): T => {
@@ -114,8 +195,8 @@ const contextePartage = (c: Contexte, p: PositionAnnoncee): Contexte => {
   return occurrences === c.occurrences ? c : { ...c, occurrences };
 };
 const definitionPartagee = (p: PositionAnnoncee) => (d: Definition): Definition => {
-  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p);
-  return contenu === a.contenu ? a : { ...a, contenu };
+  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(a.proprietesIfc);
+  return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
 };
 /** Entrées gardées d'un objet ; le même objet si tout passe. */
 const garder = <T extends object>(o: T, passe: (cle: string, valeur: unknown) => boolean): T => {
@@ -188,7 +269,10 @@ export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee):
   const racine = contexte(recu.racine, local.racine);
   const definitions = table(recu.definitions, (d) => {
     const l = local.definitions[d.id], a = rendre(d, l), contenu = contexte(a.contenu, l?.contenu);
-    return contenu === a.contenu ? a : { ...a, contenu };
+    // Un invité qui modifie une propriété pose les jeux sans celles qu'il ne voit pas : l'hôte les garde.
+    const locaux = l && a.proprietesIfc ? jeuxProprietesDe(local, d.id) : [];
+    const jeux = locaux.some((j) => j.proprietes.some((x) => !proprietePart(j.nom, x.nom))) ? rendreJeux(a.proprietesIfc!, locaux) : a.proprietesIfc;
+    return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
   });
   const lr = local.annotations?.reglages, r = recu.annotations?.reglages;
   let reglages = r;
