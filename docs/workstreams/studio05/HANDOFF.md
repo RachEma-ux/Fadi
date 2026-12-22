@@ -38,3 +38,4 @@ Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non mon
 `apps/web/src/modules/studio/analyse-sites/LivrerEtude.tsx` et `livrer-client.ts`. Prochaine action : à l'intégration
 avec la pile Studio 06, monter `composerAutoritesPortfolio` (05 + 06) dans `routes/portfolio.ts` ; la ligne est donnée
 dans `transmission-studio-parcours.ts`. Les identifiants K5 de Studio 05 sont préfixés `s05-`.
+Après le correctif L07+L08 du 22.12.2026 : appliquer le même motif plié (`SectionPliee`) aux cartes des lots suivants d’Analyser.

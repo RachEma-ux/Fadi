@@ -24,3 +24,10 @@ Les familles 09 « Trajectoires solaires » et 10 « Ombres et exposition » (in
 - Chromium : `apps/web/e2e/studio05-soleil.mjs` à 1 280 px et 390 px, réponses HTTP de recette ; aucune requête `/projects` ni `/studio05/api/studies`, aucune écriture, pas de débordement horizontal.
 
 Aucune migration, aucune route d’API.
+
+## Correctif du 22.12.2026 (maquette validée et relecture)
+
+- Sections « Emplacement », « Date et heure », « Course du soleil », « Tableau sur une heure » et « Exposition » pliées par défaut, résumé d’une ligne.
+- Curseurs jour de l’année et heure civile (pas de 10 min), Lecture/Pause, calcul en direct (plus de bouton Calculer), diagramme hauteur/azimut avec point à faire glisser ; contrôles désactivés et « Non évalué » sans emplacement.
+- Relecture (P2) : aucun fuseau par défaut. Le modèle de site ne porte pas de fuseau : « Non évalué » tant qu’aucun fuseau IANA n’est saisi.
+- Recette `apps/web/e2e/studio05-soleil.mjs` réécrite (1 280 et 390 px).

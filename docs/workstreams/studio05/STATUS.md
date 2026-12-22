@@ -51,3 +51,4 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
   Aucune migration. Test DB-3 dans `geodata.test.ts`, à confirmer en CI.
 - Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
   (0119 prise par ASP-L15a).
+Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette validée), course solaire interactive, fuseau sans défaut, G15 rétabli, nœud de départ contrôlé par le serveur, témoin PostGIS DB-3. Voir ASP-L07/STATUS.md et ASP-L08/STATUS.md.
