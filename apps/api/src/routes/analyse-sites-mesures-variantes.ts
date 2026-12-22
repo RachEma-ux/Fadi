@@ -6,6 +6,7 @@ import {
 } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction } from "../lib/geodata/acces.js";
 import { definitionRatioVariante } from "../lib/geodata/ratio-variante.js";
+import { METHODES_ADMISES } from "../lib/studio05-autorite-variantes.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import {
   avecNouvelEssai, empreinteEntrees, etudeDuCompte, idValide, perimetresRetenus, revisionChemin,
@@ -24,14 +25,21 @@ studio05MesuresVariantesRouter.use((_req, res, next) => {
 });
 studio05MesuresVariantesRouter.use(requireAuth);
 
+/** Méthodes de comparaison ouvertes au choix : l'écran n'en propose aucune autre. */
+export const studio05MethodesComparaisonRouter = Router();
+studio05MethodesComparaisonRouter.use(requireAuth);
+studio05MethodesComparaisonRouter.get("/", (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ methodes: [...METHODES_ADMISES] });
+});
+
 const demandeMesure = z.strictObject({ requeteId: z.uuid(), entrees: EntreesRatioVarianteSchema });
 const LIMITES = [
   definitionRatioVariante.usage, definitionRatioVariante.exclusions,
-  definitionRatioVariante.territoire, definitionRatioVariante.periode,
+  definitionRatioVariante.territoire, definitionRatioVariante.periode, ...definitionRatioVariante.limites,
 ];
 
 const MOTIFS_INDISPONIBLES: Record<string, string> = {
-  hors_perimetre: "La variante sort de la zone d’étude.",
   geometries: "La couche contient une géométrie invalide sur cette variante.",
 };
 
@@ -82,6 +90,9 @@ studio05MesuresVariantesRouter.post("/:id/versions/:revision/mesures-variantes",
     if (calcul.statut === 422) return { statut: 422, code: "source_incompatible", motif: calcul.motif };
     const { mesure } = calcul;
     if (mesure.etat !== "mesure") {
+      if (mesure.motif === "hors_perimetre") {
+        return { statut: 409, code: "variant_outside_study", motif: "La variante sort de la zone d’étude." };
+      }
       return { statut: 409, code: "result_unavailable", motif: MOTIFS_INDISPONIBLES[mesure.motif] ?? "La mesure n’est pas disponible pour ces entrées." };
     }
 

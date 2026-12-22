@@ -130,6 +130,10 @@
   min-inline-size: 8em;
 }
 
+.as-comparer-etude .as-comparaison-etiquette {
+  display: none;
+}
+
 .as-comparer-etude :is(.as-comparaison-provenance, .as-comparaison-parametres, .as-comparaison-harmonie) {
   margin-block: 8px;
 }
@@ -148,8 +152,38 @@
 }
 
 @media (max-width: 540px) {
-  .as-comparer-etude .as-comparaison-table-scroll th[scope="col"] {
-    min-inline-size: 8em;
+  /* Au téléphone, une fiche par critère : les variantes l'une sous l'autre, sans défilement de côté. */
+  .as-comparer-etude .as-comparaison-table-scroll table {
+    min-inline-size: 0;
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll :is(table, tbody, tr, tbody th, td) {
+    display: block;
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll tr {
+    margin-block-end: 12px;
+    border: 1px solid var(--line);
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll .as-comparaison-etiquette {
+    display: block;
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll td:is(:last-child, :empty) {
+    border-block-end: 0;
+  }
+
+  .as-comparer-etude .as-comparaison-table-scroll td:empty {
+    display: none;
   }
 
   .analyse-sites .as-comparer-etude {

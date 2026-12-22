@@ -8,13 +8,33 @@ import { polygoneMetrique, qualifierRatio, toleranceAire, type AiresRatio } from
 export const definitionRatioVariante = {
   id: "emprise-couche-sur-variante", version: 1, unite: "%",
   usage: "mesure descriptive de couverture polygonale d'une variante",
+  valeur: "100 × numérateur / dénominateur, conservée sans arrondi",
+  numerateur: "aire de l'union des intersections des polygones de la couche avec la variante ; une superposition compte une fois",
+  denominateur: "aire de la variante, trous déduits",
   exclusions: "hors variante, trous et contacts de bord",
+  geometries: "polygones et multipolygones WGS 84 valides ; rien n'est réparé",
+  repere: "aires en EPSG:6933 (projection équivalente) ; contenance et couverture jugées en longitude et latitude, côtés droits en degrés",
+  methode: "PostGIS, projection, intersection puis union pour les aires ; différence avec un contour élargi pour la contenance",
+  source: "une seule couche, à la version et à l'empreinte exactes de la demande",
+  contenance: "la variante est refusée quand son aire au-delà du périmètre d'étude élargi de 1,8e-7 degré dépasse la tolérance d'aire",
+  couverture: "part du périmètre d'étude, et non de la variante, dans l'emprise déclarée à la publication : nulle sans déclaration ; 1 si l'aire du périmètre hors de l'emprise élargie de 1,8e-7 degré reste dans la tolérance d'aire ; sinon aire renseignée / aire du périmètre, toujours inférieure à 1",
+  traitementLacunes: "dans la variante, une surface sans polygone est « non classée » et compte dans le dénominateur ; seule une couverture égale à 1 permet de comparer",
+  tolerance: "aires : le plus grand de 0,000001 m² et de 16 epsilon machine × aire de référence, celle du périmètre pour la contenance et la couverture",
+  precision: "100 × 0,0079 m × longueur du contour de la variante, trous compris / aire de la variante, en points ; deux scores dont l'écart reste dans leurs précisions réunies sont à égalité",
+  nonEvalue: "zone absente ou révisée, droit ou version non admis, géométrie invalide de la zone, de la variante ou d'un objet de la couche au contact de la variante, variante hors du périmètre, aire nulle ou incohérente ; couverture non déclarée ou inférieure à 1 pour comparer",
+  limites: [
+    "un dépassement du périmètre ou une lacune de moins de 2 cm environ (1,8e-7 degré) n'est pas détecté",
+    "un côté levé droit dans une projection métrique et long de plus de 400 m environ peut faire refuser à tort une variante au bord du périmètre, jamais la faire admettre à tort",
+    "la précision ne porte que sur l'arrondi des sommets de la variante, pas sur l'exactitude de la source",
+  ],
   territoire: "variante contenue dans le périmètre d'étude, hors pôles et franchissement de l’antiméridien",
   periode: "période déclarée de la version de couche",
   // Un sommet enregistré à 7 décimales de degré est déplacé d'au plus 0,5e-7 par axe, soit 0,71e-7 en diagonale. Deux
   // limites communes arrondies chacune de leur côté s'écartent donc d'au plus 1,42e-7 degré (1,6 cm). La valeur retenue,
   // 2 cm en latitude, laisse la place à la courbure d'un côté levé dans une projection métrique (0,2 cm pour 400 m).
   ecartBordDegres: 1.8e-7,
+  // Le même arrondi déplace chaque sommet de la variante de 0,71e-7 degré, soit 0,79 cm au plus.
+  arrondiSommetM: 0.0079,
 } as const;
 
 /** Polygone admis à la mesure, gardé en longitude et latitude : ses côtés y sont droits, comme dans GeoData. */
@@ -42,13 +62,15 @@ WITH perimetre AS MATERIALIZED (
     ST_Area(ST_Union(ST_Intersection(c.g, z.metrique))) AS couverte
   FROM candidats c CROSS JOIN variante z
 )
-SELECT ST_Area(v.metrique) AS denominateur, coalesce(m.couverte, 0) AS couverte, m.refuses,
+SELECT ST_Area(v.metrique) AS denominateur, ST_Perimeter(v.degres::geography) AS contour, coalesce(m.couverte, 0) AS couverte, m.refuses,
   ST_Area(p.metrique) AS perimetre, ${aireAuDela("v.degres", "p.degres")} AS "horsPerimetre",
   s.declaree AS "empriseDeclaree", ST_Area(ST_Intersection(s.metrique, p.metrique)) AS renseignee,
   ${aireAuDela("p.degres", "ST_Intersection(s.degres, p.degres)")} AS lacune
 FROM perimetre p CROSS JOIN variante v CROSS JOIN source s CROSS JOIN mesures m`;
 
 export interface AiresVariante extends AiresRatio {
+  /** Longueur du contour de la variante, trous compris, en mètres. */
+  contour: number | null;
   perimetre: number | null;
   /** Part de la variante au-delà du bord du périmètre et de l'arrondi des sommets. */
   horsPerimetre: number | null;
@@ -71,13 +93,15 @@ function couvertureDuPerimetre({ empriseDeclaree, renseignee, lacune }: AiresVar
 }
 
 export function qualifierRatioVariante(aires: AiresVariante) {
-  const { perimetre, horsPerimetre } = aires;
+  const { perimetre, horsPerimetre, contour } = aires;
   if (!finie(perimetre) || perimetre <= 0) return { etat: "indisponible", motif: "perimetre" } as const;
   const ratio = qualifierRatio(aires);
   if (ratio.etat !== "mesure") return ratio;
-  if (!finie(horsPerimetre)) return { etat: "indisponible", motif: "incoherence" } as const;
+  if (!finie(horsPerimetre) || !finie(contour) || contour <= 0) return { etat: "indisponible", motif: "incoherence" } as const;
   if (horsPerimetre > toleranceAire(perimetre)) return { etat: "indisponible", motif: "hors_perimetre" } as const;
   const lue = couvertureDuPerimetre(aires, perimetre);
   if (!lue.ok) return { etat: "indisponible", motif: "incoherence" } as const;
-  return { ...ratio, couverture: lue.couverture } as const;
+  // Un contour déplacé de l'arrondi change l'aire d'au plus contour × arrondi : la valeur bouge au plus d'autant de points.
+  const precision = 100 * definitionRatioVariante.arrondiSommetM * contour / ratio.denominateurM2;
+  return { ...ratio, precision, couverture: lue.couverture } as const;
 }

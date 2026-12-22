@@ -17,8 +17,8 @@ const nomme = (champs: Partial<LigneCritere> = {}): LigneCritere => ({ ...ligneV
 
 describe("saisie des critères de Comparer", () => {
   it("ne préremplit rien", () => {
-    expect(ouvrirSaisie(null)).toEqual({ base: null, lignes: [] });
-    expect(ligneVide("x")).toEqual({ id: "x", intitule: "", poids: ["", ""], sens: "", unite: "", bas: "", haut: "", retire: false });
+    expect(ouvrirSaisie(null)).toEqual({ base: null, lignes: [], variantes: [] });
+    expect(ligneVide("x")).toEqual({ id: "x", mesure: false, intitule: "", poids: ["", ""], sens: "", unite: "", bas: "", haut: "", retire: false });
     expect(intentionDeSaisie(ouvrirSaisie(null))).toBeNull();
     expect(saisieModifiee(ouvrirSaisie(null))).toBe(false);
   });
@@ -63,13 +63,13 @@ describe("saisie des critères de Comparer", () => {
     const lignes = [nomme({ poids: ["40", ""] }), { ...nomme(), id: "n2" }];
     expect(totalPoids(lignes, 0)).toEqual({ total: 40, nonSaisis: 1 });
     expect(totalPoids(lignes, 1)).toEqual({ total: null, nonSaisis: 2 });
-    const intention = intentionDeSaisie({ base: null, lignes })!;
+    const intention = intentionDeSaisie({ base: null, variantes: [], lignes })!;
     expect(intention.profils).toEqual([{ id: "jeu-1", poids: [{ critereId: "n1", points: 40 }] }]);
     expect(evaluerComparaison(intention, []).profils[0]).toMatchObject({ etat: "non_evaluee", motif: "poids_absent" });
   });
 
   it("garde sa place à un second jeu saisi seul", () => {
-    const intention = intentionDeSaisie({ base: null, lignes: [nomme({ poids: ["", "7"] })] })!;
+    const intention = intentionDeSaisie({ base: null, variantes: [], lignes: [nomme({ poids: ["", "7"] })] })!;
     expect(intention.profils).toEqual([{ id: "jeu-1", poids: [] }, { id: "jeu-2", poids: [{ critereId: "n1", points: 7 }] }]);
     expect(IntentionComparaisonSchema.safeParse(intention).success).toBe(true);
     expect(ouvrirSaisie(intention).lignes[0]!.poids).toEqual(["", "7"]);
@@ -82,7 +82,7 @@ describe("saisie des critères de Comparer", () => {
     expect(intention.criteres.map(c => c.id)).toEqual(["c2"]);
     expect(intention.profils).toEqual([{ id: "jeu-2", poids: [{ critereId: "c2", points: 0 }] }]);
     expect(intentionDeSaisie(retirer(false))).toBe(ancienne);
-    const seule = intentionDeSaisie({ base: null, lignes: [nomme()] })!;
+    const seule = intentionDeSaisie({ base: null, variantes: [], lignes: [nomme()] })!;
     const vide = ouvrirSaisie(seule);
     expect(intentionDeSaisie({ ...vide, lignes: vide.lignes.map(l => ({ ...l, retire: true })) })).toBeNull();
   });

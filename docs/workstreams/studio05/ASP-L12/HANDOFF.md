@@ -4,6 +4,8 @@
 
 À l’intégration, ce lot touche les mêmes fichiers qu’ASP-L11 : `messages.ts`, `AnalyseSites.tsx`, `PersistanceEtude.tsx`, `independance.test.ts` et `en.json`. Garder les deux ajouts.
 
-Suite : définir les variantes et relier les critères aux résultats enregistrés (ASP-L15).
+Les variantes, les couches et les mesures passent par `variantes-client.ts` et `VariantesEtude.tsx`.
+
+Suite : admettre `emprise-couche-sur-variante/1` dans `METHODES_ADMISES` après décision écrite ; définir les contraintes.
 
 Missions : [serveur](../../../../analyses/missions/voie-d-asp-l12-contrat-serveur-mission.md) et [web](../../../../analyses/missions/voie-d-asp-l12-web-mission.md) · [État](STATUS.md)

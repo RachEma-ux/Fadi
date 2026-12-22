@@ -16,7 +16,8 @@ vi.mock("./geodata/ratio-spatial.js", () => ({ calculerRatioSpatial: vi.fn() }))
 vi.mock("./geodata/ratio-variante.js", () => ({ calculerRatioVariante: pilote.calcul }));
 vi.mock("./geodata/consultation.js", () => ({ coucheConsultable: vi.fn() }));
 import { empreinteEntrees } from "./analyse-sites-resultats.js";
-import { studio05MesuresVariantesRouter } from "./analyse-sites-mesures-variantes.js";
+import { METHODES_ADMISES } from "../lib/studio05-autorite-variantes.js";
+import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./analyse-sites-mesures-variantes.js";
 
 const app = express();
 app.use(express.json());
@@ -25,6 +26,7 @@ app.use((req, _res, next) => {
   if (user) req.user = { id: user } as NonNullable<typeof req.user>;
   next();
 });
+app.use("/methodes-comparaison", studio05MethodesComparaisonRouter);
 app.use(studio05MesuresVariantesRouter);
 
 const entrees = {
@@ -33,7 +35,7 @@ const entrees = {
 };
 const corps = { requeteId: "7f9c2b1e-3d4a-4b5c-8d6e-9f0a1b2c3d4e", entrees };
 const cle = empreinteEntrees(entreesVarianteCanoniques(entrees));
-const mesure = { etat: "mesure", numerateurM2: 66, denominateurM2: 96, nonClasseM2: 30, pourcentage: 68.75, couverture: 1 };
+const mesure = { etat: "mesure", numerateurM2: 66, denominateurM2: 96, nonClasseM2: 30, pourcentage: 68.75, precision: 0.03, couverture: 1 };
 const configuration = (role = "zone-etude", geometrie = { id: "p", revision: "2" }) => ({ contexteSite: { perimetres: [{ role, geometrie }] } });
 
 function base({ etude = { tete: 3, configuration: configuration() } as unknown, rejeu = [] as unknown[], insere = true, existant = [] as unknown[] } = {}) {
@@ -73,6 +75,13 @@ describe("POST /:id/versions/:revision/mesures-variantes", () => {
     expect(String(pilote.query.mock.calls[0]![0])).toBe("BEGIN ISOLATION LEVEL REPEATABLE READ");
   });
 
+  it("annonce les seules méthodes admises, à un compte connecté", async () => {
+    const lire = () => request(app).get("/methodes-comparaison");
+    await lire().expect(401);
+    const { body } = await lire().set("x-test-user", "a").expect(200);
+    expect(body).toEqual({ methodes: [...METHODES_ADMISES] });
+  });
+
   it("n'accepte que la révision courante et sa zone d'étude", async () => {
     const refus = async (etude: unknown, code: string) => {
       base({ etude });
@@ -105,7 +114,7 @@ describe("POST /:id/versions/:revision/mesures-variantes", () => {
     [{ statut: 409, motif: "m", zoneId: "p" }, 409, "revision_conflict", "m"],
     [{ statut: 403, motif: "m" }, 403, "usage_refuse", "m"],
     [{ statut: 422, motif: "m" }, 422, "source_incompatible", "m"],
-    [{ statut: 200, mesure: { etat: "indisponible", motif: "hors_perimetre" } }, 409, "result_unavailable", "La variante sort de la zone d’étude."],
+    [{ statut: 200, mesure: { etat: "indisponible", motif: "hors_perimetre" } }, 409, "variant_outside_study", "La variante sort de la zone d’étude."],
     [{ statut: 200, mesure: { etat: "indisponible", motif: "denominateur" } }, 409, "result_unavailable", "La mesure n’est pas disponible pour ces entrées."],
   ])("n'écrit rien et donne le motif : %j", async (calcul, statut, code, message) => {
     pilote.calcul.mockResolvedValue(calcul);

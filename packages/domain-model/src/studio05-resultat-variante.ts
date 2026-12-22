@@ -13,8 +13,13 @@ export const EntreesRatioVarianteSchema = z.strictObject({ perimetre: zone, vari
   .refine(e => e.perimetre.id !== e.variante.id, { path: ["variante"] });
 export type EntreesRatioVariante = z.infer<typeof EntreesRatioVarianteSchema>;
 
-/** `couverture` : part du périmètre renseignée par la source ; null quand son emprise n'est pas déclarée. */
-export const MesureRatioVarianteSchema = MesureRatioSchema.extend({ couverture: z.number().min(0).max(1).nullable() });
+/**
+ * `precision` : écart en points que l'arrondi des sommets de la variante rend indiscernable.
+ * `couverture` : part du périmètre renseignée par la source ; null quand son emprise n'est pas déclarée.
+ */
+export const MesureRatioVarianteSchema = MesureRatioSchema.extend({
+  precision: z.number().positive(), couverture: z.number().min(0).max(1).nullable(),
+});
 export type MesureRatioVariante = z.infer<typeof MesureRatioVarianteSchema>;
 
 export function entreesVarianteCanoniques(entrees: EntreesRatioVariante): string {
@@ -33,7 +38,7 @@ export function resultatDepuisRatioVariante(demande: {
   readonly limites: readonly string[];
 }): ResultatEtude {
   const entrees = EntreesRatioVarianteSchema.parse(demande.entrees);
-  const { couverture, ...ratio } = MesureRatioVarianteSchema.parse(demande.mesure);
+  const { couverture, precision, ...ratio } = MesureRatioVarianteSchema.parse(demande.mesure);
   const geometrie = ({ id, revision }: EntreesRatioVariante["variante"]) => ({
     geometrie: { id, revision: String(revision) }, repere: { type: "geographic" as const, crs: "OGC:CRS84" as const },
   });
@@ -45,7 +50,7 @@ export function resultatDepuisRatioVariante(demande: {
     empreinteEntrees: demande.empreinteEntrees,
     methode: METHODE_RATIO_VARIANTE,
     sources: [{ id: entrees.couche.version, revision: entrees.couche.empreinte }],
-    valeurs: valeursDuRatio(ratio),
+    valeurs: [...valeursDuRatio(ratio), { grandeur: "precision", valeur: precision, unite: "%" }],
     // La variante mesurée d'abord, puis le périmètre d'étude commun.
     geometries: [geometrie(entrees.variante), geometrie(entrees.perimetre)],
     couverture,
@@ -60,7 +65,7 @@ export function mesureDeVariante(resultat: ResultatEtude): MesureRatioVariante |
   const valeur = (grandeur: string) => resultat.valeurs.find(v => v.grandeur === grandeur)?.valeur;
   const lue = MesureRatioVarianteSchema.safeParse({
     etat: "mesure", pourcentage: valeur("pourcentage"), numerateurM2: valeur("numerateur"),
-    denominateurM2: valeur("denominateur"), nonClasseM2: valeur("non-classe"), couverture: resultat.couverture,
+    denominateurM2: valeur("denominateur"), nonClasseM2: valeur("non-classe"), precision: valeur("precision"), couverture: resultat.couverture,
   });
   return lue.success ? lue.data : null;
 }

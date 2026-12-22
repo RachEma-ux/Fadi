@@ -28,7 +28,7 @@ const contexte = {
 } as unknown as ContexteComparaisonStudio05;
 
 const mesureDe = (pourcentage: number, couverture: number | null = 1) => ({
-  etat: "mesure" as const, numerateurM2: pourcentage, denominateurM2: 100, nonClasseM2: 100 - pourcentage, pourcentage, couverture,
+  etat: "mesure" as const, numerateurM2: pourcentage, denominateurM2: 100, nonClasseM2: 100 - pourcentage, pourcentage, precision: 0.03, couverture,
 });
 const VALEURS: Record<string, number> = { va: 20, vb: 60 };
 const uuid: Record<string, string> = { va: "0b8f6a0e-6d0c-4c1e-9b7a-2f3c1d4e5a6b", vb: "1c9f7b1f-7e1d-4d2f-8c8b-3a4d2e5f6b7c" };
@@ -73,6 +73,18 @@ describe("autorité native des variantes", () => {
       preuve: { resultat: { id: uuid["va"], revision: "1" }, sources: [{ id: "v1", revision: empreinte }] },
       base: { perimetre: { id: "p", revision: "2" }, periode: { id: "v1/periode", revision: "2025" }, couverture: { proportion: 1 } },
     }] });
+  });
+
+  it("met à égalité deux variantes que la précision de leurs mesures ne distingue pas", async () => {
+    const rangs = async (vb: number) => {
+      VALEURS["vb"] = vb;
+      try {
+        return (await sceller()).evaluation.profils[0]!.classement.map(c => [c.rang, c.scenarios.map(s => s.id).sort()]);
+      } finally { VALEURS["vb"] = 60; }
+    };
+    // Précision de 0,03 point pour chacune : 0,06 point réunies.
+    expect(await rangs(20.05)).toEqual([[1, ["va", "vb"]]]);
+    expect(await rangs(20.07)).toEqual([[1, ["vb"]], [2, ["va"]]]);
   });
 
   it("n'admet aucune méthode sans décision : le critère reste « méthode indisponible »", async () => {

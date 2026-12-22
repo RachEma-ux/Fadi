@@ -91,7 +91,7 @@ async function lireMesure(
   const sources = [{ id: version, revision: ligne.empreinte }];
   const periode = typeof couche["periode"] === "string" && couche["periode"].trim() ? couche["periode"] : "non-declaree";
   return {
-    etat: "qualifiee", valeur: enregistree.pourcentage, unite: "%",
+    etat: "qualifiee", valeur: enregistree.pourcentage, unite: "%", precision: enregistree.precision,
     preuve: {
       resultat: ligne.resultat.resultat, sources,
       qualite: { id: `${version}/qualification`, revision: String(couche["qualification"]) },
@@ -164,7 +164,8 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
              AND r.variante_id = $6 AND r.variante_revision::text = $7 AND r.couche_id = $8 AND r.version_id = $9 AND r.empreinte = $10`,
         [mesure.preuve.resultat.id, utilisateur, METHODE, mesure.base.perimetre.id, mesure.base.perimetre.revision,
           preuve.scenario.id, preuve.scenario.revision, cible.id, source.id, source.revision], ex);
-        if (!ligne || mesureDeVariante(ligne.resultat)?.pourcentage !== mesure.valeur) return false;
+        const lue = ligne && mesureDeVariante(ligne.resultat);
+        if (!lue || lue.pourcentage !== mesure.valeur || lue.precision !== mesure.precision) return false;
         const couche = await coucheConsultable(espace, cible.id, ex);
         if (!couche || couche["version_id"] !== source.id || couche["empreinte"] !== source.revision) return false;
         const droits = lireDroits(couche["droits"]);

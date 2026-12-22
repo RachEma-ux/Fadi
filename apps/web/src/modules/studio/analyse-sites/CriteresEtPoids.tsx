@@ -1,12 +1,13 @@
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
-import { MComparaison, MESSAGES_PERSISTANCE } from "./messages";
+import { MComparaison } from "./messages";
 import {
-  controlerLigne, INTITULE_MAX, ligneVide, lirePoids, saisieModifiee, saisieValide, totalPoids,
+  controlerLigne, INTITULE_MAX, ligneVide, lirePoids, METHODE_PART_COUVERTE, totalPoids,
   type ChampCritere, type LigneCritere, type SaisieCriteres,
 } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
+import { coucheDe, definitionDeCouche, type LectureSources } from "./variantes-client";
 import "./criteres-et-poids.css";
 
 const M = MComparaison.criteres;
@@ -23,6 +24,10 @@ export interface EnregistrementEtude {
 export interface LectureCritere {
   evalue: boolean;
   valeurs: ReactNode[];
+  /** Mesures refusées au dernier enregistrement, avec leur motif. */
+  refus: ReactNode[];
+  /** Couverture constatée par une preuve scellée, pour la mesure affichée. */
+  couverte: boolean;
 }
 
 function remplir(message: string, ...valeurs: string[]): string {
@@ -72,10 +77,64 @@ function TotalJeu({ titre, lignes, jeu }: { titre: string; lignes: readonly Lign
   </div>;
 }
 
-function EditeurCritere({ ligne, nouveau, lecture, changer }: {
+function EditeurMesure({ ligne, id, sources, relire, couverte, changer }: {
+  ligne: LigneCritere;
+  id: string;
+  sources: LectureSources;
+  relire: () => void;
+  couverte: boolean;
+  changer: (ligne: LigneCritere) => void;
+}) {
+  const D = MComparaison.mesure;
+  if (sources.etat !== "prete") {
+    return sources.etat === "erreur"
+      ? <p><span role="alert">{MComparaison.sources.erreur}</span>{" "}
+        <button type="button" onClick={relire}>{MComparaison.sources.reessayer}</button></p>
+      : <p role="status">{MComparaison.sources.chargement}</p>;
+  }
+  const { couches, methodes } = sources.sources;
+  const admise = methodes.includes(METHODE_PART_COUVERTE);
+  const couche = coucheDe(ligne.definition, couches);
+  const erreur = controlerLigne(ligne).couche;
+  const { definition: _definition, ...sansDefinition } = ligne;
+  return <div className="as-critere-champs">
+    <div className={ligne.mesure ? undefined : "as-critere-large"}>
+      <label>
+        {D.methode}
+        <select value={ligne.mesure ? METHODE_PART_COUVERTE : ""} disabled={!admise && !ligne.mesure}
+          onChange={event => changer({ ...sansDefinition, mesure: event.target.value !== "" })}>
+          <option value="">{admise || ligne.mesure ? D.aucuneMethode : D.methodeIndisponible}</option>
+          {(admise || ligne.mesure) && <option value={METHODE_PART_COUVERTE}>{D.partCouverte}</option>}
+        </select>
+      </label>
+      {!admise && <small>{D.aideIndisponible}</small>}
+    </div>
+    {ligne.mesure && <div>
+      <label>
+        {D.couche}
+        <select value={couche?.id ?? (ligne.definition ? "retenue" : "")}
+          {...(erreur ? { "aria-invalid": true, "aria-describedby": `${id}-couche` } : {})}
+          onChange={event => {
+            const choisie = couches.find(c => c.id === event.target.value);
+            changer({ ...sansDefinition, ...(choisie ? { definition: definitionDeCouche(choisie) } : {}) });
+          }}>
+          <option value="">{D.choisirCouche}</option>
+          {ligne.definition && !couche && <option value="retenue">{D.coucheRetenue}</option>}
+          {couches.map(c => <option key={c.id} value={c.id} translate="no">{c.titre} · {c.libelle}</option>)}
+        </select>
+      </label>
+      {erreur && <small className="as-critere-erreur" id={`${id}-couche`}>{M.erreurs[erreur]}</small>}
+      {couche && <small>{couverte ? D.couvertureComplete : couche.couverte ? D.couvertureDeclaree : D.couvertureAbsente}</small>}
+    </div>}
+  </div>;
+}
+
+function EditeurCritere({ ligne, nouveau, lecture, sources, relire, changer }: {
   ligne: LigneCritere;
   nouveau: boolean;
   lecture: LectureCritere | undefined;
+  sources: LectureSources;
+  relire: () => void;
   changer: (ligne: LigneCritere) => void;
 }) {
   const id = useId();
@@ -118,6 +177,10 @@ function EditeurCritere({ ligne, nouveau, lecture, changer }: {
       </label>
       {aide("intitule")}
     </div>
+    {(ligne.mesure || !ligne.definition) && <fieldset className="as-critere-large">
+      <legend>{MComparaison.mesure.titre}</legend>
+      <EditeurMesure ligne={ligne} id={id} sources={sources} relire={relire} changer={changer} couverte={lecture?.couverte ?? false} />
+    </fieldset>}
     {poids(0)}
     {poids(1)}
     <fieldset className="as-critere-large">
@@ -135,43 +198,45 @@ function EditeurCritere({ ligne, nouveau, lecture, changer }: {
           </label>
           {aide("sens")}
         </div>
-        {champ("unite")}
+        {ligne.mesure ? <div>
+          <label>{M.champs.unite}<input type="text" value="%" readOnly /></label>
+          <small>{MComparaison.mesure.unite}</small>
+        </div> : champ("unite")}
         {champ("bas")}
         {champ("haut")}
       </div>
     </fieldset>
     {lecture?.valeurs.length
       ? <ul className="as-critere-large">{lecture.valeurs.map((valeur, i) => <li key={i}>{valeur}</li>)}</ul>
-      : <p className="as-critere-large"><b>{MComparaison.nonEvalue}</b>{" "}<span>{MComparaison.motifs.critere_non_relie}</span>{" "}
+      : <p className="as-critere-large"><b>{MComparaison.nonEvalue}</b>{" "}
+        <span>{ligne.mesure ? MComparaison.mesure.lancement : MComparaison.motifs.critere_non_relie}</span>{" "}
         <span>{M.valeurNonSaisie}</span></p>}
+    {lecture && lecture.refus.length > 0 && <ul className="as-critere-large">
+      {lecture.refus.map((refus, i) => <li key={i}>{refus}</li>)}
+    </ul>}
   </div>;
 }
 
-export function CriteresEtPoids({ saisie, lectures, lectureSeule, modifier, enregistrement, enregistre, enregistrer }: {
+export function CriteresEtPoids({ saisie, modifiee, lectures, lectureSeule, sources, relire, modifier, ouverte, pied }: {
   saisie: SaisieCriteres;
+  modifiee: boolean;
   lectures: ReadonlyMap<string, LectureCritere>;
   lectureSeule: boolean;
-  /** `null` : retour à la dernière révision lue. */
-  modifier: (saisie: SaisieCriteres | null) => void;
-  enregistrement: EnregistrementEtude;
+  sources: LectureSources;
+  relire: () => void;
+  modifier: (saisie: SaisieCriteres) => void;
   /** Un enregistrement vient d'être demandé d'ici. */
-  enregistre: boolean;
-  enregistrer: () => void;
+  ouverte: boolean;
+  pied: ReactNode;
 }) {
   const [nouveau, setNouveau] = useState<string | null>(null);
   const { lignes } = saisie;
-  const modifiee = saisieModifiee(saisie);
-  const valide = saisieValide(saisie);
   // Une saisie en cours n'a pas encore été évaluée par le serveur.
   const evalues = new Set(modifiee ? [] : [...lectures].filter(([, lecture]) => lecture.evalue).map(([id]) => id));
   const changer = (ligne: LigneCritere) =>
     modifier({ ...saisie, lignes: lignes.map(autre => autre.id === ligne.id ? ligne : autre) });
-  const statut = enregistrement.occupe ? MESSAGES_PERSISTANCE.operation
-    : !modifiee ? enregistre ? MESSAGES_PERSISTANCE.enregistre : M.inchange
-    : !valide ? M.corriger
-    : enregistrement.message ?? M.nonEnregistre;
 
-  return <SectionPliee titre={M.titre} resume={resumeCriteres(lignes, evalues)} ouverte={enregistre}>
+  return <SectionPliee titre={M.titre} resume={resumeCriteres(lignes, evalues)} ouverte={ouverte}>
     <div className="as-criteres" data-testid="studio05-criteres">
       {!lignes.length && <p>{MComparaison.aucunCritere}</p>}
       {lignes.length > 0 && <>
@@ -188,7 +253,8 @@ export function CriteresEtPoids({ saisie, lectures, lectureSeule, modifier, enre
               : remplir(MComparaison.preuves.critereSansTitre, entier.format(index + 1))}
             resume={resumeLigne(ligne, lignes, evalues.has(ligne.id))}>
             {!ligne.retire && <fieldset className="as-critere-saisie" disabled={lectureSeule}>
-              <EditeurCritere ligne={ligne} nouveau={ligne.id === nouveau} lecture={lectures.get(ligne.id)} changer={changer} />
+              <EditeurCritere ligne={ligne} nouveau={ligne.id === nouveau} lecture={lectures.get(ligne.id)}
+                sources={sources} relire={relire} changer={changer} />
             </fieldset>}
             {!lectureSeule && <button type="button" onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
               {ligne.retire ? M.retablir : M.retirer}
@@ -202,13 +268,7 @@ export function CriteresEtPoids({ saisie, lectures, lectureSeule, modifier, enre
           setNouveau(id);
           modifier({ ...saisie, lignes: [...lignes, ligneVide(id)] });
         }}><Icon name="plus" size={16} />{M.ajouter}</button>
-        {(modifiee || lignes.length > 0) && <div className="as-criteres-pied">
-          <span role="status">{statut}</span>
-          {modifiee && <button type="button" disabled={enregistrement.occupe} onClick={() => modifier(null)}>{M.revenir}</button>}
-          <button type="button" className="as-primary"
-            disabled={!modifiee || !valide || enregistrement.occupe || enregistrement.bloque}
-            onClick={enregistrer}>{MESSAGES_PERSISTANCE.enregistrer}</button>
-        </div>}
+        {(modifiee || lignes.length > 0) && pied}
       </>}
     </div>
   </SectionPliee>;

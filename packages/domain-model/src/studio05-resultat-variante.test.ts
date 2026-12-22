@@ -6,7 +6,7 @@ import {
 
 const empreinte = "a".repeat(64);
 const entrees = { perimetre: { id: "p", revision: 2 }, variante: { id: "va", revision: 3 }, couche: { id: "c1", version: "v1", empreinte } };
-const mesure = { etat: "mesure", numerateurM2: 687.5, denominateurM2: 1000, nonClasseM2: 312.5, pourcentage: 68.75, couverture: 0.75 } as const;
+const mesure = { etat: "mesure", numerateurM2: 687.5, denominateurM2: 1000, nonClasseM2: 312.5, pourcentage: 68.75, precision: 0.03, couverture: 0.75 } as const;
 const demande = {
   resultatId: "0b8f6a0e-6d0c-4c1e-9b7a-2f3c1d4e5a6b", etude: { id: "42", revision: "2" },
   executionId: "9d1b0c4a-1f2e-4d3c-8b7a-6e5f4d3c2b1a", empreinteEntrees: "b".repeat(64), entrees, mesure, limites: ["trous"],
@@ -51,7 +51,7 @@ describe("résultat mesuré sur une variante", () => {
   });
 
   it("ne confond pas les deux méthodes", () => {
-    const { couverture: _, ...ratio } = mesure;
+    const { couverture: _c, precision: _p, ...ratio } = mesure;
     const { resultatId, etude, executionId, empreinteEntrees, limites } = demande;
     const surPerimetre = resultatDepuisRatio({ resultatId, etude, executionId, empreinteEntrees, limites,
       entrees: { zone: entrees.perimetre, couche: entrees.couche }, mesure: ratio });

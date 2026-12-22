@@ -13,6 +13,7 @@ import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import { ScenariosSite } from "./ScenariosSite";
+import { lancerMesures, type MesureDemandee, type MesureRefusee } from "./variantes-client";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -126,7 +127,7 @@ export interface CriteresAEnregistrer {
 }
 
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, mesures, signalerRefus,
   lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible,
 }: {
   configuration: BrouillonEtude;
@@ -136,6 +137,9 @@ export function PersistanceEtude({
   contexteIndisponible: boolean;
   /** `null` : critères inchangés, le serveur reprend ceux de la révision précédente. */
   criteres: CriteresAEnregistrer | null;
+  /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
+  mesures: readonly MesureDemandee[];
+  signalerRefus: (refus: MesureRefusee[]) => void;
   lier: (version: VersionLiee) => void;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
@@ -161,7 +165,7 @@ export function PersistanceEtude({
   const actionEnCours = useRef<ActionEnCours | null>(null);
   const demande = useRef<DemandeEcriture | null>(null);
   const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
-  const empreinteBrouillon = criteres ? empreinteEtude + signature(criteres.saisie.lignes) : empreinteEtude;
+  const empreinteBrouillon = criteres ? empreinteEtude + signature([criteres.saisie.lignes, criteres.saisie.variantes]) : empreinteEtude;
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -277,7 +281,7 @@ export function PersistanceEtude({
     });
   }
 
-  function enregistrer(copie: boolean) {
+  function enregistrer(copie: boolean, depuisComparer = false) {
     if (!copie && (conflit || etude?.historique)) return;
     if (!siteCouvert(configuration.referenceSite, sources)) {
       setMessage(M.referenceSiteAQualifier);
@@ -304,6 +308,8 @@ export function PersistanceEtude({
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });
     const avant = empreinteEtude;
+    // Une mesure porte sur la zone d'étude enregistrée : une zone modifiée attend d'abord sa révision.
+    const aLancer = cible && !contexteModifie && (criteres || depuisComparer) ? mesures : [];
     void executer("ecriture", async signal => {
       // Une copie garde les critères de l'étude dupliquée. Le serveur ne les reprend de lui-même que pour une révision.
       const lue = origine ? await lireComparaisonRevision(origine, signal) : null;
@@ -311,6 +317,11 @@ export function PersistanceEtude({
       if (lue?.etat === "occultee") {
         setMessage(MComparaison.criteres.copieSansDroit);
         return;
+      }
+      if (cible && aLancer.length) {
+        const refus = await lancerMesures(cible, aLancer, signal);
+        if (signal.aborted) return;
+        signalerRefus(refus);
       }
       const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
@@ -362,7 +373,7 @@ export function PersistanceEtude({
 
   const historique = etude?.historique === true;
   useLayoutEffect(() => {
-    commande.current = () => enregistrer(false);
+    commande.current = () => enregistrer(false, true);
     return () => { commande.current = null; };
   });
   useEffect(() => {

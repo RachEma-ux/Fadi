@@ -17,6 +17,7 @@ import { ComparerEtude } from "./ComparerEtude";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useComparaisonRevision } from "./comparaison-client";
+import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe, type MesureRefusee } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
@@ -177,9 +178,27 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
   const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(null);
-  const criteresAEnregistrer = useMemo(() => saisieCriteres && saisieModifiee(saisieCriteres)
-    ? { saisie: saisieCriteres, intention: saisieValide(saisieCriteres) ? intentionDeSaisie(saisieCriteres) : undefined }
-    : null, [saisieCriteres]);
+  const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
+  const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
+  const zoneEtude = useMemo(() => contexte.indisponible ? null : zoneEtudeDe(contexte.selection), [contexte]);
+  const [mesuresRefusees, setMesuresRefusees] = useState<MesureRefusee[]>([]);
+  useEffect(() => { setMesuresRefusees([]); }, [idEtude]);
+  const criteresAEnregistrer = useMemo(() => {
+    if (!saisieCriteres || !saisieModifiee(saisieCriteres)) return null;
+    const valide = saisieValide(saisieCriteres)
+      && controlerVariantes(saisieCriteres.variantes, sourcesVariantes?.zones ?? null, mesuresRefusees, zoneEtude).every(e => e === null);
+    return { saisie: saisieCriteres, intention: valide ? intentionDeSaisie(saisieCriteres) : undefined };
+  }, [saisieCriteres, sourcesVariantes, mesuresRefusees, zoneEtude]);
+  const sceauLu = lectureComparaison.etat === "scellee" ? lectureComparaison.sceau : null;
+  const intentionCourante = criteresAEnregistrer ? criteresAEnregistrer.intention : sceauLu?.intention;
+  const mesures = useMemo(() => mesuresDe(intentionCourante, zoneEtude, sourcesVariantes),
+    [intentionCourante, zoneEtude, sourcesVariantes]);
+  // Seule une preuve absente se relance ; un refus déjà motivé attend un changement.
+  const mesuresManquantes = !criteresAEnregistrer && !contexte.modifie && mesures.some(({ critereId, entrees }) =>
+    sceauLu?.evaluation.variantes.some(({ scenario, criteres }) => scenario.id === entrees.variante.id
+      && criteres.some(c => c.critereId === critereId && c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
+    && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId
+      && refus.entrees.variante.id === entrees.variante.id));
   const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
   const [exportEnCours, definirExportEnCours] = useState(false);
@@ -606,6 +625,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             modifierCriteres={setSaisieCriteres}
             enregistrement={enregistrement}
             enregistrer={() => commandeEnregistrer.current?.()}
+            zoneEtude={zoneEtude}
+            sources={lectureSources}
+            relireSources={relireSources}
+            refus={mesuresRefusees}
+            mesuresManquantes={mesuresManquantes}
+            adresseCadrer={adresseAnalyse("cadrer")}
           />
         )}
         {onglet === "presenter" && (
@@ -700,6 +725,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           restaurer={appliquerImport}
           confirmerContexte={confirmerContexte}
           criteres={criteresAEnregistrer}
+          mesures={mesures}
+          signalerRefus={setMesuresRefusees}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           commande={commandeEnregistrer}

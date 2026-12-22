@@ -235,6 +235,56 @@ export const MComparaison = {
   lienPreuves: "Consulter les preuves",
   variantes: "Variantes à comparer",
   nonEvalue: "Non évalué",
+  choixVariantes: {
+    titre: "Variantes",
+    aucune: "Aucune variante choisie",
+    choisies: "{0} choisies, 3 au plus",
+    choisie: "1 choisie, 3 au plus",
+    aCorriger: "À corriger : {0}",
+    zoneAbsente: "Zone d’étude non choisie",
+    zoneAide: "Les variantes se comparent sur une même zone d’étude. Choisissez-la dans Cadrer, puis enregistrez l’étude.",
+    ouvrirCadrer: "Ouvrir Cadrer",
+    zoneEtude: "Zone d’étude :",
+    aide: "Chaque variante est une zone GeoData contenue dans cette zone.",
+    choisir: "Choisir une zone",
+    revision: "révision {0}",
+    ajouter: "Ajouter une variante",
+    retirer: "Retirer",
+    prendre: "Prendre la révision {0}",
+    dessiner: "Dessiner une zone dans GeoData",
+    corriger: "Corrigez les variantes signalées avant d’enregistrer.",
+    inchange: "Aucune modification des variantes.",
+    erreurs: {
+      vide: "Choisissez une zone, ou retirez cette variante.",
+      doublon: "Cette zone est déjà choisie.",
+      revisee: "Cette zone est maintenant à la révision {0}.",
+      absente: "Cette zone n’est plus disponible.",
+      dehors: "Cette zone sort de la zone d’étude."
+    }
+  },
+  sources: {
+    chargement: "Lecture des zones et des couches en cours.",
+    erreur: "Les zones et les couches GeoData n’ont pas pu être lues.",
+    reessayer: "Réessayer"
+  },
+  mesure: {
+    titre: "Mesure, facultative",
+    methode: "Méthode",
+    aucuneMethode: "Aucune mesure",
+    methodeIndisponible: "Méthode indisponible",
+    aideIndisponible: "Aucune méthode de mesure n’est encore admise pour départager des variantes.",
+    partCouverte: "Part couverte par une couche",
+    couche: "Couche et version",
+    choisirCouche: "Choisir une couche",
+    coucheRetenue: "Couche retenue, version non consultable",
+    couvertureDeclaree: "Emprise couverte déclarée. Elle est comparée à la zone d’étude à l’enregistrement.",
+    couvertureComplete: "La source renseigne toute la zone d’étude.",
+    couvertureAbsente: "Emprise couverte non déclarée : ce critère restera « Non évalué ».",
+    unite: "Fixée par la mesure.",
+    lancement: "Mesure lancée à l’enregistrement, pour chaque variante.",
+    manquantes: "Des mesures manquent. Enregistrez pour les lancer.",
+    echec: "La mesure n’a pas pu être lancée."
+  },
   criteres: {
     titre: "Critères et poids",
     aucun: "Aucun critère déclaré",
@@ -262,7 +312,7 @@ export const MComparaison = {
     valeurNonSaisie: "Une valeur ne se saisit pas ici.",
     nonEnregistre: "Modifications non enregistrées.",
     corriger: "Corrigez les critères signalés avant d’enregistrer.",
-    corrigerDansComparer: "Des critères sont à corriger dans Comparer avant l’enregistrement.",
+    corrigerDansComparer: "Des variantes ou des critères sont à corriger dans Comparer avant l’enregistrement.",
     copieSansDroit: "Duplication impossible : les critères de cette étude ne sont pas lisibles avec vos droits.",
     inchange: "Aucune modification des critères.",
     champs: {
@@ -271,11 +321,13 @@ export const MComparaison = {
       poids2: "Poids, second jeu",
       sens: "Sens",
       unite: "Unité",
+      couche: "Couche et version",
       bas: "Repère bas",
       haut: "Repère haut"
     },
     erreurs: {
       intitule: "Donnez un intitulé à ce critère.",
+      couche: "Choisissez une couche, ou retirez la mesure.",
       poids: "Saisissez un nombre entier de 0 à 100, ou laissez vide.",
       repereIncomplet: "Complétez les quatre champs du repère, ou videz-les tous.",
       nombre: "Saisissez un nombre.",
@@ -313,7 +365,9 @@ export const MComparaison = {
     critere: "Critère",
     motif: "Motif",
     critereSansTitre: "Critère sans intitulé ({0})",
-    normalisee: "Valeur normalisée : {0}"
+    normalisee: "Valeur normalisée : {0}",
+    precision: "± {0}, précision de la mesure",
+    egalite: "Deux variantes sont à égalité quand l’écart de leurs scores reste dans la précision de leurs mesures."
   },
   contraintes: {
     titre: "Contraintes dures",
@@ -354,6 +408,9 @@ export const MComparaison = {
   variante: "Variante {0}",
   revisionLue: "Révision lue {0}",
   aucunScenario: "Aucune variante définie.",
+  variantesNonEnregistrees: "{0} variantes choisies, non enregistrées",
+  varianteNonEnregistree: "1 variante choisie, non enregistrée",
+  zoneRevisee: "La zone a changé depuis sa sélection. Reprenez sa révision courante.",
   aucunCritere: "Aucun critère de comparaison déclaré.",
   droitsIndisponibles: "Comparaison non évaluée : droits indisponibles.",
   horsClassement: "Hors classement",
@@ -363,7 +420,8 @@ export const MComparaison = {
   chargement: "Lecture de la comparaison en cours.",
   erreurLecture: "La comparaison de cette révision n’a pas pu être lue.",
   score: "Score : {0}",
-  rang: "Rang : {0}",
+  rang: "Rang sur les critères : {0}",
+  rangEgalite: "Rang sur les critères : {0}, à égalité",
   controle: {
     satisfaite: "Contrainte satisfaite.",
     echouee: "Contrainte non satisfaite.",

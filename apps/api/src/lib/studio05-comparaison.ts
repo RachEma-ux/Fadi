@@ -102,6 +102,7 @@ function detailsIssusDesPreuves(evaluation: ComparaisonEvaluee, preuves: Preuves
         if (!("preuve" in ligne)) return true;
         const source = preuve?.criteres.find(critere => critere.critereId === ligne.critereId);
         return source?.etat === "qualifiee" && ligne.valeur === source.valeur && ligne.unite === source.unite
+          && ligne.precision === source.precision
           && isDeepStrictEqual(ligne.preuve, source.preuve) && isDeepStrictEqual(ligne.base, source.base);
       })
       && variante.contraintes.every(ligne => {

@@ -149,3 +149,16 @@ it("borne Comparer à la restitution en mémoire et à la lecture de la révisio
   expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(panneau + client).not.toMatch(/\/projects|\/geodata\/api|\/sites\/api/);
 });
+
+it("limite les variantes de Comparer aux zones, au catalogue GeoData et aux mesures de l’étude", () => {
+  const client = lire("./variantes-client.ts");
+  const panneau = lire("./VariantesEtude.tsx");
+  expect(client).toContain('from "../../../lib/api"');
+  expect(client).toContain('"/geodata/api/zones"');
+  expect(client).toContain('"/geodata/api/catalogue"');
+  expect(client).toContain('"/studio05/api/methodes-comparaison"');
+  expect(client).toContain("/mesures-variantes");
+  expect(panneau).not.toMatch(/\bapiRequest\b/);
+  expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(panneau + client).not.toMatch(/["'`]\/projects(?:\/|["'`])|\bprojectId\b/);
+});

@@ -543,3 +543,35 @@ describe("format /2 des critères", () => {
       .toEqual(evaluerComparaison(ancienne, preuves()));
   });
 });
+
+describe("précision des mesures", () => {
+  const seul = criteres.slice(0, 1);
+  const rangs = (valeurs: readonly (readonly [valeur: number, precision?: number])[]) => {
+    const ids = ["a", "b", "c"].slice(0, valeurs.length);
+    const choix = ids.map(id => ({ scenario: ref(`scenario-${id}`), definition: ref(`definition-scenario-${id}`) }));
+    const preuves = PreuvesComparaisonSchema.parse(ids.map((id, i) => {
+      const [valeur, precision] = valeurs[i]!;
+      return {
+        ...choix[i]!, titre: id, etat: "qualifiee", contraintes: [],
+        criteres: [{ ...mesure(id, criteres[0]!, valeur), ...(precision === undefined ? {} : { precision }) }],
+      };
+    }));
+    const lu = evaluerComparaison(IntentionComparaisonSchema.parse(intention({
+      variantes: choix, criteres: seul, profils: [{ id: "p", poids: [{ critereId: "premier", points: 50 }] }],
+    })), preuves);
+    return lu.profils[0]!.classement.map(c => [c.rang, c.scenarios.map(s => s.id.slice(-1))]);
+  };
+
+  it("met à égalité un écart qui tient dans les deux précisions réunies, et départage juste au-dessus", () => {
+    expect(rangs([[50, 0.03], [50.06, 0.03]])).toEqual([[1, ["b", "a"]]]);
+    expect(rangs([[50, 0.03], [50.0601, 0.03]])).toEqual([[1, ["b"]], [2, ["a"]]]);
+  });
+  it("lit une valeur sans précision comme exacte", () => {
+    expect(rangs([[50], [50.001]])).toEqual([[1, ["b"]], [2, ["a"]]]);
+  });
+  it("ne donne jamais le même rang à deux variantes nettement distinctes, même reliées par une troisième", () => {
+    expect(rangs([[50, 0.03], [50.05, 0.03], [50.1, 0.03]])).toEqual([[1, ["c", "b"]], [2, ["a"]]]);
+    // b est mesurée grossièrement : elle rejoint c au premier rang, a en reste séparée.
+    expect(rangs([[50, 0.01], [49.95, 1], [50.1, 0.01]])).toEqual([[1, ["c", "b"]], [2, ["a"]]]);
+  });
+});

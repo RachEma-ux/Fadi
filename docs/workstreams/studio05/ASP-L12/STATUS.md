@@ -8,7 +8,7 @@ Une donnée absente reste « Non évalué ». Une contrainte dure non satisfaite
 
 ## Affichage (22.12)
 
-Les six sections sont pliées par défaut avec `SectionPliee.tsx`. Leur résumé donne d’abord ce qui échoue ou n’est pas évalué. Les cartes des variantes restent visibles. « Consulter les preuves » déplie la section visée et y place le focus. « Révision lue » paraît quand la révision relue diffère de celle du brouillon.
+Les sept sections sont pliées par défaut avec `SectionPliee.tsx`. Leur résumé donne d’abord ce qui échoue ou n’est pas évalué. Les cartes des variantes restent visibles. « Consulter les preuves » déplie la section visée et y place le focus. « Révision lue » paraît quand la révision relue diffère de celle du brouillon.
 
 ## Saisie des critères et des poids (22.12)
 
@@ -16,13 +16,16 @@ La section « Critères et poids » remplace « Paramètres de comparaison » et
 
 Une saisie modifiée s’enregistre en `studio.comparison-intent/2`, dont le critère porte un intitulé, une définition, ou les deux. Le format `/1` et ses sceaux se relisent sans changement, et une étude enregistrée sans toucher aux critères n’envoie pas la comparaison.
 
-Limites : ni les variantes ni les contraintes ne se définissent encore dans l’interface, donc aucun score n’est produit à partir d’une saisie seule. Le brouillon JSON exporté ne contient pas les critères en cours de saisie.
+Limites : les contraintes ne se définissent pas encore dans l’interface. Le brouillon JSON exporté ne contient pas les critères en cours de saisie.
 
 ## Mesures sur des variantes (22.12)
 
 - **Étape 1, emprise couverte (0129).** L’administrateur GeoData déclare, à la publication, la zone que la source renseigne et ce qui la fonde. Rien par défaut.
 - **Étape 2, mesure par variante (0130).** `POST /studio05/api/studies/:id/versions/:revision/mesures-variantes` reçoit les seules entrées : zone d’étude de la révision courante, variante (zone GeoData du compte), version exacte de couche. Le serveur mesure la part de la variante couverte par la couche (`emprise-couche-sur-variante`, révision 1) et écrit une ligne figée. La couverture est la part de la zone d’étude comprise dans l’emprise déclarée, ou nulle. Une variante qui sort de la zone d’étude est refusée. Un écart de bord de moins de 1,8 × 10⁻⁷ degré (2 cm), déduit de l’arrondi des sommets à 7 décimales, n’est ni un dépassement ni une lacune. Aucune représentation n’est créée : ce résultat ne se cite pas dans un récit.
 - **Étape 3, autorité (sans migration).** À l’enregistrement d’une révision, `studio05-autorite-variantes.ts` cherche la mesure enregistrée de chaque variante, la recalcule, puis la scelle avec sa zone d’étude, sa version de couche, sa période et son emprise. Un critère sans mesure, une variante révisée ou supprimée, une valeur non reproduite ou une source qui ne renseigne pas toute la zone d’étude reste « Non évalué » avec son motif. Une comparaison scellée reste lisible après la révision d’une zone ; elle est occultée si un droit manque.
+- **Étape 4, écran, précision et égalité (sans migration).** La section « Variantes » choisit jusqu’à trois zones GeoData du compte ; une zone révisée se signale et sa nouvelle révision n’est prise que sur demande. Un critère se relie à une couche publiée et qualifiée. « Enregistrer » lance d’abord les mesures sur la révision courante, puis crée la révision qui les scelle ; une mesure refusée garde son motif et n’empêche pas la révision. Si la zone d’étude vient d’être changée, les mesures attendent sa révision et l’écran invite à enregistrer de nouveau.
+- **Précision.** Chaque mesure garde sa précision : 100 × 0,0079 m × contour de la variante / aire de la variante. Deux variantes dont l’écart de score reste dans leurs précisions réunies ont le même rang, « à égalité ». Le rang compte les variantes nettement meilleures : deux variantes nettement distinctes n’ont donc jamais le même rang.
+- La définition complète de la méthode est `definitionRatioVariante` (`apps/api/src/lib/geodata/ratio-variante.ts`). `GET /studio05/api/methodes-comparaison` dit à l’écran quelles méthodes sont admises ; sinon il affiche « Méthode indisponible ».
 - `METHODES_ADMISES` est vide : aucune mesure ne départage encore de variantes dans l’application. L’admission ajoute une ligne à cette liste, avec sa décision.
 - Le contexte de site n’admet qu’une zone par rôle. Les variantes sont donc portées par l’intention de comparaison, avec l’identifiant et la révision de leur zone.
 

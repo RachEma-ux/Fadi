@@ -276,7 +276,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(repris.body.resultat).toEqual(a.body.resultat);
     expect((await envoyer(trouee, sans)).body.resultat.couverture).toBeNull();
 
-    expect((await envoyer(dehors)).body).toMatchObject({ error: "result_unavailable", message: "La variante sort de la zone d’étude." });
+    expect((await envoyer(dehors)).body).toMatchObject({ error: "variant_outside_study", message: "La variante sort de la zone d’étude." });
     // Côté oblique de 5 km, sommets à 7 décimales comme dans GeoData : un point au milieu du côté n'est pas un dépassement,
     // 5 cm au-delà le restent.
     const milieu = (dx: number) => [Number((-7.6 + 0.025 + dx).toFixed(7)), Number((33.5 + 0.0186667).toFixed(7))];
