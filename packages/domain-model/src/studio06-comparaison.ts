@@ -7,9 +7,10 @@
  * et n'est jamais une probabilité (§5, ECO-A20) : aucune plage n'est proposée par Fadi.
  */
 import {
-  CATEGORIES_POSTE, canonique, valoriserScenario, type CategoriePoste, type EtudeEconomique, type LignePoste,
-  type PosteEconomique, type Sensibilite, type ValeurEconomique, type ValorisationScenario,
+  CATEGORIES_POSTE, canonique, valoriserScenario, type CategoriePoste, type ConventionsEconomiques, type EtudeEconomique,
+  type LignePoste, type PosteEconomique, type Sensibilite, type ValeurEconomique, type ValorisationScenario,
 } from "./studio06-etude.js";
+import type { SourceEconomique } from "./studio06-valeur.js";
 
 export interface ValeurNumerique { valeur: number; unite: string }
 
@@ -73,22 +74,34 @@ function originesValeurs(a: PosteEconomique, b: PosteEconomique): OrigineEcart[]
   return origines;
 }
 
-/** Compare deux scénarios de la même étude. `null` si l'un des deux est inconnu. */
 /** Échéancier dans l'ordre des périodes : l'ordre de saisie des échéances ne fait pas un écart de calendrier. */
 const echeancierTrie = (p: PosteEconomique) => (p.echeancier ? [...p.echeancier].sort((a, b) => a.periode - b.periode) : null);
 
+/** Compare deux scénarios de la même étude. `null` si l'un des deux est inconnu. */
 export function comparerScenarios(etude: EtudeEconomique, referenceId: string, compareId: string): ComparaisonScenarios | null {
-  const sa = etude.scenarios.find((s) => s.id === referenceId);
-  const sb = etude.scenarios.find((s) => s.id === compareId);
-  const reference = valoriserScenario(etude, referenceId);
-  const compare = valoriserScenario(etude, compareId);
+  return comparerScenariosEntre(etude, referenceId, etude, compareId);
+}
+
+/**
+ * Compare un scénario de l'étude `etudeReference` à un scénario de l'étude `etudeCompare` (deux révisions de la
+ * même étude, Studio 06 · révisions). Chaque côté est valorisé avec les conventions de sa propre étude : rien n'est
+ * converti. Deux devises différentes rendent les montants incomparables : écarts et totaux non évalués.
+ */
+export function comparerScenariosEntre(
+  etudeReference: EtudeEconomique, referenceId: string, etudeCompare: EtudeEconomique, compareId: string,
+): ComparaisonScenarios | null {
+  const sa = etudeReference.scenarios.find((s) => s.id === referenceId);
+  const sb = etudeCompare.scenarios.find((s) => s.id === compareId);
+  const reference = valoriserScenario(etudeReference, referenceId);
+  const compare = valoriserScenario(etudeCompare, compareId);
   if (!sa || !sb || !reference || !compare) return null;
+  const memeDevise = reference.devise === compare.devise;
   const totaux = Object.fromEntries(CATEGORIES_POSTE.map((c) => {
     const x = reference.totaux[c];
     const y = compare.totaux[c];
-    return [c, x === null || y === null ? null : y - x];
+    return [c, !memeDevise || x === null || y === null ? null : y - x];
   })) as Record<CategoriePoste, number | null>;
-  const comparable = reference.devise !== null && reference.couverture.comptes > 0 && compare.couverture.comptes > 0;
+  const comparable = memeDevise && reference.devise !== null && reference.couverture.comptes > 0 && compare.couverture.comptes > 0;
   const lignesA = new Map(reference.lignes.map((l) => [l.poste, l]));
   const lignesB = new Map(compare.lignes.map((l) => [l.poste, l]));
   const postesA = new Map(sa.postes.map((p) => [p.id, p]));
@@ -120,13 +133,91 @@ export function comparerScenarios(etude: EtudeEconomique, referenceId: string, c
     const cb = contribution(lb);
     postes.push({
       poste: id, libelle: (pb ?? pa)!.libelle, reference: la, compare: lb,
-      ecart: ca === null || cb === null ? null : cb - ca, origines,
+      ecart: !memeDevise || ca === null || cb === null ? null : cb - ca, origines,
     });
   }
   return {
     reference, compare, totaux, postes,
     couverture: comparable ? compare.couverture.valorises - reference.couverture.valorises : null,
   };
+}
+
+/** Convention déclarée différemment entre deux révisions. */
+export interface EcartConvention { cle: keyof ConventionsEconomiques; de: ConventionsEconomiques[keyof ConventionsEconomiques]; a: ConventionsEconomiques[keyof ConventionsEconomiques] }
+
+/** Scénario de deux révisions, apparié par identifiant. */
+export type ScenarioEntreRevisions =
+  | { id: string; nom: string; etat: "ancienne-seulement" }
+  | { id: string; nom: string; etat: "actuelle-seulement" }
+  | {
+    /** Comparaison poste par poste ; un poste identique non évalué des deux côtés n'y figure pas (inchangé). */
+    id: string; nom: string; etat: "compare"; comparaison: ComparaisonScenarios;
+    /** Postes présents des deux côtés et sans aucune origine d'écart. */
+    inchanges: number;
+    /** Somme des écarts de contribution de ses postes ; `null` si un écart n'est pas évalué. */
+    ecartTotal: number | null;
+  };
+
+export interface ComparaisonRevisions {
+  conventions: EcartConvention[];
+  sources: { ajoutees: SourceEconomique[]; retirees: SourceEconomique[]; changees: { id: string; de: string; a: string }[] };
+  /** Devise déclarée et identique des deux côtés : sinon aucun écart de montant n'est évalué. */
+  memeDevise: boolean;
+  /** Devise des montants d'écart, si elle est comparable. */
+  devise: string | null;
+  scenarios: ScenarioEntreRevisions[];
+  /** Postes qui changent (toutes origines, scénarios comparés) et postes inchangés. */
+  postesChanges: number;
+  postesInchanges: number;
+}
+
+const CLES_CONVENTIONS: (keyof ConventionsEconomiques)[] = ["devise", "dateReference", "taxes", "montants", "definitionSurface", "pas", "horizon"];
+
+/**
+ * Compare une révision antérieure d'une étude (`ancienne`, référence) à la révision actuelle (`actuelle`) :
+ * conventions, sources, puis chaque scénario apparié par identifiant, poste par poste (`comparerScenariosEntre`).
+ * Pur ; un scénario présent d'un seul côté est signalé, jamais comparé à un autre.
+ */
+export function comparerRevisions(ancienne: EtudeEconomique, actuelle: EtudeEconomique): ComparaisonRevisions {
+  const conventions: EcartConvention[] = CLES_CONVENTIONS
+    .filter((cle) => canonique(ancienne.conventions[cle]) !== canonique(actuelle.conventions[cle]))
+    .map((cle) => ({ cle, de: ancienne.conventions[cle], a: actuelle.conventions[cle] }));
+  const avant = new Map(ancienne.sources.map((s) => [s.id, s]));
+  const apres = new Map(actuelle.sources.map((s) => [s.id, s]));
+  const sources = {
+    ajoutees: actuelle.sources.filter((s) => !avant.has(s.id)),
+    retirees: ancienne.sources.filter((s) => !apres.has(s.id)),
+    changees: actuelle.sources.flatMap((s) => {
+      const a = avant.get(s.id);
+      return a && a.revision !== s.revision ? [{ id: s.id, de: a.revision, a: s.revision }] : [];
+    }),
+  };
+  const memeDevise = ancienne.conventions.devise !== null && ancienne.conventions.devise === actuelle.conventions.devise;
+  const ids = [...ancienne.scenarios.map((s) => s.id), ...actuelle.scenarios.map((s) => s.id).filter((id) => !ancienne.scenarios.some((s) => s.id === id))];
+  let postesChanges = 0;
+  let postesInchanges = 0;
+  const scenarios: ScenarioEntreRevisions[] = ids.map((id) => {
+    const a = ancienne.scenarios.find((s) => s.id === id);
+    const b = actuelle.scenarios.find((s) => s.id === id);
+    if (!b) return { id, nom: a!.nom, etat: "ancienne-seulement" };
+    if (!a) return { id, nom: b.nom, etat: "actuelle-seulement" };
+    const brute = comparerScenariosEntre(ancienne, id, actuelle, id)!;
+    // Un poste identique dans les deux révisions ne change pas, même s'il n'est évalué d'aucun côté.
+    const identique = (poste: string) => {
+      const x = a.postes.find((p) => p.id === poste);
+      const y = b.postes.find((p) => p.id === poste);
+      return x !== undefined && y !== undefined && canonique(x) === canonique(y);
+    };
+    const comparaison = { ...brute, postes: brute.postes.filter((p) => !(identique(p.poste) && p.origines.every((o) => o.code === "non-evalue-des-deux-cotes"))) };
+    const changes = new Set(comparaison.postes.map((p) => p.poste));
+    const inchanges = a.postes.filter((p) => !changes.has(p.id) && b.postes.some((q) => q.id === p.id)).length;
+    postesChanges += comparaison.postes.length;
+    postesInchanges += inchanges;
+    const ecarts = comparaison.postes.map((p) => p.ecart);
+    const ecartTotal = !memeDevise || ecarts.some((e) => e === null) ? null : ecarts.reduce<number>((t, e) => t + e!, 0);
+    return { id, nom: b.nom, etat: "compare", comparaison, inchanges, ecartTotal };
+  });
+  return { conventions, sources, memeDevise, devise: memeDevise ? actuelle.conventions.devise : null, scenarios, postesChanges, postesInchanges };
 }
 
 export type RefusSensibilite =
