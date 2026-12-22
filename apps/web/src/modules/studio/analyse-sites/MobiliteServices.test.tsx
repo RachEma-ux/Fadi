@@ -40,9 +40,9 @@ describe("MobiliteServices", () => {
     const trajet = renderToStaticMarkup(<MobiliteServices selectionContexte={null} offreSeule={false} />);
     expect(trajet.match(/<details class="as-section-pliee">/g)).toHaveLength(3);
     expect(trajet).not.toMatch(/<details[^>]* open/);
-    expect(trajet).toMatch(/<summary><span class="as-section-titre">Paramètres du calcul<\/span><span class="as-section-ligne">Chargement des sources…<\/span><\/summary>/);
-    expect(trajet).toMatch(/<summary><span class="as-section-titre">Résultat<\/span><span class="as-section-ligne">Aucun calcul pour l’instant\.<\/span><\/summary>/);
-    expect(trajet).toMatch(/<summary><span class="as-section-titre">Isochrones<\/span><span class="as-section-ligne">Non évalué<\/span><\/summary>/);
+    expect(trajet).toMatch(/<summary><svg[^>]*>.*?<\/svg><span class="as-section-titre">Paramètres du calcul<\/span><span class="as-section-ligne">Chargement des sources…<\/span><\/summary>/);
+    expect(trajet).toMatch(/<summary><svg[^>]*>.*?<\/svg><span class="as-section-titre">Résultat<\/span><span class="as-section-ligne">Aucun calcul pour l’instant\.<\/span><\/summary>/);
+    expect(trajet).toMatch(/<summary><svg[^>]*>.*?<\/svg><span class="as-section-titre">Isochrones<\/span><span class="as-section-ligne">Non évalué<\/span><\/summary>/);
     const offre = renderToStaticMarkup(<MobiliteServices selectionContexte={null} offreSeule />);
     expect(offre.match(/<details class="as-section-pliee">/g)).toHaveLength(2);
   });

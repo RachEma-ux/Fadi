@@ -73,7 +73,7 @@
   height: auto;
   touch-action: none;
   font-size: 9px;
-  fill: #a9ada6;
+  fill: var(--muted);
 }
 
 .analyse-sites .as-soleil-grille {
@@ -87,13 +87,13 @@
 }
 
 .analyse-sites .as-soleil-point {
-  fill: #f2c14e;
+  fill: var(--gold);
   stroke: #161616;
   stroke-width: 2;
   cursor: grab;
 }
 
 .analyse-sites .as-soleil-diagramme figcaption {
-  color: #a9ada6;
+  color: var(--muted);
   font-size: 12px;
 }
