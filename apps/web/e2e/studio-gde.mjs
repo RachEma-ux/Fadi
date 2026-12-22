@@ -221,13 +221,17 @@ async function passage(t, options) {
   if (t.vueCourante) await recit.locator(".as-recit-courante").getByText(new RegExp(t.vueCourante)).waitFor();
   await toucher(recit.getByRole("button", { name: t.ajouter, exact: true }));
   await recit.getByText(t.compte(1), { exact: true }).waitFor();
-  await recit.locator("[data-recit-carte]").first().locator('[data-gd-diagramme-public="disponible"]').waitFor();
+  // Sous 600 px la vignette du Récit est masquée (recit-etude.css) : l'état se lit dans le DOM, sans exiger qu'elle soit visible.
+  await recit.locator("[data-recit-carte]").first().locator('[data-gd-diagramme-public="disponible"]').waitFor({ state: "attached" });
 
   // Diagramme indisponible : motif propre à Vues, rien du diagramme n'est dessiné.
   vues = await ouvrirPresenter(module, t, t.vues);
   await vues.getByLabel(t.diagrammePublie, { exact: true }).selectOption({ label: t.option(PUBLIES[1].nom, 2) });
-  await vues.getByText(t.indisponible, { exact: true }).waitFor();
-  await vues.getByText(t.motifZone, { exact: true }).waitFor();
+  // Le statut sous « Plan 2D » (liste des vues) dit aussi « Diagramme indisponible » : lire l'avis dans la représentation.
+  const representation = vues.locator("[data-presenter-diagramme]");
+  await representation.getByText(t.indisponible, { exact: true }).waitFor();
+  // Le motif suit le titre dans le même avis (après un saut de ligne) : il se lit dans le texte de l'avis.
+  assert.ok((await representation.getByRole("alert").innerText()).includes(t.motifZone), "motif de la zone changée");
   assert.equal(await vues.locator("[data-presenter-diagramme]").getAttribute("data-presenter-diagramme"), "indisponible");
   assert.equal(await vues.locator("[data-gd-diagramme-public] svg, [data-gd-diagramme-public] canvas").count(), 0);
   assert.equal(await vues.getByText(t.verifie, { exact: true }).count(), 0);
