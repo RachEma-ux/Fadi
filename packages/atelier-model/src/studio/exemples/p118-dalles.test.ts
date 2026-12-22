@@ -5,6 +5,8 @@ import { newStudioDocument, validateStudioDocument } from "../composition/docume
 import type { StudioDocument } from "../composition/types.js";
 import type { StudioSlab } from "../architecture/types.js";
 import { quantitesStudio } from "../quantites.js";
+import { exportStudioIfc } from "../ifc.js";
+import { studioStepString } from "../exporteurs/ifc-step.js";
 import { convertirExempleP118, convertirNiveauP118, lotsDeCommandes, ROLE_DALLE_P118, type ConversionNiveauP118 } from "./index.js";
 
 /**
@@ -167,5 +169,46 @@ describe("LOD-S2 · refus d'une dalle : identifiant, motif, trace lisible", () =
     expect(r.niveaux).toEqual([]);
     expect(r.niveauxRefuses[0]!.rapport.refus.filter((x) => x.famille === "paths · floor-slab").map((x) => [x.id, x.code])).toEqual([["S1", "niveau-invalide"], ["S2", "niveau-invalide"]]);
     expect(r.niveauxRefuses[0]!.rapport.dalles).toMatchObject({ source: 2, converties: 0, refusees: 2 });
+  });
+
+});
+
+describe("LOD-S2 · dalles P.118 dans l'IFC de leur feuille", () => {
+  it("IFC : chaque dalle est dans l'étage de sa feuille, avec les murs de la feuille, à sa cote absolue", () => {
+    // Sans niveau de document (une feuille par niveau), la feuille porte le rattachement : bâtiment IFC nommé comme
+    // elle, un seul étage contenant murs et dalle ; la cote vient du placement (altitude + baseOffset), jamais comptée deux fois.
+    expect(conversion.niveaux.length).toBe(Object.keys(NIVEAUX).length);
+    for (const c of conversion.niveaux) {
+      const n = NIVEAUX[c.niveauId]!;
+      const doc = documentDe(c);
+      expect(doc.niveaux ?? []).toEqual([]);
+      const ifc = exportStudioIfc(doc, { studyName: "P.118", variantName: c.nom, timestamp: "2026-12-22T00:00:00Z" });
+      const lignes = new Map([...ifc.matchAll(/^#(\d+)=(.*);$/gm)].map((m) => [m[1]!, m[2]!]));
+      const de = (r: string) => lignes.get(r.replace("#", ""))!;
+      const batiments = [...lignes.values()].filter((l) => l.startsWith("IFCBUILDING("));
+      expect(batiments.length).toBe(1);
+      expect(batiments[0]!.startsWith("IFCBUILDING(") && batiments[0]!.includes(`,$,${studioStepString(c.nom)},`)).toBe(true);
+      const etages = [...lignes.entries()].filter(([, l]) => l.startsWith("IFCBUILDINGSTOREY("));
+      expect(etages.length).toBe(1);
+      const contenance = [...lignes.values()].filter((l) => l.startsWith("IFCRELCONTAINEDINSPATIALSTRUCTURE("));
+      expect(contenance.length).toBe(1);
+      const contenus = new Set(contenance[0]!.match(/\(([^()]*)\),#(\d+)\)$/)![1]!.split(",").map((r) => r.replace("#", "")));
+      expect(contenance[0]!.endsWith(`#${etages[0]![0]})`)).toBe(true);
+      const cote = (ligne: string) => {
+        const placement = de(ligne.match(/#\d+/)![0]); // premier renvoi : le placement (le GUID n'emploie pas « # »)
+        const axes = de(placement.match(/,(#\d+)\)$/)![1]!);
+        return Number(de(axes.match(/\((#\d+),/)![1]!).match(/\(\(([^)]*)\)\)/)![1]!.split(",")[2]);
+      };
+      const slabs = [...lignes.entries()].filter(([, l]) => l.startsWith("IFCSLAB("));
+      const murs = [...lignes.entries()].filter(([, l]) => l.startsWith("IFCWALL"));
+      expect(slabs.length).toBe(dallesSource(n).length);
+      expect(murs.length).toBeGreaterThan(0);
+      for (const [r] of [...slabs, ...murs]) expect(contenus.has(r)).toBe(true);
+      for (const [r, l] of slabs) {
+        const p = dallesSource(n).find((x) => l.includes(`'${x.id}'`))!;
+        expect(cote(lignes.get(r)!)).toBeCloseTo(n.elevation + p.baseOffset, 9);
+      }
+      for (const [, l] of murs) expect(cote(l)).toBeCloseTo(n.elevation, 9);
+    }
   });
 });
