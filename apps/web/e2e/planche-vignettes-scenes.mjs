@@ -1,10 +1,24 @@
 /** F14.4 — scénario de la vraie Planche ; environnement local et base jetable. */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
+import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const base=new URL(process.env.BASE_URL??"http://localhost:3001");
 assert.ok(["localhost","127.0.0.1","[::1]"].includes(base.hostname),"Utiliser exclusivement une instance locale de recette.");
+const {ajouterRectangle,modeleVide,modifierAnnotations}=await tsImport("../../../packages/sandbox-planche-model/src/index.ts",import.meta.url);
+const NOMBRE=12;
+/** Une Planche enregistrée avec douze scènes : ses vignettes ne sont pas dans le fichier. */
+function fichier(nom) {
+  const modele=modifierAnnotations(ajouterRectangle(modeleVide(),{x:0,y:0,z:0},{x:6,y:0,z:0},{x:0,y:4,z:0}).modele,a=>{
+    for(let i=0;i<NOMBRE;i++) a.scenes[`${nom}${i}`]={id:`${nom}${i}`,nom:`Vue ${i+1}`,position:{x:12+i,y:-12,z:10},cible:{x:3,y:2,z:0},champDeVision:35,projection:"perspective"};
+  }).modele;
+  const enregistreA=new Date().toISOString();
+  const brouillon=JSON.stringify({format:"sandbox-planche-brouillon/1",enregistreA,modele});
+  return {name:`${nom}.planche`,mimeType:"application/json",buffer:Buffer.from(JSON.stringify({format:"fadi-planche/1",nom,exporteLe:enregistreA,
+    empreinte:createHash("sha256").update(brouillon).digest("hex"),modele:brouillon}))};
+}
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
 try {
   const page=await browser.newPage({viewport:{width:1300,height:900},locale:"fr-CH"});
@@ -63,6 +77,45 @@ try {
   await scenes.getByRole("button",{name:"Grille des scènes",exact:true}).click();
   assert.equal(await scenes.locator("[data-planche-liste-scenes]").getAttribute("data-planche-scene-grille"),"oui");
   assert.equal(await scenes.locator("[data-planche-scene-vignette]").count(),2);
+
+  // Douze scènes importées : rien n'est calculé panneau fermé, tout l'est à son ouverture, plus rien après sa fermeture.
+  await page.setViewportSize({width:1300,height:900});
+  const icone=page.locator("[data-planche-panneau-icone='scenes']");
+  const images=()=>page.evaluate(()=>window.__vignettes);
+  const calme=()=>page.evaluate(()=>new Promise(r=>{let n=60;const f=()=>--n?requestAnimationFrame(f):r();f();}));
+  const importer=async nom=>{
+    if(await scenes.isVisible()) await icone.click();
+    await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(nom));
+    await page.waitForFunction(([nom,n])=>Object.keys(window.fadiPlanche.modele().annotations?.scenes??{}).filter(x=>x.startsWith(nom)).length===n,[nom,NOMBRE]);
+    await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({state:"attached"});
+    await page.evaluate(()=>{window.__vignettes=0;});
+  };
+  const etat=()=>page.evaluate(()=>{const f=window.fadiPlanche,b=document.querySelector("[data-planche-brouillon]");
+    return {modele:JSON.stringify(f.modele()),camera:f.camera(),pas:f.pas(),selection:f.selection(),sauvegarde:b.dataset.sauvegarde,serveur:b.dataset.serveur};});
+  await page.evaluate(()=>{window.__vignettes=0;const u=URL.createObjectURL.bind(URL);URL.createObjectURL=o=>{if(o.type==="image/png")window.__vignettes++;return u(o);};});
+  await importer("premier");
+  await calme();
+  assert.equal(await images(),0,"Panneau fermé : aucune vignette calculée à l'import.");
+  const repos=await etat();
+  await icone.click();
+  await scenes.locator("[data-planche-scene-vignette-attente]").first().waitFor();
+  await page.waitForFunction(n=>document.querySelectorAll("img[data-planche-scene-vignette]").length===n,NOMBRE);
+  assert.equal(await images(),NOMBRE,"Une capture par scène.");
+  assert.equal(await scenes.locator("[data-planche-scene-vignette-attente]").count(),0);
+  assert.deepEqual(await etat(),repos,"Calcul des vignettes : caméra, sélection, modèle, historique et enregistrement inchangés.");
+  await icone.click();
+  await icone.click();
+  await calme();
+  assert.equal(await images(),NOMBRE,"Rouvrir le panneau ne recalcule rien.");
+  await importer("second");
+  await icone.click();
+  await page.waitForFunction(()=>window.__vignettes>=1);
+  await icone.click();
+  const arret=await images();
+  await calme();
+  assert.ok(await images()<=arret+1&&await images()<NOMBRE,"Fermer le panneau arrête le calcul.");
+  await icone.click();
+  await page.waitForFunction(n=>document.querySelectorAll("img[data-planche-scene-vignette]").length===n,NOMBRE);
   assert.deepEqual(erreurs,[]);
-  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci Maj+V sans mutation, grille mobile.");
+  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci Maj+V sans mutation, grille mobile ; douze scènes importées calculées à l'ouverture du panneau, arrêtées à sa fermeture.");
 } finally {await browser.close();}

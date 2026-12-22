@@ -243,6 +243,18 @@ export function tableauLocaux(m: Modele): { readonly lignes: MesureLocal[]; read
   return { lignes, total: fermes.reduce((s, l) => s + l.surface!, 0), evalues: fermes.length };
 }
 
+const tableauxGardes = new WeakMap<Modele, ReturnType<typeof tableauLocaux>>();
+
+/**
+ * Le même tableau, calculé une fois par dessin : la clé est le modèle lui-même, qu'aucune opération ne modifie sur place
+ * (une modification, une annulation ou la vue éclatée en donnent un autre). Pour l'affichage, qui le relit sans cesse.
+ */
+export function tableauLocauxGarde(m: Modele): ReturnType<typeof tableauLocaux> {
+  let r = tableauxGardes.get(m);
+  if (!r) tableauxGardes.set(m, (r = tableauLocaux(m)));
+  return r;
+}
+
 function valider(m: Modele, v: ValeursLocal, sauf?: Id): ErreurLocal | null {
   if (!texte(v.numero, NUMERO_LOCAL_MAX, false)) return "numero";
   if (!texte(v.nom, NOM_LOCAL_MAX, false)) return "nom";

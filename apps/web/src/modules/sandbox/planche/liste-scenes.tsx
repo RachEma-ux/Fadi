@@ -16,7 +16,7 @@ export type EditionListe = CibleListe | null;
 
 export interface ActionsListeScenes {
   lots?: ActionsLotsScenes;
-  vignettes?: { readonly urls: ReadonlyMap<Id,string>; readonly recalculer: () => void };
+  vignettes?: { readonly urls: ReadonlyMap<Id,string>; readonly attente?: ReadonlySet<Id>; readonly recalculer: () => void };
 
   appliquer: (s: Scene) => void;
   renommer: (cible: CibleListe, nom: string) => void;
@@ -171,6 +171,8 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                 <button type="button" className="planche-ligne-choix" onClick={() => actions.appliquer(l.scene!)} data-planche-scene-choisir={l.scene.id}>
                   {image && <img src={image} alt="" width={80} height={45} loading="lazy" decoding="async"
                     draggable={false} className="planche-liste-scenes-vignette" data-planche-scene-vignette={l.scene.id} />}
+                  {!image && actions.vignettes?.attente?.has(l.scene.id) && <span className="planche-liste-scenes-attente" aria-hidden="true"
+                    title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
                   <span className="planche-liste-scenes-nom">{l.scene.nom}</span>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}

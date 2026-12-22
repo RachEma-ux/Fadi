@@ -453,7 +453,7 @@ import {
   modifierNiveau,
   niveauSuivant,
   niveauxTries,
-  tableauLocaux,
+  tableauLocauxGarde,
   metre as metreDe,
   csvMetre,
   texteCopieMetre,
@@ -2041,7 +2041,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (masquees.has("commande:visite-virtuelle")) fermerVisite();
   }, [masquees, fermerVisite]);
-  const vignettesScenes = useVignettesScenes(indexPlanches.courante, hist.present.modele, async (scene,modele) => {
+  const vignettesScenes = useVignettesScenes(indexPlanches.courante, hist.present.modele, panneau === "scenes", async (scene,modele) => {
     const vue = vueRef.current;
     if (!vue) return null;
     const soleil = scene.soleil, fuseau = modele.annotations?.reglages?.emplacement?.fuseau;
@@ -7574,11 +7574,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!pointDeBase || !code || code === pointDeBase.systeme) return;
     poserPointDeBase({ ...pointDeBase, systeme: code });
   };
+  /** Rien de dessiné : lu une fois par dessin, pour toutes les commandes qu'un dessin vide désactive. */
+  const dessinVide = useMemo(() => !boiteDuDessin(hist.present.modele), [hist.present.modele]);
   /**
    * Locaux (cas 4 du catalogue, étape 3) : pièces appuyées sur une face de sol de la racine ; mesures recalculées depuis
    * la géométrie à chaque rendu (elles suivent les parois). Créer prend la face choisie seule.
    */
-  const tableLocaux = tableauLocaux(hist.present.modele);
+  const tableLocaux = tableauLocauxGarde(hist.present.modele);
   const [localChoisiEtat, setLocalChoisi] = useState<string | null>(null);
   const localChoisi = tableLocaux.lignes.some((l) => l.local.id === localChoisiEtat) ? localChoisiEtat : (tableLocaux.lignes[0]?.local.id ?? null);
   const [erreurLocal, setErreurLocal] = useState<ErreurLocal | null>(null);
@@ -8012,7 +8014,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [panneau, optionsPlan, hist.present.modele, tourPlan]); // eslint-disable-line react-hooks/exhaustive-deps
   const disponibiliteCommandePlan = (id: IdCommandePlan) => id === "exporter-facades-communes" && facadesOccupe
     ? { disponible: false, motif: "planche.plan.f105.captures" as const }
-    : disponibilitePlan(id, { dessin: id === "exporter-facades-communes" ? !!boiteDuDessin(hist.present.modele) : !(apercuPlan?.vide ?? false),
+    : disponibilitePlan(id, { dessin: id === "exporter-facades-communes" ? !dessinVide : !(apercuPlan?.vide ?? false),
         motifChoisi: motifChoisi !== null, lecture: readOnly });
   const operationMotif = (r: ResultatMotif, libelle: string, message: string | null) => {
     if (!r.ok) return setErreurPlan(t(`planche.plan.erreur.${r.erreur === "fichier" ? "absent" : r.erreur}`));
@@ -13691,7 +13693,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [brouillonVol, hist.present.modele]);
   const accepteEgalVol = accepteVol !== null && planVol !== null && JSON.stringify(accepteVol) === JSON.stringify(planVol);
   const disponibiliteCommandeVol = (id: IdCommandePlanDeVol) =>
-    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : boiteDuDessin(hist.present.modele) ? 1 : 0, lecture: readOnly });
+    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : !dessinVide ? 1 : 0, lecture: readOnly });
   const arreterLectureVol = useCallback(() => {
     setLectureVol(null);
     setProgressionVol(null);
@@ -13873,7 +13875,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [erreurScene, setErreurScene] = useState<string | null>(null);
   const jetonSceneRef = useRef(0);
   const scenePresValide = scenePres && scenePres.modele === hist.present.modele ? scenePres : null;
-  const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: !boiteDuDessin(hist.present.modele), preparee: scenePresValide !== null && !calculScene });
+  const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: dessinVide, preparee: scenePresValide !== null && !calculScene });
   const preparerScene = async (compresser: boolean) => {
     const m = hist.present.modele;
     const jeton = ++jetonSceneRef.current;
@@ -13907,7 +13909,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
   const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
-  const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
+  const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
     const o = vueRef.current?.lireOptions();
@@ -13985,7 +13987,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [panneau, hist.present.modele]);
   const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
   const disponibiliteCommandePub = (id: IdCommandePublication) =>
-    disponibilitePublication(id, { vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
+    disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;

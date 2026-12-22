@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -810,14 +810,14 @@ export class VuePlanche {
   capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
     const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
-    const avant=this.modeleSource, eclate=this.eclate;
+    const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
     this.eclate=null;
     try {
       this.appliquerScene(scene);
       this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
       if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
       const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
-      this.majOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
+      this.poserOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
         ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
         ...(style?{modeFace:style}:{})});
       this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
@@ -829,8 +829,10 @@ export class VuePlanche {
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
       this.poserEchellePoche(poche);
-      this.majOptions(options);
+      this.poserOptions(options);
       if(avant)this.majModele(avant);
+      // Un étage en cours de glisser reste sous le doigt.
+      if(eclate&&glisse.size)this.glisserEtages(glisse);
     }
   }
 
@@ -2791,7 +2793,7 @@ export class VuePlanche {
       }
     }
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
-    for (const l of tableauLocaux(modele).lignes) {
+    for (const l of tableauLocauxGarde(modele).lignes) {
       if (l.centre === null || l.surface === null) continue;
       // Étage pris : seuls ses libellés s'affichent.
       const groupe = etages?.locaux.get(l.local.id);
@@ -4224,13 +4226,18 @@ export class VuePlanche {
 
   /** Options d'affichage (Styles, Affichage, Ombres) : état de vue, jamais une donnée. */
   majOptions(options: Partial<OptionsAffichage>): void {
+    this.poserOptions(options);
+    if (this.modeleSource) this.majModele(this.modeleSource);
+    else this.rendre();
+  }
+
+  /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
+  private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
     this.moteur.shadowMap.enabled = this.options.ombres;
     this.soleil.castShadow = this.options.ombres;
     this.majSoleil();
     this.majFlecheNord();
-    if (this.modeleSource) this.majModele(this.modeleSource);
-    else this.rendre();
   }
 
   lireOptions(): OptionsAffichage {

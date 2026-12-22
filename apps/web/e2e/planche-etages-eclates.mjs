@@ -216,6 +216,18 @@ async function souris() {
   check(`${l} : la série d'images des scènes suit le modèle, image identique à celle d'avant`, (await imageDeSerie(page, "5-serie-vue-eclatee")) === serie);
   check(`${l} : la vue éclatée est toujours là après cet export`, (await pastilles.count()) === 3 && (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) !== avant);
 
+  // Panneau Scènes ouvert : la vignette se calcule sans toucher aux étages déplacés.
+  const vueEtages = () => page.evaluate(() => JSON.stringify([window.fadiPlanche.modeleAffiche(), window.fadiPlanche.camera()]));
+  const etagesAvant = await vueEtages();
+  // L'export de la série a déjà ouvert le panneau : la vignette est redemandée, une image neuve remplace la précédente.
+  const vignette = page.locator("img[data-planche-scene-vignette=vue]");
+  await vignette.waitFor();
+  const ancienne = await vignette.getAttribute("src");
+  await page.locator("[data-planche-scene-vignettes-actualiser]").click();
+  await page.waitForFunction((x) => { const i = document.querySelector("img[data-planche-scene-vignette=vue]"); return !!i && i.src !== x; }, ancienne);
+  check(`${l} : la vignette d'une scène laisse les étages déplacés et la caméra en place`, (await vueEtages()) === etagesAvant);
+  await page.locator("[data-planche-panneau-icone=scenes]").click();
+
   await page.locator("[data-etages-rassembler]").click();
   await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
   check(`${l} : « Rassembler » remet tout, le modèle affiché est le modèle`, (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) === avant && (await lire(page)) === avant);
