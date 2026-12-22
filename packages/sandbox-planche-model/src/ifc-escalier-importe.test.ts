@@ -310,7 +310,9 @@ describe("Fichier ambigu ou incomplet : l'agrégation n'est pas supposée", () =
   const n = (l: string) => /^#(\d+)=/.exec(l)![1]!;
   const relation = contenu.split("\n").find((l) => l.includes("=IFCRELAGGREGATES(") && l.includes(`,#${n(escalier)},(`))!;
   const ajouter = (l: string) => contenu.replace("ENDSEC;\nEND-ISO", `${l}\nENDSEC;\nEND-ISO`);
-  it.each([
+  // Table hors de `it.each(` : ses expressions régulières portent des apostrophes et des parenthèses que le
+  // relevé des titres de tests (sources-tracabilite.ts) prendrait pour des chaînes.
+  const casAmbigus: [string, string, string][] = [
     ["deux relations pour un escalier", ajouter(relation.replace(/^#\d+=IFCRELAGGREGATES\('.{22}'/, "#900001=IFCRELAGGREGATES('0aaaaaaaaaaaaaaaaaaaaa'")), "agregation-non-attestee"],
     ["GlobalId de l'escalier porté deux fois", ajouter(escalier.replace(/^#\d+/, "#900001")), "agregation-non-attestee"],
     ["pièce citée deux fois", contenu.replace(relation, relation.replace(/\(#(\d+),/, "(#$1,#$1,")), "agregation-incomplete"],
@@ -318,7 +320,8 @@ describe("Fichier ambigu ou incomplet : l'agrégation n'est pas supposée", () =
     ["volée sans corps", contenu.replace(volee, volee.replace(/^(#\d+=IFCSTAIRFLIGHT\('.{22}',(?:#\d+|\$),'[^']*',\$,\$,#\d+,)#\d+/, "$1$")), "agregation-incomplete"],
     ["escalier hors de tout étage", contenu.replace(new RegExp(`^#\\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE\\(.*\\(#${n(escalier)}\\).*$`, "m"), ""), "agregation-non-attestee"],
     ["relation définie deux fois", ajouter(relation), "agregation-non-attestee"],
-  ])("%s", (_nom, faux, motif) => {
+  ];
+  it.each(casAmbigus)("%s", (_nom, faux, motif) => {
     expect(faux).not.toBe(contenu);
     const lu = importer(faux);
     expect(lu.pertesEscaliers!.map((p) => p.motif)).toContain(motif);
