@@ -1,8 +1,9 @@
 import { describe,expect,it } from "vitest";
 import { appliquerDeltaPlanche,differencePlanche } from "./delta.js";
-import { contexte,estSolide,masquerEntites,modeleVide,verrouillerOccurrences,volume } from "./geometrie-libre.js";
+import { baliserOccurrences,contexte,estSolide,masquerEntites,modeleVide,modifierAnnotations,verrouillerOccurrences,volume } from "./geometrie-libre.js";
 import { altitudeEgout,altitudeFaitage,apercuLucarne,apercuToiture,estToiture,modifierToiture,oublierToiture,panToitureAuPoint,poserLucarne,poserToiture, surfaceRampante, TYPES_LUCARNE } from "./toitures.js";
 import type { SaisieLucarne,TypeToiture } from "./toitures.js";
+import { modifierBalise } from "./balises-l4.js";
 import { poserMurs, mursLiesToiture } from "./murs.js";
 import { apercuPanneaux,panAuPoint } from "./panneaux-solaires.js";
 import { v3 } from "./vecteur.js";
@@ -63,6 +64,33 @@ describe("F07.8a · plans, débords et mesures",()=>{
     expect(sommet(oublie)).toBeCloseTo(4,8);
     expect(poserToiture(w.modele,rect,{...options,murs:[id,"w404"]},null,0)).toEqual({ok:false,erreur:"mur-absent"});
     expect(sommet(w.modele)).toBeCloseTo(4,8);
+  });
+
+  it("refuse la pente avant de toucher un pignon dont seule la balise est verrouillée",()=>{
+    const w=exiger(poserMurs(modeleVide(),[[v3(.3,1,0),v3(.3,7,0)]],{reference:"axe",epaisseur:.2,hauteur:4}));
+    const id=w.ids[0]!, o=w.modele.annotations!.murs![id]!.occurrence;
+    const r=exiger(poserToiture(w.modele,rect,{...options,murs:[id]},null,0));
+    const balise=modifierAnnotations(r.modele,(a,nouvelId)=>{
+      const id=nouvelId("b");
+      a.balises[id]={id,nom:"Pignon protégé",couleur:"#ddaa00",visible:true};
+      return id;
+    });
+    const attribue=baliserOccurrences(balise.modele,[o],balise.extra).modele;
+    const verrou=modifierBalise(attribue,balise.extra,{verrouillee:true}).modele;
+    expect(verrou.racine.occurrences[o]?.verrouille).not.toBe(true);
+    const sommet=(m:typeof r.modele)=>Math.max(...Object.values(contexte(m,o).sommets).map(s=>s.position.z));
+    expect(sommet(verrou)).toBeCloseTo(7,8);
+    const empreinte=JSON.stringify(verrou);
+    const resultat=modifierToiture(verrou,r.id,{pente:45});
+    expect(resultat).toEqual({ok:false,erreur:"mur-verrouille"});
+    expect(modifierToiture(verrou,r.id,{pente:0})).toEqual({ok:false,erreur:"mur-verrouille"});
+    const engage=resultat.ok?resultat.modele:verrou;
+    expect(engage).toBe(verrou);
+    expect(differencePlanche(verrou,engage)).toBeNull();
+    expect(JSON.stringify(engage)).toBe(empreinte);
+    expect(sommet(engage)).toBeCloseTo(7,8);
+    const deverrou=modifierBalise(verrou,balise.extra,{verrouillee:false}).modele;
+    expect(sommet(exiger(modifierToiture(deverrou,r.id,{pente:45})).modele)).toBeCloseTo(9,8);
   });
 
 });

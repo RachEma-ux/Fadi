@@ -660,7 +660,13 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
   return typeof r === "string" ? null : r;
 }
 
-type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
+/** Contrôle le verrou de l'occurrence et celui que lui impose sa balise, comme les gestes natifs. */
+export function verrouMurSousToiture(m: Modele, occurrence: Occurrence): boolean {
+  return occurrence.verrouille === true ||
+    (occurrence.balise !== undefined && m.annotations?.balises[occurrence.balise]?.verrouillee === true);
+}
+
+type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-verrouille" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
 
 function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Modele | ErreurPignon {
   const w = m.annotations?.murs?.[id];
@@ -677,7 +683,8 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
   if (conserver && (!ancienne || !ancienneDef)) return "mur-absent";
   if (profil && niveau !== profil.niveau) return "mur-niveau";
   // La définition partagée ne doit pas être déplacée avec son voisin ; les verrouillages restent ceux du moteur.
-  if (conserver && ancienne && (ancienne.verrouille || nombreOccurrences(m, ancienne.definition) !== 1 ||
+  if (conserver && ancienne && verrouMurSousToiture(m, ancienne)) return "mur-verrouille";
+  if (conserver && ancienne && (nombreOccurrences(m, ancienne.definition) !== 1 ||
     ancienne.transformation.some((v, i) => Math.abs(v - IDENTITE[i]!) > 1e-9))) return "mur-modifie";
   const ajustement = profil ? construireSousToiture(m, emp, profil, w.couches) : null;
   if (profil && !ajustement) return "mur-sous-toiture";
@@ -730,7 +737,8 @@ export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonl
     const o = w && m.racine.occurrences[w.occurrence];
     if (!w || !o) return { ok: false, erreur: "mur-absent" };
     if ((o.niveau ?? null) !== sousFace.niveau) return { ok: false, erreur: "mur-niveau" };
-    if (o.verrouille || !murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
+    if (verrouMurSousToiture(m, o)) return { ok: false, erreur: "mur-verrouille" };
+    if (!murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {
@@ -755,7 +763,9 @@ export function detacherMursSousToiture(m: Modele, idToiture: Id, idsMur?: reado
   if (ids.some((id) => !lies.includes(id))) return { ok: false, erreur: "mur-absent" };
   for (const id of ids) {
     const w = m.annotations!.murs![id]!;
-    if (!murIntact(m, w) || m.racine.occurrences[w.occurrence]?.verrouille) return { ok: false, erreur: "mur-modifie" };
+    const occurrence = m.racine.occurrences[w.occurrence];
+    if (occurrence && verrouMurSousToiture(m, occurrence)) return { ok: false, erreur: "mur-verrouille" };
+    if (!occurrence || !murIntact(m, w)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {

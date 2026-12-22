@@ -54,6 +54,7 @@ export const MOTIFS_ERREUR_TOITURE: Readonly<Record<ErreurToiture, string>> = {
   pan: "Le percement doit rester entièrement à l’intérieur du pan choisi.",
   "mur-absent": "Le mur choisi n’est plus disponible.",
   "mur-modifie": "Le mur choisi a été retouché : son profil n’est pas remplacé.",
+  "mur-verrouille": "Un mur lié à cette toiture est verrouillé, ou sa balise l’est : il ne peut pas suivre, la toiture n’est pas changée.",
   "mur-niveau": "Le mur et la toiture doivent appartenir au même niveau.",
   "mur-sous-toiture": "Le mur choisi ne se trouve pas entièrement sous la toiture.",
   "mur-baie": "Le nouveau profil du mur couperait une baie existante.",

@@ -16,7 +16,7 @@
 import type { Niveau } from "./annotations.js";
 import { aireSignee, nettoyerContour } from "./dalles.js";
 import { type Id, type Modele, ajouterSegments, contexte, creerGroupeDepuisFaces, effacerEntites, estSolide, grouperVide, inverserFace, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
+import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe, verrouMurSousToiture } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 import { calculToitureRectangulaire } from "./toitures-rectangulaires.js";
 
@@ -53,7 +53,7 @@ export interface ParametresToiture {
 }
 
 export type ErreurToiture = "contour" | "convexe" | "pente" | "epaisseur" | "decalage" | "egout" | "construction" | "absente" | "rectangle" | "debord" | "lucarne" | "pan"
-  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
+  | "mur-absent" | "mur-modifie" | "mur-verrouille" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
 export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture };
 
 export const TYPES_LUCARNE = ["jacobine", "rampante", "chien-assis"] as const;
@@ -538,6 +538,12 @@ export function toitureIntacte(m: Modele, t: Pick<Toiture, "occurrence" | "signa
 export function modifierToiture(m: Modele, id: Id, changement: Partial<ParametresToiture> & { readonly egout?: number }): ResultatToiture {
   const t=m.annotations?.toitures?.[id];
   if (!t) return {ok:false,erreur:"absente"};
+  // Précontrôle du geste Modifier : refuser avant de construire même une toiture temporaire.
+  const murs = new Set([...mursLiesToiture(m, id), ...(changement.murs ?? [])]);
+  for (const mur of murs) {
+    const o = m.racine.occurrences[m.annotations?.murs?.[mur]?.occurrence ?? ""];
+    if (o && verrouMurSousToiture(m, o)) return { ok: false, erreur: "mur-verrouille" };
+  }
   return remplacerToiture(m,t,changement,t.lucarnes??[]);
 }
 
