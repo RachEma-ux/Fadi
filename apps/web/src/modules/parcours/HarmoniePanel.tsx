@@ -13,9 +13,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep } from "../../lib/api";
 import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { ouNonEvalue } from "../../lib/non-evalue";
 
-const fmt = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+const fmt = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 
 /** `toast()` du prototype : un message d'état éphémère en bas de l'écran. */
 export function HarmonieToast({ text, onDone }: { text: string | null; onDone: () => void }) {
@@ -38,6 +39,7 @@ export type HarmonieTab = "proposals" | "compare" | "transfer";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
+/** `why` réunit plusieurs phrases composées à part (profil, approche, contexte, relief) : une à une, chacune se traduit. */
 function ProposalCard({
   q,
   stepNumber,
@@ -80,7 +82,7 @@ function ProposalCard({
       <p className="h7-text">{q.text}</p>
       <dl>
         <dt>Pourquoi ici</dt>
-        <dd>{q.why}</dd>
+        <dd>{q.why.split(/(?<=\.) /).map((phrase, i) => <span key={i}>{i > 0 ? " " : ""}{phrase}</span>)}</dd>
         <dt>Intérêt</dt>
         <dd>{q.benefit}</dd>
         <dt>Compromis</dt>
@@ -161,7 +163,7 @@ function ProposalCard({
         <small className="h7-muted">
           Version {q.decision.decisionVersion}
           {q.decision.updatedAt ? ` · ${new Date(q.decision.updatedAt).toLocaleString(LOCALE)}` : ""}
-          {q.decision.owner ? ` · ${q.decision.owner}` : ""}
+          {q.decision.owner ? <span translate="no"> · {q.decision.owner}</span> : null}
         </small>
       )}
       <small className="h7-muted h7-source">{q.source}</small>
@@ -330,7 +332,7 @@ export function HarmoniePanel({
               </p>
               {step.programme && (
                 <p>
-                  Programme : {step.programme.spaceCount} fiches · {fmt(step.programme.total)} m² de cibles de travail, distincts de la géométrie.
+                  Programme : {step.programme.spaceCount} fiches · {ouNonEvalue(step.programme.total, (v) => `${fmt(v)} m²`)} de cibles de travail, distincts de la géométrie.
                 </p>
               )}
               {step.model && (

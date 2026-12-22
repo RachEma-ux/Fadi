@@ -2182,7 +2182,8 @@ body.atelier-immersive .atelier-n {
   font-size: 20px;
   font-weight: 700;
 }
-.biz-kpi small {
+.biz-kpi small,
+.programme-kpi small {
   font-size: 12px;
 }
 .status-ok {
@@ -2855,8 +2856,26 @@ button.h7-chip.h7-goto:hover {
   font-weight: 700;
 }
 .programme-table input {
-  width: 80px;
+  width: 88px;
   padding: 0.35rem 0.5rem;
+}
+/* L'unité reste à côté de sa case ; sur téléphone, les marges des colonnes cèdent la place, pas le texte. */
+.programme-table .programme-ratio {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .programme-table th,
+  .programme-table td {
+    padding-inline: 5px;
+  }
+}
+/* Case vide : « Non évalué » se lit en entier en français comme en anglais. */
+.programme-table input:placeholder-shown {
+  padding-inline: 0.25rem;
+  appearance: textfield;
+}
+.programme-table input::placeholder {
+  font-size: 11px;
 }
 .programme-total td {
   font-weight: 700;

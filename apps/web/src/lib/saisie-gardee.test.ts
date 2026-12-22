@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, exigerValeurLue, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, demandePour, exigerValeurLue, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -326,6 +326,19 @@ describe("un seul envoi à la fois", () => {
     await expect(v.lancer("b", echec)).rejects.toThrow();
     await v.lancer("c", succes);
     expect(cles).toEqual(["cle-1", "cle-1", "cle-2", "cle-3", "cle-4"]);
+  });
+  it("un bouton remonté après un échec renvoie la même demande ; un autre bouton, ou un autre compte, non", async () => {
+    let n = 0;
+    const cles: string[] = [], bouton = (nom: string) => new UnSeulEnvoi(undefined, () => `cle-${++n}`, demandePour(nom));
+    const echec = async (c: string) => { cles.push(c); throw new Error("réseau"); };
+    const succes = async (c: string) => { cles.push(c); };
+    await expect(bouton("zone").lancer("a", echec)).rejects.toThrow("réseau");
+    await expect(bouton("collection").lancer("a", echec)).rejects.toThrow("réseau");
+    await expect(bouton("zone").lancer("a", echec)).rejects.toThrow("réseau");
+    oublierSaisies();
+    await bouton("zone").lancer("a", succes);
+    await bouton("zone").lancer("a", succes);
+    expect(cles).toEqual(["cle-1", "cle-2", "cle-1", "cle-3", "cle-4"]);
   });
   it("deux fichiers différents n'ont jamais la même clé d'envoi", async () => {
     let n = 0;

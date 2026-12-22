@@ -25,7 +25,12 @@ import {
   adjacencyGraphSvg,
   fmtLib,
   foldText,
+  NON_EVALUE,
   programmeCaseSums,
+  programmePartiel,
+  ratioDuTotal,
+  surfaceLigne,
+  type ProgrammeSums,
   programmeCsv,
   roomSketchSvg,
   type BuildingCase,
@@ -35,7 +40,8 @@ import {
 } from "@parcours/domain-model";
 import { api, ApiError, type ApplyProgrammeCaseInput, type BuildingCaseDetail } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
-import { avisEcart } from "../../lib/saisie-gardee";
+import { avisEcart, valeurAttendue } from "../../lib/saisie-gardee";
+import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "./building-library.css";
 import libraryCss from "./building-library.css?raw";
@@ -136,22 +142,32 @@ function Table({ headers, rows, cls = "" }: { headers: string[]; rows: Cell[][];
 
 export function Stats({ spaces }: { spaces: LibrarySpace[] }) {
   const t = programmeCaseSums(spaces);
-  const items: [string, number, string][] = [
-    ["Principaux", t.principal, "m²"],
-    ["Support + circulation", t.support, "m²"],
-    ["Programme hors parois", t.programme, "m²"],
-    ["Parois séparées", t.parois, "m² alloués"],
+  const partiel = programmePartiel(spaces);
+  const items: [string, keyof ProgrammeSums, string][] = [
+    ["Principaux", "principal", "m²"],
+    ["Support + circulation", "support", "m²"],
+    ["Programme hors parois", "programme", "m²"],
+    ["Parois séparées", "parois", "m² alloués"],
   ];
   return (
     <div className="bl-stats">
-      {items.map(([a, b, c]) => (
-        <div className="bl-stat" key={a}>
-          <span>{a}</span>
-          <b>
-            {a === "Parois séparées" && !b ? "Non chiffrées" : fmt(b)} <small>{a === "Parois séparées" && !b ? "0 m² alloué, pas 0 m² réel" : c}</small>
-          </b>
-        </div>
-      ))}
+      {items.map(([a, k, c]) => {
+        const b = t[k];
+        return (
+          <div className="bl-stat" key={a}>
+            <span>{a}</span>
+            {b === null ? (
+              <b data-non-evalue={k}>
+                {NON_EVALUE} <small className="bl-partiel">{partiel && textePartiel(partiel.nonEvalues, `${fmt(partiel.sommes[k])} m²`)}</small>
+              </b>
+            ) : (
+              <b>
+                {a === "Parois séparées" && !b ? "Non chiffrées" : fmt(b)} <small>{a === "Parois séparées" && !b ? "0 m² alloué, pas 0 m² réel" : c}</small>
+              </b>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -160,7 +176,7 @@ export function Stats({ spaces }: { spaces: LibrarySpace[] }) {
 export type ModifierEspace = (spaceId: string, key: "quantity" | "unitArea", value: string, lue: string) => Promise<string>;
 
 function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace; champ: "quantity" | "unitArea"; onEdit: ModifierEspace }) {
-  const { etat, controle } = useSaisieGardee(String(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
+  const { etat, controle } = useSaisieGardee(texteSaisi(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
   const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
   return (
     <>
@@ -169,9 +185,14 @@ function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace;
       type="number"
       min={0}
       step={champ === "quantity" ? 1 : 0.01}
+      placeholder={NON_EVALUE}
       value={etat.saisie}
       onChange={(e) => controle.taper(e.target.value)}
-      onBlur={() => void controle.soumettre(etat.saisie, (lue) => onEdit(s.id, champ, etat.saisie, lue))}
+      onBlur={(e) => {
+        // Une saisie illisible rend aussi un texte vide : elle est retirée, seule une case vidée devient « non évaluée ».
+        if (e.currentTarget.validity.badInput) controle.taper(valeurAttendue(etat));
+        else void controle.soumettre(etat.saisie, (lue) => onEdit(s.id, champ, etat.saisie, lue));
+      }}
     />
     {etat.autre && <small role="alert">{avisEcart(libelle, etat.autre.valeur)}</small>}
     </>
@@ -194,14 +215,14 @@ export function SpaceTable({ spaces, onEdit, cleSaisie = "" }: { spaces: Library
         onEdit ? (
           <NombreEspace key={`${s.id}:quantity`} cle={cleSaisie} s={s} champ="quantity" onEdit={onEdit} />
         ) : (
-          { num: fmt(s.quantity, 0) }
+          { num: ouNonEvalue(s.quantity, (v) => fmt(v, 0)) }
         ),
         onEdit ? (
           <NombreEspace key={`${s.id}:unitArea`} cle={cleSaisie} s={s} champ="unitArea" onEdit={onEdit} />
         ) : (
-          { num: fmt(s.unitArea, 3) }
+          { num: ouNonEvalue(s.unitArea, (v) => fmt(v, 3)) }
         ),
-        { num: fmt(s.quantity * s.unitArea, 3) },
+        { num: ouNonEvalue(surfaceLigne(s), (v) => fmt(v, 3)) },
         <>
           {s.capacity || "À préciser"}
           <small>{s.use}</small>
@@ -229,6 +250,7 @@ export function ProgrammeView({
   cleSaisie?: string | undefined;
 }) {
   const t = programmeCaseSums(s.spaces);
+  const partiel = programmePartiel(s.spaces);
   return (
     <>
       <section className="bl-card">
@@ -275,7 +297,7 @@ export function ProgrammeView({
       <section className="bl-card">
         <h2>Ratios surfaciques</h2>
         <p>{surfaceConvention}</p>
-        {!t.parois && (
+        {t.parois === 0 && (
           <div className="bl-note">
             Aucune provision de parois / gaines distincte n’est chiffrée. Les 0 m² alloués ne prouvent pas l’absence de parois ; le total reste partiel et ne dimensionne pas le bâtiment.
           </div>
@@ -293,21 +315,24 @@ export function ProgrammeView({
               {(Object.entries(PROGRAMME_BUCKET_LABELS) as [ProgrammeBucket, string][]).map(([key, label]) => (
                 <tr key={key}>
                   <td>{label}</td>
-                  <td className="num">{fmt(t[key], 3)} m²</td>
-                  <td className="num">{t.total ? fmt((t[key] / t.total) * 100, 2) : "—"} %</td>
+                  <td className="num">{ouNonEvalue(t[key], (v) => `${fmt(v, 3)} m²`)}</td>
+                  <td className="num">{t.total === 0 ? "— %" : ouNonEvalue(ratioDuTotal(t[key], t.total), (v) => `${fmt(v, 2)} %`)}</td>
                 </tr>
               ))}
               <tr>
                 <th>Total de travail</th>
-                <th className="num">{fmt(t.total, 3)} m²</th>
-                <th className="num">100 %</th>
+                <th className="num">
+                  {ouNonEvalue(t.total, (v) => `${fmt(v, 3)} m²`)}
+                  {partiel && <small className="bl-partiel">{textePartiel(partiel.nonEvalues, `${fmt(partiel.sommes.total, 3)} m²`)}</small>}
+                </th>
+                <th className="num">{t.total === null ? NON_EVALUE : "100 %"}</th>
               </tr>
             </tbody>
           </table>
         </div>
         <p>
           <b>Ratio calculé par unité de capacité :</b>{" "}
-          {c.capacity && c.capacity > 0 ? `${fmt(t.programme / c.capacity, 2)} m² de programme / unité (« ${c.unit} »).` : "Non calculé : effectif non documenté."} Ce ratio décrit ce cas ; ce n’est
+          {t.programme === null ? "Non évalué : une ligne du programme n’est pas évaluée." : c.capacity && c.capacity > 0 ? `${fmt(t.programme / c.capacity, 2)} m² de programme / unité (« ${c.unit} »).` : "Non calculé : effectif non documenté."} Ce ratio décrit ce cas ; ce n’est
           pas une norme.
         </p>
         {c.sourceConvention && (
@@ -450,7 +475,7 @@ function TechniqueView({ c, s, openP118 }: { c: BuildingCase; s: BuildingScenari
                 <select value={room} onChange={(e) => setRoom(Number(e.target.value))}>
                   {rooms.map((r, i) => (
                     <option key={r.id} value={i}>
-                      {r.name} · {fmt(r.unitArea)} m²/unité
+                      {r.name} · {ouNonEvalue(r.unitArea, (v) => `${fmt(v)} m²/unité`)}
                     </option>
                   ))}
                 </select>
@@ -680,7 +705,7 @@ function ApplyDialog({ detail, s, projectId, projectName, onClose }: { detail: B
         <p>
           <b translate="no">{c.title}</b>
           <br />
-          {s.label} · {fmt(programmeCaseSums(s.spaces).total)} m² de travail
+          {s.label} · {ouNonEvalue(programmeCaseSums(s.spaces).total, (v) => `${fmt(v)} m²`)} de travail
         </p>
         <div className="bl-review-grid">
           <label>
@@ -835,7 +860,7 @@ export function BuildingCasePage() {
             <section className={`bl-scenario${x.id === s.id ? " selected" : ""}`} key={x.id}>
               <b>{x.label}</b>
               <p>
-                <strong>{fmt(t.total)} m²</strong> · total de travail
+                <strong>{ouNonEvalue(t.total, (v) => `${fmt(v)} m²`)}</strong> · total de travail
               </p>
               <div className="bl-small">{x.note}</div>
               <button type="button" onClick={() => setParam("variante", x.id)} aria-pressed={x.id === s.id}>

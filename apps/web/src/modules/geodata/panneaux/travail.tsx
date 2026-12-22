@@ -61,7 +61,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   };
   useEffect(charger, [archives, p.carte?.revision, p.carte?.id]);
   const [enCours, enregistrer] = useState(false);
-  const copie = useUnSeulEnvoi();
+  const copie = useUnSeulEnvoi("geodata.copie-carte");
   const boutonVue = useRef<HTMLButtonElement>(null);
   const formulaire = vue || !p.carte || !!p.enregistrerSous;
   function fermerSaisie() {
@@ -187,8 +187,8 @@ export function Etudes(p: {
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
-  const creation = useUnSeulEnvoi();
-  const recalcul = useUnSeulEnvoi();
+  const creation = useUnSeulEnvoi("geodata.zone");
+  const recalcul = useUnSeulEnvoi("geodata.zone-recalcul");
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);

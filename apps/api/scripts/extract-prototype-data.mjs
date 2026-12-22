@@ -142,7 +142,8 @@ writeJson("programme-repartition.json", {
   sourceVersion: SOURCE_VERSION,
   sourceBlock: "script anonyme #3 (app hôte) — PROGRAMME_TYPES, PROGRAMME_LABELS, programmeStore(), programmeContent()",
   subtitle: "Pré-dimensionnement métier issu de Repartition.docx. Les valeurs sont des références de programmation, pas des minima réglementaires marocains certifiés.",
-  defaults: { type: "tertiaire", baseArea: 673, mode: "cible" },
+  // La surface par défaut du prototype était l'emprise d'un projet réel : aucune valeur n'est fournie (non évaluée).
+  defaults: { type: "tertiaire", baseArea: null, mode: "cible" },
   modes: [
     { key: "min", label: "Basse" },
     { key: "cible", label: "Cible" },

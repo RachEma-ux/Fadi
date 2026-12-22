@@ -6,9 +6,10 @@
 import { useState } from "react";
 import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, PILOTAGE, piecesDe, premierObstacle, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre } from "../../../../lib/non-evalue";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const SOURCES = ["solide-exact", "solide", "poteau", "bloc-occurrence", "piece-mecanique"];
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
@@ -77,12 +78,15 @@ export function OutilAssemblage({ etat, ui, readOnly, onCommandes }: { etat: Mod
   );
 }
 
-const V = ({ id, libelle, valeur, onChange }: { id: string; libelle: string; valeur: { x: number; y: number; z: number }; onChange: (v: { x: number; y: number; z: number }) => void }) => (
+/** Vecteur en cours de saisie : une case vide vaut `null`, jamais 0. */
+type VecteurSaisi = { x: number | null; y: number | null; z: number | null };
+
+const V = ({ id, libelle, valeur, onChange }: { id: string; libelle: string; valeur: VecteurSaisi; onChange: (v: VecteurSaisi) => void }) => (
   <div className="champ champ-vecteur">
     <label htmlFor={`${id}-x`}>{libelle}</label>
     <span className="vecteur">
       {(["x", "y", "z"] as const).map((k) => (
-        <input key={k} id={`${id}-${k}`} type="number" step="any" aria-label={`${libelle} ${k}`} value={valeur[k]} onChange={(e) => onChange({ ...valeur, [k]: Number(e.target.value) })} onKeyDown={(e) => e.stopPropagation()} />
+        <input key={k} id={`${id}-${k}`} type="number" step="any" aria-label={`${libelle} ${k}`} value={valeur[k] ?? ""} onChange={(e) => onChange({ ...valeur, [k]: lireNombre(e.target.value) })} onKeyDown={(e) => e.stopPropagation()} />
       ))}
     </span>
   </div>
@@ -93,13 +97,15 @@ export function OutilLiaison({ etat, ui, readOnly, onCommandes }: { etat: Modele
   const pieces = ui.selection.map((id) => etat.objets[id]).filter((o): o is Occurrence<"piece-mecanique"> => o?.classe === "piece-mecanique");
   const type = (ui.parametresOutil["typeLiaison"] as TypeLiaison | undefined) ?? "pivot";
   const poser = (k: string, v: unknown) => etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, [k]: v } }));
-  const vec = (k: string, d: { x: number; y: number; z: number }) => (ui.parametresOutil[k] as { x: number; y: number; z: number } | undefined) ?? d;
+  const vec = (k: string, d: VecteurSaisi) => (ui.parametresOutil[k] as VecteurSaisi | undefined) ?? d;
   const refs = { pa: vec("liaisonPa", { x: 0, y: 0, z: 0 }), da: vec("liaisonDa", { x: 0, y: 0, z: 1 }), ea: vec("liaisonEa", { x: 1, y: 0, z: 0 }), pb: vec("liaisonPb", { x: 0, y: 0, z: 0 }), db: vec("liaisonDb", { x: 0, y: 0, z: 1 }), eb: vec("liaisonEb", { x: 1, y: 0, z: 0 }) };
-  const valeur = (ui.parametresOutil["valeurLiaison"] as number | undefined) ?? 0;
+  const valeurSaisie = ui.parametresOutil["valeurLiaison"] as number | null | undefined;
+  const valeur = valeurSaisie === undefined ? 0 : valeurSaisie;
   const pilotage = PILOTAGE[type];
   let message: string | null = null;
   if (pieces.length !== 2) message = "Sélectionnez exactement deux pièces mécaniques (Maj + clic).";
   else if (!pieces[0]!.params.assemblageId || pieces[0]!.params.assemblageId !== pieces[1]!.params.assemblageId) message = "Les deux pièces doivent appartenir au même assemblage.";
+  else if (Object.values(refs).some((v) => v.x === null || v.y === null || v.z === null) || (pilotage && valeur === null)) message = "Valeur non évaluée : une case de la liaison est vide.";
   const creer = () => {
     if (!onCommandes || message) return;
     const [a, b] = pieces as [Occurrence<"piece-mecanique">, Occurrence<"piece-mecanique">];
@@ -127,7 +133,7 @@ export function OutilLiaison({ etat, ui, readOnly, onCommandes }: { etat: Modele
       {pilotage && (
         <div className="champ">
           <label htmlFor="outil-valeurLiaison">{pilotage.libelle} ({pilotage.unite === "deg" ? "°" : "m"})</label>
-          <input id="outil-valeurLiaison" type="number" step="any" value={valeur} onChange={(e) => poser("valeurLiaison", Number(e.target.value))} onKeyDown={(e) => e.stopPropagation()} data-liaison-valeur />
+          <input id="outil-valeurLiaison" type="number" step="any" value={valeur ?? ""} onChange={(e) => poser("valeurLiaison", lireNombre(e.target.value))} onKeyDown={(e) => e.stopPropagation()} data-liaison-valeur />
         </div>
       )}
       <div className="boutons"><button type="button" data-liaison-creer disabled={readOnly || !onCommandes || !!message} onClick={creer}>Créer la liaison</button></div>
@@ -203,8 +209,8 @@ function PilotageLiaison({ l, etat, readOnly, onCommandes }: { l: Occurrence<"li
   const [valeur, setValeur] = useState(String(l.params.valeur ?? 0));
   const a = etat.objets[l.params.a], b = etat.objets[l.params.b];
   const appliquer = () => {
-    const v = Number(valeur.replace(",", "."));
-    if (!Number.isFinite(v) || !onCommandes) return;
+    const v = lireNombre(valeur);
+    if (v === null || !onCommandes) return;
     onCommandes([{ type: "liaison.piloter", params: { id: l.id, valeur: v } }], `${LIBELLES_LIAISON[l.params.type]} : ${pilotage?.libelle.toLowerCase() ?? "valeur"} ${v}`);
   };
   return (
@@ -215,7 +221,7 @@ function PilotageLiaison({ l, etat, readOnly, onCommandes }: { l: Occurrence<"li
           <>
             <input type="number" step="any" aria-label={`${pilotage.libelle} de la liaison ${l.id}`} value={valeur} disabled={readOnly || !onCommandes} onChange={(e) => setValeur(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") appliquer(); }} data-liaison-pilotage />
             <span> {pilotage.unite === "deg" ? "°" : "m"} </span>
-            <button type="button" disabled={readOnly || !onCommandes} data-liaison-appliquer onClick={appliquer}>Appliquer</button>
+            <button type="button" disabled={readOnly || !onCommandes || lireNombre(valeur) === null} data-liaison-appliquer onClick={appliquer}>Appliquer</button>
           </>
         ) : <span>{l.params.ddl} ddl</span>}
         <span className="nav-detail"> · {l.params.etat ?? "non résolue"}</span>

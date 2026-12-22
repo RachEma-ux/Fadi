@@ -9,6 +9,7 @@ import type { RapportReprise } from "@parcours/atelier-model";
 import { api, type RepriseDemande } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { messageErreur } from "./Versions";
+import { lireNombre } from "../../../../lib/non-evalue";
 
 const FAMILLES: [RepriseDemande["options"]["familles"][number], string][] = [
   ["architecture", "Architecture (murs, ouvertures, dalles, toitures, escaliers, poteaux, garde-corps)"],
@@ -33,8 +34,8 @@ export function Reprise({ projectId, client, readOnly }: { projectId: string; cl
   const [zone, setZone] = useState({ active: false, min: "", max: "" });
   const [bibliotheque, setBibliotheque] = useState("");
   const lireXY = (t: string) => {
-    const [x, y] = t.split(";").map((v) => Number(v.trim().replace(",", ".")));
-    return Number.isFinite(x) && Number.isFinite(y) && t.includes(";") ? { x: x!, y: y! } : null;
+    const [x = null, y = null] = t.split(";").map(lireNombre);
+    return x !== null && y !== null ? { x, y } : null;
   };
   const zoneLue = zone.active ? (() => { const a = lireXY(zone.min); const b = lireXY(zone.max); return a && b ? { min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) } } : null; })() : null;
   const demande = (): RepriseDemande => ({ source: { projectId: sourceId, ...(versionId ? { versionId } : {}) }, options: { familles: [...familles] as RepriseDemande["options"]["familles"], ...donnees, homonymes, ...(zoneLue ? { zone: zoneLue } : {}), ...(familles.has("definitions") && bibliotheque.trim() ? { bibliotheque: bibliotheque.trim() } : {}) } });

@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { STUDIO_SHEET_SCALES, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { api, ApiError, type StudioDossier, type StudioSectionView, type StudioSheet } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
@@ -23,6 +23,7 @@ import {
   saisieInitiale, type SaisieFeuilleUi,
 } from "./dossier-ui";
 import "./dossier.css";
+import { lireNombre } from "../../../lib/non-evalue";
 
 export interface PanneauDossierProps {
   projectId: string;
@@ -200,7 +201,8 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
     setEnCours(true); setErreur("");
     try { await action(); await surChange(); } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
-  const nombre = (v: string) => Number(v.replace(",", "."));
+  // Une case vide n'est pas 0 : la vue n'est pas créée tant qu'une cote ou un bord du cadrage manque.
+  const nombre = (v: string) => lireNombre(v) ?? Number.NaN;
   function creer(e: FormEvent) {
     e.preventDefault();
     const c = { xMin: nombre(cadrage.xMin), yMin: nombre(cadrage.yMin), xMax: nombre(cadrage.xMax), yMax: nombre(cadrage.yMax) };
@@ -287,7 +289,7 @@ function Dossiers({ projectId, studyId, variantId, revisionId, feuilles, vues, d
 
 function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>> }) {
   const a = d.assembly;
-  const b = a.metre ? resumeBilan(a.metre.bilan, LOCALE) : null;
+  const b = a.metre ? resumeBilan(a.metre.bilan, NOMBRES) : null;
   return (
     <div data-studio-dossier-empreinte={a.empreinte}>
       <p><strong translate="no">{a.titre}</strong></p>
