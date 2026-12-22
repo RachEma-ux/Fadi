@@ -36,7 +36,7 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 19 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 20 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
@@ -142,6 +142,7 @@ export const STUDIO_STATUT_DE_RAISON: Readonly<Record<StudioRaisonFidelite, Stud
   "surface-libre-hors-export": "non-couvert",
   "surface-subdivision-hors-export": "non-couvert",
   "ouvrage-en-classe": "exact", "ouvrage-en-generique": "approche",
+  "local-en-espace": "exact", "local-sans-volume": "approche",
 });
 
 type Categorie = keyof typeof STUDIO_CAPACITES_EXPORT;
@@ -201,7 +202,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
   ifc: {
     objets: {
       line: ["extrusion-exacte", "surface-exacte", "non-extrude"], rectangle: ["extrusion-exacte", "non-extrude"], circle: ["profil-exact", "non-extrude"],
-      arc: ["arcs-discretises", "non-extrude"], polyline: ["extrusion-exacte", "surface-exacte", "arcs-discretises", "non-extrude"],
+      arc: ["arcs-discretises", "non-extrude"], polyline: ["extrusion-exacte", "surface-exacte", "arcs-discretises", "non-extrude", "local-en-espace", "local-sans-volume"],
     },
     cotes: { dimension: ["cote-hors-ifc"] },
     annotations: { "angular-dimension": ["annotation-hors-ifc"], text: ["annotation-hors-ifc"] },
@@ -253,6 +254,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { entites: ["IfcColumn", "IfcBeam", "IfcSlab"], detail: "Poteau, poutre et dalle créés comme tels (lot W3-B) : type prédéfini .NOTDEFINED., sections saisies extrudées ; géométrie seulement, aucune vérification structurelle." },
     { entites: ["IfcBuildingElementProxyType", "IfcRepresentationMap", "IfcMappedItem", "IfcCartesianTransformationOperator3D", "IfcRelDefinesByType"], detail: "Composant 3D (lot W3-B) : définition en type partagé (représentation des solides écrite une fois), chaque occurrence en IfcBuildingElementProxy dont le corps est un IfcMappedItem de cette représentation." },
     { entites: ["IfcRailing", "IfcCovering", "IfcMember", "IfcPlate", "IfcFooting", "IfcRoof", "IfcRamp", "IfcCurtainWall"], detail: "Ouvrage : volume fermé exact (Tessellation, .NOTDEFINED.) dans la classe déclarée à la source, IfcWall, IfcSlab, IfcColumn, IfcBeam et IfcStair compris ; classe non déclarée : IfcBuildingElementProxy." },
+    { entites: ["IfcSpace", "IfcArbitraryProfileDefWithVoids", "IfcRelAggregates", "IfcGeometricCurveSet", "IfcElementQuantity", "IfcQuantityArea", "IfcQuantityLength"], detail: "Local : numéro (Name), nom (LongName), .NOTDEFINED., agrégé à son étage ; contour percé de ses vides, extrudé sur la hauteur donnée par la source ; sans hauteur, emprise au sol seulement (FootPrint). Qto_SpaceBaseQuantities : surface nette et hauteur." },
     { entites: ["IfcPropertySet", "IfcPropertySingleValue", "IfcRelDefinesByProperties"], detail: "Jeux de propriétés listés ci-dessous, valeurs saisies seulement." },
     { entites: ["IfcPresentationLayerWithStyle"], detail: "Un calque par calque non vide : nom, identifiant Studio, visibilité, verrou ; calque masqué exporté éteint." },
   ],
@@ -266,6 +268,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { nom: "Fadi_StudioBeam", detail: "Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé." },
     { nom: "Fadi_StudioSlab", detail: "Dalle : identifiant, épaisseur (ou épaisseur de représentation et son statut, sans volume), base, sommets du contour, nombre de vides (profil percé), aire nette et volume dérivés." },
     { nom: "Fadi_StudioOuvrage", detail: "Ouvrage : identifiant, nom, classe et type écrits à la source, sans interprétation." },
+    { nom: "Fadi_StudioLocal", detail: "Local : identifiant, usage déclaré, origine de la hauteur (déclarée ou mesurée dans la Planche), surface dans la Planche." },
     { nom: "Fadi_StudioComponent", detail: "Définition de composant (portée par le type) : identifiant, nom, nombre de solides." },
     { nom: "Fadi_StudioComponentOccurrence", detail: "Occurrence : identifiant, définition désignée, origine et rotation." },
     { nom: "Fadi_StudioExport", detail: "Projet : document, révision, repère et effectifs (éléments écrits, objets non extrudés, cotes et annotations non exportées)." },
@@ -423,7 +426,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
   },
   {
     id: "maquette-ifc", format: "IFC (STEP physique, ISO 10303-21)", versionFormat: "IFC4X3_ADD2, ViewDefinition [ReferenceView]", sens: "export", famille: "maquette",
-    objet: "Objets extrudés, solides libres, murs et ouvertures, niveaux, poteaux, poutres, dalles, ouvrages, composants 3D et leurs occurrences, propriétés déclarées d’une révision", taches: ["E.6-03"], statut: "livre", fidelite: "ifc",
+    objet: "Objets extrudés, solides libres, murs et ouvertures, niveaux, poteaux, poutres, dalles, ouvrages, locaux, composants 3D et leurs occurrences, propriétés déclarées d’une révision", taches: ["E.6-03"], statut: "livre", fidelite: "ifc",
     limite: "Seuls les éléments 3D sont écrits ; arcs discrétisés ; cotes, annotations et réglages de visualisation absents ; IfcDoor / IfcWindow seulement si le type est déclaré, sans représentation propre.",
     entites: [], ecritureIfc: ECRITURE_IFC,
     controle: "Tests de l’export ; corpus validé par IfcOpenShell 0.9.0 en CI (schéma, règles EXPRESS, effectifs, propriétés) ; testé, jamais certifié.",

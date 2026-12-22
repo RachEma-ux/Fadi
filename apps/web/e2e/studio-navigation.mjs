@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio";
@@ -1493,7 +1494,7 @@ try {
   await page.keyboard.press("Escape");
   // Le mur créé au clavier est déjà sélectionné ; le bouton de la liste bascule la sélection.
   const choisirMur = proprietes.locator(`[data-studio-architecture-choisir="${idMur}"]`);
-  if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await choisirMur.click();
+  if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirMur)).click();
   const choisiMur = proprietes.locator(`[data-studio-architecture-choisi="${idMur}"]`);
   await choisiMur.waitFor();
   const netAvant = Number(await choisiMur.locator("[data-studio-architecture-metre]").getAttribute("data-studio-volume-net"));
@@ -1925,14 +1926,14 @@ try {
   await page.goto(`${baseArchi}?revision=${encodeURIComponent(r1.id)}`);
   await page.locator("[data-studio-lecture-seule-revision]").waitFor();
   await page.locator(`svg [data-studio-architecture="${idOuvT}"]`).waitFor({ state: "attached" });
-  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await choisirT(idMurT).click();
+  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirT(idMurT))).click();
   await choisiT(idMurT).waitFor();
   const netR1 = await netT(idMurT);
   check("TEST-010 : révision historique R1 ouverte en lecture seule — volume net toujours 3,180 m³ (déduction 0,420 m³)",
     Math.abs(netR1 - 3.18) < 1e-9 && Math.abs(Number(await metreT(idMurT).getAttribute("data-studio-volume-deduit")) - 0.42) < 1e-9, String(netR1));
   await page.goto(baseArchi);
   await page.locator(`svg [data-studio-architecture="${idOuvT}"]`).waitFor({ state: "attached" });
-  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await choisirT(idMurT).click();
+  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirT(idMurT))).click();
   await choisiT(idMurT).waitFor();
   check("TEST-010 : la tête (R2) relue montre le volume net 3,096 m³", Math.abs((await netT(idMurT)) - 3.096) < 1e-9, String(await netT(idMurT)));
 

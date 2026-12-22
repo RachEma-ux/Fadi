@@ -18,6 +18,7 @@ import {
   UNITES_DECLARABLES, type SaisieTransformation,
 } from "./modeles-externes-ui";
 import "./echanges.css";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauModelesExternesProps {
   projectId: string;
@@ -167,6 +168,7 @@ function Detail({ m, liste, ecriture, modifiable, brouillonNonEnregistre, passer
   passer: (action: "comparer" | "accepter" | "refuser", motif?: string) => Promise<boolean>; ajouter: () => Promise<void>;
 }) {
   const [motif, setMotif] = useState("");
+  const nommer = useNommeRevision();
   const c = m.comparaison, r = m.rapport;
   const perimee = c.revisionId !== liste.teteRevisionId;
   const decidable = m.statut === "compare" && ecriture && liste.peutDecider;
@@ -191,7 +193,7 @@ function Detail({ m, liste, ecriture, modifiable, brouillonNonEnregistre, passer
         ? `Transformation déclarée : translation (${metres(m.transformation.dx, NOMBRES)} ; ${metres(m.transformation.dy, NOMBRES)} ; ${metres(m.transformation.dz, NOMBRES)}) m, rotation ${metres((m.transformation.rotation * 180) / Math.PI, NOMBRES)}°.`
         : "Aucune transformation déclarée."}</p>
       <p><strong>{LIBELLES_STATUT_MODELE[m.statut]}</strong>{m.decision && <> — <span translate="no">{m.decision.parEmail ?? m.decision.par}</span>, {date(m.decision.le)}{m.decision.motif && <> : <q translate="no">{m.decision.motif}</q></>}</>}</p>
-      <h3>Comparaison avec la révision <code translate="no">{c.revisionId.slice(-8)}</code></h3>
+      <h3>Comparaison avec la révision <span translate="no" title={c.revisionId}>{nommer(c.revisionId)}</span></h3>
       {perimee && <p role="status" data-studio-modele-perimee>La variante a changé depuis cette comparaison : comparez de nouveau avant de décider.</p>}
       <p data-studio-modele-identiques={c.identiques ? "oui" : "non"}>{c.identiques ? "Aucun écart : le modèle reçu est identique à la révision comparée." : `${c.differencesTotal} élément(s) diffèrent de la révision comparée (par identifiant).`}</p>
       <ul data-studio-modele-resume>{FAMILLES_COMPARAISON.map((f) => <li key={f.cle} data-famille={f.cle} data-ajoute={c.resume[f.cle].ajoute}>{f.libelle} : {compteDifferences(c.resume[f.cle])}</li>)}</ul>

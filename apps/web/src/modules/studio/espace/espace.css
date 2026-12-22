@@ -1,8 +1,8 @@
 /*
  * Espace de travail d'une variante : écran de travail plein espace (barre de l'espace, palette | canevas | panneaux,
  * barre d'état). Bureau : la hauteur de l'écran est celle de la fenêtre sous l'en-tête de Fadi (calculée par l'espace).
- * Téléphone (≤ 540 px) : barre compacte en haut, canevas maximal, palette en barre inférieure défilante, barre d'état,
- * puis les panneaux sous l'écran de travail. Ordre du document = ordre visuel (aucun `order`).
+ * Barre repliée dès 1000 px (domaines en menu), 860 px (actions sous « ⋯ »). Téléphone (≤ 540 px) : canevas maximal,
+ * palette en barre inférieure défilante, barre d'état, puis les panneaux sous l'écran de travail. Ordre du document = ordre visuel (aucun `order`).
  */
 .studio-masque{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .studio-ecran{display:flex;flex-direction:column;min-height:0;gap:4px;box-sizing:border-box}
@@ -62,9 +62,9 @@
 .studio-canevas-avis .studio-mesures-aide{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .studio-canevas-avis>*{margin:0}
 .studio-canevas-avis>:is(.studio-alert,.studio-info){padding:4px 10px;font-size:12px}
-/* Au téléphone, deux messages se lisent en entier, l'un sous l'autre. */
+/* Au téléphone, deux messages, ou un message et l'étage du plan, se lisent en entier, l'un sous l'autre. */
 @media(max-width:700px){
-  .studio-canevas-avis:has(>:is(.studio-alert,.studio-info)~:is(.studio-alert,.studio-info)){flex-direction:column;align-items:stretch;max-height:none;overflow-x:visible}
+  .studio-canevas-avis:has(>:is(.studio-alert,.studio-info)~:is(.studio-alert,.studio-info)),.studio-canevas-avis:has(>.studio-etage-plan):has(>:is(.studio-alert,.studio-info)){flex-direction:column;align-items:stretch;max-height:none;overflow-x:visible}
 }
 
 /* Panneaux latéraux */
@@ -78,6 +78,9 @@
 .studio-panneaux .studio-domaine[hidden]{display:none}
 .studio-panneau{background:#fff;border:1px solid #d5e1e4;border-radius:10px;min-width:0}
 :is(.studio-shell,.studio-workspace) .studio-panneau-tete{display:flex;align-items:center;gap:6px;width:100%;min-height:36px;padding:6px 40px 6px 10px;border:0;border-radius:10px;background:transparent;font-weight:600;font-size:13px;justify-content:flex-start;text-align:left}
+/* Le bouton de repli flotte en haut à droite : l'en-tête du panneau reste dessous, jamais une commande de son contenu. */
+:is(.studio-shell,.studio-workspace) .studio-panneaux-repli~.studio-panneaux-corps{scroll-padding-top:42px}
+:is(.studio-shell,.studio-workspace) .studio-panneaux-repli~.studio-panneaux-corps .studio-panneau-tete{position:sticky;top:0;z-index:1;background:#fff}
 .studio-panneau-tete svg{transition:transform .15s}
 .studio-panneau-tete[aria-expanded=false] svg{transform:rotate(-90deg)}
 .studio-panneau-corps{padding:0 10px 10px;min-width:0}
@@ -104,15 +107,44 @@
 .studio-workspace:fullscreen .studio-ecran{height:auto!important;flex:1}
 
 @media(max-width:900px){.studio-panneaux{width:280px}}
-@media(max-width:540px){
-  .studio-barre-espace{flex-wrap:wrap;padding:4px}
-  .studio-barre-espace .studio-domaines{flex:1 1 100%}
-  /* Seule la forme repliée déborde (son menu) ; la forme large, encore là juste après un rétrécissement, défile dans sa rangée. */
+/* Avant la barre repliée : les entrées de son menu gardent leur retrait. */
+@media(max-width:860px){
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-actions-espace button{padding:0;justify-content:center}
+}
+/* Barre de l'espace repliée : seuils de `DomainesStudio.tsx`, avant que la rangée n'écrase les domaines. */
+@media(max-width:1000px){
+  /* Une seule rangée, cibles de 44 px dans les deux sens ; le domaine prend la place qui reste. */
+  .studio-barre-espace{position:relative;padding:4px;gap:4px}
+  .studio-barre-espace .studio-domaines{flex:1 1 0;min-width:50px}
+  /* Seule la forme repliée déborde (ses menus) ; la forme large, encore là juste après un rétrécissement, défile dans sa rangée. */
+  .studio-barre-espace:has(>.studio-domaines:not([data-studio-compacte])){overflow-x:auto}
   .studio-barre-espace .studio-domaines[data-studio-compacte]{overflow:visible}
+  .studio-barre-espace .studio-domaines[data-studio-compacte] ol{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:45;margin:0;padding:6px;background:#fff;border:1px solid #c9d8db;border-radius:10px;box-shadow:0 12px 30px #0d262c2e}
   .studio-barre-espace-vide{display:none}
-  .studio-actions-espace button[data-studio-action-libelle]>span{display:none}
-  .studio-actions-espace{flex-wrap:nowrap;overflow-x:auto}
-  :is(.studio-shell,.studio-workspace) .studio-barre-espace button{min-height:44px}
+  .studio-actions-espace{gap:2px;flex:none}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace button{min-height:44px;min-width:44px}
+  .studio-barre-espace .studio-planches{padding:0}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-planches button{padding:0 6px}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-domaines-menu{padding:4px 6px;gap:4px;overflow:hidden}
+  .studio-domaines-menu>span:not([aria-hidden]){flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  .studio-espace-plus-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:45;width:260px;max-width:100%;max-height:60vh;overflow:auto;box-sizing:border-box;display:grid;gap:2px;padding:6px;background:#fff;border:1px solid #c9d8db;border-radius:10px;box-shadow:0 12px 30px #0d262c2e}
+  .studio-espace-plus-menu[hidden]{display:none}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-espace-plus-menu button{width:100%;justify-content:flex-start;gap:10px;padding:4px 10px;font-size:13px}
+  .studio-espace-plus-menu button>span{display:inline}
+  .studio-espace-plus-menu .tr-direct{margin:0 5px 0 4px}
+  .studio-espace-plus-menu .tr-flottant{box-shadow:none;position:static;width:auto}
+}
+@media(max-width:350px){
+  /* Deux cibles de 44 px ne tiennent plus : seule reste la planche vers laquelle basculer. */
+  .studio-barre-espace .studio-planches button[aria-pressed=true]{display:none}
+}
+@media(max-width:540px){
+  /* Carte 01 : 2D et 3D prennent la place du nom ; il reste lu, et se lit dans la liste. */
+  [data-studio-domaine-affiche=dessin] .studio-domaines-menu>span:not([aria-hidden]){position:absolute;width:1px;height:1px;clip:rect(0 0 0 0)}
+  /* Le fil ne garde que l'étude et sa phase : variante et révision sont dans la barre d'état. */
+  .studio-fil:has([data-studio-fil-variante]){flex-wrap:nowrap}
+  .studio-fil:has([data-studio-fil-variante])>:is([data-studio-fil-accueil],[data-studio-fil-variante]),.studio-fil:has([data-studio-fil-variante]) [data-studio-fil-parents],.studio-fil:has([data-studio-fil-variante]) .studio-fil-separateur{display:none}
+  .studio-fil-etude{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .studio-corps{flex-direction:column}
   .studio-canevas-vues{flex-direction:column}
   .studio-palette{display:block}

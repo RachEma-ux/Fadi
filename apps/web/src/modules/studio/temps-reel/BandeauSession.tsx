@@ -13,6 +13,7 @@ import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/
 import { estHote, estPresentateur, nomPresentateur, type EtatConnexion, type Participant } from "./etat-session";
 import type { AnnotationSession, PointDeVue } from "./api-temps-reel";
 import type { SessionTempsReel } from "./useSessionTempsReel";
+import { useNommeRevision } from "../variante/NomRevision";
 
 const LIBELLE_CONNEXION: Record<EtatConnexion, string> = {
   "hors-session": "Hors session",
@@ -26,7 +27,6 @@ const LIBELLE_CONNEXION: Record<EtatConnexion, string> = {
 };
 
 const ROLE: Record<Participant["roles"][number], string> = { hote: "Hôte", presentateur: "Présentateur", participant: "Participant" };
-const court = (id: string) => id.slice(-8);
 
 export interface BandeauSessionProps {
   tr: SessionTempsReel;
@@ -68,6 +68,7 @@ const AFFICHAGE: Record<PointDeVue["affichage"], string> = { "2d": "planche 2D",
 
 export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante, affichageLocal, surAfficherRevision, vueCourante, selectionIds, surVoirPointDeVue, emplacement }: BandeauSessionProps) {
   const { etat, sessions, actions, erreur, enCours } = tr;
+  const nommer = useNommeRevision();
   const [participantsOuverts, setParticipantsOuverts] = useState(false);
   const [saisie, setSaisie] = useState<SaisieEnCours | null>(null);
   const [annotationsOuvertes, setAnnotationsOuvertes] = useState(false);
@@ -178,7 +179,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
       <span className="tr-titre"><span className="tr-direct" aria-hidden="true" />En direct</span>
       {s && <span className="tr-portee" data-tr-portee>
         <span translate="no">{s.titre}</span>
-        <span className="tr-detail">{`Variante « ${nomVariante} » · révision ${court(s.revisionId)}${s.portee === "paquet-revue" ? " (revue figée)" : ""}`}</span>
+        <span className="tr-detail" title={s.revisionId}>{`Variante « ${nomVariante} » · révision ${nommer(s.revisionId)}${s.portee === "paquet-revue" ? " (revue figée)" : ""}`}</span>
         <span className="tr-detail">Visible par : les participants de la session, membres du projet</span>
         {s.portee === "paquet-revue" && sessions.find((x) => x.id === s.id)?.publicationChangee && <span className="studio-info" role="status" data-tr-publication-changee>La publication a changé depuis l’ouverture (actualisée, retirée ou remplacée) : la revue reste sur la révision examinée ; ouvrez une nouvelle revue pour la version actuelle.</span>}
         {s.portee === "paquet-revue" && <span className="tr-detail" data-tr-revue-figee>Revue figée : la session reste sur la révision publiée ; ni export ni approbation depuis la session.</span>}
@@ -200,10 +201,10 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
         {!fin && <BoutonSession commande="afficher-annotations" libelle={`Annotations (${tr.annotations.length})`} onClick={() => setAnnotationsOuvertes((o) => !o)} expanded={annotationsOuvertes} data="annotations" />}
       </span>
       {!fin && revisionDifferente && s && <p className="studio-info" role="status" data-tr-revision-differente>
-        {`La session montre la révision ${court(s.revisionId)} ; cet écran montre la révision ${court(revisionAffichee)}.`} {bouton("afficher-revision-session")}
+        {`La session montre la révision ${nommer(s.revisionId)} ; cet écran montre la révision ${nommer(revisionAffichee)}.`} {bouton("afficher-revision-session")}
       </p>}
-      {!fin && nouvelleRevision && <p className="studio-info" role="status" data-tr-revision-disponible={nouvelleRevision}>
-        {`Une révision plus récente existe (${court(nouvelleRevision)}) : la session reste sur sa révision tant que l’hôte ne la change pas.`}
+      {!fin && nouvelleRevision && <p className="studio-info" role="status" title={nouvelleRevision} data-tr-revision-disponible={nouvelleRevision}>
+        {`Une révision plus récente existe (${nommer(nouvelleRevision)}) : la session reste sur sa révision tant que l’hôte ne la change pas.`}
       </p>}
       {vueAilleurs && <p className="studio-info" role="status" data-tr-vue-ailleurs>{etat.vue!.affichage === "3d" ? "Le présentateur montre la vue 3D." : "Le présentateur montre la planche 2D."}</p>}
       {tr.reservation && !fin && <p className="studio-info" role="status" data-tr-reservation={tr.reservation.userId}>
@@ -231,7 +232,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
           <input type="checkbox" checked={saisie.citer} disabled={!!saisie.figee} onChange={(e) => { const citer = e.target.checked; setSaisie((b) => b && { ...b, citer }); }} data-tr-annotation-citer />
           <IconeCollaboration commande="citer-selection" />{`Citer la sélection (${selectionIds.length} objet(s))`}<RaccourciCollaboration commande="citer-selection" />
         </label>}
-        <p className="tr-detail" data-tr-annotation-vue>{POINT_DE_VUE_ENREGISTRE[vueCourante().affichage].replace("{0}", s ? court(s.revisionId) : "")}</p>
+        <p className="tr-detail" data-tr-annotation-vue>{POINT_DE_VUE_ENREGISTRE[vueCourante().affichage].replace("{0}", s ? nommer(s.revisionId) : "")}</p>
         {!saisie.lecteurs && <p className="tr-detail">Sans case cochée, l’annotation est réservée à l’équipe ; un lecteur écrit toujours pour tout le projet.</p>}
         {saisie.figee && <p className="tr-detail" role="status" data-tr-annotation-figee>Contenu figé au premier envoi : un nouvel envoi retrouve la même annotation. Échap abandonne la saisie.</p>}
         {bouton("enregistrer-annotation", undefined, true)}
@@ -241,7 +242,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
         {tr.annotations.map((a) => <li key={a.commentId} data-tr-annotation={a.commentId}>
           <span translate="no">{a.auteur}</span>
           {a.body === null ? <span className="tr-detail">Annotation supprimée par son auteur.</span> : <span translate="no">{a.body}</span>}
-          <span className="tr-detail">{[a.audience === "projet" ? "Visible par les lecteurs" : "Réservée à l’équipe", `révision ${court(a.sourceRevisionId)}`, AFFICHAGE[a.pointDeVue.affichage], ...(a.objectIds.length ? [`${a.objectIds.length} objet(s) cité(s)`] : []), ...(a.observation ? ["observation"] : [])].join(" · ")}</span>
+          <span className="tr-detail">{[a.audience === "projet" ? "Visible par les lecteurs" : "Réservée à l’équipe", `révision ${nommer(a.sourceRevisionId)}`, AFFICHAGE[a.pointDeVue.affichage], ...(a.objectIds.length ? [`${a.objectIds.length} objet(s) cité(s)`] : []), ...(a.observation ? ["observation"] : [])].join(" · ")}</span>
           <BoutonSession commande="voir-point-de-vue" onClick={() => surVoirPointDeVue(a)} disabled={false} />
         </li>)}
       </ul>}

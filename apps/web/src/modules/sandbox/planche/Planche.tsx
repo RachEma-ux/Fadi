@@ -1412,7 +1412,7 @@ const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTr
 
 type OperationObjets = (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null;
 /** Avis montré sur la vue tant que le dessin, l'outil et la sélection restent ceux de la demande. */
-interface AvisCopies { readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
+interface AvisCopies { readonly titre?: string; readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
 
 /** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
 function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
@@ -2359,7 +2359,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
-    let h = h0, copiesFaites: string | null = null;
+    let h = h0, copiesFaites: Pick<AvisCopies, "titre" | "message"> | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2376,7 +2376,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
         const r = suivi.occurrences;
         mursRemplacesRef.current = r;
-        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = messageCopies("faite", suivi.tropLourd);
+        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = { message: messageCopies("faite", suivi.tropLourd) };
+        else if (suivi.sansFiche) copiesFaites = { titre: t("planche.copies.sans-fiche.titre"), message: t("planche.copies.sans-fiche", { nombre: suivi.sansFiche.toLocaleString(NOMBRES) }) };
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
           if (Object.keys(r).length) {
@@ -2467,7 +2468,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
     if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
     histRef.current = h;
-    if (copiesFaites) setAvisCopies({ message: copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
+    if (copiesFaites) setAvisCopies({ ...copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
     revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
@@ -13040,12 +13041,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
   const avisCopiesOuvert = avisCopiesVu !== null;
+  // Le bouton pressé disparaît avec l'avis : le clavier revient au dessin, sinon la touche suivante n'irait nulle part.
+  const fermerAvisCopies = useCallback(() => {
+    const dansAvis = hoteRef.current?.ownerDocument.activeElement?.closest("[data-planche-avis-copies]");
+    setAvisCopies(null);
+    if (dansAvis) hoteRef.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (!avisCopiesOuvert) return;
-    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") setAvisCopies(null); };
+    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") fermerAvisCopies(); };
     window.addEventListener("keydown", fermer, true);
     return () => window.removeEventListener("keydown", fermer, true);
-  }, [avisCopiesOuvert]);
+  }, [avisCopiesOuvert, fermerAvisCopies]);
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
@@ -22304,17 +22311,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <div className="planche-import-cours" role="alertdialog" aria-modal="false" aria-labelledby="planche-avis-copies-titre" aria-describedby="planche-avis-copies-texte" data-planche-avis-copies>
           <h3 id="planche-avis-copies-titre">
             <IconeSandbox nom="dupliquer" />
-            {t("planche.copies.titre")}
+            {avisCopiesVu.titre ?? t("planche.copies.titre")}
           </h3>
           <p id="planche-avis-copies-texte" role="alert">{avisCopiesVu.message}</p>
           <div className="planche-avis-copies-choix">
             {avisCopiesVu.formes && (
-              <button type="button" className="planche-import-annuler" onClick={avisCopiesVu.formes} data-planche-copies-formes>
+              <button type="button" className="planche-import-annuler" onClick={() => { avisCopiesVu.formes?.(); fermerAvisCopies(); }} data-planche-copies-formes>
                 <IconeSandbox nom="dupliquer" />
                 {t("planche.copies.formes")}
               </button>
             )}
-            <button type="button" className="planche-import-annuler" onClick={() => setAvisCopies(null)} data-planche-copies-fermer>
+            <button type="button" className="planche-import-annuler" onClick={fermerAvisCopies} data-planche-copies-fermer>
               <IconeSandbox nom="fermer" />
               {t(avisCopiesVu.formes ? "planche.copies.renoncer" : "planche.copies.fermer")}
             </button>

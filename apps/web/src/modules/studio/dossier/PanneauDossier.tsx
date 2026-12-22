@@ -19,10 +19,12 @@ import { Dialogue } from "../planche2d/CatalogueOutils";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
 import {
-  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan, revisionCourte,
+  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan,
   saisieInitiale, type SaisieFeuilleUi,
 } from "./dossier-ui";
 import "./dossier.css";
+import { NomsRevisions, useNommeRevision, useNomsRevisions } from "../variante/NomRevision";
+import { useNomVariante } from "../variante/nom-variante";
 
 export interface PanneauDossierProps {
   projectId: string;
@@ -50,7 +52,9 @@ export function PanneauDossier({ projectId, studyId, variantId, revisionId, revi
   const relire = async () => { await client.invalidateQueries({ queryKey: cleFeuilles }); await client.invalidateQueries({ queryKey: cleDossiers }); await client.invalidateQueries({ queryKey: cleVues }); await client.invalidateQueries({ queryKey: ["studio-dossier", projectId, studyId] }); };
   const ecriture = feuilles.data?.canWrite ?? false;
   const liste = feuilles.data?.sheets ?? [];
+  const nommer = useNomsRevisions(projectId, studyId, [variantId, ...liste.map((f) => f.variantId), ...(vues.data?.vues ?? []).map((v) => v.variantId)]);
   return (
+    <NomsRevisions.Provider value={nommer}>
     <Dialogue titre="Feuilles et dossier" id="studio-dossier-titre" classe="studio-dossier" surFermer={surFermer}>
       <div className="studio-dossier-corps" data-studio-dossier>
         <p className="studio-dialogue-aide">Les feuilles composées sont rangées à part de la planche de travail : chacune lit une révision enregistrée et ne la modifie jamais. Toute valeur absente du cartouche est imprimée « non évalué ».</p>
@@ -75,10 +79,13 @@ export function PanneauDossier({ projectId, studyId, variantId, revisionId, revi
         </section>
       </div>
     </Dialogue>
+    </NomsRevisions.Provider>
   );
 }
 
 function CarteFeuille({ projectId, studyId, feuille: f, ecriture, surChange }: { projectId: string; studyId: string; feuille: StudioSheet; ecriture: boolean; surChange: () => Promise<unknown> }) {
+  const nommer = useNommeRevision();
+  const nommerVariante = useNomVariante(projectId, studyId);
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [actualisation, setActualisation] = useState(false);
@@ -89,7 +96,7 @@ function CarteFeuille({ projectId, studyId, feuille: f, ecriture, surChange }: {
   }
   const p = f.provenance;
   // EX-016 : l'un des cinq états de la feuille, en plus de son actualité (révision épinglée / tête de la variante).
-  const fraicheur = etatFeuille({ revisionId: f.revisionId, headRevisionId: f.headRevisionId, error: f.error, elements: p?.vue.elements ?? null, enCours: actualisation });
+  const fraicheur = etatFeuille({ revisionId: f.revisionId, headRevisionId: f.headRevisionId, error: f.error, elements: p?.vue.elements ?? null, enCours: actualisation }, nommer);
   return (
     <li className="studio-dossier-feuille" data-studio-feuille={f.id} data-numero={f.definition.numero} data-actualite={f.freshness} data-revision={f.revisionId} data-empreinte-donnees={p?.vue.empreinteDonnees ?? ""}>
       <div className="studio-dossier-feuille-tete">
@@ -98,8 +105,8 @@ function CarteFeuille({ projectId, studyId, feuille: f, ecriture, surChange }: {
         <EtatContenu etat={fraicheur} nom="feuille" />
       </div>
       <dl className="studio-dossier-faits">
-        <dt>Variante</dt><dd translate="no">{f.variantName}</dd>
-        <dt>Révision</dt><dd translate="no" title={f.revisionId}>{revisionCourte(f.revisionId)}</dd>
+        <dt>Variante</dt><dd translate="no">{nommerVariante(f.variantId, f.variantName)}</dd>
+        <dt>Révision</dt><dd translate="no" title={f.revisionId}>{nommer(f.revisionId)}</dd>
         <dt>Vue source</dt><dd data-studio-feuille-vue>{libelleVueSource(f)}</dd>
         <dt>Empreinte des données</dt><dd translate="no" title={p?.vue.empreinteDonnees ?? ""} data-studio-feuille-empreinte>{empreinteAbregee(p?.vue.empreinteDonnees)}</dd>
         <dt>Empreinte du document</dt><dd translate="no" title={p?.documentHash ?? ""}>{empreinteAbregee(p?.documentHash)}</dd>
@@ -121,6 +128,7 @@ function CarteFeuille({ projectId, studyId, feuille: f, ecriture, surChange }: {
 function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, feuilles, surCree }: {
   projectId: string; studyId: string; variantId: string; revisionId: string; revision: StudioDocument; feuilles: StudioSheet[]; surCree: () => Promise<unknown>;
 }) {
+  const nommer = useNommeRevision();
   const [s, setS] = useState<SaisieFeuilleUi>(() => saisieInitiale(feuilles));
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
@@ -147,7 +155,7 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   }
   return (
     <form className="studio-dossier-nouvelle" onSubmit={(e) => void envoyer(e)} data-studio-feuille-nouvelle>
-      <h4>Nouvelle feuille sur la révision affichée <span translate="no">{revisionCourte(revisionId)}</span></h4>
+      <h4>Nouvelle feuille sur la révision affichée <span translate="no" title={revisionId}>{nommer(revisionId)}</span></h4>
       <label>Numéro<input value={s.numero} maxLength={20} onChange={(e) => regler({ numero: e.target.value })} data-studio-feuille-numero /></label>
       <label>Titre<input value={s.titre} maxLength={200} onChange={(e) => regler({ titre: e.target.value })} data-studio-feuille-titre /></label>
       <label>Format<select value={s.format} onChange={(e) => regler({ format: e.target.value as SaisieFeuilleUi["format"] })} data-studio-feuille-format-composee>
@@ -186,6 +194,7 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
  * annotation de la vue reste à la vue : elle ne modifie jamais un objet du modèle.
  */
 function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; ecriture: boolean; surChange: () => Promise<unknown> }) {
+  const nommer = useNommeRevision();
   const [nom, setNom] = useState("Coupe AA");
   const [z, setZ] = useState("1");
   const [cadrage, setCadrage] = useState({ xMin: "-1", yMin: "-1", xMax: "20", yMax: "20" });
@@ -214,7 +223,7 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
       {vues.length > 0 && <ul className="studio-dossier-feuilles">{vues.map((v) => (
         <li key={v.id} data-studio-vue-coupe={v.id} data-actualite={v.freshness}>
           <strong translate="no">{v.definition.nom}</strong>{" "}
-          <span translate="no">{`z = ${v.definition.niveau.z} m · 1:${v.definition.echelle} · ${revisionCourte(v.revisionId)}`}</span>{" "}
+          <span translate="no" title={v.revisionId}>{`z = ${v.definition.niveau.z} m · 1:${v.definition.echelle} · ${nommer(v.revisionId)}`}</span>{" "}
           <span data-studio-vue-coupe-actualite>{v.freshness === "perimee" ? "Périmée : la variante a avancé depuis" : "À jour"}</span>
           {v.vue && <span translate="no" title={v.vue.empreinteSection}>{` · ${v.vue.coupe.sources.length} solide(s) coupé(s) · ${empreinteAbregee(v.vue.empreinteSection)}`}</span>}
           {/* Section incomplète (AGENTS.md L9) : les solides non coupés sont nommés, comme sur la page publiée. */}
@@ -286,6 +295,7 @@ function Dossiers({ projectId, studyId, variantId, revisionId, feuilles, vues, d
 }
 
 function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>> }) {
+  const nommer = useNommeRevision();
   const a = d.assembly;
   const b = a.metre ? resumeBilan(a.metre.bilan, LOCALE) : null;
   return (
@@ -293,7 +303,7 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
       <p><strong translate="no">{a.titre}</strong></p>
       <p><span>Empreinte du dossier</span>{" "}<code translate="no" title={a.empreinte}>{empreinteAbregee(a.empreinte)}</code></p>
       <ol className="studio-dossier-ordre" data-studio-dossier-ordre>
-        {a.feuilles.map((f) => <li key={f.id} translate="no" data-studio-dossier-feuille={f.id}>{`${f.definition.numero} — ${f.definition.titre} · ${f.vue.source.variantName ?? "non évalué"} · ${revisionCourte(f.vue.source.revisionId)}`}</li>)}
+        {a.feuilles.map((f) => <li key={f.id} translate="no" title={f.vue.source.revisionId} data-studio-dossier-feuille={f.id}>{`${f.definition.numero} — ${f.definition.titre} · ${f.vue.source.variantName ?? "non évalué"} · ${nommer(f.vue.source.revisionId)}`}</li>)}
       </ol>
       {b ? (
         <dl className="studio-dossier-faits" data-studio-dossier-metre>
@@ -318,6 +328,7 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
 function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vues, dossier, surEnregistre }: {
   projectId: string; studyId: string; variantId: string; revisionId: string; feuilles: StudioSheet[]; vues: StudioSectionView[]; dossier: StudioDossier | null; surEnregistre: (id: string) => Promise<void>;
 }) {
+  const nommer = useNommeRevision();
   // EX-076 : vues de coupe de la maquette jointes au dossier (publiées avec les feuilles, chacune avec sa source).
   const [coupes, setCoupes] = useState<string[]>(dossier?.sectionViewIds ?? []);
   const [titre, setTitre] = useState(dossier?.title ?? "Dossier de conception");
@@ -373,7 +384,7 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
         {absentes.map((f) => <button key={f.id} type="button" onClick={() => setOrdre([...ordre, f.id])} data-studio-dossier-ajouter={f.id}>{`Ajouter ${f.definition.numero}`}</button>)}
       </fieldset>
       <label className="studio-dossier-case"><input type="checkbox" checked={metre} onChange={(e) => setMetre(e.target.checked)} data-studio-dossier-metre-case /> {metreJoint ? "Joindre le métré (brut, déductions, net) épinglé" : "Joindre le métré (brut, déductions, net) de la révision affichée"}</label>
-      {metreJoint && metre && <label className="studio-dossier-case"><input type="checkbox" checked={reepingler} onChange={(e) => setReepingler(e.target.checked)} data-studio-dossier-reepingler-case /> Réépingler le métré sur la révision affichée <span translate="no">{revisionCourte(revisionId)}</span> (ajustements enregistrés depuis compris)</label>}
+      {metreJoint && metre && <label className="studio-dossier-case"><input type="checkbox" checked={reepingler} onChange={(e) => setReepingler(e.target.checked)} data-studio-dossier-reepingler-case /> Réépingler le métré sur la révision affichée <span translate="no" title={revisionId}>{nommer(revisionId)}</span> (ajustements enregistrés depuis compris)</label>}
       <label className="studio-dossier-case"><input type="checkbox" checked={fidelite} onChange={(e) => setFidelite(e.target.checked)} data-studio-dossier-fidelite-case /> Joindre le rapport de fidélité des feuilles</label>
       {vues.length > 0 && <fieldset data-studio-dossier-coupes>
         <legend>Vues de coupe jointes (dérivées de la maquette)</legend>

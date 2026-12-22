@@ -3,7 +3,7 @@
  * celle que la Planche déclare ; sans déclaration, « Classe non déclarée », jamais une classe proposée d'après le nom. Pur.
  */
 import { STUDIO_SUPERPOSITION, type QuantitesOuvrages, type StudioSuperposition } from "@parcours/atelier-model";
-import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { citer, nombreEcran, NOMBRES } from "../../../lib/i18n";
 
 const CLASSES: Readonly<Record<string, string>> = {
   IfcRailing: "Garde-corps", IfcCovering: "Revêtement", IfcPlate: "Panneau", IfcMember: "Élément linéaire", IfcBuildingElementProxy: "Objet générique", IfcColumn: "Poteau", IfcBeam: "Poutre",
@@ -12,15 +12,18 @@ const CLASSES: Readonly<Record<string, string>> = {
   IfcBuildingElementPart: "Partie d’ouvrage", IfcElementAssembly: "Assemblage", IfcFurnishingElement: "Ameublement", IfcFurniture: "Meuble", IfcTransportElement: "Appareil de transport",
 };
 export const CLASSE_NON_DECLAREE = "Classe non déclarée";
+/** Classe que personne n'a choisie à la main : la Planche l'a lue dans le fichier importé. */
+export const CLASSE_LUE = "lue dans l’IFC";
 export const CLASSE_SANS_LIBELLE = "Classe sans libellé";
 export const libelleClasse = (classe: string | null): string => (classe === null ? CLASSE_NON_DECLAREE : CLASSES[classe] ?? CLASSE_SANS_LIBELLE);
 /** Code tel que la Planche le déclare, à montrer dans les détails quand la classe n'a pas de libellé ; `null` : inutile. */
 export const codeClasse = (classe: string | null): string | null => (classe === null || CLASSES[classe] ? null : classe);
 
 /** Un nom du projet entre les guillemets de la langue affichée ; le nom, lui, ne se traduit jamais (`translate="no"`). */
-export const entreGuillemets = (nom: string): string => (LOCALE.startsWith("en") ? `“${nom}”` : `« ${nom} »`);
+export const entreGuillemets = (nom: string): string => citer(nom);
 
-const nombre = (v: number, d: number) => v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Volume montré dans un texte que la traduction ne relit pas (`translate="no"`) : écrit dans la langue de l'écran. */
+const nombre = (v: number, d: number) => nombreEcran(v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: d }));
 export const m3 = (v: number): string => `${nombre(v, 3)} m³`;
 export const compteOuvrages = (n: number): string => (n > 1 ? `${n.toLocaleString(NOMBRES)} ouvrages` : "1 ouvrage");
 export const compteSuperpositions = (n: number): string => (n > 1 ? `${n.toLocaleString(NOMBRES)} superpositions` : "1 superposition");

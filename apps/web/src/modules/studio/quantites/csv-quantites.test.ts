@@ -15,7 +15,9 @@ const doc: StudioDocument = {
     { id: "r", type: "rectangle", layerId: "m", origin: { x: 0, y: 0 }, width: 0.2, height: 0.1 },
   ],
 };
-const lignes = (csv: string) => csv.slice(BOM.length).split("\r\n").filter(Boolean);
+const toutes = (csv: string) => csv.slice(BOM.length).split("\r\n").filter(Boolean);
+/** Lignes sans leur dernière colonne (« Identifiant »), qui a son propre essai. */
+const lignes = (csv: string) => toutes(csv).map((l) => l.slice(0, l.lastIndexOf(";")));
 
 describe("CSV du métré Studio", () => {
   it("échappement : séparateur, guillemets, retours, espaces de bord, formules", () => {
@@ -36,6 +38,26 @@ describe("CSV du métré Studio", () => {
     expect(celluleCsv("-0,05")).toBe('-0,05');
   });
 
+  it("« Objet » porte le nom, « Identifiant » ferme la ligne ; sans nom connu, l'identifiant", () => {
+    const q = appliquerAjustementsQuantites(quantitesStudio(doc), []), objets = (noms?: ReadonlyMap<string, { texte: string; donnee: boolean }>) =>
+      toutes(csvQuantites(q, { decimal: ",", ...(noms ? { noms } : {}) })).map((l) => [l.replace(/"[^"]*(?:""[^"]*)*"/, "M").split(";")[2], l.split(";").at(-1)]);
+    expect(objets()[0]).toEqual(["Objet", "Identifiant"]);
+    expect(objets()[1]).toEqual(["l", "l"]);
+    expect(objets(new Map([["l", { texte: "Ligne 1", donnee: false }]]))[1]).toEqual(["Ligne 1", "l"]);
+    expect(objets().at(-1)![1]).toBe("");
+  });
+
+  it("locaux de la Planche : leur ligne à part, jamais dans le total général, avec ou sans les calques masqués", () => {
+    const carre = (id: string, c: number, layerId?: string) => ({ id, type: "polyline" as const, closed: true, ...(layerId ? { layerId } : {}), points: [{ x: 0, y: 0 }, { x: c, y: 0 }, { x: c, y: c }, { x: 0, y: c }] });
+    const d: StudioDocument = { ...newStudioDocument("d"), layers: [{ id: "locaux-n1-pl-7af4cdf3", name: "Locaux RDC", visible: false, locked: false }], objects: [carre("dalle", 10), carre("l12-pl-7af4cdf3", 3, "locaux-n1-pl-7af4cdf3")] };
+    const q = quantitesStudio(d), vue = (masques: boolean) => filtrerQuantites(q, { ...FILTRE_INITIAL, masques });
+    for (const masques of [true, false]) expect(vue(masques).totaux.find((t) => t.grandeur === "surface")!.valeur).toBe(100);
+    expect(vue(true).locaux).toMatchObject({ nombre: 1, surface: { valeur: 9 } });
+    expect(vue(false).locaux).toBeUndefined();
+    const l = lignes(csvQuantites(appliquerAjustementsQuantites(vue(true), []), { decimal: "," }));
+    expect(l.filter((x) => /TOTAL (GÉNÉRAL|DES LOCAUX);.*Surface;/.test(x)).map((x) => x.split(";").slice(2, 8).join(";"))).toEqual(["TOTAL GÉNÉRAL;;;Surface;m²;100", "TOTAL DES LOCAUX;;;Surface;m²;9"]);
+  });
+
   it("ouvrages à part : un total par classe, aucun pour les objets génériques, « estimé » gardé, superposition nommée", () => {
     const boite = (id: string, nom: string, classe: string | null, type: string | null, x: number) => ({ id, type: "surface-subdivision" as const, niveau: 0, ouvrage: { nom, classe, type },
       sommets: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, c]) => ({ x: x + a!, y: b!, z: c! })),
@@ -46,7 +68,9 @@ describe("CSV du métré Studio", () => {
     const neuves = l.filter((x) => !avant.includes(x));
     expect(avant.filter((x) => !l.includes(x))).toEqual([]);
     expect(neuves).toHaveLength(5);
-    expect(neuves[1]).toMatch(/Garde-corps.*GC 2, type déclaré : proposé \(estimé\), estimé, compté à part/);
+    expect(neuves[1]).toMatch(/;GC 2;ouvrage;Garde-corps.*type déclaré : proposé \(estimé\), estimé, compté à part/);
+    // Le nom dans « Objet », l'identifiant dans la dernière colonne, comme pour tout autre objet.
+    expect(toutes(csvQuantites(metre(d), { decimal: "." })).filter((x) => /;GC 2;ouvrage;.*;b$/.test(x))).toHaveLength(1);
     expect(neuves.filter((x) => x.includes("TOTAL DES OUVRAGES"))).toEqual([expect.stringMatching(/Garde-corps.*;2;.*estimé : 1 sur 2/)]);
     expect(neuves[4]).toMatch(/SUPERPOSITION.*;0\.5;.*GC 1 et GC 2 : volume commun, compté deux fois, non corrigé/);
   });
@@ -88,7 +112,7 @@ describe("CSV du métré Studio", () => {
     expect(csv.startsWith(BOM)).toBe(true);
     expect(csv.endsWith("\r\n")).toBe(true);
     const l = lignes(csv);
-    expect(l[0]).toBe(ENTETES_CSV.join(";"));
+    expect(toutes(csv)[0]).toBe(ENTETES_CSV.join(";"));
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Longueur;m;0,1;;0,1;;;;;;;;");
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Volume;m³;non évalué;;non évalué;;;;dérivée non évaluée : non extrudé;;;;");
     // Nom de calque échappé, identifiant de formule neutralisé, calque masqué signalé.

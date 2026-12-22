@@ -27,6 +27,8 @@ export * from "./studio/accelerations.js";
 export * from "./studio/sources/sources.js";
 export * from "./studio/blocs/blocs.js";
 export * from "./studio/contraintes/contraintes.js";
+export * from "./studio/locaux-importes.js";
+export * from "./studio/objets/local-dessin.js";
 export * from "./studio/quantites.js";
 export * from "./studio/quantites-ouvrages.js";
 export * from "./studio/quantites-ajustements.js";

@@ -26,6 +26,8 @@ export const STUDIO_SUPERPOSITION = Object.freeze({
   /** Couples de faces comparés au plus pour une paire d'objets, puis en tout. */
   couplesPaire: 1_000_000,
   couplesTotal: 5_000_000,
+  /** Faces relues au plus, toutes paires confondues, pour préparer ces comparaisons. */
+  facesExaminees: 5_000_000,
 } as const);
 
 export interface StudioSuperposition {
@@ -97,10 +99,9 @@ function commun(f: Face, g: Face): number {
 }
 
 interface Preparation { A: Face[]; B: Face[] }
-/** Faces utiles d'une paire : leur nombre fixe le coût, avant tout calcul. `null` : emprise commune sous le seuil. */
-function preparer(a: StudioCorpsFerme, b: StudioCorpsFerme, p: Boite, q: Boite): Preparation | null {
+/** Faces utiles d'une paire dont les emprises se croisent : leur nombre fixe le coût, avant tout calcul. */
+function preparer(a: StudioCorpsFerme, b: StudioCorpsFerme, p: Boite, q: Boite): Preparation {
   const cotes = (["x", "y", "z"] as const).map((k) => [Math.max(p.min[k], q.min[k]), Math.min(p.max[k], q.max[k])] as const);
-  if (cotes.some(([m, n]) => n <= m) || cotes.reduce((v, [m, n]) => v * (n - m), 1) < STUDIO_SUPERPOSITION.volumeMin) return null;
   const [x, y, z] = cotes.map(([m, n]) => ({ centre: (m + n) / 2, demi: (n - m) / 2 })) as [{ centre: number; demi: number }, { centre: number; demi: number }, { centre: number; demi: number }];
   const o = { x: x.centre, y: y.centre, z: z.centre };
   return { A: facesUtiles(a, o, x.demi, y.demi), B: facesUtiles(b, o, x.demi, y.demi) };
@@ -111,14 +112,28 @@ function volumeCommun({ A, B }: Preparation): number {
   return Math.max(0, v);
 }
 
+/** Emprise commune au moins égale au seuil : écarte sans rien allouer presque toutes les paires d'un grand bâtiment. */
+function seCroisent(p: Boite, q: Boite): boolean {
+  const x = Math.min(p.max.x, q.max.x) - Math.max(p.min.x, q.min.x);
+  if (!(x > 0)) return false;
+  const y = Math.min(p.max.y, q.max.y) - Math.max(p.min.y, q.min.y);
+  if (!(y > 0)) return false;
+  const z = Math.min(p.max.z, q.max.z) - Math.max(p.min.z, q.min.z);
+  return z > 0 && x * y * z >= STUDIO_SUPERPOSITION.volumeMin;
+}
+
 /** Superpositions de tous les corps, deux à deux, dans l'ordre reçu ; les plus grandes d'abord. */
 export function studioSuperpositions(corps: readonly StudioCorpsFerme[], plafonds: { couplesPaire: number; couplesTotal: number } = STUDIO_SUPERPOSITION): StudioRechercheSuperpositions {
   const S = STUDIO_SUPERPOSITION, boites = corps.map(boiteDe), out: StudioSuperposition[] = [];
-  let couples = 0, nonEvaluees = 0;
+  let couples = 0, examens = 0, nonEvaluees = 0;
   corps.forEach((a, i) => {
     for (let j = i + 1; j < corps.length; j++) {
-      const b = corps[j]!, paire = preparer(a, b, boites[i]!, boites[j]!);
-      if (!paire) continue;
+      if (!seCroisent(boites[i]!, boites[j]!)) continue;
+      // Préparer une paire relit toutes ses faces : ce travail a son propre plafond.
+      const b = corps[j]!, faces = a.faces.length + b.faces.length;
+      if (examens + faces > S.facesExaminees) { nonEvaluees++; continue; }
+      examens += faces;
+      const paire = preparer(a, b, boites[i]!, boites[j]!);
       const n = paire.A.length * paire.B.length;
       if (n > plafonds.couplesPaire || couples + n > plafonds.couplesTotal) { nonEvaluees++; continue; }
       couples += n;

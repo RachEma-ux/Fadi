@@ -30,22 +30,31 @@ export const clicSimple = (e: Pick<MouseEvent, "button" | "ctrlKey" | "metaKey" 
 
 /** Écran de téléphone (même seuil que les feuilles de style de Studio). */
 export const REQUETE_TELEPHONE = "(max-width: 540px)";
-export function useEcranTelephone(): boolean {
-  const lire = () => typeof window !== "undefined" && !!window.matchMedia?.(REQUETE_TELEPHONE).matches;
-  const [telephone, setTelephone] = useState(lire);
+/**
+ * Barre de l'espace, une seule rangée : elle se replie quand la place manque, avant que les domaines ne soient écrasés.
+ * Domaines en menu (tablette, petite fenêtre), puis actions secondaires sous « ⋯ », puis Double vue retirée.
+ */
+export const REQUETE_BARRE_DOMAINES = "(max-width: 1000px)";
+export const REQUETE_BARRE_ACTIONS = "(max-width: 860px)";
+export const REQUETE_BARRE_PLANCHES = "(max-width: 700px)";
+
+export function useEcran(requete: string): boolean {
+  const lire = () => typeof window !== "undefined" && !!window.matchMedia?.(requete).matches;
+  const [oui, setOui] = useState(lire);
   useEffect(() => {
-    const m = window.matchMedia?.(REQUETE_TELEPHONE);
+    const m = window.matchMedia?.(requete);
     if (!m) return;
-    const suivre = () => setTelephone(m.matches);
+    const suivre = () => setOui(m.matches);
     suivre();
     m.addEventListener("change", suivre);
     return () => m.removeEventListener("change", suivre);
-  }, []);
-  return telephone;
+  }, [requete]);
+  return oui;
 }
+export const useEcranTelephone = (): boolean => useEcran(REQUETE_TELEPHONE);
 
 /**
- * Barre des domaines. `compacte` (téléphone) : un bouton nomme le domaine affiché et déplie la liste des quatre ; un
+ * Barre des domaines. `compacte` (téléphone, tablette) : un bouton nomme le domaine affiché et déplie la liste des quatre ; un
  * choix la referme. Les liens existent toujours une fois dans le document (liste masquée quand le menu est fermé).
  */
 export function NavigationDomaines({ actif, adresse, surChoix, compacte = false }: { actif: DomaineStudio; adresse: (id: DomaineStudio) => string; surChoix: (id: DomaineStudio) => void; compacte?: boolean }) {
@@ -87,12 +96,13 @@ export function SectionDomaine({ id, actif, children }: { id: DomaineStudio; act
 /**
  * Mode des planches : Planche 2D, Planche 3D ou Double vue (les deux côte à côte). Trois boutons enfoncés ou non ; le
  * raccourci de la bascule « Vue 3D » (Maj+D) n'est annoncé que sur le bouton qu'il activerait (2D ↔ 3D).
+ * Au téléphone (`compacte`), la Double vue ne tient pas dans la rangée ; ouverte par une adresse, elle se quitte par 2D ou 3D.
  */
-export function SelecteurPlanche({ active, surChoix }: { active: ModePlanche; surChoix: (p: ModePlanche) => void }) {
+export function SelecteurPlanche({ active, surChoix, compacte = false }: { active: ModePlanche; surChoix: (p: ModePlanche) => void; compacte?: boolean }) {
   const bascule = COMMANDES_EDITEUR.find((c) => c.id === "vue-3d")!;
   const cibleMajD: ModePlanche = montre3d(active) ? "2d" : "3d";
   return <span className="studio-planches" role="group" aria-label="Planches" data-studio-planches>
-    {MODES_PLANCHE.map((p) => {
+    {MODES_PLANCHE.filter((p) => !compacte || !p.extension).map((p) => {
       const presse = p.id === active;
       const annonce = p.id === cibleMajD;
       // Une extension proposée (Double vue) est étiquetée comme telle, à l'écran et dans son nom accessible.

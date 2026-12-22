@@ -2,16 +2,17 @@
 import type { StudioDimension } from "@parcours/atelier-model";
 import { NOMBRES } from "../../../../lib/i18n";
 import { formaterMetres, traceCote, valeurCote } from "../geometrie-2d";
+import { proprietesNom } from "../../noms-objets";
 import type { PropsElement } from "./formes";
 
-export function Cote({ d, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { d: StudioDimension }) {
+export function Cote({ d, noms, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { d: StudioDimension }) {
   const g = traceCote(d);
   const valeur = valeurCote(d);
   const u = { x: g.b.x - g.a.x, y: g.b.y - g.a.y };
   const l = Math.hypot(u.x, u.y) || 1;
   const t = { x: (u.x / l - u.y / l) * 0.12, y: (u.y / l + u.x / l) * 0.12 };
   return (
-    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} aria-label={`Cote ${d.id}`} aria-pressed={choisie}
+    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, d.id)} aria-pressed={choisie}
       className={`studio-cote${choisie ? " selected" : ""}${d.toResolve ? " a-resoudre" : ""}${selectionnable ? "" : " verrouille"}`}
       data-studio-objet={d.id} data-studio-selectionnable={selectionnable || undefined}
       data-studio-cote={d.id} data-studio-cote-etat={d.toResolve ? "a-resoudre" : "resolue"} data-studio-cote-valeur={valeur === null ? undefined : valeur.toFixed(3)}

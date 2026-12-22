@@ -167,6 +167,9 @@ export function validateStudioDocument(value: unknown): StudioDocument {
   architecture.forEach((o, i) => {
     if (o.type !== "opening" && o.niveauId !== undefined && !niveauIds.has(o.niveauId)) fail(`studioDocument.architecture[${i}].niveauId`, `niveau introuvable : ${o.niveauId}`);
   });
+  objects.forEach((o, i) => {
+    if (o.type === "polyline" && o.niveauId !== undefined && !niveauIds.has(o.niveauId)) fail(`studioDocument.objects[${i}].niveauId`, `niveau introuvable : ${o.niveauId}`);
+  });
   subdivisions.forEach((s, i) => {
     if (s.niveauId !== undefined && !niveauIds.has(s.niveauId)) fail(`studioDocument.subdivisions[${i}].niveauId`, `niveau introuvable : ${s.niveauId}`);
   });

@@ -30,6 +30,7 @@ import {
   LIBELLE_STATUT_TACHE, LIBELLE_VUE, lireRefus, optionsLien, passeFiltreSuivi, suiviPar, type FiltreSuivi, type SourcesLien,
 } from "./suivi-ui";
 import "./observations.css";
+import { type NommeRevision, useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauObservationsProps {
   projectId: string;
@@ -46,6 +47,7 @@ export interface PanneauObservationsProps {
 
 interface Ctx extends PanneauObservationsProps {
   participants: readonly StudioParticipant[]; meId: string | undefined; equipe: boolean; sources: SourcesLien; liste: readonly ObservationSuivie[]; relire: () => void; montrer: (id: string) => void;
+  nommer: NommeRevision;
   /** Dernier rapprochement consigné de chaque observation (EX-086). */
   rapprochements: ReadonlyMap<string, RapprochementLu>;
 }
@@ -65,6 +67,7 @@ function useDemande() {
 
 export function PanneauObservations(props: PanneauObservationsProps) {
   const { projectId, studyId, variantId } = props;
+  const nommer = useNommeRevision();
   const cle = ["studio-observations", projectId, studyId, variantId];
   const client = useQueryClient();
   const lecture = useQuery({ queryKey: cle, queryFn: () => apiObservations.lire(projectId, studyId, variantId), retry: (n, e) => !refused(e) && n < 1 });
@@ -79,7 +82,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
   const visibles = liste.filter((o) => passeFiltreSuivi(o, filtre));
   const archived = lecture.data?.archived === true;
   const ctx: Ctx = {
-    ...props, participants: lecture.data?.participants ?? [], meId: lecture.data?.me.id, liste,
+    ...props, nommer, participants: lecture.data?.participants ?? [], meId: lecture.data?.me.id, liste,
     // Audience (écart E1) : propriétaire et éditeurs choisissent ; un lecteur ouvre toujours pour tout le projet.
     equipe: lecture.data?.me.role === "proprietaire" || lecture.data?.me.role === "editeur",
     sources: {
@@ -104,7 +107,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
     try {
       const r = await apiObservations.rapprocher(projectId, studyId, variantId, props.revisionId);
       const disparus = r.resultats.filter((x) => x.suivi === "objet-disparu").length;
-      setRapprochement({ enCours: false, message: `${r.resultats.length} observation(s) rapprochée(s) avec la révision ${court(r.revisionId)} ; ${disparus} avec un objet disparu (aucune n’est close).` });
+      setRapprochement({ enCours: false, message: `${r.resultats.length} observation(s) rapprochée(s) avec la révision ${nommer(r.revisionId)} ; ${disparus} avec un objet disparu (aucune n’est close).` });
       void client.invalidateQueries({ queryKey: [...cle, "rapprochements"] });
     } catch (err) { setRapprochement({ enCours: false, message: lireRefus(err, "Rapprochement refusé par le serveur.").message }); }
   }
@@ -299,19 +302,19 @@ function Fiche({ o, ctx }: { o: ObservationSuivie; ctx: Ctx }) {
     {o.bcfRefs?.some((r) => !r.liaison?.motif && (r.liaison?.inconnus?.length ?? 0) > 0) && <p className="studio-info" data-studio-bcf-inconnus>
       {"Objets IFC reçus non résolus dans la révision : "}<span translate="no">{[...new Set(o.bcfRefs.flatMap((r) => r.liaison?.motif ? [] : r.liaison?.inconnus ?? []))].join(", ")}</span></p>}
     <p className="studio-suivi-contexte" data-studio-suivi-contexte>
-      {o.contexte.revisionId && <span>Révision <span translate="no" title={o.contexte.revisionId}>{court(o.contexte.revisionId)}</span></span>}
+      {o.contexte.revisionId && <span>Révision <span translate="no" title={o.contexte.revisionId}>{ctx.nommer(o.contexte.revisionId)}</span></span>}
       {o.contexte.objectIds.length > 0 && <button type="button" onClick={() => ctx.surSelection(o.contexte.objectIds)}>{`Sélectionner les objets cités (${o.contexte.objectIds.length})`}</button>}
       {o.vue && <span data-studio-suivi-vue={o.vue.mode}>{`Vue : ${LIBELLE_VUE[o.vue.mode]}`}</span>}
     </p>
     {ctx.rapprochements.get(o.id) && <p className={`studio-suivi-rapprochement suivi-${ctx.rapprochements.get(o.id)!.suivi}`} data-studio-suivi-rapprochement={ctx.rapprochements.get(o.id)!.suivi}>
       <span>{LIBELLE_SUIVI_RAPPROCHEMENT[ctx.rapprochements.get(o.id)!.suivi]}</span>{" "}
-      <span translate="no">{`· ${court(ctx.rapprochements.get(o.id)!.revisionId)} · ${date(ctx.rapprochements.get(o.id)!.createdAt)}`}</span>
+      <span translate="no" title={ctx.rapprochements.get(o.id)!.revisionId}>{`· ${ctx.nommer(ctx.rapprochements.get(o.id)!.revisionId)} · ${date(ctx.rapprochements.get(o.id)!.createdAt)}`}</span>
     </p>}
     <ObservationCommentaire c={commentaireDe(o, ctx.meId)} ctx={{ projectId: ctx.projectId, studyId: ctx.studyId, variantId: ctx.variantId, revisionId: ctx.revisionId, participants: ctx.participants, peutPromouvoir: false, surModifie: ctx.relire }} />
     <h3 className="studio-suivi-titre">{`Domaines suivis (${o.liens.length})`}</h3>
     {o.liens.length > 0 ? <ul className="studio-suivi-liste" data-studio-suivi-liens>{o.liens.map((l) => <li key={l.id} data-domaine={l.domaine} data-ref={l.ref}>
       <span translate="no">{libelleLien(l.domaine, l.ref)}</span>
-      {l.revisionId && <> · Révision <span translate="no" title={l.revisionId}>{court(l.revisionId)}</span></>}
+      {l.revisionId && <> · Révision <span translate="no" title={l.revisionId}>{ctx.nommer(l.revisionId)}</span></>}
       {l.controleId && <> · Contrôle <span translate="no" title={l.controleId}>{court(l.controleId)}</span></>}
     </li>)}</ul> : <p className="studio-info">Aucun domaine suivi.</p>}
     <h3 className="studio-suivi-titre">{`Tâches (${o.taches.length})`}</h3>
@@ -319,7 +322,7 @@ function Fiche({ o, ctx }: { o: ObservationSuivie; ctx: Ctx }) {
     <h3 className="studio-suivi-titre">{`Décisions (${o.decisions.length})`}</h3>
     {o.decisions.length > 0 ? <ol className="studio-suivi-liste" data-studio-suivi-decisions>{o.decisions.map((d) => <li key={d.seq} data-nature={d.nature} data-portee={d.portee}>
       <strong>{libelleDecision(d)}</strong> <span translate="no">{d.actorEmail}</span> ({d.actorRole === "proprietaire" ? "propriétaire" : "éditeur"}) <span translate="no">{date(d.at)}</span>
-      {d.revisionId && <> · Révision <span translate="no" title={d.revisionId}>{court(d.revisionId)}</span></>}
+      {d.revisionId && <> · Révision <span translate="no" title={d.revisionId}>{ctx.nommer(d.revisionId)}</span></>}
       {" · "}<span translate="no">{d.texte}</span>
     </li>)}</ol> : <p className="studio-info">Aucune décision.</p>}
     <div className="studio-commentaires-actions" data-studio-suivi-gestes>
