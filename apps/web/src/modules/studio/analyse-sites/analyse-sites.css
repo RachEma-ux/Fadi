@@ -131,6 +131,10 @@
   outline: 2px solid var(--acc);
   outline-offset: 4px;
 }
+/* La barre des onglets défile : un contour posé dehors y serait coupé. */
+.analyse-sites nav a:focus-visible {
+  outline-offset: -3px;
+}
 .analyse-sites label {
   display: block;
   margin: 12px 0;
