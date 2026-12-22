@@ -85,7 +85,8 @@ export interface EtudeOuverte { id: string; revision: number; revisions: Revisio
 
 type Liste = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
 /** `champ` : champ ou section en cause d'un enregistrement refusé, que la page ouvre et pointe. */
-type Avis = { ton: "info" | "avertissement" | "erreur"; texte: string; champ?: ChampErreur } | null;
+/** `relire` : l'écriture a réussi mais sa relecture a été coupée ; l'avis propose de relire l'étude. */
+type Avis = { ton: "info" | "avertissement" | "erreur"; texte: string; champ?: ChampErreur; relire?: boolean } | null;
 
 /** Parties de l'éditeur, dans l'ordre où un conflit les nomme. */
 const PARTIES_EDITEUR = ["saisie", "sources", "scenarios", "sensibilites", "diagnostic"] as const;
@@ -322,6 +323,8 @@ type Maj<T> = T | ((courant: T) => T);
 type Issue =
   | { type: "enregistree"; o: EtudeOuverte; projet: ProjetEnregistre; editeur: Editeur }
   | { type: "conflit"; o: EtudeOuverte | null; projet: ProjetEnregistre; editeur: Editeur | null }
+  /** Écriture réussie, relecture coupée : la révision créée est la sienne (aucun conflit avec elle au prochain envoi). */
+  | { type: "nonRelue"; o: EtudeOuverte; editeur: Editeur }
   | { type: "refus"; erreur: unknown }
   | { type: "abandon" };
 /** Levée dans un envoi pour une issue qui n'écrit rien : la saisie est gardée, l'écran dit pourquoi. */
@@ -521,7 +524,7 @@ export function useEtudeEconomique() {
         issue = { type: "refus", erreur: e };
         throw e;
       }
-      if (issue.type === "enregistree") {
+      if (issue.type === "enregistree" || issue.type === "nonRelue") {
         teteLue.current = issue.o;
         return issue.editeur;
       }
@@ -531,6 +534,10 @@ export function useEtudeEconomique() {
       const fin = issue as Issue;
       if (fin.type === "enregistree") {
         identifier(fin.o, fin.projet);
+        setRelue((r) => ({ cle: r.cle, editeur: fin.editeur }));
+      } else if (fin.type === "nonRelue") {
+        // Révision connue par la réponse de l'écriture seule : le projet relu et la liste des révisions restent ceux d'avant.
+        setOuverte(fin.o);
         setRelue((r) => ({ cle: r.cle, editeur: fin.editeur }));
       } else if (fin.type === "conflit" && fin.o && fin.editeur) {
         // La tête relue ne devient pas la base : aucun enregistrement avant le choix de la personne (relecture, P1).
@@ -573,7 +580,7 @@ export function useEtudeEconomique() {
       if (demandeEcriture.current?.cle !== cle) demandeEcriture.current = { cle, id: crypto.randomUUID() };
       const { id } = demandeEcriture.current;
       const corps = tete ? { requestId: id, expectedRevision: tete.revision, etude: doc.etude } : { creationId: id, etude: doc.etude };
-      let r: { id: string };
+      let r: { id: string; revision?: number };
       try {
         r = await apiRequest<{ id: string }>(tete ? `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(tete.id)}` : API_ETUDES_ECONOMIQUES, {
           method: tete ? "PUT" : "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, signal,
@@ -584,13 +591,28 @@ export function useEtudeEconomique() {
         throw e;
       }
       demandeEcriture.current = null;
-      return { type: "enregistree", ...await lireTete(r.id, signal) };
+      try {
+        return { type: "enregistree", ...await lireTete(r.id, signal) };
+      } catch (e) {
+        if (signal.aborted) throw e;
+        // L'écriture a réussi : la révision rendue est la sienne ; seule la relecture manque.
+        const revision = typeof r.revision === "number" ? r.revision : (tete?.revision ?? 0) + 1;
+        const { demande: _demande, ...envoye } = e0;
+        const o: EtudeOuverte = tete ? { ...tete, revision } : { id: r.id, revision, revisions: [], projet: null };
+        return { type: "nonRelue", o, editeur: envoye };
+      }
     });
     if (issue.type === "abandon") return;
     setOccupe(false);
     if (issue.type === "enregistree") {
       setAvis(intacte() ? { ton: "info", texte: M.enregistre } : { ton: "avertissement", texte: M.enregistreChangements });
       // La révision actuelle a changé : une comparaison ouverte ne vaudrait plus.
+      fermerConsultation();
+      void charger();
+      return;
+    }
+    if (issue.type === "nonRelue") {
+      setAvis({ ton: "avertissement", texte: M.enregistreNonRelu, relire: true });
       fermerConsultation();
       void charger();
       return;
@@ -705,6 +727,28 @@ export function useEtudeEconomique() {
     void enregistrer();
   }, [conflit, identifier, setConflit, enregistrer]);
 
+  /** « Relire l'étude » après une relecture coupée : la révision enregistrée devient celle de l'écran, la saisie reste. */
+  const relire = useCallback(async () => {
+    const id = teteLue.current?.id;
+    if (!id) return;
+    controleur.current?.abort();
+    const c = new AbortController();
+    controleur.current = c;
+    setOccupe(true);
+    try {
+      const l = await lireTete(id, c.signal);
+      if (c.signal.aborted) return;
+      identifier(l.o, l.projet);
+      setRelue((r) => ({ cle: r.cle, editeur: l.editeur }));
+      setAvis({ ton: "info", texte: M.enregistre });
+      void charger();
+    } catch {
+      if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.relectureImpossible, relire: true });
+    } finally {
+      if (!c.signal.aborted) setOccupe(false);
+    }
+  }, [identifier, lireTete, charger]);
+
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });
     try {
@@ -734,7 +778,7 @@ export function useEtudeEconomique() {
   return {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
-    modifiee, repartir, version: `${relue.cle}#${generation}`, reprise,
+    modifiee, repartir, relire: () => void relire(), version: `${relue.cle}#${generation}`, reprise,
     conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties, ...(conflit.rattacheA ? { rattacheA: conflit.rattacheA } : {}) }, reprendreAutre, remplacer,
   };
 }

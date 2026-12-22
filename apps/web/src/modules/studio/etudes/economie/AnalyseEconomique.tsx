@@ -119,6 +119,11 @@ export default function PageAnalyseEconomique() {
           {etude.avis.texte}
         </p>
       )}
+      {etude.avis?.relire && (
+        <div className="studio-economie-actions">
+          <button type="button" disabled={etude.occupe} onClick={etude.relire} data-studio-etude-relire>{MC.relireEtude}</button>
+        </div>
+      )}
       {etude.conflit && <ConflitEnregistrement conflit={etude.conflit} reprendre={etude.reprendreAutre} remplacer={etude.remplacer} />}
       <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation}
         actions={etude.consultation.etat === "ouverte" && etude.ouverte && (

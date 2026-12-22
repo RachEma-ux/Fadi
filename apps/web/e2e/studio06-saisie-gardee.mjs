@@ -31,6 +31,7 @@ const L = {
     echec: "Enregistrement impossible. Votre saisie est gardée.",
     rattacher: "Rattacher à un projet", projet: "Projet de rattachement",
     avisProjet: "À l’enregistrement, l’étude sera rattachée au projet R-01, Maison de recette. Ce rattachement ne pourra plus changer.",
+    nonRelu: "Étude enregistrée, relecture impossible. Votre saisie est gardée.", relire: "Relire l’étude",
     rattacheeAilleurs: "Étude rattachée entre-temps au projet R-01, Maison de recette. Votre saisie y restera rattachée.",
   },
   en: {
@@ -51,6 +52,7 @@ const L = {
     echec: "Saving not possible. Your input is kept.",
     rattacher: "Attach to a project", projet: "Project to attach to",
     avisProjet: "On saving, the study will be attached to project R-01, Maison de recette. This attachment can no longer change.",
+    nonRelu: "Study saved, reading it back not possible. Your input is kept.", relire: "Read the study again",
     rattacheeAilleurs: "Study attached meanwhile to project R-01, Maison de recette. Your input will stay attached to it.",
   },
 };
@@ -124,7 +126,11 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
       return json({ etudes: [{ id: "1", revision: v.length, question: v.at(-1).etude.question, enregistre_le: v.at(-1).le }] });
     }
-    if (pathname === "/studio06/api/etudes/1" && methode === "GET") return json(lecture(v.length));
+    if (pathname === "/studio06/api/etudes/1" && methode === "GET") {
+      // Relecture coupée juste après une écriture réussie.
+      if (etat.couperGet) { etat.couperGet = false; return route.abort("connectionreset"); }
+      return json(lecture(v.length));
+    }
     const lu = /^\/studio06\/api\/etudes\/1\/versions\/(\d+)$/.exec(pathname);
     if (lu && methode === "GET") return Number(lu[1]) <= v.length ? json(lecture(Number(lu[1]))) : json({ error: "not_found" }, 404);
     if (methode !== "GET" && etat.retenir) {
@@ -145,6 +151,7 @@ async function intercepter(context, appels, etat) {
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       v.push({ etude: { ...corps.etude, responsable: "compte-recette-saisie" }, le: "2026-12-22T11:00:00Z" });
       etat.demandes.set(corps.requestId, v.length);
+      if (etat.couperRelecture) { etat.couperRelecture = false; etat.couperGet = true; }
       if (etat.perdre) { etat.perdre = false; return route.abort("connectionreset"); }
       return json({ id: "1", revision: v.length });
     }
@@ -429,6 +436,37 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.deepEqual(ecritures().at(-1).corps.etude.rattachement, { type: "projet", projectId: "r01" }, "La saisie part rattachée au projet.");
   assert.equal(etat.versions.at(-1).etude.perimetre, "Ma saisie, étude rattachée ailleurs");
   await cadrer.locator('[data-studio-rattachement="rattachee"]').waitFor();
+
+  // Écriture réussie, relecture coupée : l'écran dit « enregistrée, relecture impossible », jamais « Enregistrement
+  // impossible » ; l'enregistrement suivant part de la révision créée (sa propre révision, aucun conflit).
+  const relireBouton = page.getByRole("button", { name: T.relire, exact: true });
+  await perimetre.fill("Relecture coupée");
+  const avantCoupure = etat.versions.length;
+  etat.couperRelecture = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: T.nonRelu }).waitFor();
+  assert.equal(await avis.filter({ hasText: T.echec }).count(), 0, "L'écran ne dit pas que l'enregistrement a échoué.");
+  assert.equal(etat.versions.length, avantCoupure + 1, "La révision a été créée.");
+  assert.equal(await perimetre.inputValue(), "Relecture coupée", "La saisie reste.");
+  await relireBouton.waitFor();
+  assert.ok((await relireBouton.boundingBox()).height >= 44, "Cible de 44 px au moins.");
+  await capturer(page, `saisie-relecture-coupee-${langue}-${largeur}`);
+  await perimetre.fill("Après relecture coupée");
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.equal(ecritures().at(-1).corps.expectedRevision, avantCoupure + 1, "Écrit sur sa propre révision.");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0, "Aucun conflit avec sa propre écriture.");
+  assert.equal(etat.versions.length, avantCoupure + 2);
+  // « Relire l’étude » : la révision enregistrée est relue, la saisie reste, le bouton disparaît.
+  await perimetre.fill("Relue à la demande");
+  etat.couperRelecture = true;
+  await enregistrer.click();
+  await relireBouton.waitFor();
+  await relireBouton.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.equal(await relireBouton.count(), 0);
+  assert.equal(await perimetre.inputValue(), "Relue à la demande");
+  await page.locator(`[data-studio-revision="${avantCoupure + 3}"]`).waitFor();
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -456,7 +494,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }
