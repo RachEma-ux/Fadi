@@ -39,6 +39,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
 });
 const MSG_ERREUR: Record<string, string> = {
   planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible", publication_classee_desactivee: "publication-classee-desactivee",
+  chiffrage_occupe: "serveur-occupe", chiffrage_delai: "calcul-trop-long",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
   "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
@@ -81,6 +82,8 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   const [revision, choisirRevision] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
+  const [mesure, setMesure] = useState<"aucune" | "encours" | "faite" | "refusee">("aucune");
+  const [essai, setEssai] = useState(0);
   const [affectations, setAffectations] = useState<Record<string, AffectationChiffrage>>({});
   const [valeurCoef, setValeurCoef] = useState("");
   const [motifCoef, setMotifCoef] = useState("");
@@ -127,11 +130,13 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   useEffect(() => {
     const controle = new AbortController();
     setLignes([]); setAffectations({}); setApercu(null); setConfirme(false);
-    if (projet && planche && version && incarnation) void post<{ lignes: Ligne[] }>(base + "/estimatifs/lignes", { planche, version, incarnation, portee }, controle.signal)
-      .then(r => setLignes(r.lignes))
-      .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
+    const demandee = !!(projet && planche && version && incarnation);
+    setMesure(demandee ? "encours" : "aucune");
+    if (demandee) void post<{ lignes: Ligne[] }>(base + "/estimatifs/lignes", { planche, version, incarnation, portee }, controle.signal)
+      .then(r => { setLignes(r.lignes); setMesure("faite"); })
+      .catch(e => { if (!estAnnule(e)) { setErreur(messageErreur(e)); setMesure("refusee"); } });
     return () => controle.abort();
-  }, [base, projet, planche, version, incarnation, portee]);
+  }, [base, projet, planche, version, incarnation, portee, essai]);
 
   const effacerApercu = () => { setApercu(null); setConfirme(false); setErreur(""); setAvis(""); };
   const changer = (l: Ligne, a: AffectationChiffrage | null) => {
@@ -207,7 +212,9 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         <label>{mot("portee")}<select value={portee} data-chiffrage-portee="" disabled={charge} onChange={e => { effacerApercu(); choisirPortee(e.target.value as PorteeChiffrage); }}>
           {PORTEES_CHIFFRAGE.map(p => <option key={p} value={p}>{porteeNom(p)}</option>)}
         </select></label>
-        {!lignes.length && <p>{mot("sans-lignes")}</p>}
+        {mesure === "encours" && <p role="status" data-chiffrage-mesure="encours">{mot("calcul-encours")}</p>}
+        {mesure === "refusee" && <p data-chiffrage-mesure="refusee">{mot("quantites-non-evaluees")} <button type="button" disabled={charge} onClick={() => { effacerApercu(); setEssai(n => n + 1); }}>{mot("reessayer")}</button></p>}
+        {mesure !== "encours" && mesure !== "refusee" && !lignes.length && <p>{mot("sans-lignes")}</p>}
         {detail && <datalist id={listeCodesId}>{detail.prix.map(p =>
           <option key={p.code} value={p.code} label={`${p.libelle} ${unite(p.unite)} ${montant(p.prixUnitaire, detail.devise)}`} />
         )}</datalist>}
