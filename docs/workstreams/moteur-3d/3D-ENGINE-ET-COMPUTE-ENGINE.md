@@ -29,6 +29,8 @@ Ne pas confondre données source, résultat de calcul, cache de session, artefac
 
 GeoData possède et qualifie les sources, Studio construit l'étude métier, Atelier/Planche le modèle, Parcours le Portfolio. Les deux moteurs partagent des contrats et non des dépendances métier inverses. Réutiliser les acquis F14 (scènes), F17 (soleil NOAA et exports), F23 (assistants), C2 P/D (présentation et documentation), C3 (terrain). CE-00 et 8.0 avancent immédiatement ; 8.1 dépend du contrat CE-01 pour les opérations concernées. Les sous-lots 8.2–8.3 indépendants peuvent avancer après validation de leurs contrats ; 8.4–8.5 nécessitent le noyau partagé, les repères et le SIG ; 8.8 réutilise C2 porté ; 8.10 s'intègre aux cartes Studio existantes ou prévues. Voir la [spécification complète](GEOSPATIAL-DIAGRAM-ENGINE.md) pour les exigences et critères.
 
+Le [banc de robustesse du lot 16](lot-16/README.md) sépare ordonnanceur, rendu, durée GPU et mémoire. Les mesures Node et les contrôles sur doubles ne remplacent pas la preuve Chromium, les modes graphiques effectifs ou un téléphone physique. Aucun budget n’est arrêté à partir de ce seul relevé.
+
 ## Gouvernance et référence
 
 Priorité fonctionnelle demandée le 4 décembre. Les extensions et décisions de frontière restent à documenter et à faire valider selon AGENTS.md/ADR. Pas de modification du périmètre des PR 2–5. Le mandat de réalisation est dans [CODEX-MISSION-GEOSPATIAL-DIAGRAM.md](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md). Actualiser les concepts complets et leurs paires MD/DOCX si leur publication officielle est autorisée ; conserver les versions antérieures. 
