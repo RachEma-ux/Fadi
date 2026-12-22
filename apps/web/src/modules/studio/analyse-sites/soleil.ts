@@ -1,0 +1,128 @@
+import { estMasque, positionSoleil, type PositionSoleil, type SilhouetteMasques } from "@parcours/sandbox-planche-model/soleil";
+
+/**
+ * Site de calcul : coordonnées WGS 84 ; nord du modèle seulement s'il est renseigné (sans lui, l'orientation dans le
+ * modèle n'est pas évaluée et l'azimut reste géographique). La référence cite le site de l'étude quand il en vient.
+ */
+export interface SiteSolaire {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly nord?: number;
+  readonly reference?: { readonly id: string; readonly revision: number; readonly source: string; readonly hypothese: boolean };
+}
+
+/** Silhouette des obstacles vue depuis un récepteur, avec les révisions qui la qualifient. */
+export interface MasqueRecepteur {
+  readonly revisionObstacles: string;
+  readonly revisionRecepteur: string;
+  readonly repereVertical: string;
+  readonly silhouette: SilhouetteMasques;
+}
+
+export interface EchantillonSolaire {
+  readonly utc: number;
+  readonly hauteur: number;
+  readonly azimut: number;
+  /** `null` : aucune silhouette référencée, la visibilité n'est pas évaluée. */
+  readonly visible: boolean | null;
+}
+
+export interface CourseSite {
+  readonly methode: typeof METHODE_SOLAIRE;
+  readonly position: PositionSoleil;
+  readonly points: readonly EchantillonSolaire[];
+  /** `null` : durée non évaluée faute de silhouette référencée. */
+  readonly minutesExposees: number | null;
+  readonly provenance: {
+    readonly site: SiteSolaire;
+    readonly debut: number;
+    readonly fin: number;
+    readonly pasMinutes: number;
+    readonly revisionObstacles?: string;
+    readonly revisionRecepteur?: string;
+    readonly repereVertical?: string;
+  };
+}
+
+export const METHODE_SOLAIRE = "f17-noaa/1";
+const MINUTE = 60_000;
+
+/**
+ * Instants UTC représentés par une minute civile dans un fuseau IANA. Une heure sautée au passage à l'heure d'été
+ * ne rend aucun instant ; une heure répétée au retour en rend deux. Une saisie invalide ne rend rien.
+ */
+export function instantsCivils(civil: string, fuseau: string): number[] {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(civil)) return [];
+  const date = Date.parse(civil + ":00Z");
+  if (!Number.isFinite(date) || new Date(date).toISOString().slice(0, 16) !== civil) return [];
+  const annee = new Date(date).getUTCFullYear();
+  if (annee < 1800 || annee > 2200) return [];
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: fuseau, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    });
+  } catch {
+    return [];
+  }
+  const local = (utc: number) => format.format(utc).replace(" ", "T");
+  const candidats = new Set<number>();
+  for (const heures of [-36, -12, 0, 12, 36]) {
+    const sonde = date + heures * 60 * MINUTE;
+    const decalage = Date.parse(local(sonde) + ":00Z") - sonde;
+    const candidat = date - decalage;
+    if (local(candidat) === civil) candidats.add(candidat);
+  }
+  return [...candidats].sort((a, b) => a - b);
+}
+
+function verifierMasque(masque: MasqueRecepteur): void {
+  if (!masque.revisionObstacles.trim() || !masque.revisionRecepteur.trim() || !masque.repereVertical.trim())
+    throw new RangeError("Référence des obstacles incomplète");
+  const { pas, hauteurs, intervalles } = masque.silhouette;
+  if (!Number.isFinite(pas) || pas <= 0 || pas > 360 || intervalles.length !== Math.ceil(360 / pas) ||
+      hauteurs.length !== intervalles.length || !hauteurs.every(Number.isFinite) ||
+      intervalles.some(tranche => tranche.some(([bas, haut]) => !Number.isFinite(bas) || !Number.isFinite(haut) || bas > haut)))
+    throw new RangeError("Silhouette incomplète");
+}
+
+/**
+ * Trajectoire du soleil sur [debut, fin[ échantillonnée au milieu de chaque pas (dernier pas partiel pondéré).
+ * La durée d'exposition n'est calculée qu'avec une silhouette référencée et complète ; sinon elle vaut `null`.
+ */
+export function courseSite(site: SiteSolaire, debut: number, fin: number, pasMinutes: number, masque?: MasqueRecepteur): CourseSite {
+  if (![debut, fin, pasMinutes, site.longitude, site.latitude].every(Number.isFinite) ||
+      (site.nord !== undefined && (!Number.isFinite(site.nord) || Math.abs(site.nord) > 360)) ||
+      Math.abs(site.longitude) > 180 || Math.abs(site.latitude) > 90 ||
+      !Number.isInteger(pasMinutes) || pasMinutes < 1 || pasMinutes > 60 || fin <= debut || fin - debut > 25 * 60 * MINUTE)
+    throw new RangeError("Paramètres solaires hors domaine");
+  if (masque) verifierMasque(masque);
+  const position = (instant: number) => {
+    const d = new Date(instant);
+    return positionSoleil({
+      annee: d.getUTCFullYear(), mois: d.getUTCMonth() + 1, jour: d.getUTCDate(),
+      heure: d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600 + d.getUTCMilliseconds() / 3_600_000,
+      decalageMinutes: 0, latitude: site.latitude, longitude: site.longitude, ...(site.nord !== undefined ? { nord: site.nord } : {}),
+    });
+  };
+  const points: EchantillonSolaire[] = [];
+  let minutesExposees = 0;
+  for (let t = debut; t < fin; t += pasMinutes * MINUTE) {
+    const duree = Math.min(pasMinutes * MINUTE, fin - t);
+    const milieu = t + duree / 2;
+    const p = position(milieu);
+    const visible = masque ? p.hauteur > 0 && !estMasque(masque.silhouette, p.azimut, p.hauteur) : null;
+    points.push({ utc: milieu, hauteur: p.hauteur, azimut: p.azimut, visible });
+    if (visible) minutesExposees += duree / MINUTE;
+  }
+  return {
+    methode: METHODE_SOLAIRE,
+    position: position(debut),
+    points,
+    minutesExposees: masque ? minutesExposees : null,
+    provenance: {
+      site: { ...site }, debut, fin, pasMinutes,
+      ...(masque ? { revisionObstacles: masque.revisionObstacles, revisionRecepteur: masque.revisionRecepteur, repereVertical: masque.repereVertical } : {}),
+    },
+  };
+}
