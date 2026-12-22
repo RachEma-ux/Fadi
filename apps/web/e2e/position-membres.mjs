@@ -100,6 +100,7 @@ const REQUETES = {
   "/projects/:projectId/com/plan": `?studyId=${studyId}&variantId=${variantId}`, [`${VARIANTE}/export`]: "?format=svg", [`${VARIANTE}/export/rapport`]: "?format=svg",
   "/projects/:projectId/studio/studies/:studyId/compare": `?from=${variantId}&to=${variantId}`, "/projects/:projectId/participants/:participationId/impact": "?change=suspendre",
   "/projects/:projectId/contenus/candidats": "?genre=planche",
+  "/studio/api/planches/mises-a-jour": `?projectId=${projet}&studyId=${studyId}&variantId=${variantId}`,
 };
 /**
  * Lectures que ce projet synthétique n'atteint pas (réponse 4xx au propriétaire même). Le serveur leur applique la même
@@ -122,7 +123,7 @@ const chemins = lecturesProjet().flatMap((modele) => {
   return etapes.map((n) => ({ modele, manque: [...modele.matchAll(/:(\w+)/g)].map((m) => m[1]).filter((x) => x !== "stepNumber" && VALEURS[x] === undefined), chemin: modele.replace(/:(\w+)/g, (_, x) => (x === "stepNumber" ? String(n) : encodeURIComponent(VALEURS[x] ?? "x"))) + (REQUETES[modele] ?? "") }));
 });
 
-const horsProjet = lecturesHorsProjet().filter((c) => c !== "/sandbox/projections/systemes") /* liste publique des systèmes */.map((modele) => ({ modele, manque: [], chemin: modele }));
+const horsProjet = lecturesHorsProjet().filter((c) => c !== "/sandbox/projections/systemes") /* liste publique des systèmes */.map((modele) => ({ modele, manque: [], chemin: modele + (REQUETES[modele] ?? "") }));
 chemins.push(...horsProjet);
 
 // --- Marqueurs : la position saisie, et celle que le serveur en déduit ------------------------------------------------
