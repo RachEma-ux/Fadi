@@ -1598,6 +1598,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-f074-banc NODE_OPTIONS=--import=tsx node apps/web/e2e/recette-f074-banc.mjs 2>&1 | tee -a e2e.log
+      - name: F07.4-suite — plans et coupes F10 des escaliers V2, coupe sur un plan choisi, obstacle désigné (traversée, contact, séparation) et échappée sur la foulée, FR et EN, 1 280 et 390 px (apps/web/e2e/planche-escaliers-documents-obstacles.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-escaliers-documents-obstacles NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-escaliers-documents-obstacles.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
