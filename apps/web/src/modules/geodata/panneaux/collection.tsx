@@ -52,8 +52,16 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
   const { etat } = p;
   const c = etat.ouverte;
   const [erreur, setErreur] = useState<string | null>(null);
-  const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
+  const titreInitial = () => (p.mode === "enregistrer-sous" && c ? `${c.nom.slice(0, 110)} (copie)` : "");
+  const [titre, setTitre] = useState(titreInitial);
+  // Posé avec le formulaire, jamais après son affichage : un titre arrivé plus tard se mêlerait à une saisie déjà commencée.
+  const [modeSaisi, setModeSaisi] = useState(p.mode);
+  if (p.mode !== modeSaisi) {
+    setModeSaisi(p.mode);
+    if (p.mode === "nouveau" || p.mode === "enregistrer-sous") setTitre(titreInitial());
+    if (p.mode === "nouveau") setDescription("");
+  }
   const [liste, setListe] = useState<CollectionRecue[] | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const champTitre = useRef<HTMLInputElement>(null);
@@ -61,8 +69,6 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
 
   useEffect(() => {
     setErreur(null); setConfirmer(false);
-    if (p.mode === "nouveau") { setTitre(""); setDescription(""); }
-    if (p.mode === "enregistrer-sous" && c) setTitre(`${c.nom.slice(0, 110)} (copie)`);
     if (p.mode === "ouvrir") { setListe(null); api.collections().then((r) => setListe(r.collections.filter((x) => x.etat === "active"))).catch((e) => setErreur(message(e))); }
     if (p.mode === "nouveau" || p.mode === "enregistrer-sous") champTitre.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
