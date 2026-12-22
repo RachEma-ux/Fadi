@@ -73,7 +73,7 @@ try {
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
-    let refuser = false, rejeter = false, retenir = false, liberer = () => {};
+    let refuser = false, rejeter = false, nonLu = null, retenir = false, liberer = () => {};
     const demandes = [];
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
@@ -86,6 +86,7 @@ try {
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
         if (retenir) await new Promise(r => { liberer = r; });
+        if (nonLu?.couche === "voirie") return route.fulfill({status:409, json:nonLu.corps});
         if (rejeter) return route.fulfill({status:400, json:{error:"validation", message:"Emprise trop grande."}});
         if (refuser) return route.fulfill({status:404, json:{error:"not_found", message:"Ressource introuvable."}});
         return route.fulfill({json:{coucheId:"c-voirie",versionId:"v-voirie",titre:"Voirie d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
@@ -93,6 +94,7 @@ try {
       }
       if (path === "/geodata/api/couches/c-bati-q/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
+        if (nonLu?.couche === "bati") return route.fulfill({status:409, json:nonLu.corps});
         return route.fulfill({json:{coucheId:"c-bati-q",versionId:"v-bati-q",titre:"Bâti d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
           licence:"ODbL 1.0",attribution:"© bâti d'essai",emprise:[0,0,0,0],objets:OBJETS_BATI}});
       }
@@ -156,7 +158,7 @@ try {
     assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
     // « Canaux d'eau » n'est pas proposée comme voirie : écartée et comptée, jamais supposée.
     assert.equal(await panneau.locator("[data-c3-ecartees]").getAttribute("data-c3-ecartees"), "1");
-    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)" : "1 line layer(s) set aside: not qualified as streets (highway tag)");
+    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)" : "1 line layer set aside: not qualified as streets (highway tag)");
     assert.equal(await panneau.getByText("Canaux d'eau").count(), 0);
     // Une seule couche : son titre s'affiche quand même, non traduit.
     assert.ok(await panneau.locator("div", { hasText: fr ? "Couche" : "Layer" }).filter({ hasText: "Voirie d'essai" }).count() > 0);
@@ -204,7 +206,7 @@ try {
     await choixBati.selectOption("c-bati-q");
     await panneau.locator("[data-c3-lire]").click();
     await panneau.locator('[data-c3-bati="evalue"]').waitFor();
-    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "2 emprise(s), 1 hauteur(s) évaluée(s)" : "2 footprint(s), 1 height(s) assessed");
+    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "2 emprises, 1 hauteur évaluée" : "2 footprints, 1 height assessed");
     assert.equal(await panneau.locator("[data-c3-bati-non-evaluees]").innerText(), "1");
     assert.equal(demandes.at(-1).version, "v-bati-q");
     assert.equal(await panneau.locator("[data-c3-apercu] line").count(), 3 + 4 + 3);
@@ -255,6 +257,39 @@ try {
     refuser = false; rejeter = true;
     await panneau.locator("[data-c3-lire]").click();
     await panneau.getByRole("alert").filter({ hasText: fr ? "Emprise trop grande à cette latitude : réduisez le côté" : "Extent too large at this latitude: reduce the side" }).waitFor();
+    assert.equal(await pas(), avant);
+
+    // GEO-OSM : zones OpenStreetMap non lues (409) nommées par leur position, avec le motif du serveur, sans coordonnée ;
+    // la couche concernée est dite, rien n'est posable. Un changement de côté efface le message.
+    rejeter = false;
+    const maille = (o, s, motif) => ({ maille: "x", emprise: [o, s, o + 0.01, s + 0.01], motif });
+    const zones = panneau.locator("[data-c3-zones-non-lues]");
+    nonLu = { couche: "voirie", corps: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue."), maille(6.62, 46.51, "Quota du jour vers le fournisseur atteint.")] } };
+    await panneau.locator("[data-c3-lire]").click();
+    await zones.waitFor();
+    assert.equal(await zones.getAttribute("role"), "alert");
+    assert.deepEqual((await zones.innerText()).split("\n").map(x => x.trim()).filter(Boolean), fr
+      ? ["Voirie non évaluée : 2 zones à lire dans GeoData.", "Zone de l’emplacement", "Zone non lue.", "Zone à l’ouest de l’emplacement", "Quota du jour vers le fournisseur atteint."]
+      : ["Streets not assessed: 2 zones to read in GeoData.", "Zone of the location", "Zone not read.", "Zone west of the location", "Daily quota towards the provider reached."]);
+    assert.equal(await panneau.getByText(fr ? "GeoData indisponible." : "GeoData unavailable.").count(), 0);
+    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await zones.scrollIntoViewIfNeeded();
+    assert.ok(await zones.evaluate(el => { const r = el.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!x && el.contains(x); }), "message visible, non recouvert");
+    if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/zones-non-lues-${width}-${langue}.png` });
+    await panneau.locator("[data-c3-cote]").fill("150");
+    assert.equal(await zones.count(), 0);
+    nonLu = { couche: "bati", corps: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue.")] } };
+    await panneau.locator("[data-c3-cote]").fill("200");
+    await choixBati.selectOption("c-bati-q");
+    await panneau.locator("[data-c3-lire]").click();
+    await zones.getByText(fr ? "Bâti non évalué : 1 zone à lire dans GeoData." : "Buildings not assessed: 1 zone to read in GeoData.").waitFor();
+    assert.equal(await panneau.locator("[data-c3-axes]").count(), 0);
+    // Conflit sans zone lisible : rien n'est inventé, message général.
+    nonLu = { couche: "voirie", corps: { error: "conflit" } };
+    await panneau.locator("[data-c3-lire]").click();
+    await panneau.getByRole("alert").filter({ hasText: fr ? "GeoData indisponible." : "GeoData unavailable." }).waitFor();
+    assert.equal(await zones.count(), 0);
     assert.equal(await pas(), avant);
     assert.deepEqual(erreurs, []);
     console.log(width, langue, "Maj+T, Maj+W · catalogue, provenance, lecture, pose en un pas, annulation, bâti qualifié, refus, emprise rejetée OK");
