@@ -329,6 +329,11 @@ type Issue =
   | { type: "abandon" };
 /** Levée dans un envoi pour une issue qui n'écrit rien : la saisie est gardée, l'écran dit pourquoi. */
 class EnvoiRefuse extends Error {}
+/** Identifiant de l'étude rendu par le conflit d'une création déjà faite (serveur), ou `null`. */
+export function etudeDuConflit(corps: unknown): string | null {
+  const id = (corps as { id?: unknown } | null)?.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
 /**
  * Écriture réussie, mais la tête relue n'est déjà plus la révision écrite : un autre onglet a écrit entre les deux.
  * Rien de l'autre version ne devient la base sans être montré : l'écran ouvre le conflit, comme pour un 409.
@@ -397,7 +402,7 @@ export function useEtudeEconomique() {
   const conflitEnAttente = useRef(false);
   const setConflit = useCallback((c: typeof conflit) => { conflitEnAttente.current = c !== null; setConflitEtat(c); }, []);
   /** Identifiant de l'écriture en cours, gardé pour un nouvel essai du même contenu sur la même révision (réponse perdue). */
-  const demandeEcriture = useRef<{ cle: string; id: string } | null>(null);
+  const demandeEcriture = useRef<{ cle: string; id: string; creation: boolean } | null>(null);
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
   const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
   const lecteur = useRef<AbortController | null>(null);
@@ -540,9 +545,12 @@ export function useEtudeEconomique() {
         // 422 « attachment_immutable » : l'étude a été rattachée à un projet entre-temps (autre onglet, autre appareil).
         // Même choix qu'un conflit de révision : la tête est relue, la saisie reste.
         const rattacheeAilleurs = e instanceof ApiError && e.status === 422 && e.code === "attachment_immutable";
-        if (e instanceof ApiError && (e.status === 409 || rattacheeAilleurs) && tete) {
+        // Création déjà faite (réponse perdue, saisie changée depuis) : le conflit du serveur rend l'étude créée.
+        const creee = !tete && e instanceof ApiError && e.status === 409 ? etudeDuConflit(e.body) : null;
+        const relire = tete?.id ?? creee;
+        if (e instanceof ApiError && (e.status === 409 || rattacheeAilleurs) && relire) {
           let relu: Awaited<ReturnType<typeof lireTete>> | null = null;
-          try { relu = await lireTete(tete.id, c.signal); } catch { /* tête illisible : le conflit est dit sans elle */ }
+          try { relu = await lireTete(relire, c.signal); } catch { /* tête illisible : le conflit est dit sans elle */ }
           // « Nouvelle » ou « Ouvrir » pendant la relecture : l'écran est passé à autre chose, rien n'est dit.
           if (c.signal.aborted) { issue = { type: "abandon" }; throw e; }
           issue = { type: "conflit", o: relu?.o ?? null, projet: relu?.projet ?? null, editeur: relu?.editeur ?? null };
@@ -603,7 +611,12 @@ export function useEtudeEconomique() {
       // (aucune seconde étude, aucun conflit avec sa propre écriture). Tout autre contenu en reçoit un neuf ; une écriture
       // perdue n'est jamais rejouée en silence sous une autre saisie : si elle a eu lieu, le conflit la montre.
       const cle = JSON.stringify({ tete: tete ? [tete.id, tete.revision] : null, etude: doc.etude });
-      if (demandeEcriture.current?.cle !== cle) demandeEcriture.current = { cle, id: crypto.randomUUID() };
+      if (demandeEcriture.current?.cle !== cle) {
+        // Création restée sans réponse : le même identifiant repart, même saisie changée. Si l'étude a été créée, le
+        // serveur la rend dans son conflit (montré ici) ; jamais une seconde étude en silence.
+        const creationEnAttente = !tete && demandeEcriture.current?.creation ? demandeEcriture.current.id : null;
+        demandeEcriture.current = { cle, id: creationEnAttente ?? crypto.randomUUID(), creation: !tete };
+      }
       const { id } = demandeEcriture.current;
       const corps = tete ? { requestId: id, expectedRevision: tete.revision, etude: doc.etude } : { creationId: id, etude: doc.etude };
       let r: { id: string; revision?: number };

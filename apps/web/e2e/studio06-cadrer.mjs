@@ -13,6 +13,7 @@ const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
     session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`,
+    echec: "Enregistrement impossible. Votre saisie est gardée.", remplacer: "Garder ma saisie",
     cadrer: "Cadrer", analyser: "Analyser", enregistrer: "Enregistrer l’étude", revision: "Enregistrer une révision", nouvelle: "Nouvelle étude",
     question: "Question étudiée", perimetre: "Périmètre de l’étude", devise: "Devise (code à trois lettres)", date: "Date de référence",
     taxes: "Traitement des taxes", montants: "Montants", aucune: "Aucune étude enregistrée pour ce compte.", ouvrir: "Ouvrir",
@@ -41,6 +42,7 @@ const L = {
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`,
+    echec: "Saving not possible. Your input is kept.", remplacer: "Keep my input",
     cadrer: "Scope", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
     question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
     taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",
@@ -123,9 +125,20 @@ async function intercepter(context, appels, etat) {
     }
     if (pathname === "/studio06/api/etudes" && methode === "POST") {
       const corps = requete.postDataJSON();
+      // Comme le serveur : une création rejouée rend la même réponse si le document est identique ; sinon le conflit
+      // rend l'étude déjà créée et sa révision actuelle, sans en créer une seconde.
+      const deja = etat.creations.get(corps.creationId);
+      if (deja) {
+        const cree = etat.etudes.find((x) => x.id === deja.id);
+        if (JSON.stringify(corps.etude) === deja.document) return json({ id: deja.id, revision: 1 });
+        return json({ error: "revision_conflict", message: "Cette création a déjà été utilisée.", id: deja.id, revision: cree.versions.length }, 409);
+      }
       const e = { id: String(etat.etudes.length + 1), versions: [{ etude: { ...corps.etude, responsable: "compte-recette-eco-l01" }, le: "2026-12-20T21:30:00Z" }] };
       etat.etudes.push(e);
       etat.ecrits.push(corps.etude);
+      etat.creations.set(corps.creationId, { id: e.id, document: JSON.stringify(corps.etude) });
+      // Réponse perdue après la création : l'étude existe, l'écran ne le sait pas.
+      if (etat.perdreCreation) { etat.perdreCreation = false; return route.abort("connectionreset"); }
       return json({ id: e.id, revision: 1 }, 201);
     }
     const m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
@@ -504,6 +517,35 @@ async function verifier(page, appels, etat, langue) {
   await page.getByRole("button", { name: T.revision, exact: true }).click();
   await page.getByRole("alert").filter({ hasText: T.refusMetre }).nth(1).waitFor();
   assert.equal(e1.versions.length, versions, "Aucune révision écrite avec un métré non raccordé.");
+
+  // Création restée sans réponse, puis saisie changée : le même identifiant de création repart ; le serveur rend l'étude
+  // déjà créée, montrée en conflit. Jamais une seconde étude en silence ; « Garder ma saisie » en écrit la révision 2.
+  await page.getByRole("button", { name: T.nouvelle, exact: true }).click();
+  await page.getByText(T.session, { exact: true }).waitFor();
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await panneau.getByLabel(T.question, { exact: true }).fill("Création sans réponse");
+  await panneau.getByLabel(T.perimetre, { exact: true }).fill("Première saisie");
+  const etudesAvant = etat.etudes.length;
+  const creationsAvant = appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/etudes").length;
+  etat.perdreCreation = true;
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  await page.getByText(T.echec, { exact: true }).waitFor();
+  assert.equal(etat.etudes.length, etudesAvant + 1, "La création a eu lieu ; seule la réponse est perdue.");
+  await panneau.getByLabel(T.perimetre, { exact: true }).fill("Saisie changée après la perte");
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  const creee = etat.etudes.at(-1);
+  const conflitCreation = page.locator(`[data-studio-etude-conflit="1"]`);
+  await conflitCreation.waitFor();
+  assert.equal(etat.etudes.length, etudesAvant + 1, "Aucune seconde étude.");
+  const posts = appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/etudes");
+  assert.equal(posts.length, creationsAvant + 2);
+  assert.equal(await panneau.getByLabel(T.perimetre, { exact: true }).inputValue(), "Saisie changée après la perte", "La saisie reste.");
+  await capturer(page, `eco-creation-perdue-conflit-${langue}-${page.viewportSize().width}`);
+  await conflitCreation.getByRole("button", { name: T.remplacer, exact: true }).click();
+  await page.getByText(T.enregistree(2), { exact: true }).waitFor();
+  assert.equal(etat.etudes.length, etudesAvant + 1, "Toujours une seule étude.");
+  assert.equal(creee.versions.length, 2);
+  assert.equal(creee.versions.at(-1).etude.perimetre, "Saisie changée après la perte");
 }
 
 for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
@@ -520,7 +562,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set(), refuserPlage: false };
+      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set(), refuserPlage: false, creations: new Map(), perdreCreation: false };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue);
     } catch (cause) {
