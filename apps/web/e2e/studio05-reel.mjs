@@ -14,6 +14,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { listeFamilles, ouvrirAuPassage, ouvrirSection, SECTIONS_ETAPES } from "./lib-sections-pliees.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio05-reel";
@@ -39,6 +40,7 @@ const proche = (lu, attendu, ecart, nom) => assert.ok(Math.abs(lu - attendu) <= 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  await ouvrirAuPassage(page, SECTIONS_ETAPES);
   const anomalies = [];
   page.on("pageerror", (e) => anomalies.push("page : " + e.message));
   await inscrireDansLaPage(page, `studio05-${Date.now().toString(36)}@example.test`, randomBytes(18).toString("hex"), BASE);
@@ -95,7 +97,7 @@ try {
   // --- Analyser › Parcelles et repères : le site, puis la parcelle percée comme zone d'étude.
   const famille = async (nom) => {
     await aller("analyser");
-    await module.locator("#as-liste-familles").getByRole("button", { name: nom }).click();
+    await (await listeFamilles(module)).getByRole("button", { name: nom }).click();
   };
   await famille(/Parcelles et repères/);
   const site = module.getByRole("article", { name: "Parcelle juridique", exact: true });
@@ -110,7 +112,7 @@ try {
   // --- Première révision enregistrée.
   const enregistrer = async (revision) => {
     await aller("cadrer");
-    const etudes = module.locator("details").filter({ has: page.locator("summary", { hasText: /^Études$/ }) });
+    const etudes = module.locator("details").filter({ has: page.locator("summary", { hasText: /^Études/ }) });
     if (!(await etudes.evaluate((d) => d.open))) await etudes.locator("> summary").click();
     await etudes.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await etudes.getByText(new RegExp(`Étude fictive en mer / Révision ${revision}$`)).waitFor();
@@ -149,49 +151,74 @@ try {
   await capture("4-recit");
   await enregistrer(2);
 
-  // --- Livrer : rattacher. Une zone du compte ne sort pas de l'étude : la révision 2 est refusée tant qu'elle la garde.
+  // --- Livrer : rattacher, puis publier la révision 2 avec sa zone, dite par son nom et sa surface.
   await aller("livrer");
+  const section = async (nom) => {
+    const s = module.locator(`details[data-livrer-section="${nom}"]`);
+    await ouvrirSection(s);
+    return s;
+  };
+  await section("projet");
   await module.locator("[data-livrer-lire-projets]").click();
   await module.getByRole("combobox", { name: /^Projet de rattachement/ }).selectOption(projet.id);
   await module.getByRole("button", { name: "Rattacher au projet", exact: true }).click();
-  await module.getByText("Rattachée", { exact: true }).waitFor();
+  await module.getByText("Rattachée", { exact: true }).first().waitFor();
+  await section("conclusion");
   await module.getByLabel(/^Votre conclusion/).fill("Conclusion fictive.");
   await module.getByRole("button", { name: "Publier", exact: true }).click();
-  await module.getByText("Une référence de source n’est pas qualifiée pour cet usage.", { exact: true }).waitFor();
-  assert.deepEqual(anomalies.splice(0).map((x) => x.replace(/\/\d+\//, "/:id/")), ["422 POST /studio05/api/studies/:id/publications"], "seul refus attendu : la zone retenue");
-
-  // --- Zone retirée, révision 3 publiée avec la mesure déjà figée, puis relue et proposée au Parcours.
-  await famille(/Parcelles et repères/);
-  await module.getByRole("button", { name: "Retirer", exact: true }).click();
-  await enregistrer(3);
-  await aller("livrer");
-  await module.getByLabel(/^Votre conclusion/).fill("Conclusion fictive.");
-  await module.getByRole("button", { name: "Publier", exact: true }).click();
+  await section("publications");
   await module.getByRole("button", { name: "Voir", exact: true }).click();
   const publication = module.locator(".as-livrer-apercu .as-paper");
   for (const texte of ["Étude fictive en mer", "Conclusion fictive.", "Résultat enregistré"]) await publication.getByText(texte, { exact: true }).waitFor();
+  assert.match(await publication.locator("[data-livrer-vue-zone-etude]").innerText(), /Parcelle fictive percée/);
+  // La mesure publiée : valeur, unité, méthode, date et limites ; ses identifiants restent pliés.
+  const mesure = publication.locator("[data-livrer-mesure]");
+  assert.equal(await valeurDe(mesure, "Part du périmètre").innerText(), "62,77 %");
+  proche(nombre(await valeurDe(mesure, "Surface du périmètre mesuré").innerText()), PARCELLE_M2, 5, "surface publiée");
+  assert.match(await valeurDe(mesure, "Surface du périmètre mesuré").innerText(), / m²$/);
+  assert.equal(await valeurDe(mesure, "Méthode").innerText(), "Emprise d’une couche dans le périmètre, version 1");
+  assert.match(await valeurDe(mesure, "Mesure enregistrée le").innerText(), /^\d\d\.\d\d\.\d\d(\d\d)?,? \d\d:\d\d$/);
+  await publication.getByText("Hors périmètre, trous et contacts de bord", { exact: true }).waitFor();
+  const references = publication.locator("[data-livrer-references-mesures]");
+  assert.equal(await references.evaluate((d) => d.open), false, "références techniques pliées");
+  assert.match(await references.locator("ul").textContent(), /gdver_/);
+  const visible = await publication.innerText();
+  assert.doesNotMatch(visible, /gdver_|[0-9a-f]{64}|EPSG/, "aucun identifiant ni empreinte hors des références techniques");
   const [fichier] = await Promise.all([page.waitForEvent("download"), module.getByRole("button", { name: "Exporter en HTML", exact: true }).click()]);
   let html = "";
   for await (const morceau of await fichier.createReadStream()) html += morceau.toString();
-  assert.match(html, /Étude fictive en mer/);
+  for (const attendu of ["Étude fictive en mer", "62,77 %", "Hors périmètre, trous et contacts de bord"]) assert.ok(html.includes(attendu), attendu);
+  // Ni la forme ni la position de la parcelle ne sortent : aucune de ses coordonnées dans le fichier.
+  assert.doesNotMatch(html, /-2[78]\.99|-28\b|30\.00/);
+  await section("destinataires");
   await module.getByRole("button", { name: "Proposer au Parcours", exact: true }).click();
+  // La liste relue se présente pliée ; son résumé dit l'état de la remise.
+  await module.locator('details[data-livrer-section="destinataires"]:not([open])').waitFor();
+  await section("destinataires");
   await module.getByText("Proposée, en attente de l’administrateur", { exact: true }).waitFor();
   await capture("5-livrer");
 
   // --- Rechargement : l'étude rouverte garde sa révision, son récit et sa publication.
   await page.goto(BASE + "/studio/analyse-sites?onglet=cadrer");
-  await module.locator("summary").filter({ hasText: /^Études$/ }).click();
+  await module.locator("summary").filter({ hasText: /^Études/ }).click();
   const choisir = module.getByLabel("Choisir une étude", { exact: true });
   await choisir.locator("option").filter({ hasText: "Étude fictive en mer" }).waitFor({ state: "attached" });
   await choisir.selectOption({ label: "Étude fictive en mer" });
   await module.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
-  await module.getByText(/Étude fictive en mer \/ Révision 3$/).waitFor();
+  await module.getByText(/Étude fictive en mer \/ Révision 2$/).waitFor();
+  const entete = module.locator("[data-etat-etude]");
+  await entete.getByText("Révision 2 enregistrée", { exact: true }).waitFor();
+  assert.equal(await entete.innerText(), "Révision 2 enregistrée");
+  await module.getByLabel("Nom de l’étude", { exact: true }).fill("Étude fictive renommée");
+  await entete.getByText("modifications non enregistrées", { exact: true }).waitFor();
   await aller("livrer");
+  await section("publications");
   await module.getByText("À jour", { exact: true }).waitFor();
+  await section("destinataires");
   await module.getByText("Proposée, en attente de l’administrateur", { exact: true }).waitFor();
 
   assert.deepEqual(anomalies, [], "aucune erreur de page ni réponse en échec");
-  console.log(`Studio 05 sur le vrai serveur : parcelle percée de ${Math.round(PARCELLE_M2)} m², emprise 62,77 %, publication de la révision 3 proposée au Parcours. Catalogue du globe : ${catalogue ? `${catalogue.notices.length} sources` : "aucun"}.`);
+  console.log(`Studio 05 sur le vrai serveur : parcelle percée de ${Math.round(PARCELLE_M2)} m², emprise 62,77 %, publication de la révision 2 proposée au Parcours. Catalogue du globe : ${catalogue ? `${catalogue.notices.length} sources` : "aucun"}.`);
 } finally {
   await navigateur.close();
 }
