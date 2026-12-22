@@ -277,8 +277,8 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document).
-    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 513.2, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4).
+    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 492.2, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
