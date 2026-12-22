@@ -1653,8 +1653,11 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
         telechargerFichier(new Blob([r.contenu], { type: "text/plain;charset=utf-8" }), `${nom}.${format}`.replace(/[^\w.-]+/g, "_"));
         const omis = r.omis.aretesLibres + r.omis.annotations > 0 ? ` ${t("planche.export.omis", { aretes: String(r.omis.aretesLibres), annotations: String(r.omis.annotations) })}` : "";
         // Lot L19 (EX-SAVE-04) : une surface ouverte n'est jamais annoncée comme un solide étanche.
-        const ouverts = r.nonEtanches > 0 ? ` ${t("planche.export.non-etanches", { nombre: String(r.nonEtanches) })}` : "";
-        setMessage(t("planche.export.maillage", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles) }) + omis + ouverts);
+        const nonMesurables = r.nonMesurables ?? 0;
+        const surfaces = r.nonEtanches - nonMesurables;
+        const ouverts = surfaces > 0 ? ` ${t("planche.export.non-etanches", { nombre: String(surfaces) })}` : "";
+        const inexacts = nonMesurables > 0 ? ` ${t("planche.export.non-mesurables", { nombre: String(nonMesurables) })}` : "";
+        setMessage(t("planche.export.maillage", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles) }) + omis + ouverts + inexacts);
       },
       telechargerPng: async () => {
         const blob = await vueRef.current?.capture();

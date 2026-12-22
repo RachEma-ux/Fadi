@@ -5,7 +5,10 @@ import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilImpress
 import type { DemandeImpression, ReponseImpression } from "./impression-3d.worker";
 
 type Rapport = Extract<ReponseImpression, { genre: "fini" }>["rapport"];
-type MotifRefusStl = Exclude<Extract<ReturnType<typeof exporterStlImpression>, { ok: false }>["raison"], "ouvert">;
+/** Refus que la personne peut lever après lecture du motif. */
+type RefusForcable = "ouvert" | "non-mesurable";
+const forcable = (r: string): r is RefusForcable => r === "ouvert" || r === "non-mesurable";
+type MotifRefusStl = Exclude<Extract<ReturnType<typeof exporterStlImpression>, { ok: false }>["raison"], RefusForcable>;
 type Champ = "x" | "y" | "z" | "echelle" | "seuil";
 type Champs = Record<Champ, string>;
 type Phase = "maillage" | "rayons" | "trop-long" | "erreur";
@@ -81,7 +84,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
     });
   };
   const [phase, setPhase] = useState<Phase | null>(null);
-  const [forcer, setForcer] = useState(false);
+  const [forcer, setForcer] = useState<RefusForcable | null>(null);
   const [affiche, setAffiche] = useState(false);
   const [refus, setRefus] = useState<MotifRefusStl | null>(null);
   const [termine, setTermine] = useState<{ rapport: Rapport; cle: string; modele: Modele } | null>(null);
@@ -97,7 +100,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const compteParois = compterFacesParois(parois);
 
   useEffect(() => {
-    setPhase(null); setTermine(null); setForcer(false); setAffiche(false); setRefus(null);
+    setPhase(null); setTermine(null); setForcer(null); setAffiche(false); setRefus(null);
     return () => actif.current?.();
   }, [cle, modele]);
 
@@ -110,7 +113,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
 
   const lancer = () => {
     actif.current?.();
-    setTermine(null); setForcer(false); setAffiche(false); setRefus(null);
+    setTermine(null); setForcer(null); setAffiche(false); setRefus(null);
     if (!ok) return;
     if (typeof Worker === "undefined") { setPhase("erreur"); return; }
     let w: Worker;
@@ -138,8 +141,8 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const stl = (accord: boolean) => {
     if (!rapport) return;
     const r = exporterStlImpression(rapport, echelle, accord);
-    setForcer(!r.ok && r.raison === "ouvert");
-    setRefus(!r.ok && r.raison !== "ouvert" ? r.raison : null);
+    setForcer(!r.ok && forcable(r.raison) ? r.raison : null);
+    setRefus(!r.ok && !forcable(r.raison) ? r.raison : null);
     if (r.ok) exporter(r.export.contenu);
   };
   const prendre = (p: ProfilImpression) => {
@@ -188,6 +191,11 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p data-impression-borne>{t("planche.impression.borne", { valeurs: bilan.borneParAxe.join(" / ") })}</p>
         <h4>{t("planche.impression.ouverts")}</h4>
         <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        {bilan.nonMesurables.length > 0 && <div data-impression-non-mesurables>
+          <h4>{t("planche.impression.non-mesurables")}</h4>
+          <p className="inspecteur-aide">{t("planche.impression.non-mesurables-motif")}</p>
+          <ul>{bilan.nonMesurables.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        </div>}
         {bilan.volumesNuls.length > 0 && <div data-impression-volume-nul>
           <h4>{t("planche.impression.volumes-nuls")}</h4>
           <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
@@ -203,7 +211,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         </> : <p role="status">{t("planche.impression.limite")}</p>)}
         <p className="inspecteur-aide">{t("planche.impression.stl-aide")}</p>
         <button type="button" data-impression-exporter onClick={() => stl(false)}>{t("planche.impression.stl")}</button>
-        {forcer && <><p role="alert">{t("planche.impression.refus")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
+        {forcer && <><p role="alert">{t(forcer === "ouvert" ? "planche.impression.refus" : "planche.impression.refus-non-mesurable")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
         {refus && <p role="alert" data-impression-refus={refus}>{t(CLE_REFUS_STL[refus])}</p>}
       </>}
     </section>
