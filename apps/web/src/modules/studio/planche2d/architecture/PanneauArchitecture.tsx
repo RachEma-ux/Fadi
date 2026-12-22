@@ -34,6 +34,7 @@ export interface PropsPanneauArchitecture {
 
 const m3 = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m³`;
 const m = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m`;
+const m2 = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m²`;
 
 function Nombre({ nom, libelle, valeur, surValeur }: { nom: string; libelle: string; valeur: number; surValeur: (v: number) => void }) {
   return <label>{libelle}<input type="number" step="any" required name={nom} value={Number.isFinite(valeur) ? valeur : ""} onChange={(e) => surValeur(e.target.value === "" ? Number.NaN : e.target.valueAsNumber)} data-studio-champ-architecture={nom} /></label>;
@@ -173,6 +174,14 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
         <dt>Longueur des montants et des échelons</dt><dd translate="no">{m(q.longueurMontants + q.longueurEchelons)}</dd>
         <dt>Volume de matière</dt><dd translate="no">{m3(q.volume)}</dd>
       </dl>}
+      {/* Dalle (LOD-S2) : vides et statut de l'épaisseur ; rien n'est déduit d'une épaisseur de représentation. */}
+      {choisi.type === "slab" && <dl data-studio-dalle-fiche="" data-studio-vides={choisi.holes?.length ?? 0} data-studio-statut-epaisseur={choisi.statutEpaisseur ?? ""}>
+        <dt>Contour</dt><dd>{`${choisi.contour.length} sommets`}</dd>
+        <dt>Vides</dt><dd data-studio-dalle-vides="">{choisi.holes?.length ?? 0}</dd>
+        {q?.type === "slab" && q.surface !== undefined && <><dt>Aire nette en plan</dt><dd translate="no">{m2(q.surface)}</dd></>}
+        {choisi.statutEpaisseur === "representation" && <><dt>Épaisseur structurelle</dt><dd>Non évalué</dd></>}
+        {choisi.statutEpaisseur === "representation" && <><dt>Matériau</dt><dd>Non évalué</dd></>}
+      </dl>}
       {choisi.type !== "opening" && <label>Niveau de rattachement<select value={choisi.niveauId ?? ""} disabled={!modifiable} onChange={(e) => envoyer(commandeRattacherNiveau(choisi, e.target.value))} data-studio-rattacher-niveau={choisi.id}>
         <option value="">Aucun niveau</option>
         {[...(doc.niveaux ?? [])].sort((a, b) => a.cote - b.cote).map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
@@ -192,7 +201,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
           <Nombre nom="edition-base" libelle="Cote de la sous-face z (m)" valeur={edition.base} surValeur={(base) => setEdition({ ...edition, base })} />
         </> : edition.type === "slab" ? <>
           <label>Contour (x y ; …)<input type="text" required value={edition.contour} onChange={(e) => setEdition({ ...edition, contour: e.target.value })} data-studio-champ-architecture="edition-contour" /></label>
-          <Nombre nom="edition-epaisseur" libelle="Épaisseur (m)" valeur={edition.epaisseur} surValeur={(epaisseur) => setEdition({ ...edition, epaisseur })} />
+          <Nombre nom="edition-epaisseur" libelle={choisi.type === "slab" && choisi.statutEpaisseur === "representation" ? "Épaisseur de représentation (m)" : "Épaisseur (m)"} valeur={edition.epaisseur} surValeur={(epaisseur) => setEdition({ ...edition, epaisseur })} />
           <Nombre nom="edition-base" libelle="Cote de la sous-face z (m)" valeur={edition.base} surValeur={(base) => setEdition({ ...edition, base })} />
         </> : edition.type === "ladder" ? <>
           <label>Pied (x y)<input type="text" required value={edition.pied} onChange={(e) => setEdition({ ...edition, pied: e.target.value })} data-studio-champ-architecture="edition-pied" /></label>

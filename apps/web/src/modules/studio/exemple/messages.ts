@@ -1,4 +1,4 @@
-import type { CodeRefusPoteauP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118 } from "@parcours/atelier-model/studio-exemples";
 
 export const MESSAGES_EXEMPLE_STUDIO = {
   rapport: "Rapport de conversion",
@@ -18,7 +18,41 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   typePoteauSource: "Poteau de source",
   fidelitePoteauSource: "Implantation d’esquisse conservée dans la révision",
   refusAutre: "Poteau de source refusé",
+  dalles: "Dalles de source",
+  resumeDalles: "{0} dalles",
+  resumeDalle: "{0} dalle",
+  resumeVides: "{0} vides",
+  resumeVide: "{0} vide",
+  resumeRefusees: "{0} refusées",
+  resumeRefusee: "{0} refusée",
+  dallesReprises: "Dalles reprises",
+  videsReportes: "Vides reportés dans les dalles",
+  dallesRefusees: "Dalles refusées",
+  planSeul: "Dalles dessinées en plan seulement",
+  epaisseurStructurelle: "Épaisseur structurelle",
+  epaisseurRepresentation: "Épaisseur de représentation (esquisse)",
+  epaisseurDeclaree: "Épaisseur déclarée par l’exemple, non reprise",
+  motifEpaisseurDeclaree: "Elle diffère de l’épaisseur de représentation dessinée ; l’épaisseur structurelle reste non évaluée.",
+  quantitesStructurelles: "Quantités structurelles",
+  dallesParNiveau: "Dalles par niveau",
+  colNiveau: "Niveau",
+  colDalle: "Dalle",
+  colSommets: "Sommets",
+  colVides: "Vides",
+  colAireContour: "Aire du contour (m²)",
+  colAireNette: "Aire nette en plan (m²)",
+  legendeAires: "Aire nette en plan = aire du contour moins celle des vides, dérivée de la géométrie ; ni volume ni charge.",
+  metres: "{0} m",
+  refusDalleAutre: "Dalle de source refusée",
 } as const;
+
+export const LIBELLES_REFUS_DALLES = {
+  "contour-invalide": "Contour de dalle invalide",
+  "vide-invalide": "Vide invalide",
+  "vides-incompatibles": "Vide hors du contour ou qui en recouvre un autre",
+  "identifiant-duplique": "Identifiant de dalle dupliqué",
+  "niveau-invalide": "Niveau de la dalle refusé",
+} as const satisfies Record<CodeRefusDalleP118, string>;
 
 export const LIBELLES_REFUS_POTEAUX = {
   "entree-invalide": "Entrée invalide",

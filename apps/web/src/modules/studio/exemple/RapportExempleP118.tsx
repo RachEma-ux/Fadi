@@ -1,6 +1,89 @@
-import type { RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 import type { StudioExempleRapport } from "../../../lib/api";
-import { LIBELLES_REFUS_POTEAUX, MESSAGES_EXEMPLE_STUDIO as messages } from "./messages";
+import { LOCALE } from "../../../lib/i18n";
+import { LIBELLES_REFUS_DALLES, LIBELLES_REFUS_POTEAUX, MESSAGES_EXEMPLE_STUDIO as messages } from "./messages";
+
+const FAMILLE_DALLE = "paths · floor-slab";
+const AIRE = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const LONGUEUR = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
+const metres = (v: number) => messages.metres.replace("{0}", LONGUEUR.format(v));
+const compte = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un).replace("{0}", String(n));
+const valeurs = (liste: (number | null)[]) => [...new Set(liste.filter((v): v is number => v !== null))].sort((a, b) => a - b);
+
+/** Dalles de source (conversion 4, LOD-S2) : bilan replié par défaut, résumé d’une ligne, détail par niveau replié. */
+function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
+  const parNiveau = niveaux.flatMap((n) => (n.rapport.dalles ? [{ n, d: n.rapport.dalles }] : []));
+  if (!parNiveau.length) return null;
+  const total = (champ: "converties" | "refusees" | "vides" | "videsConvertis" | "planSeul") => parNiveau.reduce((s, { d }) => s + d[champ], 0);
+  const dalles = parNiveau.flatMap(({ n, d }) => d.dalles.map((x) => ({ niveau: n.nom, ...x })));
+  const representation = valeurs(dalles.map((x) => x.epaisseurRepresentation));
+  const declarees = valeurs(dalles.map((x) => x.epaisseurDeclaree)).filter((v) => !representation.includes(v));
+  const resume = [
+    compte(total("converties"), messages.resumeDalle, messages.resumeDalles),
+    compte(total("videsConvertis"), messages.resumeVide, messages.resumeVides),
+    compte(total("refusees"), messages.resumeRefusee, messages.resumeRefusees),
+  ].join(" · ");
+  return (
+    <details data-studio-dalles-source>
+      <summary><span>{messages.dalles}</span> <span data-studio-dalles-resume>{resume}</span></summary>
+      <dl>
+        <div><dt>{messages.dallesReprises}</dt><dd data-studio-dalles-converties>{total("converties")}</dd></div>
+        <div><dt>{messages.videsReportes}</dt><dd data-studio-dalles-vides>{total("videsConvertis")}</dd></div>
+        <div><dt>{messages.dallesRefusees}</dt><dd data-studio-dalles-refusees>{total("refusees")}</dd></div>
+        {total("planSeul") > 0 && <div><dt>{messages.planSeul}</dt><dd>{total("planSeul")}</dd></div>}
+        <div><dt>{messages.epaisseurStructurelle}</dt><dd>{messages.nonEvalue}</dd></div>
+        {representation.length > 0 && <div><dt>{messages.epaisseurRepresentation}</dt><dd data-studio-dalles-representation>{representation.map(metres).join(", ")}</dd></div>}
+        {declarees.length > 0 && (
+          <div data-studio-dalles-epaisseur-declaree>
+            <dt>{messages.epaisseurDeclaree}</dt>
+            <dd>{declarees.map(metres).join(", ")}<br /><small>{messages.motifEpaisseurDeclaree}</small></dd>
+          </div>
+        )}
+        <div><dt>{messages.materiau}</dt><dd>{messages.nonEvalue}</dd></div>
+        <div><dt>{messages.quantitesStructurelles}</dt><dd>{messages.nonEvalue}</dd></div>
+        <div><dt>{messages.source}</dt><dd>{messages.modelNatif}</dd></div>
+      </dl>
+      {dalles.length > 0 && (
+        <details data-studio-dalles-par-niveau>
+          <summary>{messages.dallesParNiveau}</summary>
+          <table>
+            <thead><tr>
+              <th scope="col">{messages.colNiveau}</th><th scope="col">{messages.colDalle}</th><th scope="col">{messages.colSommets}</th>
+              <th scope="col">{messages.colVides}</th><th scope="col">{messages.colAireContour}</th><th scope="col">{messages.colAireNette}</th>
+            </tr></thead>
+            <tbody>
+              {dalles.map((x) => (
+                <tr key={x.id} data-studio-dalle={x.id}>
+                  <td translate="no">{x.niveau}</td><td><code translate="no">{x.id}</code></td><td>{x.sommets}</td><td>{x.vides.length}</td>
+                  <td>{AIRE.format(x.aireContour)}</td><td data-studio-dalle-aire-nette>{AIRE.format(x.aireNette)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>{messages.legendeAires}</p>
+        </details>
+      )}
+    </details>
+  );
+}
+
+/** Refus de source identifiés (poteaux, dalles) : libellé du code et identifiant natif quand il est documenté. */
+function ListeRefus({ refus, libelle, autre, aria }: {
+  refus: StudioExempleRapport["niveaux"][number]["rapport"]["refus"];
+  libelle: (code: CodeRefusPoteauP118 | CodeRefusDalleP118 | undefined) => string | undefined; autre: string; aria: string;
+}) {
+  if (!refus.length) return null;
+  return (
+    <ul aria-label={aria}>
+      {refus.map(({ code, sourceId, repere }, i) => (
+        <li key={`${sourceId ?? repere ?? code}-${i}`}>
+          <span>{libelle(code) || autre}</span>
+          {(sourceId ?? repere) && <> <code translate="no">{sourceId ?? repere}</code></>}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function BilanPoteaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
   const bilans = niveaux.flatMap(({ rapport }) => rapport.poteaux ? [rapport.poteaux] : []);
@@ -34,9 +117,12 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
     <details data-studio-exemple-rapport>
       <summary>{historique ? messages.rapportHistorique.replace("{0}", String(absents)) : messages.rapport}</summary>
       {!historique && <BilanPoteaux niveaux={rapport.niveaux} />}
+      {!historique && <BilanDalles niveaux={rapport.niveaux} />}
       {rapport.niveaux.map((n) => {
         const refusPoteaux = historique ? [] : n.rapport.refus.filter((refus) => refus.famille === "columns");
-        const refusAutres = n.rapport.refus.length - refusPoteaux.length;
+        // Dalles refusées (LOD-S2) : identifiant de la dalle, et celui du vide en cause quand il y en a un.
+        const refusDalles = n.rapport.refus.filter((r) => r.famille === FAMILLE_DALLE || r.famille === `${FAMILLE_DALLE} · holes`).map((r) => ({ ...r, sourceId: r.sourceId ?? r.id }));
+        const refusAutres = n.rapport.refus.length - refusPoteaux.length - refusDalles.length;
         return (
           <section key={n.niveauId} data-studio-exemple-niveau={n.niveauId}>
             <h4 translate="no">{n.nom}</h4>
@@ -50,16 +136,10 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
               </ul>
             ) : <p>{messages.aucunAbsent}</p>}
             {refusAutres > 0 && <p>{messages.nombreRefus.replace("{0}", String(refusAutres))}</p>}
-            {refusPoteaux.length > 0 && (
-              <ul aria-label={messages.refuses}>
-                {refusPoteaux.map(({ code, sourceId, repere }, i) => (
-                  <li key={`${sourceId ?? repere ?? code}-${i}`}>
-                    <span>{(code && LIBELLES_REFUS_POTEAUX[code]) || messages.refusAutre}</span>
-                    {(sourceId ?? repere) && <> <code translate="no">{sourceId ?? repere}</code></>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ListeRefus refus={refusPoteaux} aria={messages.refuses} autre={messages.refusAutre}
+              libelle={(code) => (code && code in LIBELLES_REFUS_POTEAUX ? LIBELLES_REFUS_POTEAUX[code as CodeRefusPoteauP118] : undefined)} />
+            <ListeRefus refus={refusDalles} aria={messages.dallesRefusees} autre={messages.refusDalleAutre}
+              libelle={(code) => (code && code in LIBELLES_REFUS_DALLES ? LIBELLES_REFUS_DALLES[code as CodeRefusDalleP118] : undefined)} />
           </section>
         );
       })}
