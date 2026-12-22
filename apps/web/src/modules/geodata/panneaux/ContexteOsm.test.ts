@@ -110,3 +110,17 @@ describe("GEO-OSM, fiche de source (règle du 22.12.2026)", () => {
     }
   });
 });
+
+describe("GEO-OSM, réglage du fournisseur refusé (revue E-27, P2-3)", () => {
+  it("le refus est affiché avec son motif, jamais comme « aucun fournisseur configuré »", () => {
+    const motif = "Fournisseur Overpass refusé par la configuration : hôte overpass.exemple.test absent de la fiche de source.";
+    const l = lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif, baseOsm: null, lueLe: null })), {
+      fournisseurConfigure: false, budget: { faites: 0, parJour: null }, fournisseur: { etat: "refuse", motif: "hôte overpass.exemple.test absent de la fiche de source" },
+      objets: { type: "FeatureCollection", features: [] },
+    });
+    const html = rendre({ couche: "voirie", etat: etat({ lecture: l }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
+    expect(html).toContain(`Non évaluée : ${motif} (9 maille(s)`);
+    expect(html).toContain("Fournisseur refusé par la configuration : hôte overpass.exemple.test absent de la fiche de source.");
+    expect(html).not.toContain("aucun fournisseur configuré");
+  });
+});

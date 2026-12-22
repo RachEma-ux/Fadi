@@ -1,7 +1,8 @@
 /**
  * GEO-OSM · Lecture de la voirie et du bâti OpenStreetMap par mailles fixes, auprès du fournisseur Overpass réglé.
  *
- * Fournisseur : adresse lue dans `OSM_OVERPASS_URL` (https), **sans valeur par défaut** ; le serveur public
+ * Fournisseur : adresse lue dans `OSM_OVERPASS_URL` (https, hôte de la liste fermée de la fiche de connecteur, aucune
+ * redirection suivie), **sans valeur par défaut** ; le serveur public
  * overpass-api.de est refusé (sa règle d'usage exclut les applications qui ne font qu'afficher les données OSM, et
  * l'usage commercial : wiki OSM « Overpass API » et conditions FOSSGIS, relues le 22.12.2026). Budget de requêtes par jour
  * dans `OSM_OVERPASS_BUDGET_JOUR`, sans valeur par défaut : il se règle selon la règle du fournisseur choisi. Sans l'un
@@ -19,7 +20,8 @@
  * Le stockage et le transport sont injectés (tests sans base ni réseau) ; `stockagePg` (`osm-emprise-pg.ts`) est celui de l'API.
  */
 import {
-  decisionLectureOsm, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM, requeteOverpass, USAGES_OSM_LECTURE,
+  decisionLectureOsm, estAdresseIp, hoteAutorise, hoteNormalise, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM,
+  requeteOverpass, USAGES_OSM_LECTURE,
   type CoucheOsm, type LectureFicheConnecteur, type LectureMaille, type ObjetOsm,
 } from "@parcours/geodata-model";
 import { lireFicheConnecteur } from "./fiche-connecteur.js";
@@ -49,16 +51,35 @@ export function agentOsm(contact: string | undefined): string {
   return `${AGENT_OSM.replace(/\)$/, "")}; ${u.origin})`;
 }
 
-/** Fournisseur réglé, sinon `null`. Une adresse non https ou celle du serveur public FOSSGIS est refusée. */
-export function fournisseurOsm(env: NodeJS.ProcessEnv = process.env): FournisseurOsm | null {
+/** Réglage du fournisseur : absent (aucune lecture), refusé (motif rendu à l'interface) ou configuré. */
+export type ReglageFournisseurOsm =
+  | { readonly etat: "absent" }
+  | { readonly etat: "refuse"; readonly motif: string }
+  | { readonly etat: "configure"; readonly fournisseur: FournisseurOsm };
+
+/**
+ * Fournisseur réglé (`OSM_OVERPASS_URL`, `OSM_OVERPASS_BUDGET_JOUR`), contrôlé contre la fiche de connecteur : adresse
+ * https sans port ni identifiants, hôte comparé **normalisé** (minuscules, point final retiré) à la liste fermée des hôtes
+ * de la fiche, adresse IP refusée. Le serveur public overpass-api.de reste exclu par sa règle d'usage. Un refus n'est
+ * jamais confondu avec l'absence de réglage : son motif est rendu.
+ */
+export function fournisseurOsm(env: NodeJS.ProcessEnv, fiche: LectureFicheConnecteur): ReglageFournisseurOsm {
   const url = env["OSM_OVERPASS_URL"]?.trim();
   const budget = Number(env["OSM_OVERPASS_BUDGET_JOUR"]);
-  if (!url || !Number.isSafeInteger(budget) || budget <= 0) return null;
+  if (!url || !Number.isSafeInteger(budget) || budget <= 0) return { etat: "absent" };
+  const refus = (motif: string): ReglageFournisseurOsm => ({ etat: "refuse", motif });
   let u: URL;
-  try { u = new URL(url); } catch { throw new Error("OSM_OVERPASS_URL invalide : adresse https attendue."); }
-  if (u.protocol !== "https:") throw new Error("OSM_OVERPASS_URL invalide : adresse https attendue.");
-  if (/(^|\.)overpass-api\.de$/i.test(u.hostname)) throw new Error("OSM_OVERPASS_URL : le serveur public overpass-api.de est exclu par sa règle d'usage.");
-  return { url, budgetJour: budget, agent: agentOsm(env["OSM_OVERPASS_CONTACT"]) };
+  try { u = new URL(url); } catch { return refus("adresse illisible"); }
+  if (u.protocol !== "https:") return refus("adresse https attendue");
+  const hote = u.hostname.toLowerCase().replace(/\.+$/, "");
+  if (/(^|\.)overpass-api\.de$/.test(hote)) return refus("le serveur public overpass-api.de est exclu par sa règle d'usage");
+  if (estAdresseIp(hote)) return refus("adresse IP refusée, nom d'hôte attendu");
+  if (u.port || u.username || u.password) return refus("port explicite ou identifiants refusés");
+  if (fiche.etat !== "valide") return refus("aucune fiche de source valide ne liste d'hôte autorisé");
+  if (hoteNormalise(url) === null || !hoteAutorise(url, fiche.fiche)) return refus(`hôte ${hote} absent de la fiche de source`);
+  let agent: string;
+  try { agent = agentOsm(env["OSM_OVERPASS_CONTACT"]); } catch (e) { return refus((e as Error).message); }
+  return { etat: "configure", fournisseur: { url, budgetJour: budget, agent } };
 }
 
 export interface MailleStockee {
@@ -84,7 +105,7 @@ export interface StockageOsm {
   noterRequete(couche: CoucheOsm, statut: number | null, maintenant: Date, ficheEmpreinte: string): Promise<void>;
 }
 
-export type TransportOsm = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<Response>;
+export type TransportOsm = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal; redirect: "manual" }) => Promise<Response>;
 
 /** État d'une maille rendu à l'interface et à la Planche. */
 export interface EtatMaille {
@@ -132,6 +153,8 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
   readonly fiche: LectureFicheConnecteur;
   readonly stockage: StockageOsm;
   readonly fournisseur: FournisseurOsm | null;
+  /** Motif du refus du réglage (`fournisseurOsm`), rendu à la place de « aucun fournisseur ». */
+  readonly refusFournisseur?: string;
   readonly transport?: TransportOsm;
   readonly maintenant?: () => Date;
 }): Promise<{ readonly etats: EtatMaille[]; readonly lues: MailleStockee[] }> {
@@ -147,7 +170,9 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
     const empreinte = o.fiche.etat === "valide" && motifFiche === null ? o.fiche.empreinte : null;
     if (empreinte === null) for (const m of aLire) motifs.set(m, motifFiche ?? MOTIFS_OSM.nonLue);
     else if (!d.autorisee) for (const m of aLire) motifs.set(m, d.motif);
-    else if (!o.fournisseur) for (const m of aLire) motifs.set(m, MOTIFS_OSM.fournisseurAbsent);
+    else if (!o.fournisseur) for (const m of aLire) motifs.set(m, o.refusFournisseur ? `${MOTIFS_OSM.fournisseurRefuse} ${o.refusFournisseur}.` : MOTIFS_OSM.fournisseurAbsent);
+    // Défense en profondeur : l'hôte est recontrôlé contre la fiche de l'appel, même pour un fournisseur injecté.
+    else if (o.fiche.etat !== "valide" || !hoteAutorise(o.fournisseur.url, o.fiche.fiche)) for (const m of aLire) motifs.set(m, `${MOTIFS_OSM.fournisseurRefuse} hôte absent de la fiche de source.`);
     else {
       const transport = o.transport ?? ((url, init) => fetch(url, init));
       for (const m of aLire) {
@@ -160,10 +185,12 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         try {
           const r = await transport(o.fournisseur.url, {
             method: "POST", headers: { "User-Agent": o.fournisseur.agent ?? AGENT_OSM, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-            body: `data=${encodeURIComponent(requeteOverpass(couche, m))}`, signal: AbortSignal.timeout(DELAI_MS),
+            body: `data=${encodeURIComponent(requeteOverpass(couche, m))}`, signal: AbortSignal.timeout(DELAI_MS), redirect: "manual",
           });
           statut = r.status;
-          if (r.status === 429 || r.status >= 500) { reculJusqua = maintenant().getTime() + RECUL_MS; lecture = { etat: "non-evaluee", motif: r.status === 429 ? MOTIFS_OSM.recul : MOTIFS_OSM.indisponible }; }
+          // Aucune redirection suivie : la réponse doit venir de l'hôte autorisé par la fiche.
+          if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.redirection };
+          else if (r.status === 429 || r.status >= 500) { reculJusqua = maintenant().getTime() + RECUL_MS; lecture = { etat: "non-evaluee", motif: r.status === 429 ? MOTIFS_OSM.recul : MOTIFS_OSM.indisponible }; }
           else if (!r.ok) lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
           else lecture = lireReponseOverpass(couche, await r.text());
         } catch {

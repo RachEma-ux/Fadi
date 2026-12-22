@@ -39,14 +39,18 @@ osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   if (!couche || !d.success || !vue) return erreur(res, 400, "invalid_input", "Couche (voirie ou bati) et emprise (ouest,sud,est,nord en WGS 84) attendues.", { champs: ["couche", "bbox"] });
   const bloc = blocAnonymise(vue);
   const fiche = ficheOsm();
-  let fournisseur;
-  try { fournisseur = fournisseurOsm(); } catch { fournisseur = null; }
-  const { etats, lues } = await lireMaillesOsm(couche, bloc.mailles, { mode: d.data.mode, sitePriveActif: sitePriveActifCourant(), fiche, stockage: stockagePg, fournisseur });
+  const reglage = fournisseurOsm(process.env, fiche);
+  const fournisseur = reglage.etat === "configure" ? reglage.fournisseur : null;
+  const { etats, lues } = await lireMaillesOsm(couche, bloc.mailles, {
+    mode: d.data.mode, sitePriveActif: sitePriveActifCourant(), fiche, stockage: stockagePg, fournisseur,
+    ...(reglage.etat === "refuse" ? { refusFournisseur: reglage.motif } : {}),
+  });
   const objets = objetsDansEmprise(lues, bloc.emprise);
   const faites = await stockagePg.requetesDepuis(DEBUT_JOUR(new Date()));
   res.json({
     couche, coucheId: COUCHES_OSM_EMPRISE[couche].id, bloc: bloc.emprise, mailles: etats,
     sitePriveActif: sitePriveActifCourant(), fournisseurConfigure: fournisseur !== null,
+    fournisseur: reglage.etat === "refuse" ? { etat: "refuse", motif: reglage.motif } : { etat: reglage.etat, motif: null },
     budget: { faites, parJour: fournisseur?.budgetJour ?? null },
     fiche: etatFiche(fiche),
     attribution: fiche.etat === "valide" ? fiche.fiche.attribution : null,

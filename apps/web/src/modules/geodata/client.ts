@@ -628,6 +628,8 @@ export interface MailleOsmRecue {
 export interface LectureOsmRecue {
   couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
   sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
+  /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
+  fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
   /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
   fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
   attribution: string | null; liens: { copyright: string; correction: string } | null;

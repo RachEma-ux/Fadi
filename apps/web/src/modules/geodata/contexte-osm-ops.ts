@@ -74,7 +74,8 @@ export function detailOsm(l: LectureOsmRecue | null): string[] {
     l.fiche.etat === "valide" && l.fiche.cle && l.fiche.empreinte ? `Fiche de source : ${l.fiche.cle} (empreinte ${l.fiche.empreinte.slice(0, 12)}).` : l.fiche.motif ? `Fiche de source : ${l.fiche.motif}.` : "Fiche de source non valide.",
     `Objets écartés (géométrie illisible ou anneau ouvert, jamais réparés) : ${ecartes}.`,
     ...(lues.some((m) => m.perimee) ? ["Mailles périmées servies : leur relecture a échoué."] : []),
-    l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Budget du jour : ${l.budget.faites} requête(s) sur ${l.budget.parJour}.`,
+    l.fournisseur?.etat === "refuse" ? `Fournisseur refusé par la configuration : ${l.fournisseur.motif ?? "motif non évalué"}.`
+      : l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Budget du jour : ${l.budget.faites} requête(s) sur ${l.budget.parJour}.`,
   ];
 }
 

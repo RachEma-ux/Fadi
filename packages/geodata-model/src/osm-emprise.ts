@@ -135,6 +135,8 @@ export function estBlocAnonymise(mailles: readonly string[]): boolean {
 /** Motifs d'une maille non évaluée (textes source, traduits par l'interface). */
 export const MOTIFS_OSM = Object.freeze({
   fournisseurAbsent: "Aucun fournisseur Overpass configuré.",
+  fournisseurRefuse: "Fournisseur Overpass refusé par la configuration :",
+  redirection: "Redirection du fournisseur Overpass refusée.",
   budget: "Quota du jour vers le fournisseur atteint.",
   indisponible: "Service OpenStreetMap indisponible.",
   recul: "Service OpenStreetMap saturé : nouvel essai après un délai.",

@@ -55,21 +55,56 @@ function transportSynthetique(statut = 200): TransportOsm & { appels: { url: str
   return f;
 }
 
-const FOURNISSEUR = { url: "https://overpass.exemple.test/api/interpreter", budgetJour: 50 };
+/** Hôte de la fiche livrée ; le transport est simulé (aucun appel réseau). */
+const FOURNISSEUR = { url: "https://overpass.private.coffee/api/interpreter", budgetJour: 50 };
 const T = new Date("2026-12-22T04:00:00Z");
 const BLOC = blocAnonymise([-7.3253, 33.7035, -7.3140, 33.7130]).mailles;
 
 describe("GEO-OSM, fournisseur réglé", () => {
   it("n'a aucune valeur par défaut : sans adresse ou sans budget, aucun fournisseur", () => {
-    expect(fournisseurOsm({})).toBeNull();
-    expect(fournisseurOsm({ OSM_OVERPASS_URL: FOURNISSEUR.url })).toBeNull();
-    expect(fournisseurOsm({ OSM_OVERPASS_BUDGET_JOUR: "50" })).toBeNull();
-    expect(fournisseurOsm({ OSM_OVERPASS_URL: FOURNISSEUR.url, OSM_OVERPASS_BUDGET_JOUR: "50" })).toEqual({ ...FOURNISSEUR, agent: AGENT_OSM });
+    expect(fournisseurOsm({}, FICHE)).toEqual({ etat: "absent" });
+    expect(fournisseurOsm({ OSM_OVERPASS_URL: FOURNISSEUR.url }, FICHE)).toEqual({ etat: "absent" });
+    expect(fournisseurOsm({ OSM_OVERPASS_BUDGET_JOUR: "50" }, FICHE)).toEqual({ etat: "absent" });
+    expect(fournisseurOsm({ OSM_OVERPASS_URL: FOURNISSEUR.url, OSM_OVERPASS_BUDGET_JOUR: "50" }, FICHE)).toEqual({ etat: "configure", fournisseur: { ...FOURNISSEUR, agent: AGENT_OSM } });
   });
-  it("refuse le serveur public overpass-api.de et une adresse non https", () => {
-    expect(() => fournisseurOsm({ OSM_OVERPASS_URL: "https://overpass-api.de/api/interpreter", OSM_OVERPASS_BUDGET_JOUR: "50" })).toThrow(/exclu/);
-    expect(() => fournisseurOsm({ OSM_OVERPASS_URL: "https://lz4.overpass-api.de/api/interpreter", OSM_OVERPASS_BUDGET_JOUR: "50" })).toThrow(/exclu/);
-    expect(() => fournisseurOsm({ OSM_OVERPASS_URL: "http://overpass.exemple.test/api", OSM_OVERPASS_BUDGET_JOUR: "50" })).toThrow(/https/);
+  it("refuse le serveur public overpass-api.de et une adresse non https, avec le motif", () => {
+    const r = (url: string) => fournisseurOsm({ OSM_OVERPASS_URL: url, OSM_OVERPASS_BUDGET_JOUR: "50" }, FICHE);
+    expect(r("https://overpass-api.de/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/exclu/) });
+    expect(r("https://lz4.overpass-api.de/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/exclu/) });
+    expect(r("http://overpass.private.coffee/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/https/) });
+  });
+  // P2-3 de la revue E-27 : hôte normalisé, adresse IP refusée, liste fermée de la fiche, refus jamais avalé.
+  it("compare l'hôte normalisé à la liste fermée de la fiche : casse et point final ne contournent rien", () => {
+    const r = (url: string) => fournisseurOsm({ OSM_OVERPASS_URL: url, OSM_OVERPASS_BUDGET_JOUR: "50" }, FICHE);
+    expect(r("https://OVERPASS.private.coffee./api/interpreter")).toMatchObject({ etat: "configure" });
+    expect(r("https://overpass-api.de./api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/exclu/) });
+    expect(r("https://OVERPASS-API.DE/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/exclu/) });
+    expect(r("https://127.0.0.1/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/adresse IP/) });
+    expect(r("https://[::1]/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/adresse IP/) });
+    expect(r("https://overpass.private.coffee:8443/api/interpreter")).toMatchObject({ etat: "refuse", motif: expect.stringMatching(/port/) });
+    expect(r("https://overpass.exemple.test/api/interpreter")).toMatchObject({ etat: "refuse", motif: "hôte overpass.exemple.test absent de la fiche de source" });
+    expect(r("https://private.coffee.attaquant.test/api")).toMatchObject({ etat: "refuse" });
+    expect(fournisseurOsm({ OSM_OVERPASS_URL: FOURNISSEUR.url, OSM_OVERPASS_BUDGET_JOUR: "50" }, { etat: "absente", motif: "x" })).toMatchObject({ etat: "refuse" });
+  });
+  it("le refus est rendu sur chaque maille, jamais confondu avec « aucun fournisseur », et rien ne part", async () => {
+    const tr = transportSynthetique();
+    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: null, refusFournisseur: "hôte overpass.exemple.test absent de la fiche de source", transport: tr, maintenant: () => T });
+    expect(tr.appels).toHaveLength(0);
+    expect(r.etats.every((e) => e.motif === `${MOTIFS_OSM.fournisseurRefuse} hôte overpass.exemple.test absent de la fiche de source.`)).toBe(true);
+    // Un fournisseur injecté hors de la liste est refusé aussi (défense en profondeur).
+    const tr2 = transportSynthetique();
+    const r2 = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: { url: "https://overpass.exemple.test/api", budgetJour: 50 }, transport: tr2, maintenant: () => T });
+    expect(tr2.appels).toHaveLength(0);
+    expect(r2.etats[0]?.motif).toMatch(/hôte absent de la fiche/);
+  });
+  it("aucune redirection n'est suivie : une réponse 3xx rend la maille non évaluée", async () => {
+    const vus: string[] = [];
+    const redirige = (async (_u: string, init: { redirect: string }) => { vus.push(init.redirect); return new Response("", { status: 302, headers: { location: "https://ailleurs.exemple.test/" } }); }) as unknown as TransportOsm;
+    const st = stockageMemoire();
+    const r = await lireMaillesOsm("voirie", BLOC.slice(0, 1), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: redirige, maintenant: () => T });
+    expect(vus).toEqual(["manual"]);
+    expect(r.etats[0]).toMatchObject({ etat: "non-evaluee", motif: MOTIFS_OSM.redirection });
+    expect(st.requetes).toHaveLength(1);
   });
   it("le User-Agent nomme l'application, sans adresse électronique ni donnée personnelle", () => {
     expect(AGENT_OSM).toMatch(/^Fadi-GeoData\//);
