@@ -23,7 +23,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
+  COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, roleCoucheContexte, type RoleCoucheContexte, maillesDeEmprise,
   couchesImportables, reponseObjetsEmpriseOsm, resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
   type CompteObjets, type CoucheJeu, type EtatCoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte, type LectureFicheConnecteur,
 } from "@parcours/geodata-model";
@@ -312,12 +312,20 @@ jeuxContexteRouter.get("/contexte/jeux/:id", async (req, res) => {
   res.json(rendu(j));
 });
 
-/** Titre d'une couche lisible par ce compte (T12-5, liste de Studio 05) ; `null` sinon : une couche illisible reste anonyme. */
-async function titreLisible(userId: string, coucheId: string, versionId: string): Promise<string | null> {
+/**
+ * Titre et rôle d'une couche lisible par ce compte (T12-5, liste de Studio 05 ; T12-6, rôle pour la Planche) ; `null`
+ * sinon : une couche illisible reste anonyme et sans rôle.
+ */
+async function coucheLisible(userId: string, coucheId: string, versionId: string): Promise<{ titre: string; role: RoleCoucheContexte } | null> {
   const osm = coucheOsmDeId(coucheId);
-  if (osm) return COUCHES_OSM_EMPRISE[osm].versionId === versionId ? COUCHES_OSM_EMPRISE[osm].titre : null;
+  if (osm) {
+    const d = COUCHES_OSM_EMPRISE[osm];
+    return d.versionId === versionId ? { titre: d.titre, role: roleCoucheContexte({ typeGeometrie: d.typeGeometrie, proprietesExposees: d.proprietesExposees, qualifiee: true }) } : null;
+  }
   const c = await coucheLisibleEmprise(userId, coucheId, versionId);
-  return typeof c?.["couche_titre"] === "string" ? c["couche_titre"] : null;
+  if (typeof c?.["couche_titre"] !== "string") return null;
+  return { titre: c["couche_titre"], role: roleCoucheContexte({ typeGeometrie: c["type_geometrie"],
+    proprietesExposees: Array.isArray(c["proprietes_exposees"]) ? c["proprietes_exposees"] : [], qualifiee: c["qualification"] === "qualifiee" }) };
 }
 
 /** Bornage et état de chaque couche d'un jeu lu, recomptés maintenant ; une couche devenue illisible est « non évaluée ». */
@@ -329,12 +337,13 @@ function attributionFicheOsm(): { attribution: string; liens: { copyright: strin
 
 async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) {
   const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
-  const couches: { coucheId: string; versionId: string; titre: string | null; etat: EtatCoucheJeu }[] = [];
+  const couches: { coucheId: string; versionId: string; titre: string | null; role: RoleCoucheContexte | null; etat: EtatCoucheJeu }[] = [];
   for (const c of j.jeu.couches) {
     const r = b.ok ? await compterObjets(userId, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
     const compte: CompteObjets = r === null ? { etat: "non-evalue", motif: b.ok ? "couche-non-lisible" : b.motif }
       : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
-    couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: await titreLisible(userId, c.coucheId, c.versionId), etat: etatCoucheJeu(c, compte) });
+    const l = await coucheLisible(userId, c.coucheId, c.versionId);
+    couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: l?.titre ?? null, role: l?.role ?? null, etat: etatCoucheJeu(c, compte) });
   }
   // Attribution OpenStreetMap : celle de la fiche de source, dès qu'une couche OSM figure au jeu (un nombre tiré d'OSM
   // est montré, comptage compris) ; aucune valeur de repli dans le code (GEO-OSM P3-1).

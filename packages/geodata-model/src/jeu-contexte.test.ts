@@ -3,6 +3,7 @@ import {
   LIMITES_LECTURE_EMPRISE, METRES_PAR_DEGRE, bornageCarre, centreRendu, coteMaxAuCentre, coucheCandidate, couchesImportables, etatCoucheJeu,
   gabaritsProposes, lireCompteObjets, preremplirJeu, resumeJeu, validerGabarit, validerJeu, type GabaritContexte,
 } from "./jeu-contexte.js";
+import { roleCoucheContexte } from "./jeu-contexte.js";
 
 const P118 = { repere: "geographic" as const, longitude: -7.319659, latitude: 33.7082315 };
 const gabarit: GabaritContexte = {
@@ -161,5 +162,18 @@ describe("T12-1 · site privé", () => {
     expect(centreRendu({ centre: P118 }, true, false)).toBeNull();
     expect(centreRendu({ centre: P118 }, true, true)).toEqual(P118);
     expect(centreRendu({ centre: P118 }, false, false)).toEqual(P118);
+  });
+});
+
+describe("T12-6 · rôle d'une couche pour la Planche", () => {
+  it("la géométrie limite les rôles, la déclaration de la couche les décide", () => {
+    expect(roleCoucheContexte({ typeGeometrie: "ligne", proprietesExposees: ["highway"], qualifiee: true })).toEqual({ declare: "voirie", compatibles: ["voirie"] });
+    expect(roleCoucheContexte({ typeGeometrie: "polygone", proprietesExposees: ["building", "height"], qualifiee: true })).toEqual({ declare: "bati", compatibles: ["bati"] });
+    // Sans déclaration, ou version non qualifiée : aucun rôle présumé, l'utilisateur choisit parmi les compatibles.
+    expect(roleCoucheContexte({ typeGeometrie: "ligne", proprietesExposees: ["waterway"], qualifiee: true })).toEqual({ declare: null, compatibles: ["voirie"] });
+    expect(roleCoucheContexte({ typeGeometrie: "ligne", proprietesExposees: ["highway"], qualifiee: false })).toEqual({ declare: null, compatibles: ["voirie"] });
+    // Balise contraire à la géométrie : ni déclaré ni compatible au-delà de la géométrie.
+    expect(roleCoucheContexte({ typeGeometrie: "polygone", proprietesExposees: ["highway"], qualifiee: true })).toEqual({ declare: null, compatibles: ["bati"] });
+    expect(roleCoucheContexte({ typeGeometrie: "point", proprietesExposees: ["building"], qualifiee: true })).toEqual({ declare: null, compatibles: [] });
   });
 });

@@ -294,7 +294,7 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     };
     await ecrire([route("w1", 0), route("w2", 0.0002)]);
     const etat = (await a.get(`${JEUX}/${c.body.id}/etat`)).body;
-    expect(etat.couches[0]).toMatchObject({ titre: COUCHES_OSM_EMPRISE.voirie.titre, etat: { etat: "prete", disponibles: 2 } });
+    expect(etat.couches[0]).toMatchObject({ titre: COUCHES_OSM_EMPRISE.voirie.titre, role: { declare: "voirie", compatibles: ["voirie"] }, etat: { etat: "prete", disponibles: 2 } });
     // Un nombre tiré d'OSM porte l'attribution de la fiche de source (raccord GEO-OSM P3-1).
     expect(etat.attributionOsm).toMatchObject({ attribution: expect.stringContaining("OpenStreetMap"), liens: { copyright: expect.stringMatching(/^https:/) } });
     const demande = { revisionAttendue: 1, couches: [{ coucheId: voirie.coucheId, versionId: voirie.versionId }] };

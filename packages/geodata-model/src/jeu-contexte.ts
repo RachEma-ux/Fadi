@@ -320,3 +320,30 @@ export function couchesImportables<T extends { readonly coucheId: string }>(couc
 export function centreRendu(jeu: Pick<JeuContexte, "centre">, surSitePrive: boolean, estProprietaire: boolean): CentreContexte | null {
   return surSitePrive && !estProprietaire ? null : jeu.centre;
 }
+
+// ——— Rôle d'une couche pour la Planche (T12-6) ———
+
+export const ROLES_CONTEXTE = ["voirie", "bati"] as const;
+export type RoleContexte = (typeof ROLES_CONTEXTE)[number];
+
+/** Rôle d'une couche d'un jeu : déclaré par la couche (ou sa fiche), sinon `null` ; rôles que sa géométrie permet. */
+export interface RoleCoucheContexte {
+  readonly declare: RoleContexte | null;
+  readonly compatibles: readonly RoleContexte[];
+}
+
+/** Balise par laquelle une couche se déclare voirie ou bâti (celle des couches OSM à l'emprise et de F09.9). */
+const BALISE_ROLE: Readonly<Record<RoleContexte, string>> = Object.freeze({ voirie: "highway", bati: "building" });
+const GEOMETRIE_ROLE: Readonly<Record<RoleContexte, GeometrieContexte>> = Object.freeze({ voirie: "ligne", bati: "polygone" });
+
+/**
+ * Rôle d'une couche lue par la Planche. La géométrie limite les rôles possibles (ligne : voirie, polygone : bâti, point :
+ * aucun), elle ne les décide pas. Le rôle déclaré vient de la couche : balise `highway` ou `building` exposée par une
+ * version qualifiée (la déclaration des couches OSM à l'emprise est la même) ; sans déclaration, `declare` est `null` et
+ * l'utilisateur choisit parmi les rôles compatibles. Pur, testé.
+ */
+export function roleCoucheContexte(c: { readonly typeGeometrie: unknown; readonly proprietesExposees: readonly unknown[]; readonly qualifiee: boolean }): RoleCoucheContexte {
+  const compatibles = ROLES_CONTEXTE.filter((r) => GEOMETRIE_ROLE[r] === c.typeGeometrie);
+  const declares = compatibles.filter((r) => c.qualifiee && c.proprietesExposees.includes(BALISE_ROLE[r]));
+  return { declare: declares.length === 1 ? declares[0]! : null, compatibles };
+}
