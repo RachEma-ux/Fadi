@@ -88,7 +88,7 @@ export const MESSAGES_PREPARATION = {
   titre: "Vue 3D à préparer",
   annonce: "Les calques seront découpés dans la zone, puis enregistrés dans une nouvelle révision du brouillon.",
   carte: "Le calcul se rattache à une carte neuve, ajoutée à vos cartes :",
-  superposition: "La mise en page deviendra Superposition, requise par la vue 3D.",
+  superposition: "La mise en page deviendra « Superposition », requise par la vue 3D.",
   blocage: "Un calque ne peut pas être découpé. Corrigez-le dans Calques, ou gardez le plan.",
   insuffisant: "La vue 3D demande au moins deux calques. Annulez le retrait ou ajoutez un calque à la carte.",
   fige: "Publication figée : enregistrez un nouveau brouillon pour préparer la vue 3D.",

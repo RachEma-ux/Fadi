@@ -20021,7 +20021,7 @@
 "Vue 3D à préparer": "3D view to prepare",
 "Les calques seront découpés dans la zone, puis enregistrés dans une nouvelle révision du brouillon.": "The layers will be clipped to the area, then saved in a new revision of the draft.",
 "Le calcul se rattache à une carte neuve, ajoutée à vos cartes :": "The calculation is attached to a new map, added to your maps:",
-"La mise en page deviendra Superposition, requise par la vue 3D.": "The page layout will become Overlay, required by the 3D view.",
+"La mise en page deviendra « Superposition », requise par la vue 3D.": "The page layout will become “Overlay”, required by the 3D view.",
 "Un calque ne peut pas être découpé. Corrigez-le dans Calques, ou gardez le plan.": "A layer cannot be clipped. Fix it in Layers, or keep the plan.",
 "La vue 3D demande au moins deux calques. Annulez le retrait ou ajoutez un calque à la carte.": "The 3D view needs at least two layers. Undo the removal or add a layer to the map.",
 "Calque non qualifié": "Layer not qualified",
