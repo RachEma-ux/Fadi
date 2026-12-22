@@ -123,11 +123,17 @@ async function declarerSite(page, { premier, latitude, nord }) {
   await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
 }
 
+/** Section pliée par défaut, aussi après un changement d'onglet : seul son résumé se lit, l'ouvrir montre le reste. */
+async function deplier(panneau) {
+  if (await panneau.getAttribute("open") === null) await panneau.locator("summary").click();
+}
+
 /** Le document ne se pose pas : sans repère déclaré, ou avec un repère différent, le motif est affiché. */
 async function refuser(page, chemin, n, etat, motif, capture) {
   const panneau = page.locator("[data-terrain-a10]");
   await panneau.locator("input[type=file]").setInputFiles(chemin);
   await page.locator(`[data-terrain-a10="${etat}"][aria-busy="false"]`).waitFor();
+  await deplier(panneau);
   assert.match(await panneau.innerText(), motif);
   assert.equal(await page.evaluate(n => window.maillagePresent(n), n), false);
   await panneau.locator("button.terrain-a10-ouvrir").scrollIntoViewIfNeeded();
@@ -141,6 +147,8 @@ async function controler(page, { chemin, preuve }, nom) {
   const attendre = present => page.waitForFunction(([n, present]) => window.maillagePresent(n) === present, [n, present]);
   assert.ok(n > 0);
   await attendre(false);
+  assert.equal(await panneau.getAttribute("open"), null);
+  await deplier(panneau);
   assert.ok(await entree.isHidden());
   assert.equal((await panneau.locator("button.terrain-a10-ouvrir").innerText()).trim(),
     nom.startsWith("en") ? "Open a terrain file" : "Ouvrir un relief");
@@ -151,6 +159,7 @@ async function controler(page, { chemin, preuve }, nom) {
     await refuser(page, chemin, n, "site-different", en ? /Location difference[\s\S]*1,11[0-9.]* m[\s\S]*10°/ : /Écart d’emplacement[\s\S]*1\s11[0-9,]* m[\s\S]*10°/, nom + "-autre-site");
     await declarerSite(page, { premier: false, latitude: lat.toFixed(6), nord: 0 });
   }
+  await deplier(panneau);
   const choisir = page.waitForEvent("filechooser");
   await panneau.locator("button.terrain-a10-ouvrir").click();
   await (await choisir).setFiles(chemin);
