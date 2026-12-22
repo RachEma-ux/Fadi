@@ -43,4 +43,18 @@ describe("ContexteRepris — zone d'étude estimée", () => {
     // Sans nom lu (fichier importé, impression), le libellé du rôle suffit : rien n'est inventé.
     expect(html().split("<details")[0]).not.toMatch(/site_abc|gdzone_def|translate="no"/);
   });
+
+  it("à l'impression : « Nom non imprimé » à la place des noms (traduisible), références ouvertes (P2 et P3 du 22.12.2026)", () => {
+    const site = { id: "site_abc", revision: "1" }, zone = { id: "gdzone_def", revision: "2" };
+    const html = renderToStaticMarkup(createElement(ContexteRepris, { impression: true, noms: { site_abc: "Site de recette" }, contexte: {
+      format: "fadi.site-context/1", site, transformations: [],
+      perimetres: [{ role: "zone-etude", geometrie: zone, repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null,
+        surfaceMesuree: { m2: 12, source: zone } }],
+    } }));
+    expect(html).not.toContain("Site de recette");
+    expect(html.split("<details")[0]!.match(/<span>Nom non imprimé<\/span>/g)).toHaveLength(2);
+    expect(html).toContain('<details open="" data-contexte-references="true">');
+    expect(html).toContain("site_abc / 1");
+    expect(html).toContain("gdzone_def / 2");
+  });
 });

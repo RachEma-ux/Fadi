@@ -693,9 +693,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} noms={impression ? undefined : contexte.noms} />}
+              {contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms} />}
               <h3>{M.sourcesRetenues}</h3>
-              <ul aria-label={M.sourcesRetenues}>
+              {sourcesDossier.length === 0 && <p>{M.aucuneSourceRetenue}</p>}
+              {sourcesDossier.length > 0 && <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
                   const declaration = declarationsLiees.get(source.id);
                   return (
@@ -705,9 +706,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
               {/* Visa du 22.12.2026 : aucun identifiant technique à l'écran hors de cette section pliée. */}
-              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources=""
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources="" impression={impression !== null}
                 lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
               <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>

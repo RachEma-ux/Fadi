@@ -8,6 +8,7 @@ import type {
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
+import { translateNomSaisi } from "../../lib/i18n/nom-saisi";
 import { MESSAGES_PORTFOLIO as M } from "./messages";
 import "./portfolio-projet.css";
 
@@ -79,7 +80,7 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
         <ul translate="no">{element.conclusions.map((texte, i) => <li key={i}>{texte}</li>)}</ul>
       ) : null}
       {element.zoneEtude ? <p className="portfolio-zone-etude" data-portfolio-zone-etude><Icon name="map" />
-        <span><span>{M.zoneEtudeLibelle}</span> <span translate="no">{element.zoneEtude.nom}</span>, <span>{surfaceZoneEtude(element.zoneEtude)}</span></span></p> : null}
+        <span><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(element.zoneEtude.nom)}>{element.zoneEtude.nom}</span>, <span>{surfaceZoneEtude(element.zoneEtude)}</span></span></p> : null}
       {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (
         <Link className="portfolio-lien-source" to={element.chemin}>

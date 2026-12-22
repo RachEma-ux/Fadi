@@ -16,4 +16,13 @@ describe("ReferencesTechniques", () => {
     expect(html).toContain(`<code translate="no">src_1 / ${empreinte}</code>`);
     expect(renderToStaticMarkup(createElement(ReferencesTechniques, { titre: "T", libelle: "L", lignes: [] }))).toBe("");
   });
+
+  it("ouverte à l'impression : un <details> plié ne s'imprime pas (contre-revue du 22.12.2026, P2)", () => {
+    const html = renderToStaticMarkup(createElement(ReferencesTechniques, {
+      titre: "Références techniques", libelle: "Références des sources", impression: true,
+      lignes: [{ cle: "s1", texte: "src_1 / 3" }],
+    }));
+    expect(html).toMatch(/^<details open="">/);
+    expect(html).toContain("src_1 / 3");
+  });
 });

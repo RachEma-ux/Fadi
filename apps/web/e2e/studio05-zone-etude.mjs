@@ -139,6 +139,8 @@ try {
     assert.equal(espaces(await vue.innerText()), t.vue(surfaceEn(surface, langue)));
     // Récit vide de la publication : « Aucun. » (masculin, le récit).
     assert.ok((await module.locator(".as-livrer-apercu article.as-paper").innerText()).includes(langue === "fr" ? "Aucun." : "None."));
+    // Aucune source citée : la liste se lit « Aucune source retenue. », jamais un titre seul.
+    assert.ok((await module.locator(".as-livrer-apercu article.as-paper").innerText()).includes(langue === "fr" ? "Aucune source retenue." : "No source retained."));
     await motifVisible(vue, "La zone d'étude de la publication est visible.");
     // Document HTML exporté : écrit en français, nombres compris, quelle que soit la langue de l'interface.
     const [fichier] = await Promise.all([

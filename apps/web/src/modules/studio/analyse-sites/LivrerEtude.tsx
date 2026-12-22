@@ -14,6 +14,7 @@ import {
   messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
+import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { MESSAGES_LIVRER as M } from "./messages";
 import "./livrer-etude.css";
@@ -378,11 +379,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <p translate="no">{[vue.rapport.cadre.territoire, vue.rapport.cadre.phase, vue.rapport.cadre.scenario].filter(Boolean).join(" · ")}</p>
               {vue.rapport.zoneEtude && <p data-livrer-vue-zone-etude><LigneZoneEtude zone={vue.rapport.zoneEtude} /></p>}
               <h3>{M.sources}</h3>
-              <ul>{vue.rapport.sources.map((s) => (
+              {vue.rapport.sources.length === 0 ? <p>{M.aucuneSourceRetenue}</p> : <ul>{vue.rapport.sources.map((s) => (
                 <li key={s.id}>{s.titre ? <span translate="no">{s.titre}</span> : <span>{M.sourceSansTitre}</span>}</li>
-              ))}</ul>
+              ))}</ul>}
               {/* Visa du 22.12.2026 : identifiant et empreinte entière de chaque source citée, dans une section pliée. */}
-              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-livrer-references-sources=""
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-livrer-references-sources="" impression={impression}
                 lignes={vue.rapport.sources.map((s) => ({ cle: s.id, texte: `${s.id} / ${s.empreinte}` }))} />
               <h3>{M.recit}</h3>
               {vue.rapport.recit.length === 0 ? <p>{M.aucun}</p> : (
@@ -410,5 +411,5 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
 
 /** Zone d'étude à l'écran : libellé traduit, nom saisi jamais traduit, surface écrite à la française. */
 function LigneZoneEtude({ zone }: { zone: ZoneEtudeLue }) {
-  return <><span>{M.zoneEtudeLibelle}</span> <span translate="no">{zone.nom}</span>, <span>{surfaceZoneEtude(zone)}</span></>;
+  return <><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(zone.nom)}>{zone.nom}</span>, <span>{surfaceZoneEtude(zone)}</span></>;
 }

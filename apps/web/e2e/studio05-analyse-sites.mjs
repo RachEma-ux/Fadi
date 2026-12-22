@@ -307,8 +307,12 @@ try {
     await servicesDeRecette(etudesPage);
     await etudesPage.addInitScript(() => {
       window.impressionsStudio05 = [];
+      window.referencesImprimeesStudio05 = [];
       window.print = () => {
         window.impressionsStudio05.push(document.querySelector("[data-impression-revision]")?.textContent ?? null);
+        // Contre-revue du 22.12.2026 (P2) : ce que la feuille montre vraiment, un <details> plié ne s'imprimant pas.
+        const codes = [...document.querySelectorAll("[data-impression-revision] details code")];
+        window.referencesImprimeesStudio05.push({ total: codes.length, visibles: codes.filter(code => code.checkVisibility()).length });
         window.dispatchEvent(new Event("afterprint"));
       };
     });
@@ -598,6 +602,8 @@ try {
     const impressions = await etudesPage.evaluate(() => window.impressionsStudio05);
     assert.match(impressions[0], /Étude de recette, deuxième révision/);
     assert.doesNotMatch(impressions[0], /Saisie pendant la lecture/);
+    const [referencesImprimees] = await etudesPage.evaluate(() => window.referencesImprimeesStudio05);
+    assert.equal(referencesImprimees.visibles, referencesImprimees.total, "Aucune référence pliée sur la feuille imprimée.");
     const [fichierRevision, exportRevision] = await Promise.all([
       etudesPage.waitForEvent("download"),
       action("GET", cheminExport, () => exporterRevision.click()),
@@ -979,8 +985,9 @@ try {
     await studio.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
     await onglets.getByRole("link", { name: /Livrer/ }).click();
     const sourcesRetenues = studio.getByRole("list", { name: "Sources retenues" });
-    await sourcesRetenues.waitFor({ state: "attached" });
-    assert.equal(await sourcesRetenues.getByRole("listitem").count(), 0);
+    // Aucune source : la rubrique le dit (« Aucune source retenue. »), sans liste vide sous son titre.
+    await studio.locator('.as-page[data-onglet="livrer"] .as-paper').getByText("Aucune source retenue.", { exact: true }).waitFor();
+    assert.equal(await sourcesRetenues.count(), 0);
     await onglets.getByRole("link", { name: /Données/ }).click();
     const aQualifier = studio.getByRole("listitem").filter({ hasText: reg.titre });
     await aQualifier.getByText("À qualifier", { exact: true }).waitFor();
@@ -1194,8 +1201,11 @@ try {
     await servicesDeRecette(contextePage);
     await contextePage.addInitScript(() => {
       window.dossiersStudio05 = [];
+      window.referencesDossiersStudio05 = [];
       window.print = () => {
         window.dossiersStudio05.push(document.querySelector("[data-impression-revision]")?.textContent ?? "");
+        window.referencesDossiersStudio05.push([...document.querySelectorAll("[data-impression-revision] details code")]
+          .filter(code => code.checkVisibility()).map(code => code.textContent));
         window.dispatchEvent(new Event("afterprint"));
       };
     });
@@ -1449,6 +1459,12 @@ try {
     const [dossierImprime] = await contextePage.evaluate(() => window.dossiersStudio05);
     assert.ok(dossierImprime.includes(site.id + " / 4"));
     assert.ok(!dossierImprime.includes(zone.id));
+    // Contre-revue du 22.12.2026 : le papier dit de quel site il parle (références ouvertes), sans nom (« Nom non
+    // imprimé », jamais un libellé seul), et une liste de sources vide se lit « Aucune source retenue. ».
+    const [referencesDossier] = await contextePage.evaluate(() => window.referencesDossiersStudio05);
+    assert.ok(referencesDossier.includes(site.id + " / 4"), "Référence du site visible sur la feuille imprimée.");
+    assert.ok(dossierImprime.includes("Nom non imprimé"));
+    assert.ok(dossierImprime.includes("Aucune source retenue."));
   } finally {
     await contextePage.close();
   }

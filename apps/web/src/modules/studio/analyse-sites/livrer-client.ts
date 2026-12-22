@@ -215,7 +215,9 @@ const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]!);
 export function htmlPublication(p: PublicationLue, projet: string): string {
   const r = p.rapport;
   const e = echapper;
-  const liste = (items: readonly string[]) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(M.aucune)}</p>`;
+  // Liste vide : la phrase s'accorde avec la rubrique (« Aucune source retenue. », récit « Aucun. », limites « Aucune. »).
+  const liste = (items: readonly string[], vide: string = M.aucune) =>
+    items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(vide)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
@@ -227,9 +229,9 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
 ${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>` : ""}
 <p><small>${e(M.projet)} ${e(projet)} · ${e(M.empreinte)} <code>${e(r.empreinte)}</code></small></p>
 <h2>${e(M.sources)}</h2>
-${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`))}
+${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`), M.aucuneSourceRetenue)}
 <h2>${e(M.recit)}</h2>
-${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`))}
+${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`), M.aucun)}
 <h2>${e(M.limites)}</h2>
 ${liste([...r.obligatoires.map((l) => e(l.texte)), ...r.declarees.map(e)])}
 <h2>${e(M.conclusion)}</h2>

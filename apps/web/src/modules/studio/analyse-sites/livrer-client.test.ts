@@ -118,6 +118,14 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(lirePublication(publication())?.rapport.zoneEtude).toBeNull();
   });
 
+  it("listes vides du HTML exporté accordées à leur rubrique : sources, récit (« Aucun. »), limites", () => {
+    const lu = lirePublication(publication({ sources: [], recit: [], limites: { obligatoires: [], declarees: [] } }));
+    const html = htmlPublication(lu!, "P.118");
+    expect(html).toContain(`<h2>${MESSAGES_LIVRER.sources}</h2>\n<p>Aucune source retenue.</p>`);
+    expect(html).toContain(`<h2>${MESSAGES_LIVRER.recit}</h2>\n<p>Aucun.</p>`);
+    expect(html).toContain(`<h2>${MESSAGES_LIVRER.limites}</h2>\n<p>Aucune.</p>`);
+  });
+
   it("affiche une carte sans titre par le libellé par défaut de son genre, sans l'inventer dans le rapport (ASP-L14b3)", () => {
     const resultat = { format: "studio05-recit/2", id: "c2", titre: "", legende: "", mode: "Environnemental", vue: "Plan 2D",
       reference: { genre: "resultat", resultat: { id: "r-1", revision: "1" }, representation: { id: "p-1", revision: "1" } } };
