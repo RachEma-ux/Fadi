@@ -10009,13 +10009,28 @@
   flex-wrap: wrap;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .sandbox-planche .planche-murs-dxf button {
+  .sandbox-planche .planche-murs-dxf button,
+  .sandbox-planche .planche-murs-dxf select,
+  .sandbox-planche .planche-murs-dxf input:not([type="checkbox"]) {
     min-height: 44px;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-murs-dxf summary {
+    min-height: 44px;
+    padding: 0.7rem 0;
+    box-sizing: border-box;
   }
   .sandbox-planche .planche-murs-dxf-calques input[type="checkbox"] {
     width: 1.25rem;
     height: 1.25rem;
   }
+}
+/* Titre dans l'alignement du contenu ; icône blanche, comme le texte, sur un bouton principal. */
+.sandbox-planche .planche-panneau[data-planche-panneau="murs-dxf"] .canevas-panneau-tete {
+  padding-left: 0.6rem;
+}
+.sandbox-planche .planche-murs-dxf button.est-principal:not(:disabled) .sandbox-picto {
+  color: #ffffff;
 }
 /* M3-r1 : une ligne par calque (case, nom entier, nombre d'entités), cible de 44 px. */
 .sandbox-planche .planche-murs-dxf .planche-murs-dxf-calques label.planche-murs-dxf-calque {

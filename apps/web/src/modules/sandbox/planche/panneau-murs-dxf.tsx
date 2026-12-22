@@ -387,7 +387,7 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
       {lu && (
         <>
           <details data-planche-murs-dxf-section="calques">
-            <summary>{t("planche.murs-dxf.calques.resume", { n: String(coches.length), total: String(lu.calques.length) })}</summary>
+            <summary>{t(coches.length < 2 ? "planche.murs-dxf.calques.resume.un" : "planche.murs-dxf.calques.resume", { n: String(coches.length), total: String(lu.calques.length) })}</summary>
             {lu.calques.length > SEUIL_RECHERCHE_CALQUES && (
               <label className="planche-debit-champ">
                 <span>{t("planche.murs-dxf.calques.filtre")}</span>
