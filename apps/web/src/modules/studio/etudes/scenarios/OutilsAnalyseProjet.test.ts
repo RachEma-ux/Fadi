@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { nouvelleSaisieEconomique } from "../economie/AnalyseEconomique";
+import { nouvelleSaisieEconomique } from "../economie/ScenarioEconomique";
 import { OutilsAnalyseProjet, type BrouillonAnalyseProjet } from "./OutilsAnalyseProjet";
 import { scenarioVide } from "./comparaison-scenarios";
 

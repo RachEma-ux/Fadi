@@ -14,7 +14,7 @@
  * Aucune requête, aucun DOM. Le temps du récit (index de carte) est indépendant du temps physique d'un résultat.
  */
 import { z } from "zod";
-import { ReferenceDiagrammeEtudeSchema, RevisionEtudeSchema } from "./studio-etude.js";
+import { ReferenceDiagrammeEtudeSchema } from "./studio-etude.js";
 import { familles, modes, vues } from "./studio05-choix.js";
 
 export const FORMAT_CARTE_RECIT = "studio05-recit/2" as const;
@@ -23,14 +23,23 @@ export const MAX_TITRE_RECIT = 180;
 export const MAX_LEGENDE_RECIT = 1200;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-const numero = z.int().positive();
+// Révisions rangées en colonnes `integer` (PostgreSQL) : au-delà de 2 147 483 647, refus à la saisie.
+const numero = z.int().positive().max(2147483647);
 const parmi = (liste: readonly string[]) => z.string().refine(v => liste.includes(v));
+/**
+ * Révision d'étude citée par une carte, sous sa forme canonique : non vide, sans espace autour, jamais retouchée.
+ * `RevisionEtudeSchema` applique `trim` : « 1 » et « 1 » suivi d'une espace y deviendraient la même révision après une
+ * édition, mais deux révisions distinctes pour la lecture brute de la configuration. Le récit refuse donc la forme
+ * non canonique à l'entrée, et toute lecture rend la référence identique jusqu'à la persistance.
+ */
+const canonique = z.string().min(1).refine(v => v.trim() === v, "espaces autour de la référence");
+const revisionCitee = z.strictObject({ id: canonique, revision: canonique });
 
 /** Ce qu'une carte cite. Jamais une vue de travail : seulement un objet enregistré, désigné par sa révision. */
 export const ReferenceCarteRecitSchema = z.discriminatedUnion("genre", [
   z.strictObject({ genre: z.literal("diagramme"), diagramme: ReferenceDiagrammeEtudeSchema }),
   z.strictObject({ genre: z.literal("situation"), zone: z.strictObject({ id: identifiant, revision: numero }) }),
-  z.strictObject({ genre: z.literal("resultat"), resultat: RevisionEtudeSchema, representation: RevisionEtudeSchema }),
+  z.strictObject({ genre: z.literal("resultat"), resultat: revisionCitee, representation: revisionCitee }),
 ]);
 export type ReferenceCarteRecit = z.infer<typeof ReferenceCarteRecitSchema>;
 
@@ -46,13 +55,27 @@ export const CarteRecitSchema = z.strictObject({
 });
 export type CarteRecit = z.infer<typeof CarteRecitSchema>;
 
-/** Carte du prototype : ni identifiant ni référence. Conservée, jamais présentée ni citée. */
-export const CarteImporteeSchema = z.strictObject({ titre: parmi(familles), mode: parmi(modes), vue: parmi(vues) });
+/**
+ * Carte historique du prototype, sans référence. Elle reste lisible et importable, y compris quand elle porte un
+ * `id` (pas de refus à la reprise), mais elle n'est jamais présentée ni citée : `etatCitationCarte` la déclare
+ * « non citable » avec son motif. Son `id` éventuel ne la rend pas citable.
+ */
+export const CarteImporteeSchema = z.strictObject({ id: identifiant.optional(), titre: parmi(familles), mode: parmi(modes), vue: parmi(vues) });
 export type CarteImportee = z.infer<typeof CarteImporteeSchema>;
 
 export type EntreeRecit = CarteRecit | CarteImportee;
 
 export const estCarteCitable = (e: EntreeRecit): e is CarteRecit => "format" in e;
+
+/** Motif d'une carte non citable : une carte historique n'a pas de référence vers un objet enregistré. */
+export const MOTIF_CARTE_NON_CITABLE = "reference_absente" as const;
+/** Motif d'une carte qui reprend la référence, le mode et la vue d'une carte placée avant elle (récit importé). */
+export const MOTIF_CARTE_DOUBLON = "doublon" as const;
+export type MotifCarteNonCitable = typeof MOTIF_CARTE_NON_CITABLE | typeof MOTIF_CARTE_DOUBLON;
+export type EtatCitationCarte = { citable: true } | { citable: false; motif: MotifCarteNonCitable };
+/** État d'une entrée prise seule ; dans un récit, `etatsCitationRecit` signale en plus les doublons. */
+export const etatCitationCarte = (e: EntreeRecit): EtatCitationCarte =>
+  estCarteCitable(e) ? { citable: true } : { citable: false, motif: MOTIF_CARTE_NON_CITABLE };
 
 /** Valide un récit enregistré ; lève une erreur s'il est invalide (24 entrées au plus, identifiants uniques). */
 export function lireRecit(valeur: unknown): EntreeRecit[] {
@@ -71,27 +94,44 @@ export function lireRecit(valeur: unknown): EntreeRecit[] {
 
 /**
  * Ce que la publication (ASP-L14) peut citer : les cartes à référence, dans l'ordre de l'auteur, sans les cartes
- * importées. La publication relit encore chaque référence avant de la figer.
+ * importées ni les doublons. La publication relit encore chaque référence avant de la figer.
  */
 export function recitCitable(configuration: { readonly recit: readonly unknown[] }): CarteRecit[] {
-  return lireRecit(configuration.recit).filter(estCarteCitable);
+  return cartesPresentables(lireRecit(configuration.recit));
 }
 
-const canonique = (x: unknown): string => {
-  if (Array.isArray(x)) return `[${x.map(canonique).join(",")}]`;
+const serialise = (x: unknown): string => {
+  if (Array.isArray(x)) return `[${x.map(serialise).join(",")}]`;
   if (x && typeof x === "object") {
-    return `{${Object.keys(x).sort().map(k => `${JSON.stringify(k)}:${canonique((x as Record<string, unknown>)[k])}`).join(",")}}`;
+    return `{${Object.keys(x).sort().map(k => `${JSON.stringify(k)}:${serialise((x as Record<string, unknown>)[k])}`).join(",")}}`;
   }
   return JSON.stringify(x) ?? "null";
 };
 /** Même objet enregistré : même genre et mêmes révisions, quel que soit l'ordre des clés. */
-export const cleReferenceRecit = (r: ReferenceCarteRecit) => canonique(r);
+export const cleReferenceRecit = (r: ReferenceCarteRecit) => serialise(r);
 
 export type MotifRefusRecit = "invalide" | "sans_reference" | "plein" | "doublon" | "identifiant_pris" | "introuvable" | "importee";
 export type OperationRecit = { ok: true; recit: EntreeRecit[] } | { ok: false; motif: MotifRefusRecit };
 const refus = (motif: MotifRefusRecit): OperationRecit => ({ ok: false, motif });
-const memeVue = (a: CarteRecit, b: CarteRecit) =>
-  a.mode === b.mode && a.vue === b.vue && cleReferenceRecit(a.reference) === cleReferenceRecit(b.reference);
+/** Même vue d'un même objet enregistré : même référence, même mode, même vue (l'identifiant et le texte n'y entrent pas). */
+const cleVueRecit = (c: CarteRecit) => serialise([c.mode, c.vue, c.reference]);
+const memeVue = (a: CarteRecit, b: CarteRecit) => cleVueRecit(a) === cleVueRecit(b);
+
+/**
+ * État de citation de chaque entrée, dans l'ordre du récit. L'ajout refuse déjà le doublon, mais un récit importé ou
+ * enregistré avant ce contrôle peut répéter la même vue sous deux identifiants : il reste lisible (aucun refus à la
+ * reprise), seule la première carte est citable, les suivantes sont « non citables » avec le motif `doublon`.
+ */
+export function etatsCitationRecit(recit: readonly EntreeRecit[]): EtatCitationCarte[] {
+  const vues = new Set<string>();
+  return recit.map((e): EtatCitationCarte => {
+    if (!estCarteCitable(e)) return { citable: false, motif: MOTIF_CARTE_NON_CITABLE };
+    const cle = cleVueRecit(e);
+    if (vues.has(cle)) return { citable: false, motif: MOTIF_CARTE_DOUBLON };
+    vues.add(cle);
+    return { citable: true };
+  });
+}
 
 function lireNouvelle(saisie: unknown, recit: readonly EntreeRecit[]): CarteRecit | MotifRefusRecit {
   // Vue de travail non enregistrée : rien à citer.
@@ -140,8 +180,11 @@ export function retirerCarteRecit(recit: readonly EntreeRecit[], index: number):
   return recit[index] ? { ok: true, recit: recit.filter((_, i) => i !== index) } : refus("introuvable");
 }
 
-/** Cartes que le lecteur présente : les cartes à référence seulement, dans l'ordre. */
-export const cartesPresentables = (recit: readonly EntreeRecit[]) => recit.filter(estCarteCitable);
+/** Cartes que le lecteur présente : les cartes à référence seulement, dans l'ordre, chaque vue une seule fois. */
+export function cartesPresentables(recit: readonly EntreeRecit[]): CarteRecit[] {
+  const etats = etatsCitationRecit(recit);
+  return recit.filter((e, i): e is CarteRecit => estCarteCitable(e) && etats[i]!.citable);
+}
 
 /** Index borné du lecteur ; un récit vide n'a pas de carte courante (-1). */
 export function borneIndexRecit(index: number, nombre: number): number {

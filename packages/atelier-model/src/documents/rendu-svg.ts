@@ -29,7 +29,8 @@ export type VersFeuille = (p: Vec) => Vec;
  * Éléments SVG des primitives : remplissages d'abord, puis traits groupés par nature, puis textes (lisibles
  * au-dessus du dessin). Chaque élément porte l'objet dessiné (`data-objet`) pour la sélection depuis l'aperçu.
  */
-export function elementsSvg(primitives: readonly Primitive[], vers: VersFeuille): string {
+/** `apercu` : rendu inséré dans l'écran, où les données de l'auteur portent `translate="no"` ; jamais dans un fichier. */
+export function elementsSvg(primitives: readonly Primitive[], vers: VersFeuille, apercu = false): string {
   const remplis: string[] = [];
   const traits = new Map<Trait, string[]>();
   const textes: string[] = [];
@@ -66,7 +67,7 @@ export function elementsSvg(primitives: readonly Primitive[], vers: VersFeuille)
         const q = vers(p.position);
         const ancre = p.ancre === "debut" ? "start" : p.ancre === "fin" ? "end" : "middle";
         const rot = p.angle ? ` transform="rotate(${n2(-p.angle)} ${n2(q.x)} ${n2(q.y)})"` : "";
-        textes.push(`<text x="${n2(q.x)}" y="${n2(q.y)}" font-size="${n2(p.hauteurMm)}" text-anchor="${ancre}" fill="${couleurTrait(p.trait)}"${rot}${obj(p.objetId)}>${echapperXml(p.texte)}</text>`);
+        textes.push(`<text x="${n2(q.x)}" y="${n2(q.y)}" font-size="${n2(p.hauteurMm)}" text-anchor="${ancre}" fill="${couleurTrait(p.trait)}"${rot}${obj(p.objetId)}${apercu && p.donnee ? ' translate="no"' : ""}>${echapperXml(p.texte)}</text>`);
         break;
       }
     }
@@ -107,14 +108,14 @@ export function svgVue(vue: VueGeneree, revision: number): string {
 }
 
 /** Feuille complète en SVG (1 unité = 1 mm, y de la feuille vers le haut converti). */
-export function svgFeuille(f: import("./feuilles.js").FeuilleComposee): string {
+export function svgFeuille(f: import("./feuilles.js").FeuilleComposee, { apercu = false }: { apercu?: boolean } = {}): string {
   const vers: VersFeuille = (p) => ({ x: p.x, y: f.hauteur - p.y });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n2(f.largeur)}mm" height="${n2(f.hauteur)}mm" viewBox="0 0 ${n2(f.largeur)} ${n2(f.hauteur)}" data-empreinte="${f.empreinte}">`,
     `<title>${echapperXml(`${f.params.numero} · ${f.params.titre}`)}</title>`,
     `<rect x="0" y="0" width="${n2(f.largeur)}" height="${n2(f.hauteur)}" fill="#ffffff"/>`,
-    elementsSvg(f.primitives, vers),
+    elementsSvg(f.primitives, vers, apercu),
     `</svg>`,
     "",
   ].join("\n");

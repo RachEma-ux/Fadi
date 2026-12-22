@@ -3,13 +3,15 @@ import { z } from "zod";
 import type { ValidationsPortfolio, VuePortfolio } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { lockAccessRows } from "../lib/access-locks.js";
+import { autoritePortfolioStudio05 } from "../lib/autorite-portfolio-studio05.js";
+import { autoritePortfolioStudio06 } from "../lib/autorite-portfolio-studio06.js";
 import { estReferenceProtegee, loadProjectAccess, projectAccessRefusal, type AccessibleProject, type ProjectNeed } from "../lib/owned-project.js";
 import {
   enregistrerVersionPortfolio, etatDesFamillesPortfolio, lireVersionPortfolio, MAX_ENTREES_PORTFOLIO,
   stockagePortfolioDisponible, validationsPortfolio, versionsPortfolio,
 } from "../lib/portfolio-projet.js";
 import { lockProject, type Tx } from "../lib/step-rows.js";
-import type { AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
+import { composerAutoritesPortfolio, possedeStudio05, possedeStudio06, type AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 const identifiant = z.string().min(1).max(240).regex(/^[a-zA-Z0-9_.:-]+$/);
@@ -45,7 +47,7 @@ const lecture = (req: Request, f: (tx: Tx, projet: AccessibleProject) => Promise
   return "statut" in droits ? droits : f(tx, droits);
 }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
-/** L'autorité est injectée seulement depuis le serveur. Le montage produit reste sans autorité qualifiée. */
+/** L'autorité est injectée seulement depuis le serveur. Le montage produit qualifie la famille K5 de Studio 06 (L08c). */
 export function creerPortfolioRouter(autorite: AutoritePortfolio | null) {
   const router = Router({ mergeParams: true });
   router.use((_req, res, next) => {
@@ -105,4 +107,8 @@ export function creerPortfolioRouter(autorite: AutoritePortfolio | null) {
   return router;
 }
 
-export const portfolioRouter = creerPortfolioRouter(null);
+// ASP-L14e : Studio 05 et Studio 06 servent ensemble la famille K5 ; chaque identité est résolue par sa seule part.
+export const portfolioRouter = creerPortfolioRouter(composerAutoritesPortfolio([
+  { autorite: autoritePortfolioStudio05, possede: possedeStudio05 },
+  { autorite: autoritePortfolioStudio06, possede: possedeStudio06 },
+]));

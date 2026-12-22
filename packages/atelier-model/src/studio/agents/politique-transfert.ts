@@ -34,7 +34,7 @@ export const STUDIO_POLITIQUE_TRANSFERT_DEFAUT: StudioPolitiqueTransfert = Objec
   transfertsExternes: "interdits", classificationsAdmises: Object.freeze([]), contrat: null, fournisseursAutorises: Object.freeze([]),
 });
 
-export type StudioTypeSourceTransfert = "rendu" | "fichier-importe" | "modele-reference" | "image";
+export type StudioTypeSourceTransfert = "rendu" | "fichier-importe" | "modele-reference" | "image" | "texte-demande";
 
 export interface StudioSourceTransfert {
   type: StudioTypeSourceTransfert;

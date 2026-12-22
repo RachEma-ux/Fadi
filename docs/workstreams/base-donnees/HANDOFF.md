@@ -15,6 +15,7 @@ Mis à jour : 2026-11-02 (UTC).
 
 ## Prochaine action
 
+- 2026-12-21, BD-1.7 précisé (clé MapTiler conservée par compte dans le navigateur, branche `claude/project-thread-oqwwa8`, voir `STATUS.md`) : CI de la PR, fusion, puis constat sur le téléphone du maître d'ouvrage.
 - PR #385 : CI verte sur `d68883d` (2026-11-03). Attendre l'acceptation et la fusion par le maître d'ouvrage ; si `main` avance, refusionner et relancer la CI. Après fusion : constater en préproduction `schema_migrations` (0001–0011), `admin.schema_applications` et les catalogues ; BD-0.2 (mesures, dont doublons d'e-mail à la casse près) ; Healthchecks sur le VPS.
 
 ## Tests et preuves

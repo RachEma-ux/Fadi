@@ -38,7 +38,10 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
   const description = CLASSES[classe];
   // Ontologie activable (P2-2, T01) : ses classes n'entrent dans le projet qu'une fois l'ontologie activée.
   if (!ontologiesActives(etat).includes(description.ontologie)) throw new ErreurCommande("precondition", "classe", `${description.libelle} : ontologie « ${LIBELLES_ONTOLOGIE[description.ontologie]} » non activée dans ce projet (ontologie.activer)`);
-  const params = validerParams(etat, classe, (p["params"] as Brut | undefined) ?? p);
+  const brut = (p["params"] as Brut | undefined) ?? p;
+  // LOD-4b : la fonction d'un trou de dalle ne se déclare que par `escalier.tremie`, pas à la création.
+  if (classe === "dalle" && "fonctionsTrous" in brut) throw new ErreurCommande("precondition", "params", "fonction des trous : déclarée par la trémie d'escalier seulement");
+  const params = validerParams(etat, classe, brut);
   const idDemande = lire.chaineOuNull(p, "id");
   if (idDemande !== null && etat.objets[idDemande]) throw new ErreurCommande("precondition", "id", `identifiant déjà utilisé : ${idDemande}`);
   const id = idDemande ?? ctx.ids.nouveau(classe);
@@ -98,6 +101,8 @@ export function modifierOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCo
     const interdites = Object.keys(patch).filter((k) => ["brep", "maillage", "volume", "empreinteBrep", "moteur", "versionMoteur", "emprise"].includes(k));
     if (interdites.length) throw new ErreurCommande("precondition", "params", `pièce mécanique : géométrie non modifiable (refusé : ${interdites.join(", ")}) — créer une nouvelle pièce depuis une autre source`);
   }
+  // LOD-4b : la fonction d'un trou de dalle ne se déclare que par `escalier.tremie`.
+  if (existant.classe === "dalle" && "fonctionsTrous" in patch) throw new ErreurCommande("precondition", "params", "fonction des trous : déclarée par la trémie d'escalier seulement");
   const params = validerParams(etat, existant.classe, { ...(existant.params as unknown as Brut), ...patch });
   const effets0: string[] = [];
   const proprietes = p["proprietes"] === undefined ? existant.proprietes : { ...existant.proprietes, ...lireProprietes(p) };
@@ -168,6 +173,14 @@ export function supprimerIds(etat: ModeleAtelier, ids: readonly string[], ctx: C
     delete objets[id];
     effets.supprimes.push(id);
     if (o.niveauId) effets.niveauxTouches.push(o.niveauId);
+  }
+  // LOD-4b : une trémie déclarée pour un escalier supprimé perd sa fonction dans la même opération (l'inverse la rend).
+  for (const [dalleId, d] of Object.entries(objets)) {
+    if (d.classe !== "dalle" || !d.params.fonctionsTrous?.some((f) => ids.includes(f.escalierId))) continue;
+    const { fonctionsTrous, ...reste } = d.params;
+    const gardees = fonctionsTrous!.filter((f) => !ids.includes(f.escalierId));
+    objets[dalleId] = { ...d, params: gardees.length ? { ...reste, fonctionsTrous: gardees } : reste } as OccurrenceQuelconque;
+    effets.modifies.push(dalleId);
   }
   // Les contraintes d'esquisse restent et passent « à réparer » (contrôle après commande) ; les autres relations sont retirées.
   const relations = Object.fromEntries(Object.entries(etat.relations).filter(([, r]) => r.kind === "contrainte" || (!ids.includes(r.sourceId) && !ids.includes(r.targetId))));

@@ -6,6 +6,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## GDE-L04 · reprise (21.12.2026)
 
 - Pile GDE linéaire refondue : L05-R4 (C) et L04-R4, raccord L05, L08-R4 (G2) posés ; témoins de l'ancienne recette `.mjs` reportés en DB-3. Reste : L09-R3 (réserve serveur visible/opacité), L04-R5. [Fiche](GDE-L04-GABARITS.md)
+
 ## Point de reprise
 
 - K1 (20.12.2026) : fiche de clôture du contrat GeoData → Atelier / Planche `K1-CLOTURE.md` et garde `scripts/validation/k1-cloture.test.mjs` (raccordée à test:scripts). Aucun changement de produit.
@@ -16,7 +17,14 @@ Mis à jour : 2026-12-21 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint A14.3 · schémas appelés par un paquet (21.12.2026)
+
+- Patch sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` (protocole 1.15). Reporté sur `claude/project-thread-1sgn9b-f18-angles`
+  après le report de main (protocole 1.15 gardé, deux ajouts de `DEMANDES_EXTENSION`).
+- Prochaine action : CI de la PR groupée F18.6 + A14.3, puis fusion. [Fiche](../../../analyses/missions/voie-a-lot-14-mission.md)
+
 ## Checkpoint GDE-L09.0 (20.12.2026)
+
 ## Checkpoint GDE-L05 · exports du diagramme (21.12.2026)
 
 - Base GDE `4b94e4c7`. Fichiers partagés en commits séparés : `index.ts` du modèle, migration 0078 et `schema-ecart.test.ts`, `diagrammes.ts` et `consultation.ts` (extractions), `index.ts` des routes, `en.json`, `ci.yml`.
@@ -24,6 +32,7 @@ Mis à jour : 2026-12-21 (UTC).
 - GDE-L05-R3 (relecture favorable, P2) : calcul hors transaction et débit par compte, purge des exports expirés, calques DXF uniques ; T04 complété, à jouer par l'intégration.
 - GDE-L05-R4 sur `b0d49d53`. T07 vérifié en français et en anglais avec retrait du reçu et nouvelle vérification. Les feuilles L04 sont refusées au verdict et à la remise. Conserver ce refus tant que le plan composé ne restitue pas l’orientation, la position de la légende et les courbes. Rejouer T04 en DB-3, notamment les filtres et les deux portées des trois formats. [Fiche](GDE-L05-EXPORTS.md)
 - Prochaine action : gabarits L04 branchés sur `composerPlanDiagramme` quand L04 sera intégré. [Fiche](GDE-L05-EXPORTS.md)
+
 ## Checkpoint GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
 
 - Base GDE L04 `ae0d5613`, livré en patch, option A. Sans WebGL, `Dessin` rend `FondDiagrammeSvg` (lecture `GET /diagrammes/fond`) et ne charge jamais MapLibre ; raster, volume et relief sont déclarés « non évalués ». [Fiche](GDE-L04b-REPLI-SVG.md)
@@ -46,6 +55,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 - Branche locale `claude/project-thread-a15-0` sur `main@497478f6`, livrée en `git format-patch`. Documentaire et garde seulement : `A15-AGENT-SPATIAL.md`, `A15-CARTOGRAPHIE.tsv`, `scripts/validation/a15-cartographie.test.mjs`, ligne `test:scripts` de `package.json` (à fusionner avec celle de V01 si V01 passe avant).
 - Prochaine action : décisions D1 à D4 de la fiche, puis A15.1 (premier outil de consultation spatiale).
+
 ## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
 
 - Base GDE `e83d2ac1`, après L01-R2 et L02-R. Le fragment L06 de `DiagrammeEtude.tsx` et `diagramme-etude.css` précède L03/L04 dans les fichiers communs. Les traductions sont livrées séparément. [Ordre d’application](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)

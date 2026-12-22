@@ -41,12 +41,14 @@ import { tempsReelRouter } from "./temps-reel.js";
 import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
+import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
 import { lockProject } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
 import { owningOrganizationOf } from "../lib/project-organizations.js";
 import { purgerEtudesStudio05 } from "../lib/studio05-purge.js";
+import { purgerEtudesStudio06 } from "../lib/studio06-purge.js";
 
 export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
@@ -244,6 +246,7 @@ projectsRouter.use("/:projectId/portfolio", portfolioRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);
+projectsRouter.use("/:projectId/sandbox/assistant", sandboxAssistantProjetRouter);
 projectsRouter.use("/:projectId/sandbox/chiffrage/bordereaux", sandboxChiffrageBordereauxRouter);
 projectsRouter.use("/:projectId/sandbox/chiffrage/estimatifs", sandboxChiffrageEstimatifsRouter);
 // Temps réel (Issue #283) : sessions en direct sur le Studio ; 404 sans le drapeau FADI_TEMPS_REEL.
@@ -295,6 +298,8 @@ projectsRouter.delete("/:projectId", async (req, res) => {
     await tx.delete(projects).where(eq(projects.id, project.id));
     // ASP-L14a : les études de site rattachées au projet partent avec lui (migration 0116).
     await purgerEtudesStudio05(tx, [project.id]);
+    // ECO-L08b-4 : les études économiques rattachées au projet partent avec lui (migration 0115).
+    await purgerEtudesStudio06(tx, [project.id]);
     return null;
   });
   if (refused === "publications_diffusees") { res.status(409).json({ error: "publications_diffusees", message: PUBLICATIONS_DIFFUSEES_MESSAGE }); return; }

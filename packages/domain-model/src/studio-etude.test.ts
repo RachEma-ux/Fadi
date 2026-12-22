@@ -64,3 +64,14 @@ it("désigne une révision publiée d'un diagramme sans la copier (GDE-L12b-0)",
   ]) expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, ...diff }).success, JSON.stringify(diff)).toBe(false);
   expect(RepresentationEtudeSchema.safeParse({ ...vue, diagramme: { ...diagramme, etat: "publie" } }).success).toBe(false);
 });
+it("borne la révision d'une référence de diagramme à la colonne integer (GDE-L12b-0)", () => {
+  const diagramme = { format: "geospatial-diagram/1", id: "gdd_1", revision: 2, zone: { id: "z1", revision: 3 }, empreinte: "c".repeat(64) };
+  for (const n of [1, 2147483647]) {
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, revision: n }).success, String(n)).toBe(true);
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, zone: { id: "z1", revision: n } }).success, String(n)).toBe(true);
+  }
+  for (const n of [2147483648, Number.MAX_SAFE_INTEGER]) {
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, revision: n }).success, String(n)).toBe(false);
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, zone: { id: "z1", revision: n } }).success, String(n)).toBe(false);
+  }
+});

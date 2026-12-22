@@ -148,6 +148,9 @@ terrain_mut() {
   if muter "$@"; then attendu nz "garde refuse (terrain-import) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+HC_OFF="    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;${NL}    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.${NL}    healthcheck:${NL}      disable: true${NL}"
+terrain_mut "sonde de l'image (aucune sonde propre)" "service terrain-import : sonde de santé désactivée exigée" \
+  "${HC_OFF}${NL}  # Fond mondial" "${NL}  # Fond mondial"
 terrain_mut "montage de l'hôte" "service terrain-import : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
   "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    # \`front\`"
 terrain_mut "volume externe (production)" "service terrain-import : volume 'prod' interdit (fadi-preprod-terrain seul)" \
@@ -204,6 +207,8 @@ worker_mut() {  # comme terrain_mut, sur une disposition où terrain-worker est 
   if muter "$VOLS" "$WORKER" "$@"; then attendu nz "garde refuse (terrain-worker) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+worker_mut "sonde de l'image (aucune sonde propre)" "service terrain-worker : sonde de santé désactivée exigée" \
+  "    logging: *logging${NL}${HC_OFF}${NL}volumes:" "    logging: *logging${NL}${NL}volumes:"
 worker_mut "sortie vers l'extérieur (réseau front)" "service terrain-worker : réseaux ['front', 'internal'] (attendu internal seul)" \
   "$TW_NETS" "    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 3g"
 worker_mut "port publié" "service terrain-worker : aucun port publié" \
@@ -277,6 +282,24 @@ distant_mut "image d'un autre commit" "service terrain-distant : image 'fadi-pre
   "$TD_IMG" "  terrain-distant:${NL}    image: fadi-preprod-app:0123456789ab"
 distant_mut "cache plus grand que le volume terrain" "service terrain-distant : quota du cache 40.0 Go hors du quota du volume terrain" \
   "$TD_CACHE" "      GEODATA_TERRAIN_CACHE_QUOTA_GO: \"40\""
+TD_HC="      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:' + process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante')"
+distant_mut "sonde de l'image (API sur 3001)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://localhost:3001/health')"
+distant_mut "sonde désactivée" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "    healthcheck:${NL}$TD_HC" "    healthcheck:${NL}      disable: true${NL}$TD_HC"
+TD_HC_BLOC="    healthcheck:${NL}${TD_HC}.then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"]${NL}      interval: 30s${NL}      timeout: 5s${NL}      start_period: 20s${NL}      retries: 3${NL}"
+distant_mut "sonde absente (celle de l'image s'appliquerait)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC_BLOC" ""
+distant_mut "port littéral différent du port d'écoute" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:3003/sante')"
+distant_mut "port lu dans une autre variable" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante'" "process.env.NODE_ENV + '/sante'"
+distant_mut "autre chemin que /sante" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "+ '/sante')" "+ '/health')"
+distant_mut "port d'écoute suivi d'un chiffre (30020)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "+ '/sante')" "+ '0/sante')"
+B=$(dispo "td-litteral"); muter "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:3002/sante')"
+attendu 0 "garde : sonde au port d'écoute écrit en littéral (3002) admise" "terrain-distant borné" -- fp garde
 distant_mut "API pointée vers un autre hôte" "service app : GEODATA_TERRAIN_DISTANT_URL 'http://exemple.test:3002'" \
   "$TD_APP" "      GEODATA_TERRAIN_DISTANT_URL: http://exemple.test:3002"
 
@@ -717,7 +740,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections"}  # base jetable exigée (atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

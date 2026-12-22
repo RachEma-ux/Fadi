@@ -58,7 +58,8 @@ export const ResultatEtudeSchema = z.strictObject({
  * La référence n'autorise rien : GeoData relit la révision, l'empreinte et les droits à chaque ouverture.
  */
 const identifiantDiagramme = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-const numero = z.int().positive();
+// Colonnes `integer` de PostgreSQL (0076) : une révision au-delà de 2 147 483 647 est refusée à la saisie, jamais en 500.
+const numero = z.int().positive().max(2147483647);
 export const ReferenceDiagrammeEtudeSchema = z.strictObject({
   format: z.literal("geospatial-diagram/1"), id: identifiantDiagramme, revision: numero,
   zone: z.strictObject({ id: identifiantDiagramme, revision: numero }), empreinte: hash,

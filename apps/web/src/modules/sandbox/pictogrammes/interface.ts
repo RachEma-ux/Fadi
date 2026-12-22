@@ -83,6 +83,8 @@ export const ICONES_INTERFACE = {
   retirerPoint: "arrow-back-up",
   // F12, lot 7a : ajouter une couleur à la palette d'une matière paramétrique.
   couleurAjouter: "plus",
+  // F18 (revue F2 #877) : bouton « Transformation neutre » du panneau Disperser / Varier.
+  transformationNeutre: "zoom-reset",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

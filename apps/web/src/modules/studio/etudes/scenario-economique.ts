@@ -55,9 +55,13 @@ function triUnique(flux: readonly number[]): number | null {
   return null;
 }
 
-export function evaluerScenario(h: HypothesesScenario): { van: number | null; triPourcent: number | null } {
+/**
+ * `limite` : nombre maximal de périodes. 61 pour la saisie de session (S02, S03) ; les flux enregistrés de
+ * l'étude (ECO-L07) vont jusqu'à l'horizon de Cadrer, 1 201 périodes au plus.
+ */
+export function evaluerScenario(h: HypothesesScenario, limite = 61): { van: number | null; triPourcent: number | null } {
   const vide = { van: null, triPourcent: null };
-  if (!/^[A-Z]{3}$/.test(h.devise) || !h.periode || h.flux.length < 2 || h.flux.length > 61 ||
+  if (!/^[A-Z]{3}$/.test(h.devise) || !h.periode || h.flux.length < 2 || h.flux.length > limite ||
       !h.flux.every((v): v is number => v !== null && Number.isFinite(v))) return vide;
   const tri = triUnique(h.flux);
   return { van: h.tauxPourcent === null ? null : valeurActualisee(h.flux, h.tauxPourcent / 100),
