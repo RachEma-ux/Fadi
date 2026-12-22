@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, reculEcranLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -387,7 +387,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           derniere = maintenant;
           const reduit = mediaMouvement.current;
           courante = reduit || courante < 0 ? visee.current : amortir(courante, visee.current, dt);
-          const cam = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
+          const r = el.getBoundingClientRect();
+          // Écran étroit : l'arrivée et la vue d'ensemble reculent pour que tout le volume tienne (plan de vol inchangé).
+          const recul = reculEcranLecteur(s, courante, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR);
+          const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
+          const cam = brute && reculerCamera(brute, recul);
+          if (scene3.fog instanceof THREE.Fog && ecl.brume) {
+            scene3.fog.near = ecl.brume.proche * recul;
+            scene3.fog.far = ecl.brume.lointain * recul;
+          }
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
@@ -429,7 +437,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             setPlan(i);
           }
           if (barre.current) barre.current.style.width = `${(courante * 100).toFixed(2)}%`;
-          const r = el.getBoundingClientRect();
           const div = couche.current?.children;
           if (div) {
             const garde = (q: { y: number }) => c === null || q.y < c;

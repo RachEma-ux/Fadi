@@ -56,6 +56,38 @@ export function cameraLecteur(s: SceneLecteur, t: number): { readonly position: 
   return cameraALaProgression(s.vol, t);
 }
 
+/** Format d'écran pour lequel les plans vus de l'extérieur sont cadrés (bureau, 16 × 10). */
+export const FORMAT_REFERENCE_LECTEUR = 16 / 10;
+const PLANS_EXTERIEURS: ReadonlySet<string> = new Set(["arrivee", "ensemble"]);
+const adoucirRecul = (u: number): number => u * u * (3 - 2 * u);
+
+/**
+ * Recul de la caméra sur un écran plus étroit que la référence (téléphone) : les plans vus de l'extérieur (arrivée, vue
+ * d'ensemble) gardent la largeur de champ du bureau, la caméra s'éloigne de sa visée d'autant. Les plans intérieurs ne
+ * reculent jamais (la caméra sortirait des murs). Le facteur suit la progression, sans saut entre deux plans ; le plan de
+ * vol enregistré n'est pas changé.
+ */
+export function reculEcranLecteur(s: SceneLecteur, t: number, format: number): number {
+  const n = s.plans.length;
+  if (n === 0 || !(format > 0) || format >= FORMAT_REFERENCE_LECTEUR) return 1;
+  const f = (j: number) => (PLANS_EXTERIEURS.has(s.plans[Math.min(n - 1, Math.max(0, j))]!.nature) ? FORMAT_REFERENCE_LECTEUR / format : 1);
+  if (n === 1) return f(0);
+  const k = instantsDesStations(s.vol);
+  const u = Math.min(1, Math.max(0, t));
+  let i = 0;
+  while (i < n - 2 && u > k[i + 1]!) i++;
+  const larg = k[i + 1]! - k[i]!;
+  const a = adoucirRecul(larg > 1e-12 ? Math.min(1, Math.max(0, (u - k[i]!) / larg)) : 1);
+  return f(i) + (f(i + 1) - f(i)) * a;
+}
+
+/** Caméra éloignée de sa visée du facteur donné (même direction, même visée). */
+export function reculerCamera<C extends { readonly position: Vec3; readonly cible: Vec3 }>(c: C, facteur: number): C {
+  if (facteur === 1) return c;
+  const { position: p, cible: q } = c;
+  return { ...c, position: { x: q.x + (p.x - q.x) * facteur, y: q.y + (p.y - q.y) * facteur, z: q.z + (p.z - q.z) * facteur } };
+}
+
 /** En mouvement réduit, chaque plan utilise sa station fixe, sans survol interpolé entre les stations. */
 export function cameraLecteurSansTransition(s: SceneLecteur, t: number): ReturnType<typeof cameraLecteur> {
   const i = planCourantLecteur(s, t);
