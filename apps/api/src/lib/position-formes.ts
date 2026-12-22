@@ -849,7 +849,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/contenus/:id/presentation",
     ],
     champs: mots(`
-      autres candidats carte contenus detacheLe empechement fragment genre km membres mien montre planche present
+      autres candidats carte contenus detacheLe empechement facesRetirees fragment genre km membres mien montre planche present
       presentation privees prives refus situees sonsRetires
     `),
   },

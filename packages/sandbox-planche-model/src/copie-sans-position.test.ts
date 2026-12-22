@@ -115,7 +115,10 @@ describe("copie d'une Planche sans position", () => {
       if (!r.ok) throw new Error(r.motif);
       expect(JSON.stringify(r.modele), cas).not.toContain("77.125");
       expect(Object.keys(r.modele.racine.occurrences), cas).toEqual(["m"]);
+      expect(r.facesRetirees, cas).toBe(cas === "eclate" ? 1 : 0);
     }
+    const voisin = ajouterRectangle(eclate, v3(20, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele;
+    expect(copieSansPosition(voisin)).toMatchObject({ ok: true, facesRetirees: 2 });
   });
 
   it("reconnaît les coordonnées sans prendre les textes ordinaires pour telles", () => {

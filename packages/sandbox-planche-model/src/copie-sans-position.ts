@@ -26,7 +26,11 @@ export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composan
 export interface ObjetSitue { readonly genre: GenreObjetSitue; readonly texte: string }
 /** `objets` : renseigné pour `texte-coordonnees`. À l'auteur seulement, jamais dans une réponse faite à un membre. */
 export interface CopieRefusee { readonly ok: false; readonly motif: MotifPosition; readonly objets?: readonly ObjetSitue[] }
-export type CopieSansPosition = { readonly ok: true; readonly modele: Modele } | CopieRefusee;
+/**
+ * `facesRetirees` : faces sans groupe retirées avec un terrain éclaté parmi elles, celles du bâtiment comprises ; rien ne
+ * les distingue plus. Dit à l'auteur avant de montrer.
+ */
+export type CopieSansPosition = { readonly ok: true; readonly modele: Modele; readonly facesRetirees: number } | CopieRefusee;
 
 /**
  * Éloignement de l'origine (m) au-delà duquel un dessin est tenu pour tracé en coordonnées projetées : aucune Planche ne
@@ -346,6 +350,8 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   if (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations)) return { ok: false, motif: "geometrie-projetee" };
   const objets = objetsSitues(nom, racine, definitions, annotations);
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
+  const facesRetirees = [null, ...Object.values(source.definitions).filter((d) => definitions[d.id])]
+    .reduce((n, d) => n + (situes.libre(d) ? Object.keys((d?.contenu ?? source.racine).faces).length : 0), 0);
   const modele = lireModelePlanche({ racine, definitions, prochainId: source.prochainId, annotations });
-  return modele && !tropImbrique(modele) ? { ok: true, modele } : { ok: false, motif: "illisible" };
+  return modele && !tropImbrique(modele) ? { ok: true, modele, facesRetirees } : { ok: false, motif: "illisible" };
 }

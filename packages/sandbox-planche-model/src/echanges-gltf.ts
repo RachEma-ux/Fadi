@@ -272,7 +272,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
     objets++;
     triangles += (maillages[libre] as { primitives: { indices: number }[] }).primitives.reduce((s, p) => s + ((accesseurs[p.indices] as { count: number }).count / 3), 0);
     const [dx, dy, dz] = decalage;
-    noeuds.push({ name: "Géométrie libre", mesh: libre, ...(dx || dy || dz ? { translation: [dx, dy, dz] } : {}), ...(situes.libre(null) ? { extras: { situe: true } } : {}) });
+    noeuds.push({ name: "Géométrie libre", mesh: libre, ...(dx || dy || dz ? { translation: [dx, dy, dz] } : {}), ...(situes.libre(null) ? { extras: { situe: true, faces: Object.keys(m.racine.faces).length } } : {}) });
     enfants.push(noeuds.length - 1);
   }
   noeuds.push({ name: nom, matrix: colonnes(MATRICE_VERS_GLTF), ...(enfants.length ? { children: enfants } : {}) });

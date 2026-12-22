@@ -35,6 +35,7 @@ describe("présentation publiée, sans position", () => {
       const avant = publiee(m), r = presentationSansPosition(avant);
       expect(flottants(avant.scenes.complete)).toHaveLength(flottants(publiee().scenes.complete).length);
       if (!r.ok) throw new Error(r.motif);
+      expect(r.facesRetirees).toBe(m === eclate ? 1 : 0);
       expect(decomposerGlb(r.scenes.complete).json["meshes"]).toHaveLength(1);
     }
   });

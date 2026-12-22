@@ -19845,6 +19845,8 @@
 "Le nom et les couches publiques, avec leurs versions.": "The name and the public layers, with their versions.",
 "Jamais montrés : le cadrage enregistré, vos sites privés, vos zones d’étude et vos couches privées. La carte s’ouvre sur le Maroc entier.": "Never shown: the saved view, your private sites, study areas and private layers. The map opens on the whole of Morocco.",
 "Le nom, les scènes et les sons de la présentation, sans aucune métadonnée.": "The name, scenes and sounds of the presentation, without any metadata.",
+"{0} faces sans groupe ne seront pas montrées : le terrain éclaté s’y trouve mêlé. Pour garder celles du bâtiment, groupez-les avant d’éclater le terrain.": "{0} ungrouped faces will not be shown: the exploded terrain is mixed in with them. To keep the building faces, group them before exploding the terrain.",
+"{0} face sans groupe ne sera pas montrée : le terrain éclaté s’y trouve mêlé. Pour garder celles du bâtiment, groupez-les avant d’éclater le terrain.": "{0} ungrouped face will not be shown: the exploded terrain is mixed in with them. To keep the building faces, group them before exploding the terrain.",
 "Ces sons ne seront pas montrés : leur format ne permet pas d’en retirer sûrement les métadonnées.": "These sounds will not be shown: their format does not allow metadata to be removed safely.",
 "Planche de {0}": "Drawing by {0}",
 "Planche d’{0}": "Drawing by {0}",
