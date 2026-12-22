@@ -42,7 +42,7 @@ await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
 // La page écrit son propre brouillon (vide) peu après son chargement, puis l'envoie au serveur : semer avant cette
 // écriture la laisse écraser la graine (rouge de la recette de nuit du 22.12 sur un processeur lent, 0 occurrence après
 // rechargement). On attend donc la Planche au repos (dessin écrit ici, envoi accepté et noté) avant de semer.
-await attendreSynchroAuRepos(page);
+await attendreSynchroAuRepos(page, { envoiAccepte: true });
 // Modèle d'essai semé dans le brouillon de ce navigateur, puis relu.
 await page.evaluate((v) => new Promise((ok, ko) => {
   const r = indexedDB.open("fadi-local");
@@ -63,11 +63,13 @@ await page.waitForFunction(quatre);
 // Repos (écrit ici, envoi accepté) ou conflit : l'un des deux, jamais un délai fixe.
 await page.waitForFunction(() => {
   if (document.querySelector("[data-planche-serveur-conflit]")) return true;
-  const etat = document.querySelector("[data-planche-brouillon]");
+  const etat = document.querySelector("[data-planche-brouillon][data-sauvegarde]");
   return etat?.getAttribute("data-sauvegarde") === "enregistre" && ["enregistre", "inconnu"].includes(etat.getAttribute("data-serveur") ?? "");
 });
 const conflit = page.locator("[data-planche-serveur-conflit]");
 if (await conflit.count()) {
+  // Trace visible (relecture E-27) : un conflit ici signale une note de version perdue, à surveiller s'il revient.
+  console.log("ℹ conflit au rechargement : note de version du serveur perdue ; la graine est gardée (« Garder la mienne »)");
   await conflit.locator("[data-planche-serveur-choix='mienne']").click();
   await conflit.waitFor({ state: "detached" });
 }
