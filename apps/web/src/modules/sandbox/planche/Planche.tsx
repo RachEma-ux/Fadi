@@ -78,6 +78,9 @@ import {
   uniteStepAvecFacteur,
   sommetsColles,
   texteCoordonnee,
+  altitudeZeroIfc,
+  pointDeBaseDepuisSite,
+  pointsAProjeterSite,
   texteRapport,
   EXTENSION_NATIF,
   type BrancheEtage,
@@ -12768,14 +12771,42 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [erreurImportIfc, setErreurImportIfc] = useState<string | null>(null);
   const [noteImportIfc, setNoteImportIfc] = useState<string | null>(null);
   const importIfcRef = useRef<HTMLInputElement | null>(null);
-  const referenceIfc = plancheDe(indexPlanches).altitudeRef;
   const pointDeBaseIfc = hist.present.modele.annotations?.reglages?.pointDeBase ?? null;
-  const georefIfcTexte = !pointDeBaseIfc
-    ? { possible: false, texte: t("planche.ifc.georef.sans-point") }
-    : referenceIfc === null
+  // IFC-GEO : sans point de base déclaré, le géoréférencement est tiré du site rattaché (système de sa parcelle, origine
+  // du dessin à l'emplacement, projetée par Fadi). Le ±0,00 vient de la Planche, sinon du site ; sinon H non évaluée.
+  const altitudeIfc = altitudeZeroIfc(plancheDe(indexPlanches).altitudeRef, siteRattache?.observations.altitudeReference?.valeur);
+  const referenceIfc = pointDeBaseIfc ? plancheDe(indexPlanches).altitudeRef : altitudeIfc.h;
+  const crsSiteIfc = (!pointDeBaseIfc && siteRattache?.parcelle?.crs.trim()) || "";
+  const nomSiteIfc = siteRattache?.fiche.nom ?? "";
+  const [pointDeBaseSiteIfc, setPointDeBaseSiteIfc] = useState<{ readonly point: PointDeBase; readonly site: string } | null>(null);
+  useEffect(() => {
+    setPointDeBaseSiteIfc(null);
+    if (!crsSiteIfc || !emplacement) return;
+    let annule = false;
+    const e = emplacement;
+    projeterVersSysteme(crsSiteIfc, null, pointsAProjeterSite(e))
+      .then((r) => {
+        const point = pointDeBaseDepuisSite(e, crsSiteIfc, r.points);
+        if (!annule && point) setPointDeBaseSiteIfc({ point, site: nomSiteIfc });
+      })
+      .catch(() => undefined);
+    return () => {
+      annule = true;
+    };
+    // L'emplacement est relu par ses valeurs : un nouvel objet identique ne relance pas la projection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crsSiteIfc, nomSiteIfc, emplacement?.latitude, emplacement?.longitude, emplacement?.nord]);
+  const georefIfcTexte = pointDeBaseIfc
+    ? referenceIfc === null
       ? { possible: false, texte: t("planche.ifc.georef.sans-reference") }
-      : { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: pointDeBaseIfc.systeme, e: texteCoordonnee(pointDeBaseIfc.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(pointDeBaseIfc.n, SEPARATEUR_DECIMAL), h: texteCoordonnee(referenceIfc, SEPARATEUR_DECIMAL), rotation: String(pointDeBaseIfc.rotation).replace(".", SEPARATEUR_DECIMAL) }) };
-  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, reference: referenceIfc });
+      : { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: pointDeBaseIfc.systeme, e: texteCoordonnee(pointDeBaseIfc.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(pointDeBaseIfc.n, SEPARATEUR_DECIMAL), h: texteCoordonnee(referenceIfc, SEPARATEUR_DECIMAL), rotation: String(pointDeBaseIfc.rotation).replace(".", SEPARATEUR_DECIMAL) }) }
+    : !pointDeBaseSiteIfc
+      ? { possible: false, texte: t("planche.ifc.georef.sans-point") }
+      : referenceIfc === null
+        ? { possible: false, texte: t("planche.ifc.georef.site-sans-altitude", { site: pointDeBaseSiteIfc.site }) }
+        : { possible: true, texte: t("planche.ifc.georef.site", { site: pointDeBaseSiteIfc.site, systeme: pointDeBaseSiteIfc.point.systeme, e: texteCoordonnee(pointDeBaseSiteIfc.point.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(pointDeBaseSiteIfc.point.n, SEPARATEUR_DECIMAL), h: texteCoordonnee(referenceIfc, SEPARATEUR_DECIMAL), rotation: texteCoordonnee(pointDeBaseSiteIfc.point.rotation, SEPARATEUR_DECIMAL) }) };
+  const pointDeBaseSiteExport = pointDeBaseIfc ? undefined : (pointDeBaseSiteIfc ?? undefined);
+  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
   const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly, objets: objetsSelectionnes.length });
   const executerIfc = async (id: IdCommandeIfc) => {
     // (F16, lot 1) Classer l'objet : Info entité s'ouvre sur la rubrique BIM (liste des classes, ou classe fixe montrée).
@@ -12803,7 +12834,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setConstatsIfc(constats);
     if (id === "controler-ifc" || constats.some((c) => c.niveau === "bloquant")) return;
     const maintenant = new Date();
-    const x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
+    const x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
     const donnees = formatIfc === "ifczip" ? await ifczip(x, maintenant) : x.contenu;
     // Relu avant tout téléchargement : étages, objets, triangles, GlobalId et géoréférencement comparés.
     const r = relireIfcStructure(x, schemaIfc, typeof donnees === "string" ? donnees : await deplierSiZip(donnees));
@@ -13987,7 +14018,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
-        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc });
+        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
         if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
         fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
       } else if (x.sortie === "dxf") {
