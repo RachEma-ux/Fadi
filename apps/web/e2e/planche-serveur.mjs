@@ -305,6 +305,8 @@ try {
   const liste1 = (await jalons()) ?? "";
   check("prendre celle du serveur : la vôtre est rangée dans « Versions et jalons »", liste1.includes("Version de ce navigateur, mise de côté"), liste1);
 
+  // Le choix fait ci-dessus s'enregistre encore : attendre qu'il soit parti, sinon le dialogue s'ouvre avant le tracé.
+  for (let n = -1; n !== ecritures.length;) { n = ecritures.length; await p2.waitForTimeout(1500); }
   await ecrireAilleurs(avant.modele);
   await tracer(0.4, 0.4);
   await d2.waitFor();
