@@ -1,8 +1,10 @@
 import type { Request, Response } from "express";
 import { Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { modeleVide } from "@parcours/sandbox-planche-model";
-import { lireDessin } from "./dessin-a-part.js";
+import { DessinOccupe, finDesTravaux, lireDessin, lireOctetsDessin } from "./dessin-a-part.js";
 import { departSession, dessinFige, envoyerAvecDessin, ENVOIS_PAR_COMPTE, placeEnvoi } from "./dessin-garde.js";
 
 const requete = (body: unknown) => ({ body }) as Request;
@@ -29,6 +31,53 @@ describe("dessin d'une Planche lu sur place ou dans un processus séparé", () =
     const s = await lireDessin(requete({ nom: "a", modele: modeleVide() }), { genre: "session" });
     expect(s.reste).toEqual({ nom: "a" });
     expect(s.dessin).not.toBeNull();
+  });
+});
+
+/** Lecteurs lancés par cet essai, encore vivants. */
+const lecteurs = () => readdirSync("/proc").filter((p) => /^\d+$/.test(p)).map(Number).filter((p) => {
+  try {
+    return new RegExp(`PPid:\\s+${process.pid}\\b`).test(readFileSync(`/proc/${p}/status`, "latin1")) && readFileSync(`/proc/${p}/cmdline`, "latin1").includes("dessin-a-part.worker");
+  } catch {
+    return false;
+  }
+});
+
+describe.runIf(process.platform === "linux")("lecteur arrêté avant sa réponse", () => {
+  const partie = () => {
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableFinished: false });
+    return { req: { body: Buffer.from(JSON.stringify(envoi)), res } as unknown as Request, res };
+  };
+  it("client parti : le lecteur s'arrête, et la fin des travaux l'attend", async () => {
+    const { req, res } = partie();
+    const lue = lireDessin(req, { genre: "enregistrement" }).then(() => "lue", (e: unknown) => e);
+    await vi.waitFor(() => expect(lecteurs()).toHaveLength(1), { interval: 2 });
+    let finie = false;
+    const fin = finDesTravaux(req).then(() => { finie = true; });
+    expect(finie).toBe(false);
+    res.destroyed = true;
+    res.emit("close");
+    await fin;
+    expect(lecteurs()).toEqual([]);
+    expect(await lue).toBeInstanceOf(DessinOccupe);
+    // Déjà parti : aucun lecteur n'est lancé.
+    const tard = partie();
+    tard.res.destroyed = true;
+    await expect(lireDessin(tard.req, { genre: "enregistrement" })).rejects.toBeInstanceOf(DessinOccupe);
+    expect(lecteurs()).toEqual([]);
+  });
+  it("lecteur arrêté du dehors ou trop lent : à refaire, jamais « trop lourd »", async () => {
+    const tue = lireDessin(partie().req, { genre: "enregistrement" });
+    const refus = expect(tue).rejects.toBeInstanceOf(DessinOccupe);
+    await vi.waitFor(() => expect(lecteurs()).toHaveLength(1), { interval: 2 });
+    process.kill(lecteurs()[0]!, "SIGKILL");
+    await refus;
+    const octets = Buffer.from(JSON.stringify(envoi));
+    await expect(lireOctetsDessin({ genre: "enregistrement" }, octets, undefined, { delai: 1 })).rejects.toBeInstanceOf(DessinOccupe);
+  });
+  it("lecteur à court de sa propre mémoire : le dessin est trop lourd", async () => {
+    const gros = Buffer.from(JSON.stringify({ ...envoi, reste: Array.from({ length: 400_000 }, (_, i) => ({ i })) }));
+    await expect(lireOctetsDessin({ genre: "enregistrement" }, gros, undefined, { memoireMo: { objets: 24, processus: 1536 } })).rejects.toMatchObject({ type: "entity.too.large" });
   });
 });
 

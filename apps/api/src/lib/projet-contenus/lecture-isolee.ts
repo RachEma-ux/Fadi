@@ -5,7 +5,7 @@
  */
 import type { ChildProcess } from "node:child_process";
 import type { CopieRefusee, PresentationLue } from "@parcours/sandbox-planche-model";
-import { demarrerLecteur, MEMOIRE_LECTURE_MO, surveillerMemoire } from "../lecture-a-part.js";
+import { arretPourMemoire, demarrerLecteur, MEMOIRE_LECTURE_MO, surveillerMemoire } from "../lecture-a-part.js";
 
 /** `modele` : le texte JSON tel que rangé, relu dans le lecteur seulement. */
 export type ContenuALire =
@@ -78,9 +78,8 @@ async function jouer(poste: Poste, t: Tache): Promise<Issue | null> {
     };
     const lu = (reponse: unknown) => finir({ etat: "lu", reponse: reponse as Reponse });
     const erreur = () => finir({ etat: "indisponible" });
-    // À la limite de ses objets, Node s'arrête par un signal ; le système peut aussi arrêter un processus trop lourd.
-    const sortie = (_code: number | null, signal: string | null) => finir({ etat: signal === null ? "indisponible" : "interrompue" });
-    const cesser = surveillerMemoire(lecteur, MEMOIRE_LECTURE_MO.processus, () => finir({ etat: "interrompue" }));
+    const sortie = (_code: number | null, signal: string | null) => finir({ etat: arretPourMemoire(signal) ? "interrompue" : "indisponible" });
+    const cesser = surveillerMemoire(lecteur, MEMOIRE_LECTURE_MO.processus, (seul) => finir({ etat: seul ? "interrompue" : "indisponible" }));
     const minuterie = setTimeout(() => finir({ etat: "interrompue" }), t.delai);
     lecteur.once("message", lu).once("error", erreur).once("exit", sortie);
     try {

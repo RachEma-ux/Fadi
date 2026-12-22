@@ -31,7 +31,7 @@ import { z } from "zod";
 import type { PoolClient } from "pg";
 import { deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { lireDessin } from "../lib/dessin-a-part.js";
+import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { departSession, envoyerAvecDessin } from "../lib/dessin-garde.js";
 import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -162,7 +162,7 @@ sessionsDessinRouter.get("/", route(async (_req, res, projectId, userId) => {
   res.json({ sessions: r.rows.map(fiche) });
 }));
 
-sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
+sessionsDessinRouter.post("/", jusquAuBout(route(async (req, res, projectId, userId) => {
   // Le dessin est lu et ramené à ce que la session partage. Refus par défaut : sans annonce (hôte muet ou d'une version
   // antérieure), la position n'est pas partagée, et seuls les champs déclarés sans position sont gardés.
   const { reste, dessin } = await lireDessin(req, { genre: "session" });
@@ -183,7 +183,7 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
     return { ligne, rejoue: false };
   });
   res.status(s.rejoue ? 200 : 201).json({ session: fiche(s.ligne), participants: await participantsDe(s.ligne.id), rejoue: s.rejoue });
-}));
+})));
 
 sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));

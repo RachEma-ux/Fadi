@@ -29,7 +29,7 @@ import { randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import { limiteDessin } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { lireDessin } from "../lib/dessin-a-part.js";
+import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { dessinFige, envoyerAvecDessin } from "../lib/dessin-garde.js";
 import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -86,7 +86,7 @@ sandboxConsultationsRouter.get("/", async (req, res) => {
   res.json({ liens: r.rows.map(lien) });
 });
 
-sandboxConsultationsRouter.post("/", async (req, res) => {
+sandboxConsultationsRouter.post("/", jusquAuBout(async (req, res) => {
   const { reste: b, dessin } = await lireDessin(req, { genre: "consultation" });
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const nom = typeof b["nom"] === "string" ? b["nom"].trim() : "";
@@ -104,7 +104,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
     [jeton, req.user!.id, nom, dessin.texte, b["mesure"], echeance],
   );
   res.status(201).json({ lien: lien(r.rows[0]!) });
-});
+}));
 
 sandboxConsultationsRouter.post("/:jeton/revoquer", async (req, res) => {
   const r = await pool.query<LigneConsultation>(

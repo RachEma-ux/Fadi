@@ -116,6 +116,10 @@ describe("lectures de l'Atelier à part", () => {
       verifierMemoires(mo.map((x) => ({ mo: x, borneMo: 100, trop: () => arretes.push(x) })), 150);
       return arretes;
     };
+    const seuls: boolean[] = [];
+    verifierMemoires([120, 60].map((mo) => ({ mo, borneMo: 100, trop: (seul) => seuls.push(seul) })), 50);
+    // Le premier passe sa propre borne ; le second est arrêté pour faire de la place, son fichier n'y est pour rien.
+    expect(seuls).toEqual([true, false]);
     expect([juger(100, 50), juger(90, 80, 20), juger(90, 80, 75), juger(120), juger(120, 40)]).toEqual([[], [90], [90, 80], [120], [120]]);
   });
 

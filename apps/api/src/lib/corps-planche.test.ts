@@ -2,12 +2,13 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import express from "express";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ATTENTE_PAR_COMPTE, CORPS_LEGER, corpsPlanche, OCTETS_ENSEMBLE } from "./corps-planche.js";
-import { DessinOccupe } from "./dessin-a-part.js";
+import { DessinOccupe, jusquAuBout } from "./dessin-a-part.js";
 
 const LIMITE = CORPS_LEGER + 1024 * 1024;
-let serveur: http.Server, adresse = "", ensemble = 0, plusHaut = 0;
+let serveur: http.Server, adresse = "", ensemble = 0, plusHaut = 0, commencees = 0;
+const finir: (() => void)[] = [];
 beforeAll(async () => {
   const app = express();
   app.use((req, _res, next) => { req.user = { id: req.header("x-compte") ?? "a" } as never; next(); });
@@ -20,6 +21,14 @@ beforeAll(async () => {
     if (lourd) ensemble--;
     res.json({ octets: recu.modele.length, lourd });
   });
+  // Travail qui continue après le départ du client : la réponse attend `finir`.
+  app.post("/long", corpsPlanche(() => LIMITE), jusquAuBout(async (_req, res) => {
+    plusHaut = Math.max(plusHaut, ++ensemble);
+    commencees++;
+    await new Promise<void>((f) => finir.push(f));
+    ensemble--;
+    if (!res.destroyed) res.json({});
+  }));
   app.use((err: { type?: string }, _q: express.Request, res: express.Response, _n: express.NextFunction) => void res.status(err instanceof DessinOccupe ? 503 : err.type === "entity.too.large" ? 413 : err.type === "entity.parse.failed" ? 400 : err.type === "encoding.unsupported" ? 415 : 500).end());
   serveur = app.listen(0);
   await new Promise((f) => serveur.once("listening", f));
@@ -54,7 +63,17 @@ describe("corps d'une demande qui porte un dessin", () => {
     expect((await envoyer(gzipSync("{"), gz)).status).toBe(400);
     expect((await envoyer(gzipSync("3"), gz)).status).toBe(400);
     expect((await envoyer("pas du gzip", gz)).status).toBe(400);
-    expect((await envoyer(corps(10), { "Content-Encoding": "br" })).status).toBe(415);
+  });
+  it("codages : gzip et identity sans égard à la casse ; un autre est refusé en 415", async () => {
+    const statut = async (codage: string, corpsEnvoye: string | Buffer) => {
+      const req = http.request(adresse, { method: "POST", headers: { "Content-Type": "application/json", "Content-Encoding": codage, "Content-Length": Buffer.byteLength(corpsEnvoye) } });
+      const r = new Promise<number>((f) => req.once("response", (x) => { x.resume(); f(x.statusCode!); }));
+      req.end(corpsEnvoye);
+      return r;
+    };
+    for (const c of ["GZIP", "x-gzip"]) expect([c, await statut(c, gzipSync(corps(1000)))]).toEqual([c, 200]);
+    for (const c of ["identity", "Identity"]) expect([c, await statut(c, corps(1000)), await statut(c, corps(LIMITE - 100))]).toEqual([c, 200, 200]);
+    for (const c of ["br", "deflate", "gzip, gzip"]) expect([c, await statut(c, corps(1000))]).toEqual([c, 415]);
   });
   it("les dessins lourds de plusieurs comptes se traitent un à la fois, un léger n'attend pas", async () => {
     plusHaut = 0;
@@ -80,6 +99,44 @@ describe("corps d'une demande qui porte un dessin", () => {
     const muettes = Array.from({ length: 2 * Math.floor(OCTETS_ENSEMBLE / LIMITE) }, (_, i) => annoncer(`z${i}`, 1_000_000, { "Content-Encoding": "gzip" }));
     await pause(60);
     expect((await envoyer(corps(LIMITE - 100), { "x-compte": "z" })).status).toBe(200);
+    for (const m of muettes) m.fermer();
+    await pause(60);
+  });
+  it("un client qui part ne rend ses places qu'à la fin réelle du travail", async () => {
+    plusHaut = commencees = 0;
+    const long = (compte: string) => {
+      const texte = corps(LIMITE - 100);
+      const req = http.request(`${adresse}long`, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": compte, "Content-Length": Buffer.byteLength(texte) } });
+      req.on("error", () => undefined);
+      const statut = new Promise<number>((f) => req.once("response", (r) => { r.resume(); f(r.statusCode!); }));
+      req.end(texte);
+      return { statut, fermer: () => req.destroy() };
+    };
+    const coupe = long("k");
+    await vi.waitFor(() => expect(commencees).toBe(1));
+    coupe.fermer();
+    const suivant = long("k"), autre = long("l");
+    await pause(150);
+    // Le travail de la demande coupée continue : ni le même compte, ni un autre ne passe encore.
+    expect([commencees, plusHaut]).toEqual([1, 1]);
+    // Sa place de compte n'est pas rendue non plus : deux demandes attendent, la suivante est refusée.
+    const seconde = annoncer("k", LIMITE);
+    await pause(30);
+    expect(await annoncer("k", LIMITE).statut).toBe(429);
+    seconde.fermer();
+    for (let n = 1; n <= 3; n++) { finir.shift()!(); if (n < 3) await vi.waitFor(() => expect(commencees).toBe(n + 1)); }
+    expect(await Promise.all([suivant.statut, autre.statut])).toEqual([200, 200]);
+    expect(plusHaut).toBe(1);
+  });
+  it("un corps compressé prend la place de son contenu, pas seulement de ce qu'il pèse", async () => {
+    // Il reste moins que le contenu : refusé pour un moment, jamais « trop lourd ».
+    const places = Math.floor(OCTETS_ENSEMBLE / LIMITE), muettes = Array.from({ length: places }, (_, i) => annoncer(`p${i}`, i ? LIMITE : LIMITE - 500_000));
+    await pause(60);
+    const petit = gzipSync(corps(LIMITE - 100));
+    expect((await envoyer(petit, { "Content-Encoding": "gzip", "x-compte": "q" })).status).toBe(503);
+    for (const m of muettes.slice(0, 2)) m.fermer();
+    await pause(60);
+    expect((await envoyer(petit, { "Content-Encoding": "gzip", "x-compte": "q" })).status).toBe(200);
     for (const m of muettes) m.fermer();
     await pause(60);
   });

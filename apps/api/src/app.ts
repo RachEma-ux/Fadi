@@ -222,6 +222,11 @@ export function createApp() {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
       return;
     }
+    // Compression non prise en charge : la demande n'a pas été lue, elle est à refaire autrement.
+    if ((err as { type?: string } | null)?.type === "encoding.unsupported") {
+      res.status(415).json({ error: "unsupported_media_type", message: "La compression de cette demande n'est pas prise en charge." });
+      return;
+    }
     // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,
     // par exemple) : ni le message, ni la pile, ni l'erreur brute ne sont journalisés ou transmis à la surveillance
     // (revue de A sur T11, P2).

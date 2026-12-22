@@ -4551,6 +4551,7 @@
 "L'envoi du fichier s'est arrêté en route. Votre dessin est inchangé : réessayez avec une meilleure connexion.": "The file upload stopped partway. Your drawing is unchanged: try again on a better connection.",
 "Le corps de la requête dépasse la taille admise.": "The request body exceeds the allowed size.",
 "Le format d'envoi du fichier n'est pas pris en charge.": "The file upload format is not supported.",
+"La compression de cette demande n'est pas prise en charge.": "The compression of this request is not supported.",
 "Un fichier STEP ne s'ajoute pas par une commande : importez-le depuis le menu Fichier.": "A STEP file cannot be added by a command: import it from the File menu.",
 "Fichier IFC illisible : sa géométrie n'a pas pu être calculée.": "Unreadable IFC file: its geometry could not be computed.",
 "Fichier IFC refusé : sa lecture dépasse {0} secondes. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.": "IFC file refused: reading it takes more than {0} seconds. Export it in several parts, or with simplified geometry.",

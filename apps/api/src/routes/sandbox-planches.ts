@@ -42,7 +42,7 @@ import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { CORPS_LEGER, corpsPlanche, limiteCorpsPlanche } from "../lib/corps-planche.js";
 import { LECTURE_MUETTE_MS, placeEnvoi } from "../lib/dessin-garde.js";
-import { lireDessin } from "../lib/dessin-a-part.js";
+import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Limite du dessin d'une Planche du compte (`limiteDessin`) ; Planche absente : la limite commune. */
@@ -99,7 +99,7 @@ sandboxPlanchesRouter.get("/:id", async (req, res) => {
   res.type("json").send(`${JSON.stringify(fiche(l)).slice(0, -1)},"modele":${l.modele}}`);
 });
 
-sandboxPlanchesRouter.put("/:id", async (req, res) => {
+sandboxPlanchesRouter.put("/:id", jusquAuBout(async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return void res.status(400).json({ error: "invalid_input", message: "Identifiant de Planche invalide.", champs: ["id"] });
   const lu = await lireDessin(req, { genre: "enregistrement" });
@@ -160,7 +160,7 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
   } finally {
     client.release();
   }
-});
+}));
 
 sandboxPlanchesRouter.delete("/:id", async (req, res) => {
   const id = String(req.params["id"]);
@@ -241,7 +241,7 @@ sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
   res.json(reponseVersions(await etatVersions(req.user!.id, id)));
 });
 
-sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
+sandboxPlanchesRouter.put("/:id/jalons/:jalon", jusquAuBout(async (req, res) => {
   const id = String(req.params["id"]);
   const jalonId = String(req.params["jalon"]);
   if (!(await presente(req.user!.id, id)) || !IDENTIFIANT_PLANCHE.test(jalonId)) return introuvable(res);
@@ -257,7 +257,7 @@ sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
     [req.user!.id, id, jalonId, jalon.empreinte, contenu, octets],
   );
   res.status(r.rowCount === 1 ? 201 : 200).json({ jalon: jalonId, empreinte: jalon.empreinte });
-});
+}));
 
 sandboxPlanchesRouter.get("/:id/jalons/:jalon", async (req, res) => {
   const id = String(req.params["id"]);

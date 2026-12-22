@@ -15,8 +15,8 @@ export const DELAI_LECTURE_A_PART_MS = 15_000;
 /** Mémoire d'une lecture (Mo) : objets JavaScript, mémoire d'un moteur de calcul (IFC, STEP), puis tout le processus, et tous les lecteurs ensemble. */
 export const MEMOIRE_LECTURE_MO = { objets: 512, moteur: 768, processus: 1536 } as const;
 
-/** `interrompue` : arrêtée au délai ou à la limite de mémoire ; `indisponible` : la lecture n'a pas pu se faire. */
-export type IssueAPart<T> = { readonly etat: "lue"; readonly reponse: T } | { readonly etat: "interrompue" } | { readonly etat: "indisponible" };
+/** `interrompue` : le fichier passe le délai ou la mémoire d'une lecture ; `indisponible` : la lecture n'a pas pu se faire, le fichier n'y est pour rien. */
+export type IssueAPart<T> = { readonly etat: "lue"; readonly reponse: T } | { readonly etat: "interrompue"; readonly cause: "delai" | "memoire" } | { readonly etat: "indisponible" };
 
 export interface TravailAPart {
   /** Programme de lecture en développement (sources TypeScript), puis dans le bundle ; il répond par `repondreAPart`. */
@@ -69,21 +69,29 @@ export function demarrerLecteur(o: { readonly developpement: URL; readonly produ
   return lecteur;
 }
 
-const surveilles = new Map<ChildProcess, { readonly borneMo: number; readonly trop: () => void }>();
+/**
+ * À la limite de ses objets, Node s'arrête lui-même par un de ces signaux. Un autre signal vient du dehors (le système qui
+ * manque de mémoire, un arrêt) : il ne dit rien du fichier.
+ */
+export const arretPourMemoire = (signal: string | null): boolean => signal === "SIGABRT" || signal === "SIGTRAP" || signal === "SIGILL";
+
+/** `seul` : le lecteur passe sa propre borne ; sinon, il est arrêté parce que tous ensemble occupent trop. */
+type Trop = (seul: boolean) => void;
+const surveilles = new Map<ChildProcess, { readonly borneMo: number; readonly trop: Trop }>();
 let ronde: NodeJS.Timeout | undefined;
 
 /** Arrête les lecteurs qui passent leur borne, puis les plus lourds tant que tous ensemble dépassent `ensembleMo`. */
-export function verifierMemoires(mesures: readonly { readonly mo: number; readonly borneMo: number; readonly trop: () => void }[], ensembleMo: number): void {
+export function verifierMemoires(mesures: readonly { readonly mo: number; readonly borneMo: number; readonly trop: Trop }[], ensembleMo: number): void {
   let total = mesures.reduce((n, m) => n + m.mo, 0);
   for (const m of [...mesures].sort((a, b) => b.mo - a.mo)) {
     if (m.mo <= m.borneMo && total <= ensembleMo) continue;
     total -= m.mo;
-    m.trop();
+    m.trop(m.mo > m.borneMo);
   }
 }
 
 /** Appelle `trop` si le processus passe sa borne, ou s'il est le plus lourd de lecteurs trop lourds ensemble ; rend de quoi cesser. */
-export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: () => void): () => void {
+export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: Trop): () => void {
   surveilles.set(lecteur, { borneMo, trop });
   ronde ??= setInterval(() => verifierMemoires([...surveilles].map(([l, s]) => ({ ...s, mo: memoireDe(l.pid!) ?? 0 })), MEMOIRE_LECTURE_MO.processus), 200);
   return () => {
@@ -125,8 +133,8 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
       parEtapes(etapesDeballer(emballee)).then((r) => resolve({ etat: "lue", reponse: r as T }), () => resolve({ etat: "indisponible" }));
     };
     const annuler = () => finir({ etat: "indisponible" });
-    const minuterie = setTimeout(() => finir({ etat: "interrompue" }), t.delai ?? DELAI_LECTURE_A_PART_MS);
-    const cesser = surveillerMemoire(lecteur, memoire.processus, () => finir({ etat: "interrompue" }));
+    const minuterie = setTimeout(() => finir({ etat: "interrompue", cause: "delai" }), t.delai ?? DELAI_LECTURE_A_PART_MS);
+    const cesser = surveillerMemoire(lecteur, memoire.processus, (seul) => finir(seul ? { etat: "interrompue", cause: "memoire" } : { etat: "indisponible" }));
     lecteur.on("message", (message) => {
       if (issue) return;
       const m = message as MessageLecteur;
@@ -136,8 +144,7 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
     });
     lecteur.on("error", annuler);
     lecteur.once("exit", (_code, signal) => {
-      // À la limite de ses objets, Node s'arrête par un signal ; le système peut aussi arrêter un processus trop lourd.
-      finir({ etat: signal === null ? "indisponible" : "interrompue" });
+      finir(arretPourMemoire(signal) ? { etat: "interrompue", cause: "memoire" } : { etat: "indisponible" });
       finie();
     });
     t.signal?.addEventListener("abort", annuler, { once: true });
