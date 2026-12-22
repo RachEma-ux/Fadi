@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../../../lib/api";
 import { lireTransect, qualifierProfilTerrain, type ProfilTerrainRecu } from "./contexte-terrain";
+import { DemandeCourante } from "./demande-courante";
+import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 
 const coordonnees = [
@@ -21,37 +23,39 @@ export function ProfilTerrain() {
   const [profil, setProfil] = useState<ReturnType<typeof qualifierProfilTerrain> | null>(null);
   const [erreur, setErreur] = useState("");
   const [charge, setCharge] = useState(false);
-  const action = useRef<AbortController | null>(null);
+  const [annule, setAnnule] = useState(false);
+  const course = useRef(new DemandeCourante());
 
-  useLayoutEffect(() => () => action.current?.abort(), []);
+  useLayoutEffect(() => () => course.current.oublier(), []);
 
   async function demander(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (action.current) return;
+    if (course.current.enCours) return;
     const donnees = lireTransect(new FormData(event.currentTarget));
     if (!donnees) {
       setErreur(M.transectInvalide);
       return;
     }
-    const controleur = new AbortController();
-    action.current = controleur;
     setErreur("");
     setProfil(null);
+    setAnnule(false);
     setCharge(true);
-    try {
-      const lecture = await apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
-        method: "POST", cache: "no-store", signal: controleur.signal,
-        body: JSON.stringify({ ...donnees, produit: "MNT" }),
-      });
-      if (!controleur.signal.aborted) setProfil(qualifierProfilTerrain(lecture));
-    } catch {
-      if (!controleur.signal.aborted) setErreur(M.profilIndisponible);
-    } finally {
-      if (action.current === controleur) {
-        action.current = null;
-        if (!controleur.signal.aborted) setCharge(false);
-      }
-    }
+    const issue = await course.current.lancer(signal => apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
+      method: "POST", cache: "no-store", signal,
+      body: JSON.stringify({ ...donnees, produit: "MNT" }),
+    }));
+    // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
+    if (!issue.retenue) return;
+    if (issue.ok) setProfil(qualifierProfilTerrain(issue.valeur));
+    else setErreur(M.profilIndisponible);
+    setCharge(false);
+  }
+
+  function annuler() {
+    if (!course.current.annuler()) return;
+    setCharge(false);
+    setProfil(null);
+    setAnnule(true);
   }
 
   return (
@@ -72,7 +76,12 @@ export function ProfilTerrain() {
           <button type="submit">{M.lireProfil}</button>
         </fieldset>
       </form>
-      {charge && <p role="status">{M.chargement}</p>}
+      {charge && (
+        <p role="status">{M.chargement}{" "}
+          <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
+        </p>
+      )}
+      {annule && <p role="status">{P.calculAnnule}</p>}
       {erreur && <p role="alert">{erreur}</p>}
       {profil && (
         <>

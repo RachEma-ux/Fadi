@@ -13,7 +13,8 @@ import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import { ScenariosSite } from "./ScenariosSite";
-import { lancerMesures, type MesureDemandee, type MesureRefusee } from "./variantes-client";
+import type { RefusSignales } from "./demande-courante";
+import { lancerMesures, type MesureDemandee } from "./variantes-client";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -139,7 +140,8 @@ export function PersistanceEtude({
   criteres: CriteresAEnregistrer | null;
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
-  signalerRefus: (refus: MesureRefusee[]) => void;
+  /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
+  signalerRefus: (signales: RefusSignales) => void;
   lier: (version: VersionLiee) => void;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
@@ -321,7 +323,7 @@ export function PersistanceEtude({
       if (cible && aLancer.length) {
         const refus = await lancerMesures(cible, aLancer, signal);
         if (signal.aborted) return;
-        signalerRefus(refus);
+        signalerRefus({ etude: cible.id, refus });
       }
       const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;

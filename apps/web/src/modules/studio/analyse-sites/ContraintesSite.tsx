@@ -5,6 +5,7 @@ import {
   lireContraintes, lireCouchesDocumentaires, motifRefusContraintes,
   type Constat, type CoucheDocumentaire, type DemandeContraintes, type FamilleContrainte, type LectureContraintes,
 } from "./contraintes-client";
+import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_CONTRAINTES as M } from "./messages-contraintes";
 import { SectionPliee } from "./SectionPliee";
@@ -12,7 +13,7 @@ import "./contraintes-site.css";
 
 type Catalogue = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; couches: CoucheDocumentaire[] };
 type Lecture = { cle: string } & (
-  { etat: "chargement" } | { etat: "refus"; motif: string } | { etat: "lue"; valeur: LectureContraintes }
+  { etat: "chargement" } | { etat: "annule" } | { etat: "refus"; motif: string } | { etat: "lue"; valeur: LectureContraintes }
 );
 
 function CarteConstat({ constat }: { constat: Constat }) {
@@ -71,7 +72,7 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
   const [coucheId, choisirCouche] = useState("");
   const [date, dater] = useState("");
   const [lecture, definirLecture] = useState<Lecture | null>(null);
-  const requete = useRef<AbortController | null>(null);
+  const course = useRef(new DemandeCourante());
 
   const zone = contexteIndisponible ? undefined : selection?.zones.find(lien => lien.role === "zone-etude")?.zone;
   const couches = catalogue.etat === "pret" ? catalogue.couches : [];
@@ -91,7 +92,7 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
     : `${couche.titre} · ${date}`;
   const resumeConstats = courante?.etat === "chargement" ? M.chargement
     : courante?.etat === "lue" ? resumeLecture(courante.valeur)
-    : `${M.nonEvalue} · ${courante?.etat === "refus" ? courante.motif : attente}`;
+    : `${M.nonEvalue} · ${courante?.etat === "refus" ? courante.motif : courante?.etat === "annule" ? P.calculAnnule : attente}`;
 
   useEffect(() => {
     const controle = new AbortController();
@@ -104,26 +105,20 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
 
   useLayoutEffect(() => {
     definirLecture(null);
-    return () => {
-      requete.current?.abort();
-      requete.current = null;
-    };
+    return () => course.current.oublier();
   }, [cle]);
 
   async function examiner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!demande || requete.current) return;
-    const controle = new AbortController();
-    requete.current = controle;
+    if (!demande || course.current.enCours) return;
     definirLecture({ cle, etat: "chargement" });
-    try {
-      const valeur = await lireContraintes(demande, controle.signal);
-      if (!controle.signal.aborted) definirLecture({ cle, etat: "lue", valeur });
-    } catch (erreur) {
-      if (!controle.signal.aborted) definirLecture({ cle, etat: "refus", motif: motifRefusContraintes(erreur) });
-    } finally {
-      if (requete.current === controle) requete.current = null;
-    }
+    const issue = await course.current.lancer(signal => lireContraintes(demande, signal));
+    if (!issue.retenue) return;
+    definirLecture(issue.ok ? { cle, etat: "lue", valeur: issue.valeur } : { cle, etat: "refus", motif: motifRefusContraintes(issue.erreur) });
+  }
+
+  function annuler() {
+    if (course.current.annuler()) definirLecture({ cle, etat: "annule" });
   }
 
   return (
@@ -162,7 +157,12 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
           </SectionPliee>
           <div className="as-sections-pliees" data-testid="studio05-contraintes-resultat" aria-live="polite">
             <SectionPliee titre={M.constats} resume={resumeConstats}>
-              {courante?.etat === "chargement" && <p role="status">{M.chargement}</p>}
+              {courante?.etat === "chargement" && (
+                <p role="status">{M.chargement}{" "}
+                  <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
+                </p>
+              )}
+              {courante?.etat === "annule" && <p role="status"><strong>{M.nonEvalue}</strong> <span>{P.calculAnnule}</span></p>}
               {courante?.etat === "refus" && <p role="alert"><strong>{M.nonEvalue}</strong> <span>{courante.motif}</span></p>}
               {courante?.etat === "lue" && <ResultatContraintes lecture={courante.valeur} />}
               {!courante && <p><strong>{M.nonEvalue}</strong> <span>{attente}</span></p>}

@@ -4,6 +4,8 @@ export const MESSAGES_PERSISTANCE = {
   choisir: "Choisir une étude",
   sansTitre: "Étude sans titre",
   reessayer: "Réessayer",
+  annulerCalcul: "Annuler le calcul",
+  calculAnnule: "Calcul annulé : aucune valeur n’est retenue.",
   historique: "Historique des révisions",
   revision: "Révision",
   ouvrir: "Ouvrir",

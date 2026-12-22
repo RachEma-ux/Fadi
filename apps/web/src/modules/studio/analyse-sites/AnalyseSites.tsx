@@ -22,7 +22,8 @@ import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useApercuVariantes } from "./apercu-variantes";
 import { useComparaisonRevision } from "./comparaison-client";
-import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe, type MesureRefusee } from "./variantes-client";
+import { refusDeLEtude, type RefusSignales } from "./demande-courante";
+import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
@@ -195,8 +196,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
   const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
   const zoneEtude = useMemo(() => contexte.indisponible ? null : zoneEtudeDe(contexte.selection), [contexte]);
-  const [mesuresRefusees, setMesuresRefusees] = useState<MesureRefusee[]>([]);
-  useEffect(() => { setMesuresRefusees([]); }, [idEtude]);
+  // Refus rattachés à l'étude qui les a rendus : un refus tardif d'une étude quittée ne s'affiche jamais sur l'étude courante.
+  const [refusSignales, setRefusSignales] = useState<RefusSignales | null>(null);
+  useEffect(() => { setRefusSignales(null); }, [idEtude]);
+  const mesuresRefusees = useMemo(() => refusDeLEtude(refusSignales, idEtude), [refusSignales, idEtude]);
   const criteresAEnregistrer = useMemo(() => {
     if (!saisieCriteres || !saisieModifiee(saisieCriteres)) return null;
     const valide = saisieValide(saisieCriteres)
@@ -775,7 +778,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           confirmerContexte={confirmerContexte}
           criteres={criteresAEnregistrer}
           mesures={mesures}
-          signalerRefus={setMesuresRefusees}
+          signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           commande={commandeEnregistrer}
