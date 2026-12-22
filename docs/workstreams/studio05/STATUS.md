@@ -88,3 +88,14 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
 - Limites : le 200 % est joué par une fenêtre deux fois plus étroite (320 px au moins), sur une étude neuve, avec un
   catalogue et des territoires fictifs. Aucun lecteur d'écran réel n'a été essayé. Ces essais ne disent pas quelles
   planches sont réalisées : ils comptent leur nombre et leur destination.
+
+## ASP-L16-5 : calculs annulables, et finitions du globe (22.12.2026)
+
+- Ratios spatiaux, mobilité, contraintes et profil du terrain : une demande chasse la précédente, une réponse tardive est
+  ignorée, « Annuler le calcul » retire toute valeur et le dit. Relecture : une réponse illisible met fin au calcul avec son
+  motif, la palette suit la révision rouverte, le focus passe au message d'annulation.
+- `apps/web/e2e/studio05-calculs-annules.mjs` : quatre calculs, FR et EN, 1 280 et 390 px. L'interruption des requêtes y
+  est neutralisée pour que la réponse tardive arrive vraiment.
+- Globe : titre français « Données du monde entier », ligne technique retirée (repères de recette remontés de 21 px). Le repère
+  à 360 px est calculé, pas mesuré sur la police de la CI : la CI le confirme.
+- Contrat du catalogue (L16-1) : `globe.categorie` devient facultative dans l'étude ; sans elle, toutes les notices se lisent.
