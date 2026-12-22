@@ -61,7 +61,9 @@ export function creerSandboxAssistantRouter(d: Deps) {
       const { id, destinataire, retentionMinutes, devise, coutCentimes } = p.autorite;
       const recevable = assistantDisponible({ service: id, revision: "", plafondCentimes: coutCentimes, devise, retentionMinutes }, d.ports, politique);
       return recevable ? [{ id, destinataire, retentionMinutes, devise }] : [];
-    }) });
+    }),
+    // Condition d'ouverture : sans quota réglé sur le serveur, l'assistant reste fermé et l'administrateur le lit ici.
+    quotaConfigure: d.quota.regle() !== null });
   });
   router.put("/reglages", requirePlatformRole("admin"), async (req, res) => {
     const r = z.object({ reglages: assistantReglagesSchema.nullable() }).strict().safeParse(req.body);

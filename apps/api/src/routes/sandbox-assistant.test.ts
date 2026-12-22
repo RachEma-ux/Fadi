@@ -227,12 +227,17 @@ describe("Assistant intégré : quota par compte (F23.6-Q)", () => {
   });
 
   it("sans règle de quota, l'assistant reste fermé : aucun aperçu, aucune génération, aperçu existant intact", async () => {
+    vi.stubEnv("FADI_ADMIN_ENABLED", "true");
     const c = banc(true, true, null);
     expect((await c.api.get("/etat")).body).toEqual({ configure: false, administration: false });
     expect((await c.revoir()).body).toEqual({ error: "assistant_quota_non_configure" });
     const ouvert = banc();
     const a = (await ouvert.revoir()).body.apercu as string;
+    // L'administrateur lit que le quota manque, même quand le service et les réglages sont prêts.
+    expect((await ouvert.api.get("/reglages").set("x-temoin", "admin")).body.quotaConfigure).toBe(true);
     ouvert.quota.regle = null;
+    expect((await ouvert.api.get("/reglages").set("x-temoin", "admin")).body).toMatchObject({ quotaConfigure: false, services: [{ id: "service-temoin" }] });
+    expect((await ouvert.api.get("/etat").set("x-temoin", "admin")).body).toEqual({ configure: false, administration: true });
     const r = await ouvert.consentir(a);
     expect([r.status, r.body]).toEqual([422, { error: "assistant_quota_non_configure" }]);
     expect(ouvert.generer).not.toHaveBeenCalled();
