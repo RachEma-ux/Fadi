@@ -15,6 +15,7 @@ import type { StudioSurfaceSubdivision } from "../objets-3d/subdivisions.js";
 import type { STUDIO_CONTRACT } from "../noyau/limites.js";
 import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioArchitectureItem, StudioLadder, StudioOpening, StudioStructuralElement, StudioWall } from "../architecture/types.js";
+import type { StudioPoteauSource } from "./poteaux-source.js";
 import type { StudioNiveau } from "../batiment/niveaux.js";
 import type { StudioComposant, StudioOccurrence } from "../batiment/composants.js";
 import type { StudioPropriete } from "../exigences/proprietes.js";
@@ -74,6 +75,8 @@ export interface StudioDocument {
    * l’utilisateur (`architecture/`) ; absent ou vide : aucun (forme canonique).
    */
   architecture?: StudioArchitectureItem[];
+  /** Implantations P.118 avec leur provenance indicative, hors géométrie W3-B. Absente ou vide : aucune. */
+  poteauxSource?: StudioPoteauSource[];
   /**
    * Propriétés BIM déclarées (extension additive, facultative, E.1-01) sur les murs, ouvertures et objets extrudés
    * (`exigences/proprietes.ts`) ; absent ou vide : aucune (forme canonique). Une valeur absente est « non évaluée ».

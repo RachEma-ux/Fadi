@@ -13,6 +13,7 @@ import { SCHEMA_COTE_FACE } from "../objets-3d/cotes-faces.js";
 import { SCHEMA_SURFACE_LIBRE } from "../objets-3d/surfaces-libres.js";
 import { SCHEMA_SURFACE_SUBDIVISION } from "../objets-3d/subdivisions.js";
 import { SCHEMA_ARCHITECTURE } from "../architecture/schemas.js";
+import { SCHEMA_POTEAU_SOURCE } from "../composition/poteaux-source.js";
 import { SCHEMA_PROPRIETE } from "../exigences/schemas.js";
 import { SCHEMA_ELEMENT_VISUALISATION, STUDIO_LIMITES_SCENES } from "../scenes/scenes.js";
 import { SCHEMA_NON_NATIF } from "../non-natifs/non-natifs.js";
@@ -47,6 +48,7 @@ export const STUDIO_DOCUMENT_SCHEMA = {
     cotesFaces: { type: "array", maxItems: STUDIO_LIMITS.objects, items: SCHEMA_COTE_FACE },
     annotations: { type: "array", maxItems: STUDIO_LIMITS.objects, items: { oneOf: [SCHEMA_COTE_ANGULAIRE, SCHEMA_TEXTE] } },
     architecture: { type: "array", maxItems: STUDIO_LIMITS.objects, items: SCHEMA_ARCHITECTURE },
+    poteauxSource: { type: "array", maxItems: STUDIO_LIMITS.objects, items: SCHEMA_POTEAU_SOURCE },
     proprietes: { type: "array", maxItems: STUDIO_LIMITS.objects, items: SCHEMA_PROPRIETE },
     scenes: { type: "array", maxItems: STUDIO_LIMITES_SCENES.scenes + STUDIO_LIMITES_SCENES.apparences, items: SCHEMA_ELEMENT_VISUALISATION },
     nonNatifs: { type: "array", maxItems: STUDIO_LIMITS.objects, items: SCHEMA_NON_NATIF },

@@ -1,5 +1,11 @@
 # Reprise — Studio
 
+## Reprise LOD-S1 — 2026-12-22
+
+- La conversion v3 de P.118 ajoute une collection facultative de poteaux de source. Les six variantes reçoivent chacune 20 implantations dans leur révision initiale. Les documents antérieurs restent lisibles et les données d’esquisse demeurent en provenance. [Visa](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931248974)
+- La recette `apps/web/e2e/studio-exemple-p118.mjs` reste en CI. Elle relit les racines, les têtes et l’archive restaurée. Les deux listes `E2E_HORS` l’excluent des recettes préproduction par défaut car elle crée un compte.
+- Avant intégration, réunir le fragment anglais par union et relancer les builds, le typecheck, les tests et la recette. Les validations locales partielles et le passage de relais sont suivis dans l’issue de coordination. [Remise et créneau du catalogue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
 ## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c intégré, ECO-L09 complété
 
 Branche `claude/project-thread-3as8t1`. ECO-L08c (session serveur) appliqué et intégré, relecture serveur traitée (P1-1 DB-3 Portfolio, P2-2 motif par familles). Recette transversale : volet « publier puis modifier » ; matrice ECO-A18 et A19 « Vérifié ». Studio 06 est complet sur la pile ; la PR attend le signal du fil « Relancer les travaux de Fadi ». Condition d'ordre : à l'intégration de Studio 05 (ASP-L14d), monter une autorité Portfolio composite 05 + 06 avec sa recette DB-3. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

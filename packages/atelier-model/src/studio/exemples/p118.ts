@@ -1,7 +1,9 @@
 import type { StudioCommand } from "../composition/types.js";
+import type { StudioPoteauSource } from "../composition/poteaux-source.js";
 import type { StudioOpening, StudioOpeningKind, StudioWall } from "../architecture/types.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, type GeometrieMur } from "../architecture/geometrie.js";
 import { STUDIO_LIMITS } from "../noyau/limites.js";
+import { identifier, StudioValidationError } from "../noyau/validation.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { STUDIO_TEXT_MAX } from "../objets/texte.js";
 
@@ -11,12 +13,13 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * textes, polylignes des tracés (`paths`, trous compris), calques (nom, visibilité, verrou) et leur couleur en apparence
  * d'affichage, propriétés déclarées (nom et type d'un mur, repère et nom d'une ouverture), nom d'un local en étiquette. Tout le reste
  * est déclaré absent dans le rapport (`absents`), jamais simulé ; tout élément refusé par le modèle l'est aussi (`refus`).
+ * Les poteaux de source sont préparés séparément des commandes pour l'installation. Ils ne portent aucun corps.
  *
  * Rapport EXHAUSTIF : pour chaque famille lue (`niveau`, `layers`, `walls`, `doors`, `windows`, `paths`, `paths · holes`,
  * `dims`, `texts`, `rooms`, `columns`, `stairs`), `CLES_CONSOMMEES_P118` liste les clés que le convertisseur lit ; toute
  * autre clé présente dans l'exemple devient une entrée `absents` (« famille · clé », nombre d'éléments qui la portent,
- * `origine`), avec sa raison propre quand elle est connue. Les familles sans représentation (`rooms`, `columns`,
- * `stairs`) sont déclarées absentes en entier, avec la liste de leurs clés. Un test vérifie que l'union des clés du jeu
+ * `origine`), avec sa raison propre quand elle est connue. Les familles sans représentation (`rooms`, `stairs`) sont
+ * déclarées absentes en entier, avec la liste de leurs clés. Un test vérifie que l'union des clés du jeu
  * P.118, moins les clés consommées et déclarées, est vide. `kind` est contrôlé (nature attendue de la famille).
  *
  * Repères : les coordonnées des murs, baies, cotes, textes et tracés sont en mètres dans le repère LOCAL du plan de
@@ -33,19 +36,19 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * conventions graphiques indispensables au format (hauteur, rotation et justification d'un texte, qui n'existent pas
  * dans l'exemple) sont nommées dans `conventions` : ce sont des réglages d'affichage, pas des données du projet.
  *
- * Version : `VERSION_CONVERSION_P118` change à chaque évolution des commandes produites ; le serveur l'inscrit (avec une
- * empreinte des commandes) dans les identifiants de requête et dans le marquage de l'étude installée.
+ * Version : `VERSION_CONVERSION_P118` change à chaque évolution du résultat d'installation ; le serveur l'inscrit
+ * dans les identifiants de requête et dans le marquage de l'étude installée.
  */
 
-/** Version du convertisseur (à incrémenter dès que les commandes produites changent). */
-export const VERSION_CONVERSION_P118 = 2;
+/** Version du convertisseur (à incrémenter dès que le résultat d'installation change). */
+export const VERSION_CONVERSION_P118 = 3;
 
 /** Familles de l'exemple inventoriées par le rapport. */
 export const FAMILLES_P118 = ["niveau", "layers", "walls", "doors", "windows", "paths", "paths · holes", "dims", "texts", "rooms", "columns", "stairs"] as const;
 export type FamilleP118 = (typeof FAMILLES_P118)[number];
 /**
  * Clés LUES par le convertisseur, par famille (converties, contrôlées, ou comptées pour une déclaration de famille). Les
- * familles `rooms`, `columns`, `stairs` n'ont aucune clé consommée : elles sont déclarées absentes en entier.
+ * familles `rooms` et `stairs` n'ont aucune clé consommée : elles sont déclarées absentes en entier.
  */
 export const CLES_CONSOMMEES_P118: Readonly<Record<FamilleP118, readonly string[]>> = Object.freeze({
   niveau: ["id", "name", "elevation", "layers", "walls", "doors", "windows", "paths", "dims", "texts", "rooms", "columns", "stairs"],
@@ -58,11 +61,11 @@ export const CLES_CONSOMMEES_P118: Readonly<Record<FamilleP118, readonly string[
   dims: ["id", "kind", "a", "b", "offset", "layer"],
   texts: ["id", "kind", "x", "y", "text", "layer"],
   rooms: [],
-  columns: [],
+  columns: ["id", "kind", "p", "width", "depth", "height"],
   stairs: [],
 });
 /** Nature (`kind`) attendue d'un élément de chaque famille, quand l'exemple la déclare. */
-const NATURES: Partial<Record<FamilleP118, string>> = { walls: "wall", doors: "door", windows: "window", paths: "path", "paths · holes": "poly", dims: "dim", texts: "text" };
+const NATURES: Partial<Record<FamilleP118, string>> = { walls: "wall", doors: "door", windows: "window", paths: "path", "paths · holes": "poly", dims: "dim", texts: "text", columns: "column" };
 const EXTRUSION = "tracés dessinés en plan seulement : solides, dalles et leurs épaisseurs ou décalages ne sont pas des objets studio-document/1 fidèles (aucune extrusion simulée)";
 const COULEUR_OBJET = "couleur propre d'un objet non reprise (seule la couleur du calque l'est)";
 /** Raisons propres des clés non consommées connues ; les autres reçoivent la raison générale. */
@@ -79,11 +82,14 @@ const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   doors: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
   windows: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
   paths: { height: EXTRUSION, thickness: EXTRUSION, baseOffset: EXTRUSION, cadSolid: EXTRUSION, topOffsets: EXTRUSION, vertexOffsets: EXTRUSION, color: COULEUR_OBJET },
+  columns: {
+    angle: "orientation de l'esquisse sans corps de poteau : non reprise",
+    shapeId: "forme indicative de l'esquisse : aucune section de poteau reprise",
+  },
 };
 const RAISON_GENERALE = "attribut de l'exemple sans équivalent dans studio-document/1 : non repris (aucune valeur simulée)";
 /** Familles sans représentation fidèle, déclarées absentes en entier (avec la liste de leurs clés). */
 const FAMILLES_ABSENTES: Partial<Record<FamilleP118, string>> = {
-  columns: "studio-document/1 n'a pas de poteau typé (section, forme, angle, statut de conception) ; aucun contour simulé",
   stairs: "studio-document/1 n'a pas d'escalier (volées, contremarches, niveaux de départ et d'arrivée) ; seuls ses tracés d'accessoires (paths) sont dessinés",
   rooms: "métadonnées de locaux (code, surface déclarée, catégorie, notes) dans un repère distinct du plan (non déclaré) : non converties pour ne pas mélanger les repères ; les locaux sont dessinés par leurs tracés role = room",
 };
@@ -112,10 +118,16 @@ export interface AbsentConversion {
   /** Clés de l'exemple couvertes par cette déclaration (inventaire exhaustif des clés non consommées). */
   origine?: { famille: FamilleP118; cles: string[] };
 }
+export type CodeRefusPoteauP118 =
+  | "entree-invalide" | "identifiant-invalide" | "niveau-invalide" | "nature-invalide"
+  | "implantation-invalide" | "identifiant-duplique" | "liste-invalide";
 export interface RefusConversion {
   famille: string;
   id: string;
   raison: string;
+  code?: CodeRefusPoteauP118;
+  /** Identifiant natif validé d'un poteau source refusé. */
+  sourceId?: string;
 }
 export interface ConventionConversion {
   nom: string;
@@ -134,20 +146,65 @@ export interface ComptesConversion {
   nomsLocaux: number;
   proprietes: number;
 }
+export interface RapportPoteauxP118 {
+  source: number;
+  convertis: number;
+  refuses: number;
+  sectionsNonEvaluees: number;
+  hauteursDeclarees: number;
+  hauteursNonEvaluees: number;
+  materiauxNonEvalues: number;
+}
 export interface ConversionNiveauP118 {
   niveauId: string;
   nom: string;
   /** Altitude du niveau (m), telle que déclarée par l'exemple : base des murs. */
   elevation: number;
   commandes: StudioCommand[];
+  poteauxSource: StudioPoteauSource[];
   comptes: ComptesConversion;
-  rapport: { convertis: LigneConversion[]; absents: AbsentConversion[]; refus: RefusConversion[]; conventions: ConventionConversion[] };
+  rapport: {
+    convertis: LigneConversion[];
+    absents: AbsentConversion[];
+    refus: RefusConversion[];
+    conventions: ConventionConversion[];
+    poteaux?: RapportPoteauxP118;
+  };
 }
 
 const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Array.isArray(v);
 const nombre = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const chaine = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
 const liste = (src: Brut, k: string): Brut[] => (Array.isArray(src[k]) ? (src[k] as unknown[]).filter(estObjet) : []);
+function identifiantPoteau(v: unknown): string | null {
+  if (typeof v !== "string" || v !== v.trim()) return null;
+  try {
+    return identifier(v, "columns.id");
+  } catch (err) {
+    if (err instanceof StudioValidationError) return null;
+    throw err;
+  }
+}
+
+function identifiantsPoteauxAmbigus(niveaux: Iterable<unknown>): Set<string> {
+  const vus = new Set<string>();
+  const ambigus = new Set<string>();
+  for (const niveau of niveaux) {
+    if (!estObjet(niveau)) continue;
+    for (const brut of liste(niveau, "columns")) {
+      const id = identifiantPoteau(brut["id"]);
+      if (id === null) continue;
+      if (vus.has(id)) ambigus.add(id);
+      vus.add(id);
+    }
+  }
+  return ambigus;
+}
+
+function dimensionDeclaree(v: unknown): number | null {
+  const n = nombre(v);
+  return n !== null && n > 0 ? n : null;
+}
 function point(v: unknown): StudioPoint | null {
   if (!Array.isArray(v) || v.length < 2) return null;
   const x = nombre(v[0]), y = nombre(v[1]);
@@ -216,6 +273,10 @@ const COULEUR = /^#[0-9a-f]{6}$/;
  * verrouillage des calques déclarés verrouillés (un calque verrouillé refuse toute création). Pur et déterministe.
  */
 export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
+  return convertirNiveauAvecPoteaux(niveau, identifiantsPoteauxAmbigus([niveau]));
+}
+
+function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string): ConversionNiveauP118 {
   if (!estObjet(niveau)) throw new Error("niveau floorDesign attendu");
   const niveauId = chaine(niveau["id"]);
   const elevation = nombre(niveau["elevation"]);
@@ -229,9 +290,17 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   const conventions: ConventionConversion[] = [];
   const comptes: ComptesConversion = { calques: 0, apparences: 0, murs: 0, portes: 0, fenetres: 0, cotes: 0, textes: 0, polylignes: 0, nomsLocaux: 0, proprietes: 0 };
   const ids = new Set<string>();
-  const refuser = (famille: string, id: string, raison: string) => refus.push({ famille, id, raison });
+  const refuser = (famille: string, id: string, raison: string, code?: CodeRefusPoteauP118) =>
+    refus.push({ famille, id, raison, ...(code ? { code } : {}) });
+  const refuserPoteauIdentifie = (id: string, raison: string, code: CodeRefusPoteauP118) =>
+    refus.push({ famille: "columns", id, raison, code, sourceId: id });
   const libre = (famille: string, id: string): boolean => {
-    if (ids.has(id)) { refuser(famille, id, "identifiant déjà employé dans le niveau"); return false; }
+    if (ids.has(id)) {
+      const raison = "identifiant déjà employé dans le niveau";
+      if (famille === "columns") refuserPoteauIdentifie(id, raison, "identifiant-duplique");
+      else refuser(famille, id, raison);
+      return false;
+    }
     ids.add(id);
     return true;
   };
@@ -239,7 +308,9 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   const natureRefusee = (famille: FamilleP118, id: string, o: Brut): boolean => {
     const k = o["kind"];
     if (k === undefined || k === NATURES[famille]) return false;
-    refuser(famille, id, `nature « ${String(k)} » inattendue (attendue : « ${NATURES[famille]} »)`);
+    const raison = `nature « ${String(k)} » inattendue (attendue : « ${NATURES[famille]} »)`;
+    if (famille === "columns") refuserPoteauIdentifie(id, raison, "nature-invalide");
+    else refuser(famille, id, raison);
     return true;
   };
 
@@ -439,6 +510,45 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   }
   if (sansCalque) absents.push({ famille: "layer non déclaré", nombre: sansCalque, raison: "calque cité mais absent de layers : objet placé sur le calque implicite" });
 
+  // Poteaux relevés sur la source. Les dimensions indicatives ne sont jamais transformées en section.
+  const poteauxSource: StudioPoteauSource[] = [];
+  const columns: unknown[] | null = Array.isArray(niveau["columns"]) ? niveau["columns"] : null;
+  const niveauPoteauValide = identifiantPoteau(niveauId) !== null && (niveauAttendu === undefined || niveauId === niveauAttendu);
+  if (columns) {
+    for (const [indice, brut] of columns.entries()) {
+      const emplacement = `columns[${indice}]`;
+      if (!estObjet(brut)) { refuser("columns", emplacement, "entrée de poteau source non objet", "entree-invalide"); continue; }
+      const id = identifiantPoteau(brut["id"]);
+      if (!id) { refuser("columns", chaine(brut["id"]) ?? emplacement, "identifiant de poteau source absent ou invalide", "identifiant-invalide"); continue; }
+      if (!niveauPoteauValide) { refuserPoteauIdentifie(id, "niveau de poteau source invalide ou divergent", "niveau-invalide"); continue; }
+      if (natureRefusee("columns", id, brut)) continue;
+      const p = brut["p"];
+      const position = Array.isArray(p) && p.length === 2 ? point(p) : null;
+      if (!position) { refuserPoteauIdentifie(id, "implantation de poteau source sans paire de coordonnées finies", "implantation-invalide"); continue; }
+      if (ambigus.has(id)) { refuserPoteauIdentifie(id, "identifiant de poteau source dupliqué", "identifiant-duplique"); continue; }
+      if (!libre("columns", id)) continue;
+      poteauxSource.push({
+        id, niveauId, position,
+        provenance: {
+          exampleId: "p118-exemple-complet",
+          width: dimensionDeclaree(brut["width"]),
+          depth: dimensionDeclaree(brut["depth"]),
+          height: dimensionDeclaree(brut["height"]),
+        },
+      });
+    }
+  } else if (niveau["columns"] !== undefined) refuser("columns", "columns", "liste de poteaux source invalide", "liste-invalide");
+  const hauteursDeclarees = poteauxSource.filter(p => p.provenance.height !== null).length;
+  const poteaux: RapportPoteauxP118 | undefined = columns ? {
+    source: columns.length,
+    convertis: poteauxSource.length,
+    refuses: columns.length - poteauxSource.length,
+    sectionsNonEvaluees: poteauxSource.length,
+    hauteursDeclarees,
+    hauteursNonEvaluees: poteauxSource.length - hauteursDeclarees,
+    materiauxNonEvalues: poteauxSource.length,
+  } : undefined;
+
   // ——— Verrous des calques déclarés verrouillés, en dernier ———
   for (const v of verrouilles) commandes.push({ toolId: "studio.calque.modifier", params: { id: v.id, name: v.name, visible: v.visible, locked: true } });
 
@@ -464,11 +574,11 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
     { nom: "texte · justification", valeur: "gauche (textes de l'exemple), centre (noms des locaux)", raison: "l'exemple ne donne aucune justification" },
     { nom: "calque · noms des locaux", valeur: "visible, déverrouillé", raison: "calque créé par le convertisseur pour les étiquettes dérivées" },
   );
-  return { niveauId, nom, elevation, commandes, comptes, rapport: { convertis, absents, refus, conventions } };
+  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: { convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}) } };
 }
 
 export interface ConversionExempleP118 {
-  /** `VERSION_CONVERSION_P118` du convertisseur qui a produit ces commandes. */
+  /** `VERSION_CONVERSION_P118` du convertisseur qui a produit ces données. */
   version: number;
   niveaux: ConversionNiveauP118[];
 }
@@ -490,7 +600,8 @@ export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: 
   if (!niveaux) throw new Error("floorDesign.levels attendu");
   const ordre = Array.isArray(domains.levels) ? domains.levels.filter(estObjet).map((l) => chaine(l["id"])).filter((id): id is string => !!id && estObjet(niveaux[id])) : [];
   const ids = ordre.length ? ordre : Object.keys(niveaux);
-  return { version: VERSION_CONVERSION_P118, niveaux: ids.map((id) => convertirNiveauP118(niveaux[id])) };
+  const ambigus = identifiantsPoteauxAmbigus(Object.values(niveaux));
+  return { version: VERSION_CONVERSION_P118, niveaux: ids.map((id) => convertirNiveauAvecPoteaux(niveaux[id], ambigus, id)) };
 }
 
 /** Découpe une liste de commandes en lots d'au plus `taille` commandes, ordre conservé (borne d'enveloppe : 500). */

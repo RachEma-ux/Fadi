@@ -1,5 +1,11 @@
 # État — Studio
 
+## LOD-S1 — Poteaux de source de P.118 · 2026-12-22
+
+- **Implémenté.** La conversion v3 enregistre les 120 implantations natives dans les révisions initiales des six variantes, avec leur position, leur niveau et leur provenance. Les sections et matériaux restent non évalués. Les 120 hauteurs déclarées d’esquisse ne servent à aucun calcul. Aucune migration.
+- **Vérifié localement.** La suite Atelier Model passe 1 553 tests sur le miroir avec les documents d’échange générés. Les 7 tests API simulés couvrent la reprise, la relecture et l’archivage. Les 2 témoins du volet vérifient l’affichage historique et les données non évaluées. [Point de validation](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931901468)
+- **À vérifier sur le banc intégral.** Produire les builds, exécuter le garde de dépendances sur une arborescence complète et jouer la recette P.118 avec une base jetable. Le fragment anglais est remis séparément pour une union à l’intégration. [Décision](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
 ## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c et fin de ECO-L09
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L08d, ECO-L08c de la session serveur et son intégration 38d44329, ce lot).
