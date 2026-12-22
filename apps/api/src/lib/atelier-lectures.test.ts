@@ -52,6 +52,9 @@ describe("lectures de l'Atelier à part", () => {
     expect(await lireAPart<"nuage">(octets("rien"), { genre: "nuage", nom: "a.e57", plafond: 100 })).toMatchObject({ statut: 400, message: expect.stringContaining("E57") });
     expect(await lireAPart<"step">(octets("ISO-10303-21;\nrien"), { genre: "step" })).toMatchObject({ statut: 400, message: expect.stringMatching(/STEP/) });
     expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
+    const n = 501, vides = Array.from({ length: n }, (_, i) => `#${100 + 2 * i}=IFCOPENINGELEMENT('0X${String(i).padStart(20, "0")}',$,'O',$,$,$,$,$,.OPENING.);\n#${101 + 2 * i}=IFCRELVOIDSELEMENT('0Y${String(i).padStart(20, "0")}',$,$,$,#30,#${100 + 2 * i});`).join("\n");
+    const borne = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#30=IFCWALL('0V00000000000000000001',$,'Mur A',$,$,$,$,$,.NOTDEFINED.);\n${vides}\nENDSEC;\nEND-ISO-10303-21;\n`;
+    expect(await lireAPart<"ifc">(octets(borne), { genre: "ifc" })).toMatchObject({ statut: 413, message: expect.stringMatching(/^Fichier IFC refusé : un même élément porte plus de 500 ouvertures/) });
   }, 30_000);
 
   it("une lecture trop longue est arrêtée ; l'API répond pendant ce temps et la suivante aboutit", async () => {

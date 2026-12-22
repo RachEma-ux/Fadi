@@ -3,7 +3,7 @@ import { memoireMoteur } from "./memoire-moteur.js";
 import { ErreurNuage, lireNuage } from "@parcours/atelier-model";
 import { MoteurExact, type SolideExact } from "@parcours/geometry-exact";
 import { lireIfc } from "./atelier-ifc.js";
-import { BORNES_IFC_SERVEUR, controlerLectureIfc } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, controlerLectureIfc, LectureIfcRefusee } from "./ifc-bornes.js";
 import { repondreAPart } from "./lecteur-a-part.js";
 import type { DemandeAtelier, ReponseAtelier } from "./atelier-lectures.js";
 
@@ -21,6 +21,8 @@ async function lire(octets: Buffer, d: DemandeAtelier): Promise<ReponseAtelier<u
     try {
       return { ok: true, lecture: controlerLectureIfc(await lireIfc(octets)) };
     } catch (err) {
+      // Une borne dépassée n'est pas un défaut du fichier.
+      if (err instanceof LectureIfcRefusee) return { ok: false, tropLourd: true, message: `Fichier IFC refusé : ${err.message}` };
       return { ok: false, message: `Fichier IFC illisible : ${texte(err)}` };
     }
   }

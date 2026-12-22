@@ -2,7 +2,7 @@
 import type { LectureIfc } from "@parcours/atelier-model";
 
 /** Octets d'un élément lu, rendu à l'API puis posé dans l'étude : ordres de grandeur mesurés, arrondis au-dessus. */
-const OCTETS = { objet: 6_000, triangle: 360, propriete: 320, point: 100, caractere: 3 } as const;
+const OCTETS = { objet: 6_000, triangle: 360, propriete: 320, point: 300, caractere: 3 } as const;
 
 /** Mémoire (Mo) que prendra une lecture dans l'API, pose comprise. */
 export function poidsLectureIfc(l: LectureIfc): number {

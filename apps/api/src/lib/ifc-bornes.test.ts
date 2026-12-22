@@ -116,5 +116,9 @@ describe("bornes de lecture IFC du serveur", () => {
     for (const lourde of [lecture(15_000, 100), lecture(1000, 100, "x".repeat(5000))]) expect(() => controlerLectureIfc(lourde)).toThrow(/dépassent ce qui se pose en une fois/);
     const point = { x: 0, y: 0, z: 0 };
     expect(() => controlerLectureIfc({ ...lecture(1, 0), annotations: [{ globalId: "a", nom: null, etageGlobalId: null, textes: [], polylignes: [Array(5_000_000).fill(point)] }] })).toThrow(/dépassent ce qui se pose en une fois/);
+    // Un point posé prend près de 300 octets : 700 000 points s'ajoutent aux propriétés d'un fichier déjà lourd.
+    const melange = { ...lecture(6500, 100, "x"), annotations: [{ globalId: "a", nom: null, etageGlobalId: null, textes: [], polylignes: [Array(700_000).fill(point)] }] };
+    expect(() => controlerLectureIfc(melange)).toThrow(/dépassent ce qui se pose en une fois/);
+    expect(controlerLectureIfc({ ...melange, produits: [] }).annotations).toHaveLength(1);
   });
 });
