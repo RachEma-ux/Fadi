@@ -1412,6 +1412,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   etagesEclatesRef.current = etagesEclates;
   const eclatementRef = useRef(eclatement);
   eclatementRef.current = eclatement;
+  /** Traduction courante, lue par la vue 3D sans la recréer. */
+  const traduireRef = useRef(t);
+  traduireRef.current = t;
   /** Téléphone : bouton « Vues » de la colonne dont la liste est ouverte. */
   const [vuesTelephone, setVuesTelephone] = useState<HTMLElement | null>(null);
   const [etagesNonEvalues, setEtagesNonEvalues] = useState<"niveaux" | "objets" | "hauteur" | null>(null);
@@ -4245,6 +4248,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         prendreEtage: (pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null }),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
+        margesLibres: () => {
+          const { cadre } = margesOuverture(racineRef.current);
+          return { gauche: cadre.gauche, droite: cadre.droite };
+        },
+        texteNiveaux: (n, haut, bas, ouvert) => ({ texte: traduireRef.current("planche.niveaux.pile", { nombre: String(n) }), nom: traduireRef.current(ouvert ? "planche.niveaux.pile.fermer" : "planche.niveaux.pile.ouvrir", { nombre: String(n), haut, bas }) }),
         tactile: () => setTactile(true),
         // Outils de caméra temporaires (§4.34) : Zoom fenêtre rend l'outil précédent, Positionner la caméra enchaîne
         // sur Regarder autour (l'outil précédent reste celui d'avant Positionner).
