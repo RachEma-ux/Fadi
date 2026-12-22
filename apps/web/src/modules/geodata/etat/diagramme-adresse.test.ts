@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ZoneRecue } from "../client";
-import { MESSAGES_DIAGRAMME_ADRESSE as MA, RETOUR_PAR_DEFAUT, situerDiagrammeAdresse, type DiagrammeOuvert } from "./diagramme-adresse";
+import { MESSAGES_DIAGRAMME_ADRESSE as MA, RETOUR_PAR_DEFAUT, revenirDiagrammeAdresse, situerDiagrammeAdresse, type DiagrammeOuvert } from "./diagramme-adresse";
 
 const zone = (id: string, revision: number, nature: ZoneRecue["nature"] = "zone"): ZoneRecue => ({
   id, nature, nom: "Zone", texte: "", provenance: "dessin", revision, geometrieReparee: false,
@@ -13,9 +13,42 @@ describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
     expect(situerDiagrammeAdresse(d, [], false)).toEqual({ etat: "lecture" });
   });
 
-  it("ouvre la zone listée avec la révision publiée", () => {
+  it("zone listée à sa révision : le diagramme est relu avant tout dialogue (r1), puis ouvert", () => {
     const z = zone("gdzone_1", 2);
-    expect(situerDiagrammeAdresse(d, [zone("autre", 2), z], true)).toEqual({ etat: "ouvrir", zone: z });
+    expect(situerDiagrammeAdresse(d, [zone("autre", 2), z], true)).toEqual({ etat: "verifier", zone: z });
+    expect(situerDiagrammeAdresse(d, [z], true, "ok")).toEqual({ etat: "ouvrir", zone: z });
+  });
+
+  it("r1 · diagramme absent ou hors droits : même avis que la zone illisible, sans dialogue ; échec de lecture dit à part", () => {
+    const z = zone("gdzone_1", 2);
+    expect(situerDiagrammeAdresse(d, [z], true, "refus")).toEqual({ etat: "indisponible", motif: "acces" });
+    expect(situerDiagrammeAdresse(d, [], true)).toEqual(situerDiagrammeAdresse(d, [z], true, "refus"));
+    expect(situerDiagrammeAdresse(d, [z], true, "echec")).toEqual({ etat: "indisponible", motif: "echec" });
+    // La zone changée l'emporte : aucune relecture du diagramme n'est demandée sur une autre révision.
+    expect(situerDiagrammeAdresse(d, [zone("gdzone_1", 3)], true, "ok")).toEqual({ etat: "indisponible", motif: "zone" });
+  });
+
+  it("r1 · retour : l'historique seulement si Fadi a posé l'état à la navigation, sinon l'adresse par défaut", () => {
+    const fenetre = (state: unknown) => {
+      const appels: string[] = [];
+      return { appels, f: { history: { state, back: () => appels.push("back") }, location: { assign: (u: string) => appels.push(u) } } as never };
+    };
+    // Arrivée depuis l'étude (lien « Ouvrir dans GeoData ») : retour par l'historique, page rechargée comprise (état gardé).
+    const etude = fenetre({ usr: { diagrammeGeoData: "etude" }, key: "k" });
+    revenirDiagrammeAdresse("etude", etude.f);
+    expect(etude.appels).toEqual(["back"]);
+    // Onglet neuf, autre site, lien collé : aucun état de Fadi → adresse par défaut, jamais about:blank.
+    for (const state of [null, undefined, {}, { usr: null }, { usr: { diagrammeGeoData: "portfolio" } }, "x"]) {
+      const w = fenetre(state);
+      revenirDiagrammeAdresse("etude", w.f);
+      expect(w.appels, JSON.stringify(state)).toEqual([RETOUR_PAR_DEFAUT.etude]);
+    }
+    const portfolio = fenetre(null);
+    revenirDiagrammeAdresse("portfolio", portfolio.f);
+    expect(portfolio.appels).toEqual([RETOUR_PAR_DEFAUT.portfolio]);
+    const sans = fenetre({ usr: { diagrammeGeoData: "etude" } });
+    revenirDiagrammeAdresse(null, sans.f);
+    expect(sans.appels).toEqual([]);
   });
 
   it("refuse une zone absente des droits du lecteur, ou qui n'est qu'une annotation", () => {
@@ -31,6 +64,7 @@ describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
     expect(MA.acces).toMatch(/^Diagramme indisponible : /);
     expect(MA.zone).toMatch(/^Diagramme indisponible : /);
     expect(MA.acces).not.toBe(MA.zone);
+    expect(MA.echec).not.toBe(MA.acces);
     expect(Object.keys(RETOUR_PAR_DEFAUT).sort()).toEqual(["etude", "portfolio"]);
   });
 });

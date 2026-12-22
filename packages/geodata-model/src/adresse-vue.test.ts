@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ecrireAdresseVue, lireAdresseVue, type EtatAdresse } from "./adresse-vue.js";
+import { CLE_ETAT_RETOUR_DIAGRAMME, ecrireAdresseVue, lireAdresseVue, retourParHistorique, type EtatAdresse } from "./adresse-vue.js";
 
 const etat: EtatAdresse = {
   camera: { lon: -7.468281234, lat: 33.646431234, zoom: 14.3049, cap: 0 },
@@ -59,8 +59,20 @@ describe("GDE-L12d · adresse directe d'un diagramme publié", () => {
     }
   });
 
-  it("n'est jamais réécrit dans l'adresse de la vue (aucune trace après l'ouverture)", () => {
+  it("r1 : réécrit tel quel tant qu'il est ouvert (page rechargée), sans position ; sans lui, l'adresse de la vue", () => {
     const lu = lireAdresseVue("#z=gdzone_1&d=gdd_7~3~2&retour=etude")!;
-    expect(ecrireAdresseVue(lu)).toBe("z=gdzone_1");
+    expect(ecrireAdresseVue({ ...lu, camera: { lon: 1, lat: 2, zoom: 3, cap: 0 } })).toBe("z=gdzone_1&d=gdd_7%7E3%7E2&retour=etude");
+    expect(lireAdresseVue("#" + ecrireAdresseVue(lu))).toEqual(lu);
+    const { diagramme: _d, ...sans } = lu;
+    expect(ecrireAdresseVue(sans)).toBe("z=gdzone_1");
+  });
+});
+
+describe("GDE-L12d r1 · retour par l'historique", () => {
+  it("seulement avec l'état posé par Fadi à la navigation, pour le même retour", () => {
+    expect(retourParHistorique({ usr: { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" } }, "etude")).toBe(true);
+    expect(retourParHistorique({ usr: { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" } }, "portfolio")).toBe(false);
+    for (const s of [null, undefined, 2, "x", {}, { usr: null }, { usr: "etude" }, { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" }]) expect(retourParHistorique(s, "etude")).toBe(false);
+    expect(retourParHistorique({ usr: { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" } }, null)).toBe(false);
   });
 });

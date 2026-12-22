@@ -81,6 +81,13 @@ export type ReferenceDiagrammeEtude = z.infer<typeof ReferenceDiagrammeEtudeSche
 export type RetourDiagrammeGeoData = "etude" | "portfolio";
 
 /**
+ * GDE-L12d-r1 : état de navigation posé par le lien vers GeoData (`state` du routeur, lu dans `history.state.usr`). GeoData
+ * ne revient par l'historique que s'il le trouve : un onglet neuf ou une arrivée depuis un autre site va à l'adresse
+ * par défaut. Même clé que `CLE_ETAT_RETOUR_DIAGRAMME` de geodata-model (GeoData n'importe pas ce module ; test).
+ */
+export const etatNavigationDiagramme = (retour: RetourDiagrammeGeoData) => ({ diagrammeGeoData: retour }) as const;
+
+/**
  * Adresse directe d'un diagramme publié dans GeoData (GDE-L12d) : zone, diagramme, révision et révision de zone, rien
  * d'autre. Aucune position ni cadrage : GeoData relit la révision avec les droits du lecteur à l'ouverture. Forme lue par
  * `lireAdresseVue` (geodata-model, paramètres `z`, `d` et `retour`).

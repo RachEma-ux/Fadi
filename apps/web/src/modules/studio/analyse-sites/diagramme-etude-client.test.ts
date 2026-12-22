@@ -5,8 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import {
   datePublication, diagrammeDeLaZone, lireDiagrammesPublies, memeDiagramme, vueApresChoix, zoneRetenue,
 } from "./diagramme-etude-client";
-import { adresseDiagrammeGeoData } from "@parcours/domain-model";
-import { lireAdresseVue } from "@parcours/geodata-model";
+import { adresseDiagrammeGeoData, etatNavigationDiagramme } from "@parcours/domain-model";
+import { CLE_ETAT_RETOUR_DIAGRAMME, lireAdresseVue, retourParHistorique } from "@parcours/geodata-model";
 import { motifVues, VuesRepresentation } from "./PresenterVues";
 import { MOTIFS_RECIT } from "./messages-recit";
 import { MOTIFS_VUES_PROPRES } from "./messages";
@@ -128,6 +128,15 @@ describe("GDE-L12b · Présenter › Vues, rendu initial", () => {
     expect(lireAdresseVue(href.slice(href.indexOf("#")))).toEqual({ camera: null, carteId: null, couches: [], indicateur: null,
       zoneId: "z-1", diagramme: { id: "d-1", revision: 3, zoneRevision: 2, retour: "etude" } });
     expect(adresseDiagrammeGeoData(ref("d-1", 3), "portfolio")).toBe("/geodata#z=z-1&d=d-1%7E3%7E2&retour=portfolio");
+  });
+
+  it("GDE-L12d r1 · l'état posé par le lien est celui que GeoData lit pour revenir par l'historique", () => {
+    for (const r of ["etude", "portfolio"] as const) {
+      expect(Object.keys(etatNavigationDiagramme(r))).toEqual([CLE_ETAT_RETOUR_DIAGRAMME]);
+      // react-router range l'état du lien dans history.state.usr.
+      expect(retourParHistorique({ usr: etatNavigationDiagramme(r), key: "k", idx: 1 }, r)).toBe(true);
+    }
+    expect(retourParHistorique({ usr: etatNavigationDiagramme("etude") }, "portfolio")).toBe(false);
   });
 
   it("plie les préférences par défaut, avec un résumé d'une ligne", () => {

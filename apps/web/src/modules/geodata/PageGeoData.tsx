@@ -767,6 +767,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // État de la carte dans l'adresse (D-GD-40) : caméra, carte ouverte, couches et indicateur actif, réécrits sans ajouter
   // d'entrée à l'historique ; seulement sur l'onglet de la carte, une fois la page initialisée (le fragment d'arrivée
   // est lu d'abord).
+  // GDE-L12d : diagramme publié arrivé par l'adresse directe (lu à l'ouverture, gardé dans l'adresse tant qu'il est ouvert).
+  const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const adresseLue = useRef(false);
   useEffect(() => {
     if (ongletPage !== "cartes") return;
@@ -774,10 +776,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const fragment = ecrireAdresseVue({
       camera: composition.camera, carteId: carte?.id ?? null, indicateur: indicateurActif, zoneId: zoneFiltre,
       couches: carte ? [] : composition.couches.map((k) => ({ coucheId: k.coucheId, versionId: k.versionId, visible: k.visible, regrouper: !!k.regrouper })),
+      // GDE-L12d r1 : diagramme arrivé par l'adresse, gardé tant que sa zone filtre la carte (page rechargée).
+      ...(diagrammeAdresse && zoneFiltre === diagrammeAdresse.zoneId ? { diagramme: diagrammeAdresse } : {}),
     });
     const adresse = `${window.location.pathname}${window.location.search}#${fragment}`;
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== adresse) window.history.replaceState(window.history.state, "", adresse);
-  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre]);
+  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse]);
 
   async function ouvrirValeur(coucheId: string, titre: string, p: { lon: number; lat: number }) {
     setVolet("valeur");
@@ -1095,7 +1099,6 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Applique une transition pure des panneaux (P4, `etat/panneaux-ops.ts`). */
   const panneaux = (f: (e: EtatPanneaux) => EtatPanneaux) => { const e = f({ onglet, panneauOuvert, volet }); setOnglet(e.onglet); setPanneauOuvert(e.panneauOuvert); setVolet(e.volet); };
   const ouvrirVolet = (v: Volet) => panneaux((e) => basculerVolet(e, v, estTelephone()));
-  const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const ouvrirOnglet = (o: Onglet) => panneaux((e) => ouvrirOngletPur(e, o, estTelephone()));
   // Bouton « Données » (sur la carte et dans le menu) : ouvre le catalogue rangé par catégorie, ou referme le panneau.
   const basculerDonnees = () => panneaux((e) => basculerOnglet(e, "catalogue", estTelephone()));
@@ -1519,7 +1522,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   };
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     voieClavier(e);
-    if (e.key === "Escape") {
+    // GDE-L12d r1 : Échap dans un dialogue (rendu en portail, mais son événement remonte ici) ne ferme que ce dialogue ;
+    // le volet reste ouvert (à 390 px, le volet Études d'un diagramme ouvert par son adresse).
+    if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("dialog"))) {
       // Ordre de fermeture par Échap (P4, `cibleEchap`) : tracé, menu, résultats, panneau de la mini-barre, volet (téléphone).
       const cible = cibleEchap({ traceEnCours: outil !== "navigation" && !!trace, menuOuvert, resultats: !!resultats, panneauMini: !!panneauMini, volet: !!volet, telephone: estTelephone() });
       if (cible === "trace") { moteur.current?.annulerTrace(); setTrace(null); if (dessinSite) { setDessinSite(false); setOutil("navigation"); } e.stopPropagation(); }

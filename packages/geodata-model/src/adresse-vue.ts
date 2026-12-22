@@ -39,6 +39,19 @@ export interface DiagrammeAdresse {
   readonly retour: "etude" | "portfolio" | null;
 }
 
+/**
+ * GDE-L12d-r1 : clé de l'état de navigation posé par Fadi sur le lien qui ouvre un diagramme (`history.state.usr`) ; le
+ * retour ne passe par l'historique que si elle porte la page de retour attendue.
+ */
+export const CLE_ETAT_RETOUR_DIAGRAMME = "diagrammeGeoData";
+
+/** Le retour peut-il passer par l'historique ? Seulement si Fadi a posé l'état à la navigation, pour ce même retour. */
+export function retourParHistorique(etatHistorique: unknown, retour: DiagrammeAdresse["retour"]): boolean {
+  if (!retour || typeof etatHistorique !== "object" || etatHistorique === null) return false;
+  const usr = (etatHistorique as { usr?: unknown }).usr;
+  return typeof usr === "object" && usr !== null && (usr as Record<string, unknown>)[CLE_ETAT_RETOUR_DIAGRAMME] === retour;
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ID_DIAGRAMME = /^[A-Za-z0-9_.-]{1,64}$/;
 const NUMERO = /^[1-9][0-9]{0,8}$/;
@@ -47,6 +60,14 @@ const arrondi = (x: number, n: number) => Number(x.toFixed(n));
 
 export function ecrireAdresseVue(e: EtatAdresse): string {
   const p = new URLSearchParams();
+  // GDE-L12d r1 : tant que le diagramme de l'adresse est ouvert sur sa zone, l'adresse reste la sienne (une page
+  // rechargée le rouvre) : zone, diagramme et retour seulement, jamais de position.
+  if (e.diagramme && e.zoneId) {
+    p.set("z", e.zoneId);
+    p.set("d", [e.diagramme.id, e.diagramme.revision, e.diagramme.zoneRevision].join("~"));
+    if (e.diagramme.retour) p.set("retour", e.diagramme.retour);
+    return p.toString();
+  }
   if (e.camera) p.set("v", [arrondi(e.camera.lon, 5), arrondi(e.camera.lat, 5), arrondi(e.camera.zoom, 2), arrondi(e.camera.cap, 1)].join(","));
   if (e.carteId) p.set("carte", e.carteId);
   if (e.couches.length) p.set("c", e.couches.map((k) => [k.coucheId, k.versionId, ...(k.visible ? [] : ["m"]), ...(k.regrouper ? ["g"] : [])].join("~")).join(","));

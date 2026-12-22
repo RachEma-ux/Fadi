@@ -19,14 +19,16 @@ import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
-  revisionInitiale?: { id: string; revision: number } | undefined };
+  revisionInitiale?: { id: string; revision: number } | undefined;
+  /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
+  retour?: { libelle: string; cle: string; revenir(): void } | undefined };
 import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, revisionInitiale }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, revisionInitiale, retour }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,12 +40,12 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, revision
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} revisionInitiale={revisionInitiale}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
       fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, revisionInitiale, fermer, motif, memoriser }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
@@ -197,6 +199,8 @@ function Editeur({ zone, composition, lectureAxonometrie, revisionInitiale, ferm
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
+      {retourAdresse && <p className="gd-diagramme-retour"><button type="button" onClick={retourAdresse.revenir} data-gd-retour={retourAdresse.cle}>
+        <IconeTabler nom="arrow-left" /> {retourAdresse.libelle}</button></p>}
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
       <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />

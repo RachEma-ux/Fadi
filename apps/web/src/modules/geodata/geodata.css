@@ -728,3 +728,6 @@
 .geodata-page .gd-diagramme-adresse p{margin:0}
 .geodata-page .gd-diagramme-adresse [data-gd-retour]{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px}
 .geodata-page .gd-diagramme-adresse svg{flex-shrink:0;vertical-align:middle}
+.geodata-page .gd-diagramme-retour{margin:0 0 6px}
+.geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.geodata-page .gd-diagramme-retour svg{flex-shrink:0}

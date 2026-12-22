@@ -4,7 +4,8 @@
  * API réelle et base JETABLE seulement : deux comptes de recette, une zone dessinée, un diagramme publié sans couche.
  * Vérifie : le lien ouvre le diagramme et sa révision ; le retour ramène à la page d'origine ; un lecteur sans droit
  * reçoit un message clair et rien ne s'ouvre ; une zone changée depuis la publication est dite, sans substitution ;
- * un diagramme absent est dit par le dialogue. Aucune donnée réelle : la zone est un carré de recette.
+ * un diagramme absent reçoit le même avis que les droits, sans dialogue (r1). Le retour ne passe par l'historique
+ * qu'avec l'état posé par Fadi (onglet neuf, autre site, page rechargée). Aucune donnée réelle : la zone est un carré.
  *
  *   FADI_RECETTE_JETABLE=oui BASE_URL=http://localhost:3001 OUT=atelier-captures/geodata-diagramme-adresse \
  *     node apps/web/e2e/geodata-diagramme-adresse.mjs
@@ -36,7 +37,7 @@ const T = {
   acces: "Diagramme indisponible : il n’existe plus, ou vos droits ne permettent pas de le lire.",
   zone: "Diagramme indisponible : la zone a changé depuis sa publication.",
   retourEtude: "Retour à l’étude", retourPortfolio: "Retour au Portfolio",
-  ouverte: "Révision ouverte", absent: "Diagramme indisponible.",
+  ouverte: "Révision ouverte",
 };
 const ORIGINE_ETUDE = "/studio/analyse-sites?onglet=presenter";
 const carre = [[0.1, 0.1], [0.101, 0.1], [0.101, 0.101], [0.1, 0.101], [0.1, 0.1]];
@@ -77,24 +78,40 @@ try {
     const etude = adresseDiagrammeGeoData(reference, "etude"), portfolio = adresseDiagrammeGeoData(reference, "portfolio");
     assert.doesNotMatch(etude, /[#&](v|c|carte|i)=/, "aucune position dans l'adresse");
 
-    // 1. Lien ouvert : la révision publiée est relue par sa route et s'ouvre ; l'adresse ne garde pas le diagramme.
+    const toucher = (l) => (largeur < 500 ? l.tap() : l.click());
+    const lectureDiagramme = `GET /geodata/api/diagrammes/${reference.id}/${reference.revision}`;
+
+    // 1. Lien ouvert (sans état de Fadi, comme un lien collé) : la révision est relue par sa route avant le dialogue,
+    //    puis ouverte ; l'adresse garde le diagramme, sans position. Échap ferme le dialogue, le volet Études reste visible.
     await a.page.goto(BASE + ORIGINE_ETUDE);
     await a.page.goto(BASE + etude);
     await dialogue(a.page).waitFor();
     await dialogue(a.page).getByText(T.ouverte, { exact: true }).waitFor();
-    assert.ok(a.lectures.includes(`GET /geodata/api/diagrammes/${reference.id}/${reference.revision}`), "révision relue par sa route");
+    assert.ok(a.lectures.includes(lectureDiagramme), "révision relue par sa route");
     assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "ouvrir");
-    await a.page.waitForFunction(() => !/[#&]d=/.test(window.location.hash));
+    await dialogue(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    assert.doesNotMatch(new URL(a.page.url()).hash, /[#&](v|c|carte)=/, "aucune position écrite pendant l'ouverture");
     await capturer(a.page, `l12d-${largeur}-ouvert.png`);
-
-    // 2. Retour : le dialogue fermé, « Retour à l’étude » ramène à la page d'origine (historique).
     await a.page.keyboard.press("Escape");
     await dialogue(a.page).waitFor({ state: "hidden" });
-    const retour = a.page.getByRole("button", { name: T.retourEtude });
-    await (largeur < 500 ? retour.tap() : retour.click());
+    await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+
+    // 2. Arrivée depuis l'étude : navigation interne avec l'état que pose le lien (react-router le range dans
+    //    history.state.usr ; le lien réel est vérifié par studio-gde.mjs). Page rechargée : diagramme et état gardés ;
+    //    le retour de l'en-tête du dialogue revient par l'historique, à l'étude.
+    await a.page.goto(BASE + ORIGINE_ETUDE);
+    await a.page.evaluate((cible) => {
+      window.history.pushState({ usr: { diagrammeGeoData: "etude" }, key: "l12d", idx: (window.history.state?.idx ?? 0) + 1 }, "", cible);
+      window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+    }, etude);
+    await dialogue(a.page).getByText(T.ouverte, { exact: true }).waitFor();
+    await a.page.reload();
+    await dialogue(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await toucher(dialogue(a.page).getByRole("button", { name: T.retourEtude }));
     await a.page.waitForURL((u) => u.pathname + u.search === ORIGINE_ETUDE);
 
-    // 3. Droits insuffisants : un autre compte ne lit ni la zone ni le diagramme ; rien ne s'ouvre.
+    // 3. Droits insuffisants, onglet neuf : avis visible sans rien ouvrir, aucun dialogue, diagramme jamais demandé ;
+    //    « Retour au Portfolio » sans état de Fadi mène à l'accueil, jamais à about:blank.
     const b = await compte(browser, "l12d-lecteur", viewport);
     await b.page.goto(BASE + portfolio);
     await avis(b.page).getByText(T.acces, { exact: true }).waitFor();
@@ -102,13 +119,17 @@ try {
     assert.equal(await dialogue(b.page).count(), 0, "aucun dialogue pour un lecteur sans droit");
     assert.ok(!b.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas demandé sans zone lisible");
     await capturer(b.page, `l12d-${largeur}-droits.png`);
-    // Sans historique, « Retour au Portfolio » mène à l'accueil.
-    const versPortfolio = b.page.getByRole("button", { name: T.retourPortfolio });
-    await (largeur < 500 ? versPortfolio.tap() : versPortfolio.click());
-    await b.page.waitForURL((u) => u.pathname === "/");
+    await toucher(avis(b.page).getByRole("button", { name: T.retourPortfolio }));
+    await b.page.waitForURL((u) => u.origin === BASE && u.pathname === "/");
+    // Arrivée depuis un autre site : même retour par défaut, on ne sort pas vers ce site.
+    await b.page.setContent(`<a id="lien" href="${BASE + portfolio}">GeoData</a>`);
+    await toucher(b.page.locator("#lien"));
+    await avis(b.page).getByRole("button", { name: T.retourPortfolio }).waitFor();
+    await toucher(avis(b.page).getByRole("button", { name: T.retourPortfolio }));
+    await b.page.waitForURL((u) => u.origin === BASE && u.pathname === "/");
     await b.contexte.close();
 
-    // 4. Zone changée depuis la publication : dit, aucune autre révision substituée.
+    // 4. Zone changée depuis la publication : avis visible sans rien ouvrir, aucune relecture, aucun dialogue.
     await api(a.page, "PUT", `zones/${zone.id}`, { revisionAttendue: zone.revision, nom: "Zone L12d modifiée" });
     a.lectures.length = 0;
     await a.page.goto(BASE + etude);
@@ -117,13 +138,17 @@ try {
     assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "zone");
     assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue quand la zone a changé");
     assert.ok(!a.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas relu sur une autre zone");
+    await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
     await capturer(a.page, `l12d-${largeur}-zone.png`);
 
-    // 5. Diagramme absent, zone lisible à sa révision courante : le dialogue le dit, sans rien dessiner.
+    // 5. Diagramme absent, zone lisible à sa révision : même avis que les droits (on ne révèle pas lequel), aucun dialogue.
     const absent = adresseDiagrammeGeoData({ id: "absent-l12d", revision: 1, zone: { id: zone.id, revision: zone.revision + 1 } }, "etude");
     await a.page.goto(BASE + absent);
     await a.page.reload();
-    await dialogue(a.page).getByText(T.absent, { exact: true }).waitFor();
+    await avis(a.page).getByText(T.acces, { exact: true }).waitFor();
+    assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "acces");
+    assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue pour un diagramme absent");
+    await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
     await a.contexte.close();
 
     console.log(`GDE-L12d ${largeur} : lien ouvert, retour, droits insuffisants, zone changée et diagramme absent vérifiés.`);

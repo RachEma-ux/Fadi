@@ -40,3 +40,19 @@ GeoData, un lien par ligne dans la section du Portfolio. Pas de maquette (consig
   Écrite sans être jouée ici (aucun navigateur sur ce poste) : « Intégrer » la joue.
 - Ouverture robuste : une révision d'adresse reçue après le montage du diagramme ouvre aussi le dialogue.
 - Non joué ici : DB-3 (`analyse-sites-publications.test.ts`, identifiants attendus au Portfolio) et recettes, en CI.
+
+## r1 (22.12.2026, défauts relevés par la recette jouée par « Intégrer » et visa des captures)
+
+- Retour : par l'historique seulement si Fadi a posé l'état à la navigation (`etatNavigationDiagramme`, posé par les
+  liens de Vues et du Portfolio dans `history.state.usr` ; lu par `retourParHistorique`, geodata-model) ; sinon
+  l'adresse par défaut. Un onglet neuf (about:blank avant la page), une arrivée depuis un autre site ou un lien collé
+  ne ressortent plus de Fadi.
+- Page rechargée : tant que le diagramme de l'adresse est ouvert sur sa zone, l'adresse écrite reste
+  `z`, `d`, `retour` (jamais de position) ; il se rouvre au rechargement, avec son retour.
+- Retour aussi dans l'en-tête du dialogue, sous le titre, à 390 comme à 1 280 px. Échap dans un dialogue ne ferme plus
+  le volet de la page : à 390 px, le volet Études reste ouvert, son avis et son retour restent atteignables.
+- Diagramme absent ou hors droits dans une zone lisible : il est relu par sa route avant tout dialogue ; refusé, aucun
+  dialogue, le même avis que les droits (« il n’existe plus, ou vos droits ne permettent pas de le lire »), sans dire
+  lequel. Une panne de lecture est dite à part (« Diagramme non ouvert : la lecture a échoué. Réessayez plus tard. »).
+- Recette adaptée : onglet neuf, arrivée depuis un autre site, depuis l'étude (navigation interne avec l'état), page
+  rechargée, Échap à 390 px, diagramme absent sans dialogue.

@@ -19419,5 +19419,8 @@
 "Diagramme indisponible : la zone a changé depuis sa publication.": "Diagram unavailable: the area has changed since it was published.",
 "la zone a changé depuis sa publication.": "the area has changed since it was published.",
 "Retour à l’étude": "Back to the study",
-"Retour au Portfolio": "Back to the Portfolio"
+"Retour au Portfolio": "Back to the Portfolio",
+"Diagramme non ouvert : la lecture a échoué. Réessayez plus tard.": "Diagram not opened: reading failed. Try again later.",
+"la lecture a échoué. Réessayez plus tard.": "reading failed. Try again later.",
+"Diagramme non ouvert": "Diagram not opened"
 }
