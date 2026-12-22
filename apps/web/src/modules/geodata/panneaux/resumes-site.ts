@@ -1,6 +1,6 @@
 /**
  * Résumés des rubriques pliées de « Que sait-on d'ici ? » : une ligne lue dans la rubrique, jamais une valeur inventée.
- * Une rubrique non évaluée commence toujours par « Non évalué » (le mot, pas seulement un signe) ; une rubrique évaluée
+ * Une rubrique non évaluée se lit toujours « Non évalué : motif » (le mot, pas seulement un signe) ; une rubrique évaluée
  * dit sa valeur clé ou son compte, accordé (« 1 territoire », « 3 territoires »). Textes en français source, nombres
  * écrits à la française (`formatNombre`) : le traducteur de l'interface passe le tout en anglais, nombres compris.
  * Les noms lus en base (territoires) sont des données : `traduire: false`.
@@ -18,10 +18,18 @@ const nombre = (n: number) => formatNombre(n, 0);
 /** « 1 territoire », « 3 territoires » : le nombre et son nom accordé. */
 export const compter = (n: number, un: string, plusieurs: string) => `${nombre(n)} ${n > 1 ? plusieurs : un}`;
 
-/** Motif d'une rubrique non évaluée, toujours introduit par « Non évalué ». */
+/** Première lettre en minuscule, sauf un sigle (deux majuscules en tête). */
+const minuscule = (x: string) => (x.length > 1 && x[1] === x[1]!.toUpperCase() && x[1] !== x[1]!.toLowerCase() ? x : x.charAt(0).toLowerCase() + x.slice(1));
+
+/**
+ * Motif d'une rubrique non évaluée, une seule forme partout : « Non évalué : motif », motif en minuscule. Un libellé
+ * qui commence déjà par « Non évalué(e) » (« : », « , » ou parenthèses) est ramené à cette forme.
+ */
 export function resumeNonEvalue(motif: MotifNonEvalue): string {
   const l = libelleNonEvalue(motif);
-  return /^Non évalué/.test(l) ? l : `Non évalué${SEP}${l}`;
+  const m = /^Non évaluée?\s*(?::|,)?\s*\(?(.*?)\)?$/.exec(l);
+  const texte = m ? m[1]! : l;
+  return texte ? `Non évalué : ${minuscule(texte)}` : "Non évalué";
 }
 
 /** Parties traduisibles voisines réunies : le traducteur lit « A · B » en entier et traduit chaque morceau. */

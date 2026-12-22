@@ -36,15 +36,16 @@ const tr = new Traducteur(en as Record<string, string>);
 const anglais = (fr: string) => tr.traduire(fr);
 
 describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées", () => {
-  it("une rubrique non évaluée commence par « Non évalué », Territoires et Altitude compris", () => {
+  it("une rubrique non évaluée se lit « Non évalué : motif », motif en minuscule, Territoires et Altitude compris", () => {
     const r = resumesSite(vide, 500);
     for (const cle of Object.keys(r) as (keyof typeof r)[]) {
       expect(r[cle].ton).toBe("non-evaluee");
-      expect(texte(r[cle]), cle).toMatch(/^Non évalué/);
+      expect(texte(r[cle]), cle).toMatch(/^Non évalué : \p{Ll}/u);
     }
-    expect(texte(r.unites)).toBe("Non évalué · Aucune unité du découpage en base à cet endroit");
-    expect(texte(r.terrain)).toBe("Non évalué · Terrain indisponible à cet endroit");
-    expect(texte(r.parcelle)).toBe("Non évalué, source à qualifier");
+    expect(texte(r.unites)).toBe("Non évalué : aucune unité du découpage en base à cet endroit");
+    expect(texte(r.terrain)).toBe("Non évalué : terrain indisponible à cet endroit");
+    expect(texte(r.parcelle)).toBe("Non évalué : source à qualifier");
+    expect(texte(r.services)).toBe("Non évalué : aucune couche de points affichée sur la carte");
     expect(resumeEnsemble(vide)).toBe("Aucune rubrique évaluée sur 7");
   });
 
@@ -63,7 +64,7 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
 
   it("tout passe en anglais par le traducteur, nombres compris", () => {
     const r = resumesSite(remplie, 500);
-    expect(anglais(texte(resumesSite(vide, 500).unites))).toBe("Not evaluated · No unit of the territorial division in the database at this location");
+    expect(anglais(texte(resumesSite(vide, 500).unites))).toBe("Not evaluated: no unit of the territorial division in the database at this location");
     expect(anglais("2 territoires")).toBe("2 territories");
     expect(anglais(texte(r.indicateurs))).toBe("2 indicators · 1 missing value");
     expect(anglais(texte(r.services))).toBe("1,250 facilities within 500 m · Partial reading");
@@ -76,6 +77,19 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
     expect(anglais(texte(resumeLireLieu(null)))).toBe("By longitude and latitude, without a mouse");
     expect(anglais(texte(resumeLireLieu("Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux."))))
       .toBe("Error · Longitude −180 to 180 and latitude −90 to 90, in decimal degrees.");
+  });
+
+  it("tous les motifs prennent la même forme, et chacun a sa traduction", () => {
+    const motifs = ["aucune-unite", "hors-emprise", "couche-inaccessible", "aucune-couche-services", "aucune-source-prix", "terrain-indisponible",
+      "lecture-impossible", "source-a-qualifier", "sans-unite", "aucune-couche-raster", "non-publiee", "indisponible", "secret-statistique",
+      "hors-couverture", "non-appariee", "non-comparable", "sans-objet"] as const;
+    for (const m of motifs) {
+      const fr = resumeNonEvalue(m);
+      expect(fr, m).toMatch(/^Non évalué : \p{Ll}/u);
+      expect(anglais(fr), m).toMatch(/^Not evaluated: \p{Ll}/u);
+    }
+    expect(resumeNonEvalue("hors-emprise")).toBe("Non évalué : hors emprise ou cellule sans donnée");
+    expect(resumeNonEvalue("non-evaluee")).toBe("Non évalué");
   });
 
   it("une erreur de saisie passe dans le résumé, en ton « erreur »", () => {
