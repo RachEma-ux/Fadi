@@ -73,8 +73,8 @@ try {
   const texteEssai = (await essai.textContent()) ?? "";
   const refus = (await section.locator("[data-admin-classifications-refus]").textContent()) ?? "";
   const codesRanges = async () => Number((await sql.query("SELECT count(*)::int AS n FROM sandbox_classification_codes c JOIN sandbox_classification_tables t ON t.id = c.table_id WHERE t.nom = $1", [TABLE])).rows[0].n);
-  check("essai : 4 codes lus, 3 niveaux, rien n'est écrit", texteEssai.includes("4 code(s) lu(s), 3 niveau(x)") && (await codesRanges()) === 0, texteEssai);
-  check("essai : 2 lignes refusées avec leur motif", refus.includes("2 ligne(s) refusée(s)") && refus.includes("ligne 6 « X 9.1 » : parent inconnu") && refus.includes("ligne 7 « B 2 » : code en double"), refus);
+  check("essai : 4 codes lus, 3 niveaux, rien n'est écrit", texteEssai.includes("4 codes lus, 3 niveaux") && (await codesRanges()) === 0, texteEssai);
+  check("essai : 2 lignes refusées avec leur motif", refus.includes("2 lignes refusées") && refus.includes("ligne 6 « X 9.1 » : parent inconnu") && refus.includes("ligne 7 « B 2 » : code en double"), refus);
   await page.screenshot({ path: `${OUT}/1-administration-essai.png` });
   await section.locator("[data-admin-classifications-ranger]").click();
   await section.locator("[data-admin-classifications-range]").waitFor();
@@ -171,7 +171,7 @@ try {
   const resultats = page.locator("[data-planche-info-bim-classification-resultats]");
   await resultats.waitFor();
   const texteResultats = (await resultats.textContent()) ?? "";
-  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultat(s)`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
+  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultats`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
   await page.screenshot({ path: `${OUT}/3-recherche.png` });
   const pas0 = await pas();
   await page.locator('[data-planche-info-bim-classification-choix="B 2.1"]').click();
@@ -182,7 +182,7 @@ try {
   }, poteau);
   check("B 2.1 posé sur le composant (table, édition, source, code, libellé), en un pas", JSON.stringify(codes) === JSON.stringify([{ table: TABLE, edition: "2026", source: "Fichier de recette", code: "B 2.1", libelle: "Poteau porteur" }]) && (await pas()) === pas0 + 1, JSON.stringify(codes));
   const note = (await page.locator("[data-planche-info-bim-classification-note]").textContent()) ?? "";
-  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("ses 2 occurrence(s)") && note.includes("un code par table"), note);
+  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("(2 occurrences)") && note.includes("un code par table"), note);
   const debord = await page.evaluate(() => {
     const dl = document.querySelector("[data-planche-info-bim]")?.closest("dl");
     const droite = dl?.getBoundingClientRect().right ?? 0;
@@ -238,7 +238,7 @@ try {
   const exp = page.locator("[data-planche-ifc]");
   await exp.waitFor();
   const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
-  check("IFC structuré : IfcClassification 1 table, 3 objets codés", classes.includes("IfcClassification1 table(s), 3 objet(s) codé(s) (IfcClassificationReference)"), classes);
+  check("IFC structuré : IfcClassification 1 table, 3 objets codés", classes.includes("IfcClassification1 table, 3 objets codés (IfcClassificationReference)"), classes);
   await deuxTemps("Shift+U");
   for (let i = 0; i < 100 && telechargements.length < 1; i++) await page.waitForTimeout(100);
   const ifc = telechargements.length ? readFileSync(await telechargements.shift().path()) : null;
@@ -249,7 +249,7 @@ try {
   const rels = texte.split("\n").filter((l) => l.includes("IFCRELASSOCIATESCLASSIFICATION"));
   check("Maj+U : un IfcRelAssociatesClassification par composant (Poteau ×2, Bloc)", rels.length === 2 && rels.some((l) => /\(#\d+,#\d+\),#\d+\);$/.test(l)), rels.join(" | "));
   const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
-  check("relu à l'identique, 3 codes de classification", relu.includes("Relu à l'identique") && relu.includes("3 code(s) de classification"), relu);
+  check("relu à l'identique, 3 codes de classification", relu.includes("Relu à l'identique") && relu.includes("3 codes de classification"), relu);
   await page.screenshot({ path: `${OUT}/6-ifc.png` });
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } finally {

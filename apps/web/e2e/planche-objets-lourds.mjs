@@ -133,7 +133,7 @@ await section.locator("[data-planche-lourds-ligne]").first().click();
 await page.waitForTimeout(300);
 const sel = await page.evaluate(() => { const m = window.fadiPlanche.modele(); return window.fadiPlanche.selection().map((id) => m.definitions[m.racine.occurrences[id]?.definition]?.nom); });
 check("un toucher : les 3 occurrences de Chaise sélectionnées", sel.length === 3 && sel.every((n) => n === "Chaise"), JSON.stringify(sel));
-check("ligne surlignée et note « 3 occurrence(s) sélectionnée(s) et cadrée(s) »", (await section.locator("[data-planche-lourds-ligne][aria-selected='true']").count()) === 1 && ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").includes("3 occurrence(s) sélectionnée(s) et cadrée(s)"));
+check("ligne surlignée et note « 3 occurrences sélectionnées et cadrées »", (await section.locator("[data-planche-lourds-ligne][aria-selected='true']").count()) === 1 && ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").includes("3 occurrences sélectionnées et cadrées"));
 await page.screenshot({ path: `${OUT}/2-ligne-choisie.png` });
 
 // --- « Réduire le maillage » sur la ligne choisie : panneau du cas 4 sur un objet Chaise --------------------------------------

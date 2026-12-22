@@ -96,7 +96,7 @@ try {
     assert.equal(await avertissement.count(), 1, `Le rapport doit annoncer ${aretes} arête(s) et ${annotations} annotation(s) omises.`);
     assert.equal(await avertissement.getAttribute("data-impression-omis-aretes"), String(aretes));
     assert.equal(await avertissement.getAttribute("data-impression-omis-annotations"), String(annotations));
-    assert.match(await avertissement.innerText(), /Le STL laisse de côté \d+ arête\(s\) visible\(s\) sans face exportée/);
+    assert.match(await avertissement.innerText(), /Le STL laisse de côté \d+ arêtes? visibles? sans face exportée/);
   };
   const octets = async (act) => {
     const [dl] = await Promise.all([page.waitForEvent("download"), act()]);

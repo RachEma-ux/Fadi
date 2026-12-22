@@ -34,10 +34,12 @@ function indexDe(langue: Langue): Index {
       continue;
     }
     // Un gabarit sans partie littérale assez longue (« {nom} », « {a} · {b} ») capturerait n'importe quel texte.
-    const litteral = texte.replace(/\{\w+\}/g, "");
+    const litteral = texte.replace(/\{\w+\|([^|{}]*)\|[^|{}]*\}/g, "$1").replace(/\{\w+\}/g, "");
     if (!/[A-Za-zÀ-ÿ]{3}/.test(litteral)) continue;
     const noms: string[] = [];
-    const src = texte.split(/(\{\w+\})/).map((morceau) => {
+    const src = texte.split(/(\{\w+(?:\|[^|{}]*\|[^|{}]*)?\})/).map((morceau) => {
+      const accorde = /^\{\w+\|([^|{}]*)\|([^|{}]*)\}$/.exec(morceau);
+      if (accorde) return `(?:${echapper(accorde[1]!)}|${echapper(accorde[2]!)})`;
       const p = /^\{(\w+)\}$/.exec(morceau);
       if (!p) return echapper(morceau);
       const deja = noms.indexOf(p[1]!);

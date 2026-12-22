@@ -116,7 +116,7 @@ check("arêtes choisies : « Murs depuis les arêtes » disponible", !(await bar
 await page.keyboard.press("Control+Shift+H");
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 2);
 const nouveau = (await murs()).find((x) => x.id !== w.id);
-check("Ctrl+Maj+H : un mur sur la chaîne d'arêtes, en un pas, note affichée", (await pas()) === pas1 + 1 && Math.abs(Math.hypot(nouveau.axe[1].x - nouveau.axe[0].x, nouveau.axe[1].y - nouveau.axe[0].y) - 2) < 1e-6 && ((await barre.locator("[data-planche-mur-note]").textContent()) ?? "").includes("1 mur(s) posé(s)"), JSON.stringify(nouveau?.axe));
+check("Ctrl+Maj+H : un mur sur la chaîne d'arêtes, en un pas, note affichée", (await pas()) === pas1 + 1 && Math.abs(Math.hypot(nouveau.axe[1].x - nouveau.axe[0].x, nouveau.axe[1].y - nouveau.axe[0].y) - 2) < 1e-6 && ((await barre.locator("[data-planche-mur-note]").textContent()) ?? "").includes("1 mur posé"), JSON.stringify(nouveau?.axe));
 await page.screenshot({ path: `${OUT}/3-murs-depuis-aretes.png` });
 
 // --- Annuler -----------------------------------------------------------------------------------------------------------

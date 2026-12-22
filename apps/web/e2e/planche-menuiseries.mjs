@@ -113,7 +113,7 @@ check("ligne F1 : Fenêtre, 1,20 × 1,35, allège 0,95, 2 vantaux, sans type · 
 const ligneP1 = (await panneau.locator("[data-planche-menuiseries-ligne='P1']").textContent()) ?? "";
 check("ligne P1 : Porte, 0,90 × 2,10, sens lu (main, côté)", ["Porte", "0,90 × 2,10", "côté"].every((x) => ligneP1.includes(x)), ligneP1);
 const pied = (await panneau.locator(".planche-menuiseries-pied").textContent()) ?? "";
-check("pied : 2 baies, 1 fenêtre(s), 1 porte(s)", pied.includes("2 baie(s)") && pied.includes("1 fenêtre(s)") && pied.includes("1 porte(s)"), pied);
+check("pied : 2 baies, 1 fenêtre, 1 porte", pied.includes("2 baies") && pied.includes("1 fenêtre") && pied.includes("1 porte"), pied);
 await page.screenshot({ path: `${OUT}/1-tableau.png` });
 
 // --- Tri et filtre ----------------------------------------------------------------------------------------------------------

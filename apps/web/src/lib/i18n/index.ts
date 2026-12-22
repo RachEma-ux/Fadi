@@ -5,6 +5,8 @@
  * noms, exemples), les documents produits (PDF, DXF, IFC, rapports) et l'outil Parcelle du prototype ne sont pas
  * traduits : ce sont des contenus, pas l'interface.
  */
+export { estSingulier, remplirGabarit } from "./gabarits";
+
 export type Langue = "fr" | "en";
 
 export const LANGUES: { code: Langue; nom: string }[] = [

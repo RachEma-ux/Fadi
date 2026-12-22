@@ -197,7 +197,7 @@ await porte("o");
 const vueSolide = panneau.locator("[data-planche-solide]");
 await page.waitForFunction(() => document.querySelector("[data-planche-solide-diagnostic]")?.getAttribute("data-planche-solide-diagnostic") === "ouvert");
 const trous = ((await vueSolide.locator("[data-planche-solide-compte='trous']").textContent()) ?? "").trim();
-check("Maj+I, O sur l'import : 1 trou de 4 arêtes, « Après réparation : solide fermé »", trous === "1 trou(s) · 4 arêtes" && (await vueSolide.locator("[data-planche-solide-apres]").getAttribute("data-planche-solide-apres")) === "ferme", trous);
+check("Maj+I, O sur l'import : 1 trou de 4 arêtes, « Après réparation : solide fermé »", trous === "1 trou · 4 arêtes" && (await vueSolide.locator("[data-planche-solide-apres]").getAttribute("data-planche-solide-apres")) === "ferme", trous);
 await page.screenshot({ path: `${OUT}/3-import-ouvert.png` });
 const pasM4 = await pas();
 await vueSolide.locator("[data-planche-commande='reparer-solide']").first().click();

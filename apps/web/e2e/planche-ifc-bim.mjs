@@ -208,7 +208,7 @@ const jeuxDef = await page.evaluate((id) => {
 }, poteau);
 check("le jeu va sur la définition du composant", JSON.stringify(jeuxDef) === JSON.stringify([{ nom: "Pset_ColumnCommon", proprietes: [{ nom: "Reference", genre: "texte", valeur: "P-30" }, { nom: "LoadBearing", genre: "booleen", valeur: true }, { nom: "FireRating", genre: "texte", valeur: null }] }]), JSON.stringify(jeuxDef));
 const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] > summary").textContent()) ?? "";
-check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu(x), 3 propriété(s)"), resumeProps);
+check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu, 3 propriétés"), resumeProps);
 const nonEvaluee = (await page.locator("[data-planche-info-bim-propriete='FireRating']").textContent()) ?? "";
 check("valeur vide montrée « non évaluée »", nonEvaluee.includes("non évaluée"), nonEvaluee);
 check("jeu marqué « saisi »", (await page.locator("[data-planche-info-bim-origine]").first().textContent())?.trim() === "saisi");
@@ -247,8 +247,8 @@ await deuxTemps("u");
 const exp = page.locator("[data-planche-ifc]");
 await exp.waitFor();
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
-check("IFC structuré : IfcColumn 2 objets classés à la main, plus aucun générique", classes.includes("IfcColumn2 objet(s) (classés à la main)") && !classes.includes("IfcBuildingElementProxy"), classes);
-check("IFC structuré : IfcPropertySet 1 jeu sur 2 objets, dont 1 non évaluée", classes.includes("IfcPropertySet1 jeu(x) sur 2 objet(s) (2 propriété(s), dont 1 non évaluée(s))"), classes);
+check("IFC structuré : IfcColumn 2 objets classés à la main, plus aucun générique", classes.includes("IfcColumn2 objets (classés à la main)") && !classes.includes("IfcBuildingElementProxy"), classes);
+check("IFC structuré : IfcPropertySet 1 jeu sur 2 objets, dont 1 non évaluée", classes.includes("IfcPropertySet1 jeu sur 2 objets (2 propriétés, dont 1 non évaluée)"), classes);
 await deuxTemps("Shift+U");
 const [ifc] = await attendre(1);
 const texte = ifc ? ifc.octets.toString("utf8") : "";
@@ -256,14 +256,14 @@ if (ifc) writeFileSync(`${OUT}/${ifc.nom}`, ifc.octets);
 const colonnes = texte.match(/=IFCCOLUMN\('[^']{22}',(?:#\d+|\$),'Poteau',\$,'Poteau 30\\X2\\00D7\\X0\\30',#\d+,#\d+,\$,\.USERDEFINED\.\);/g) ?? [];
 check("Maj+U : 2 IfcColumn avec le type en ObjectType et USERDEFINED", colonnes.length === 2, texte.split("\n").find((l) => l.includes("IFCCOLUMN")) ?? "");
 const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
-check("relu à l'identique, jeux de propriétés compris", relu.includes("Relu à l'identique") && relu.includes("1 jeu(x) de propriétés"), relu);
+check("relu à l'identique, jeux de propriétés compris", relu.includes("Relu à l'identique") && relu.includes("1 jeu de propriétés"), relu);
 const jeuEcrit = texte.match(/=IFCPROPERTYSET\('[^']{22}',(?:#\d+|\$),'Pset_ColumnCommon',\$,\(#\d+,#\d+\)\);/);
 check("Maj+U : IfcPropertySet Pset_ColumnCommon écrit", !!jeuEcrit, texte.split("\n").find((l) => l.includes("IFCPROPERTYSET")) ?? "");
 check("FireRating écrite sans valeur (NominalValue absente)", texte.includes("IFCPROPERTYSINGLEVALUE('FireRating',$,$,$)"));
 const rel = texte.split("\n").find((l) => l.includes("IFCRELDEFINESBYPROPERTIES")) ?? "";
 check("jeu partagé par les 2 occurrences", /\(#\d+,#\d+\),#\d+\);$/.test(rel), rel);
 const constats = (await exp.locator("[data-planche-ifc-constats]").textContent()) ?? "";
-check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété(s) non évaluée(s), écrite(s) sans valeur") && constats.includes("FireRating"), constats);
+check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété non évaluée, écrite sans valeur") && constats.includes("FireRating"), constats);
 await page.screenshot({ path: `${OUT}/03-ifc.png` });
 
 // --- (Lot 3) Pinceau de propriétés -----------------------------------------------------------------------------------------------
@@ -322,7 +322,7 @@ await cliquer({ x: 10.5, y: 0.5, z: 1 });
 const selModele = await page.evaluate(() => window.fadiPlanche.selection());
 check("premier clic : le Poteau devient le modèle (sélectionné)", selModele.length === 1 && selModele[0] === poteau, JSON.stringify(selModele));
 const modeleBarre = (await page.locator("[data-planche-pinceau-modele]").textContent()) ?? "";
-check("la barre dit ce que porte le modèle", modeleBarre.includes("IfcColumn « Poteau 30×30 »") && modeleBarre.includes("1 jeu(x)"), modeleBarre);
+check("la barre dit ce que porte le modèle", modeleBarre.includes("IfcColumn « Poteau 30×30 »") && modeleBarre.includes("1 jeu"), modeleBarre);
 const pasPinceau = await pas();
 await cliquer({ x: 10.5, y: -3.5, z: 1 });
 const peint = await page.evaluate((id) => {

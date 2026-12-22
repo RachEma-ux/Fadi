@@ -211,7 +211,7 @@ const capture = (nom) => page.screenshot({ path: `${OUT}/planche-${nom}.png` });
   await selectionner(); await page.keyboard.press("Control+a"); await page.waitForTimeout(40);
   await page.locator("[data-planche-adoucir-angle]").fill("95"); await page.locator("[data-planche-adoucir-angle]").dispatchEvent("input");
   await page.locator("[data-planche-adoucir-appliquer]").click(); await page.waitForTimeout(80);
-  note("adoucir", "Adoucir / lisser à 95° sur tout : message de résultat (arêtes adoucies)", /arête\(s\) adoucie/.test((await message()) ?? ""), (await message()) ?? "");
+  note("adoucir", "Adoucir / lisser à 95° sur tout : message de résultat (arêtes adoucies)", /arêtes? adoucies?/.test((await message()) ?? ""), (await message()) ?? "");
   await ouvrirPanneau("info-modele");
   await page.locator("[data-planche-precision]").selectOption("3"); note("info-modele", "précision d'affichage : préférence de l'appareil", (await page.evaluate(() => window.localStorage.getItem("fadi.planche.precision"))) === "3");
   await page.locator("[data-planche-accrochage-longueur]").fill("0,05"); await page.locator("[data-planche-accrochage-longueur]").dispatchEvent("input");

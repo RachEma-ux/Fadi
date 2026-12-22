@@ -3,7 +3,7 @@ import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, emp
 import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { ContexteJeu } from "./planche-c3-jeu";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, remplirGabarit } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
@@ -340,7 +340,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
     {couches === "erreur" && <p role="alert">GeoData indisponible.</p>}
     {liste && liste.liste.length === 0 && <p role="alert" data-c3-sans-voirie>Aucune couche de voirie qualifiée dans cette emprise : la voirie n’est pas évaluée.</p>}
-    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{`${liste.ecartees} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)`}</p>}
+    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{remplirGabarit("{n} {n|couche linéaire écartée : non qualifiée|couches linéaires écartées : non qualifiées} comme voirie (balise highway)", { n: String(liste.ecartees) }, "fr")}</p>}
     {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
     {liste && liste.liste.length === 1 && <div>Couche<span translate="no">{liste.liste[0]!.titre}</span></div>}
     {liste && liste.liste.length > 1 && <label>Couche
@@ -366,7 +366,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
       <div>Attribution du bâti<span data-c3-bati-attribution translate={coucheB.attribution ? "no" : undefined}>{coucheB.attribution ?? "Non évaluée"}</span></div>
       {luBati?.ficheConnecteur && <div>Fiche de source du bâti<span data-c3-bati-fiche={luBati.ficheConnecteur.empreintes.join(" ")} translate="no">{`${luBati.ficheConnecteur.cle} · ${luBati.ficheConnecteur.empreintes.map((x) => x.slice(0, 12)).join(", ")}`}</span></div>}
     </>}
-    <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? `${bati.batiments.length} emprise(s), ${bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`
+    <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? remplirGabarit("{n} {n|emprise|emprises}, {h} {h|hauteur évaluée|hauteurs évaluées}", { n: String(bati.batiments.length), h: String(bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length) }, "fr")
       : liste && liste.bati.length === 0 ? "Non évalué (aucune couche bâtie qualifiée dans l’emprise)" : "Non évalué (non lu par cette commande)"}</span></div>
     <button type="button" data-c3-lire disabled={lecture || !couche || !emprise || etat === "lecture"} onClick={() => void lire()}>{coucheB ? "Lire la voirie et le bâti" : "Lire la voirie dans l’emprise"}</button>
     {etat === "refus" && <p role="alert">Non évalué (lecture refusée)</p>}

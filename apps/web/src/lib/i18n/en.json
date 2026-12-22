@@ -22784,5 +22784,16 @@
 "1 îlot non porté ; 1 arête elliptique ou spline ignorée": "1 island not carried ; 1 elliptical or spline edge ignored",
 "1 îlot non porté ; {0} arêtes elliptiques ou splines ignorées": "1 island not carried ; {0} elliptical or spline edges ignored",
 "{0} îlots non portés ; 1 arête elliptique ou spline ignorée": "{0} islands not carried ; 1 elliptical or spline edge ignored",
-"{0} îlots non portés ; {1} arêtes elliptiques ou splines ignorées": "{0} islands not carried ; {1} elliptical or spline edges ignored"
+"{0} îlots non portés ; {1} arêtes elliptiques ou splines ignorées": "{0} islands not carried ; {1} elliptical or spline edges ignored",
+"0 emprise, 0 hauteur évaluée": "0 footprints, 0 heights assessed",
+"0 emprise, 1 hauteur évaluée": "0 footprints, 1 height assessed",
+"0 emprise, {0} hauteurs évaluées": "0 footprints, {0} heights assessed",
+"1 emprise, 0 hauteur évaluée": "1 footprint, 0 heights assessed",
+"1 emprise, 1 hauteur évaluée": "1 footprint, 1 height assessed",
+"1 emprise, {0} hauteurs évaluées": "1 footprint, {0} heights assessed",
+"{0} emprises, 0 hauteur évaluée": "{0} footprints, 0 heights assessed",
+"{0} emprises, 1 hauteur évaluée": "{0} footprints, 1 height assessed",
+"{0} emprises, {1} hauteurs évaluées": "{0} footprints, {1} heights assessed",
+"1 couche linéaire écartée : non qualifiée comme voirie (balise highway)": "1 line layer set aside: not qualified as a street (highway tag)",
+"{0} couches linéaires écartées : non qualifiées comme voirie (balise highway)": "{0} line layers set aside: not qualified as streets (highway tag)"
 }
