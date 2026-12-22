@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { creerIndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -243,6 +243,9 @@ interface Etiquette {
   readonly el: HTMLDivElement;
   readonly point?: Vec3;
   readonly ecran?: Point2;
+  /** Étiquette liée à un composant : jugée avant chaque rendu ; cachée, elle s'efface avec son trait de rappel. */
+  readonly jugement?: { readonly point: Vec3; readonly boite: { readonly min: Vec3; readonly max: Vec3 } | null; readonly trait: THREE.Object3D | null };
+  cachee?: boolean;
 }
 
 /** Étiquette d'un local : affichée seulement si son sol est affiché et visible (22 décembre 2026) ; texte court = numéro. */
@@ -2338,13 +2341,15 @@ export class VuePlanche {
       return l;
     };
     const plein = (couleur: string, pts: Vec3[]): THREE.Line => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(v3)), new THREE.LineBasicMaterial({ color: couleur }));
-    const etiquette = (texte: string, point: Vec3, classe: string): void => {
+    const etiquette = (texte: string, point: Vec3, classe: string, jugement?: Etiquette["jugement"]): void => {
       const el = document.createElement("div");
       el.className = `planche-etiquette ${classe}`;
       el.textContent = texte;
       this.etiquettesDom.append(el);
-      this.etiquettesFixes.push({ el, point });
+      this.etiquettesFixes.push({ el, point, ...(jugement ? { jugement } : {}) });
     };
+    // Une cote ou un texte dont le composant n'est pas affiché ne l'est pas non plus.
+    const affiche = Object.keys(a.cotes).length || Object.keys(a.textes).length ? creerIndexAffiche(modele, this.geometrie) : null;
     const cs = (id: string, defaut: string): string => (sel.has(id) ? COULEUR_SELECTION : defaut);
     // (C2, D4b) Police, hauteur (relative aux 2,5 mm par défaut) et alignement d'un texte ou d'une cote, sur l'étiquette.
     const styler = (st: StyleTexte): void => {
@@ -2396,12 +2401,14 @@ export class VuePlanche {
     for (const c of Object.values(a.cotes)) {
       // Cas 2, lot 4 : une cote ou un texte d'une balise masquée n'est pas dessiné.
       if (baliseMasquee(modele, c.balise)) continue;
+      const cotes = c.genre === "lineaire" || c.genre === "pente" ? c.sommets ?? [] : c.genre === "niveau" && c.sommet ? [c.sommet] : [];
+      if (cotes.length && !cotes.some((s) => affiche!.sommet(c.chemin, s))) continue;
       const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes);
       if (!d) continue;
       const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
       for (const l of d.lignes) this.groupeAnnotations.add(d.orpheline ? tirets(couleur, [...l], 5) : plein(couleur, [...l]));
       const texte = d.texte;
-      etiquette(texte, d.etiquette, `planche-etiquette-cote${d.orpheline ? " est-orpheline" : ""}${alertes.has(c.id) ? " est-alerte" : ""}${sel.has(c.id) ? " est-selectionne" : ""}`);
+      etiquette(texte, d.etiquette, `planche-etiquette-cote${d.orpheline ? " est-orpheline" : ""}${alertes.has(c.id) ? " est-alerte" : ""}${sel.has(c.id) ? " est-selectionne" : ""}`, sel.has(c.id) ? undefined : { point: d.etiquette, boite: null, trait: null });
       const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
       if (el) {
         el.dataset["planchePlein"] = d.plein;
@@ -2412,8 +2419,12 @@ export class VuePlanche {
     for (const t of Object.values(a.textes)) {
       if (baliseMasquee(modele, t.balise)) continue;
       if (t.genre === "repere") {
-        this.groupeAnnotations.add(plein(cs(t.id, "#333333"), [t.ancre, t.position]));
-        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`);
+        if (t.entite && !affiche!.entite(t.chemin, t.entite)) continue;
+        const trait = plein(cs(t.id, "#333333"), [t.ancre, t.position]);
+        this.groupeAnnotations.add(trait);
+        // Texte libre, sans composant : toujours montré.
+        const juge = t.entite && !sel.has(t.id);
+        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, juge ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite!), trait } : undefined);
         styler(t);
       } else {
         const el = document.createElement("div");
@@ -2849,7 +2860,7 @@ const el = document.createElement("div");
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
     for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
-      const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
+      const p = e.cachee ? null : e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
         continue;
@@ -2872,7 +2883,7 @@ const el = document.createElement("div");
    */
   private planifierOccultation(): void {
     window.clearTimeout(this.minuterieOccultation);
-    if (!this.occultationPerimee || !this.etiquettesLocaux.length) return;
+    if (!this.occultationPerimee || !(this.etiquettesLocaux.length || this.etiquettesFixes.some((e) => e.jugement))) return;
     this.minuterieOccultation = window.setTimeout(() => {
       if (this.geste) return this.planifierOccultation();
       const caches = this.options.modeFace === "filaire" || this.options.rayonsX ? [] : [this.facesRecto, ...this.facesTexturees, ...this.groupeModele.children.filter((x): x is THREE.Mesh => x instanceof THREE.Mesh && matiereCache((x.userData["opacite"] as number | undefined) ?? 0))];
@@ -2881,6 +2892,29 @@ const el = document.createElement("div");
       this.etiquettesDom.dataset["plancheOccultations"] = String(++this.occultationsCalculees);
       this.rendre();
     }, DELAI_OCCULTATION_MS);
+  }
+
+  /** Partie du modèle gardée par la coupe : ce qui est coupé ne cache rien et ne porte plus d'étiquette. */
+  private gardeCoupe(): (p: Vec3) => boolean {
+    const plans = this.moteur.clippingPlanes;
+    return (p) => plans.every((c) => c.distanceToPoint(v3(p)) >= 0);
+  }
+
+  /**
+   * Cotes et textes à repère (22 décembre 2026) : le texte se voit quand son trait se voit. Une cote est jugée à la place de
+   * son texte, un texte à repère à son ancre ; l'objet commenté ne cache jamais sa propre étiquette. Avant le rendu.
+   */
+  private jugerEtiquettes(): void {
+    const garde = this.gardeCoupe();
+    for (const e of this.etiquettesFixes) {
+      const j = e.jugement;
+      if (!j) continue;
+      const p = garde(j.point) ? this.versEcran(j.point) : null;
+      const b = j.boite;
+      const propre = (q: Vec3): boolean => b !== null && q.x >= b.min.x - 1e-3 && q.x <= b.max.x + 1e-3 && q.y >= b.min.y - 1e-3 && q.y <= b.max.y + 1e-3 && q.z >= b.min.z - 1e-3 && q.z <= b.max.z + 1e-3;
+      e.cachee = !p || this.occultationsCalculees === 0 || this.occultation.masque(this.rayon(p).origine, j.point, (q) => garde(q) && !propre(q));
+      if (j.trait) j.trait.visible = !e.cachee;
+    }
   }
 
   /**
@@ -2893,8 +2927,7 @@ const el = document.createElement("div");
     const jugeable = this.occultationsCalculees > 0;
     const selection = new Set(this.cleSelection ? this.cleSelection.split("|") : []);
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    const plans = this.moteur.clippingPlanes;
-    const garde = (p: Vec3): boolean => plans.every((c) => c.distanceToPoint(v3(p)) >= 0);
+    const garde = this.gardeCoupe();
     const vues: { e: EtiquetteLocal; p: Point2; choisie: boolean }[] = [];
     for (const e of this.etiquettesLocaux) {
       const p = this.solsAffiches.has(e.face) && !(etage && e.niveau && e.niveau !== etage) && garde(e.point) ? this.versEcran(e.point) : null;
@@ -3231,6 +3264,7 @@ const el = document.createElement("div");
       this.camera.updateMatrixWorld();
       this.ajusterAxes();
       this.eclairerDepuisCamera();
+      this.jugerEtiquettes();
       this.moteur.render(this.scene, this.cameraRendue());
       this.dessinerLoupe();
       this.placerMarqueur();

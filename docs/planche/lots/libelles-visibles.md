@@ -12,4 +12,13 @@ Demande du maître d'ouvrage : un libellé s'affiche seulement quand son composa
 - Même règle dans le lecteur de présentation (texte entier ou effacé).
 
 Calcul pur : `packages/sandbox-planche-model/src/visibilite-etiquettes.ts`. Vue : `VuePlanche.placerEtiquettesLocaux`.
-Recette : `apps/web/e2e/planche-locaux.mjs`. Hors de ce lot : cotes et textes à repère.
+Recette : `apps/web/e2e/planche-locaux.mjs`.
+
+## Lot 2 : cotes et textes à repère
+
+- Une cote ou un texte dont le composant n'est pas affiché (objet, face ou bords masqués, autre étage, isolement) ne l'est
+  pas non plus. Une cote reste si l'un de ses deux sommets est affiché ; une annotation orpheline reste.
+- Le texte d'une cote se voit à l'endroit où sa ligne se voit. Un texte à repère est jugé à son ancre et s'efface avec son
+  trait ; la pièce qu'il désigne ne le cache pas.
+- Une annotation sélectionnée reste lisible derrière une face. Restent toujours affichés : textes libres sans composant,
+  textes écran, niveaux, files, réserves de chantier.
