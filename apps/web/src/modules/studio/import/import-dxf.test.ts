@@ -96,6 +96,10 @@ describe("Enregistrement en plusieurs enveloppes", () => {
     const lourde: StudioCommand = { toolId: "studio.subdivision.creer", params: { id: "forme", type: "surface-subdivision", sommets: Array.from({ length: 6000 }, (_, i) => ({ x: i / 7, y: i / 3, z: 0 })), faces: [[0, 1, 2]], niveau: 0 } };
     const couleur: StudioCommand = { toolId: "studio.apparence.definir", params: { id: "couleur", type: "appearance", target: { kind: "object", id: "forme" }, color: "#ffffff" } };
     expect(separerLourdes([a, lourde, couleur, b])).toEqual({ reste: [a, b], retenues: [lourde, couleur], lourdes: [lourde] });
+    // La ligne « Source » d'un import ne part pas sans l'ouvrage qui manque, où qu'elle soit dans la liste.
+    const source = { toolId: "studio.source.enregistrer", params: { id: "src", type: "source" } } as unknown as StudioCommand;
+    expect(separerLourdes([source, a, lourde, b])).toEqual({ reste: [a, b], retenues: [source, lourde], lourdes: [lourde] });
+    expect(separerLourdes([a, source]).reste).toEqual([a, source]);
     expect(nomsDesCommandes([lourde])).toBe("forme");
     expect(() => planEnvoi([a, lourde], "r", compteur())).toThrow(CommandeTropLourde);
   });

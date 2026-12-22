@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioDocument } from "@parcours/atelier-model";
 import {
-  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
+  ajouterNiveau, collerDepuisInstantane, contexte, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -234,6 +234,75 @@ describe("convertirPlanche", () => {
       expect(nombre(r.bilan.absent, "objets-site") + nombre(r.bilan.absent, "objets-ifc"), nom).toBeGreaterThanOrEqual(2);
       expect(JSON.stringify(r), nom).not.toMatch(/SECRET|61\.616|52\.525/);
     }
+  });
+
+  describe("éclaté puis regroupé, ou rangé ailleurs, un objet garde son origine", () => {
+    const attendre = (m: Modele, base: Modele, enPlus: number, motif: RegExp) => {
+      const propre = pret(convertirPlanche(base, "pl-a")), r = pret(convertirPlanche(m, "pl-a"));
+      expect(r.commandes.length).toBe(propre.commandes.length + enPlus);
+      expect(r.bilan.absent.filter((l) => motif.test(l.code)).reduce((s, l) => s + l.nombre, 0)).toBeGreaterThan(0);
+      if (!enPlus) expect(JSON.stringify([r, ouvrir(r)])).not.toMatch(SECRETS);
+    };
+    const nus = (m: Modele, dans?: Id): Id[] => { const c = contexte(m, dans); return [...Object.keys(c.faces), ...Object.keys(c.aretes)]; };
+    const trouver = (m: Modele, nom: string) => Object.values(m.racine.occurrences).find((o) => m.definitions[o.definition]!.nom === nom)!;
+    const dansGroupe = (m: Modele, nom: string) => {
+      const def = definitionDe(m, nom).id;
+      const [dedans, objet] = Object.entries(m.definitions).flatMap(([d, x]) => Object.values(x.contenu.occurrences).filter((o) => o.definition === def).map((o) => [d, o.id] as const))[0]!;
+      const groupe = Object.values(m.definitions).flatMap((d) => Object.values(d.contenu.occurrences)).concat(Object.values(m.racine.occurrences)).find((o) => o.definition === dedans)!;
+      return { objet, groupe: groupe.id };
+    };
+    const terrain = [["IFCGEOGRAPHICELEMENT", "Talus", "etage"], ["IFCWALL", "Mur IFC", "etage"]] as const;
+
+    it("import structuré : éclater puis grouper à la racine", () => {
+      const base = maison(), m = structure(base, fichierIfc(terrain));
+      const e = eclater(m, trouver(m, "Talus").id).modele, g = grouper(e, nus(e), { nom: "Forme" }).modele;
+      expect(nus(g)).toEqual([]);
+      attendre(g, base, 1, /objets-site/);
+      // Une seconde fois, puis avec un seul de ses côtés : l'origine suit encore.
+      const e2 = eclater(g, trouver(g, "Forme").id).modele;
+      attendre(grouper(e2, [Object.keys(e2.racine.faces)[0]!], { nom: "Côté" }).modele, base, 1, /objets-site/);
+      // Un objet dessiné ensuite, à côté des faces nues du terrain, n'en vient pas : il passe.
+      attendre(creerGroupeDepuisFaces(e2, [[[v3(1, 1, 0), v3(2, 1, 0), v3(2, 2, 0)]]], { nom: "Banc", tolerance: 1e-6 }).modele, base, 2, /surfaces-libres/);
+    });
+
+    it("import complet : déplacé vers la racine, avant ou après avoir été éclaté et regroupé", () => {
+      const base = maison(), m = complet(base, fichierIfc(terrain)), { objet, groupe } = dansGroupe(m, "Talus");
+      attendre(deplacerVersContexte(m, [objet], undefined, { dans: groupe }).modele, base, 1, /objets-site/);
+      const e = eclater(m, objet, { dans: groupe }).modele, g = grouper(e, nus(e, groupe), { dans: groupe, nom: "Forme" });
+      attendre(g.modele, base, 1, /objets-site/);
+      attendre(deplacerVersContexte(g.modele, [g.occurrence], undefined, { dans: groupe }).modele, base, 1, /objets-site/);
+    });
+
+    it("import complet : groupes du fichier éclatés l'un après l'autre jusqu'aux faces, puis regroupés", () => {
+      const base = maison();
+      let m = complet(base, fichierIfc([["IFCGEOGRAPHICELEMENT", "Talus", "etage"]]));
+      for (let k = 0; k < 12; k++) {
+        const o = Object.values(m.racine.occurrences).find((x) => !base.racine.occurrences[x.id]);
+        if (!o) break;
+        m = eclater(m, o.id).modele;
+      }
+      expect(Object.keys(m.racine.occurrences)).toEqual(Object.keys(base.racine.occurrences));
+      attendre(grouper(m, nus(m), { nom: "Forme" }).modele, base, 0, /objets-site/);
+    });
+
+    it("sorti d'un objet du terrain, coupé puis collé, ou terrain du site éclaté : toujours reconnu", () => {
+      const base = maison(), m = structure(base, fichierIfc([["IFCGEOGRAPHICELEMENT", "Talus", "etage"]])), talus = trouver(m, "Talus").id;
+      const dedans = grouper(m, nus(m, talus), { dans: talus, nom: "Forme" });
+      attendre(deplacerVersContexte(dedans.modele, [dedans.occurrence], undefined, { dans: talus }).modele, base, 0, /objets-site/);
+      const e = eclater(m, talus).modele, ids = nus(e), vide = effacerEntites(e, ids).modele;
+      expect(nus(vide)).toEqual([]);
+      const colle = collerDepuisInstantane(vide, e, ids, v3(1, 0, 0)).modele;
+      attendre(grouper(colle, nus(colle), { nom: "Forme" }).modele, base, 0, /objets-site/);
+      const site = poserTerrainSite(base, [[[v3(-61.616, 71.717, 1.919), v3(-31, 71.717, 1.919), v3(-31, 99, 1.919)]]], { pas: 5, source: "fictive", emprise: "e" } as never, "Terrain").modele;
+      const s = eclater(site, trouver(site, "Terrain").id).modele;
+      attendre(grouper(s, nus(s), { nom: "Forme" }).modele, base, 0, /objets-site/);
+    });
+
+    it("un mur du bâtiment éclaté puis regroupé passe : son origine le prouve", () => {
+      const base = maison(), m = structure(base, fichierIfc([["IFCWALL", "Mur IFC", "etage"]]));
+      const e = eclater(m, trouver(m, "Mur IFC").id).modele, g = grouper(e, nus(e), { nom: "Mur repris" }).modele;
+      expect(pret(convertirPlanche(g, "pl-a")).commandes.length).toBe(pret(convertirPlanche(m, "pl-a")).commandes.length);
+    });
   });
 
   it("import IFC structuré : élément du terrain, dalle posée sur le site et GlobalId illisible restent dans la Planche", () => {

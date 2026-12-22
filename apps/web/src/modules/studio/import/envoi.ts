@@ -18,13 +18,16 @@ export class CommandeTropLourde extends RangeError {
 
 /**
  * Commandes trop lourdes pour une enveloppe, avec celles qui citent un objet qu'elles créent (sa couleur, sa baie) ; le
- * reste, dans l'ordre, peut partir sans elles.
+ * reste, dans l'ordre, peut partir sans elles. La ligne « Source » d'un import reste avec elles : enregistrée seule, elle
+ * dirait complète une copie à laquelle il manque un ouvrage.
  */
 export function separerLourdes(commandes: readonly StudioCommand[], maxOctets = ENVELOPPE_MAX_OCTETS): { reste: StudioCommand[]; retenues: StudioCommand[]; lourdes: StudioCommand[] } {
   const reste: StudioCommand[] = [], retenues: StudioCommand[] = [], lourdes: StudioCommand[] = [], cles: string[] = [];
   const retenir = (c: StudioCommand) => { retenues.push(c); const id = (c.params as { id?: unknown }).id; if (typeof id === "string") cles.push(JSON.stringify(id)); };
+  const incomplet = commandes.some((c) => octetsCommandeStudio(c) > maxOctets);
   for (const c of commandes) {
     if (octetsCommandeStudio(c) > maxOctets) { lourdes.push(c); retenir(c); }
+    else if (incomplet && (c.params as { type?: unknown }).type === "source") retenir(c);
     else if (cles.length && ((t) => cles.some((k) => t.includes(k)))(JSON.stringify(c))) retenir(c);
     else reste.push(c);
   }

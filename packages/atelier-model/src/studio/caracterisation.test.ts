@@ -453,6 +453,8 @@ const AJOUTS = {
     "PART_PLATEAU", "TOLERANCE_RIVE_EMPRISE", "ecartsDallesEmprise", "ecartsMursEmprise",
     // IP-1a : libellé à l'écran du format d'une source (« Planche »).
     "STUDIO_LIBELLES_FORMAT_SOURCE",
+    // IP-1b : poids d'un lot d'enregistrement (`noyau/limites.ts`), extension additive.
+    "STUDIO_ENVELOPPE_OCTETS_MAX", "octetsCommandeStudio",
   ]),
 };
 function sansAjouts(value: unknown): unknown {

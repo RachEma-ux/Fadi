@@ -10,6 +10,7 @@ import { api, ApiError } from "../../../lib/api";
 import { transfererVersProjet, type Cible, type EtatTransfert } from "../console/transfert";
 import { usePiegeFocus } from "../variante/usePiegeFocus";
 import { DialogueImportPlanche } from "./DialogueImportPlanche";
+import { CommandeTropLourde, nomsDesCommandes } from "./envoi";
 
 export function ImportPlancheAccueil({ projectId, nom, surFermer, surCreee }: { projectId: string; nom: string; surFermer: () => void; surCreee: (c: Cible) => void }) {
   const { zone, tabulation } = usePiegeFocus("import-planche", surFermer);
@@ -27,6 +28,7 @@ export function ImportPlancheAccueil({ projectId, nom, surFermer, surCreee }: { 
           surCreee(await transfererVersProjet({ client: api, projectId, nom, commandes: t.commandes, requestId: t.id, etat: t.etat }));
           return null;
         } catch (e) {
+          if (e instanceof CommandeTropLourde) return `Objet trop lourd pour être enregistré : ${nomsDesCommandes(e.commandes)}. Aucune étude n’a été créée. Simplifiez cet objet dans la Planche, puis choisissez-la de nouveau.`;
           return e instanceof ApiError && e.status < 500 ? "Création refusée par le serveur." : "Création non confirmée. Réessayez : la même demande sera rejouée sans doublon.";
         } finally {
           void client.invalidateQueries({ queryKey: ["studio-studies", projectId] });

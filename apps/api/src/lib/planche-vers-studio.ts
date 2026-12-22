@@ -23,7 +23,7 @@ import {
   type StudioCommand, type StudioDocument, type StudioPoint,
 } from "@parcours/atelier-model";
 import {
-  CLE_CONTEXTE_SITE, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_PROVENANCE_SOL, CLE_TERRAIN_SITE, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  CLE_DONNEES_IFC, CLASSE_IFC_SITE, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
@@ -174,15 +174,13 @@ function sectionPoteau({ sommets }: Maillage): { position: StudioPoint; rotation
   return { position: plan(c), rotation: net(rotation % (2 * Math.PI)), width: net(width), depth: net(depth), height: net(z1 - z0), base: net(z0) };
 }
 
-/** Marques des objets qui décrivent le site, son voisinage ou la parcelle : comptés sous ce nom. */
-const MARQUES_SITE: ReadonlySet<string> = new Set([CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"]);
 /**
  * **Liste blanche** des données attachées à un objet qui passe : les seules connues pour ne rien dire de la position.
  * Une donnée absente de cette liste, même future, laisse l'objet dans la Planche (`objets-inconnus`).
- * La donnée `ifc` ne suffit pas : la classe et les contenants lus dans le fichier décident (`motifIfc`, `objets-ifc`).
+ * La donnée `ifc` ne suffit pas : la classe et les contenants lus dans le fichier décident (`motifOrigine`, `objets-ifc`).
  */
 const DONNEES_ADMISES: ReadonlySet<string> = new Set([
-  CLE_DONNEES_IFC, CLE_GRILLE_NIVEAUX_FACES, CLE_FACES_COUPE,
+  CLE_DONNEES_IFC, CLE_ORIGINE_OBJETS, CLE_GRILLE_NIVEAUX_FACES, CLE_FACES_COUPE,
   "bois", "bois-percages", "controles", "coordination-structure", "escaliers", "fabrication", "parois", "plans", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
 ]);
 /** Champs connus d'un objet et de sa définition : un champ ajouté au modèle de la Planche se décide ici (typage exhaustif). */
@@ -194,10 +192,6 @@ const CHAMPS_DEFINITION: Record<keyof Modele["definitions"][Id], true> = {
   id: true, nom: true, genre: true, contenu: true, description: true, provenanceMetre: true, donnees: true, collerA: true, decouperOuverture: true, faceCamera: true, piece: true,
   dynamique: true, composantAgence: true, volumeCompose: true, classeIfc: true, proprietesIfc: true, panneau: true, classifications: true, calepinage: true,
 };
-/** Objets du site désignés depuis les données du projet de l'extension, sans marque sur l'objet. */
-const OBJETS_DESIGNES: Readonly<Record<string, readonly string[]>> = { "contexte-analyses": ["contexte.objet"], "gabarits-servitudes": ["gabarit.objet", "servitudes.zones"] };
-/** Classes IFC du terrain, du sous-sol, des abords et des ouvrages linéaires (comparées en capitales). */
-const CLASSE_SITE = /^IFC(SITE|GEO|BOREHOLE|EARTHWORKS|REINFORCEDSOIL|ALIGNMENT|LINEAR|REFERENT|ROAD|RAILWAY|BRIDGE|MARINE|FACILITY|PAVEMENT|COURSE|KERB|TRACK)/;
 /**
  * **Liste blanche** des classes d'un objet venu d'un fichier IFC. `IfcBuildingElementProxy` et `IfcCivilElement` n'y
  * sont pas : bien des logiciels y rangent le terrain ; `IfcBuilding` et `IfcSpace` ne sont pas des ouvrages.
@@ -217,30 +211,25 @@ const vientDIfc = (o: Occurrence | null, d: Modele["definitions"][Id] | undefine
 
 /**
  * Classe et origine d'un objet, jamais son nom : du site dès qu'une de ses classes ou un de ses contenants l'est, même
- * reclassé à la main ; venu d'un fichier IFC, il ne passe que si sa classe et tous ses contenants sont connus et mènent à
- * un bâtiment. Sans origine enregistrée (import antérieur), rien ne le prouve : il reste dans la Planche.
+ * reclassé à la main, éclaté puis regroupé ; venu d'un fichier IFC, il ne passe que si sa classe et tous ses contenants
+ * sont connus et mènent à un bâtiment. Sans origine enregistrée (import antérieur), rien ne le prouve : il reste dans la
+ * Planche.
  */
-function motifIfc(o: Occurrence, d: Modele["definitions"][Id] | undefined): Motif {
-  const lues = [o.ifc, d?.donnees?.[CLE_DONNEES_IFC], objetDe(d?.donnees?.[CLE_DONNEES_IFC])["origine"]].map(objetDe);
-  const importees = lues.flatMap((x) => (typeof x["classe"] === "string" ? [x["classe"].toUpperCase()] : []));
-  const origine = lues[2]!, parents = Array.isArray(origine["parents"]) ? origine["parents"].map((p) => String(p).toUpperCase()) : [];
-  const choisie = objetDe(d?.classeIfc)["classe"];
-  if ([...importees, ...parents, ...(typeof choisie === "string" ? [choisie.toUpperCase()] : [])].some((c) => CLASSE_SITE.test(c))) return "site";
-  if (!vientDIfc(o, d)) return null;
-  if (!Array.isArray(origine["parents"])) return "ancien";
-  return origine["batiment"] === true && importees.length > 0
-    && importees.every((c) => CLASSES_IMPORTEES.has(c)) && parents.every((c) => c === "IFCSPACE" || CLASSES_IMPORTEES.has(c)) ? null : "ifc";
+function motifOrigine({ site, classes = [], parents, batiment }: OrigineSuivie): Motif {
+  if (site || [...classes, ...(parents ?? [])].some((c) => CLASSE_IFC_SITE.test(c))) return "site";
+  if (!parents) return "ancien";
+  const connue = (c: string): boolean => CLASSES_IMPORTEES.has(c.toUpperCase());
+  return batiment && classes.length > 0 && classes.every(connue) && parents.every((c) => c.toUpperCase() === "IFCSPACE" || connue(c)) ? null : "ifc";
 }
-
-const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(textesDe) : []);
+/** Le motif le plus grave d'une liste d'origines. */
+const pireMotif = (origines: readonly OrigineSuivie[]): Motif => { const l = origines.map(motifOrigine); return (["site", "ancien", "ifc"] as const).find((x) => l.includes(x)) ?? null; };
 
 /**
  * La Planche réduite aux objets dont toutes les données sont connues et sans position, à toute profondeur ; les objets
  * du site et ceux à donnée inconnue sont comptés à part ; un groupe qui n'avait rien d'autre disparaît.
  */
 export function sansSite(m: Modele): { modele: Modele; site: number; ifc: number; anciens: number; inconnus: number } {
-  const projet = m.annotations?.reglages?.donneesExtensions ?? {};
-  const designes = new Set(Object.entries(OBJETS_DESIGNES).flatMap(([ext, cles]) => cles.flatMap((c) => textesDe(projet[ext]?.[c]))));
+  const designes = objetsDuSiteDesignes(m);
   const natifs = new Set(Object.values(m.annotations ?? {}).flatMap((f) => Object.values(objetDe(f)).flatMap((x) => { const o = objetDe(x)["occurrence"]; return typeof o === "string" ? [o] : []; })));
   const traits = (d: Modele["definitions"][Id] | undefined) => !!d && Object.keys(d.contenu.faces).length + Object.keys(d.contenu.aretes).length > 0;
   const portent = new Map<Id, boolean>();
@@ -265,10 +254,10 @@ export function sansSite(m: Modele): { modele: Modele; site: number; ifc: number
   const finAncien = Math.max(-1, ...Object.values(m.annotations?.correspondances ?? {}).filter((c) => c.format === "ifc" && !c.origines).map((c) => { const n = numeroId(c.id); return Number.isNaN(n) ? Infinity : n; }));
   const motifDe = (o: Occurrence): Motif => {
     const d = m.definitions[o.definition], cles = [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})];
-    if (designes.has(o.id) || cles.some((k) => MARQUES_SITE.has(k))) return "site";
-    const ifc = motifIfc(o, d);
-    if (ifc) return ifc;
-    if (!vientDIfc(o, d) && !natifs.has(o.id) && traits(d)) {
+    const origines = originesObjet(o, d, designes);
+    const motif = pireMotif([...origines, ...(traits(d) ? originesLibres(m, d) : [])]);
+    if (motif) return motif;
+    if (!origines.length && !natifs.has(o.id) && traits(d)) {
       if (rangement.has(o.definition)) return "ifc";
       if (finAncien >= 0 && !(numeroId(o.id) > finAncien)) return "ancien";
     }

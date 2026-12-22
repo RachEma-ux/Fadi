@@ -19187,6 +19187,7 @@
 "{0} formes refusées par Studio": "{0} shapes refused by Studio",
 "{0} forme refusée": "{0} shape refused",
 "{0} formes refusées": "{0} shapes refused",
+"Objet trop lourd pour être enregistré : {0}. Aucune étude n’a été créée. Simplifiez cet objet dans la Planche, puis choisissez-la de nouveau.": "Object too large to be saved: {0}. No study was created. Simplify this object in the Planche, then choose it again.",
 "Objet trop lourd pour être enregistré : {0}. Rien n’a été enregistré. Simplifiez-le ou retirez-le.": "Object too large to be saved: {0}. Nothing was saved. Simplify or remove it.",
 "Objet trop lourd pour être enregistré : {0}. Rien n’a été enregistré. Annulez cet ajout ou simplifiez l’objet, puis enregistrez.": "Object too large to be saved: {0}. Nothing was saved. Undo this addition or simplify the object, then save.",
 "Objet trop lourd pour être enregistré : {0}. Il reste dans le brouillon, tout le reste est enregistré. Annulez cet ajout ou simplifiez l’objet, puis enregistrez.": "Object too large to be saved: {0}. It stays in the draft; everything else is saved. Undo this addition or simplify the object, then save.",

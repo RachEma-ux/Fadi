@@ -10,6 +10,7 @@
  */
 import { modifierDefinition, type GenreProprieteIfc, type Id, type JeuProprietesIfc, type Modele, type ProprieteIfc } from "./geometrie-libre.js";
 import { CLE_DONNEES_IFC, type DonneesIfc } from "./echanges-l6.js";
+import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
 import { chaineIfc } from "./echanges-ifc.js";
 
 /** Longueur maximale d'un nom de jeu ou de propriété, et d'une valeur texte. */
@@ -136,7 +137,7 @@ export function donneesExtensions(m: Modele, occurrence: Id): readonly { readonl
   const par = new Map<string, Map<string, ValeurDonnee | object>>();
   for (const src of [def?.donnees, occ.donnees]) {
     for (const [ext, v] of Object.entries(src ?? {})) {
-      if (ext === CLE_DONNEES_IFC || !v || typeof v !== "object") continue;
+      if (ext === CLE_DONNEES_IFC || ext === CLE_ORIGINE_OBJETS || !v || typeof v !== "object") continue;
       const cible = par.get(ext) ?? new Map<string, ValeurDonnee | object>();
       for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (x !== undefined) cible.set(k, x as ValeurDonnee | object);
       par.set(ext, cible);
