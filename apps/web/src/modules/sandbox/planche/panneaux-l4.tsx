@@ -9,6 +9,7 @@
  * d'historique chacune). Aucune épaisseur, couleur ni échelle n'est fournie par Fadi : elles sont saisies ou viennent du
  * gabarit de l'agence.
  */
+import { citer } from "../../../lib/i18n";
 import { useEffect, useState } from "react";
 import {
   type ArchiveFichier,
@@ -154,7 +155,7 @@ export function PanneauBalises({
           const g = genreReserve(reservees, b.id);
           return (
             <li key={b.id} role="option" aria-selected={courante === b.id} className={`planche-balises-ligne${courante === b.id ? " est-actif" : ""}`} data-planche-balise={b.id} data-planche-balise-verrouillee={b.verrouillee ? "oui" : undefined}>
-              <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${b.nom}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
+              <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${citer(b.nom)}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
               <button type="button" className="planche-ligne-choix" onClick={() => onChoisir(b.id)}>
                 <span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" />
                 <span translate="no">{b.nom}</span>
@@ -163,7 +164,7 @@ export function PanneauBalises({
               <ChampValide
                 valeur={b.epaisseur !== undefined ? nb(b.epaisseur, separateur) : ""}
                 desactive={lecture}
-                etiquette={`${t("planche.balise.epaisseur")} — ${b.nom}`}
+                etiquette={`${t("planche.balise.epaisseur")} — ${citer(b.nom)}`}
                 attribut="data-planche-balise-epaisseur"
                 onValider={(s) => {
                   if (!s.trim()) return onModifier(b.id, { epaisseur: null });
@@ -171,7 +172,7 @@ export function PanneauBalises({
                   return v !== null && onModifier(b.id, { epaisseur: v });
                 }}
               />
-              <select value={b.trait ?? "continu"} disabled={lecture} aria-label={`${t("planche.balise.trait")} — ${b.nom}`} onChange={(e) => onModifier(b.id, { trait: e.target.value as TraitBalise })} data-planche-balise-trait>
+              <select value={b.trait ?? "continu"} disabled={lecture} aria-label={`${t("planche.balise.trait")} — ${citer(b.nom)}`} onChange={(e) => onModifier(b.id, { trait: e.target.value as TraitBalise })} data-planche-balise-trait>
                 {TRAITS_BALISE.map((x) => (
                   <option key={x} value={x}>{t(`planche.balise.trait.${x}` as CleMessage)}</option>
                 ))}
@@ -193,7 +194,7 @@ export function PanneauBalises({
           {balises.map((b) => (
             <li key={b.id}>
               <button type="button" onClick={() => { setClasser(false); onClasser(b.id); }} data-planche-balise-classer-vers={b.id}>
-                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> {b.nom}</span>
+                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> <span translate="no">{b.nom}</span></span>
               </button>
             </li>
           ))}

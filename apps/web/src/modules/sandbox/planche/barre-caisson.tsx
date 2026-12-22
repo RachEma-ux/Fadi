@@ -66,7 +66,7 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     <label className="planche-mur-champ"><span>{t("planche.caisson.matiere-sourcee")}</span>
       <select value={saisie.matiereSourcee} onChange={e=>modifier("matiereSourcee",e.target.value)} onKeyDown={arreter} disabled={lecture} data-planche-caisson-catalogue>
         <option value="">{t("planche.caisson.non-evalue")}</option>
-        {propres.map(m=><option key={`${m.id}@${m.version}`} value={`${m.id}@${m.version}`}>{m.nom} · {m.reference} · {m.source} · v{m.version}</option>)}
+        {propres.map(m=><option key={`${m.id}@${m.version}`} value={`${m.id}@${m.version}`} translate="no">{m.nom} · {m.reference} · {m.source} · v{m.version}</option>)}
       </select>
     </label>
     <label className="planche-mur-champ"><span>{t("planche.caisson.fond")}</span>

@@ -128,7 +128,7 @@ function Assistant({ planche, version, incarnation, lecture, rafraichirPropositi
       <p>{tr("introduction")}</p>
       <label>{tr("projet")}<select data-planche-assistant-projet required disabled={actif} value={projet} onChange={e => setProjet(e.target.value)}>
         <option value="">{tr("choisir")}</option>
-        {projets.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
+        {projets.map(p => <option value={p.id} key={p.id} translate="no">{p.name}</option>)}
       </select></label>
       <label>{tr("classification")}<select data-planche-assistant-classification required disabled={actif} value={classe} onChange={e => setClasse(e.target.value as typeof classe)}>
         <option value="">{tr("choisir")}</option><option value="publique">{tr("publique")}</option><option value="interne">{tr("interne")}</option>

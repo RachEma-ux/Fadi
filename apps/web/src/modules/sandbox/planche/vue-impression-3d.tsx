@@ -190,15 +190,15 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p data-impression-depasse>{t("planche.impression.depasse", { axes: ["X", "Y", "Z"].filter((_, i) => bilan.depasse[i]).join(", ") || "-" })}</p>
         <p data-impression-borne>{t("planche.impression.borne", { valeurs: bilan.borneParAxe.join(" / ") })}</p>
         <h4>{t("planche.impression.ouverts")}</h4>
-        <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         {bilan.nonMesurables.length > 0 && <div data-impression-non-mesurables>
           <h4>{t("planche.impression.non-mesurables")}</h4>
           <p className="inspecteur-aide">{t("planche.impression.non-mesurables-motif")}</p>
-          <ul>{bilan.nonMesurables.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+          <ul>{bilan.nonMesurables.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         </div>}
         {bilan.volumesNuls.length > 0 && <div data-impression-volume-nul>
           <h4>{t("planche.impression.volumes-nuls")}</h4>
-          <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+          <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         </div>}
         {parois && (parois.ok ? <>
           <p data-impression-parois>

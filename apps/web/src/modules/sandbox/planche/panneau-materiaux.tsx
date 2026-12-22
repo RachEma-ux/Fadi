@@ -459,7 +459,7 @@ function ImportPalette({ modele, nom, palette, onImporter, onAnnuler }: { modele
         <tbody>
           {bilan.map((l, i) => (
             <tr key={i} className={l.resultat === "renommee" ? "est-avertissement" : undefined} data-planche-matieres-palette-ligne={l.resultat}>
-              <td><span className="planche-pastille" style={{ background: l.couleur }} aria-hidden="true" /> {l.nom}</td>
+              <td><span className="planche-pastille" style={{ background: l.couleur }} aria-hidden="true" /> <span translate="no">{l.nom}</span></td>
               <td>{l.resultat === "deja" ? t("planche.matieres.palette.deja") : l.resultat === "ajoutee" ? t("planche.matieres.palette.ajoutee") : t("planche.matieres.palette.renommee", { nom: l.nomFinal })}</td>
             </tr>
           ))}

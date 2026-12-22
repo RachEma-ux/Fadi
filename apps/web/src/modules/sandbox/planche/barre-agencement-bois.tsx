@@ -186,7 +186,7 @@ export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,va
     </label>{s.oui[k]&&children}</div>;
   const liste=(k:K, champ:"profil"|"accessoire", elements:readonly EntreeCatalogueBois[])=><label className="planche-mur-champ"><span>{t(k)}</span>
     <select value={s[champ]} disabled={lecture} onKeyDown={stop} data-planche-agencement-choix={champ} onChange={e=>modifier({...s,[champ]:e.target.value})}>
-    <option value="">{t("manque")}</option>{elements.map(e=><option key={cle(e)} value={cle(e)}>{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}</select></label>;
+    <option value="">{t("manque")}</option>{elements.map(e=><option key={cle(e)} value={cle(e)} translate="no">{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}</select></label>;
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={nomOutil(outilParId(id)!)} data-planche-agencement-barre={id}>
     <b className="planche-mur-nom"><Pictogramme picto={outil.pictogramme}/><span>{nomOutil(outilParId(id)!)} ({afficherRaccourci(outil.raccourci??"")})</span></b>
     {id==="facades-tiroirs"&&<label className="planche-mur-champ"><span>{t("mode")}</span><select value={mode} disabled={lecture} onKeyDown={stop} onChange={e=>modifier({...s,mode:e.target.value as Mode,profil:""})}>

@@ -326,7 +326,7 @@ export function BarreReperes(p: PropsBarreReperes) {
                 p.onActiverEnregistre(r.id);
               }}
             >
-              {r.nom}
+              <span translate="no">{r.nom}</span>
             </button>
           ))}
         </div>

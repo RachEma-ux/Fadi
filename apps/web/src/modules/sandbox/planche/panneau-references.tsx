@@ -203,7 +203,7 @@ export function PanneauReferences({
           ) : (
             choixPlanche.map(({ fiche, refusee }) => (
               <button key={fiche.id} type="button" role="option" aria-selected={false} disabled={refusee || lecture} className={refusee ? "est-refusee" : ""} onClick={() => onPrendrePlanche(fiche.id)} data-planche-choix-planche-entree={fiche.id} data-refusee={refusee || undefined}>
-                {fiche.nom}
+                <span translate="no">{fiche.nom}</span>
                 <small>{refusee ? t("planche.references.planche.refusee") : t("planche.references.planche.version", { version: String(fiche.version), date: dateHistorique(fiche.modifieLe) })}</small>
               </button>
             ))

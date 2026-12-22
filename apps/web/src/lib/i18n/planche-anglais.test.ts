@@ -8,6 +8,7 @@ import { LIBELLES, LIBELLES_MODE_ALT, LIBELLE_DEPUIS_POINT, LIBELLE_LIGNE_CONTRA
 import { readFileSync, readdirSync } from "node:fs";
 import { estCite, GABARITS_CHOIX_FADI, Traducteur } from "./traduire";
 import en from "./en.json";
+import { citer } from "./index";
 
 const dico = en as Record<string, string>;
 const tr = new Traducteur(dico);
@@ -46,14 +47,49 @@ describe("Planche en anglais, lot 2", () => {
     expect(tr.traduire("Béton")).toBe("Concrete");
     expect(estCite("« A » et « B »")).toBe(false);
   });
-  it("(a) les noms saisis s'affichent dans un élément translate=\"no\" (listes, pastilles, boutons)", () => {
+  it("(a) les noms saisis s'affichent dans un élément translate=\"no\" (listes, pastilles, boutons, après une icône)", () => {
+    // Tout enfant JSX `{x.nom}` / `{x.name}` de la Planche est dans un élément `translate="no"` (une icône, une pastille
+    // ou une autre valeur peuvent le précéder) : une balise nommée « Escalier » ne devient pas « Staircase ».
     const dossier = new URL("../../modules/sandbox/planche/", import.meta.url);
     const fichiers = readdirSync(dossier).filter((f) => f.endsWith(".tsx") && !f.includes(".test."));
+    const ouvert = /translate="no"[^<>]*>[^<>]*(?:<[^<>]*\/>[^<>]*)*$/;
+    // Exceptions, chacune avec son motif : noms d'outils et d'extensions (textes de Fadi, traduits comme tels) et noms
+    // déjà dans un parent `translate="no"` que la lecture ligne à ligne ne voit pas.
+    const EXCEPTIONS: Record<string, string> = {
+      "BoutonOutils.tsx": "nom d'outil (texte de Fadi)",
+      "PanneauPersonnaliser.tsx": "nom d'outil ou de barre (texte de Fadi)",
+      "panneau-bibliotheque-matieres.tsx": "bibliothèque des matières : pile des extensions (F12), traitée avec elle",
+      "menu-planche.tsx": "nom d'extension ou d'entrée de menu (texte de Fadi)",
+      "Planche.tsx:c.nom": "nom d'outil (texte de Fadi)",
+      "Planche.tsx:r.nom": "nom d'outil récent (texte de Fadi)",
+      "Planche.tsx:outilExtensionActif.nom": "nom d'outil d'extension (texte de Fadi)",
+      "panneau-locaux.tsx:z.nom": "dans `<td translate=\"no\">`",
+      "planche-c3-site.tsx:fiche.nom": "dans `<button translate=\"no\">`",
+    };
+    const fautes: string[] = [];
     let marques = 0;
-    for (const f of fichiers) marques += (readFileSync(new URL(f, dossier), "utf8").match(/translate="no"[^>]*>\s*\{[\w.?]+\.nom\}/g) ?? []).length;
-    expect(marques).toBeGreaterThanOrEqual(90);
-    const materiaux = readFileSync(new URL("panneau-materiaux.tsx", dossier), "utf8");
-    expect(materiaux).toContain('<span translate="no">{m.nom}</span>');
+    for (const f of fichiers) {
+      const s = readFileSync(new URL(f, dossier), "utf8");
+      for (const m of s.matchAll(/\{([\w.?!\[\]]+\.(?:nom|name))\}/g)) {
+        if (s[m.index - 1] === "$") continue;
+        const avant = s.slice(Math.max(0, m.index - 400), m.index);
+        const k = avant.trimEnd();
+        if (!k || "=(,:?[`+&|".includes(k[k.length - 1]!)) continue; // expression, pas un enfant JSX
+        if (ouvert.test(avant)) { marques++; continue; }
+        if (EXCEPTIONS[f] || EXCEPTIONS[`${f}:${m[1]}`]) continue;
+        fautes.push(`${f}:${s.slice(0, m.index).split("\n").length} ${m[1]}`);
+      }
+    }
+    expect(fautes).toEqual([]);
+    expect(marques).toBeGreaterThanOrEqual(120);
+    const objets = readFileSync(new URL("panneaux-objets.tsx", dossier), "utf8");
+    expect(objets).toContain('"typeComposant" : "typeGroupe"} /> <span translate="no">{n.nom}</span>');
+  });
+  it("(a) un nom saisi dans un aria-label est cité, donc jamais traduit", () => {
+    expect(tr.traduire(`Visible — ${citer("Escalier", "en")}`)).toBe("Visible — “Escalier”");
+    expect(citer("Escalier", "fr")).toBe("«\u00a0Escalier\u00a0»");
+    const l4 = readFileSync(new URL("../../modules/sandbox/planche/panneaux-l4.tsx", import.meta.url), "utf8");
+    expect(l4.match(/— \$\{b\.nom\}/g) ?? []).toEqual([]);
   });
   it("(b, e) aucune consigne traduite ne reprend une formule de l'autre logiciel", () => {
     const formules = /\bToggle\b|\bCycle\b|Click to set center of|Paint All|Sample Material|Sample Tag/;

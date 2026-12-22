@@ -501,7 +501,7 @@ function ArbreGroupesSvg({ lecture, fichier }: { lecture: LectureColle; fichier:
     return [
       <li key={i} style={{ paddingLeft: `${niveau * 18}px` }} data-planche-coller-groupe={groupes[i]!.nom}>
         <span className={`planche-svg-fleche${sous.length ? " est-ouverte" : ""}`} aria-hidden="true" />
-        {groupes[i]!.nom}
+        <span translate="no">{groupes[i]!.nom}</span>
         {n > 0 && <small> · {t(n > 1 ? "planche.echange.svg.traces" : "planche.echange.svg.trace", { n: String(n) })}</small>}
       </li>,
       ...sous.flatMap((k) => branche(k, niveau + 1)),

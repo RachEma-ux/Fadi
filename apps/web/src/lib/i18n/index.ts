@@ -36,6 +36,12 @@ export const LOCALE = LANGUE === "en" ? "en-GB" : "fr-FR";
  */
 export const NOMBRES = "fr-FR";
 
+/**
+ * Nom saisi cité dans un texte composé (`aria-label`, `title`) : entre guillemets de la langue de la page, il n'est jamais
+ * traduit (`estCite`, `traduire.ts`) — une balise nommée « Escalier » ne devient pas « Staircase ».
+ */
+export const citer = (nom: string, langue: Langue = LANGUE): string => (langue === "en" ? `“${nom}”` : `«\u00a0${nom}\u00a0»`);
+
 /** Enregistre la langue choisie et recharge la page pour l'appliquer partout. */
 export function choisirLangue(l: Langue): void {
   if (l === LANGUE) return;

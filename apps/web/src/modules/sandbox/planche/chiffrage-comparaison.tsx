@@ -61,7 +61,7 @@ export function utiliserComparaisonChiffrage(source: SourceComparaisonChiffrage 
     <legend>{compare("cout")}</legend>
     <label>{compare("projet")} <select value={projet} onChange={e => { setProjet(e.target.value); setEstimatif(""); setErreur(""); }} data-chiffrage-comparaison-projet="">
       <option value="">{t("planche.chiffrage.choisir-projet")}</option>
-      {projets.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+      {projets.map(p => <option key={p.id} value={p.id} translate="no">{p.code} · {p.name}</option>)}
     </select></label>{" "}
     {projet && <label>{compare("estimatif")} <select value={choisi} onChange={e => { setEstimatif(e.target.value); setErreur(""); }} data-chiffrage-comparaison-estimatif="">
       <option value="">{compare("choisir")}</option>

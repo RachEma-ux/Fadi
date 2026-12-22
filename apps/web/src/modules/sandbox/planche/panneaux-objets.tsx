@@ -508,7 +508,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
                     <td data-planche-info-mur-couche-matiere={c.materiau ?? ""}>
                       {mat ? (
                         <>
-                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> {mat.nom}
+                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> <span translate="no">{mat.nom}</span>
                         </>
                       ) : (
                         t("planche.types-murs.matiere.aucune")
@@ -2402,7 +2402,7 @@ export function NavigateurPlanche({
                 <ChampRenommer nom={n.nomPropre} onValider={(nom) => { onRenommer?.(n.id, n.parent, nom); onFinRenommage?.(); }} onAnnuler={() => onFinRenommage?.()} />
               ) : (
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(n.id, n.parent, n.chemin.slice(0, -1))} onDoubleClick={() => !n.verrouille && onEntrer(n.id, n.chemin)} title={n.verrouille ? t("planche.navigateur.verrouille") : `${t("planche.navigateur.entrer")} — ${t("planche.navigateur.glisser")}`}>
-                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> {n.nom}
+                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> <span translate="no">{n.nom}</span>
                   {n.balise && <span className="planche-navigateur-balise" data-planche-navigateur-balise={n.balise}>
                     {n.couleurBalise && <span aria-hidden="true" style={{ backgroundColor: n.couleurBalise }} />}
                     {n.nomBalise ?? t("planche.navigateur.balise-inconnue")}
@@ -2535,7 +2535,7 @@ export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: rea
           {cibles.map((c, i) => (
             <li key={cleCibleRangement(c.chemin)} style={{ paddingLeft: `${c.profondeur * 0.9}rem` }}>
               <button type="button" ref={i === 0 ? premier : undefined} className="planche-ligne-choix" onClick={() => onChoisir(c.chemin)} data-planche-deplacer-cible={c.id ?? "racine"}>
-                {c.nom} {c.apercu.instances > 1 && <span className="inspecteur-aide">({t("planche.f05.rangement.instances", { nombre: String(c.apercu.instances) })})</span>}
+                {c.id ? <span translate="no">{c.nom}</span> : c.nom} {c.apercu.instances > 1 && <span className="inspecteur-aide">({t("planche.f05.rangement.instances", { nombre: String(c.apercu.instances) })})</span>}
               </button>
             </li>
           ))}

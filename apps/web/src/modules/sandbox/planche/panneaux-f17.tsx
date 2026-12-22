@@ -530,7 +530,7 @@ export function SectionSerieOmbres(p: {
           <tbody>
             {p.lignes.map((l, i) => (
               <tr key={l.heure} data-planche-serie-ombres-ligne={l.nom ? "groupe" : "sans"}>
-                <td>{l.nom ? <><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i % PALETTE_ANALYSE.length] }} />{l.nom}</> : t("planche.f17.serie-ombres.aucun-groupe", { h: texteHeureEtude(l.heure) })}</td>
+                <td>{l.nom ? <><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i % PALETTE_ANALYSE.length] }} /><span translate="no">{l.nom}</span></> : t("planche.f17.serie-ombres.aucun-groupe", { h: texteHeureEtude(l.heure) })}</td>
                 <td><b>{l.aire === null ? "—" : t("planche.f17.heures.m2", { n: nombreF17(l.aire, 2) })}</b></td>
                 <td>{l.part !== null ? pourcentF17(l.part) : l.motif ? t(`planche.f17.serie-ombres.motif.${l.motif}`) : "—"}</td>
               </tr>
