@@ -102,7 +102,7 @@ function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>):
 // ————————————————————————————————————————————————————————————— Images : métadonnées
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-function enBase64(o: Uint8Array): string {
+export function enBase64(o: Uint8Array): string {
   const morceaux: string[] = [];
   for (let i = 0; i < o.length; i += 3) {
     const n = (o[i]! << 16) | ((o[i + 1] ?? 0) << 8) | (o[i + 2] ?? 0);

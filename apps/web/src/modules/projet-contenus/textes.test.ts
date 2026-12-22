@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { NON_PERSISTED_QUERIES } from "../../lib/query-persister";
 import type { Contenu, ContenusDuProjet } from "./client";
-import { adresse, detail, etendue, resume } from "./textes";
+import { adresse, detail, etendue, resume, genreDe } from "./textes";
 
-const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, montre: false, present: true, detacheLe: null, refus: null, ...x });
+const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, auteur: "", montre: false, present: true, detacheLe: null, refus: null, ...x });
 const page = (contenus: Contenu[], prives: Partial<ContenusDuProjet["prives"]> = {}): ContenusDuProjet => ({ role: "lecteur", membres: 1, contenus, prives: { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0, ...prives } });
 const texte = (x: ContenusDuProjet) => resume(x).join("");
 
@@ -24,6 +24,7 @@ describe("contenus du projet : textes et adresses", () => {
   it("ouvre l'original pour son auteur, la lecture filtrée pour un membre", () => {
     expect(adresse("pr", c({}))).toBe("/sandbox?planche=p1");
     expect(adresse("pr", c({ genre: "carte" }))).toBe("/geodata#carte=p1");
+    expect([genreDe(c({ auteur: "Dana" })), genreDe(c({ auteur: "Élise", genre: "presentation" })), genreDe(c({}))]).toEqual(["Planche de Dana", "Présentation d’Élise", "Planche"]);
     expect(adresse("pr", c({ mien: false, cible: null }))).toBe("/projets/pr/contenus/i/planche");
   });
 

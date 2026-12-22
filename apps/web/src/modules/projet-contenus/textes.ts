@@ -10,6 +10,8 @@ export const OBJETS: Record<GenreObjetSitue, string> = {
   planche: "Nom de la Planche", texte: "Texte", cote: "Cote", objet: "Objet", composant: "Composant", scene: "Scène", coupe: "Plan de coupe", matiere: "Matière", balise: "Balise", reglage: "Style de cote",
   carte: "Nom de la carte", presentation: "Nom de la présentation", local: "Local", plan: "Plan de vol", son: "Son",
 };
+/** « Planche de Dana », « Présentation d’Anne » : de qui est un contenu montré par un autre. */
+export const genreDe = (c: Pick<Contenu, "genre" | "auteur">): string => (c.auteur ? `${LIBELLES[c.genre]} ${/^[aàâeéèêiîoôuùûy]/i.test(c.auteur) ? "d’" : "de "}${c.auteur}` : LIBELLES[c.genre]);
 export const VIDES: Record<Genre, string> = {
   planche: "Aucune Planche rattachée", carte: "Aucune carte rattachée", site: "Aucun site rattaché", presentation: "Aucune présentation rattachée", etude: "Aucune étude rattachée",
 };

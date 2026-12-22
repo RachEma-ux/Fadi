@@ -13,10 +13,10 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
+import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
-const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : null);
+const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : null);
 const messageDe = (e: unknown) => (e instanceof ApiError && e.serverMessage ? e.serverMessage : "L’opération n’a pas abouti. Réessayez lorsque le serveur sera joignable.");
 const RATTACHABLES: readonly { genre: GenreRattachable; libelle: string }[] = [{ genre: "planche", libelle: "Planche" }, { genre: "carte", libelle: "Carte" }, { genre: "site", libelle: "Site" }, { genre: "presentation", libelle: "Présentation" }];
 
@@ -119,7 +119,7 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
     <li className="pc-ligne" data-contenu={x.genre} data-contenu-id={x.id}>
       <Icon name={ICONES[x.genre]} size={22} />
       <div className="pc-texte">
-        <span className="pc-genre">{LIBELLES[x.genre]}</span>
+        <span className="pc-genre" data-contenu-genre-de>{genreDe(x)}</span>
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
         {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
@@ -149,7 +149,7 @@ const ACCORDS: Record<Exclude<Genre, "site" | "etude">, { titre: string; visible
   },
   presentation: {
     titre: "Montrer cette présentation aux membres ?",
-    visibles: ["Le nom, les scènes et les sons de la présentation, tels que vous les avez publiés."],
+    visibles: ["Le nom, les scènes et les sons de la présentation, sans aucune métadonnée."],
     caches: ["Jamais montrés : le terrain, la parcelle, les objets du site et la direction du soleil.", "Aucune modification possible par un membre."],
   },
 };
@@ -184,6 +184,12 @@ function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projec
         <div className="pc-alerte" role="status" data-contenu-situees>
           <strong>Ces couches publiques se limitent aux abords d’un lieu : elles révèlent la position du site.</strong>
           <ul>{q.data.situees.map((s) => <li key={s.titre}><span translate="no">{s.titre}</span> <span>{`(${etendue(s.km)})`}</span></li>)}</ul>
+        </div>
+      )}
+      {q.data && q.data.sonsRetires.length > 0 && (
+        <div className="pc-alerte" role="status" data-contenu-sons-retires>
+          <strong>Ces sons ne seront pas montrés : leur format ne permet pas d’en retirer sûrement les métadonnées.</strong>
+          <ul>{q.data.sonsRetires.map((s) => <li key={s} translate="no">{s}</li>)}</ul>
         </div>
       )}
       {refus && <p className="pc-erreur" role="alert" data-contenu-empechement><span>{refus.message}</span><ObjetsACorriger genre={contenu.genre} de={refus} /></p>}

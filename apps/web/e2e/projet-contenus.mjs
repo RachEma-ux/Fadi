@@ -125,8 +125,13 @@ const glb = (marquee = true) => {
   const t = Buffer.alloc(12); t.write("glTF"); t.writeUInt32LE(2, 4); t.writeUInt32LE(28 + j.length + bin.length, 8);
   return Buffer.concat([t, tete(j.length, 0x4e4f534a), j, tete(bin.length, 0x004e4942), bin]).toString("base64");
 };
-const publier = async (nom, scene) => ok(await proprio.appel("POST", "/sandbox/presentations", { publication: { format: "fadi-presentation-publiee/1", nom, scenes: { complete: scene, allegee: scene }, ambiance: { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false }, sons: {}, soleil: { x: 0.123456, y: -0.654321, z: 0.745 } } }), 201, "présentation").presentation.jeton;
-const jeton = await publier(NOM, glb()), jetonAncien = await publier("Publication ancienne", glb(false));
+/** Un WAV dont l'étiquette, en UTF-16, porte la position ; et un son que Fadi ne sait pas relire. */
+const ETIQUETTE = `Port-Secret ${LAT}`;
+const bloc = (n, c) => { const t = Buffer.alloc(8); t.write(n, "latin1"); t.writeUInt32LE(c.length, 4); return Buffer.concat([t, c]); };
+const wav = bloc("RIFF", Buffer.concat([Buffer.from("WAVE"), bloc("fmt ", Buffer.from([1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0])), bloc("LIST", Buffer.from(ETIQUETTE, "utf16le")), bloc("data", Buffer.alloc(800))]));
+const son = (nom, o) => ({ nom, type: "audio/wav", donnees: `data:audio/wav;base64,${o.toString("base64")}`, taille: o.length, origine: "fichiers" });
+const publier = async (nom, scene, sons = {}) => ok(await proprio.appel("POST", "/sandbox/presentations", { publication: { format: "fadi-presentation-publiee/1", nom, scenes: { complete: scene, allegee: scene }, ambiance: { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: true }, sons, soleil: { x: 0.123456, y: -0.654321, z: 0.745 } } }), 201, "présentation").presentation.jeton;
+const jeton = await publier(NOM, glb(), { "0": son("mer.wav", wav), "1": son("vent-inconnu.wav", Buffer.from("son illisible")) }), jetonAncien = await publier("Publication ancienne", glb(false));
 ok(await proprio.appel("POST", "/studio06/api/etudes", { creationId: crypto.randomUUID(), etude: { format: "studio06.etude-economique/1", question: "Etude-Economique-Secrete", responsable: "compte-connecte", perimetre: "Recette", usage: null, rattachement: { type: "projet", projectId: projet }, conventions: { devise: null, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null }, sources: [], scenarios: [] } }), 201, "étude");
 
 /** Tout ce que le membre reçoit par l'API est relu ici : aucun marqueur de position ni nom privé n'y figure. */
@@ -177,6 +182,10 @@ check("membre : présentation lue sans terrain, ni nom technique, ni direction d
 for (const chemin of [`/sandbox/planches/${PL}`, `/geodata/api/cartes/${carte.id}`, `/sites/api/sites/${site.id}`, `/sites/api/sites?genre=projet&cible=${projet}`, `/geodata/api/couches/${couches.privee.coucheId}`]) { const r = await membre.appel("GET", chemin); check(`membre : ${chemin.split("/").slice(0, 4).join("/")} d'origine reste fermé`, r.status === 404 || r.body?.sites?.length === 0, r.status); }
 check("aucune position ni nom privé dans ce que le membre reçoit", fuites().length === 0, fuites());
 
+const sonLu = Buffer.from(pres?.sons["0"]?.donnees.split(",")[1] ?? "", "base64");
+check("membre : le son arrive sans son étiquette, le son illisible n'arrive pas", sonLu.length === 844 && !sonLu.includes(Buffer.from("Secret", "utf16le")) && Object.keys(pres.sons).length === 1, [sonLu.length, Object.keys(pres?.sons ?? {})]);
+check("auteur : le son laissé de côté lui est nommé", JSON.stringify((await proprio.appel("GET", `${C}/${iPres}/apercu`)).body.sonsRetires) === '["vent-inconnu.wav"]');
+
 // Un nom changé après avoir montré est contrôlé à la lecture : le membre ne reçoit ni le nom, ni la donnée.
 const situe = `Villa-Renommee ${LAT}, ${LON}`;
 const nommer = async (genre, nom) => {
@@ -193,7 +202,7 @@ for (const [genre, i, nom] of [["planche", iPl, NOM], ["carte", iCarte, `${NOM} 
 check("aucune position après renommage", fuites().length === 0, fuites());
 
 // Une position ajoutée après coup : la Planche déjà montrée se ferme d'elle-même, avec son motif.
-ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: 1, modele: situee, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version }), 200, "Planche modifiée");
+ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, modele: situee, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version }), 200, "Planche modifiée");
 const apres = await lire(`${C}/${iPl}/planche`);
 check("position ajoutée après avoir montré : lecture refusée avec un motif clair, sans la donnée", apres.status === 409 && /coordonnées/.test(apres.body.message) && !apres.texte.includes(String(LAT)), apres.texte);
 {
@@ -266,6 +275,12 @@ await coupure("« Ne plus montrer »", iPl, () => proprio.appel("PUT", `${C}/${i
   check("propriétaire : résumé", (await page.locator("[data-projet-contenus-resume]").innerText()) === "1 Planche, 1 carte, 1 site, 1 présentation, 1 étude · 3 montrés aux membres", await page.locator("[data-projet-contenus-resume]").innerText());
   await section.screenshot({ path: `${OUT}/proprietaire-390.png` });
   check("propriétaire : aucune commande sous 44 px, aucun débordement", await section.evaluate((e) => [...e.querySelectorAll(".pc-bouton")].every((b) => b.getBoundingClientRect().height >= 44) && document.documentElement.scrollWidth <= innerWidth));
+  await section.locator("[data-contenu='presentation'] [data-contenu-cacher]").click();
+  await section.locator("[data-contenu='presentation'] [data-contenu-montrer]").click();
+  check("propriétaire : le panneau nomme le son qui ne sera pas montré", (await section.locator("[data-contenu-sons-retires]").innerText()).includes("vent-inconnu.wav"));
+  await section.locator("[data-contenu='presentation']").screenshot({ path: `${OUT}/montrer-presentation-390.png` });
+  await section.locator("[data-contenu-accorder]").click();
+  await section.locator("[data-contenu='presentation'] [data-contenu-cacher]").waitFor();
   await section.locator("[data-contenu='carte'] [data-contenu-cacher]").click();
   await section.locator("[data-contenu='carte'] [data-contenu-montrer]").click();
   await section.locator("[data-contenu-situees]").waitFor();
@@ -317,6 +332,7 @@ for (const [genre, attendre] of [
     await page.locator("[data-projet-contenus='pret'] > summary").click();
     await page.locator(`[data-contenu-id="${i}"] [data-contenu-detacher]`).waitFor();
     check(`propriétaire ${largeur} : « Détacher » sur le contenu du membre, sans « Montrer »`, (await page.locator(`[data-contenu-id="${i}"] [data-contenu-montrer], [data-contenu-id="${i}"] [data-contenu-cacher]`).count()) === 0);
+    check(`propriétaire ${largeur} : le contenu porte le nom de son auteur`, (await page.locator(`[data-contenu-id="${i}"] [data-contenu-genre-de]`).innerText()) === "Planche de Membre invité");
     await page.locator("[data-projet-contenus='pret']").screenshot({ path: `${OUT}/proprietaire-contenu-membre-${largeur}.png` });
     if (largeur === 1280) {
       await page.locator(`[data-contenu-id="${i}"] [data-contenu-detacher]`).click();

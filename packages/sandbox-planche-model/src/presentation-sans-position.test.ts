@@ -61,8 +61,21 @@ describe("présentation publiée, sans position", () => {
     expect(presentationSansPosition(publiee(undefined, { nom: "Villa 33.76543, -7.12345" }))).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "presentation", texte: "Villa …, -…" }] });
     const plan = modifier(publiee(), (j) => { (j as unknown as { scenes: { extras: { fadi: { plans: unknown[] } } }[] }).scenes[0]!.extras.fadi.plans = [{ nature: "ensemble", texte: "Vue EPSG:26191", position: { x: 0, y: 0, z: 1 }, cible: { x: 0, y: 0, z: 0 } }]; });
     expect(presentationSansPosition(plan)).toMatchObject({ objets: [{ genre: "plan", texte: "Vue EPSG:…" }] });
-    const son = { nom: "mer.mp3", type: "audio/mpeg", donnees: `data:audio/mpeg;base64,${Buffer.from("ID3 lieu 33.76543, -7.12345 fin").toString("base64")}`, taille: 30, origine: "fichiers" } as SonPlan;
-    expect(presentationSansPosition(publiee(undefined, { sons: { p: son } }))).toMatchObject({ objets: [{ genre: "son", texte: "mer.mp3" }] });
+    const son = { nom: "mer 33.76543, -7.12345.mp3", type: "audio/mpeg", donnees: "data:audio/mpeg;base64,", taille: 30, origine: "fichiers" } as SonPlan;
+    expect(presentationSansPosition(publiee(undefined, { sons: { p: son } }))).toMatchObject({ objets: [{ genre: "son" }] });
+  });
+
+  it("un son sort sans ses étiquettes ; s'il ne se nettoie pas sûrement, il est laissé de côté et nommé à l'auteur", () => {
+    const bloc = (nom: string, c: Buffer) => { const t = Buffer.alloc(8); t.write(nom, "latin1"); t.writeUInt32LE(c.length, 4); return Buffer.concat([t, c]); };
+    const corps = Buffer.concat([bloc("fmt ", Buffer.from([1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0])), bloc("LIST", Buffer.from("+33.7654-007.1234/", "utf16le")), bloc("data", Buffer.alloc(8))]);
+    const wav = Buffer.concat([bloc("RIFF", Buffer.concat([Buffer.from("WAVE"), corps]))]);
+    const son = (nom: string, o: Buffer) => ({ nom, type: "audio/wav", donnees: `data:audio/wav;base64,${o.toString("base64")}`, taille: o.length, origine: "fichiers" }) as SonPlan;
+    const r = presentationSansPosition(publiee(undefined, { sons: { p: son("mer.wav", wav), q: son("vent.wav", Buffer.from("inconnu")) } }));
+    if (!r.ok) throw new Error(r.motif);
+    expect(Object.keys(r.sons)).toEqual(["p"]);
+    expect(Buffer.from(r.sons["p"]!.donnees.split(",")[1]!, "base64").length).toBe(r.sons["p"]!.taille);
+    expect(r.sons["p"]!.taille).toBe(52);
+    expect(r.sonsRetires).toEqual(["vent.wav"]);
   });
 
   it("un nom d'objet technique ne sort pas et ne fait donc pas refuser", () => {

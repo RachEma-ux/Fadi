@@ -144,6 +144,7 @@ describe("Contenus du projet — API", () => {
     expect((await a.client.delete(`${url}/${id}`)).status).toBe(404);
     expect((await b.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(204);
     expect((await a.client.delete(`${url}/${id}`)).status).toBe(204);
+    expect((await a.client.delete(`${url}/${id}`)).status).toBe(204);
     expect(await deB()).toMatchObject({ montre: false, detacheLe: expect.stringMatching(/^\d{4}-/) });
     expect((await a.client.get(`${url}/${id}/planche`)).status).toBe(404);
     expect((await a.client.get(url)).body).toMatchObject({ prives: { planche: 0 } });

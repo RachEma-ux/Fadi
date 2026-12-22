@@ -22,6 +22,8 @@ export interface Contenu {
   /** Couches d'une carte, révision d'une étude, 1 si l'altitude de référence d'un site est déclarée. */
   readonly nombre: number | null;
   readonly mien: boolean;
+  /** Nom affiché de l'auteur, pour un contenu montré par un autre ; vide s'il n'en a pas déclaré. */
+  readonly auteur: string;
   readonly montre: boolean;
   readonly present: boolean;
   /** Date à laquelle le propriétaire du projet a détaché ce contenu ; `null` sinon. Dite à l'auteur seulement. */
@@ -38,6 +40,8 @@ export interface ContenusDuProjet {
 export interface Candidat { readonly cible: string; readonly nom: string; readonly date: string | null; readonly nombre: number | null }
 export interface ApercuMembre {
   readonly empechement: ({ readonly code: string; readonly message: string } & ACorriger) | null;
+  /** Sons laissés de côté : leur format ne se nettoie pas sûrement de ses métadonnées. */
+  readonly sonsRetires: readonly string[];
   readonly situees: readonly { readonly titre: string; readonly km: number | null }[];
   readonly privees: number;
 }

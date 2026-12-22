@@ -7,12 +7,18 @@
  * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`). Une présentation publiée avant cette
  * marque n'est donc pas montrable : son auteur la publie de nouveau.
  *
+ * Un son est réduit à son flux audio : ses étiquettes ne sont pas lues, elles partent toutes.
+ *
+ * Limite de confiance : la marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de
+ * l'auteur à la publication. Le serveur ne décode pas la géométrie compressée pour les recalculer.
+ *
  * La copie est recomposée de ce qui est permis : les nœuds gardés et la géométrie qu'ils posent, rien d'autre du fichier.
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enDegres, masquer, type ObjetSitue, texteSitue } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue } from "./copie-sans-position.js";
 import type { SonPlan } from "./presentation.js";
+import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { PublicationPresentation } from "./publication-presentation.js";
 import { decomposerGlb, FORMAT_SCENE_PRESENTATION, glbDeScene, type GltfDecompose } from "./scene-presentation.js";
@@ -23,7 +29,7 @@ export interface PresentationLue {
   readonly ambiance: PublicationPresentation["ambiance"];
   readonly sons: PublicationPresentation["sons"];
 }
-export type PresentationSansPosition = ({ readonly ok: true } & PresentationLue) | CopieRefusee;
+export type PresentationSansPosition = ({ readonly ok: true; /** Noms des sons laissés de côté, pour l'auteur seulement. */ readonly sonsRetires: readonly string[] } & PresentationLue) | CopieRefusee;
 
 type Json = Record<string, unknown>;
 const objet = (v: unknown): Json => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : {});
@@ -146,7 +152,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     if (etiquette) for (const k of ["numero", "nom", "niveau"]) texte("local", etiquette[k]);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
-      ...garder(n, ["matrix", "translation", "camera"]),
+      ...garder(n, [nombres(n["matrix"]).length === 16 ? "matrix" : "translation", "camera"]),
       ...(typeof n["mesh"] === "number" ? { mesh: maillage(n["mesh"]) } : {}),
       ...(etiquette ? { extras: { fadi: { etiquette } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
     };
@@ -176,7 +182,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans } } }],
     nodes: noeuds,
     ...(maillages.length ? { meshes: maillages, accessors: accesseurs, bufferViews: vues } : {}),
-    ...(matieresSource.length ? { materials: matieresSource.map((m) => garder(m, ["pbrMetallicRoughness", "doubleSided", "alphaMode"])) } : {}),
+    ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: garder(objet(m["pbrMetallicRoughness"]), ["baseColorFactor", "metallicFactor", "roughnessFactor"]) })) } : {}),
     ...(j["cameras"] ? { cameras: liste(j["cameras"]).map((c) => garder(c, ["type", "perspective"])) } : {}),
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
     ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),
@@ -185,11 +191,10 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
 }
 const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** Un son porte-t-il des coordonnées dans ses étiquettes (ID3, Vorbis, RIFF) ? Elles se lisent au début ou à la fin. */
-function sonSitue(s: SonPlan): boolean {
-  if ([s.nom, s.source, s.licence].some((t) => t !== undefined && texteSitue(t))) return true;
-  const o = decoderBase64(s.donnees.slice(s.donnees.indexOf(",") + 1));
-  return [o.subarray(0, 65_536), o.subarray(Math.max(65_536, o.length - 4096))].some((b) => (new TextDecoder("latin1").decode(b).match(/[\x20-\xff]{8,}/g) ?? []).some(texteSitue));
+/** Le son montré : son flux audio seul (`sonSansMetadonnees`) ; `null` si son format ne se nettoie pas de façon sûre. */
+function sonMontre(s: SonPlan): SonPlan | null {
+  const net = sonSansMetadonnees(s.type, decoderBase64(s.donnees.slice(s.donnees.indexOf(",") + 1)));
+  return net && { ...s, donnees: `data:${s.type};base64,${enBase64(net)}`, taille: net.length };
 }
 
 /** Copie montrable d'une présentation publiée, ou le motif du refus. */
@@ -198,8 +203,14 @@ export function presentationSansPosition(p: PresentationLue): PresentationSansPo
   if (!complete.ok) return complete;
   const allegee = filtrerScene(p.scenes.allegee);
   if (!allegee.ok) return allegee;
-  const objets = [...(texteSitue(p.nom) ? [{ genre: "presentation" as const, texte: masquer(p.nom) }] : []), ...complete.objets, ...Object.values(p.sons).filter(sonSitue).map((s) => ({ genre: "son" as const, texte: masquer(s.nom) }))];
+  const objets = [...(texteSitue(p.nom) ? [{ genre: "presentation" as const, texte: masquer(p.nom) }] : []), ...complete.objets,
+    ...Object.values(p.sons).filter((s) => [s.nom, s.source, s.licence].some((t) => t !== undefined && texteSitue(t))).map((s) => ({ genre: "son" as const, texte: masquer(s.nom) }))];
   const uniques = [...new Map([...objets, ...allegee.objets].map((o) => [`${o.genre}|${o.texte}`, o])).values()];
   if (uniques.length) return { ok: false, motif: "texte-coordonnees", objets: uniques };
-  return { ok: true, nom: p.nom, scenes: { complete: glbDeScene(complete.scene), allegee: glbDeScene(allegee.scene) }, ambiance: p.ambiance, sons: p.sons };
+  const sons = Object.entries(p.sons).map(([cle, s]) => ({ cle, nom: s.nom, montre: sonMontre(s) }));
+  return {
+    ok: true, nom: p.nom, scenes: { complete: glbDeScene(complete.scene), allegee: glbDeScene(allegee.scene) }, ambiance: p.ambiance,
+    sons: Object.fromEntries(sons.flatMap((s) => (s.montre ? [[s.cle, s.montre]] : []))),
+    sonsRetires: sons.flatMap((s) => (s.montre ? [] : [s.nom])),
+  };
 }

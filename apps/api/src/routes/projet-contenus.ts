@@ -72,6 +72,8 @@ export interface ContenuVu {
   date: string | null;
   nombre: number | null;
   mien: boolean;
+  /** Nom affiché de l'auteur d'un contenu montré par un autre ; vide s'il n'en a pas déclaré. */
+  auteur: string;
   montre: boolean;
   present: boolean;
   /** Détaché par le propriétaire du projet, à cette date ; dit à l'auteur seulement. */
@@ -81,26 +83,28 @@ export interface ContenuVu {
 }
 
 /** Verdicts déjà rendus : le contenu entier n'est relu que s'il a changé (sa date fait partie de la clé). */
-const verdicts = new Map<string, CopieRefusee | null>();
+interface Verdict { readonly refus: CopieRefusee | null; readonly sonsRetires: readonly string[] }
+const verdicts = new Map<string, Verdict>();
+const MONTRABLE: Verdict = { refus: null, sonsRetires: [] };
 const VERDICTS_GARDES = 500;
 
-/** Ce qui empêche de servir un contenu aux membres, relu sur sa version actuelle ; `null` s'il peut l'être. */
-async function verdictDe(l: LienContenu, f: FicheContenu): Promise<CopieRefusee | null> {
-  if (l.genre === "carte") return texteSitue(f.nom) ? { ok: false, motif: "texte-coordonnees", objets: [{ genre: "carte", texte: masquer(f.nom) }] } : null;
+/** Ce qui empêche de servir un contenu aux membres, ou ce qui en est laissé de côté, relu sur sa version actuelle. */
+async function verdictDe(l: LienContenu, f: FicheContenu): Promise<Verdict> {
+  if (l.genre === "carte") return texteSitue(f.nom) ? { ...MONTRABLE, refus: { ok: false, motif: "texte-coordonnees", objets: [{ genre: "carte", texte: masquer(f.nom) }] } } : MONTRABLE;
   const cle = [l.genre, l.auteur, l.cible, f.date, f.nom].join("|");
   const garde = verdicts.get(cle);
   if (garde !== undefined) return garde;
   const contenu = l.genre === "planche" ? await lirePlanche(l.auteur, l.cible) : await lirePublicationActive(l.auteur, l.cible);
-  if (!contenu) return null;
+  if (!contenu) return MONTRABLE;
   const copie = "modele" in contenu ? copieSansPosition(contenu.modele, contenu.nom) : presentationSansPosition(contenu);
-  const verdict = copie.ok ? null : copie;
+  const verdict: Verdict = copie.ok ? { refus: null, sonsRetires: "sonsRetires" in copie ? copie.sonsRetires : [] } : { ...MONTRABLE, refus: copie };
   if (verdicts.size >= VERDICTS_GARDES) verdicts.delete(verdicts.keys().next().value!);
   verdicts.set(cle, verdict);
   return verdict;
 }
 
 async function refusDe(l: LienContenu, f: FicheContenu | undefined, mien: boolean): Promise<Refus | null> {
-  const v = l.montre && f?.present ? await verdictDe(l, f) : null;
+  const v = l.montre && f?.present ? (await verdictDe(l, f)).refus : null;
   return v && { ...refusPosition(v.motif), ...(mien ? objetsACorriger(v.objets) : {}) };
 }
 
@@ -132,17 +136,17 @@ projetContenusRouter.get("/", async (req, res) => {
     const f = fiches.get(l.id);
     const mien = l.auteur === moi && !support;
     if (l.detacheLe && !mien) continue;
-    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, montre: l.montre, present: f?.present === true, detacheLe: l.detacheLe?.toISOString() ?? null, refus: await refusDe(l, f, true) });
+    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, auteur: "", montre: l.montre, present: f?.present === true, detacheLe: l.detacheLe?.toISOString() ?? null, refus: await refusDe(l, f, true) });
     else if (!f?.present) continue;
-    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: texteSitue(f.nom) ? "" : f.nom, date: f.date, nombre: null, mien, montre: true, present: true, detacheLe: null, refus: await refusDe(l, f, false) });
+    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: texteSitue(f.nom) ? "" : f.nom, date: f.date, nombre: null, mien, auteur: texteSitue(l.auteurNom) ? "" : l.auteurNom, montre: true, present: true, detacheLe: null, refus: await refusDe(l, f, false) });
     else prives[l.genre] += 1;
   }
   for (const s of sites) {
-    if (s.auteur === moi && !support) contenus.push({ id: s.id, genre: "site", cible: s.id, nom: s.nom, date: null, nombre: s.altitude ? 1 : 0, mien: true, montre: false, present: true, detacheLe: null, refus: null });
+    if (s.auteur === moi && !support) contenus.push({ id: s.id, genre: "site", cible: s.id, nom: s.nom, date: null, nombre: s.altitude ? 1 : 0, mien: true, auteur: "", montre: false, present: true, detacheLe: null, refus: null });
     else prives.site += 1;
   }
   for (const e of etudes) {
-    if (e.auteur === moi && !support) contenus.push({ id: e.id, genre: "etude", cible: e.id, nom: e.nom, date: null, nombre: e.revision, mien: true, montre: false, present: true, detacheLe: null, refus: null });
+    if (e.auteur === moi && !support) contenus.push({ id: e.id, genre: "etude", cible: e.id, nom: e.nom, date: null, nombre: e.revision, mien: true, auteur: "", montre: false, present: true, detacheLe: null, refus: null });
     else prives.etude += 1;
   }
   res.json({ role: projet.role, membres, contenus, prives });
@@ -195,6 +199,7 @@ projetContenusRouter.delete("/:id", async (req, res) => {
   const l = await lireLien(projet.id, id);
   // Un contenu privé d'un membre reste introuvable, pour le propriétaire du projet aussi.
   if (l && l.auteur !== moi && l.montre && projet.role === "proprietaire") await detacherParProprietaire(projet.id, id);
+  else if (l?.detacheLe && l.auteur !== moi && projet.role === "proprietaire") return void res.status(204).end();
   else if (!(await detacher(projet.id, moi, id)) && !(await detacherSite(projet.id, moi, id))) return introuvable(res);
   res.status(204).end();
 });
@@ -215,13 +220,15 @@ async function carteMembre(l: LienContenu) {
 }
 
 type Empechement = { code: "absent" | "position" | "sans-couche"; message: string; objets?: readonly ObjetSitue[]; autres?: number };
-async function empechement(l: LienContenu): Promise<Empechement | null> {
+/** Ce qui empêche l'auteur de montrer, et les sons que les membres n'entendraient pas. */
+async function examiner(l: LienContenu): Promise<{ empechement: Empechement | null; sonsRetires: readonly string[] }> {
   const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
-  if (!f?.present) return { code: "absent", message: "Ce contenu n’est plus disponible." };
-  const v = await verdictDe(l, f);
-  if (v) return { code: "position", message: MESSAGES_POSITION[v.motif], ...objetsACorriger(v.objets) };
-  if (l.genre === "carte" && !(await carteMembre(l))?.fragment) return { code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." };
-  return null;
+  if (!f?.present) return { empechement: { code: "absent", message: "Ce contenu n’est plus disponible." }, sonsRetires: [] };
+  const { refus: v, sonsRetires } = await verdictDe(l, f);
+  const empechement = (e: Empechement | null) => ({ empechement: e, sonsRetires });
+  if (v) return empechement({ code: "position", message: MESSAGES_POSITION[v.motif], ...objetsACorriger(v.objets) });
+  if (l.genre === "carte" && !(await carteMembre(l))?.fragment) return empechement({ code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." });
+  return empechement(null);
 }
 
 projetContenusRouter.get("/:id/apercu", async (req, res) => {
@@ -229,7 +236,7 @@ projetContenusRouter.get("/:id/apercu", async (req, res) => {
   const l = projet && (await monLien(req, res, projet));
   if (!l) return;
   const carte = l.genre === "carte" ? await carteMembre(l) : null;
-  res.json({ empechement: await empechement(l), situees: carte?.situees ?? [], privees: carte?.privees ?? 0 });
+  res.json({ ...(await examiner(l)), situees: carte?.situees ?? [], privees: carte?.privees ?? 0 });
 });
 
 projetContenusRouter.put("/:id/montre", async (req, res) => {
@@ -240,7 +247,7 @@ projetContenusRouter.put("/:id/montre", async (req, res) => {
   const projet = await projectOr404(req, res, oui ? "write" : "read");
   const l = projet && (await monLien(req, res, projet));
   if (!l) return;
-  const refus = oui ? await empechement(l) : null;
+  const refus = oui ? (await examiner(l)).empechement : null;
   if (refus) return void res.status(409).json({ error: "non_montrable", ...refus });
   await montrer(projet.id, l.auteur, l.id, oui);
   res.status(204).end();

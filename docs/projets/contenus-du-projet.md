@@ -14,6 +14,9 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
 - **Présentation montrée : même règle.** Le terrain, la parcelle et les objets du site sont marqués à la publication, puis
   retirés avec leurs octets à chaque lecture (`presentationSansPosition`), ainsi que la direction du soleil. Une présentation
   publiée avant cette marque n'est pas montrée : son auteur la publie de nouveau.
+- **Sons d'une présentation montrée : le flux audio seul.** Étiquettes, pochette et tout autre bloc partent sans être lus
+  (`sonSansMetadonnees` : WAV, MP3, Ogg Vorbis ou Opus). Un son dont le format n'est pas reconnu de bout en bout n'est pas montré,
+  et l'auteur lit son nom avant d'accepter.
 - **Tout nom servi à un membre est contrôlé à la lecture**, pas seulement au moment de montrer : un nom qui contient des
   coordonnées n'est pas servi, et la lecture est refusée.
 - **Le propriétaire du projet peut détacher un contenu qu'un membre montre.** Le contenu reste à son auteur, qui lit
@@ -34,6 +37,11 @@ Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-conten
   réouverture depuis le projet est refusée.
 - Une texture trop lourde pour être rangée dans la Planche s'affiche au membre dans la couleur unie de sa matière.
 - Une adresse postale écrite à la main dans un texte n'est pas reconnue : l'auteur en est averti avant de montrer.
+
+- La marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de l'auteur à la publication ;
+  le serveur ne décode pas la géométrie compressée pour les recalculer. Seul l'auteur peut donc les fausser, sur son contenu.
+- Un dessin tracé en degrés n'est reconnu que s'il tient dans un dixième de degré, sans autre objet près de l'origine.
+- Un membre suspendu puis réactivé retrouve ce qu'il montrait. Retiré puis invité de nouveau, il doit le montrer encore.
 
 ## À faire
 
