@@ -365,3 +365,54 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
 - **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) reste en `worker_threads` ; les noyaux OCCT
   suivent OCCT-1/2.
 
+## 10. B8.4a — Visites : mesure du graphe de visite
+
+Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à B8.2e (documents), §8 = B8.3 (import),
+§9 = B8.2a et B8.2b (émission C5), §10 = B8.4 (visites). §9 (émission C5) attend les lectures en processus séparés.
+
+- **Calcul mesuré** : `construireGrapheVisite` (paquet `sandbox-planche-model`) est recalculé sur le fil principal par
+  un `useMemo` de `visite-immersive.tsx`, à chaque changement du modèle ou de l'état des travaux. `niveauxTries` est
+  négligeable (moins de 0,01 ms).
+- **Banc** : `scripts/bench/planche-visite-bench.mts` (npx tsx), rapport [`b84-banc-visite.json`](b84-banc-visite.json).
+  Médiane et p95 sur 21 passages, Node 22, 4 processeurs du conteneur de développement.
+- **Modèles** : synthétiques, propres au banc. Il y a n niveaux de 3 m ; chaque niveau a r rangées de c locaux de
+  4 × 4 m, séparés par des murs de 0,2 m rattachés à leur niveau et percés d'une porte ; un escalier attesté relie chaque
+  niveau au suivant. **Le dépôt ne contient aucune Planche de P.118** : P.118 n'est donc pas mesuré, et aucun modèle
+  n'a été inventé pour le représenter.
+
+  | Niveaux × rangées × colonnes | Locaux | Liaisons | Médiane | p95 | p95, état des travaux filtré | Seuil de 50 ms franchi |
+  |---|---|---|---|---|---|---|
+  | 1 × 1 × 4 | 4 | 3 | 0.41 ms | **0.61 ms** | 0.43 ms | non |
+  | 2 × 3 × 6 | 38 | 31 | 5.61 ms | **6.67 ms** | 5.46 ms | non |
+  | 3 × 6 × 8 | 148 | 128 | 121.49 ms | **130.44 ms** | 130.15 ms | oui |
+  | 4 × 8 × 10 | 326 | 291 | 789.56 ms | **886.78 ms** | 880.3 ms | oui |
+
+- **Constat** : la croissance est bien plus que linéaire. Le seuil visé (p95 ≥ 50 ms, règle du volume composé F04)
+  est franchi entre 38 et 148 locaux. Un bâtiment de trois niveaux à une cinquantaine de locaux par niveau est
+  plausible pour la Planche ; le recalcul y coûterait alors plusieurs images à chaque modification, pendant la visite.
+- **Profil** (3 × 6 × 8, 5 passages) : environ la moitié du temps propre se passe dans `boiteOccurrence`
+  (`geometrie-libre.ts`), appelée par les contrôles des murs et des baies. Une correction de l'algorithme (boîtes
+  mémorisées par occurrence pendant un même calcul) pourrait suffire, sans Worker. C'est à mesurer avant de choisir.
+- **Constat (anomalie visible), corrigé par B8.4d** : une porte d'un mur sans niveau, entre deux niveaux superposés,
+  avait deux locaux candidats, un par niveau, et la visite la refusait (« raccord-indisponible »). Rectification du
+  21.12.2026 : `executerMur` passe par `poserHistorique`, qui rattache déjà chaque nouvel objet au niveau de travail
+  (`rattacherNouveauxObjets`) ; le défaut ne touchait que les murs posés sans niveau de travail (« Tous les étages ») et
+  les murs anciens. Rattacher ces murs serait inventer un niveau.
+- **B8.4d (visée le 21.12.2026, faite)** : pour un mur sans niveau, `construireGrapheVisite` garde, de chaque côté, le
+  seul local superposé dont la baie encadre le sol fini (pied au plus au sol, dégagement positif), la règle déjà
+  appliquée au raccord. Aucun mur n'est modifié, aucune migration. S'il reste zéro ou plusieurs candidats, la porte
+  n'est pas raccordée : motif « raccord-ambigu » (« Passage non évalué… »), jamais de choix par défaut. Trois témoins
+  dans `graphe-visite-caracterisation.test.ts` : mur sans niveau raccordé, cas ambigu, mur posé au niveau de travail.
+  L'empreinte de caractérisation est inchangée.
+- **Caractérisation** : `packages/sandbox-planche-model/src/graphe-visite-caracterisation.test.ts` porte sur deux
+  niveaux, 14 locaux, 8 portes et un escalier. L'empreinte sha256 couvre les données et les réponses de `contient`,
+  `segmentPraticable`, `trajetLocal` et `obstacle`. Elle a été relevée avant B8.4 et doit rester identique.
+- **B8.4b, abandonnée le 22.12.2026** : la mémoire de mesures propre à ce lot (`memoireMesuresLocaux`) faisait le même
+  travail que `lectureDalles`, écrite ensuite dans `locaux.ts` par le lot « la vue ne refait que les objets changés »
+  (mémoire gardée par modèle, donc aussi utile hors de la visite). Un seul mécanisme reste : le plus récent. Pour
+  mémoire, B8.4b mesurait 20,8 ms au p95 à 148 locaux, au lieu de 130,4 ms. Tant que l'autre lot n'est pas fusionné,
+  ce gain n'est **pas** livré ; après sa fusion, rejouer le banc avant de décider d'un Worker (B8.4c).
+- **Pour un éventuel B8.4c** : le graphe porte des fonctions (`contient`, `segmentPraticable`,
+  `trajetLocal`, `obstacle`) qui ne passent pas par `postMessage`. Le Worker rendrait donc les données (locaux,
+  liaisons, indisponibilités, appuis, faces avec leurs bornes), et le fil principal reconstruirait les fonctions sans
+  rien recalculer.
