@@ -45,7 +45,7 @@ async function session(options, nom) {
   await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
   await page.waitForFunction(() => !!window.fadiPlanche);
   // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
-  await attendreSynchroAuRepos(page);
+  await attendreSynchroAuRepos(page, { envoiAccepte: true });
   await page.evaluate(
     (v) =>
       new Promise((ok, ko) => {

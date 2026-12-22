@@ -17,7 +17,7 @@ try {
   await page.goto(new URL("/sandbox",base).href);
   await page.waitForFunction(()=>!!window.fadiPlanche);
   // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
-  await attendreSynchroAuRepos(page);
+  await attendreSynchroAuRepos(page, { envoiAccepte: true });
   await page.evaluate(g=>new Promise((ok,refus)=>{
     const r=indexedDB.open("fadi-local"); r.onerror=()=>refus(r.error);
     r.onsuccess=()=>{

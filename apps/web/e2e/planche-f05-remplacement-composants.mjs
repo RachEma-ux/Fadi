@@ -36,7 +36,7 @@ try {
     throw new Error(`Planche non initialisée (${page.url()}) : ${diagnostic.slice(0, 350)} ; erreurs JS : ${erreurs.join("; ")}`, { cause: err });
   });
   // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
-  await attendreSynchroAuRepos(page);
+  await attendreSynchroAuRepos(page, { envoiAccepte: true });
   await page.evaluate((g) => new Promise((reussir, refuser) => {
     const r = indexedDB.open("fadi-local");
     r.onerror = () => refuser(r.error);

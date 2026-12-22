@@ -561,7 +561,7 @@ try {
       await p3.waitForTimeout(600);
       const etagere = readFileSync(new URL("./donnees/sandbox-etagere-dynamique.json", import.meta.url), "utf8").trim();
       // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
-      await attendreSynchroAuRepos(p3);
+      await attendreSynchroAuRepos(p3, { envoiAccepte: true });
       await p3.evaluate((valeur) => new Promise((ok, ko) => {
         const r = indexedDB.open("fadi-local");
         r.onerror = () => ko(r.error);
