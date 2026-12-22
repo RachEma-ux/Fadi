@@ -107,7 +107,7 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
+      .toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
@@ -171,6 +171,19 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
+  // LOD-S3 : le niveau de document « RDC » (cote 0) ajoute un IfcBuildingStorey nommé et son placement, l'agrégation
+  // bâtiment → deux étages, la contenance déplacée de « Niveau de référence » vers « RDC », DeclaredLevels = 1, et
+  // renumérote les lignes suivantes. Sans le niveau ni les rattachements, l'export LOD-S2 se retrouve OCTET POUR OCTET :
+  // aucune géométrie ne change, seul le rattachement diffère.
+  const sansNiveau = rdc.commandes.filter((c) => c.toolId !== "studio.niveau.definir").map((c) => {
+    if (!("params" in c) || typeof c.params !== "object" || c.params === null || !("niveauId" in c.params)) return c;
+    const { niveauId: _n, ...params } = c.params as unknown as Record<string, unknown>;
+    return { ...c, params } as typeof c;
+  });
+  expect(rdc.commandes.length - sansNiveau.length).toBe(1);
+  let docS2 = newStudioDocument("q11-p118-rdc");
+  for (const lot of lotsDeCommandes(sansNiveau)) docS2 = applyStudioCommands(docS2, lot);
+  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
   // LOD-S2 : la dalle percée EX118-rdc-SLAB-0 (IfcSlab, profil à vides, pset Fadi_StudioSlab, propriété « Nom ») remplace
   // ses cinq polylignes non extrudées d'avant (contour et quatre vides). Sans elle, l'export d'avant LOD-S2 se retrouve
   // octet pour octet, au seul compte NonExtrudedObjects près (moins ces cinq polylignes) : murs et baies inchangés.
@@ -180,16 +193,24 @@ function temoinRdcQ11() {
   const polylignesAvant = dallesRdc.reduce((n, d) => n + 1 + (d.type === "slab" ? d.holes?.length ?? 0 : 0), 0);
   expect(polylignesAvant).toBe(5);
   let sansDalle = newStudioDocument("q11-p118-rdc");
-  const commandesSansDalle = rdc.commandes.filter((c) => !(c.toolId === "studio.structure.element" && dalles.has((c.params as { id: string }).id))
+  const commandesSansDalle = sansNiveau.filter((c) => !(c.toolId === "studio.structure.element" && dalles.has((c.params as { id: string }).id))
     && !(c.toolId === "studio.propriete.definir" && dalles.has((c.params as { cibleId: string }).cibleId)));
   for (const lot of lotsDeCommandes(commandesSansDalle)) sansDalle = applyStudioCommands(sansDalle, lot);
   const avant = exportStudioIfc(sansDalle, meta).replace(/('NonExtrudedObjects',\$,IFCINTEGER\()(\d+)/, (_, t: string, n: string) => t + String(Number(n) + polylignesAvant));
   expect(createHash("sha256").update(avant).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
   return { ifc, doc, meta };
 }
 
+/**
+ * Numéros d'entité du témoin RDC relevés avant LOD-S3. Le niveau « RDC » insère 4 lignes après #21 (point, axes et
+ * placement de l'étage, puis l'étage) : les numéros suivants sont décalés de 4, les contenus sont inchangés (contrôle
+ * octet pour octet sans le niveau dans `temoinRdcQ11`). Les numéros ajoutés par un test (#99999) ne sont pas décalés.
+ */
+const entiteQ11 = (n: number) => (n > 21 && n < 90000 ? n + 4 : n);
+const renvoisQ11 = (texte: string) => texte.replace(/#(\d+)/g, (_, n: string) => "#" + entiteQ11(Number(n)));
 function changerEntiteQ11(ifc: string, n: number, ancien: string, nouveau: string): string {
+  n = entiteQ11(n); ancien = renvoisQ11(ancien); nouveau = renvoisQ11(nouveau);
   const lignes = ifc.split("\n"), i = lignes.findIndex(l => l.startsWith("#" + n + "="));
   expect(i).toBeGreaterThan(0);
   expect(lignes[i]).toContain(ancien);
@@ -220,7 +241,7 @@ it.each([
   expect(apres.find(o => o.id === domaine)).toBeUndefined();
   const volume = (q: typeof avant) => q.find(x => x.id === "EX118-rdc-W-009" && x.type === "wall") as Extract<typeof q[number], { type: "wall" }>;
   expect(volume(avant).deduction - volume(apres).deduction).toBeCloseTo(0.588, 8);
-  const guid = lireStep(ifc).entites.get(60)?.attrs[0];
+  const guid = lireStep(ifc).entites.get(entiteQ11(60))?.attrs[0];
   expect(guid?.t).toBe("str");
   expect(retour.nonNatifs?.find(o => guid?.t === "str" && o.origine.identifiant === guid.v)?.detail).toMatch(motif);
 });
@@ -288,7 +309,7 @@ it("refuse un remplissage dont la clé dérivée écraserait une sortie IFC déj
 
 it("RDC sans #61 : indique exactement la relation native manquante avant rechargement", () => {
   const { ifc } = temoinRdcQ11();
-  const sansLien = ifc.replace(/^#61=IFCRELVOIDSELEMENT.*$/m, "");
+  const sansLien = ifc.replace(new RegExp(`^#${entiteQ11(61)}=IFCRELVOIDSELEMENT.*$`, "m"), "");
   expect(sansLien).not.toBe(ifc);
   let copie = newStudioDocument("q11-sans-lien");
   for (const lot of lotsDeCommandes(lireIfcStudio(sansLien).commandes)) copie = applyStudioCommands(copie, lot);
