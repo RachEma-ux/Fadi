@@ -85,6 +85,7 @@ try {
     await p.route((url) => url.pathname === "/geodata/api/contexte/jeux", (r) => r.fulfill({ json: { jeux: [] } }));
     // Aucune méthode de mesure n'est admise tant qu'une décision écrite ne l'ajoute pas au serveur.
     await p.route((url) => url.pathname === "/studio05/api/methodes-comparaison", (r) => r.fulfill({ json: { methodes: [] } }));
+    await p.route((url) => /^\/studio05\/api\/scenarios\/sources\/0[01]$/.test(url.pathname), (r) => r.fulfill({ json: { sources: [] } }));
   };
   await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
