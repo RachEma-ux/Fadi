@@ -31,8 +31,8 @@ est faussé. Un décimal de moins de 1 000 (« 12.5 ») garde son point, car la 
      normalisation, alors que toute autre suite d'espaces devient une espace ordinaire.
   2. Un morceau inconnu placé à côté d'un morceau traduit passe ses nombres à l'anglaise : « Bâti · 12,5 m² · Voirie »
      donne « Bâti · 12.5 m² · Roads », et « Mur · 1 000 » donne « Wall · 1,000 ».
-  3. La traduction est idempotente : un texte que le traducteur vient de produire, relu (titre de l'onglet dans
-     `dom.ts`, avertissements de `Vue3D.tsx`), ressort tel quel. « 1,000 » ne devient plus « 1.000 » au second passage.
+  3. L'idempotence est tenue par `dom.ts`, nœud par nœud ; le traducteur ne retient aucune sortie (une mémoire des
+     sorties relisait « 12,345 m » comme anglais après un « 12 345 m » affiché : mille fois trop grand).
 
 ## Relevé des appels restants (Planche, Studio) pour le second lot
 
@@ -110,6 +110,6 @@ contrôle qui garantit qu'aucun nombre à l'anglaise n'arrive au traducteur.
 
 - `nombres-interface.test.ts` : le repérage distingue un nombre d'une date, et la liste des restants est exacte.
 - `traduire.test.ts` : espace ordinaire jamais groupée, nombre écrit par `NOMBRES` converti, morceau inconnu converti,
-  idempotence sur trois textes.
+  aucune mémoire des sorties (`traduire-memoire.test.ts` aussi).
 - Suites web complètes et typage : voir la quittance de livraison. Non joué ici : navigateur (aucun Chromium sur le
   poste).

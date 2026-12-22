@@ -53,6 +53,7 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/variante/PanneauProprietes.tsx": { n: 2, motif: NON_TRADUIT },
   "modules/sandbox/planche/recherche-locaux.tsx": { n: 1, motif: NON_TRADUIT },
   [`modules/${GEO}/panneaux/diagramme/RecitDiagramme.tsx`]: { n: 1, motif: NON_TRADUIT },
+  [`modules/${GEO}/panneaux/ExportDiagramme.tsx`]: { n: 1, motif: NON_TRADUIT },
   [`modules/${GEO}/panneaux/source/GraphiqueSource.tsx`]: { n: 1, motif: `${NON_TRADUIT} (valeur exacte de la source)` },
   "modules/sandbox/planche/panneau-parois.tsx": { n: 1, motif: "export CSV, sans groupement : pas un affichage" },
   "modules/sandbox/planche/panneau-plan-decoupe.tsx": { n: 1, motif: "séparateur décimal de la saisie : pas un affichage" },

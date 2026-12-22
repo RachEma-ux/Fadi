@@ -14,7 +14,7 @@ import { WriteFieldset } from "../../components/WriteFieldset";
 import { api, ApiError, type ProgrammeMode, type ProgrammeView } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
-import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 import { avisEcart, EcartServeur, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 

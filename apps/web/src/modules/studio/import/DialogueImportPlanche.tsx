@@ -8,7 +8,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { StudioCommand, StudioDocument } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   avecElementsCoches, dateCourte, libelleCopierAussi, libelleLigne, libelleOrigine, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, nomsAVerifier, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
@@ -87,7 +87,7 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
 function ElementsSansClasse({ v }: { v: ElementsAVerifier }) {
   const { noms, autres } = nomsAVerifier(v);
   return <span><b>{libelleCopierAussi(v)}</b><small>{libelleOrigine(v.nombre)}</small>
-    {noms && <small className="studio-import-verifier-noms"><span translate="no">{noms}</span>{autres > 0 && <> <span>{autres > 1 ? `et ${autres.toLocaleString(LOCALE)} autres` : "et 1 autre"}</span></>}</small>}</span>;
+    {noms && <small className="studio-import-verifier-noms"><span translate="no">{noms}</span>{autres > 0 && <> <span>{autres > 1 ? `et ${autres.toLocaleString(NOMBRES)} autres` : "et 1 autre"}</span></>}</small>}</span>;
 }
 
 const details = (p: PlancheDuCompte): ReactNode => <><span>{`Enregistrée le ${dateCourte(p.enregistreeLe)}`}</span>{(p.vide || p.niveaux > 0) && <>, <span>{p.vide ? "vide" : `${p.niveaux} ${p.niveaux > 1 ? "niveaux" : "niveau"}`}</span></>}</>;
@@ -103,7 +103,7 @@ export function BilanPlanche({ bilan }: { bilan: BilanImport }) {
   </details>;
   return <>{section("repris", "Repris tel quel", "check")}{section("converti", "Converti", "studio-import-convert")}{section("absent", "Ne passe pas", "studio-import-omit")}</>;
 }
-const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ? null : <>, <span>{`écart total ${ligne.ecart.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} m³`}</span></>);
+const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ? null : <>, <span>{`écart total ${ligne.ecart.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m³`}</span></>);
 
 /** Ligne « Source » des quatre domaines : d'où vient la copie et de quand elle date. */
 export function SourcePlanche({ doc }: { doc: StudioDocument }) {
