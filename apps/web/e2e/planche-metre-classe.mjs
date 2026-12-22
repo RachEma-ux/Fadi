@@ -111,7 +111,7 @@ try {
     const [fichier] = await Promise.all([page.waitForEvent("download"), panneau.getByRole("button", { name: lib("Exporter le CSV", "Export CSV") }).click()]);
     const csv = readFileSync(await fichier.path(), "utf8");
     // Une table n'a pas de surface définie : aucune quantité ; la somme de ses faces reste lisible, sans prix, sous son nom.
-    assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée : aucune surface définie pour ce genre d'objet";"[0-9]+,[0-9]+"/);
+    assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée : aucune surface définie pour cet objet \(genre sans surface, ou copie dont l'original a été refait\)";"[0-9]+,[0-9]+"/);
     assert.match(csv, /"Surface de toutes les faces \(m², sans prix\)"/);
     assert.match(csv, /"Non classés"/);
     await panneau.locator("[data-metre-classe-faces]").getByText(lib(/^Surface de toutes les faces : .* m² \(sans prix\)$/, /^Area of all faces: .* m² \(never priced\)$/)).waitFor();
