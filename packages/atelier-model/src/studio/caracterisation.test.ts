@@ -449,6 +449,8 @@ const AJOUTS = {
     "lireNoyauAscenseur", "murBordeGaine",
     // LOD-4c : empreinte d'un tableau rendu avec ses sous-sections (écran Tableaux et feuilles).
     "empreinteAvecSousSections",
+    // Écart dalle / emprise (DALLES-P118, `dalles-emprise.ts`), extension additive.
+    "PART_PLATEAU", "TOLERANCE_RIVE_EMPRISE", "ecartsDallesEmprise",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
