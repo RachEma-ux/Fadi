@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { exporterIfc, importerModeleNatif, quantites, type JeuNatif } from "@parcours/atelier-model";
 import {
   creerReleveDallesIfc, exporterIfcStructure, importerIfcStructure, lireIfcComplet, lireIfcStructure,
-  modeleVide, SCHEMAS_IFC, type AttestationDalleIfc, type DemandeDalleIfc,
+  modeleVide, SCHEMAS_IFC, volumeSigne, type AttestationDalleIfc, type DemandeDalleIfc,
 } from "@parcours/sandbox-planche-model";
 
 type Paire = readonly [number, number];
@@ -27,11 +27,11 @@ const jeu = JSON.parse(fichier) as P118;
 const revisionSource = createHash("sha256").update(fichier).digest("hex");
 const maintenant = new Date("2026-12-20T00:00:00Z");
 // Projections des six corps réémis par l’import Planche complet ; refaites avec LOD-V, dont les corps portent leurs trémies
-// (aires contrôlées plus bas sur les contours natifs).
+// (aires contrôlées plus bas sur les contours natifs), puis avec la triangulation exacte de main : mêmes aires, autre découpage en triangles.
 const EMPREINTES_RETOUR_COMPLET = {
-  IFC2X3: "b68833d6568adce2cb938d638a80e69580f2de7444d791a899bc733043593c9d",
-  IFC4: "27650c8c4db17ce477af0a8d864899964e3d714859010aff2c27ca3f67dc8631",
-  IFC4X3_ADD2: "47119d60226a6137fa72f0c1163cd0a7fda33176ad218b02e3ba8020fe2756b3",
+  IFC2X3: "1626e35a957ed835573e97c25db2790efd35e1eb9c56e9aee10bc54780fabf51",
+  IFC4: "f474d22de99d0b241139f2fd1c59909ef161e23e35a033752e413066904e93b0",
+  IFC4X3_ADD2: "9b47ce1e2e312640997eadb2cef210055b32783e13effd8d4b5445b972b81936",
 };
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
@@ -143,6 +143,12 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses
     return { id: demande.source.dalleId, globalId: objet.globalId, classe: objet.classe,
       niveau: [etage.nom, etage.altitude], empreinte, aireBruteM2, aireVidesM2, aireNetteM2, epaisseurM, fonction, motifsHote, motifs, trous };
   });
+  // Volume de chaque corps relu, quel que soit son découpage en triangles : aire nette native × épaisseur.
+  for (const [i, { demande }] of demandes.entries()) {
+    const nette = releve[i]!.aireNetteM2;
+    if (nette === null) continue;
+    expect(volumeSigne(retourne.objets.find(o => o.globalId === demande.globalId)!)).toBeCloseTo(nette * 0.25, 5);
+  }
   const empreinteRetour = createHash("sha256").update(`${JSON.stringify({ schema, lignes })}\n`).digest("hex");
   expect(empreinteRetour).toBe(EMPREINTES_RETOUR_COMPLET[schema]);
   expect(JSON.stringify(planche)).toBe(instantane);
