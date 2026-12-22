@@ -16537,7 +16537,6 @@
 "Position : saisissez un point « x y », en mètres.": "Position: enter a point “x y”, in metres.",
 "Axe : saisissez deux points « x y ; x y », en mètres.": "Axis: enter two points “x y ; x y”, in metres.",
 "Contour : saisissez trois points au moins, « x y ; x y ; x y », en mètres.": "Outline: enter at least three points, “x y ; x y ; x y”, in metres.",
-"Murs, ouvertures, échelles et structure": "Walls, openings, ladders and structure",
 "Poteau sélectionné": "Selected column",
 "Poutre sélectionnée": "Selected beam",
 "Dalle sélectionnée": "Selected slab",
@@ -21823,5 +21822,9 @@
   "{0} blocs posés": "{0} placed blocks",
   "{0} annotation": "{0} annotation",
   "{0} annotations": "{0} annotations",
-  "Aucun objet": "No objects"
+  "Aucun objet": "No objects",
+  "Objets d’architecture": "Architectural objects",
+  "Échelles d’accès": "Access ladders",
+  "Poutres": "Beams",
+  "Dalles": "Slabs"
 }

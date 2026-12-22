@@ -27,6 +27,7 @@ import { accepterInvitation } from "./lib-invitations.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreAutoControle } from "./lib-publication.mjs";
 import { randomUUID } from "node:crypto";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -566,7 +567,7 @@ try {
     await page.keyboard.press("Escape");
     const choisir = async (id) => {
       const b = proprietes.locator(`[data-studio-architecture-choisir="${id}"]`);
-      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+      if ((await b.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(b)).click();
       const c = proprietes.locator(`[data-studio-architecture-choisi="${id}"]`);
       await c.waitFor();
       return c;
@@ -675,7 +676,7 @@ try {
     const proprietesB = B.page.getByRole("complementary", { name: "Propriétés du dessin" });
     const choisirB = async (id) => {
       const b = proprietesB.locator(`[data-studio-architecture-choisir="${id}"]`);
-      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+      if ((await b.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(b)).click();
       const c = proprietesB.locator(`[data-studio-architecture-choisi="${id}"]`);
       await c.waitFor();
       return c;

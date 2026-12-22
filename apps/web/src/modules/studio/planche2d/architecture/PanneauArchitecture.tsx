@@ -9,7 +9,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { studioQuantitesArchitecture, type StudioCommand, type StudioDocument, type StudioOpeningKind, type StudioWallJustification } from "@parcours/atelier-model";
 import { Icon } from "../../../../components/Icon";
 import { LOCALE } from "../../../../lib/i18n";
-import { NomObjet } from "../../NomObjet";
 import { nomsObjets } from "../../noms-objets";
 import { lireSommets } from "../geometrie-2d";
 import type { StudioToolId } from "../raccourcis";
@@ -17,6 +16,7 @@ import {
   commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, editionDe, elementArchitectural, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu,
   type ContexteArchitecture, type EditionArchitecture, type ParametresArchitecture, type ResultatArchitecture,
 } from "./architecture-ui";
+import { ListeArchitecture } from "./ListeArchitecture";
 import "../rendus/architecture.css";
 
 export interface PropsPanneauArchitecture {
@@ -156,14 +156,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
       </fieldset>
     </form>}
 
-    {(doc.architecture?.length ?? 0) > 0 && <div data-studio-architecture-liste="">
-      <h3>Murs, ouvertures, échelles et structure</h3>
-      <ul>{(doc.architecture ?? []).map((x) => <li key={x.id}>
-        <button type="button" aria-pressed={x.id === selection} onClick={() => surSelection(x.id === selection ? null : x.id)} data-studio-architecture-choisir={x.id} data-studio-type={x.type}>
-          <Icon name={x.type === "wall" ? "studio-wall" : x.type === "ladder" ? "studio-ladder" : x.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> <NomObjet noms={noms} id={x.id} />
-        </button>
-      </li>)}</ul>
-    </div>}
+    <ListeArchitecture doc={doc} noms={noms} selection={selection} surSelection={surSelection} />
 
     {choisi && edition && <form onSubmit={modifier} data-studio-architecture-choisi={choisi.id} data-studio-type={choisi.type} aria-label="Objet architectural sélectionné">
       <h3><Icon name="studio-architecture-edit" size={18} /> {choisi.type === "wall" ? "Mur sélectionné" : choisi.type === "ladder" ? "Échelle d’accès sélectionnée" : choisi.type === "opening" ? "Ouverture sélectionnée" : `${LIBELLES_STRUCTURE[choisi.type]} ${choisi.type === "column" ? "sélectionné" : "sélectionnée"}`}</h3>
