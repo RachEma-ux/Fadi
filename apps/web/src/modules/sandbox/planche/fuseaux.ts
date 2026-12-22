@@ -3,11 +3,13 @@
  * liste des noms et décalage sur UTC d'une heure légale donnée (heure d'été comprise). Sans React ni DOM.
  */
 
-/** Noms des fuseaux connus du navigateur ; liste vide s'il ne les donne pas. */
+import { estFuseauLieu } from "@parcours/sandbox-planche-model";
+
+/** Noms des fuseaux de lieux connus du navigateur (ni abréviation, ni décalage signé) ; liste vide s'il ne les donne pas. */
 export function fuseauxDuNavigateur(): readonly string[] {
   const intl = Intl as unknown as { supportedValuesOf?: (cle: string) => string[] };
   try {
-    return intl.supportedValuesOf ? intl.supportedValuesOf("timeZone") : [];
+    return intl.supportedValuesOf ? intl.supportedValuesOf("timeZone").filter(estFuseauLieu) : [];
   } catch {
     return [];
   }

@@ -88,7 +88,7 @@ describe("F17, lot 4 — capturer l'ombre sur une face", () => {
     const pts = grilleFace(face, 0.5).map((p) => ({ ...p.position, z: 0.001 }));
     for (const q of pts) {
       const dansContour = Math.abs(enroulement(q)) > Math.PI;
-      const masque = estMasque(silhouetteMasques(q, POTEAU()), s.azimut, s.hauteur);
+      const masque = estMasque(silhouetteMasques(q, POTEAU()), s.azimut!, s.hauteur);
       if (dansContour === masque) accord++;
     }
     // Les tranches de 2° du socle arrondissent le bord : accord sur presque tous les points.

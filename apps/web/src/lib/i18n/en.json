@@ -1281,6 +1281,8 @@
 "Aucun calcul qualifié pour cette étude.": "No qualified calculation is available for this study.",
 "Azimut géographique (°)": "Geographic azimuth (°)",
 "Fuseau horaire du site non renseigné : non évalué. Saisissez un fuseau IANA.": "Site time zone not given: not evaluated. Enter an IANA time zone.",
+"Fuseau à préciser : non évalué. Une abréviation (CST, IST) désigne plusieurs heures et un décalage signé ignore les changements d’heure ; saisissez un fuseau « Région/Ville ».": "Time zone to be specified: not evaluated. An abbreviation (CST, IST) stands for several times and a signed offset ignores clock changes; enter a “Region/City” time zone.",
+"À un pôle, l’azimut du soleil n’est pas défini : non évalué. La hauteur reste calculée.": "At a pole, the sun’s azimuth is undefined: not evaluated. The altitude is still computed.",
 "fuseau non évalué": "time zone not evaluated",
 "Non évalué : instant invalide ou ambigu.": "Not evaluated: invalid or ambiguous instant.",
 "Aucun calcul pour l’instant.": "No computation yet.",
@@ -21969,5 +21971,8 @@
 "étiré sur {0}, pas recalculé : aucune de ses formules ne lit une option {1}.": "stretched along {0}, not recalculated: none of its formulas reads a {1} option.",
 "étiré, pas recalculé, car l'échelle n'est pas dans ses axes.": "stretched, not recalculated, because the scale is not along its axes.",
 "contient des composants dynamiques, étirés avec lui et pas recalculés.": "contains dynamic components, stretched with it and not recalculated.",
-"« {0} » n'admet pas {1} : valeurs possibles {2}.": "“{0}” does not accept {1}: possible values {2}."
+"« {0} » n'admet pas {1} : valeurs possibles {2}.": "“{0}” does not accept {1}: possible values {2}.",
+"Capturer l'ombre : cette heure n'existe pas ce jour-là (passage à l'heure d'été), aucun instant n'est calculé.": "Capture the shadow: this time does not exist that day (start of summer time), no instant is computed.",
+"Capturer l'ombre : cette heure existe deux fois ce jour-là (retour à l'heure d'hiver), l'instant n'est pas unique.": "Capture the shadow: this time occurs twice that day (end of summer time), the instant is not unique.",
+"Capturer l'ombre : à un pôle, l'azimut du soleil n'est pas défini ; l'ombre n'est pas évaluée.": "Capture the shadow: at a pole, the sun's azimuth is undefined; the shadow is not assessed."
 }

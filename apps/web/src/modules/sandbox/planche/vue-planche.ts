@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, auPole, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -230,6 +230,7 @@ export interface OptionsAffichage {
   readonly annee: number;
   readonly longitude: number | null;
   readonly decalage: number | null;
+  readonly heureLegaleIndisponible?: boolean;
   /** (Extension « Emplacement ») Nord vrai, en degrés depuis l'axe vert dans le sens horaire ; flèche du nord affichée. */
   readonly nord: number;
   readonly flecheNord: boolean;
@@ -243,7 +244,7 @@ export interface OptionsAffichage {
 }
 /** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
 export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, heureLegaleIndisponible: false, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -850,7 +851,7 @@ export class VuePlanche {
   }
 
   /** Capture une scène de la liste sans la rappeler dans l'historique ni changer la vue après la lecture GPU. */
-  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
+  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null|string): Promise<Blob|null> {
     const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
     const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
@@ -861,7 +862,9 @@ export class VuePlanche {
       if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
       const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
       this.poserOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
-        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
+        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,
+          // Un motif (table absente, heure sautée ou répétée) : aucun soleil placé, donc aucune ombre.
+          decalage:typeof decalage==="number"?decalage:null,heureLegaleIndisponible:typeof decalage==="string"}:{}),
         ...(style?{modeFace:style}:{})});
       this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
       // captureDefinition rend la toile lue immédiatement ; seul l'encodage du Blob est asynchrone.
@@ -872,7 +875,7 @@ export class VuePlanche {
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
       this.poserEchellePoche(poche);
-      this.poserOptions(options);
+      this.poserOptions({...options,heureLegaleIndisponible:options.heureLegaleIndisponible??false});
       if(avant)this.majModele(avant);
       // Un étage en cours de glisser reste sous le doigt.
       if(eclate&&glisse.size)this.glisserEtages(glisse);
@@ -4469,8 +4472,9 @@ export class VuePlanche {
   /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
   private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
-    this.moteur.shadowMap.enabled = this.options.ombres;
-    this.soleil.castShadow = this.options.ombres;
+    const ombresSolaires = this.options.ombres && !this.sansSoleil;
+    this.moteur.shadowMap.enabled = ombresSolaires;
+    this.soleil.castShadow = ombresSolaires;
     this.majSoleil();
     this.majFlecheNord();
   }
@@ -4484,6 +4488,10 @@ export class VuePlanche {
     // Calcul pur du modèle (`soleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
     // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
+    if (this.sansSoleil) {
+      this.soleil.intensity = intensiteLumiere(false);
+      return;
+    }
     const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
     const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     const d = 120;
@@ -4492,12 +4500,17 @@ export class VuePlanche {
     this.soleil.intensity = intensiteLumiere(this.options.ombres);
   }
 
+  /** Aucun soleil à placer : heure légale non évaluée, ou pôle (azimut non défini). */
+  private get sansSoleil(): boolean {
+    return this.options.heureLegaleIndisponible === true || auPole(this.options.latitude);
+  }
+
   /**
    * Sans ombres, la lumière part de la caméra vers la cible (SketchUp sans « soleil pour l'ombrage ») : la face tournée
    * vers soi est blanche, quel que soit le point de vue. Avec ombres, le soleil calculé (`majSoleil`) reste en place.
    */
   private eclairerDepuisCamera(): void {
-    if (this.options.ombres) return;
+    if (this.options.ombres && !this.sansSoleil) return;
     this.soleil.position.copy(this.camera.position);
     this.soleil.target.position.copy(this.cible);
     this.soleil.target.updateMatrixWorld();

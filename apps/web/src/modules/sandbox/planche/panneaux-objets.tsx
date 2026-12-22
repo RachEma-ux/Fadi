@@ -1854,11 +1854,15 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
   const hs = Math.floor(s.heureSolaire);
   const ms = Math.round((s.heureSolaire - hs) * 60);
   const fuseau = emplacement?.fuseau ?? "";
+  // (F17) Fuseau déclaré, instant non résolu par le serveur : l'heure reste légale, et rien de ce qui en dépend n'est chiffré.
+  const nonEvaluee = options.heureLegaleIndisponible === true;
+  const legale = s.legale || nonEvaluee;
+  const valeur = (texte: string) => (nonEvaluee ? t("planche.f17.fuseau.valeur") : texte);
   return (
-    <div className="planche-options" data-planche-ombres data-planche-ombres-heure={s.legale ? "legale" : "solaire"}>
+    <div className="planche-options" data-planche-ombres data-planche-ombres-heure={nonEvaluee ? "non-evaluee" : s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
-      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} resume={t(s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
+      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} alerte={nonEvaluee} resume={t(nonEvaluee ? "planche.section.date-heure.non-evaluee" : s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
       <label>
         {t("planche.l5.ombres.date")}
         <input
@@ -1872,7 +1876,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
         />
       </label>
       <label>
-        {t(s.legale ? "planche.l5.ombres.heure-legale" : "planche.l5.ombres.heure-solaire")} : {h}:{String(mn).padStart(2, "0")}
+        {t(legale ? "planche.l5.ombres.heure-legale" : "planche.l5.ombres.heure-solaire")} : {h}:{String(mn).padStart(2, "0")}
         <input type="range" min={0} max={24} step={0.25} value={options.heure} onChange={(e) => onOptions({ heure: Number(e.target.value) })} data-planche-option="heure" />
       </label>
       <label>
@@ -1888,13 +1892,13 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
       {!emplacement && <p className="inspecteur-aide" data-planche-ombres-fuseau-absent>{t("planche.l5.ombres.fuseau-sans-emplacement")}</p>}
       <dl data-planche-ombres-soleil>
         <dt>{t("planche.l5.ombres.solaire-vraie")}</dt>
-        <dd data-planche-ombres-solaire={s.heureSolaire}>{`${hs % 24}:${String(ms % 60).padStart(2, "0")}`}</dd>
+        <dd data-planche-ombres-solaire={nonEvaluee ? "" : s.heureSolaire}>{valeur(`${hs % 24}:${String(ms % 60).padStart(2, "0")}`)}</dd>
         <dt>{t("planche.l5.ombres.equation")}</dt>
-        <dd>{eqTexte}</dd>
+        <dd>{valeur(eqTexte)}</dd>
         <dt>{t("planche.l5.ombres.azimut")}</dt>
-        <dd data-planche-ombres-azimut={s.azimut}>{`${virgule(s.azimut, 1)}°`}</dd>
+        <dd data-planche-ombres-azimut={nonEvaluee ? "" : (s.azimut ?? "")}>{s.azimut === null ? t("planche.f17.fuseau.valeur") : valeur(`${virgule(s.azimut, 1)}°`)}</dd>
         <dt>{t("planche.l5.ombres.hauteur")}</dt>
-        <dd data-planche-ombres-hauteur={s.hauteur}>{`${virgule(s.hauteur, 1)}°`}</dd>
+        <dd data-planche-ombres-hauteur={nonEvaluee ? "" : s.hauteur}>{valeur(`${virgule(s.hauteur, 1)}°`)}</dd>
       </dl>
       <p className="inspecteur-aide">{t("planche.l5.ombres.source")}</p>
       </SectionPliable>
