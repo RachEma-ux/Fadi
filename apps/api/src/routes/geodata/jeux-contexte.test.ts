@@ -7,13 +7,14 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COUCHES_OSM_EMPRISE, LIMITES_LECTURE_EMPRISE, maillesDeEmprise, type ObjetOsm } from "@parcours/geodata-model";
+import { COUCHES_OSM_EMPRISE, LIMITES_LECTURE_EMPRISE, lireFiltreClasse, maillesDeEmprise, reponseObjetsEmpriseOsm, type ObjetOsm } from "@parcours/geodata-model";
 import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.js";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { compterObjets, jeuxContexteRouter, lireFiltreRequete } = await import("./jeux-contexte.js");
+const { compterObjets, jeuxContexteRouter } = await import("./jeux-contexte.js");
+const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
 let fermer = () => {};
@@ -83,6 +84,22 @@ describe("T12-2 · compte d'une couche OpenStreetMap depuis le cache", () => {
     const s = stock(Array.from({ length: n }, (_, i) => route(`w${String(i).padStart(5, "0")}`, "service")));
     expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, s, T))
       .toEqual({ etat: "compte", nombre: LIMITES_LECTURE_EMPRISE.objetsMax, auDela: true });
+  });
+  it("témoin : au-dessus de la limite sans filtre, en dessous avec ; compté prêt puis lu sans 413 (même filtre, même limite)", async () => {
+    const max = LIMITES_LECTURE_EMPRISE.objetsMax;
+    const objets = [
+      ...Array.from({ length: max }, (_, i) => route(`s${String(i).padStart(5, "0")}`, "service")),
+      ...Array.from({ length: 3 }, (_, i) => route(`p${i}`, "primary")),
+    ];
+    const s = stock(objets);
+    const filtre = { propriete: "highway", valeurs: ["primary"] };
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, s, T)).toEqual({ etat: "compte", nombre: max, auDela: true });
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, filtre, s, T)).toEqual({ etat: "compte", nombre: 3, auDela: false });
+    const stockLu = await s.lire("voirie", maillesDeEmprise(emprise, 16) ?? []);
+    expect(reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T).statut).toBe(413);
+    const lu = reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T, filtre);
+    expect(lu.statut).toBe(200);
+    expect(lu.statut === 200 && (lu.corps["objets"] as unknown[]).length).toBe(3);
   });
   it("rend « non évalué » quand une maille n'est pas lue, jamais zéro", async () => {
     expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, stock([], false), T))

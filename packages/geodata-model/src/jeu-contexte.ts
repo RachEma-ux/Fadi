@@ -14,6 +14,7 @@
  * Aucune donnée ici : gabarits, jeux et comptes vivent en base et passent par l'API (T12-2).
  */
 import { z } from "zod";
+import { BORNES_FILTRE_CLASSE } from "./filtre-classe.js";
 
 // ——— Limites et choix ———
 
@@ -165,8 +166,8 @@ export const schemaCoucheJeu = z.strictObject({
    * `highway` : `primary`, `secondary`) ; `null` = tous. Le serveur refuse une propriété que la couche n'expose pas.
    */
   filtre: z.strictObject({
-    propriete: z.string().trim().min(1).max(64),
-    valeurs: z.array(z.string().trim().min(1).max(64)).min(1).max(20),
+    propriete: z.string().trim().min(1).max(BORNES_FILTRE_CLASSE.longueurMax),
+    valeurs: z.array(z.string().trim().min(1).max(BORNES_FILTRE_CLASSE.longueurMax)).min(1).max(BORNES_FILTRE_CLASSE.valeursMax),
   }).nullable().default(null),
 });
 export const schemaJeuContexte = z.strictObject({

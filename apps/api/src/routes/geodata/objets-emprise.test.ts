@@ -43,7 +43,10 @@ describe("F09.9 · emprise de lecture", () => {
   });
   it("répond 400 avant toute lecture à une demande invalide", async () => {
     for (const q of ["", "?version=v", "?bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,0.001", "?version=v&bbox=0,0,1,1",
-      "?version=v&bbox=a,0,0.001,0.001", "?version=v/x&bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,0.001,0.001&autre=1"]) {
+      "?version=v&bbox=a,0,0.001,0.001", "?version=v/x&bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,0.001,0.001&autre=1",
+      // T12 : filtre incomplet ou hors bornes (mêmes règles que le comptage).
+      "?version=v&bbox=0,0,0.001,0.001&propriete=highway", "?version=v&bbox=0,0,0.001,0.001&valeurs=primary",
+      `?version=v&bbox=0,0,0.001,0.001&propriete=highway&valeurs=${Array.from({ length: 21 }, (_, i) => `v${i}`).join(",")}`]) {
       const r = await fetch(`${base}/couches/c1/objets-emprise${q}`);
       expect(r.status, q).toBe(400);
     }

@@ -22,16 +22,16 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  COUCHES_OSM_EMPRISE, LIMITES_LECTURE_EMPRISE, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, maillesDeEmprise,
-  reponseObjetsEmpriseOsm, resumeJeu, validerGabarit, validerJeu,
-  type CompteObjets, type CoucheJeu, type EmpriseContexte, type GabaritContexte, type JeuContexte,
+  LIMITES_LECTURE_EMPRISE, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
+  resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
+  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type JeuContexte,
 } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import type { StockageOsm } from "../../lib/geodata/osm-emprise.js";
 import { newUuidV7, RE_UUID } from "../../lib/ids.js";
-import { coucheLisibleEmprise, lireEmprise } from "./objets-emprise.js";
+import { coucheLisibleEmprise, demandeEmprise, filtreExpose, lireEmprise, selectionEmprise } from "./objets-emprise.js";
 
 export const jeuxContexteRouter = Router();
 
@@ -42,69 +42,42 @@ const identifiantJeu = z.string().regex(RE_UUID);
 
 // ——— Comptes ———
 
-/** Filtre lu de la requête de compte : `propriete` et `valeurs` (liste séparée par des virgules), ensemble ou pas du tout. */
-export function lireFiltreRequete(propriete: string | undefined, valeurs: string | undefined): CoucheJeu["filtre"] | undefined {
-  if (propriete === undefined && valeurs === undefined) return null;
-  const liste = (valeurs ?? "").split(",").map((v) => v.trim()).filter(Boolean);
-  const p = (propriete ?? "").trim();
-  if (!p || p.length > 64 || liste.length < 1 || liste.length > 20 || liste.some((v) => v.length > 64)) return undefined;
-  return { propriete: p, valeurs: liste };
-}
-
-type Filtre = CoucheJeu["filtre"];
-const garde = (p: Record<string, unknown>, f: NonNullable<Filtre>) => f.valeurs.includes(String(p[f.propriete] ?? ""));
+type Filtre = FiltreClasse | null;
 
 /**
- * Compte des objets d'une couche lisible dans l'emprise, arrêté à la limite plus un. `null` = couche non lisible (404).
- * Une propriété de filtre que la couche n'expose pas est refusée (`"filtre-refuse"`). Une couche OpenStreetMap est lue
- * dans le cache, sans appel au fournisseur : une maille non lue ou non évaluée donne « non évalué ».
+ * Compte des objets d'une couche lisible dans l'emprise, arrêté à la limite plus un, par la même sélection que la
+ * lecture des objets (`selectionEmprise`, `selectionObjetsOsm`) : même filtre, même limite. `null` = couche non lisible
+ * (404). Une propriété de filtre que la couche n'expose pas est refusée (`"filtre-refuse"`). Une couche OpenStreetMap est
+ * comptée dans le cache, sans appel au fournisseur : une maille non lue ou non évaluée donne « non évalué ».
  */
 export async function compterObjets(userId: string, coucheId: string, version: string, emprise: EmpriseContexte, filtre: Filtre,
   stockage: StockageOsm = stockagePg, maintenant = new Date()): Promise<CompteObjets | null | "filtre-refuse"> {
   const max = LIMITES_LECTURE_EMPRISE.objetsMax;
   const osm = coucheOsmDeId(coucheId);
   if (osm) {
-    if (filtre && !COUCHES_OSM_EMPRISE[osm].proprietesExposees.includes(filtre.propriete)) return "filtre-refuse";
-    const mailles = maillesDeEmprise(emprise, 16) ?? [];
-    // Le cache des mailles est déjà en mémoire (16 mailles au plus) : le compte se fait après filtre, sans borne de lecture.
-    const r = reponseObjetsEmpriseOsm(osm, version, emprise, await stockage.lire(osm, mailles), Number.MAX_SAFE_INTEGER, maintenant);
+    const mailles = maillesDeEmprise(emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
+    const r = selectionObjetsOsm(osm, version, emprise, await stockage.lire(osm, mailles), max, maintenant, filtre);
     if (r.statut === 404) return null;
     if (r.statut === 409) return { etat: "non-evalue", motif: "maille-non-lue" };
+    if (r.statut === 400) return r.extra["champs"] && (r.extra["champs"] as string[]).includes("propriete") ? "filtre-refuse" : { etat: "non-evalue", motif: "emprise-refusee" };
     if (r.statut !== 200) return { etat: "non-evalue", motif: "emprise-refusee" };
-    const objets = ((r.corps as { objets?: { proprietes?: Record<string, unknown> }[] }).objets ?? []);
-    const n = filtre ? objets.filter((o) => garde(o.proprietes ?? {}, filtre)).length : objets.length;
-    return { etat: "compte", nombre: Math.min(n, max), auDela: n > max };
+    return r.auDela ? { etat: "compte", nombre: max, auDela: true } : { etat: "compte", nombre: r.objets.length, auDela: false };
   }
   const c = await coucheLisibleEmprise(userId, coucheId, version);
   if (!c) return null;
   if (c["raster"] !== null && c["raster"] !== undefined) return { etat: "non-evalue", motif: "couche-matricielle" };
-  const exposees = Array.isArray(c["proprietes_exposees"]) ? (c["proprietes_exposees"] as unknown[]) : [];
-  if (filtre && !exposees.includes(filtre.propriete)) return "filtre-refuse";
-  const [ouest, sud, est, nord] = emprise;
-  const [r] = await requete<{ n: string }>(
-    `SELECT count(*) AS n FROM (SELECT 1 FROM geodata_objets
-      WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
-        AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
-        AND ($7::text IS NULL OR proprietes->>$7 = ANY($8::text[]))
-      LIMIT $6) AS t`,
-    [coucheId, ouest, sud, est, nord, max + 1, filtre?.propriete ?? null, filtre?.valeurs ?? []]);
+  if (!filtreExpose(filtre, c["proprietes_exposees"])) return "filtre-refuse";
+  const sel = selectionEmprise(coucheId, emprise, filtre, max);
+  const [r] = await requete<{ n: string }>(`SELECT count(*) AS n FROM (SELECT 1 ${sel.depuis} ${sel.limite}) AS t`, sel.valeurs);
   const n = Number(r?.n ?? 0);
   return { etat: "compte", nombre: Math.min(n, max), auDela: n > max };
 }
 
-const demandeCompte = z.strictObject({
-  version: identifiant,
-  bbox: z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v)))).pipe(
-    z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
-  propriete: z.string().max(64).optional(),
-  valeurs: z.string().max(1400).optional(),
-});
-
 jeuxContexteRouter.get("/couches/:id/objets-emprise/compte", async (req, res) => {
   const coucheId = identifiant.safeParse(req.params["id"]);
-  const d = demandeCompte.safeParse(req.query);
+  const d = demandeEmprise.safeParse(req.query);
   const emprise = d.success ? lireEmprise(d.data.bbox) : null;
-  const filtre = d.success ? lireFiltreRequete(d.data.propriete, d.data.valeurs) : undefined;
+  const filtre = d.success ? lireFiltreClasse(d.data.propriete, d.data.valeurs) : undefined;
   if (!coucheId.success || !d.success || !emprise || filtre === undefined) {
     return erreur(res, 400, "invalid_input", "Version, emprise (ouest,sud,est,nord en WGS 84, bornée) et filtre éventuel attendus.", { champs: ["version", "bbox", "propriete", "valeurs"] });
   }
@@ -191,7 +164,7 @@ async function lireJeu(espaceId: string, id: string, userId: string, ex?: Execut
   const jeu: JeuContexte = {
     nom: l.nom, gabaritId: l.gabarit_id, origineCentre: l.origine_centre === "site" ? "site" : "vue", coteM: Number(l.cote_m),
     centre: { repere: "geographic", longitude: Number(l.lon), latitude: Number(l.lat) },
-    couches: couches.map((c) => ({ coucheId: c.couche_id, versionId: c.version_id, plafond: Number(c.plafond), filtre: (c.filtre ?? null) as Filtre })),
+    couches: couches.map((c) => ({ coucheId: c.couche_id, versionId: c.version_id, plafond: Number(c.plafond), filtre: (c.filtre ?? null) as CoucheJeu["filtre"] })),
   };
   return { id: l.id, revision: Number(l.revision), sitePrive: l.site_prive, modifieLe: l.modifie_le, jeu,
     centre: centreRendu(jeu, l.site_prive, l.proprietaire_id === userId) };

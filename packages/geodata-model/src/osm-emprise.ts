@@ -31,6 +31,11 @@ export function octetsUtf8(texte: string): number {
   return n;
 }
 
+import { objetRetenuParFiltre, type FiltreClasse } from "./filtre-classe.js";
+
+/** Mailles au plus d'une lecture à l'emprise (4 × 4 pour un côté de 0,02° décalé sur la grille). */
+export const MAILLES_MAX_EMPRISE_OSM = 16;
+
 /** Pas de la grille des mailles, en degrés. */
 export const PAS_MAILLE_OSM = 0.01;
 /** Côté du bloc anonymisé, en mailles (3 × 3 mailles, soit 0,03°). */
@@ -394,18 +399,42 @@ export type ReponseObjetsOsm =
   | { readonly statut: 400 | 404 | 409 | 413; readonly code: string; readonly message: string; readonly extra: Record<string, unknown> };
 
 /**
- * Réponse de `GET /couches/:id/objets-emprise` pour une couche lue à l'emprise : toutes les mailles de l'emprise doivent
- * être lues et valides (sinon 409 qui nomme chaque maille à lire et son motif) ; au-delà de `max` objets, 413 sans objet.
- * Même forme que la réponse des couches publiées (provenance, objets avec propriétés exposées).
+ * Objets d'une emprise retenus par le filtre, arrêtés à `max` + 1 : au-delà, `auDela` sans aucun objet (rien n'est
+ * tronqué ni trié pour rien). Dédoublonnés par code, triés par code.
  */
-export function reponseObjetsEmpriseOsm(couche: CoucheOsm, version: string, emprise: EmpriseOsm, stock: readonly MailleLueOsm[], max: number,
-  maintenant: Date, lecture: LectureFicheConnecteur): ReponseObjetsOsm {
+export function objetsOsmRetenus(mailles: readonly { readonly objets: readonly ObjetOsm[] }[], emprise: EmpriseOsm, filtre: FiltreClasse | null, max: number):
+  { readonly objets: ObjetOsm[]; readonly auDela: boolean } {
+  const vus = new Map<string, ObjetOsm>();
+  for (const m of mailles) for (const ob of m.objets) {
+    if (vus.has(ob.code) || !objetRetenuParFiltre(ob.proprietes, filtre)) continue;
+    const e = empriseObjetOsm(ob.geometrie);
+    if (!e || !recoupe(e, emprise)) continue;
+    vus.set(ob.code, ob);
+    if (vus.size > max) return { objets: [], auDela: true };
+  }
+  return { objets: [...vus.values()].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)), auDela: false };
+}
+
+export type SelectionOsm =
+  | { readonly statut: 200; readonly objets: ObjetOsm[]; readonly auDela: boolean; readonly lues: readonly MailleLueOsm[] }
+  | { readonly statut: 400 | 404 | 409; readonly code: string; readonly message: string; readonly extra: Record<string, unknown> };
+
+/**
+ * Sélection d'une lecture à l'emprise (T12) : version, filtre sur une propriété exposée, mailles toutes lues et valides,
+ * puis objets retenus arrêtés à `max` + 1. Partagée par la lecture des objets et par leur comptage : un jeu compté
+ * « prêt » se lit sans 413.
+ */
+export function selectionObjetsOsm(couche: CoucheOsm, version: string, emprise: EmpriseOsm, stock: readonly MailleLueOsm[], max: number,
+  maintenant: Date, lecture: LectureFicheConnecteur, filtre: FiltreClasse | null = null): SelectionOsm {
   const decl = COUCHES_OSM_EMPRISE[couche];
   if (version !== decl.versionId) return { statut: 404, code: "not_found", message: "Couche introuvable.", extra: {} };
-  // Fiche absente, invalide ou usage non couvert : couche inactive, même réponse qu'une couche inconnue (aucun objet servi).
+  // Fiche absente, invalide ou usage non couvert : couche inactive, même réponse qu'une couche inconnue (aucun objet servi
+  // ni compté).
   if (lecture.etat !== "valide" || motifFicheConnecteur(lecture, USAGES_OSM_EMPRISE)) return { statut: 404, code: "not_found", message: "Couche introuvable.", extra: {} };
-  const { fiche } = lecture;
-  const mailles = maillesDeEmprise(emprise, 16);
+  if (filtre && !decl.proprietesExposees.includes(filtre.propriete)) {
+    return { statut: 400, code: "invalid_input", message: "Propriété de filtre non exposée par la couche.", extra: { champs: ["propriete"] } };
+  }
+  const mailles = maillesDeEmprise(emprise, MAILLES_MAX_EMPRISE_OSM);
   if (!mailles) return { statut: 400, code: "invalid_input", message: "Emprise trop large pour les mailles OpenStreetMap.", extra: { champs: ["bbox"] } };
   const lues = stock.filter((m) => mailles.includes(m.maille) && m.etat === "lue" && mailleValide(m.lueLe, maintenant));
   const aLire = mailles.filter((m) => !lues.some((l) => l.maille === m));
@@ -416,8 +445,23 @@ export function reponseObjetsEmpriseOsm(couche: CoucheOsm, version: string, empr
       extra: { mailles: aLire.map((m) => ({ maille: m, emprise: empriseMaille(m), motif: stock.find((s) => s.maille === m)?.motif ?? MOTIFS_OSM.nonLue })) },
     };
   }
-  const objets = objetsDansEmprise(lues, emprise);
-  if (objets.length > max) return { statut: 413, code: "volume", message: `Plus de ${max} objets dans l'emprise : réduisez-la.`, extra: {} };
+  return { statut: 200, ...objetsOsmRetenus(lues, emprise, filtre, max), lues };
+}
+
+/**
+ * Réponse de `GET /couches/:id/objets-emprise` pour une couche lue à l'emprise : toutes les mailles de l'emprise doivent
+ * être lues et valides (sinon 409 qui nomme chaque maille à lire et son motif) ; au-delà de `max` objets retenus (après le filtre), 413 sans objet.
+ * Même forme que la réponse des couches publiées (provenance, objets avec propriétés exposées).
+ */
+export function reponseObjetsEmpriseOsm(couche: CoucheOsm, version: string, emprise: EmpriseOsm, stock: readonly MailleLueOsm[], max: number,
+  maintenant: Date, lecture: LectureFicheConnecteur, filtre: FiltreClasse | null = null): ReponseObjetsOsm {
+  const decl = COUCHES_OSM_EMPRISE[couche];
+  const sel = selectionObjetsOsm(couche, version, emprise, stock, max, maintenant, lecture, filtre);
+  if (sel.statut !== 200) return sel;
+  if (lecture.etat !== "valide") return { statut: 404, code: "not_found", message: "Couche introuvable.", extra: {} };
+  const { fiche } = lecture;
+  if (sel.auDela) return { statut: 413, code: "volume", message: `Plus de ${max} objets dans l'emprise : réduisez-la.`, extra: {} };
+  const { objets, lues } = sel;
   const bases = [...new Set(lues.map((l) => l.baseOsm).filter((b): b is string => b !== null))].sort();
   return {
     statut: 200,
