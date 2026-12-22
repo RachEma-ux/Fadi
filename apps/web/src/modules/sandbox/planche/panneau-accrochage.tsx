@@ -24,6 +24,7 @@ import {
   repartition,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { SectionPliable } from "./section-pliable";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ACCROCHAGE, GENRE_FORCE, type Disponibilite, type IdCommandeAccrochage } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -202,7 +203,7 @@ export function PanneauMetreMesure({ derniere, zeroNgf, unite, separateur, guide
 
 const UNITES: readonly UniteSaisie[] = ["m", "cm", "mm", "pieds-pouces"];
 
-export function SectionUnites({ modele, lecture, onUnite }: { modele: Modele; lecture: boolean; onUnite: (u: UniteSaisie) => void }) {
+export function SectionUnites({ modele, lecture, onUnite, precision, children }: { modele: Modele; lecture: boolean; onUnite: (u: UniteSaisie) => void; /** Précision d'affichage, écrite : « 0,00 ». */ precision: string; children?: ReactNode }) {
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const unite = r.uniteSaisie ?? "m";
   const controle = useMemo(() => {
@@ -212,8 +213,10 @@ export function SectionUnites({ modele, lecture, onUnite }: { modele: Modele; le
       return null;
     }
   }, [modele, unite]);
+  const ecarts = controle?.ecarts ?? 0;
+  const resume = !controle ? t("planche.section.unites.refus") : ecarts > 0 ? t(ecarts === 1 ? "planche.section.ecarts.un" : "planche.section.ecarts", { n: String(ecarts) }) : t("planche.section.unites", { unite: t(`planche.unites.${unite}`), precision });
   return (
-    <>
+    <SectionPliable nom="unites" titre={t("planche.infomodele.unites")} alerte={!controle || ecarts > 0} resume={resume}>
       <label>
         {t("planche.unites.affichage")}
         <select value={unite} disabled={lecture} onChange={(e) => onUnite(e.target.value as UniteSaisie)} data-planche-unite>
@@ -229,7 +232,8 @@ export function SectionUnites({ modele, lecture, onUnite }: { modele: Modele; le
           {controle ? t("planche.unites.controle.valeur", { ecarts: String(controle.ecarts), valeurs: controle.valeurs.toLocaleString("fr-CH") }) : t("planche.unites.controle.refus")}
         </dd>
       </div>
-    </>
+      {children}
+    </SectionPliable>
   );
 }
 
@@ -250,8 +254,7 @@ export function SectionParametres({ modele, lecture, separateur, onParametre, on
   const [valeur, setValeur] = useState("");
   const p = choisi ? r.parametres?.[choisi] : undefined;
   return (
-    <>
-      <h4>{t("planche.parametres.titre")}</h4>
+    <SectionPliable nom="parametres" titre={t("planche.parametres.titre")} resume={t(parametres.length === 0 ? "planche.section.parametres.aucun" : parametres.length === 1 ? "planche.section.parametres.un" : "planche.section.parametres", { n: String(parametres.length) })}>
       {parametres.length === 0 ? (
         <p className="inspecteur-aide" data-planche-parametres="aucun">{t("planche.parametres.aucun")}</p>
       ) : (
@@ -277,7 +280,7 @@ export function SectionParametres({ modele, lecture, separateur, onParametre, on
         <button type="button" disabled={lecture || !p} onClick={() => { if (p) onSupprimerParametre(p.id); setChoisi(null); setNom(""); setValeur(""); }} data-planche-parametre-supprimer>{t("planche.parametres.supprimer")}</button>
       </div>
       <p className="inspecteur-aide">{t("planche.parametres.aide")}</p>
-    </>
+    </SectionPliable>
   );
 }
 

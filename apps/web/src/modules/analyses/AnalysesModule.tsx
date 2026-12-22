@@ -9,9 +9,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { CHECK_STATUS_LABELS, type CheckStatus, type TraceableCheck } from "@parcours/domain-model";
 import { api, type AnalysesView } from "../../lib/api";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
 
-const fmt = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(LOCALE, { maximumFractionDigits: digits }) : "Non renseigné");
+const fmt = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(NOMBRES, { maximumFractionDigits: digits }) : "Non renseigné");
 const m2 = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? `${fmt(v, digits)} m²` : "Non renseigné");
 const pad2 = (n: number) => String(n).padStart(2, "0");
 

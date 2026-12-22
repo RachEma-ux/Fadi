@@ -337,7 +337,7 @@ function FormulairePose(p: PropsPanneauReseaux & { readonly pose: PoseAppareilVu
     <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
       <option value="">{t("planche.reseaux.non-saisi")}</option>
       {(p.circuits ?? []).map((c) => (
-        <option key={c.id} value={c.id}>
+        <option key={c.id} value={c.id} translate="no">
           {c.nom}
         </option>
       ))}
@@ -473,7 +473,7 @@ function ListeCables(p: PropsPanneauReseaux) {
           return (
             <div key={l.circuit.id} data-planche-reseaux-cables-circuit={l.circuit.id}>
               <p className="planche-reseaux-cables-titre">
-                <b>{l.circuit.nom}</b> {t("planche.reseaux.cables.resume", { appareils: String(l.appareils), cables: String(siens.length), longueur: l.longueur === null ? t("planche.reseaux.non-evaluee") : m(l.longueur) })}
+                <b translate="no">{l.circuit.nom}</b> {t("planche.reseaux.cables.resume", { appareils: String(l.appareils), cables: String(siens.length), longueur: l.longueur === null ? t("planche.reseaux.non-evaluee") : m(l.longueur) })}
               </p>
               <table className="planche-reseaux-table">
                 <thead>
@@ -487,7 +487,7 @@ function ListeCables(p: PropsPanneauReseaux) {
                 <tbody>
                   {siens.map((c) => (
                     <tr key={c.id} className={p.cableChoisi === c.id ? "sel" : ""} onClick={() => p.onChoisirCable?.(c.id)} data-planche-reseaux-cable={c.id}>
-                      <td>{c.nom}</td>
+                      <td translate="no">{c.nom}</td>
                       <td className="n">{m(c.trace)}</td>
                       <td className="n">{c.reserve === null ? t("planche.reseaux.non-saisi") : m(c.reserve)}</td>
                       <td className="n" data-planche-reseaux-cable-total={c.total}>{m(c.total)}</td>
@@ -538,7 +538,7 @@ function FormulaireCable(p: PropsPanneauReseaux & { readonly pose: CableVue }) {
             <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
               <option value="">{t("planche.reseaux.non-saisi")}</option>
               {(p.circuits ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} translate="no">
                   {c.nom}
                 </option>
               ))}
@@ -731,7 +731,7 @@ function Nomenclature(p: PropsPanneauReseaux) {
         <tbody>
           {n.cables.map((l) => (
             <tr key={l.circuit} data-planche-reseaux-nomenclature-circuit={l.circuit}>
-              <td>{l.nom}</td>
+              <td translate="no">{l.nom}</td>
               <td>{l.cable ?? t("planche.reseaux.non-saisi")}</td>
               <td className="n">{l.nombre}</td>
               <td className="n">{l.longueur === null ? t("planche.reseaux.non-evaluee") : `${texteMetres(l.longueur, p.separateur)} m`}</td>

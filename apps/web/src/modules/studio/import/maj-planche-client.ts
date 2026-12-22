@@ -5,7 +5,7 @@
  */
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 
 export interface PorteeVariante { projectId: string; studyId: string; variantId: string }
 /** `interrompu` : une partie de la Planche est dans la variante, sans ligne « Source ». */
@@ -60,11 +60,11 @@ export const sansCouleursSuivies = (l: readonly StudioChangementMaj[]): StudioCh
 export function resumeMaj(l: readonly StudioChangementMaj[], studio: boolean): { quantite: string; etat: string }[] {
   const groupes = new Map<string, { c: StudioChangementMaj; n: number }>();
   for (const c of l) { const k = `${natureDe(c.type)[0]} ${c.etat}`, g = groupes.get(k); if (g) g.n++; else groupes.set(k, { c, n: 1 }); }
-  return [...groupes.values()].map(({ c, n }) => ({ quantite: `${n.toLocaleString(LOCALE)} ${natureDe(c.type)[n > 1 ? 1 : 0]}`, etat: etatDe(c, studio, n) }));
+  return [...groupes.values()].map(({ c, n }) => ({ quantite: `${n.toLocaleString(NOMBRES)} ${natureDe(c.type)[n > 1 ? 1 : 0]}`, etat: etatDe(c, studio, n) }));
 }
 
 export const libelleNonCopies = ({ nombre: n, volumes }: ApercuMaj["nonCopies"]): string => {
-  const N = n.toLocaleString(LOCALE);
+  const N = n.toLocaleString(NOMBRES);
   return n === volumes ? (n > 1 ? `${N} volumes sans classe restent dans la Planche : ils peuvent venir du terrain importé.` : "1 volume sans classe reste dans la Planche : il peut venir du terrain importé.")
     : n > 1 ? `${N} éléments sans classe restent dans la Planche : ils peuvent venir du terrain importé.` : "1 élément sans classe reste dans la Planche : il peut venir du terrain importé.";
 };

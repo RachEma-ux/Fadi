@@ -13,6 +13,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-point-de-base";
@@ -24,7 +25,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -108,7 +109,6 @@ check("H = niveau de référence", (await section.locator("[data-planche-point-d
 // Système vertical : une seule valeur, saisie avec le ±0,00 ; le point de base la montre et la garde.
 const verticalPointDeBase = section.locator("[data-planche-point-de-base-vertical]");
 check("système vertical du point de base : en lecture seule, non déclaré", (await verticalPointDeBase.getAttribute("data-planche-point-de-base-vertical")) === "" && (await section.locator("[data-planche-point-de-base-champ='systemeVertical']").count()) === 0);
-await page.locator("[data-planche-zero] summary").click();
 await page.locator("[data-planche-zero-systeme]").fill("NGF-IGN69");
 await page.locator("[data-planche-zero-systeme]").press("Enter");
 await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "NGF-IGN69");

@@ -95,7 +95,7 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
             else { setLigne(l.cle); onMontrer([],l.occurrences.map((o)=>cleOccurrenceMetre(o.chemin))); }
           }}>{valeurComp(l)}</button></th><td>{l.occurrences.length}</td><td>{l.definitions.length}</td>
           <td><details><summary>{t("planche.f11.lot.occurrences")}</summary><ul>{l.occurrences.map((o)=><li key={cleOccurrenceMetre(o.chemin)}>
-            <button type="button" title={o.chemin.join(" / ")} onClick={() => { setLigne(l.cle); onMontrer([], [cleOccurrenceMetre(o.chemin)]); }}>{o.nom}</button>
+            <button type="button" title={o.chemin.join(" / ")} onClick={() => { setLigne(l.cle); onMontrer([], [cleOccurrenceMetre(o.chemin)]); }} translate="no">{o.nom}</button>
           </li>)}</ul></details></td>
         </tr>)}
         <tr><th scope="row">{t("planche.metres.total")}</th>{onglet === "matieres" ? <>

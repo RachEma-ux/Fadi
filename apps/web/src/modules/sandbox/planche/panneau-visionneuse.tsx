@@ -63,7 +63,7 @@ export function PanneauVisionneuse({
         <div className="planche-visionneuse-choix">
           {scenes.map((s) => (
             <label key={s.id}>
-              <input type="checkbox" checked={choisies.has(s.id)} onKeyDown={arreter} onChange={(e) => onScene(s.id, e.target.checked)} data-planche-visionneuse-vue={s.id} /> {s.nom}
+              <input type="checkbox" checked={choisies.has(s.id)} onKeyDown={arreter} onChange={(e) => onScene(s.id, e.target.checked)} data-planche-visionneuse-vue={s.id} /> <span translate="no">{s.nom}</span>
             </label>
           ))}
         </div>

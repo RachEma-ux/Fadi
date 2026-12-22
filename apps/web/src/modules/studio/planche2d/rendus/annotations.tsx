@@ -4,7 +4,7 @@
  * cotes ; la géométrie dérivée vient du modèle (`dessinerCoteAngulaire`), jamais d'un second calcul.
  */
 import { dessinerCoteAngulaire, studioSvgPath, studioTextRotationDegrees, type StudioAngularDimension, type StudioAnnotation, type StudioText } from "@parcours/atelier-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 import type { PropsElement } from "./formes";
 import "./annotations.css";
 
@@ -29,7 +29,7 @@ function proprietes({ choisie, selectionnable, surSelection, versPlanche }: Prop
 }
 
 export function CoteAngulaire({ d, ...p }: PropsElement & { d: StudioAngularDimension }) {
-  const g = dessinerCoteAngulaire(d, LOCALE, LIBELLE);
+  const g = dessinerCoteAngulaire(d, NOMBRES, LIBELLE);
   return (
     <g {...proprietes(p, d.id)} aria-label={`Cote angulaire ${d.id}`}
       className={`studio-cote-angulaire${p.choisie ? " selected" : ""}${d.toResolve ? " a-resoudre" : ""}${p.selectionnable ? "" : " verrouille"}`}

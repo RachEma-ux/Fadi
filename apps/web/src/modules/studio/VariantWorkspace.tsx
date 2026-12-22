@@ -53,7 +53,7 @@ import { useSessionTempsReel } from "./temps-reel/useSessionTempsReel";
 import type { AnnotationSession, PointDeVue } from "./temps-reel/api-temps-reel";
 import { api, studioExportUrl, type StudioContext, type StudioStudyDetail } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 import { StudioRefus } from "./studio-ecrans";
 import { BarreOutils } from "./planche2d/BarreOutils";
 import { useProfilOutils } from "./planche2d/CatalogueOutils";
@@ -908,7 +908,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     return cs ? apercuBrouillon(drawing!, cs) : null;
   })();
   const hint = aidePlanche({ ...etatTrace, moveWithPointer, lectureSeule: !writable && !historical && context?.canWrite === false });
-  const pasAffiche = pas.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+  const pasAffiche = pas.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
   const etat = autonome ? (commands.length ? "Hors projet : modifications non enregistrées" : "Hors projet : aucun projet chargé") : historical ? "Révision historique" : pending ? "Sauvegarde en cours…" : uncertain ? "Sauvegarde non confirmée" : commands.length ? "Brouillon non enregistré" : enr.saved ? "Enregistré sur le serveur" : "Version serveur chargée";
   const basculeActive = { ...gestes.basculesActives, "accrochage-sommets": accrocheSommets, "accrochage-grille": accrocheGrille, "vue-3d": vue3d, "navigation-3d": vue3d && navigation3d === "plan", "coupe-3d": vue3d && coupe3d };
   // Accrochages et repérages actifs (barre d'état) : les bascules de ces barres, nommées par leur commande.
