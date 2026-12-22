@@ -288,6 +288,15 @@ describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
     }
   });
 
+  it("la liste des points porte le nombre d'attributs du schéma : un en IFC4, deux en IFC4X3 (TagList vide)", () => {
+    const { m } = maison();
+    for (const [schema, n] of [["IFC4", 1], ["IFC4X3_ADD2", 2]] as const) {
+      const listes = [...lireStep(exporter(m, schema).contenu).entites.values()].filter((x) => x.type === "IFCCARTESIANPOINTLIST3D");
+      expect(listes.length).toBeGreaterThan(0);
+      for (const l of listes) expect(l.args).toHaveLength(n);
+    }
+  });
+
   it("le palier est relu d'un document ; une autre valeur prédéfinie est refusée", () => {
     const { m, armoire } = maison();
     const r = ok(classerObjetIfc(m, armoire, "IfcSlab.LANDING", "")).modele;

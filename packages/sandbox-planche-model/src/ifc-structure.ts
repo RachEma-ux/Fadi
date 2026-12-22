@@ -1293,7 +1293,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       const coque = e(`IFCOPENSHELL((${fs.map((x) => `#${x}`).join(",")}))`);
       return e(`IFCSHELLBASEDSURFACEMODEL((#${coque}))`);
     } else {
-      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
+      // IFC4X3 ajoute TagList, facultatif, à la liste des points.
+      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")})${o.schema === "IFC4X3_ADD2" ? ",$" : ""})`);
       const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
       return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
     }
