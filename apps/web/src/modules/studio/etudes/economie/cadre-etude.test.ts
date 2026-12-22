@@ -136,7 +136,8 @@ describe("Saisie gardée · conflit d'enregistrement", () => {
     const html = rendre([], null);
     expect(html).toContain("Révision 7, enregistrée par vous, depuis un autre onglet ou un autre appareil.");
     expect(html).toContain("Aucune section ne diffère de votre lecture.");
-  });  it("étude rattachée entre-temps à un projet : le dit, sans la donnée hors traduction", () => {
+  });
+  it("étude rattachée entre-temps à un projet : le dit, sans la donnée hors traduction", () => {
     const html = renderToStaticMarkup(createElement(ConflitEnregistrement, {
       conflit: { revision: 3, enregistreLe: null, parties: ["saisie"], rattacheA: "R-01, Maison de recette" }, reprendre: vi.fn(), remplacer: vi.fn(),
     }));
