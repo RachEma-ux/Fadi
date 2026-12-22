@@ -843,7 +843,7 @@ import { suivreClavier } from "./clavier-virtuel";
 import { PanneauReperes } from "./PanneauReperes";
 import { SectionPliable } from "./section-pliable";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
-import { type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
+import { classementMetre, type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
 import {
   captureDuContexte,
   contexteDeScene,
@@ -21124,7 +21124,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "chiffrage" && (
-              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} seuilBaies={classementMetre(hist.present.modele).seuilBaies ?? null} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metre-classe" && (

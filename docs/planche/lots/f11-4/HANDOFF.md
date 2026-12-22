@@ -36,7 +36,8 @@ Une quantité en m² n'est plus la somme des faces. Chaque objet, natif ou impor
 | Toiture (native, `IfcRoof`) | Même fonction pour une plaque ; rampante pour une toiture native |
 | Porte, fenêtre | Baie, largeur × hauteur |
 | Objet plan | Sa surface, avec provenance prouvée |
-| Mur | Non évaluée : surface de mur non qualifiée |
+| Mur (dessiné, `IfcWall`) | Une face, à l'axe du mur, baies déduites (voir « Surface d'un mur ») |
+| Une couche seule d'un mur | Non évaluée : surface de mur non qualifiée |
 | Autre (poteau, escalier, volume) | Non évaluée : aucune surface définie |
 
 Une dalle importée n'est évaluée que si l'import atteste que son corps et tous ses vides sont lus (`donnees.ifc.vides = "lus"` sur sa définition, `VIDES_IFC_LUS`). Un vide non percé, ou une Planche importée avant cette attestation, laisse la surface « non évaluée » : réimporter le fichier la rétablit.
@@ -49,7 +50,7 @@ P. 118 du dépôt, dessin d'origine puis export et réimport (`planche-surfaces-
 | Toiture et acrotère (`IfcSlab` après export) | 2 | 689,295 m² | 689,295 m² | 0 | (compris ci-dessus) |
 | Portes | 84 | 216,540 m² | 216,540 m² | 0 | 455,51 m² |
 | Fenêtres | 127 | 1 136,968 m² | 1 136,968 m² | 0 | 2 319,53 m² |
-| Murs | 220 | non évaluée | non évaluée | | 10 843,20 m² |
+| Murs | 220 | 3 569,297 m² | 3 569,297 m² | 0 | 10 843,20 m² |
 | Poteaux | 120 | non évaluée | non évaluée | | 583,80 m² |
 | Escaliers | 27 | non évaluée | non évaluée | | 763,35 m² |
 | Divers | 835 | non évaluée | non évaluée | | 2 514,19 m² |
@@ -67,3 +68,13 @@ La somme reste lisible sous le nom « Surface de toutes les faces », jamais rel
 
 - Acrotère de P. 118 : le fichier l'écrit `IfcSlab` de type `ROOF`, comme la toiture. Seul son nom le distingue, et un nom ne prouve rien : son dessus (16,295 m²) compte donc parmi les dalles et toitures (673,000 m² pour la toiture seule). Pour le chiffrer à part, lui donner sa propre catégorie dans le classement.
 - Menuiserie dessinée dans la Planche : 1,25 m² au dessin, « non évaluée » après export et réimport, parce que la Planche l'écrit en `IfcBuildingElementProxy`. L'égalité des portes et fenêtres de P. 118 vient de l'export de l'Atelier.
+
+### Surface d'un mur (22 décembre)
+
+- **Définition**, écrite près du chiffre : une face, à l'axe du mur, baies déduites. C'est le volume net divisé par l'épaisseur, soit la moyenne des deux grandes faces ; un raccord d'angle ou en T ne compte aucune partie deux fois (`surface-mur.ts`).
+- **Seuil des baies** : saisie du métreur, vide au départ ; Fadi n'en propose aucun. Une baie strictement plus petite que le seuil n'est pas déduite. Il est gardé avec le dessin (`annotations.classementMetre.seuilBaies`), avec l'estimatif (`seuilBaies`, colonne `seuil_baies_m2`) et repris dans le CSV du métré classé. Un estimatif enregistré garde ses chiffres ; il dit son seuil et celui de la Planche quand ils diffèrent.
+- **Côté** : extérieur ou intérieur seulement si `Pset_WallCommon.IsExternal` le dit ; sinon « Non précisé dans le modèle ».
+- **Non évalué**, avec la raison et le nombre de murs : mur étiré ou modifié à la main, courbe, incliné ou à plusieurs pans reçu d'un autre logiciel, ouverture IFC non percée ou import antérieur, corps qui se recouvrent, nœud de murs dont le raccord n'est pas calculé.
+- **IFC** : l'export écrit `Fadi_Mur` (surface et volume nets, surfaces des baies) ; à la relecture, ces valeurs ne servent que si le volume relu les confirme. Une Planche importée avant ce lot est à réimporter.
+- `REGLE_SURFACE` vaut 3. P. 118 (`planche-murs-p118.test.ts`) : 211 baies dans les murs (1 353,51 m²) ; avec un seuil de 2 m², 12 baies (21,42 m²) ne sont plus déduites.
+- L'acrotère de P. 118 est écrit `IfcSlab` `ROOF` comme la toiture (16,295 m²) ; seul son nom le distingue.

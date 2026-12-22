@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, ecrireClassementMetre,
+  affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, definirSeuilBaies, estSeuilBaies, lireNombreSaisi, ecrireClassementMetre,
   preparerReglesMetre, supprimerCategorieMetre,
-  type ApercuReglesMetre, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type MotifQuantiteClassee, type UniteMetreClasse,
+  type ApercuReglesMetre, type BilanMurs, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type MotifQuantiteClassee, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -42,14 +42,16 @@ const grandeur = (q: string | null, u: UniteMetreClasse) => {
   const valeur = Number.isFinite(v) ? (v > 0 && v < .001 ? "< " + formatVue.format(.001) : formatVue.format(v)) : q;
   return `${valeur} ${u}`;
 };
-const etatCouverture = (v: CouvertureMetreClasse) => t("planche.metre-classe.couverture", {
+const etatCouverture = (v: CouvertureMetreClasse) => t(v.objets - v.evalues === 1 ? "planche.metre-classe.couverture-un" : "planche.metre-classe.couverture", {
   evalues: String(v.evalues), objets: String(v.objets), exclus: String(v.objets - v.evalues),
 });
 const sansProvenance = (objets: readonly { readonly motif?: string }[]) => objets.filter(o => o.motif === "provenance-non-prouvee").length;
 /** Objets sans surface évaluée, quel qu'en soit le motif. */
 const sansSurface = (vs: readonly CouvertureMetreClasse[]) => vs.filter(v => v.unite === "m²").reduce((n, v) => n + v.objets - v.evalues, 0);
 /** Le résumé d'une section pliée dit combien d'objets n'ont pas de surface. */
-const resumeSurface = (n: number) => n ? [t("planche.metre-classe.provenance.nombre", { n: String(n) })] : [];
+const resumeSurface = (n: number) => n ? [n === 1 ? t("planche.metre-classe.provenance.nombre-un") : t("planche.metre-classe.provenance.nombre", { n: String(n) })] : [];
+const nombreMurs = (n: number) => n === 1 ? t("planche.metre-classe.mur.effectif-un") : t("planche.metre-classe.mur.effectif", { n: String(n) });
+const nombreNonEvalues = (b: BilanMurs | undefined) => b?.nonEvalues.reduce((s, x) => s + x.n, 0) ?? 0;
 const MotifProvenance = ({ n }: { n: number }) => <span className="planche-metre-classe-motif" data-metre-classe-provenance={n}>
   {t("planche.metre-classe.motif.provenance-non-prouvee")} ({nombre(n)}) {t("planche.metre-classe.provenance.geste")}</span>;
 const MotifSurfaceAbsente = ({ motif, n }: { motif: MotifQuantiteClassee; n: number }) => motif === "provenance-non-prouvee" ? <MotifProvenance n={n}/>
@@ -62,6 +64,46 @@ function DetailsSurface({ objets }: { objets: readonly { readonly toutesFaces?: 
     {importes > 0 && <span className="planche-metre-classe-motif" data-metre-classe-import={importes}>{t("planche.metre-classe.sur-import", { n: nombre(importes) })}</span>}
     {faces > 0 && <span className="planche-metre-classe-motif" data-metre-classe-faces>{t("planche.metre-classe.toutes-faces", { valeur: formatVue.format(faces) })}</span>}
   </>;
+}
+/**
+ * Surface des murs : la règle en une ligne près du chiffre et le nombre de murs absents du total, toujours visibles ; le
+ * détail (motifs, baies, côtés, toutes les faces) est plié.
+ */
+function SurfaceMurs({ nom, bilan: b, seuil, children }: { nom: string; bilan: BilanMurs; seuil: number | null; children?: ReactNode }) {
+  const absents = nombreNonEvalues(b);
+  const lignes = [["deduites", b.deduites], ["non-deduites", b.nonDeduites], ["exterieurs", b.exterieurs], ["interieurs", b.interieurs], ["non-precises", b.nonPrecises]] as const;
+  return <div className="planche-metre-classe-murs" data-metre-classe-murs={b.evalues}>
+    <p data-metre-classe-definition><b>{seuil === null ? t("planche.metre-classe.mur.definition") : t("planche.metre-classe.mur.definition-seuil", { seuil: formatVue.format(seuil) })}</b></p>
+    {absents > 0 && <p data-metre-classe-murs-absents={absents}><b>{absents === 1 ? t("planche.metre-classe.mur.non-evalues-un") : t("planche.metre-classe.mur.non-evalues", { n: String(absents) })}</b></p>}
+    <SectionPliable nom={`murs-${nom}`} titre={t("planche.metre-classe.mur.detail")} resume={nombreMurs(b.evalues + absents)}>
+      {b.nonEvalues.map(x => <span key={x.motif} className="planche-metre-classe-motif" data-metre-classe-mur-motif={x.motif}>{t(`planche.metre-classe.mur.motif.${x.motif}`)} ({nombreMurs(x.n)})</span>)}
+      {b.evalues > 0 && <table><tbody>{lignes.map(([cle, p]) => <tr key={cle} data-metre-classe-mur-ligne={cle}>
+        <th scope="row">{t(`planche.metre-classe.mur.${cle}`)}</th><td>{p.n}</td><td>{formatVue.format(p.surface)} m²</td></tr>)}</tbody></table>}
+      {b.sansMesure > 0 && <span className="planche-metre-classe-motif">{t("planche.metre-classe.mur.sans-mesure", { n: String(b.sansMesure) })}</span>}
+      {children}
+    </SectionPliable>
+  </div>;
+}
+/** Seuil des baies : la saisie du métreur, jamais une valeur proposée. */
+function ChampSeuil({ seuil, lecture, onSeuil }: { seuil: number | null; lecture: boolean; onSeuil: (v: number | null) => void }) {
+  const [saisie, setSaisie] = useState<string>();
+  const [refus, setRefus] = useState(false);
+  const valider = () => {
+    if (saisie === undefined) return;
+    const v = saisie.trim() ? lireNombreSaisi(saisie) : null;
+    if (saisie.trim() && !estSeuilBaies(v)) { setRefus(true); return; }
+    setRefus(false); setSaisie(undefined);
+    if (v !== seuil) onSeuil(v);
+  };
+  return <div className="planche-metre-classe-seuil">
+    <label>{t("planche.metre-classe.seuil")}
+      <span><input type="text" inputMode="decimal" autoComplete="off" disabled={lecture} aria-invalid={refus} data-metre-classe-seuil
+        value={saisie ?? (seuil === null ? "" : new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 6, useGrouping: false }).format(seuil))}
+        onChange={e => setSaisie(e.target.value)} onBlur={valider} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") valider(); }}/> m²</span>
+    </label>
+    {refus && <p role="alert">{t("planche.metre-classe.seuil.refus")}</p>}
+    <p className="inspecteur-aide">{t("planche.metre-classe.seuil.aide")}</p>
+  </div>;
 }
 const lireChamp = (data: FormData, cle: string) => String(data.get(cle) ?? "").trim();
 const NON_CLASSES = Symbol("non classés");
@@ -96,6 +138,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
   const [apercu, setApercu] = useState<ApercuReglesMetre | null>(null);
   const [note, setNote] = useState<string>();
   const d = classementMetre(modele);
+  const seuil = d.seuilBaies ?? null;
   const cMod = d.categories.find(c => c.id === categorieEditee);
   const rMod = d.regles.find(r => r.id === regleEditee);
   const p = useMemo(() => portee === "tout" ? { portee } as const : { portee, ids: selection, chemin } as const, [portee, selection, chemin]);
@@ -179,6 +222,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
         <option value="selection">{t("planche.metres.portee.selection", { nombre: String(selection.length) })}</option>
       </select>
     </label>
+    <ChampSeuil seuil={seuil} lecture={lecture} onSeuil={v => changer(definirSeuilBaies(modele, v))}/>
     {!lecture && <div className="planche-metre-classe-actions">
       <label>{t("planche.metre-classe.categorie")}
         <select value={destination} onChange={e => setDestination(e.target.value)}>
@@ -194,23 +238,25 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
       {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot"><SectionPliable nom={`lot-${l.lot}`} titre={<span translate="no">{l.lot}</span>}
         resume={[...l.sousTotaux.map(v => grandeur(v.quantite, v.unite)), ...resumeSurface(sansSurface(l.sousTotaux))].join(" · ") || t("planche.metre-classe.sans-objet")}>
         <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>· {etatCouverture(v)}</small></li>)}</ul></header>
-        {l.lignes.map(({ categorie, objets, couverture }) => <div key={categorie.id}>
+        {l.lignes.map(({ categorie, objets, couverture, murs }) => <div key={categorie.id}>
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
             <span><b>{couleurs && categorie.couleur && <i aria-hidden="true" className="planche-metre-classe-puce" style={{ backgroundColor: categorie.couleur }} />}<span translate="no">{categorie.libelle}</span></b><small translate="no">{categorie.codeOuvrage}</small></span>
             <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}<small>{nombre(objets.length)}</small></span>
           </button>
-          {objets.some(x => x.motif || x.toutesFaces) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.motif ? [x.motif] : []))]
+          {murs && <SurfaceMurs nom={categorie.id} bilan={murs} seuil={seuil}><DetailsSurface objets={objets}/></SurfaceMurs>}
+          {objets.some(x => x.mur === undefined && x.motif || !murs && x.toutesFaces) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.mur === undefined && x.motif ? [x.motif] : []))]
             .map(m => m === "provenance-non-prouvee" ? <MotifProvenance key={m} n={sansProvenance(objets)}/>
               : <span key={m} className="planche-metre-classe-motif">{t(`planche.metre-classe.motif.${m}`)}</span>)}
-            <DetailsSurface objets={objets}/></p>}
+            {!murs && <DetailsSurface objets={objets}/>}</p>}
         </div>)}
       </SectionPliable></section>)}
       <section className="planche-metre-classe-lot">
-        <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={[nombre(resultat.nonClasses.chemins.length), ...resumeSurface((resultat.nonClasses.sansSurface ?? []).reduce((s, x) => s + x.n, 0))].join(" · ")}>
+        <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={[nombre(resultat.nonClasses.chemins.length), ...resumeSurface(nombreNonEvalues(resultat.nonClasses.murs) + (resultat.nonClasses.sansSurface ?? []).reduce((s, x) => s + x.n, 0))].join(" · ")}>
         <button type="button" className="planche-metre-classe-ligne" aria-pressed={active === NON_CLASSES}
           disabled={!resultat.nonClasses.chemins.length} onClick={() => selectionner(NON_CLASSES)}>{nombre(resultat.nonClasses.chemins.length)}</button>
         <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>· {etatCouverture(v)}</small></li>)}</ul>
+        {resultat.nonClasses.murs && <SurfaceMurs nom="non-classes" bilan={resultat.nonClasses.murs} seuil={seuil}/>}
         {resultat.nonClasses.sansSurface && <p className="inspecteur-aide">{resultat.nonClasses.sansSurface.map(x => <MotifSurfaceAbsente key={x.motif} {...x}/>)}</p>}
         </SectionPliable>
       </section>
@@ -222,7 +268,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
           changer(ecrireClassementMetre(modele, { ...d, affectations: d.affectations.filter(a => !absents.has(JSON.stringify(a.chemin))) }));
         }}>{t("planche.metre-classe.detacher-orphelins")}</button>}
       </div>}
-      <button type="button" disabled={!exportable} onClick={() => telecharger(new Blob([csvMetreClasse(resultat)], { type: "text/csv;charset=utf-8" }), "metre-classe.csv")}>
+      <button type="button" disabled={!exportable} onClick={() => telecharger(new Blob([csvMetreClasse(resultat, seuil)], { type: "text/csv;charset=utf-8" }), "metre-classe.csv")}>
         <Pictogramme picto={PIC_EXPORT}/> {t("planche.metre-classe.csv")}
       </button>
     </>}

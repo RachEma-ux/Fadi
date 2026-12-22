@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
-  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, surfaceAncienneRegle,
+  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, seuilBaiesDifferent, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
@@ -12,7 +12,7 @@ type Projet = { id: string; code: string; name: string; role: string };
 type Bordereau = { revision: string; date: string; devise: string; sha256: string };
 type Detail = Bordereau & { prix: { code: string; libelle: string; unite: string; prixUnitaire: string; source: string }[] };
 type Ligne = Omit<LigneChiffrable, "chemins">;
-type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; regleSurface?: number; calcul: EstimationChiffrage };
+type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; regleSurface?: number; seuilBaies?: number | null; calcul: EstimationChiffrage };
 type Publie = Vue & { id: string; partageLe: string; peutRetirer: boolean };
 type Apercu = { vue: Vue; empreinteApercu: string };
 type PlancheSource = { planche: string; version: number; incarnation: string };
@@ -45,12 +45,15 @@ const MSG_ERREUR: Record<string, string> = {
 const messageErreur = (e: unknown) => mot(e instanceof RefusChiffrage ? (MSG_ERREUR[e.code] ?? "reseau") : "reseau");
 const estAnnule = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-function Calcul({ vue }: { readonly vue: Vue }) {
+const seuilLu = (v: number | null) => v === null ? mot("seuil-baies.aucun") : `${new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 6 }).format(v)} m²`;
+
+function Calcul({ vue, seuilBaies }: { readonly vue: Vue; readonly seuilBaies: number | null }) {
   const r = vue.calcul;
   return <>
     <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
-    {surfaceAncienneRegle(vue.portee, vue.regleSurface, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-regle-surface="">{mot("regle-surface")}</p>}
+    {surfaceAncienneRegle(vue.portee, vue.regleSurface, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-regle-surface="">{mot(vue.regleSurface === undefined ? "regle-surface" : "regle-surface-murs")}</p>}
+    {seuilBaiesDifferent(vue.portee, vue.regleSurface, vue.seuilBaies, seuilBaies, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-seuil-baies="">{mot("seuil-baies", { ancien: seuilLu(vue.seuilBaies ?? null), courant: seuilLu(seuilBaies) })}</p>}
     <dl className="chiffrage-total">
       {r.lots.map(l => <div key={l.lot}><dt translate="no">{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
       <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
@@ -72,7 +75,7 @@ function Calcul({ vue }: { readonly vue: Vue }) {
   </>;
 }
 
-export function PanneauChiffrage({ source, lecture, telecharger }: { readonly source: PlancheSource | null; readonly lecture: boolean; readonly telecharger: (fichier: Blob, nom: string) => void }) {
+export function PanneauChiffrage({ source, lecture, telecharger, seuilBaies }: { readonly source: PlancheSource | null; /** Seuil des baies du dessin ouvert (m²) ; `null` = aucun. */ readonly seuilBaies: number | null; readonly lecture: boolean; readonly telecharger: (fichier: Blob, nom: string) => void }) {
   const listeCodesId = useId();
   const [projets, setProjets] = useState<Projet[]>([]);
   const [projet, choisirProjet] = useState("");
@@ -253,7 +256,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       </div> : <p>{mot("sans-source")}</p>}
       {apercu && <div className="chiffrage-carte" data-chiffrage-apercu="">
         <h3>{mot("avant-partage")}</h3><p>{mot("perimetre-partage")}</p>
-        <Calcul vue={apercu.vue} />
+        <Calcul vue={apercu.vue} seuilBaies={seuilBaies} />
         {ecrit && portee === "metre-classe" && <>
           <p className="chiffrage-avis" data-chiffrage-classe-desactive="">{mot("publication-classee-desactivee")}</p>
           <button type="button" disabled>{mot("partager")}</button>
@@ -271,7 +274,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         {estimatifs.length === 0 && <p>{mot("sans-partage")}</p>}
         {estimatifs.map(e => <details key={e.id} data-chiffrage-partage={e.id}>
           <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
-          <Calcul vue={e} />
+          <Calcul vue={e} seuilBaies={seuilBaies} />
           <button type="button" disabled={charge} data-chiffrage-export="" onClick={() => { void action(async () => {
             const r = await requeteChiffrage(base + "/estimatifs/" + encodeURIComponent(e.id) + "/csv");
             if (!r.ok || r.headers.get("Content-Type")?.split(";")[0] !== "text/csv") {
