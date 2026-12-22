@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { ApiError, type ParcoursStep, type ProjectComment } from "./api";
-import { adoptComment, adoptStep, canReplayFieldConflict, conflictsStore, isProjectPendingMutation, MUTATION_KEYS, recordConflict, recordConflictRetryFailure, resumeProjectMutations } from "./mutations";
+import { api, ApiError, type ParcoursStep, type ProjectComment } from "./api";
+import { adoptComment, adoptStep, attendLeReseau, envoyerChampEtape, registerMutationDefaults, canReplayFieldConflict, conflictsStore, isProjectPendingMutation, MUTATION_KEYS, recordConflict, recordConflictRetryFailure, resumeProjectMutations } from "./mutations";
 import { reachability } from "./reachability";
+import { EcartServeur } from "./saisie-gardee";
 
 const clients: QueryClient[] = [];
 function queryClient(): QueryClient { const client = new QueryClient();clients.push(client);return client; }
@@ -105,5 +106,43 @@ describe("commentaire publié pendant la première lecture du fil", () => {
     await adoptComment(client, comment("c1"), { projectId: "p", body: "texte", stepNumber: 8 });
     await adoptComment(client, comment("c1"), { projectId: "p", body: "texte", stepNumber: 8 });
     expect(client.getQueryData<ProjectComment[]>(["comments", "p", 8])!.map((c) => c.id)).toEqual(["c0", "c1"]);
+  });
+});
+
+describe("champ d'étape envoyé pendant l'envoi précédent", () => {
+  const champ = { projectId: "p1", stepNumber: 6, key: "f1" };
+  const etape = (f1: string) => ({ number: 6, content: { fields: { f1 } } }) as unknown as ParcoursStep;
+  afterEach(() => { vi.restoreAllMocks(); conflictsStore.clearAll(); });
+
+  it("deux envois du même champ s'écrivent l'un après l'autre, le second fondé sur le premier", async () => {
+    const reponses: ((s: ParcoursStep) => void)[] = [];
+    const patch = vi.spyOn(api, "patchStep").mockImplementation(() => new Promise((r) => { reponses.push(r); }));
+    const qc = new QueryClient();
+    registerMutationDefaults(qc);
+    const un = envoyerChampEtape(qc, { ...champ, value: "Zone I", baseline: null });
+    const deux = envoyerChampEtape(qc, { ...champ, value: "Zone I secteur 5", baseline: "Zone I" });
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    const toutes = qc.getMutationCache().getAll();
+    // Le second attend le premier : ce n'est pas une panne du réseau.
+    expect(toutes.map((m) => attendLeReseau(m, toutes))).toEqual([false, false]);
+    reponses[0]!(etape("Zone I"));
+    expect(await un).toBe("Zone I");
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+    reponses[1]!(etape("Zone I secteur 5"));
+    expect(await deux).toBe("Zone I secteur 5");
+    expect(patch.mock.calls.map((c) => c[2])).toEqual([
+      { fields: { f1: "Zone I" }, baseline: { f1: null } },
+      { fields: { f1: "Zone I secteur 5" }, baseline: { f1: "Zone I" } },
+    ]);
+  });
+
+  it("un refus 409 est consigné dans le bandeau et rendu au champ avec la valeur du serveur", async () => {
+    vi.spyOn(api, "patchStep").mockRejectedValue(new ApiError(409, "conflict", null, { current: { f1: "Autre membre" } }));
+    const qc = new QueryClient();
+    registerMutationDefaults(qc);
+    const refus = await envoyerChampEtape(qc, { ...champ, value: "La mienne", baseline: "Lue" }).catch((e: unknown) => e);
+    expect(refus).toBeInstanceOf(EcartServeur);
+    expect(refus).toMatchObject({ actuel: "Autre membre", consigne: true });
+    expect(conflictsStore.get("p1")).toHaveLength(1);
   });
 });

@@ -16,6 +16,9 @@
  */
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
+import { CLE_DONNEES_IFC } from "./echanges-l6.js";
+import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
+import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
 import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
@@ -109,6 +112,8 @@ export interface ObjetIfcStructure {
   readonly nom: string;
   /** GlobalId de l'étage qui le contient ; `null` = aucun. */
   readonly etage: string | null;
+  /** Classe et contenants lus dans le fichier. */
+  readonly origine?: OrigineIfc;
   /** Coordonnées monde en mètres, 3 par sommet. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
@@ -587,6 +592,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const videsPerces = new Set<number>();
 
   // Objets.
+  const origineDe = origineIfcDe(E, (a) => { const r = refDe(a); return r === null ? refsDe(a) : [r]; });
   const baiesImportees = releverBaiesIfc(f);
   const objets: ObjetIfcStructure[] = [];
   const entitesLues: number[] = [];
@@ -623,6 +629,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
       etage: etageDe.get(e.id) ?? null,
+      origine: origineDe(e.id),
       positions: corps.positions,
       triangles: corps.triangles,
     });
@@ -762,24 +769,26 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     const contenu = c.contenus[0];
     if (contenu && Object.keys(contenu.contenu.faces).length > 0) paires.push({ objet, contenu });
   }
-  const r = poserImport(m, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier });
+  const r = poserImport(m, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier, ...(l.objets.every((o) => o.origine) ? { origines: true as const } : {}) });
   let modele = r.modele;
   const identites: Record<Id, IdentiteIfc> = {};
   const parEtage = new Map<string, Id[]>();
+  const definitions = { ...modele.definitions };
   r.occurrences.forEach((id, i) => {
     const o = paires[i]?.objet;
     if (!o) return;
     if (/^[0-9A-Za-z_$]{22}$/.test(o.globalId)) identites[id] = { classe: o.classe, globalId: o.globalId, ...(o.baie ? { baie: o.baie } : {}), ...(o.escalier ? { escalier: o.escalier } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
     if (o.etage) parEtage.set(o.etage, [...(parEtage.get(o.etage) ?? []), id]);
+    // L'origine se pose sur la définition, même sans GlobalId valide : elle suit les copies de l'objet.
+    const d = o.origine ? definitions[modele.racine.occurrences[id]?.definition ?? ""] : undefined;
+    if (d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], origine: o.origine } } };
   });
-  modele = identifierOccurrencesIfc(modele, identites).modele;
   // Vides non percés : dits aussi sur le composant, pour un objet sans GlobalId valide et pour les copies à venir.
-  const definitions = { ...modele.definitions };
   r.occurrences.forEach((id, i) => {
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
-    if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, ifc: { ...d.donnees?.["ifc"], decoupesNonFaites: vides } } };
+    if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], decoupesNonFaites: vides } } };
   });
-  modele = { ...modele, definitions };
+  modele = identifierOccurrencesIfc(scellerImportIfc(m, { ...modele, definitions }), identites).modele;
   let niveaux = 0;
   if (choix.niveaux) {
     const pris = new Set(Object.values(modele.annotations?.niveaux ?? {}).map((n) => n.nom.toLocaleLowerCase("fr")));
@@ -953,7 +962,7 @@ export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type:
     const { classeIfc: _retiree, ...reste } = d;
     return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: reste } } };
   }
-  return { ok: true, modele: modifierDefinition(m, id, { classeIfc: { classe, ...(t ? { type: t } : {}) } }).modele };
+  return { ok: true, modele: modifierDefinition(m, id, { classeIfc: { classe, ...(t ? { type: t } : {}), faces: empreinteFaces(d.contenu) } }).modele };
 }
 
 /**

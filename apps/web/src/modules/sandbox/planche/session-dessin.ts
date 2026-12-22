@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -351,7 +351,8 @@ export class SuiviSession {
     const apres = this.modeles[o.seq];
     const avant = this.modeles[o.seq - 1];
     if (!apres || !avant) return false;
-    const delta = differencePlanche(apres, avant);
+    // Annuler l'import d'un site n'en efface pas la mémoire.
+    const delta = differencePlanche(apres, suivreSiteImporte(apres, avant));
     if (!delta) return false;
     // Si les entrées que l'inverse remet sont aujourd'hui telles que l'opération les a laissées (rien depuis, ou une
     // annulation suivie d'un rétablissement), l'inverse vaut sur le dessin courant : il part sur le dernier numéro, sans

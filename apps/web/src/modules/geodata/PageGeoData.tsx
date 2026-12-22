@@ -70,6 +70,7 @@ import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, 
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { lireFondsNavigateur } from "./fonds-navigateur";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
+import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import "./geodata.css";
 
 type Onglet = OngletPanneau;
@@ -151,6 +152,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     onCarte: useCallback((c) => setCarte((x) => (x && x.id === c.id ? { ...c, composition: sansColorationThematique(c.composition) } : x)), []),
   });
   const colorgram = colorgramInjecte ?? colorgramHote;
+  const copieConflit = useUnSeulEnvoi();
   const [etatForce, setEtatForce] = useState<EtatEnregistrement | null>(null);
   const [valeurs, setValeurs] = useState<Map<string, Map<string, ValeurIndicateur>>>(new Map());
   const [filtres, setFiltres] = useState<Map<string, string[]>>(new Map());
@@ -1624,7 +1626,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         <div role="alert" className="gd-bandeau gd-alerte" data-gd-conflit>
           <p>{`La carte a été modifiée ailleurs (révision ${etat.revisionCourante}). Votre version n'est pas perdue :`}</p>
           <button type="button" onClick={() => carte && void ouvrirCarte(carte.id)}>Recharger la version enregistrée</button>
-          <button type="button" onClick={async () => { if (!carte) return; try { const c = await api.dupliquerCarte(carte.id, { nom: `${carte.nom.slice(0, 100)} (ma version)`, composition }); setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce("Votre version est enregistrée comme une nouvelle carte."); } catch (e) { setEtatForce({ etat: "erreur", message: message(e) }); } }} data-gd-copie-conflit>Enregistrer ma version comme copie</button>
+          <button type="button" disabled={copieConflit.enCours} onClick={async () => { if (!carte) return; try { const corps = { nom: `${carte.nom.slice(0, 100)} (ma version)`, composition }; const c = await copieConflit.lancer({ id: carte.id, ...corps }, (cle) => api.dupliquerCarte(carte.id, corps, cle)); if (!c) return; setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce("Votre version est enregistrée comme une nouvelle carte."); } catch (e) { setEtatForce({ etat: "erreur", message: message(e) }); } }} data-gd-copie-conflit>Enregistrer ma version comme copie</button>
         </div>
       )}
       {etat.etat === "erreur" && <div role="alert" className="gd-bandeau gd-alerte"><p>{etat.message}</p><button type="button" onClick={() => void enregistrer()}>Réessayer</button></div>}

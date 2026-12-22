@@ -816,6 +816,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-echanges.mjs 2>&1 | tee -a e2e.log
+      # IP-1b. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio-import-planche node apps/web/e2e/studio-import-planche.mjs 2>&1 | tee -a e2e.log
       - name: Recette des préférences de notification — type masqué, projet en sourdine, état lu relu (apps/web/e2e/notifications-preferences.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -1061,6 +1067,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
+      # Réponses du serveur retenues puis rendues par la recette (aucune attente fixe) ; elle supprime ses projets, zones et collections.
+      - name: Recette de la saisie gardée pendant l'enregistrement — réponse lente, échec, autre appareil, double clic, FR/EN à 1 280 et 390 px (apps/web/e2e/saisie-pendant-envoi.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/saisie-pendant-envoi node apps/web/e2e/saisie-pendant-envoi.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.

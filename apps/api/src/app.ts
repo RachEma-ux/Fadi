@@ -19,6 +19,7 @@ import { preferencesRouter } from "./routes/preferences.js";
 import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
+import { planchesStudioRouter } from "./routes/planches-studio.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
@@ -47,7 +48,7 @@ import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio05\/api|studio06\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio\/api|studio05\/api|studio06\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -174,6 +175,8 @@ export function createApp() {
   // ECO-L08b-2 : transmission au Parcours par K5 ; décision par l'administrateur de Fadi (migration 0114).
   app.use("/studio06/api/etudes", apiLimiter, studio06TransmissionsRouter);
   app.use("/studio06/api/decisions", apiLimiter, studio06DecisionsRouter);
+  // Import de la Planche dans Studio (IP-1b) : Planches du compte, converties en commandes Studio. Lecture seule.
+  app.use("/studio/api/planches", apiLimiter, planchesStudioRouter);
 
   // Sonde de vie (hébergement, sonde de joignabilité du client) : l'API et sa base répondent-elles ? 503 sinon.
   app.get("/health", async (_req, res) => {

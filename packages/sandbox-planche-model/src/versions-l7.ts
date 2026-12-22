@@ -12,6 +12,7 @@
  * Aucune valeur n'est inventée : statut, indice, champs de la fiche et destinataires sont saisis ; les statuts proposés
  * viennent du gabarit de l'agence ou des jalons déjà posés.
  */
+import { suivreSiteImporte } from "./origine-objets.js";
 import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Annotations } from "./annotations.js";
 import { sha256Hex } from "./empreinte.js";
 import { type Contexte, type Definition, type Id, type Occurrence, effacerEntites, modeleVide, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
@@ -474,7 +475,7 @@ export function extraireObjets(m: Modele, ids: readonly Id[]): { readonly extrai
   if (!ids.length || ids.some((id) => !m.racine.occurrences[id])) return null;
   let extrait: Modele = { ...modeleVide(), prochainId: m.prochainId };
   for (const id of ids) extrait = poserObjet(m, extrait, id)!;
-  return { extrait, reste: effacerEntites(m, ids).modele };
+  return { extrait: suivreSiteImporte(m, extrait), reste: effacerEntites(m, ids).modele };
 }
 
 function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {

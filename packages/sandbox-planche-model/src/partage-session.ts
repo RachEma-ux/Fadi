@@ -3,6 +3,7 @@ import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annot
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
+import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
@@ -128,6 +129,15 @@ const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null =>
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
 const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
 const JEUX_LUS = new Set(["proprietes", "types"]);
+/**
+ * Origine d'un objet importé (`origine-ifc.ts`, `origine-objets.ts`) : elle dit seulement si l'objet vient du site ou d'un
+ * bâtiment, et suit le dessin chez l'invité, sans quoi une copie perdrait cette mise en garde. Rien d'autre que des noms
+ * de classe et des empreintes n'y part.
+ */
+const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "faces"]);
+const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
+  v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
+  || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
@@ -186,7 +196,12 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
         const s = separerJeux(c === undefined ? null : String(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         ranger(partage, extension, cle, retenues ? s.partage : valeur);
         if (retenues) ranger(reserve, extension, cle, s.reserve);
-      } else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
+      } else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
+      continue;
+    }
+    if (extension === CLE_ORIGINE_OBJETS) {
+      ranger(CHAMPS_ORIGINE.has(cle) && estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
       continue;
     }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));

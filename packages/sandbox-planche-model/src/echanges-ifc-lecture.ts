@@ -16,6 +16,7 @@ import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
+import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
 
@@ -144,6 +145,8 @@ export interface ObjetIfc {
   readonly classe: string;
   readonly nom: string | null;
   readonly etage: string | null;
+  /** Classe et contenants lus dans le fichier. */
+  readonly origine: OrigineIfc;
   /** Triangles posés (placements composés), en mètres. */
   readonly triangles: readonly (readonly [Vec3, Vec3, Vec3])[];
   /** Jeux de propriétés et de quantités, valeurs telles qu'écrites. */
@@ -659,6 +662,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       for (const r of Array.isArray(x.args[5]) ? (x.args[5] as ValeurStep[]) : []) if (p && typeof p === "object" && "ref" in p && r && typeof r === "object" && "ref" in r) parent.set(r.ref, p.ref);
     }
   }
+  const origineDe = origineIfcDe(e, (v) => (Array.isArray(v) ? (v as ValeurStep[]) : [v ?? null]).flatMap((r) => (r && typeof r === "object" && "ref" in r ? [r.ref] : [])));
   const structureDe = (id: number): EntiteStep | undefined => {
     for (let k = id, n = 0; n < 32; n++) {
       const s = etageDe.get(k);
@@ -797,6 +801,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       classe: classeIfc(x.type),
       nom,
       etage,
+      origine: origineDe(x.id),
       triangles: lu.triangles,
       proprietes: proprietes.get(x.id) ?? {},
       typesProprietes: typesProprietes.get(x.id) ?? {},

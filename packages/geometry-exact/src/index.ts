@@ -620,12 +620,18 @@ export class MoteurExact {
    * existant), juxtaposés sans fusion. Géométrie reçue en **mètres** (repère local) ; OCCT écrit le STEP en millimètres
    * (`SI_UNIT(.MILLI.,.METRE.)`) : la géométrie est mise à l'échelle × 1 000 avant l'écriture, l'unité déclarée est donc
    * exacte. L'horodatage de l'en-tête (`FILE_NAME`) est remplacé par `horodatage` (reproductible) et le nom du fichier
-   * par `nomFichier`. Lève `ErreurExacte` sur une entrée mal formée.
+   * par `nomFichier`. `description` (facultative, IP-1a) remplace la description de l'en-tête (`FILE_DESCRIPTION`) :
+   * remarques destinées au lecteur du fichier, une chaîne STEP par ligne ; absente, l'en-tête reste celui d'OCCT. Lève
+   * `ErreurExacte` sur une entrée mal formée.
    */
-  exporterStepPieces(piecesBrutes: unknown, options: { horodatage: string; nomFichier: string }): string {
+  exporterStepPieces(piecesBrutes: unknown, options: { horodatage: string; nomFichier: string; description?: readonly string[] }): string {
     const pieces = validerPiecesStep(piecesBrutes);
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(options.horodatage)) throw new ErreurExacte("horodatage", "AAAA-MM-JJTHH:MM:SS attendu");
     if (!NOM_STEP.test(options.nomFichier)) throw new ErreurExacte("nomFichier", "nom ASCII imprimable sans apostrophe ni barre oblique inverse attendu");
+    const description = options.description;
+    if (description !== undefined && (!Array.isArray(description) || description.length < 1 || description.length > 64 || !description.every((d) => typeof d === "string" && NOM_STEP.test(d)))) {
+      throw new ErreurExacte("description", "1 à 64 lignes ASCII imprimables sans apostrophe ni barre oblique inverse attendues");
+    }
     const liberer: ShapeHandle[] = [];
     const garder = (s: ShapeHandle) => { liberer.push(s); return s; };
     const doc = this.k.createXCAFDocument();
@@ -638,7 +644,11 @@ export class MoteurExact {
       const step = doc.exportSTEP();
       const entete = /FILE_NAME\('(?:[^']|'')*','[^']*'/;
       if (!entete.test(step)) throw new ErreurExacte("resultat", "en-tête FILE_NAME absent du STEP écrit");
-      return step.replace(entete, `FILE_NAME('${options.nomFichier}','${options.horodatage}'`);
+      const nomme = step.replace(entete, `FILE_NAME('${options.nomFichier}','${options.horodatage}'`);
+      if (description === undefined) return nomme;
+      const desc = /FILE_DESCRIPTION\(\((?:'(?:[^']|'')*'(?:,|\s)*)*\),'2;1'\)/;
+      if (!desc.test(nomme)) throw new ErreurExacte("resultat", "en-tête FILE_DESCRIPTION absent du STEP écrit");
+      return nomme.replace(desc, `FILE_DESCRIPTION((${description.map((d) => `'${d}'`).join(",")}),'2;1')`);
     } finally {
       doc.close();
       for (const s of liberer) { try { this.k.release(s); } catch { /* déjà libéré */ } }

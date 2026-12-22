@@ -3,6 +3,7 @@ import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
+import { aContenuSite, marquerSiteImporte } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
 import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, proprietesNonPartagees, rendreReserve } from "./partage-session.js";
 import { jeuxProprietesDe, poserProprieteIfc } from "./proprietes-ifc.js";
@@ -159,6 +160,22 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
       expect(jeux.find((j) => j.nom === "Localisation")!.proprietes).toHaveLength(2);
       expect(differencePlanche(modelePartage(r, null), change.modele)).toBeNull();
     });
+  });
+
+  it("origine d'un import : elle suit le dessin chez l'invité, sans rien d'autre que des classes et des empreintes", () => {
+    const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!;
+    const poser = (origine: unknown, objets: Record<string, unknown>): Modele => ({ ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { ifc: { classe: "IfcSlab", origine }, "origine-objets": objets } } } });
+    const origine = { classe: "IFCSLAB", parents: ["IFCSITE"], batiment: false, faces: "6-1a2b-3c4d" }, objets = { objet: [{ site: true, classes: ["IfcSlab", "IFCSLAB"], parents: ["IFCSITE"] }] };
+    const sain = marquerSiteImporte(poser(origine, objets)), recu = modelePartage(sain, null);
+    expect(recu.definitions[id]!.donnees).toEqual(sain.definitions[id]!.donnees);
+    expect(aContenuSite(recu)).toBe(true);
+    const { definitions: _d, ...marque } = recu;
+    expect(aContenuSite({ ...marque, definitions: {} } as Modele)).toBe(true);
+    for (const texte of ["33.58, -7.61", "12 rue des Lilas", "IfcSlab 33.58"]) {
+      const h = poser({ ...origine, parents: [texte] }, { objet: [{ classes: [texte] }], autre: [texte] });
+      expect(JSON.stringify(modelePartage(h, null))).not.toContain(texte);
+      expect(rendreReserve(modelePartage(h, null), h, null)).toEqual(h);
+    }
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
