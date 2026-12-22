@@ -2605,6 +2605,7 @@
 "Aucune ouverture ne dépasse de son mur.": "No opening protrudes from its wall.",
 "Aucune parcelle : origine du repère local non rattachée au cadastre": "No plot: local frame origin not attached to the cadastre",
 "Aucune parcelle : pas d'IfcMapConversion, le fichier reste dans le repère local du projet.": "No plot: no IfcMapConversion, the file remains in the local project frame.",
+"Aucune parcelle enregistrée": "No plot saved",
 "Aucune parcelle fictive n’est injectée": "No fictitious plot is injected",
 "Aucune parcelle rectangulaire de remplacement n’est créée": "No replacement rectangular plot is created",
 "Aucune parcelle transmise": "No plot transmitted",

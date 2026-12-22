@@ -8,7 +8,7 @@
  *
  * Produit `apps/web/public/parcelle/index.html` : le document tel quel
  * (Leaflet 1.9.4, proj4, JSZip, géométrie, import KML/KMZ, annotations,
- * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec cinq
+ * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec six
  * adaptations, les deux premières étant celles que le prototype lui appliquait :
  *
  * 1. `local-files.js` (persistance localStorage « parcours-ancienne-
@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adapterCleFournie } from "./parcelle-cle-fournie.mjs";
+import { adapterDepartVide } from "./parcelle-depart-vide.mjs";
 import { adapterAffichage } from "./parcelle-affichage.mjs";
 import { adapterResumes } from "./parcelle-resumes.mjs";
 
@@ -75,6 +76,9 @@ doc = adapterResumes(doc);
 // 5. vue de la carte gardée au changement de taille, champs du site alignés
 doc = adapterAffichage(doc);
 
+// 6. projet sans parcelle ouvert vide ; l'exemple S01 n'y entre que sur un geste
+doc = adapterDepartVide(doc);
+
 const outDir = join(here, "..", "public", "parcelle");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), doc);
@@ -103,6 +107,10 @@ l'état réel de la parcelle ouverte ; « Non évalué » quand la donnée manqu
 
 Adaptation 5 (\`scripts/parcelle-affichage.mjs\`) : la carte garde son centre quand son cadre change de taille ; les champs
 de « Informations du site » sont sous leur libellé.
+
+Adaptation 6 (\`scripts/parcelle-depart-vide.mjs\`) : un projet sans parcelle s'ouvre vide et l'ouverture n'écrit rien ;
+l'exemple « Lot 118 · El Mansouria » (source \`s01\`) s'affiche à la demande, marqué, et n'entre dans le projet que par
+« Enregistrer dans le projet ».
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).

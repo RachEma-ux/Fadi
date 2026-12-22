@@ -367,11 +367,11 @@ describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
       entre("  let oubliCompte=0", "\n  try{if(parent!==window)"),
       entre("  const compteDe=v=>", "\n  window.addEventListener('storage'"),
       entre("  let compteDepart=null;", "\n  function registerTools(){"),
-      entre("    async function refreshSiteInfo(){", "\n    let siteCollectController=null"),
+      entre("    async function refreshSiteInfo(geste){", "\n    let siteCollectController=null"),
       entre("    let siteCollectController=null", "\n    $('site-info-collect').addEventListener"),
     ].join("\n");
     const fabrique = new Function("ctx", "parent", `let {$,map,syncRoads,setSatelliteStatus,maptilerProps,parcelCenterWgs84,siteInfoSet,designView,window}=ctx;let activeTile=null,activeKey='cleDuCompteA1',cleFournie=false,roadsView=null,connectionSeq=0;\n${code}\nreturn {refreshSiteInfo,collectSiteData,oublierConnexionCompte,cle:()=>activeKey};`);
-    return { ...(fabrique(ctx, parent) as { refreshSiteInfo: () => Promise<void>; collectSiteData: () => Promise<void>; oublierConnexionCompte: () => void; cle: () => string }), $, evenements, sauvegardes, prevenus };
+    return { ...(fabrique(ctx, parent) as { refreshSiteInfo: (geste?: boolean) => Promise<void>; collectSiteData: () => Promise<void>; oublierConnexionCompte: () => void; cle: () => string }), $, evenements, sauvegardes, prevenus };
   }
   afterEach(() => vi.unstubAllGlobals());
 
@@ -380,7 +380,7 @@ describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
     let repondre: (r: Response) => void = () => undefined;
     const signaux: AbortSignal[] = [];
     poserFetch(vi.fn((_u: string, init?: RequestInit) => { signaux.push(init!.signal!); return new Promise<Response>((ok) => { repondre = ok; }); }));
-    const enCours = h.refreshSiteInfo();
+    const enCours = h.refreshSiteInfo(true);
     await vi.waitFor(() => expect(signaux).toHaveLength(1));
     h.oublierConnexionCompte();
     expect(signaux[0]?.aborted).toBe(true);
@@ -394,9 +394,17 @@ describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
   it("sans oubli, le géocodage remplit la commune (témoin du harnais)", async () => {
     const h = harnais();
     poserFetch(vi.fn(async () => new Response(JSON.stringify({ features: [{ commune: "Lausanne" }] }), { status: 200 })));
-    await h.refreshSiteInfo();
+    await h.refreshSiteInfo(true);
     expect(h.$("design-commune")["value"]).toBe("Lausanne");
     expect(h.evenements).toEqual(["design-commune"]);
+  });
+
+  it("lecture automatique à l'ouverture : la commune trouvée n'est pas écrite dans la parcelle", async () => {
+    const h = harnais();
+    poserFetch(vi.fn(async () => new Response(JSON.stringify({ features: [{ commune: "Lausanne" }] }), { status: 200 })));
+    await h.refreshSiteInfo();
+    expect(h.$("design-commune")["value"]).toBe("");
+    expect(h.evenements).toEqual([]);
   });
 
   it("collecte en cours : l'oubli l'interrompt avant toute écriture du dossier et toute sauvegarde", async () => {
@@ -431,7 +439,7 @@ describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
   it("relecture de T11 (P2) : la session change pendant le géocodage : la réponse n'est pas appliquée", async () => {
     const h = harnais();
     poserFetch(async () => { session = { id: "B" }; return new Response(JSON.stringify({ features: [{ commune: "Lausanne" }] })); });
-    await h.refreshSiteInfo();
+    await h.refreshSiteInfo(true);
     expect(h.$("design-commune")["value"]).toBe("");
     expect(h.prevenus).toEqual(["fadi-identite-changee"]);
   });
@@ -441,7 +449,7 @@ describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
     const h = harnais();
     const appels = vi.fn(async () => new Response("{}"));
     poserFetch(appels);
-    await h.refreshSiteInfo();
+    await h.refreshSiteInfo(true);
     expect(appels).not.toHaveBeenCalled();
     expect(h.$("site-info-status")["textContent"]).toContain("identité du compte non vérifiée");
     expect(h.cle()).toBe("cleDuCompteA1");

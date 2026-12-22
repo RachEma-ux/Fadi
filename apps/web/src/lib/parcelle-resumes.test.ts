@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
 import { adapterAffichage, REMPLACEMENTS_AFFICHAGE } from "../../scripts/parcelle-affichage.mjs";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
+import { adapterDepartVide, REMPLACEMENTS_DEPART_VIDE } from "../../scripts/parcelle-depart-vide.mjs";
+// @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
 import { adapterResumes, resumesParcelle } from "../../scripts/parcelle-resumes.mjs";
 
 const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../public/parcelle/index.html"), "utf8");
@@ -28,11 +30,23 @@ describe("résumés des sections de Parcelle", () => {
     expect(Object.keys(resumesParcelle({ parcelle: vierge, mesures: null, site: undefined, nombreParcelles: 0 })).sort()).toEqual([...sections].sort());
   });
 
+  it("projet sans parcelle : « Aucune parcelle enregistrée », tout le reste « Non évalué »", () => {
+    const { "fold-my-parcels": compte, ...reste } = resumesParcelle({ parcelle: vierge, mesures: null, site: undefined, nombreParcelles: 0 });
+    expect(compte).toBe("Aucune parcelle enregistrée");
+    expect([...new Set(Object.values(reste))]).toEqual(["Non évalué"]);
+  });
+
+  it("exemple ouvert : son nom est précédé de « Exemple »", () => {
+    const parcelle = { ...vierge, name: "Lot 118 · El Mansouria", points: [{ x: 1, y: 2 }] };
+    expect(resumesParcelle({ parcelle, mesures: null, site: undefined, nombreParcelles: 0, exemple: true })["open-file-panel"]).toBe("Exemple · Lot 118 · El Mansouria");
+  });
+
   it("parcelle vierge : « Non évalué » partout où la donnée manque, rien n'est inventé", () => {
-    const r = resumesParcelle({ parcelle: vierge, mesures: null, site: { commune: "", country: "" }, nombreParcelles: 0 });
+    const r = resumesParcelle({ parcelle: vierge, mesures: null, site: { commune: "", country: "" }, nombreParcelles: 1 });
     for (const id of ["open-file-panel", "site-info-panel", "fold-vertices", "fold-frontage", "fold-regulatory", "fold-draw", "fold-parcel", "fold-parcel-dimensions",
       "fold-parcel-constraints", "fold-parcel-sources", "fold-construction", "fold-construction-dimensions", "fold-construction-sources"]) expect(r[id], id).toBe("Non évalué");
-    expect(r["fold-my-parcels"]).toBe("Aucune parcelle enregistrée");
+    expect(r["fold-my-parcels"]).toBe("1 parcelle enregistrée");
+    expect(r["fold-reference"]).toBe("Lambert Nord Maroc · EPSG:26191");
     expect(r["design-source-panel"]).toBe("À confirmer : référentiel et source");
   });
 
@@ -61,5 +75,7 @@ describe("résumés des sections de Parcelle", () => {
     expect(() => adapterResumes("<html></html>")).toThrow(/point d'ancrage/);
     for (const [, remplacement] of REMPLACEMENTS_AFFICHAGE as [string, string][]) expect(html).toContain(remplacement);
     expect(() => adapterAffichage("<html></html>")).toThrow(/point d'ancrage/);
+    for (const [, remplacement] of REMPLACEMENTS_DEPART_VIDE as [string, string][]) expect(html).toContain(remplacement);
+    expect(() => adapterDepartVide("<html></html>")).toThrow(/point d'ancrage/);
   });
 });

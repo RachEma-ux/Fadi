@@ -12,13 +12,15 @@ const STYLE = `<style id="fold-summary-style">
 </style>`;
 
 /** Fonction pure, embarquée telle quelle dans le document : état de la parcelle → résumé par section. */
-export function resumesParcelle({ parcelle, mesures, site, nombreParcelles }) {
+export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exemple = false }) {
   const ABSENT = "Non évalué";
   const nombre = (n) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
   const accord = (n, singulier, pluriel) => `${n} ${n > 1 ? pluriel : singulier}`;
   const rempli = (v) => v !== null && v !== undefined && String(v).trim() !== "";
   const surface = mesures ? `${nombre(mesures.surface)} m²` : null;
   const saisies = parcelle.points.filter((p) => rempli(p.x) || rempli(p.y));
+  // Projet sans parcelle : rien n'est ouvert, donc ni référentiel, ni source, ni couche à annoncer.
+  const vide = !saisies.length && !nombreParcelles;
   const voies = parcelle.frontage?.roads ?? [];
   const distances = [
     ...voies.flatMap((v) => [v.regulatory?.axis, v.regulatory?.alignment]),
@@ -37,15 +39,15 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles }) {
   const manque = [parcelle.design?.metricConfirmed ? null : "référentiel", rempli(parcelle.design?.reference) ? null : "source"].filter(Boolean);
   return {
     "fold-my-parcels": nombreParcelles ? accord(nombreParcelles, "parcelle enregistrée", "parcelles enregistrées") : "Aucune parcelle enregistrée",
-    "open-file-panel": saisies.length ? parcelle.name : ABSENT,
+    "open-file-panel": saisies.length ? `${exemple ? "Exemple · " : ""}${parcelle.name}` : ABSENT,
     "site-info-panel": [site?.commune, site?.country].filter(rempli).join(", ") || ABSENT,
-    "design-source-panel": manque.length ? `À confirmer : ${manque.join(" et ")}` : "Référentiel et source renseignés",
-    "fold-reference": parcelle.crs === "EPSG:2154" ? "Lambert-93 · EPSG:2154" : "Lambert Nord Maroc · EPSG:26191",
+    "design-source-panel": vide ? ABSENT : manque.length ? `À confirmer : ${manque.join(" et ")}` : "Référentiel et source renseignés",
+    "fold-reference": vide ? ABSENT : parcelle.crs === "EPSG:2154" ? "Lambert-93 · EPSG:2154" : "Lambert Nord Maroc · EPSG:26191",
     "fold-vertices": !saisies.length ? ABSENT : `${accord(saisies.length, "borne", "bornes")} · ${mesures ? "contour fermé" : "contour non valide"}`,
     "fold-frontage": voies.length ? accord(voies.length, "voie riveraine", "voies riveraines") : ABSENT,
     "fold-regulatory": distances ? accord(distances, "distance réglementaire renseignée", "distances réglementaires renseignées") : ABSENT,
     "fold-draw": mesures ? "Contour tracé sur la carte" : ABSENT,
-    "fold-display": `${accord(affichees, "couche affichée", "couches affichées")} sur ${couches.length}`,
+    "fold-display": vide ? ABSENT : `${accord(affichees, "couche affichée", "couches affichées")} sur ${couches.length}`,
     "fold-parcel": surface ? `${surface} calculés` : ABSENT,
     "fold-parcel-dimensions": surface ? `${surface} · périmètre ${nombre(mesures.perimetre)} m` : ABSENT,
     "fold-parcel-constraints": contraintes ? accord(contraintes, "contrainte renseignée", "contraintes renseignées") : ABSENT,
@@ -62,7 +64,7 @@ const POSE = `    // Résumé d'une ligne sous le titre de chaque section pliabl
     const lignesResume=new Map();
     for(const pli of $('coordinates').querySelectorAll('details[data-panel-fold]')){const entete=pli.querySelector(':scope > summary'),titre=document.createElement('span'),ligne=document.createElement('span');titre.className='fold-titre';ligne.className='fold-resume';titre.append(entete.firstElementChild,ligne);entete.prepend(titre);lignesResume.set(pli.id,ligne);}
     let resumeEnAttente=0;
-    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ligne.textContent!==texte){ligne.textContent=texte;ligne.title=texte;}}}
+    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0,exemple:!!fileManager?.exempleOuvert?.()});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ligne.textContent!==texte){ligne.textContent=texte;ligne.title=texte;}}}
     const planifierResumes=()=>{if(!resumeEnAttente)resumeEnAttente=setTimeout(ecrireResumes,60);};
     for(const type of ['input','change','click'])$('coordinates').addEventListener(type,planifierResumes);
     new MutationObserver(planifierResumes).observe($('coordinates'),{childList:true,characterData:true,subtree:true});

@@ -226,7 +226,7 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
   const summary = current
     ? [current.name, `${current.boundaryCount} bornes`, current.area !== null ? m2(current.area) : null, current.perimeter !== null ? m(current.perimeter) : null].filter(Boolean).join(" · ")
     : null;
-  const status = !ready ? "Chargement de l’outil…" : transmitting ? "Transmission au modèle…" : transmission ? `${STATUS_LABEL[transmission.status]} · ${new Date(transmission.at).toLocaleString(LOCALE)}` : "Fichiers enregistrés dans ce projet";
+  const status = !ready ? "Chargement de l’outil…" : transmitting ? "Transmission au modèle…" : transmission ? `${STATUS_LABEL[transmission.status]} · ${new Date(transmission.at).toLocaleString(LOCALE)}` : parcelsQuery.data?.files.length === 0 ? "Aucune parcelle enregistrée" : "Fichiers enregistrés dans ce projet";
 
   return (
     <section className="parcelle-tool" aria-label="Parcelle / Site existant">

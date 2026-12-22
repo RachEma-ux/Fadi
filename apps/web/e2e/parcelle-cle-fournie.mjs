@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Recette T11 : clé MapTiler fournie par la plateforme, de l'administration jusqu'à l'outil Parcelle, sur l'API et la
- * base réelles (rôle applicatif). MapTiler est joué par des réponses de recette dans le navigateur : aucune vraie clé.
+ * base réelles (rôle applicatif). Un projet sans parcelle s'ouvre vide, sans rien écrire. MapTiler est joué par des réponses de recette dans le navigateur : aucune vraie clé.
  *
  * BASE_URL=http://localhost:3001 DATABASE_URL=… API_LOG=<journal de l'API> node apps/web/e2e/parcelle-cle-fournie.mjs
  * OUT=<dossier> : captures à 1280 et 390 px, sections pliées puis dépliées.
  */
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright";
@@ -127,10 +127,12 @@ try {
     return route.fulfill({ status: 404, json: {} });
   });
   const erreurs = [];
-  const ouvrir = async () => {
+  const ecritures = [];
+  usager.contexte.on("request", r => { if (r.method() !== "GET" && /\/projects\/[^/]+\/parcels/.test(r.url())) ecritures.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+  const ouvrir = async (id = projet.json.id) => {
     const page = await usager.contexte.newPage();
     page.on("pageerror", e => erreurs.push(e.message));
-    await page.goto(`${BASE}/projets/${projet.json.id}?module=projets-sources`);
+    await page.goto(`${BASE}/projets/${id}?module=projets-sources`);
     await page.waitForFunction(() => document.querySelector(".parcelle-tool iframe")?.contentWindow?.ParcoursParcel?.ready);
     return { page, outil: page.frameLocator('iframe[title="Parcelle — Atelier satellite"]') };
   };
@@ -148,12 +150,6 @@ try {
     const ligne = s.querySelector(":scope > summary .fold-resume");
     return { id: s.id, texte: ligne?.textContent ?? "", visible: !!ligne?.checkVisibility(), coupe: !!ligne && ligne.scrollWidth > ligne.clientWidth };
   }));
-  await page.waitForFunction(() => document.querySelector(".parcelle-tool iframe").contentDocument.querySelector("#fold-my-parcels .fold-resume")?.textContent === "1 parcelle enregistrée");
-  const plies = await resumes();
-  assert.deepEqual(plies.filter(r => !r.texte), [], "Chaque section a son résumé.");
-  assert.deepEqual(plies.filter(r => r.visible).map(r => r.id), ["fold-my-parcels", "open-file-panel", "fold-parcel", "fold-construction"]);
-  assert.equal(plies.find(r => r.id === "fold-construction").texte, "Non évalué");
-
   /** Captures à 1280 et 390 px : l'outil, et sa colonne entière quand `colonne` est demandée (sous la carte à 390 px). */
   const photo = async (nom, colonne = false) => {
     if (!OUT) return;
@@ -165,6 +161,94 @@ try {
     await page.locator(".parcelle-tool iframe").evaluate(f => { f.style.height = ""; });
     await page.setViewportSize({ width: 1280, height: 900 });
   };
+
+  // Projet sans parcelle : l'outil s'ouvre vide et l'ouverture n'écrit rien.
+  const enregistre = async id => (await sql.query("SELECT p.parcels_initialized AS initialise, p.parcel_transmission AS transmission, (SELECT count(*)::int FROM parcels f WHERE f.project_id = p.id) AS parcelles FROM projects p WHERE p.id = $1", [id])).rows[0];
+  const RIEN = { initialise: false, transmission: null, parcelles: 0 };
+  /** Force ce que l'outil ferait en quittant la page : tout ce qui attend d'être enregistré l'est maintenant. */
+  const vider = p => p.locator(".parcelle-tool iframe").evaluate(f => f.contentWindow.ParcoursParcel.files.flush());
+  const resumeDe = id => outil.locator(`#${id} > summary .fold-resume`);
+  const vide = async moment => {
+    await outil.locator("#map-empty strong").filter({ hasText: /^Aucune parcelle$/ }).waitFor();
+    await outil.locator("#depart-exemple").waitFor();
+    for (const id of ["export-open", "save-file"]) assert.ok(await outil.locator(`#${id}`).isDisabled(), `${moment} : rien à exporter ni à télécharger.`);
+    for (const id of ["open-file-panel", "site-info-panel"]) await resumeDe(id).filter({ hasText: /^Non évalué$/ }).waitFor({ state: "attached" });
+    assert.deepEqual([...new Set((await resumes()).filter(r => r.id !== "fold-my-parcels").map(r => r.texte))], ["Non évalué"], `${moment} : résumés.`);
+    assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
+    assert.ok(!(await outil.locator("body").innerText()).includes("El Mansouria"), `${moment} : l'exemple n'apparaît nulle part.`);
+    await vider(page);
+    assert.deepEqual(ecritures, [], `${moment} : aucune écriture.`);
+    assert.deepEqual(await enregistre(projet.json.id), RIEN, `${moment} : rien en base.`);
+  };
+  assert.deepEqual(ecritures, [], "L'ouverture n'écrit rien.");
+  await vide("À l'ouverture");
+  await page.locator(".parcelle-status").filter({ hasText: /^Aucune parcelle enregistrée$/ }).waitFor();
+  await photo("0-vide");
+  await photo("0-vide-colonne", true);
+  await outil.locator("#labels").evaluate(e => e.click());
+  await vide("Après un réglage d'affichage");
+
+  // L'exemple s'affiche marqué, hors du projet ; le modifier ne l'enregistre pas ; le fermer rend l'état vide.
+  retenirGeocodage = true;
+  const localisation = new Promise(fin => { signalerRetenue = fin; });
+  await outil.locator("#depart-exemple").click();
+  await outil.locator("#exemple-bandeau").waitFor();
+  await resumeDe("open-file-panel").filter({ hasText: /^Exemple · Lot 118 · El Mansouria$/ }).waitFor();
+  assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
+  assert.ok(await outil.locator("#export-open").isEnabled(), "Exporter suit la parcelle affichée.");
+  await photo("0-exemple");
+  await outil.locator('#points-body [data-field="x"]').first().evaluate(e => { e.value = "321946.90"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
+  await vider(page);
+  assert.deepEqual(ecritures, [], "Exemple ouvert puis modifié : aucune écriture.");
+  assert.deepEqual(await enregistre(projet.json.id), RIEN);
+  await localisation;
+  await outil.locator("#exemple-fermer").click();
+  await vide("Exemple fermé");
+  // La localisation demandée pour l'exemple arrive après sa fermeture : elle n'entre pas dans le projet.
+  retenirGeocodage = false;
+  await Promise.all(geocodages.splice(0).map(livrer => livrer()));
+  await outil.locator("#map").evaluate(() => new Promise(fin => requestAnimationFrame(() => requestAnimationFrame(fin))));
+  assert.equal(await outil.locator("#design-commune").inputValue(), "");
+  await vide("Localisation tardive de l'exemple");
+  // Même exemple, localisation reçue cette fois : sa commune ne passe pas à l'état vide.
+  await outil.locator("#depart-exemple").click();
+  await resumeDe("site-info-panel").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
+  await outil.locator("#exemple-fermer").click();
+  await vide("Exemple localisé puis fermé");
+
+  // Une parcelle déjà enregistrée ne change pas à l'ouverture, qu'elle vienne de l'exemple ou d'un fichier.
+  const bornes = [["B.266", 321946.82, 347183.88], ["B.267", 321954.11, 347215.38], ["B.268", 321995.84, 347186.25], ["B.265", 321978.68, 347161.67]].map(([id, x, y]) => ({ id, x, y }));
+  for (const [code, data, source] of [
+    ["P.EX", { name: "Lot 118 · El Mansouria", source: "s01", provenance: { kind: "example" } }, "Source : exemple du dossier S01"],
+    ["P.118", { name: "118", source: "google-earth", provenance: { kind: "file", filename: "118_officiel.kmz" } }, "Source : fichier importé « 118_officiel.kmz »"],
+  ]) {
+    const existant = await usager.appel("POST", "/projects", { code, name: "Parcelle déjà enregistrée" });
+    const parcelle = `/projects/${existant.json.id}/parcels/${randomUUID()}`;
+    assert.equal((await usager.appel("PUT", parcelle, { data: { ...data, crs: "EPSG:26191", points: bornes }, revision: 0 })).status, 201);
+    const avant = (await usager.appel("GET", parcelle)).texte;
+    const o = await ouvrir(existant.json.id);
+    await o.outil.locator("#map-source").filter({ hasText: source }).waitFor();
+    assert.ok(!(await o.outil.locator("#exemple-bandeau").isVisible()) && !(await o.outil.locator("#map-empty").isVisible()));
+    // La commune trouvée à l'ouverture est affichée, sans entrer dans la parcelle.
+    await o.outil.locator("#site-info-panel > summary .fold-resume").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
+    await vider(o.page);
+    await o.page.close();
+    assert.deepEqual(ecritures, [], `${code} : ouvrir n'écrit rien.`);
+    assert.equal((await usager.appel("GET", parcelle)).texte, avant, `${code} : parcelle inchangée.`);
+  }
+
+  // Le geste « Enregistrer dans le projet » fait entrer l'exemple dans le projet, et dans le modèle.
+  await outil.locator("#depart-exemple").click();
+  await outil.locator("#exemple-enregistrer").click();
+  await resumeDe("fold-my-parcels").filter({ hasText: /^1 parcelle enregistrée$/ }).waitFor();
+  await outil.locator("#exemple-bandeau").waitFor({ state: "hidden" });
+  assert.equal((await enregistre(projet.json.id)).parcelles, 1);
+  console.log("Parcelle : projet sans parcelle ouvert vide, sans écriture ; exemple marqué, enregistré sur un geste ; parcelles existantes inchangées.");
+  const plies = await resumes();
+  assert.deepEqual(plies.filter(r => !r.texte), [], "Chaque section a son résumé.");
+  assert.deepEqual(plies.filter(r => r.visible).map(r => r.id), ["fold-my-parcels", "open-file-panel", "fold-parcel", "fold-construction"]);
+  assert.equal(plies.find(r => r.id === "fold-construction").texte, "Non évalué");
+
   await photo("1-plie");
   await photo("1-plie-colonne", true);
   await page.setViewportSize({ width: 390, height: 900 });
