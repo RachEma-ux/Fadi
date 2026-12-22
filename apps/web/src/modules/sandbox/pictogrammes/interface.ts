@@ -85,6 +85,14 @@ export const ICONES_INTERFACE = {
   couleurAjouter: "plus",
   // F18 (revue F2 #877) : bouton « Transformation neutre » du panneau Disperser / Varier.
   transformationNeutre: "zoom-reset",
+  // Étages éclatés (22 décembre 2026) : boutons « Vues » et « Étages », « Rassembler », poignées et remise en place.
+  vues: "augmented-reality",
+  etages: "stack-backward",
+  rassembler: "arrows-minimize",
+  etageAPlat: "arrows-move",
+  etageEnHauteur: "arrows-move-vertical",
+  etageRemettre: "rotate-2",
+  ouvrirHaut: "chevron-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

@@ -50,7 +50,7 @@ temps (Ctrl+Maj+Espace, puis un chiffre, avec ou sans Maj ; le chiffre est lu su
 | `miroir-lisible` — Miroir lisible | `flip-horizontal` | Ctrl+Maj+Espace, 0 |
 | `ecreter-enveloppe` — Écrêter par l'enveloppe | `crop` | Ctrl+Maj+Espace, Maj+0 |
 | `vue-ortho` — Vue orthographique | `perspective-off` | Ctrl+Maj+Espace, Maj+1 |
-| `eclater-axonometrie` — Éclater l'axonométrie | `arrows-split` | Ctrl+Maj+Espace, Maj+2 |
+| `eclater-axonometrie` — Éclater l'axonométrie | `stack-backward` (`arrows-split` jusqu'au 22.12.2026) | Ctrl+Maj+Espace, Maj+2 |
 | `echelle-graphique` — Échelle graphique | `tallymarks` | Ctrl+Maj+Espace, Maj+3 |
 | `aire-projetee` — Mesurer l'aire projetée | `chart-area` | Ctrl+Maj+Espace, Maj+4 |
 
