@@ -92,8 +92,8 @@ export function RevuesPanel({ projectId }: { projectId: string }) {
             <span className="h7-chip">{STATUT_REVUE[r.statut] ?? r.statut}</span>
             {" "}<Link to={cheminVarianteStudio(projectId, r.studyId, r.variantId, null, { domaine: "documentation" })}><b translate="no">{r.title}</b></Link>
             <small className="h7-muted">{" · "}<span translate="no">{`${r.etude} · ${r.variante}`}</span>{" · préparé par "}<span translate="no">{r.preparePar}</span></small>
-            {r.approuvePar && <small className="h7-muted">{" · approuvé par "}<span translate="no">{r.approuvePar}</span>{r.approuveLe ? ` le ${new Date(r.approuveLe).toLocaleString(LOCALE)}` : ""}</small>}
-            {r.diffusePar && <small className="h7-muted">{" · diffusé par "}<span translate="no">{r.diffusePar}</span>{r.diffuseLe ? ` le ${new Date(r.diffuseLe).toLocaleString(LOCALE)}` : ""}</small>}
+            {r.approuvePar && <small className="h7-muted">{" · approuvé par "}<span translate="no">{r.approuvePar}</span>{r.approuveLe ? <>{", le "}<span translate="no">{new Date(r.approuveLe).toLocaleString(LOCALE)}</span></> : ""}</small>}
+            {r.diffusePar && <small className="h7-muted">{" · diffusé par "}<span translate="no">{r.diffusePar}</span>{r.diffuseLe ? <>{", le "}<span translate="no">{new Date(r.diffuseLe).toLocaleString(LOCALE)}</span></> : ""}</small>}
           </li>
         ))}</ul>
       )}

@@ -1606,7 +1606,7 @@ function TableauProprietes({ sel, readOnly, onCommandes }: { sel: OccurrenceQuel
                   {colonnes.map((k) => (
                     <td key={k}>
                       <input
-                        aria-label={`${k} de ${o.id}`}
+                        aria-label={`${k} · ${o.id}`}
                         value={brouillon[cle(o.id, k)] ?? texte(o, k)}
                         disabled={readOnly}
                         data-cellule={`${o.id}|${k}`}

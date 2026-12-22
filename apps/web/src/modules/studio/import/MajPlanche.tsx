@@ -111,7 +111,7 @@ function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; p
   const option = (choix: boolean, texte: string) => <label><input type="radio" name={`studio-maj-${d.ids[0]}`} checked={prendre === choix} disabled={inactif} onChange={() => surChoix(choix)} data-studio-maj-choix={choix ? "planche" : "studio"} />
     <span><span>{texte}</span>{p && valeurDe(p.nom, choix ? p.planche : p.studio) !== null && <> :<Valeur p={p.nom} v={choix ? p.planche : p.studio} /></>}</span></label>;
   return <fieldset data-studio-maj-desaccord={d.genre}>
-    <legend><Objet o={d.objet} />{" : "}<span>{p ? nomPropriete(p.nom) : fait}</span>{d.genre === "retire-planche" && <>, {lies ? <><span>lié dans Studio à</span> <Resumes l={d.lies} /></> : <span>{`${accorder("modifié", d.objet.type)} dans Studio`}</span>}</>}</legend>
+    <legend><Objet o={d.objet} />{" : "}<span>{p ? nomPropriete(p.nom) : fait}</span>{d.genre === "retire-planche" && <>, {lies ? <><span>lié dans Studio à</span> <Resumes l={d.lies} /></> : <span>{accorder("modifié", d.objet.type)}{" dans Studio"}</span>}</>}</legend>
     {option(false, garder)}{option(true, planche)}
   </fieldset>;
 }

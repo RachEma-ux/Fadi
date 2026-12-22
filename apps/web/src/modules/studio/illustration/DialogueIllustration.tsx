@@ -61,7 +61,7 @@ export function DialogueIllustration({ projectId, studyId, variantId, capture, m
       <div className="studio-illustration-corps" data-studio-illustration>
         <p className="studio-note">Une illustration est une image séparée, tirée du rendu du modèle de la vue. Elle est <strong>non vérifiée</strong> : ni métrique, ni conforme. Le modèle n’est jamais modifié.</p>
         {capture
-          ? <p data-studio-illustration-source>Source : rendu du modèle, révision <code translate="no">{capture.provenance.revisionId.slice(-8)}</code>{capture.provenance.scene ? `, scène « ${capture.provenance.scene.nom} »` : ", vue courante"}.</p>
+          ? <p data-studio-illustration-source>Source : rendu du modèle, révision <code translate="no">{capture.provenance.revisionId.slice(-8)}</code>{capture.provenance.scene ? `, vue de la scène « ${capture.provenance.scene.nom} »` : ", vue courante"}.</p>
           : <p className="studio-hint">Aucun rendu capturé : consultation des illustrations archivées seulement.</p>}
         <fieldset>
           <legend>Fournisseur</legend>

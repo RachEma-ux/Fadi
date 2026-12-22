@@ -36,8 +36,11 @@ export class Traducteur {
   private cache = new Map<string, string | null>();
 
   constructor(dico: Dictionnaire) {
-    for (const [fr, en] of Object.entries(dico)) {
-      if (!en) continue;
+    for (const [cle, en0] of Object.entries(dico)) {
+      if (!en0) continue;
+      // Les espaces de bord d'une clé viennent du code (« · historique depuis le {0} » suit un nom) : ceux du texte affiché sont
+      // conservés à part, la comparaison se fait sans eux.
+      const fr = cle.trim(), en = en0.trim();
       if (/\{\d+\}/.test(fr)) {
         const parts = fr.split(/\{\d+\}/);
         const lettres = parts.join("").replace(/[^A-Za-zÀ-ÿ]/g, "");

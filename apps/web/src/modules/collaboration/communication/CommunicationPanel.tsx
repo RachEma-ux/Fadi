@@ -287,7 +287,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
               )}
               <b translate="no">{m.author.email}</b>{!m.author.aAcces && <small className="h7-muted"> (n’a plus accès)</small>}
               {" · "}{new Date(m.createdAt).toLocaleString(LOCALE)}
-              {m.capturedAt && <small className="h7-muted">{` · saisi le ${new Date(m.capturedAt).toLocaleString(LOCALE)}`}</small>}
+              {m.capturedAt && <small className="h7-muted">{" · saisi le "}<span translate="no">{new Date(m.capturedAt).toLocaleString(LOCALE)}</span></small>}
               {m.urgent && <span className="h7-chip com-urgent-chip"> Urgent</span>}
               {m.ackRequired && <span className="h7-chip"> Accusé de réception demandé</span>}
               {m.nature === "partage" && <span className="h7-chip"> Extrait partagé depuis une autre conversation</span>}
