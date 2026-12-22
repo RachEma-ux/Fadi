@@ -88,7 +88,9 @@ export function resumeComparaison(c: ComparaisonRevisions, langue: Langue): stri
   const chiffre = c.postesChanges > 0 || c.conventions.length > 0 || c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length > 0
     || c.scenarios.some((s) => s.etat !== "compare");
   // « Aucun écart sur … les sources et les postes » serait faux si un autre champ d'un poste ou d'une source change.
-  if (!chiffre) { if (!c.autres.includes("postes") && !c.autres.includes("sources")) parties.push(T.aucunEcart); }
+  // Seuls l'ordre ou le compteur changent : ils sont nommés, sans « Aucun écart » devant.
+  const nommes = c.autres.length > 0 && c.autres.every((p) => p === "ordre" || p === "compteur");
+  if (!chiffre) { if (!nommes && !c.autres.includes("postes") && !c.autres.includes("sources")) parties.push(T.aucunEcart); }
   else {
     parties.push(gabarit(T.changes, c.postesChanges, c.postesInchanges));
     const compares = c.scenarios.filter((s) => s.etat === "compare");

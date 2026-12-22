@@ -259,7 +259,7 @@ describe("comparaison de deux révisions d'une étude (Studio 06 · révisions)"
     const r = etude([A4, B]);
     expect(comparerRevisions(r, r).autres).toEqual([]);
     // Le compteur de révision d'un scénario, seul : différence du document que rien d'autre ne dit.
-    expect(comparerRevisions(r, etude([{ ...A4, revision: 9 }, B])).autres).toEqual(["document"]);
+    expect(comparerRevisions(r, etude([{ ...A4, revision: 9 }, B])).autres).toEqual(["compteur"]);
     expect(comparerRevisions(r, { ...r, question: "Autre question" }).autres).toEqual(["cadre"]);
     expect(comparerRevisions(r, { ...r, perimetre: "Autre périmètre", usage: "Arbitrage" }).autres).toEqual(["cadre"]);
     const renomme = comparerRevisions(r, etude([{ ...A4, nom: "Variante nord" }, B]));
@@ -320,7 +320,13 @@ describe("comparaison de deux révisions d'une étude (Studio 06 · révisions)"
     expect([titre.autres, titre.sources.changees]).toEqual([["sources"], []]);
     // Le compteur de révision d'un scénario, seul, est une différence du document : jamais « identiques ».
     const compteur = comparerRevisions(r, { ...r, scenarios: r.scenarios.map((s) => ({ ...s, revision: s.revision + 1 })) });
-    expect([compteur.identiques, compteur.autres]).toEqual([false, ["document"]]);
+    expect([compteur.identiques, compteur.autres]).toEqual([false, ["compteur"]]);
+    // Seul l'ordre d'une liste change : dit tel quel ; ordre et compteur ensemble : les deux.
+    const s0 = r.scenarios[0]!;
+    const inverse = { ...s0, postes: [...s0.postes].reverse() };
+    expect(comparerRevisions(r, { ...r, scenarios: [inverse] }).autres).toEqual(["ordre"]);
+    expect(comparerRevisions(r, { ...r, scenarios: [{ ...inverse, revision: 9 }] }).autres).toEqual(["compteur", "ordre"]);
+    expect(comparerRevisions(r, { ...r, scenarios: [{ ...s0, revision: 9, nom: "Autre" }] }).autres).toEqual(["scenarios"]);
   });
 
   it("comparerScenariosEntre sur une même étude rend exactement comparerScenarios", () => {

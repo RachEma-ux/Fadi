@@ -80,15 +80,16 @@ export const compter = (c: Compte, n: number) => (n === 0 ? c.zero : n === 1 ? c
 const capitale = (t: string) => t.charAt(0).toLocaleUpperCase() + t.slice(1);
 
 /** Sources de l'étude : indisponibles (bloquant), droits refusés, puis le nombre de sources. */
-export function resumeSources(sources: readonly { disponible: boolean; droits: Readonly<Partial<Record<string, string>>> | null }[], langue: Langue): Resume {
+export function resumeSources(sources: readonly { disponible: boolean; droits: Readonly<Partial<Record<string, string>>> | null }[], langue: Langue,
+  refusee = false): Resume {
   const T = TEXTES_SECTIONS_STUDIO06[langue];
   const indisponibles = sources.filter((s) => !s.disponible).length;
   const refuses = (Object.keys(T.usages) as (keyof typeof T.usages)[]).filter((u) => sources.some((s) => s.droits?.[u] === "refuse")).map((u) => T.usages[u]);
   return resume(joindre([
-    indisponibles > 0 && gabarit(T.bloquant, compter({ zero: "", ...T.sourcesIndisponibles }, indisponibles)),
+    indisponibles > 0 ? gabarit(T.bloquant, compter({ zero: "", ...T.sourcesIndisponibles }, indisponibles)) : refusee && gabarit(T.bloquant, T.sourceRetiree),
     refuses.length === 1 ? gabarit(T.refuse.un, capitale(refuses[0]!)) : refuses.length > 1 && gabarit(T.refuse.n, refuses.join(T.liste)),
     compter(T.sources, sources.length),
-  ], langue), indisponibles > 0);
+  ], langue), indisponibles > 0 || refusee);
 }
 
 /** Rubriques : combien restent non évaluées. */
@@ -169,10 +170,12 @@ export function resumeComparerScenarios(ecarts: readonly { categorie: Categorie;
   const T = TEXTES_SECTIONS_STUDIO06[langue];
   if (ecarts === null) return resume(T.indisponible);
   const nonEvaluees = ecarts.filter((e) => e.ecart === null).map((e) => T.categories[e.categorie]);
-  const changes = ecarts.filter((e) => e.ecart !== null && !e.nul);
+  const evaluees = ecarts.filter((e) => e.ecart !== null);
+  const changes = evaluees.filter((e) => !e.nul);
+  // Un écart n'est dit que pour les catégories évaluées : aucune évaluée (sans devise), aucun écart écrit.
   return resume(joindre([
     nonEvaluees.length > 0 && gabarit(nonEvaluees.length > 1 ? T.nonEvaluees : T.nonEvaluee, nonEvaluees.join(T.liste)),
-    changes.length === 0 ? T.ecartNul : gabarit(T.ecart, changes.map((e) => gabarit(T.ecartCategorie, T.categories[e.categorie], e.ecart!)).join(T.liste)),
+    evaluees.length > 0 && (changes.length === 0 ? T.ecartNul : gabarit(T.ecart, changes.map((e) => gabarit(T.ecartCategorie, T.categories[e.categorie], e.ecart!)).join(T.liste))),
   ], langue));
 }
 

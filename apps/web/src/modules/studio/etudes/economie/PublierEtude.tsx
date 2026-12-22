@@ -133,8 +133,9 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
           <IconeAnalyse nom="file-check" taille={18} />{M.publier}
         </button>
       </div>
-      <Message avis={avis} />
       </SectionPliee>
+      {/* Hors de la section : l'issue d'une publication reste visible même section pliée. */}
+      <Message avis={avis} />
     </section>
   );
 }

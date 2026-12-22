@@ -94,8 +94,10 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
       ["justification", p1((p) => ({ ...p, valorisation: { ...v, prixUnitaire: { ...prix, justification: "Autre justification" } } })), postes],
       ["lien de métré", p1(({ metre: _m, ...p }) => p), postes],
       ["titre de source", { ...r, sources: [{ id: "s1", revision: "v1", titre: "Autre titre" }] }, "Autres changements : fiches des sources"],
-      ["compteur", { ...r, scenarios: r.scenarios.map((s) => ({ ...s, revision: 2 })) },
-        "Aucun écart sur les conventions, les sources et les postes · Autres changements : autres éléments du document"],
+      ["compteur", { ...r, scenarios: r.scenarios.map((s) => ({ ...s, revision: 2 })) }, "Autres changements : compteur de révision d’un scénario"],
+      ["ordre", { ...r, scenarios: r.scenarios.map((s) => ({ ...s, postes: [...s.postes].reverse() })) }, "Autres changements : ordre des éléments"],
+      ["question et ordre", { ...r, question: "Autre", scenarios: r.scenarios.map((s) => ({ ...s, postes: [...s.postes].reverse() })) },
+        "Aucun écart sur les conventions, les sources et les postes · Autres changements : cadre de l’étude"],
     ];
     for (const [nom, apres, attendu] of cas) {
       expect([nom, resumeComparaison(comparerRevisions(r, apres), "fr")]).toEqual([nom, attendu]);

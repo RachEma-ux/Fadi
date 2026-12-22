@@ -14,7 +14,8 @@ import { requalifierScenarios, useIndisponibles } from "./requalification";
 import { gabarit } from "./gabarit";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumeComparerScenarios, resumeEcartsPostes, resumeSensibilite } from "./resumes-sections";
-import { useSection } from "./sections-etude";
+import { useChampRefuse, useSection } from "./sections-etude";
+import type { ChampErreur } from "./champ-erreur";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 const format = (n: number) => NOMBRE.format(n);
@@ -50,6 +51,16 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const cible = valeurs.find((v) => v.cle === cle) ?? valeurs[0];
   const noms = new Map(document.scenarios.map((s) => [s.id, s.nom]));
   const section = useSection("comparer-sensibilite");
+  // Plage refusée à l'enregistrement : sa valeur est affichée, même si une autre l'était, pour que le champ pointé soit le sien.
+  const refusee = useChampRefuse("comparer-sensibilite");
+  const [vue, setVue] = useState<ChampErreur | null>(null);
+  if (refusee !== vue) {
+    setVue(refusee);
+    if (refusee?.valeur && refusee.valeur !== cle && valeurs.some((v) => v.cle === refusee.valeur)) {
+      setCle(refusee.valeur);
+      setSaisie(saisieDePlage(stockee(refusee.valeur)));
+    }
+  }
 
   if (!cible) {
     return (
@@ -89,7 +100,7 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   }, LANGUE);
   return (
     <section className="studio-economie-bloc studio-economie-pliable" data-studio-sensibilite data-etat={resultat ? "evaluee" : motif ? "refusee" : "vide"}>
-      <SectionPliee titre={M.sensibilite} resume={rSens.texte} ton={rSens.bloquant ? "erreur" : undefined} resumeHorsTraduction {...section}>
+      <SectionPliee titre={M.sensibilite} resume={rSens.texte} ton={rSens.bloquant || refusee ? "erreur" : undefined} resumeHorsTraduction {...section}>
       <p>{M.sensIntro}</p>
       <div className="studio-economie-champs">
         <label className="studio-economie-large">

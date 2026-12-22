@@ -191,7 +191,7 @@ export type ConventionMontant = (typeof CONVENTIONS_MONTANT)[number];
  * Parties d'une étude comparées en bloc : cadre (question, périmètre, usage, responsable, rattachement), scénarios
  * hors postes, autres champs des postes et des sources, diagnostic, plages, et le reste du document.
  */
-export type PartieEtude = "cadre" | "scenarios" | "postes" | "sources" | "diagnostic" | "sensibilites" | "document";
+export type PartieEtude = "cadre" | "scenarios" | "postes" | "sources" | "diagnostic" | "sensibilites" | "compteur" | "ordre" | "document";
 
 const CLES_CONVENTIONS: (keyof ConventionsEconomiques)[] = ["devise", "dateReference", "taxes", "montants", "definitionSurface", "pas", "horizon"];
 
@@ -254,8 +254,8 @@ export function comparerRevisions(ancienne: EtudeEconomique, actuelle: EtudeEcon
   // Une source de même version dont un autre champ change (titre, droits, disponibilité…).
   const sourcesAutres = actuelle.sources.some((s) => { const a = avant.get(s.id); return a !== undefined && a.revision === s.revision && canonique(a) !== canonique(s); });
   // Une étude antérieure au diagnostic ou aux plages (champ absent) équivaut à un diagnostic vide, à aucune plage.
-  const entier = (e: EtudeEconomique) => canonique({ ...e, diagnostic: e.diagnostic ?? diagnosticVide(), sensibilites: e.sensibilites ?? [] });
-  const identiques = entier(ancienne) === entier(actuelle);
+  const entierNormal = (e: EtudeEconomique) => ({ ...e, diagnostic: e.diagnostic ?? diagnosticVide(), sensibilites: e.sensibilites ?? [] });
+  const identiques = canonique(entierNormal(ancienne)) === canonique(entierNormal(actuelle));
   const parties = ([
     ["cadre", cadre(ancienne) !== cadre(actuelle)],
     ["scenarios", horsPostes(ancienne) !== horsPostes(actuelle)],
@@ -267,11 +267,30 @@ export function comparerRevisions(ancienne: EtudeEconomique, actuelle: EtudeEcon
   // Dernier recours : les documents diffèrent et rien d'autre ne le dit (ordre, compteur, champ inconnu de l'écran).
   const ditAilleurs = parties.length > 0 || conventions.length > 0 || postesChanges > 0 || sources.ajoutees.length > 0
     || sources.retirees.length > 0 || sources.changees.length > 0 || scenarios.some((s) => s.etat !== "compare");
-  const autres = identiques || ditAilleurs ? parties : [...parties, "document" as const];
+  const autres = identiques || ditAilleurs ? parties : [...parties, ...resteDiffere(entierNormal(ancienne), entierNormal(actuelle))];
   return {
     conventions, sources, memeDevise, devise: chiffrable ? actuelle.conventions.devise : null, scenarios, postesChanges, postesInchanges,
     nonComparable, autres, identiques,
   };
+}
+
+/** Listes triées partout : deux documents qui ne diffèrent que par l'ordre d'une liste deviennent égaux. */
+function trie(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(trie).sort((a, b) => (canonique(a) < canonique(b) ? -1 : canonique(a) > canonique(b) ? 1 : 0));
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trie(x)]));
+  return v;
+}
+
+/**
+ * Différence que rien d'autre ne dit : seulement le compteur de révision d'un scénario, seulement l'ordre d'une
+ * liste (scénarios, postes, sources…), les deux, ou autre chose (« document »).
+ */
+function resteDiffere(a: EtudeEconomique, b: EtudeEconomique): PartieEtude[] {
+  const sansCompteur = (e: EtudeEconomique) => ({ ...e, scenarios: e.scenarios.map(({ revision: _r, ...s }) => s) });
+  if (canonique(trie(sansCompteur(a))) !== canonique(trie(sansCompteur(b)))) return ["document"];
+  const compteur = canonique(a.scenarios.map((s) => [s.id, s.revision]).sort()) !== canonique(b.scenarios.map((s) => [s.id, s.revision]).sort());
+  const ordre = canonique(sansCompteur(a)) !== canonique(sansCompteur(b));
+  return [...(compteur ? ["compteur" as const] : []), ...(ordre ? ["ordre" as const] : [])];
 }
 
 export type RefusSensibilite =

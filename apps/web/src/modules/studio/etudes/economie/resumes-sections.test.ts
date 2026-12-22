@@ -44,6 +44,8 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeSources([source(false, null), source(true, { calcul: "refuse", export: "refuse" })], "fr"))
       .toEqual({ texte: "Bloquant : 1 source indisponible · Refusés : calcul, export · 2 sources retenues", bloquant: true });
     expect(resumeSources([], "en")).toEqual({ texte: "No source selected", bloquant: false });
+    // Enregistrement refusé pour une source retirée : « Bloquant » même si toutes les sources listées sont disponibles.
+    expect(resumeSources([source(true, null)], "fr", true)).toEqual({ texte: "Bloquant : source retirée · 1 source retenue", bloquant: true });
     expect(resumeRubriques([{ declaree: null }, { declaree: "2 indicateurs" }, { declaree: null }, { declaree: null }], "fr").texte).toBe("Non évaluées : 3 sur 4");
     const vide = { territoires: [], indicateurs: [], agregations: [] };
     expect(resumeDiagnostic(vide, false, "fr")).toEqual({ texte: "Aucun territoire ni indicateur", bloquant: false });
@@ -79,7 +81,7 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
       { categorie: "investissement", ecart: "+54 000 XTS", nul: false }, { categorie: "recette", ecart: "-1 000 XTS", nul: false },
     ], "fr").texte).toBe("écart investissement +54 000 XTS, recettes -1 000 XTS");
     expect(resumeComparerScenarios([{ categorie: "investissement", ecart: null, nul: false }, { categorie: "recette", ecart: null, nul: false }], "en").texte)
-      .toBe("Not evaluated: investment, revenue · no difference");
+      .toBe("Not evaluated: investment, revenue");
     expect(resumeEcartsPostes(0, [], "fr").texte).toBe("Aucun écart");
     expect(resumeEcartsPostes(3, ["Aléas"], "fr").texte).toBe("Non évalué : Aléas · 3 postes en écart");
     expect(resumeSensibilite({ valeurs: 0, plages: 0, refus: null, plage: null }, "fr").texte).toBe("Aucune valeur à faire varier");

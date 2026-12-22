@@ -1,3 +1,4 @@
+import type { ChampErreur } from "./champ-erreur";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 /**
@@ -10,13 +11,15 @@ interface Sections {
   basculer: (cle: string, ouverte: boolean) => void;
   /** Sections dont le dernier enregistrement a été refusé : leur résumé dit « Bloquant ». */
   refus: ReadonlySet<string>;
+  /** Champ en cause du dernier refus (valeur, scénario), pour que la section l'affiche. */
+  champ: ChampErreur | null;
 }
 
 const AUCUNE: ReadonlySet<string> = new Set();
 
 const SectionsEtude = createContext<Sections | null>(null);
 
-export function useSectionsEtude(initiales: readonly string[] = [], refus: ReadonlySet<string> = AUCUNE) {
+export function useSectionsEtude(initiales: readonly string[] = [], refus: ReadonlySet<string> = AUCUNE, champ: ChampErreur | null = null) {
   const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set(initiales));
   const basculer = useCallback((cle: string, ouverte: boolean) => {
     setOuvertes((c) => {
@@ -28,7 +31,7 @@ export function useSectionsEtude(initiales: readonly string[] = [], refus: Reado
   }, []);
   /** Remet toutes les sections pliées, sauf `cles` ouvertes (nouvelle étude, étude ouverte). */
   const reinitialiser = useCallback((cles: readonly string[] = []) => setOuvertes(new Set(cles)), []);
-  const valeur = useMemo<Sections>(() => ({ ouvertes, basculer, refus }), [ouvertes, basculer, refus]);
+  const valeur = useMemo<Sections>(() => ({ ouvertes, basculer, refus, champ }), [ouvertes, basculer, refus, champ]);
   return { valeur, basculer, reinitialiser };
 }
 
@@ -48,4 +51,10 @@ export function useSection(cle: string): { cle: string; ouverte: boolean; surBas
 /** Vrai si le dernier enregistrement a été refusé à cause de la section `cle` (style bloquant jusqu'au suivant). */
 export function useRefus(cle: string): boolean {
   return useContext(SectionsEtude)?.refus.has(cle) ?? false;
+}
+
+/** Champ en cause du dernier refus s'il est dans la section `cle` (plage d'une autre valeur, poste d'un autre scénario). */
+export function useChampRefuse(cle: string): ChampErreur | null {
+  const c = useContext(SectionsEtude)?.champ ?? null;
+  return c?.section === cle ? c : null;
 }

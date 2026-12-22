@@ -177,6 +177,17 @@ async function verifier(page, appels, langue, largeur) {
   assert.equal((await lire(page, "cadrer-etude")).ton, null, "Seule la section en cause est bloquante.");
   await capturer(page, `sections-refus-devise-${langue}-${largeur}`);
 
+  // Même refus une seconde fois, section repliée et autre onglet : tout se rouvre et le champ est repointé.
+  await section(page, "cadrer-conventions").locator(":scope > summary").click();
+  assert.equal((await lire(page, "cadrer-conventions")).ouverte, false);
+  await ouvrirOnglet(page, T, "comparer");
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  await panneau(page, "cadrer").waitFor();
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-studio-cadre-devise"));
+  assert.equal((await lire(page, "cadrer-conventions")).ouverte, true, "Refus répété : section rouverte.");
+  // Le motif du refus est lu avec le champ.
+  assert.equal(await devise.getAttribute("aria-describedby"), await page.locator("[data-studio-etude-avis]").getAttribute("id"));
+
   assert.deepEqual(ecritures(), [], "Aucun enregistrement envoyé : les refus sont ceux de l'écran.");
 }
 

@@ -13,7 +13,7 @@ import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
 import { LANGUE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumeRetenues, resumeRubriques, resumeSources } from "./resumes-sections";
-import { useSection } from "./sections-etude";
+import { useRefus, useSection } from "./sections-etude";
 
 type Retenues = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; donnees: DonneeRetenueVue[] };
 
@@ -115,7 +115,8 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
   const sectionSources = useSection("donnees-sources");
   const sectionRubriques = useSection("donnees-rubriques");
   const sectionRetenues = useSection("donnees-retenues");
-  const rSources = resumeSources(sources, LANGUE);
+  // Enregistrement refusé pour une source (retirée de l'étude ou devenue indisponible) : « Bloquant » jusqu'à l'avis suivant.
+  const rSources = resumeSources(sources, LANGUE, useRefus("donnees-sources"));
   const utilisees = new Set(sources.map((s) => s.id));
   return (
     <div className="studio-economie-grille" data-studio-economie-donnees>

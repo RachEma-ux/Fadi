@@ -19,7 +19,7 @@ import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
 import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
-import { pointerChamp, type ChampErreur } from "./champ-erreur";
+import { ID_AVIS_ETUDE, pointerChamp, type ChampErreur } from "./champ-erreur";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -51,28 +51,32 @@ const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h
 export default function PageAnalyseEconomique() {
   const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
+  // Scénario affiché dans Analyser : la barre au-dessus des sections le choisit pour la demande, les postes et les flux.
+  const [scenarioActif, setScenarioActif] = useState<string | null>(null);
+  // L'avis, objet neuf à chaque refus, même identique au précédent : la section se rouvre et le champ est repointé.
+  const avisRefus = etude.avis?.ton === "erreur" && etude.avis.champ ? etude.avis : null;
+  const champRefuse = avisRefus?.champ ?? null;
   // Sections pliées par défaut ; sur une première étude vide, « Étude » (question et périmètre) est ouverte.
   // Section en cause du dernier enregistrement refusé : son résumé dit « Bloquant » jusqu'au prochain avis.
-  const champRefuse = etude.avis?.ton === "erreur" ? etude.avis.champ ?? null : null;
   const refus = useMemo<ReadonlySet<string>>(() => new Set(champRefuse ? [champRefuse.section] : []), [champRefuse]);
-  const sections = useSectionsEtude(["cadrer-etude"], refus);
+  const sections = useSectionsEtude(["cadrer-etude"], refus, champRefuse);
   const { reinitialiser, basculer } = sections;
   const pointer = useRef<ChampErreur | null>(null);
   // Enregistrement refusé : l'onglet et la section du champ en cause s'ouvrent, puis le champ reçoit la vue et le focus.
   useEffect(() => {
-    if (!champRefuse) { pointer.current = null; return; }
-    setOnglet(champRefuse.onglet);
-    basculer(champRefuse.section, true);
-    pointer.current = champRefuse;
-  }, [champRefuse, basculer]);
+    const c = avisRefus?.champ;
+    if (!c) { pointer.current = null; return; }
+    setOnglet(c.onglet);
+    if (c.scenario) setScenarioActif(c.scenario);
+    basculer(c.section, true);
+    pointer.current = c;
+  }, [avisRefus, basculer]);
   useEffect(() => {
     const c = pointer.current;
     if (!c || onglet !== c.onglet) return;
     const panneau = document.getElementById(`studio-economie-panneau-${c.onglet}`);
     if (panneau && pointerChamp(panneau, c)) pointer.current = null;
   });
-  // Scénario affiché dans Analyser : la barre au-dessus des sections le choisit pour la demande, les postes et les flux.
-  const [scenarioActif, setScenarioActif] = useState<string | null>(null);
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
@@ -110,7 +114,7 @@ export default function PageAnalyseEconomique() {
         </button>
       </div>
       {etude.avis && (
-        <p className="studio-economie-message" role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
+        <p className="studio-economie-message" id={ID_AVIS_ETUDE} role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
           {etude.avis.texte}
         </p>
       )}
