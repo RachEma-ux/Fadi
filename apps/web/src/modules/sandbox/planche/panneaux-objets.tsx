@@ -17,6 +17,7 @@ import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./li
 import { SectionAltitudes } from "./panneaux-l5";
 import { nomDateCompleteF17 } from "./panneaux-f17";
 import { SectionPliable } from "./section-pliable";
+import { resumeNombreScenes } from "./resumes-sections";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
@@ -1850,7 +1851,11 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages }: {
+const VUES_STANDARD = ["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const;
+
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
+  /** Sections « Scènes types du projet » et état mémorisé (cas 2, lot 4). */
+  scenesTypes?: ReactNode;
   exportImages?: ReactNode;
   /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
   exclues?: ReadonlySet<Id>;
@@ -1881,13 +1886,17 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
         <button type="button" disabled={lecture} onClick={onAjouter} data-planche-scene-ajouter>{t("planche.scenes.ajouter")}</button>
         <button type="button" disabled={lecture || !active} onClick={() => active && onMettreAJour(active)} data-planche-scene-maj>{t("planche.scenes.mettre-a-jour")}</button>
       </div>
+      {/* Une ligne en cours de renommage (menu, raccourci) ouvre la section. */}
+      <SectionPliable nom="mes-scenes" titre={t("planche.scenes.mes")} resume={resumeNombreScenes(Object.keys(modele.annotations?.scenes ?? {}).length)} resultat={edition ?? undefined}>
       {onRappelerRepere && (
         <label>
           <input type="checkbox" checked={rappelerRepere} disabled={lecture} onChange={(e) => onRappelerRepere(e.target.checked)} data-planche-scene-repere />
           {t("planche.scenes.rappeler-repere")}
         </label>
       )}
-      <h4>{t("planche.scenes.camera")}</h4>
+        <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
+      </SectionPliable>
+      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t("planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
       <label>
         <input type="radio" name="planche-projection" checked={projection === "perspective"} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
       </label>
@@ -1898,17 +1907,18 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
         {t("planche.scenes.champ")} : {virgule(champDeVision, 0)}°
         <input type="range" min={1} max={120} step={1} value={Math.round(champDeVision)} onChange={(e) => onChampDeVision(Number(e.target.value))} data-planche-champ-vision />
       </label>
-      <h4>{t("planche.scenes.vues")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="vues-standard" titre={t("planche.scenes.vues")} resume={t("planche.section.vues", { n: String(VUES_STANDARD.length) })}>
       <div className="planche-vues-standard">
-        {(["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const).map((v) => (
+        {VUES_STANDARD.map((v) => (
           <button key={v} type="button" onClick={() => onVueStandard(v)} data-planche-vue-standard={v}>{t(`planche.scenes.vue.${v}`)}</button>
         ))}
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
-      <h4>{t("planche.scenes.mes")}</h4>
-      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
-      {exportImages}
+      </SectionPliable>
+      {scenesTypes}
       {serie}
+      {exportImages}
     </div>
   );
 }

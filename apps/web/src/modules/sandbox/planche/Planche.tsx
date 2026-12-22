@@ -2035,6 +2035,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   const hoteRef = useRef<HTMLDivElement | null>(null);
   const racineRef = useRef<HTMLDivElement | null>(null);
+  /** Une commande ou un clic dans la vue mène à une section pliée d'un panneau : elle s'ouvre une fois le panneau affiché. */
+  const ouvrirSection = useCallback((nom: string) => {
+    window.setTimeout(() => {
+      const section = racineRef.current?.querySelector<HTMLDetailsElement>(`details[data-section-pliable="${nom}"]`);
+      if (section) section.open = true;
+    }, 0);
+  }, []);
   const piedRef = useRef<HTMLDivElement | null>(null);
   const voletRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
@@ -10634,6 +10641,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(id==="exporter-images-scenes"){setPanneau("scenes");setImagesScenesOuvertes(true);return;}
     if (id === "recalculer-vignettes-scenes") {
       setPanneau("scenes");
+      ouvrirSection("mes-scenes");
       vignettesScenes.recalculer();
       return;
     }
@@ -10646,6 +10654,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // F14, lot 1 : la liste « Mes scènes » s'ouvre ; renommer met le nom de la scène active en saisie dans sa ligne.
     if (id === "renommer-scene" || id === "dupliquer-scene" || id === "dossier-scenes") {
       setPanneau("scenes");
+      ouvrirSection("mes-scenes");
       if (id === "dossier-scenes") return actionsListeScenes.creerDossier();
       if (!sceneActive) return;
       if (id === "dupliquer-scene") return actionsListeScenes.dupliquer(sceneActive);
@@ -21220,7 +21229,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "scenes" && (
-              <SectionScenesL4
+              <PanneauScenes
+                exclues={scenesExclues}
+                onCocher={(id, coche) => {
+                  const e = new Set(scenesExclues);
+                  if (coche) e.delete(id);
+                  else e.add(id);
+                  setScenesExclues(e);
+                }}
+                scenesTypes={<SectionScenesL4
                 modele={hist.present.modele}
                 active={sceneActive}
                 lecture={readOnly}
@@ -21230,17 +21247,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onScenesTypes={(genres) => creerScenesTypes(genres)}
                 executer={executerScene}
                 disponibilite={disponibiliteCommandeScene}
-              />
-            )}
-            {panneau === "scenes" && (
-              <PanneauScenes
-                exclues={scenesExclues}
-                onCocher={(id, coche) => {
-                  const e = new Set(scenesExclues);
-                  if (coche) e.delete(id);
-                  else e.add(id);
-                  setScenesExclues(e);
-                }}
+              />}
                 serie={<SectionSerieImages cochees={scenesCochees.length} commande={boutonSoleil("exporter-serie-soleil", false, true)} />}
                 exportImages={<ExportImagesScenes modele={hist.present.modele} ouvert={imagesScenesOuvertes} reglage={reglagesImagesScenes}
                   maj={setReglagesImagesScenes} basculer={()=>setImagesScenesOuvertes(x=>!x)} exporter={()=>void exporterZipImagesScenes()}
