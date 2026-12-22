@@ -33,6 +33,8 @@ const valide = (v: number) => Number.isFinite(v) && v >= 0.000001 && v <= 1_000_
 /** Nombres d'interface écrits en fr-FR (espace insécable) ; le traducteur les convertit. */
 const nb = (v: number, decimales = 1) => v.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
 
+const nombreContacts = (c: { readonly traitsCommuns: number; readonly ponctuels: number; readonly chevauchements: number }) => c.traitsCommuns + c.ponctuels + c.chevauchements;
+
 const REFUS: Partial<Record<string, CleMessage>> = {
   droits: "planche.impression.bilan.droits",
   site: "planche.impression.bilan.site",
@@ -80,7 +82,7 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
   const mm = (m: number) => nb(m * 1000 / echelle, 2);
   const infos = a && r?.ok ? [
     a.contacts === null ? t("planche.decoupe.bilan.contacts-non-evalues")
-      : a.contacts.traitsCommuns + a.contacts.chevauchements > 0 ? t("planche.decoupe.bilan.contacts", { n: nb(a.contacts.traitsCommuns + a.contacts.chevauchements, 0) }) : null,
+      : nombreContacts(a.contacts) > 0 ? t("planche.decoupe.bilan.contacts", { n: nb(nombreContacts(a.contacts), 0) }) : null,
     a.bordsCoupes > 0 ? t("planche.decoupe.bilan.bords", { n: nb(a.bordsCoupes, 0) }) : null,
     a.bandeM === null ? t("planche.decoupe.bilan.bandes-non-evaluees") : null,
   ].filter((v): v is string => v !== null) : [];
@@ -126,7 +128,7 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
         {taille && <output data-decoupe-taille>{t("planche.decoupe.bilan.taille", { x: nb(taille[0]), y: nb(taille[1]) })}</output>}
         {a && <p data-decoupe-mesures="">{t("planche.decoupe.bilan.mesures", { cote: mm(a.plusPetitCoteM),
           bande: a.bandeM === null ? t("planche.decoupe.non-evaluee") : Number.isFinite(a.bandeM) ? `${mm(a.bandeM)} mm` : t("planche.decoupe.sans-objet") })}</p>}
-        {a?.contacts && a.contacts.traitsCommuns + a.contacts.chevauchements > 0 && <p data-decoupe-contacts="">{t("planche.decoupe.bilan.contacts-detail", { c: nb(a.contacts.traitsCommuns, 0), v: nb(a.contacts.chevauchements, 0) })}</p>}
+        {a?.contacts && nombreContacts(a.contacts) > 0 && <p data-decoupe-contacts="">{t("planche.decoupe.bilan.contacts-detail", { c: nb(a.contacts.traitsCommuns, 0), p: nb(a.contacts.ponctuels, 0), v: nb(a.contacts.chevauchements, 0) })}</p>}
         {a && a.bordsCoupes > 0 && <p data-decoupe-bords="">{t("planche.decoupe.bilan.bords-detail", { n: nb(a.bordsCoupes, 0) })}</p>}
         {r && !r.ok && r.motif === "plateau" && <p className="inspecteur-aide">{t("planche.impression.bilan.proposition-aide")}</p>}
         {r && !r.ok && (r.motif === "ouverts" || r.motif === "invalides") && <p role="status">{t("planche.decoupe.bilan.ouverts-aide")}</p>}

@@ -6,7 +6,8 @@ import { ecrivainDxf } from "./dxf-feuilles.js";
  * dessin (déjà découpés par l'emprise du site au serveur), sortent en millimètres à l'échelle 1:N, ramenés à l'origine.
  *
  * Ce qui est mesuré : taille découpée, plus petit côté, bande la plus fine (entre deux contours qui ne se touchent pas, et
- * entre un trou et son bord), contacts entre polygones (traits communs, coupés deux fois, et chevauchements), bords créés
+ * entre un trou et son bord), contacts entre polygones (traits communs, coupés deux fois, contacts par un point et
+ * chevauchements), bords créés
  * par l'emprise du site. Au-delà du budget de mesure, bandes et contacts sont « non évalués » (`null`). Rien n'est réparé,
  * fusionné ni corrigé ; un anneau ouvert ou dégénéré refuse la découpe avec son nombre.
  */
@@ -32,11 +33,11 @@ export type AnalyseDecoupe =
     readonly plusPetitCoteM: number;
     /** Bande la plus fine hors contacts ; `null` : non évaluée (budget), `Infinity` : un seul anneau. */
     readonly bandeM: number | null;
-    /** Contacts entre polygones ; `null` : non évalués (budget). */
-    readonly contacts: { readonly traitsCommuns: number; readonly chevauchements: number } | null;
+    /** Contacts entre polygones, un genre par paire ; `null` : non évalués (budget). */
+    readonly contacts: { readonly traitsCommuns: number; readonly ponctuels: number; readonly chevauchements: number } | null;
     /** Segments qui suivent la limite de l'emprise du site : ils ne viennent pas de la couche. */
     readonly bordsCoupes: number;
-    /** Segments qui touchent un autre polygone (traits communs) et segments créés par l'emprise, pour l'aperçu. */
+    /** Portions réellement partagées par deux polygones (coupées deux fois) et segments créés par l'emprise, pour l'aperçu. */
     readonly segmentsCommuns: readonly (readonly [Point2, Point2])[];
     readonly segmentsBords: readonly (readonly [Point2, Point2])[];
   };
@@ -65,6 +66,17 @@ const dedans = (p: Point2, anneau: readonly Point2[], eps: number): boolean => {
     if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) n++;
   }
   return n % 2 === 1;
+};
+/** Portion partagée par deux segments superposés (longueur supérieure à `eps`), dans le sens de [a, b] ; sinon `null`. */
+const portionCommune = (a: Point2, b: Point2, c: Point2, d: Point2, eps: number): readonly [Point2, Point2] | null => {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  if (l === 0) return null;
+  const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+  const tc = (c.x - a.x) * ux + (c.y - a.y) * uy, td = (d.x - a.x) * ux + (d.y - a.y) * uy;
+  const t0 = Math.max(0, Math.min(tc, td)), t1 = Math.min(l, Math.max(tc, td));
+  if (t1 - t0 <= eps) return null;
+  const p = { x: a.x + ux * t0, y: a.y + uy * t0 }, q = { x: a.x + ux * t1, y: a.y + uy * t1 };
+  return dist2PtSeg(p, c, d) <= eps * eps && dist2PtSeg(q, c, d) <= eps * eps ? [p, q] : null;
 };
 const aire = (p: readonly Point2[]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
 
@@ -107,12 +119,13 @@ export function analyserDecoupe(polygonesDessin: readonly (readonly (readonly Po
   // Bandes fines et contacts : chaque paire de segments d'anneaux différents, triée par boîtes englobantes.
   const n = segs.flat().length;
   let bandeM: number | null = contours.length < 2 ? Infinity : null;
-  let contacts: { traitsCommuns: number; chevauchements: number } | null = null;
+  let contacts: { traitsCommuns: number; ponctuels: number; chevauchements: number } | null = null;
   const segmentsCommuns: (readonly [Point2, Point2])[] = [];
   if (contours.length >= 2 && (n * (n - 1)) / 2 <= budget) {
     let bande = Infinity;
     const enContact = new Map<string, { commun: boolean; chevauche: boolean }>();
-    const communs = new Set<string>();
+    // Côté de la matière le long d'un anneau (1 : à gauche) : deux matières du même côté d'un trait commun se superposent.
+    const cote = contours.map((c) => Math.sign(aire(c.points)) * (c.classe === "exterieure" ? 1 : -1));
     /** Plus courte distance entre deux polygones différents ; retenue pour la bande seulement s'ils ne se touchent pas. */
     const paires = new Map<string, number>();
     for (let i = 0; i < contours.length; i++) for (let j = i + 1; j < contours.length; j++) {
@@ -125,26 +138,32 @@ export function analyserDecoupe(polygonesDessin: readonly (readonly (readonly Po
           continue;
         }
         const e = enContact.get(cle) ?? { commun: false, chevauche: false };
-        if (croisement(a, b, c, d, eps)) e.chevauche = true; else e.commun = true;
-        enContact.set(cle, e);
-        for (const s of [[a, b], [c, d]] as const) {
-          const k = `${s[0].x},${s[0].y},${s[1].x},${s[1].y}`;
-          if (!communs.has(k)) { communs.add(k); segmentsCommuns.push(s); }
+        const portion = portionCommune(a, b, c, d, eps);
+        if (croisement(a, b, c, d, eps)) e.chevauche = true;
+        else if (portion) {
+          e.commun = true;
+          segmentsCommuns.push(portion);
+          if (cote[i]! * cote[j]! * ((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) > 0) e.chevauche = true;
         }
+        enContact.set(cle, e);
       }
     }
-    // Un sommet d'un polygone strictement dans l'extérieur d'un autre : chevauchement, même sans croisement de traits.
+    // Un sommet d'un polygone strictement dans la matière d'un autre (hors de ses trous) : chevauchement, même sans croisement.
     const exterieurs = contours.filter((c) => c.classe === "exterieure");
+    const trous = contours.filter((c) => c.classe === "interieure");
+    const dansMatiere = (p: Point2, b: ContourDecoupe) => dedans(p, b.points, eps) && !trous.some((t) => t.polygone === b.polygone
+      && (dedans(p, t.points, eps) || t.points.some((q, k) => dist2PtSeg(p, q, t.points[(k + 1) % t.points.length]!) <= eps * eps)));
     for (let i = 0; i < exterieurs.length; i++) for (let j = 0; j < exterieurs.length; j++) {
       const a = exterieurs[i]!, b = exterieurs[j]!;
-      if (a.polygone === b.polygone || !a.points.some((p) => dedans(p, b.points, eps))) continue;
+      if (a.polygone === b.polygone || !a.points.some((p) => dansMatiere(p, b))) continue;
       const cle = `${Math.min(a.polygone, b.polygone)}:${Math.max(a.polygone, b.polygone)}`;
       enContact.set(cle, { ...(enContact.get(cle) ?? { commun: false }), chevauche: true });
     }
     for (const [cle, dd] of paires) if (!enContact.has(cle) && dd < bande) bande = dd;
     bandeM = bande;
     const liste = [...enContact.values()];
-    contacts = { traitsCommuns: liste.filter((e) => !e.chevauche).length, chevauchements: liste.filter((e) => e.chevauche).length };
+    contacts = { traitsCommuns: liste.filter((e) => e.commun && !e.chevauche).length,
+      ponctuels: liste.filter((e) => !e.commun && !e.chevauche).length, chevauchements: liste.filter((e) => e.chevauche).length };
   }
   return {
     ok: true, contours, empriseM: [x1 - x0, y1 - y0],

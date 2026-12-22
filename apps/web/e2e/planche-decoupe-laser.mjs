@@ -264,7 +264,7 @@ try {
       assert.equal(await section(page, "decoupe-bilan").evaluate(d => d.querySelector(".planche-section-resume").classList.contains("est-information")), true);
       await page.locator("[data-decoupe-apercu]").scrollIntoViewIfNeeded();
       assert.equal(await page.locator("[data-decoupe-apercu] .planche-decoupe-legende li").count(), 4);
-      assert.ok(await page.locator("[data-decoupe-apercu] svg path.planche-decoupe-commun").count() > 0, "Traits communs tracés à part.");
+      assert.equal(((await page.locator("[data-decoupe-apercu] > svg path.planche-decoupe-commun").getAttribute("d")).match(/M/g) ?? []).length, 1, "Seul le trait partagé par les deux parcelles est tracé à part.");
       assert.ok(await page.locator("[data-decoupe-apercu] svg path.planche-decoupe-bord").count() > 0, "Bords d'emprise tracés à part.");
       await motifVisible(page.locator("[data-decoupe-attribution-apercu]"), "Attribution sous l'aperçu.");
       await capture("decoupe-apercu");

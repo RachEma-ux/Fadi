@@ -24,7 +24,7 @@ describe("controlerContoursG21", () => {
   it("contours conformes : taille, contacts (un trait commun) et attribution rendus", async () => {
     const r = await controler();
     expect(r.resultat).toMatchObject({ ok: true, mode: "laser", contours: { exterieurs: 3, interieurs: 0 } });
-    expect(r.analyse?.contacts).toEqual({ traitsCommuns: 1, chevauchements: 0 });
+    expect(r.analyse?.contacts).toEqual({ traitsCommuns: 1, ponctuels: 0, chevauchements: 0 });
     expect(r.couche).toMatchObject({ attribution: "© Producteur d'essai", nonDecoupes: 2 });
   });
 

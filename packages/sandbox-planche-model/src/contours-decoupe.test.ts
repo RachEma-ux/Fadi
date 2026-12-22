@@ -14,7 +14,7 @@ describe("analyserDecoupe", () => {
     expect(r.contours[0]!.points[0]).toEqual({ x: 0, y: 0 });
     expect([r.exterieurs, r.interieurs]).toEqual([1, 1]);
     expect(r.bandeM).toBeCloseTo(2);
-    expect(r.contacts).toEqual({ traitsCommuns: 0, chevauchements: 0 });
+    expect(r.contacts).toEqual({ traitsCommuns: 0, ponctuels: 0, chevauchements: 0 });
     expect(r.plusPetitCoteM).toBe(5);
   });
 
@@ -28,7 +28,7 @@ describe("analyserDecoupe", () => {
   it("compte un trait commun (coupé deux fois) et un chevauchement, sans rien fusionner", () => {
     const r = analyserDecoupe([[carre(0, 0, 10)], [carre(10, 0, 10)], [carre(30, 0, 10)], [carre(35, 5, 10)]], emprise);
     if (!r.ok) throw new Error(r.motif);
-    expect(r.contacts).toEqual({ traitsCommuns: 1, chevauchements: 1 });
+    expect(r.contacts).toEqual({ traitsCommuns: 1, ponctuels: 0, chevauchements: 1 });
     expect(r.exterieurs).toBe(4);
     expect(r.segmentsCommuns.length).toBeGreaterThan(0);
     // Bande la plus fine hors contacts : entre le deuxième et le troisième carré.
@@ -37,7 +37,32 @@ describe("analyserDecoupe", () => {
 
   it("un polygone contenu dans un autre est un chevauchement", () => {
     const r = analyserDecoupe([[carre(0, 0, 10)], [carre(2, 2, 2)]], emprise);
-    expect(r.ok && r.contacts).toEqual({ traitsCommuns: 0, chevauchements: 1 });
+    expect(r.ok && r.contacts).toEqual({ traitsCommuns: 0, ponctuels: 0, chevauchements: 1 });
+  });
+
+  it("aperçu : seule la portion partagée est un trait commun, un contact par un coin n'en est pas un", () => {
+    const r = analyserDecoupe([[carre(0, 0, 10)], [carre(10, 0, 10)]], emprise);
+    expect(r.ok && r.segmentsCommuns).toEqual([[{ x: 10, y: 0 }, { x: 10, y: 10 }]]);
+    const coin = analyserDecoupe([[carre(0, 0, 10)], [carre(10, 10, 10)]], emprise);
+    expect(coin.ok && [coin.contacts, coin.segmentsCommuns]).toEqual([{ traitsCommuns: 0, ponctuels: 1, chevauchements: 0 }, []]);
+  });
+
+  it("un polygone placé dans le trou d'un autre n'est pas un chevauchement, et sa bande est mesurée", () => {
+    const cour = [carre(0, 0, 100), carre(30, 30, 40)];
+    const libre = analyserDecoupe([cour, [carre(30.25, 30.25, 39.5)]], emprise);
+    expect(libre.ok && libre.contacts).toEqual({ traitsCommuns: 0, ponctuels: 0, chevauchements: 0 });
+    expect(libre.ok && libre.bandeM).toBeCloseTo(0.25);
+    const plein = analyserDecoupe([cour, [carre(30, 30, 40)]], emprise);
+    expect(plein.ok && plein.contacts).toEqual({ traitsCommuns: 1, ponctuels: 0, chevauchements: 0 });
+    const deborde = analyserDecoupe([cour, [carre(20, 40, 20)]], emprise);
+    expect(deborde.ok && deborde.contacts).toEqual({ traitsCommuns: 0, ponctuels: 0, chevauchements: 1 });
+  });
+
+  it("deux polygones identiques, ou superposés avec un côté commun, se chevauchent", () => {
+    for (const autre of [carre(0, 0, 100), anneau([0, 0], [50, 0], [50, 100], [0, 100]), anneau([0, 0], [0, 100], [50, 100], [50, 0])]) {
+      const r = analyserDecoupe([[carre(0, 0, 100)], [autre]], emprise);
+      expect(r.ok && r.contacts).toEqual({ traitsCommuns: 0, ponctuels: 0, chevauchements: 1 });
+    }
   });
 
   it("compte les bords créés par l'emprise du site", () => {
