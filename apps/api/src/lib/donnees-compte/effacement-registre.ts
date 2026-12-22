@@ -31,9 +31,9 @@ const sans = (raison: string): SortEffacement => ({ sort: "sans", raison });
 const PROJET = "Contenu d'un projet, sans colonne de compte : part avec le projet, ou reste dans celui d'une autre personne.";
 const COMMUN = "Référentiel, bibliothèque ou suivi commun, sans colonne de compte.";
 
-/** Espaces GeoData du compte : le sien, et un espace collectif dont personne d'autre n'est membre. */
+/** Espace GeoData personnel du compte, dont personne d'autre n'est membre. Un espace collectif reste entier. */
 const espacesDe = (c: string) =>
-  `SELECT e.id FROM geodata_espaces e WHERE e.proprietaire_id = ${c} AND (e.type = 'personnel' OR NOT EXISTS (SELECT 1 FROM geodata_membres m WHERE m.espace_id = e.id AND m.user_id <> ${c}))`;
+  `SELECT e.id FROM geodata_espaces e WHERE e.proprietaire_id = ${c} AND e.type = 'personnel' AND NOT EXISTS (SELECT 1 FROM geodata_membres m WHERE m.espace_id = e.id AND m.user_id <> ${c})`;
 
 /** Étude jamais publiée dans un projet qui existe encore ; mêmes conditions que les gardes de la migration 0134. */
 const sansPublication = (studio: "studio05" | "studio06", t: string) => studio === "studio05"
@@ -96,15 +96,15 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.geodata_acquisitions_executions": garde("journaux", "lance_par"),
   "public.geodata_acquisitions_plans": garde("journaux", "annule_par", "autorise_par", "cree_par"),
   "public.geodata_acquisitions_provenance": garde("journaux", "acteur_id"),
-  "public.geodata_analyses": avec("public.geodata_zones", (t, p) => `(${t}.zone_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`),
+  "public.geodata_analyses": avec("public.geodata_zones", (t, p) => `(${t}.zone_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`, garde("contributions", "auteur_id")),
   "public.geodata_blocs": sans(COMMUN),
   "public.geodata_blocs_revisions": sans(COMMUN),
-  "public.geodata_cartes": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_cartes": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "proprietaire_id")),
   "public.geodata_categories": sans(COMMUN),
   "public.geodata_categories_sources": sans(COMMUN),
   "public.geodata_champs": sans(COMMUN),
   "public.geodata_collection_cartes": avec("public.geodata_cartes", (t, p) => `(${t}.carte_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`),
-  "public.geodata_collections": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_collections": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "proprietaire_id")),
   "public.geodata_colorgram_ambiances": sans(COMMUN),
   "public.geodata_colorgram_brouillons": efface("preferences", (t, c) => `${t}.compte_id = ${c}`),
   "public.geodata_colorgram_favoris": efface("preferences", (t, c) => `${t}.compte_id = ${c}`),
@@ -113,21 +113,21 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.geodata_concepts": sans(COMMUN),
   "public.geodata_couches": avec("public.geodata_versions", (t, p) => `${t}.version_id = ${p}.id`),
   "public.geodata_decoupage_imports": sans(COMMUN),
-  "public.geodata_decoupages": efface("geodata", (t, c) => `${t}.auteur_id = ${c} AND ${t}.espace_id IN (${espacesDe(c)})`),
-  "public.geodata_diagrammes": efface("geodata", (t, c) => `${t}.auteur_id = ${c} AND ${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_decoupages": efface("geodata", (t, c) => `${t}.auteur_id = ${c} AND ${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "auteur_id")),
+  "public.geodata_diagrammes": efface("geodata", (t, c) => `${t}.auteur_id = ${c} AND ${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "auteur_id")),
   "public.geodata_disponibilite_chargements": sans(COMMUN),
   "public.geodata_disponibilite_fiches": sans(COMMUN),
   "public.geodata_disponibilite_territoires": sans(COMMUN),
   "public.geodata_douars": sans(COMMUN),
-  "public.geodata_emplacements": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_emplacements": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "auteur_id")),
   "public.geodata_entites_administratives": sans(COMMUN),
-  "public.geodata_espaces": efface("geodata", (t, c) => `${t}.id IN (${espacesDe(c)}) AND NOT EXISTS (SELECT 1 FROM geodata_versions v WHERE v.espace_id = ${t}.id AND NOT ${versionNonCitee("v", c)}) AND NOT EXISTS (SELECT 1 FROM geodata_acquisitions_plans a WHERE a.espace_id = ${t}.id)`),
-  "public.geodata_exports": avec("public.geodata_cartes", (t, p) => `(${t}.carte_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`),
+  "public.geodata_espaces": efface("geodata", (t, c) => `${t}.id IN (${espacesDe(c)}) AND NOT EXISTS (SELECT 1 FROM geodata_versions v WHERE v.espace_id = ${t}.id AND NOT ${versionNonCitee("v", c)}) AND NOT EXISTS (SELECT 1 FROM geodata_acquisitions_plans a WHERE a.espace_id = ${t}.id)`, garde("journaux", "proprietaire_id")),
+  "public.geodata_exports": avec("public.geodata_cartes", (t, p) => `(${t}.carte_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`, garde("journaux", "demandeur_id")),
   "public.geodata_exports_diagramme": avec("public.geodata_diagrammes", (t, p) => `(${t}.espace_id, ${t}.demandeur_id, ${t}.diagramme_id, ${t}.diagramme_revision) = (${p}.espace_id, ${p}.auteur_id, ${p}.id, ${p}.revision)`),
   "public.geodata_fichiers": sans(COMMUN),
   "public.geodata_fournisseurs_catalogue": sans(COMMUN),
   "public.geodata_fournisseurs_preferences": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
-  "public.geodata_imports": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_imports": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("journaux", "demandeur_id")),
   "public.geodata_indicateurs": avec("public.geodata_couches", (t, p) => `${t}.couche_id = ${p}.id`),
   "public.geodata_journal": garde("journaux", "acteur_id"),
   "public.geodata_membres": efface("preferences", (t, c) => `${t}.user_id = ${c}`),
@@ -168,8 +168,8 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.geodata_registre_sources_natures": sans(COMMUN),
   "public.geodata_registre_sous_familles": sans(COMMUN),
   "public.geodata_reglages": sans(COMMUN),
-  "public.geodata_roles": efface("preferences", (t, c) => `${t}.user_id = ${c}`),
-  "public.geodata_sites": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_roles": efface("preferences", (t, c) => `${t}.user_id = ${c}`, garde("journaux", "attribue_par")),
+  "public.geodata_sites": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "auteur_id")),
   "public.geodata_source_retenues": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
   "public.geodata_sources": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)}) AND NOT EXISTS (SELECT 1 FROM geodata_versions v WHERE v.source_id = ${t}.id AND NOT ${versionNonCitee("v", c)})`),
   "public.geodata_tableaux_bord": sans(COMMUN),
@@ -184,8 +184,8 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.geodata_terrain_versions": garde("journaux", "depose_par"),
   "public.geodata_territoires": sans(COMMUN),
   "public.geodata_valeurs": avec("public.geodata_indicateurs", (t, p) => `${t}.indicateur_id = ${p}.id`),
-  "public.geodata_versions": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)}) AND ${versionNonCitee(t, c)}`),
-  "public.geodata_zones": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`),
+  "public.geodata_versions": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)}) AND ${versionNonCitee(t, c)}`, garde("journaux", "preparee_par", "publiee_par")),
+  "public.geodata_zones": efface("geodata", (t, c) => `${t}.espace_id IN (${espacesDe(c)})`, garde("contributions", "auteur_id")),
   "public.organization_group_members": garde("journaux", "added_by"),
   "public.organization_groups": garde("journaux", "created_by"),
   "public.organization_mandates": garde("contributions", "proposed_by"),
@@ -248,10 +248,12 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.sandbox_presentations": efface("liens", (t, c) => `${t}.proprietaire_id = ${c}`),
   "public.sandbox_profils_impression": efface("preferences", (t, c) => `${t}.proprietaire_id = ${c}`),
   "public.sandbox_references_fichiers": efface("planches", (t, c) => `${t}.proprietaire_id = ${c}`),
-  "public.sandbox_sessions_dessin": efface("planches", (t, c) => `${t}.hote_id = ${c}`),
-  "public.sandbox_sessions_dessin_operations": avec("public.sandbox_sessions_dessin", (t, p) => `${t}.session_id = ${p}.id`, garde("contributions", "auteur_id")),
-  "public.sandbox_sessions_dessin_participants": avec("public.sandbox_sessions_dessin", (t, p) => `${t}.session_id = ${p}.id`, garde("contributions", "user_id")),
-  "public.sandbox_sessions_dessin_reservations": avec("public.sandbox_sessions_dessin", (t, p) => `${t}.session_id = ${p}.id`, garde("contributions", "auteur_id")),
+  // Une session vit dans un projet : les siennes partent avec ses projets, les autres portent aussi le travail d'autrui.
+  "public.sandbox_sessions_dessin": garde("contributions", "hote_id"),
+  "public.sandbox_sessions_dessin_operations": garde("contributions", "auteur_id"),
+  "public.sandbox_sessions_dessin_participants": garde("contributions", "user_id"),
+  // Une réservation de la personne partie empêcherait les autres de dessiner.
+  "public.sandbox_sessions_dessin_reservations": efface("planches", (t, c) => `${t}.auteur_id = ${c}`),
   "public.sandbox_telemetres_profils": sans(COMMUN),
   "public.sandbox_telemetres_services": sans(COMMUN),
   "public.sandbox_textures": garde("journaux", "depose_par"),
@@ -324,7 +326,7 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
 export const ORDRE_EFFACEMENT: readonly string[] = [
   "public.studio05_etudes", "public.studio06_etudes",
   "public.projets_contenus", "public.sandbox_consultations", "public.sandbox_presentations",
-  "public.sandbox_emissions_decisions", "public.sandbox_emissions", "public.sandbox_sessions_dessin", "public.sandbox_assistant_consentements",
+  "public.sandbox_emissions_decisions", "public.sandbox_emissions", "public.sandbox_sessions_dessin_reservations", "public.sandbox_assistant_consentements",
   "public.sandbox_agents_propositions_acceptees", "public.sandbox_agents_journal", "public.sandbox_agents_jetons",
   "public.sandbox_planches_versions", "public.sandbox_planches_jalons", "public.sandbox_feuille_editions", "public.sandbox_planches",
   "public.sandbox_fonds_originaux", "public.sandbox_references_fichiers", "public.sandbox_fichiers_extensions",

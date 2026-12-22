@@ -20,6 +20,45 @@ export interface RenderedMail { subject: string; text: string; html: string }
 type Data = Record<string, string | undefined>;
 type Copy = { subject: string; lines: (d: Data) => string[]; action?: string; link?: (d: Data) => string | undefined };
 
+/**
+ * Ce qu'efface la suppression et ce qui reste : mot pour mot la liste de l'écran (`ListeEffacement.tsx` et sa traduction),
+ * contrôlée par `templates-effacement.test.ts`.
+ */
+const EFFACEMENT_FR = [
+  "Sera effacé, sans retour possible :",
+  "- adresse, nom, mot de passe et sessions ;",
+  "- projets non partagés, Planches et fichiers importés ;",
+  "- sites de projet, zones, cartes et sources importées ;",
+  "- contenus montrés dans les projets d’autrui (Planches, cartes, présentations, sites) ;",
+  "- études des Studios 05 et 06, sauf celles gardées ci-dessous.",
+  "Restera :",
+  "- commentaires, révisions et décisions dans les projets d’autrui, au nom de « Compte supprimé » ;",
+  "- études publiées ou décidées dans le projet d’une autre personne, avec leurs sources, sans nom d’auteur ;",
+  "- Planches transmises à un projet d’autrui, avec leur archive ;",
+  "- sessions de dessin dans les projets d’autrui, avec les traits de chacun ;",
+  "- projets dont une publication a été diffusée ou une revue partagée ;",
+  "- feuilles émises à une organisation, sans la Planche ;",
+  "- textures et bibliothèques communes, sans nom ;",
+  "- journal d’audit, sous un identifiant sans nom.",
+];
+const EFFACEMENT_EN = [
+  "Will be erased, with no way back:",
+  "- address, name, password and sessions;",
+  "- unshared projects, drawings and imported files;",
+  "- project sites, zones, maps and imported sources;",
+  "- contents shown in other people’s projects (drawings, maps, presentations, sites);",
+  "- studies from Studios 05 and 06, except those kept below.",
+  "Will remain:",
+  "- comments, revisions and decisions in other people’s projects, under the name “Compte supprimé” (deleted account);",
+  "- studies published or decided in another person’s project, with their sources, without an author name;",
+  "- drawings transmitted to another person’s project, with their archive;",
+  "- drawing sessions in other people’s projects, with everyone’s strokes;",
+  "- projects with an issued publication or a shared review;",
+  "- sheets issued to an organisation, without the drawing they come from;",
+  "- shared textures and libraries, without a name;",
+  "- audit log, under an identifier without a name.",
+];
+
 const COPY: Record<MailLocale, Record<MailTemplate, Copy>> = {
   fr: {
     invitation: {
@@ -89,9 +128,11 @@ const COPY: Record<MailLocale, Record<MailTemplate, Copy>> = {
     deletion_scheduled: {
       subject: "Suppression de votre compte programmée",
       lines: (d) => [
-        `La suppression de votre compte Fadi est programmée pour le ${d["deletionAt"]}. D'ici là, la connexion est bloquée.`,
-        "À cette date, vos données personnelles seront anonymisées de façon irréversible ; vos commentaires et révisions resteront attribués à « Compte supprimé ».",
+        d["demandeur"] ? `Un administrateur de Fadi a programmé la suppression de votre compte pour le ${d["deletionAt"]}. D'ici là, la connexion est bloquée et vos liens de partage sont fermés.`
+          : `La suppression de votre compte Fadi est programmée pour le ${d["deletionAt"]}. D'ici là, la connexion est bloquée et vos liens de partage sont fermés.`,
+        ...(d["effacement"] ? EFFACEMENT_FR : ["À cette date, vos données personnelles seront anonymisées de façon irréversible ; vos commentaires et révisions resteront attribués à « Compte supprimé »."]),
         "Vous pouvez annuler cette suppression pendant 30 jours avec le lien ci-dessous.",
+        "Pour garder une copie de vos données : annulez la suppression, connectez-vous, puis choisissez « Exporter toutes mes données (ZIP) » dans Paramètres, Sécurité du compte.",
       ],
       action: "Annuler la suppression",
       link: (d) => d["link"],
@@ -165,9 +206,11 @@ const COPY: Record<MailLocale, Record<MailTemplate, Copy>> = {
     deletion_scheduled: {
       subject: "Your account deletion is scheduled",
       lines: (d) => [
-        `The deletion of your Fadi account is scheduled for ${d["deletionAt"]}. Until then, sign-in is blocked.`,
-        "On that date your personal data will be irreversibly anonymised; your comments and revisions will remain attributed to “Deleted account”.",
+        d["demandeur"] ? `A Fadi administrator has scheduled the deletion of your account for ${d["deletionAt"]}. Until then, sign-in is blocked and your sharing links are closed.`
+          : `The deletion of your Fadi account is scheduled for ${d["deletionAt"]}. Until then, sign-in is blocked and your sharing links are closed.`,
+        ...(d["effacement"] ? EFFACEMENT_EN : ["On that date your personal data will be irreversibly anonymised; your comments and revisions will remain attributed to “Deleted account”."]),
         "You can cancel this deletion within 30 days using the link below.",
+        "To keep a copy of your data: cancel the deletion, sign in, then choose “Export all my data (ZIP)” in Settings, Account security.",
       ],
       action: "Cancel the deletion",
       link: (d) => d["link"],

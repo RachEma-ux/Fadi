@@ -7,12 +7,16 @@ export function ListeEffacement({ pour }: { pour: "titulaire" | "administrateur"
         <li>adresse, nom, mot de passe et sessions ;</li>
         <li>projets non partagés, Planches et fichiers importés ;</li>
         <li>sites de projet, zones, cartes et sources importées ;</li>
+        <li>contenus montrés dans les projets d’autrui (Planches, cartes, présentations, sites) ;</li>
         <li>études des Studios 05 et 06, sauf celles gardées ci-dessous.</li>
       </ul>
       <p><strong>Restera :</strong></p>
       <ul>
         <li>commentaires, révisions et décisions dans les projets d’autrui, au nom de « Compte supprimé » ;</li>
         <li>études publiées ou décidées dans le projet d’une autre personne, avec leurs sources, sans nom d’auteur ;</li>
+        <li>Planches transmises à un projet d’autrui, avec leur archive ;</li>
+        <li>sessions de dessin dans les projets d’autrui, avec les traits de chacun ;</li>
+        <li>projets dont une publication a été diffusée ou une revue partagée ;</li>
         <li>feuilles émises à une organisation, sans la Planche ;</li>
         <li>textures et bibliothèques communes, sans nom ;</li>
         <li>journal d’audit, sous un identifiant sans nom.</li>

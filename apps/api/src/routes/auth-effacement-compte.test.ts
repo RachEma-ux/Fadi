@@ -8,16 +8,22 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
-import { anonymiseAccount } from "../lib/account-jobs.js";
+import { anonymiseAccount as anonymiser, runDeletionJob } from "../lib/account-jobs.js";
 import { PLANCHE_EFFACEE, releverComptesFermes } from "../lib/donnees-compte/effacement.js";
-import { EFFACEMENT_COMPTE } from "../lib/donnees-compte/effacement-registre.js";
+import { conditionEffacement, EFFACEMENT_COMPTE } from "../lib/donnees-compte/effacement-registre.js";
+import { resetMailRuntime } from "../lib/mailer/index.js";
+import { processMailOutbox } from "../lib/mailer/outbox.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { partagerEnBase } from "../test-helpers/partage.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users", "sandbox_emissions", "sandbox_textures"]); });
 afterAll(async () => { await pool.end(); });
 
+const JOUR = 24 * 3_600_000;
+/** À l'échéance des 30 jours. */
+const anonymiseAccount = (id: string) => anonymiser(id, new Date(Date.now() + 30 * JOUR + 60_000));
 const MOT = "correct-horse-battery";
 const POLYGONE = { type: "Polygon", coordinates: [[[-7.61, 33.5], [-7.6, 33.5], [-7.6, 33.51], [-7.61, 33.5]]] };
 const GEOM = `ST_SetSRID(ST_GeomFromGeoJSON('${JSON.stringify(POLYGONE)}'), 4326)`;
@@ -130,6 +136,23 @@ async function semer(a: Compte, b: Compte) {
   return { espace, gardee, citee };
 }
 
+/** Publication diffusée d'une étude Studio, avec sa variante et sa révision. */
+async function publicationDiffusee(c: Compte, dans: string) {
+  const [etude, variante, revision] = [randomUUID(), randomUUID(), randomUUID()];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO studio_studies (id, project_id, name, initial_variant_id) VALUES ($1, $2, 'Étude', $3)", [etude, dans, variante]);
+    await client.query("INSERT INTO studio_variants (id, study_id, name, head_revision_id) VALUES ($1, $2, 'Variante', $3)", [variante, etude, revision]);
+    await client.query("INSERT INTO studio_revisions (id, variant_id, document, request_id, payload_hash, source, author_id, response) VALUES ($1, $2, '{\"schemaVersion\":\"studio-document/1\",\"units\":\"m\",\"frame\":\"local-2d\",\"objects\":[]}', 'r', $3, 'study-initialization', $4, '{}')", [revision, variante, h("a"), c.id]);
+    await client.query("INSERT INTO studio_publications (id, project_id, study_id, variant_id, revision_id, document_hash, title, status, created_by) VALUES ($1, $2, $3, $4, $5, $6, 'Remise', 'diffuse', $7)", [randomUUID(), dans, etude, variante, revision, h("a"), c.id]);
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally { client.release(); }
+}
+
 /** Tables dont une ligne contient le texte cherché, avec leur nombre de lignes. */
 async function contenant(texte: string): Promise<Record<string, number>> {
   const trouve: Record<string, number> = {};
@@ -144,6 +167,78 @@ async function contenant(texte: string): Promise<Record<string, number>> {
 const programmer = async (c: Compte, corps: object = { effacement: "complet" }) => {
   expect((await c.client.delete("/auth/me").send({ password: MOT, confirm: "SUPPRIMER", ...corps })).status).toBe(202);
 };
+
+async function comptesMeles() {
+  const [a, b] = [await compte("eff-m"), await compte("eff-n")];
+  await semer(a, b);
+  const autrui = (await un("SELECT id FROM projects WHERE owner_id = $1", [b.id])).id as string;
+  const organisation = (await un("SELECT id FROM organizations WHERE created_by = $1", [b.id])).id as string;
+  await partagerEnBase(autrui, a.id, "editeur");
+  for (const c of [a, b]) await pool.query("INSERT INTO organization_memberships (id, organization_id, person_id, role, status, created_by) SELECT $1, $2, id, 'membre', 'active', $3 FROM people WHERE user_id = $4", [`adh${randomUUID()}`, organisation, b.id, c.id]);
+
+  // Session de dessin ouverte par A dans le projet de B : chacun y dessine, chacun y réserve.
+  const session = `sess${randomUUID()}`;
+  await pool.query("INSERT INTO sandbox_sessions_dessin (id, projet_id, planche_id, nom, hote_id, modele_base, request_id) VALUES ($1, $2, 'seule', 'Session commune', $3, '{}', 'r1')", [session, autrui, a.id]);
+  for (const c of [a, b]) await pool.query("INSERT INTO sandbox_sessions_dessin_participants (session_id, user_id, droit) VALUES ($1, $2, 'dessine')", [session, c.id]);
+  for (const [seq, c] of [[1, a], [2, b]] as const) {
+    await pool.query("INSERT INTO sandbox_sessions_dessin_operations (session_id, seq, auteur_id, libelle, delta, request_id) VALUES ($1, $2, $3, $4, '{}', $5)", [session, seq, c.id, `Trait ${seq}`, `op${seq}`]);
+    await pool.query("INSERT INTO sandbox_sessions_dessin_reservations (session_id, genre, cible, auteur_id) VALUES ($1, 'objet', $2, $3)", [session, `o${seq}`, c.id]);
+  }
+  await pool.query("UPDATE sandbox_sessions_dessin SET seq = 2 WHERE id = $1", [session]);
+  // Espace collectif de A où B n'est plus membre mais a laissé une zone.
+  const collectif = randomUUID();
+  await pool.query("INSERT INTO geodata_espaces (id, type, proprietaire_id, nom) VALUES ($1, 'collectif', $2, 'Espace commun')", [collectif, a.id]);
+  await pool.query(`INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, provenance, geom) VALUES ($1, $2, $3, 'zone', 'Zone de B', 'dessin', ${GEOM})`, [randomUUID(), collectif, b.id]);
+  // Visa de B sur la feuille émise par A.
+  const { jeton } = await un("SELECT jeton FROM sandbox_feuille_editions WHERE organisation_id = $1", [organisation]);
+  expect((await b.client.post(`/sandbox/planches/editions/${jeton}/visas`).send({ decision: "vise", note: "Vu par B" })).status).toBe(201);
+
+  const vues = [`/projects/${autrui}`, `/projects/${autrui}/collaboration/comments`, `/projects/${autrui}/sessions-dessin/${session}`, `/projects/${autrui}/sessions-dessin/${session}?depuis=0`, `/sandbox/planches/editions/${jeton}/fiche`, `/sandbox/planches/editions/${jeton}/visas`, "/geodata/api/zones", "/sandbox/planches", "/studio05/api/studies"];
+  const voir = async () => {
+    const r: Record<string, unknown> = {};
+    for (const v of vues) { const x = await b.client.get(v); r[v] = { statut: x.status, corps: x.body }; }
+    return r;
+  };
+  // Toutes les lignes de la base qui citent B, son projet, son organisation, la session ou l'espace commun.
+  const communs = [b.id, autrui, organisation, session, collectif, jeton];
+  const lignes = async () => {
+    const r: Record<string, string[]> = {};
+    for (const table of Object.keys(EFFACEMENT_COMPTE)) {
+      if (!(await un("SELECT has_table_privilege($1, 'SELECT') AS lisible", [table])).lisible) continue;
+      const { rows } = await pool.query<{ l: string }>(`SELECT to_jsonb(t)::text AS l FROM ${table} t WHERE EXISTS (SELECT 1 FROM unnest($1::text[]) c WHERE strpos(t::text, c) > 0) ORDER BY 1`, [communs]);
+      if (rows.length) r[table.replace("public.", "")] = rows.map((x) => x.l);
+    }
+    return r;
+  };
+  await programmer(a);
+  const [vueAvant, avant] = [await voir(), await lignes()];
+  expect(Object.entries(vueAvant).filter(([, v]) => (v as { statut: number }).statut !== 200)).toEqual([]);
+  expect(await anonymiseAccount(a.id)).toBe(true);
+
+  const sansNom = (v: unknown) => JSON.parse(JSON.stringify(v).replaceAll(a.email, "Compte supprimé"));
+  const vueApres = await voir();
+  for (const v of vues) {
+    const [x, y] = [sansNom(vueAvant[v]), sansNom(vueApres[v])];
+    // La réservation de A est levée : personne d'autre ne pourrait le faire.
+    if (v.includes("sessions-dessin")) for (const k of [x, y]) delete k.corps.reservations;
+    expect(y, v).toEqual(x);
+  }
+  const detail = JSON.stringify(vueApres[vues[2]!]);
+  expect(detail).toContain("Compte supprimé");
+  expect(detail).not.toContain(a.email);
+  expect((await pool.query("SELECT auteur_id FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [session])).rows).toEqual([{ auteur_id: b.id }]);
+
+  // Rien d'autre ne change que l'accès de A et ce qu'il montrait lui-même.
+  const apres = await lignes();
+  const changees = [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter((t) => JSON.stringify(avant[t]) !== JSON.stringify(apres[t])).sort();
+  expect(changees).toEqual([
+    "project_comments", // adresse de A remplacée
+    "project_participations", // celle de A, terminée
+    "projets_contenus", // ce que A montrait
+    "sandbox_sessions_dessin_reservations", // celle de A
+    "studio05_etudes", // celle de A, rattachée mais jamais publiée : personne d'autre ne la voyait
+  ]);
+}
 
 describe("suppression d'un compte", () => {
   it("efface le travail du compte, garde sans nom ce qui appartient au projet d'une autre personne, et ne touche à rien d'autre", async () => {
@@ -181,6 +276,74 @@ describe("suppression d'un compte", () => {
     expect(apres).toMatchObject({ comptesFermes: 1, suppressionsEnAttente: 0, tablesNonLues: 0, garde: { etudes: 3 } });
     expect(apres.garde.contributions).toBeGreaterThanOrEqual(3);
     expect(await un("SELECT metadata->>'effacementComplet' AS complet FROM admin.audit_log WHERE action = 'account.anonymized' AND target_id = $1", [a.id])).toEqual({ complet: "true" });
+  });
+
+  it("deux comptes mêlés partout : tout ce que l'autre a fait ou voyait de commun est inchangé", async () => {
+    const drapeau = process.env["FADI_TEMPS_REEL"];
+    process.env["FADI_TEMPS_REEL"] = "1";
+    try { await comptesMeles(); } finally { if (drapeau === undefined) delete process.env["FADI_TEMPS_REEL"]; else process.env["FADI_TEMPS_REEL"] = drapeau; }
+  });
+
+  it("un projet dont une revue ou une publication est entre d'autres mains reste, et un projet partagé après la demande bloque", async () => {
+    const [a, b] = [await compte("eff-p"), await compte("eff-q")];
+    const [remis, seul] = [await projet(a, "REMIS", "Projet remis"), await projet(a, "SEUL", "Projet seul")];
+    await publicationDiffusee(a, remis);
+    await programmer(a);
+    await partagerEnBase(seul, b.id, "lecteur");
+    expect(await anonymiseAccount(a.id)).toBe(false);
+    expect((await un("SELECT status FROM users WHERE id = $1", [a.id])).status).toBe("active");
+    await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [b.id, seul]);
+    expect(await anonymiseAccount(a.id)).toBe(true);
+    expect((await pool.query("SELECT code FROM projects WHERE id = ANY($1) ORDER BY code", [[remis, seul]])).rows).toEqual([{ code: "REMIS" }, { code: "SEUL" }]);
+    expect(await un("SELECT status FROM studio_publications WHERE project_id = $1", [remis])).toEqual({ status: "diffuse" });
+  });
+
+  it("programmée par un administrateur, n'efface que si le courriel est parti, 30 jours après lui", async () => {
+    const env = { admin: process.env["FADI_ADMIN_ENABLED"], transport: process.env["MAIL_TRANSPORT"], reserves: process.env["MAIL_ALLOW_RESERVED_DOMAINS"] };
+    process.env["FADI_ADMIN_ENABLED"] = "true";
+    const journal = console.log;
+    const courriels: string[] = [];
+    try {
+      const [admin, a, b, c] = [await compte("eff-r"), await compte("eff-s"), await compte("eff-t"), await compte("eff-u")];
+      await pool.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [admin.id]);
+      await pool.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [admin.id]);
+      for (const x of [a, b, c]) await pool.query("INSERT INTO studio_tool_preferences (user_id) VALUES ($1)", [x.id]);
+      const reste = async (x: Compte) => (await un("SELECT count(*)::int AS n FROM studio_tool_preferences WHERE user_id = $1", [x.id])).n;
+      const corbeille = async (x: Compte) => (await admin.client.get("/admin/trash")).body.items.find((i: { id: string }) => i.id === x.id);
+
+      // Aucun transport : l'avis ne peut pas partir, l'ancien traitement s'applique et l'écran le sait.
+      const sans = await admin.client.delete(`/admin/users/${b.id}`).send({ effacement: "complet" });
+      expect([sans.status, sans.body.effacementComplet, typeof sans.body.mail.link]).toEqual([202, false, "string"]);
+      expect(await corbeille(b)).toMatchObject({ effacementComplet: false, avisEnAttente: false });
+
+      process.env["MAIL_TRANSPORT"] = "console";
+      process.env["MAIL_ALLOW_RESERVED_DOMAINS"] = "true";
+      resetMailRuntime();
+      for (const x of [a, c]) expect((await admin.client.delete(`/admin/users/${x.id}`).send({ effacement: "complet", locale: "fr" })).body.effacementComplet).toBe(true);
+      expect(await corbeille(a)).toMatchObject({ effacementComplet: false, avisEnAttente: true });
+      console.log = (l: string) => { courriels.push(l); };
+      await processMailOutbox();
+      console.log = journal;
+      const avis = courriels.map((l) => JSON.parse(l)).find((m) => m.to === a.email && m.subject.includes("Suppression"));
+      expect(avis.text).toContain("Un administrateur de Fadi a programmé la suppression de votre compte");
+      expect(avis.text).toContain("- sites de projet, zones, cartes et sources importées ;");
+      expect(avis.text).toMatch(/Annuler la suppression : http/);
+      expect(await corbeille(a)).toMatchObject({ effacementComplet: true, avisEnAttente: false });
+
+      // Un avis parti deux jours après la demande reporte l'échéance d'autant.
+      await pool.query("UPDATE users SET deletion_requested_at = now() - interval '30 days', effacement_annonce_le = now() - interval '28 days' WHERE id = $1", [a.id]);
+      expect(await runDeletionJob()).toEqual({ anonymised: 0, blocked: 0 });
+      expect(await anonymiser(a.id)).toBe(false);
+      // « Anonymiser maintenant » : l'ancien traitement, même pour une personne prévenue.
+      expect((await admin.client.post(`/admin/users/${c.id}/anonymize`).send({ confirmEmail: c.email })).status).toBe(200);
+      expect(await reste(c)).toBe(1);
+      expect(await runDeletionJob(new Date(Date.now() + 31 * JOUR))).toEqual({ anonymised: 2, blocked: 0 });
+      expect([await reste(a), await reste(b)]).toEqual([0, 1]);
+    } finally {
+      console.log = journal;
+      for (const [nom, v] of [["FADI_ADMIN_ENABLED", env.admin], ["MAIL_TRANSPORT", env.transport], ["MAIL_ALLOW_RESERVED_DOMAINS", env.reserves]] as const) { if (v === undefined) delete process.env[nom]; else process.env[nom] = v; }
+      resetMailRuntime();
+    }
   });
 
   it("garde le traitement précédent pour une suppression programmée sans l'annonce, et compte ce qu'il laisse", async () => {
@@ -246,13 +409,16 @@ describe("suppression d'un compte", () => {
 
   it("les colonnes qui citent un compte et les suppressions en cascade déclarées sont celles de la base", async () => {
     const { rows: cites } = await pool.query<{ t: string; c: string }>(`
-      SELECT n.nspname || '.' || r.relname AS t, a.attname AS c FROM pg_constraint k JOIN pg_class r ON r.oid = k.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace
-        JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+      SELECT DISTINCT n.nspname || '.' || r.relname AS t, a.attname AS c FROM pg_constraint k JOIN pg_class r ON r.oid = k.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+        CROSS JOIN LATERAL unnest(k.conkey) AS colonne(n) JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = colonne.n
        WHERE k.contype = 'f' AND k.confrelid = 'public.users'::regclass`);
     expect(cites.length).toBeGreaterThan(100);
+    // Une colonne d'une table effacée est celle qui désigne les lignes à effacer, ou elle est gardée et dite.
     const oubliees = cites.filter(({ t, c }) => {
       const s = EFFACEMENT_COMPTE[t];
-      return !s || s.sort === "sans" || (s.sort === "garde" && !s.garde.colonnes.includes(c));
+      if (!s || s.sort === "sans") return true;
+      if (s.sort === "fermeture") return false;
+      return !("garde" in s && s.garde?.colonnes.includes(c)) && !(conditionEffacement(t, "t", "$1") ?? "").includes(`t.${c} = $1`);
     });
     expect(oubliees.map(({ t, c }) => `${t}.${c}`), "Colonne qui cite un compte, absente de effacement-registre.ts : la déclarer dans garde(...) ou effacer la table.").toEqual([]);
     const { rows: cascades } = await pool.query<{ lien: string }>(`
@@ -260,6 +426,14 @@ describe("suppression d'un compte", () => {
     const connues = new Set(cascades.map((c) => c.lien));
     const absentes = Object.entries(EFFACEMENT_COMPTE).flatMap(([t, s]) => (s.sort === "avec" ? [`${t} > ${s.parent}`.replaceAll("public.", "")] : [])).filter((l) => !connues.has(l));
     expect(absentes, "Déclarée(s) « avec » sans ON DELETE CASCADE dans la base.").toEqual([]);
+    // Une table effacée n'emporte en silence aucune table déclarée gardée ou sans compte. Celles-ci ne citent que des
+    // versions du catalogue commun, jamais une version privée ; un espace qui porte un plan d'acquisition n'est pas effacé.
+    const effacee = (t: string) => ["efface", "avec"].includes(EFFACEMENT_COMPTE[t.includes(".") ? t : `public.${t}`]?.sort ?? "");
+    const emportees = [...connues].filter((l) => { const [enfant, parent] = l.split(" > ") as [string, string]; return effacee(parent) && !effacee(enfant); }).sort();
+    expect(emportees, "Table emportée par l'effacement d'une autre : déclarer son sort.").toEqual([
+      "geodata_acquisitions_plans > geodata_espaces", "geodata_categories_sources > geodata_sources", "geodata_concepts > geodata_versions", "geodata_douars > geodata_versions",
+      "geodata_prix_agregats_publies > geodata_versions", "geodata_tableaux_bord > geodata_versions", "geodata_territoires > geodata_versions",
+    ]);
   });
 });
 

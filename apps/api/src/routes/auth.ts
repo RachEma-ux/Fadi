@@ -996,10 +996,11 @@ export type DeletionRefusal =
  * Programme la suppression : sessions révoquées, connexion bloquée, courriel avec lien d'annulation (30 jours). Une seule
  * transaction, sous le verrou d'éligibilité des administrateurs (`lockAdminEligibility`) : état du compte relu et
  * verrouillé, projets partagés et garde du dernier administrateur vérifiés, puis mutation, révocation et journal. Une
- * demande refusée n'écrit rien. `effacementAnnonce` : l'écran a dit ce qui est effacé et ce qui reste ; sans lui, l'échéance
- * garde le traitement précédent et n'efface rien de plus.
+ * demande refusée n'écrit rien. `effacementAnnonce` : l'écran a dit ce qui est effacé et ce qui reste, et le courriel le
+ * redit. La personne qui demande est ainsi prévenue ; quand un administrateur demande, elle ne l'est qu'une fois ce courriel
+ * parti. Sans avis, l'échéance garde le traitement précédent et n'efface rien de plus.
  */
-export async function scheduleDeletion(userId: string, actorId: string, req: Request, action: "account.deletion.requested" | "admin.user.deletion_requested", effacementAnnonce: boolean): Promise<DeletionRefusal | { deletionAt: Date; mail: { queued: boolean; reason?: string | null | undefined }; cancelLink: string }> {
+export async function scheduleDeletion(userId: string, actorId: string, req: Request, action: "account.deletion.requested" | "admin.user.deletion_requested", effacementAnnonce: boolean): Promise<DeletionRefusal | { deletionAt: Date; mail: { queued: boolean; reason?: string | null | undefined }; cancelLink: string; effacementComplet: boolean }> {
   const locale = mailLocale(req);
   return db.transaction(async (tx) => {
     const admins = await lockAdminEligibility(tx);
@@ -1010,15 +1011,19 @@ export async function scheduleDeletion(userId: string, actorId: string, req: Req
     if (shared.length) return { refusal: "owns_shared_projects" as const, projects: shared };
     if (removesLastAdmin(admins, userId)) return { refusal: "last_admin" as const };
     const now = new Date();
-    await tx.update(users).set({ deletionRequestedAt: now, effacementAnnonceLe: effacementAnnonce ? now : null }).where(eq(users.id, userId));
+    await tx.update(users).set({ deletionRequestedAt: now, effacementAnnonceLe: effacementAnnonce && actorId === userId ? now : null, effacementAvisId: null }).where(eq(users.id, userId));
     const n = await revokeUserSessions(userId, null, tx);
     const agentTokens = await revokeUserAgentTokens(userId, tx);
     await audit(tx, { actorId, action, target: { type: "user", id: userId }, metadata: { revokedSessions: n, revokedAgentTokens: agentTokens }, ip: clientIp(req) });
     const token = await issueAccountToken(userId, "cancel_deletion", tx);
     const deletionAt = new Date(now.getTime() + DELETION_GRACE_MS);
     const cancelLink = publicLink(PUBLIC_PATHS.cancel_deletion, token);
-    const mail = await sendAccountMail(user.email, "deletion_scheduled", { link: cancelLink, deletionAt: formatDate(deletionAt, locale) }, locale, tx);
-    return { deletionAt, mail, cancelLink };
+    const mail = await sendAccountMail(user.email, "deletion_scheduled", {
+      link: cancelLink, deletionAt: formatDate(deletionAt, locale), effacement: effacementAnnonce ? "complet" : undefined, demandeur: actorId === userId ? undefined : "administrateur",
+    }, locale, tx);
+    const parCourriel = effacementAnnonce && actorId !== userId;
+    if (parCourriel && mail.queued && mail.id) await tx.update(users).set({ effacementAvisId: mail.id }).where(eq(users.id, userId));
+    return { deletionAt, mail, cancelLink, effacementComplet: effacementAnnonce && (!parCourriel || mail.queued) };
   });
 }
 
@@ -1058,7 +1063,7 @@ authRouter.delete("/me", async (req, res) => {
  * Renvoie false si le compte n'est pas (ou plus) en suppression programmée — anonymisé compris.
  */
 export async function cancelScheduledDeletion(tx: Tx, userId: string): Promise<boolean> {
-  const rows = await tx.update(users).set({ deletionRequestedAt: null, effacementAnnonceLe: null })
+  const rows = await tx.update(users).set({ deletionRequestedAt: null, effacementAnnonceLe: null, effacementAvisId: null })
     .where(and(eq(users.id, userId), inArray(users.status, ["active", "suspended"]), sql`${users.deletionRequestedAt} IS NOT NULL`)).returning({ id: users.id });
   if (!rows.length) return false;
   await tx.update(accountTokens).set({ usedAt: new Date() })

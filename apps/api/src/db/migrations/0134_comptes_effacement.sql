@@ -2,7 +2,10 @@
 -- `effacement_annonce_le` : date à laquelle la suppression a été programmée depuis un écran qui dit ce qui est effacé et ce
 -- qui reste. Vide, ou antérieure à la demande en cours = traitement précédent, rien de plus n'est effacé. Une colonne
 -- ajoutée, sans valeur : l'ancien code l'ignore et les gardes gardent leurs refus (retour arrière sans reprise).
+-- `effacement_avis_id` : courriel qui porte cette annonce quand un administrateur programme la suppression. La date n'est
+-- posée qu'une fois ce courriel remis au serveur d'envoi ; la file étant purgée, ce n'est pas une clé étrangère.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS effacement_annonce_le timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS effacement_avis_id text;
 
 -- Compte fermé dont l'effacement a été annoncé : seul cas où les gardes ci-dessous admettent une suppression de plus.
 CREATE OR REPLACE FUNCTION compte_a_effacer(compte text) RETURNS boolean LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$

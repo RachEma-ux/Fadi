@@ -17,6 +17,8 @@ export const PLANCHE_EFFACEE = "Planche effacée";
 export async function effacerCompte(tx: Pick<Tx, "execute">, compte: string): Promise<number> {
   const ex = executeurDeTransaction(tx);
   let lignes = 0;
+  // Un import privé peut compter des millions d'objets : au-delà du délai ordinaire, le compte échouerait à chaque passage.
+  await ex.query("SET LOCAL statement_timeout = '30min'");
   // Tables et conditions viennent du registre, écrit dans le code ; le compte est un paramètre lié.
   for (const table of ORDRE_EFFACEMENT) {
     const r = await ex.query(`DELETE FROM ${table} t WHERE ${conditionEffacement(table, "t", "$1")}`, [compte]);

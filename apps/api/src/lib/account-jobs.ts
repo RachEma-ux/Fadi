@@ -4,15 +4,15 @@
  *
  * Anonymisation (irréversible) : adresse remplacée par `deleted-<id>@invalid`, nom affiché « Compte supprimé », hachage
  * du mot de passe rendu inutilisable, double authentification, codes de secours, sessions et jetons supprimés ;
- * projets possédés **non partagés** supprimés ; participations retirées ; commentaires et révisions conservés sous
+ * projets possédés **non partagés** supprimés, sauf ceux dont une publication ou une revue a été remise ; participations retirées ; commentaires et révisions conservés sous
  * « Compte supprimé ». Le journal d'audit garde l'identifiant, jamais l'adresse (il n'en contient pas).
  * Le travail personnel du compte (Planches, sites, cartes, études, réglages) est effacé dans la même transaction quand la
- * suppression a été programmée depuis un écran qui l'annonce (`donnees-compte/effacement.ts`, migration 0134).
- * « Anonymiser maintenant » de la corbeille d'administration (UM-27) appelle la même `anonymiseAccountIn`.
+ * personne en a été prévenue et a eu ses 30 jours (`donnees-compte/effacement.ts`, migration 0134).
+ * « Anonymiser maintenant » de la corbeille d'administration (UM-27) appelle la même `anonymiseAccountIn`, sans cet effacement.
  * La même boucle horaire efface les contacts sans compte dus (Issue #262, OP-2 : 2 ans après la clôture de tous leurs
  * projets, `runContactRetentionJob`).
  */
-import { and, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { accountTokens, atelierLocks, invitations, mailOutbox, people, projectComments, projectMembers, projects, sessions, studioAgentTokens, userRecoveryCodes, users } from "../db/schema.js";
 import { runContactRetentionJob } from "./participants-db.js";
@@ -26,9 +26,11 @@ import * as clientBase from "../db/client.js";
 import { configRetention, retentionActive, runRetentionTechnique } from "./retention-technique.js";
 import { purgerOsm } from "./geodata/osm-retention.js";
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
-import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS } from "./security/deletion.js";
+import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS, effacementCompletLe } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
 import { effacerCompte } from "./donnees-compte/effacement.js";
+import { projectHasSharedReviewPackages } from "./reviews-core.js";
+import { projectHasIssuedStudioPublications } from "./studio-publications.js";
 import { purgerEtudesStudio05 } from "./studio05-purge.js";
 import { effacerAuteurScenarios } from "./studio05-scenarios-auteur.js";
 import { purgerEtudesStudio06 } from "./studio06-purge.js";
@@ -37,22 +39,32 @@ import { purgerEtudesStudio06 } from "./studio06-purge.js";
 export type AnonymisedBy = { actorId: null; action: "account.anonymized"; ip?: null } | { actorId: string; action: "admin.user.anonymized_now"; ip: string | null };
 
 /** Anonymise un compte dû ; renvoie false si le compte possède encore un projet partagé (rien n'est alors modifié). */
-export async function anonymiseAccount(userId: string): Promise<boolean> {
-  return db.transaction((tx) => anonymiseAccountIn(tx, userId));
+export async function anonymiseAccount(userId: string, now = new Date()): Promise<boolean> {
+  return db.transaction((tx) => anonymiseAccountIn(tx, userId, undefined, now));
 }
 
 /**
  * L'anonymisation elle-même, dans la transaction de l'appelant : la tâche des 30 jours et « Anonymiser maintenant »
  * (route d'administration, sous le verrou d'éligibilité) exécutent exactement ce code. Renvoie false sans rien modifier
- * si le compte est inconnu, déjà anonymisé, hors suppression programmée ou possède encore un projet partagé.
+ * si le compte est inconnu, déjà anonymisé, hors suppression programmée, possède encore un projet partagé, ou si les 30 jours
+ * de l'avis d'effacement complet ne sont pas passés. Un administrateur qui agit tout de suite n'efface rien de plus.
  */
-export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedBy = { actorId: null, action: "account.anonymized" }): Promise<boolean> {
+export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedBy = { actorId: null, action: "account.anonymized" }, now = new Date()): Promise<boolean> {
   const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for("update");
   if (!user || user.status === "closed" || !user.deletionRequestedAt) return false;
+  const effacementLe = effacementCompletLe(user);
+  if (by.actorId === null && effacementLe && effacementLe > now) return false;
+  // Projets verrouillés avant le contrôle : une invitation acceptée au même moment est vue, ou attend. Un projet transmis à
+  // ce compte ensuite n'est pas dans la liste et reste.
+  const siens = await tx.select({ id: projects.id }).from(projects).where(eq(projects.ownerId, userId)).orderBy(projects.id).for("update");
   const shared = await tx.selectDistinct({ id: projects.id }).from(projects).innerJoin(projectMembers, eq(projectMembers.projectId, projects.id)).where(eq(projects.ownerId, userId));
   if (shared.length) return false;
   const oldEmail = user.email;
-  const deletedProjects = await tx.delete(projects).where(eq(projects.ownerId, userId)).returning({ id: projects.id });
+  // Une publication diffusée ou un paquet de revue partagé est entre d'autres mains : son projet reste, comme quand son
+  // propriétaire veut le supprimer.
+  const supprimables: string[] = [];
+  for (const { id } of siens) if (!(await projectHasIssuedStudioPublications(tx, id)) && !(await projectHasSharedReviewPackages(tx, id))) supprimables.push(id);
+  const deletedProjects = supprimables.length ? await tx.delete(projects).where(inArray(projects.id, supprimables)).returning({ id: projects.id }) : [];
   // ASP-L14a : études de site rattachées aux projets supprimés, effacées avec eux (migration 0116).
   await purgerEtudesStudio05(tx, deletedProjects.map((p) => p.id));
   // ECO-L08b-4 : études économiques rattachées aux projets supprimés, effacées avec eux (migration 0115).
@@ -83,27 +95,27 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
     totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, notificationPreferences: null, atelierEnsembles: null, atelierEnsemblesAt: null,
     platformRole: "user", failedLoginCount: 0, lockedUntil: null,
   }).where(eq(users.id, userId));
-  // Suppression programmée avant l'annonce de l'effacement complet : traitement précédent, rien de plus n'est effacé.
-  const effacementComplet = !!user.effacementAnnonceLe && user.effacementAnnonceLe >= user.deletionRequestedAt;
+  const effacementComplet = by.actorId === null && effacementLe !== null;
   const lignesEffacees = effacementComplet ? await effacerCompte(tx, userId) : 0;
   await audit(tx, {
     actorId: by.actorId, action: by.action, target: { type: "user", id: userId }, ip: by.ip ?? null,
-    metadata: { deletedProjects: deletedProjects.length, effacementComplet, lignesEffacees, ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
+    metadata: { deletedProjects: deletedProjects.length, keptProjects: siens.length - supprimables.length, effacementComplet, lignesEffacees, ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
   });
   return true;
 }
 
 /** Comptes dus : suppression demandée depuis 30 jours ou plus. `now` est injectable (horloge simulée des recettes). */
 export async function runDeletionJob(now = new Date()): Promise<{ anonymised: number; blocked: number }> {
+  const limite = new Date(now.getTime() - DELETION_GRACE_DAYS * 24 * 3_600_000);
   const due = await db.select({ id: users.id }).from(users)
-    .where(and(isNotNull(users.deletionRequestedAt), ne(users.status, "closed"), lte(users.deletionRequestedAt, new Date(now.getTime() - DELETION_GRACE_DAYS * 24 * 3_600_000))));
+    .where(and(isNotNull(users.deletionRequestedAt), ne(users.status, "closed"), lte(users.deletionRequestedAt, limite), or(isNull(users.effacementAnnonceLe), lte(users.effacementAnnonceLe, limite))));
   let anonymised = 0, blocked = 0;
-  const echecs: unknown[] = [];
+  const echecs: string[] = [];
   // Un compte qui échoue reste entier et sera repris au passage suivant ; il n'arrête pas les autres.
   for (const { id } of due) {
-    try { (await anonymiseAccount(id)) ? anonymised++ : blocked++; } catch (err) { echecs.push(err); }
+    try { (await anonymiseAccount(id, now)) ? anonymised++ : blocked++; } catch (err) { echecs.push(`${id} : ${(err as Error).message}`); }
   }
-  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length}`, { cause: echecs[0] });
+  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length} : ${echecs.join(" ; ")}`);
   return { anonymised, blocked };
 }
 
