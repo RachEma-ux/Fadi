@@ -69,6 +69,16 @@ export interface EtageIfcStructure {
   readonly altitude: number;
 }
 
+/** Étage dont l'altitude ne peut pas être établie : Elevation absente et position illisible. Il n'est pas créé. */
+export interface EtageNonEvalueIfc {
+  readonly globalId: string;
+  readonly nom: string;
+  readonly altitude: null;
+  readonly motif: "placement-illisible" | "definition-step-dupliquee";
+  /** Objets du fichier rangés à cet étage : ils sont importés sans niveau. */
+  readonly objets: number;
+}
+
 export interface AxeIfc {
   readonly etiquette: string;
   readonly a: readonly [number, number, number];
@@ -124,6 +134,8 @@ export interface LectureIfcStructure extends ToituresLues {
   /** Mètres par unité de longueur du fichier. */
   readonly echelle: number;
   readonly etages: readonly EtageIfcStructure[];
+  /** Étages à l'altitude non évaluée, avec leur motif ; absent = aucun. */
+  readonly etagesNonEvalues?: readonly EtageNonEvalueIfc[];
   readonly axes: readonly AxeIfc[];
   readonly georef: GeoreferencementIfc | null;
   readonly objets: readonly ObjetIfcStructure[];
@@ -524,11 +536,52 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   };
 
   // Étages.
-  const etages: EtageIfcStructure[] = parType("IFCBUILDINGSTOREY").map((s) => {
-    const Mz = placementObjet(refDe(s.args[5]));
+  // Sans Elevation, la hauteur vient de la position : chaque maillon doit se lire, une position illisible ne vaut pas 0.
+  const refusPlacement = (depart: number | null): EtageNonEvalueIfc["motif"] | null => {
+    const vus = new Set<number>();
+    const lire = (id: number | null, type: string): EntiteIfcStep | EtageNonEvalueIfc["motif"] => {
+      if (id !== null && f.definitionsRepetees?.has(id)) return "definition-step-dupliquee";
+      const e = get(id);
+      return e?.type === type ? e : "placement-illisible";
+    };
+    const triplet = (e: EntiteIfcStep) => {
+      const c = listeDe(e.args[0]).map(nombreDe);
+      return c.length === 3 && c.every((v) => v !== null && Number.isFinite(v)) ? (c as number[]) : null;
+    };
+    for (let id = depart; ; ) {
+      const p = lire(id, "IFCLOCALPLACEMENT");
+      if (typeof p === "string") return p;
+      if (vus.has(p.id) || vus.size > 64) return "placement-illisible";
+      vus.add(p.id);
+      const axes = lire(refDe(p.args[1]), "IFCAXIS2PLACEMENT3D");
+      if (typeof axes === "string") return axes;
+      const origine = lire(refDe(axes.args[0]), "IFCCARTESIANPOINT");
+      if (typeof origine === "string") return origine;
+      if (!triplet(origine)) return "placement-illisible";
+      const directions: number[][] = [];
+      for (const a of [axes.args[1], axes.args[2]]) {
+        if (a === null || a === undefined) continue;
+        const d = lire(refDe(a), "IFCDIRECTION");
+        if (typeof d === "string") return d;
+        const v = triplet(d);
+        if (!v || !v.some((x) => x !== 0)) return "placement-illisible";
+        directions.push(norme(v));
+      }
+      if (directions.length === 2 && Math.hypot(...vect(directions[0]!, directions[1]!)) < 1e-9) return "placement-illisible";
+      if (p.args[0] === null) return null;
+      id = refDe(p.args[0]);
+    }
+  };
+  const etages: EtageIfcStructure[] = [];
+  const nonEvalues: { readonly step: number; readonly etage: Omit<EtageNonEvalueIfc, "objets"> }[] = [];
+  for (const s of parType("IFCBUILDINGSTOREY")) {
+    const placement = refDe(s.args[5]);
     const el = nombreDe(s.args[9]);
-    return { globalId: texteDe(s.args[0]) ?? "", nom: texteDe(s.args[2]) ?? texteDe(s.args[7]) ?? "Étage", altitude: (el ?? Mz[11]!) * echelle };
-  });
+    const identite = { globalId: texteDe(s.args[0]) ?? "", nom: texteDe(s.args[2]) ?? texteDe(s.args[7]) ?? "Étage" };
+    const motif = el === null ? refusPlacement(placement) : null;
+    if (motif) nonEvalues.push({ step: s.id, etage: { ...identite, altitude: null, motif } });
+    else etages.push({ ...identite, altitude: (el ?? placementObjet(placement)[11]!) * echelle });
+  }
   etages.sort((a, b) => a.altitude - b.altitude);
 
   // Contenance : élément → étage (IfcRelContainedInSpatialStructure, puis décomposition IfcRelAggregates).
@@ -716,7 +769,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */

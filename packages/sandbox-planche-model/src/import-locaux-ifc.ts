@@ -11,6 +11,9 @@ import { empreinteSolIfc, solLocalIfc, locauxTries, mesurerLocal, NOM_LOCAL_MAX,
 import { TOL, v3, type Vec3 } from "./vecteur.js";
 import { empreinteModele, texteCanonique } from "./versions-l7.js";
 
+/** Tolérance quand le fichier n'en déclare pas, et plafond (m) d'une tolérance déclarée : au-delà, un sommet est réel. */
+const PRECISION_DEFAUT = 1e-6;
+const PRECISION_MAX = 1e-3;
 const cle = (n: string) => n.trim().toLocaleLowerCase("fr");
 const guid = (s: string | null): s is string => !!s && /^[0-3][0-9A-Za-z_$]{21}$/.test(s);
 function ajouter<T>(m: Map<number, T[]>, id: number, valeur: T) {
@@ -76,9 +79,31 @@ function indexer(fichier: FichierStep) {
     const u = choix[0];
     return choix.length === 1 && u?.type === "IFCSIUNIT" && u.args[2] === null && enumDe(u.args[3]) === nom;
   }
-  return { table, proprietes, proprietesAmbigues, numerosIncertains, metres: unite("LENGTHUNIT", "METRE"), aires: unite("AREAUNIT", "SQUARE_METRE") };
+  // Precision du contexte du projet (unités du fichier) : la plus fine quand il y en a plusieurs ; 1e-6 m à défaut.
+  const precisions = (projets.length === 1 ? refsDe(projets[0]!.args[7]) : []).map(id => table.get(id))
+    .filter(e => e?.type === "IFCGEOMETRICREPRESENTATIONCONTEXT").map(e => nombreDe(e!.args[3]))
+    .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
+  const precision = precisions.length ? Math.min(PRECISION_MAX, ...precisions) : PRECISION_DEFAUT;
+  return { table, proprietes, proprietesAmbigues, numerosIncertains, precision, metres: unite("LENGTHUNIT", "METRE"), aires: unite("AREAUNIT", "SQUARE_METRE") };
 }
 type Index = ReturnType<typeof indexer>;
+
+/** Sommets voisins écartés de moins que la tolérance du fichier : un seul sommet, le même quel que soit le départ ou le
+ *  sens du contour. Un sommet proche mais non voisin (étranglement) n'est jamais réuni : il reste refusé. */
+function reunirSommets(b: readonly Vec3[], precision: number): Vec3[] {
+  const ecart = (p: Vec3, q: Vec3) => Math.hypot(p.x - q.x, p.y - q.y);
+  const debut = b.findIndex((p, i) => ecart(p, b[(i + b.length - 1) % b.length]!) > precision);
+  if (debut < 0) return [...b];
+  const paquets: Vec3[][] = [];
+  for (let i = 0; i < b.length; i++) {
+    const p = b[(debut + i) % b.length]!, dernier = paquets[paquets.length - 1];
+    if (dernier && ecart(p, dernier[dernier.length - 1]!) <= precision) dernier.push(p);
+    else paquets.push([p]);
+  }
+  // Une suite de petits pas plus longue que la tolérance est une vraie arête : rien n'est réuni.
+  if (paquets.some(q => q.some(p => q.some(o => ecart(p, o) > precision)))) return [...b];
+  return paquets.map(q => q.reduce((a, p) => (p.x < a.x || (p.x === a.x && p.y < a.y) ? p : a)));
+}
 
 function fiche(index: Index, espace: Entite) {
   const motifs: string[] = [];
@@ -160,10 +185,13 @@ function lireContour(index: Index, espace: Entite, lien: Extract<ResultatAgregat
     return items[0];
   }
   const brutes: Vec3[][] = [];
+  let reunis = 0;
   function normaliser(pts: Vec3[], trou = false) {
     brutes.push(pts);
-    const b = pts.filter((p,i) => i === 0 || !egal(p,pts[i-1]!));
-    if (b.length > 1 && egal(b[0]!,b[b.length-1]!)) b.pop();
+    const lus = pts.filter((p,i) => i === 0 || !egal(p,pts[i-1]!));
+    if (lus.length > 1 && egal(lus[0]!,lus[lus.length-1]!)) lus.pop();
+    const b = reunirSommets(lus, index.precision);
+    reunis += lus.length - b.length;
     exiger(b.length >= 3, trou ? "trou-degenere" : "contour-degenere");
     exiger(b.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), "coordonnees-invalides");
     for (let i = 0; i < b.length; i++) for (const q of b.slice(i+1)) {
@@ -223,7 +251,7 @@ function lireContour(index: Index, espace: Entite, lien: Extract<ResultatAgregat
     }
   }
   verifierAnneaux([points,...trous]);
-  return { exterieur: points, trous, brutes };
+  return { exterieur: points, trous, brutes, nettoye: reunis > 0 };
 }
 
 // Les anneaux sont coplanaires. Les segments voisins ne peuvent partager que leur extrémité.
@@ -368,10 +396,10 @@ export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, c
         referenceEtage, referenceRelation, coteSource, coteImportee,
         longName, name: l.name, code: l.code, aireDeclaree: l.aireDeclaree, aireNette: l.aireNette, hauteur: l.hauteur }, source);
       modele = r.modele;
-      return { ...ligne, localId: r.localId, surface: r.surface, refus: null };
+      return { ...ligne, localId: r.localId, surface: r.surface, nettoye: points.nettoye, refus: null };
     } catch (e) {
       if (!(e instanceof Refus)) throw e;
-      return { ...ligne, localId: null, surface: null, refus: e.message, motifs: [...l.motifs, e.message, "surface-non-evaluee"] };
+      return { ...ligne, localId: null, surface: null, nettoye: false, refus: e.message, motifs: [...l.motifs, e.message, "surface-non-evaluee"] };
     }
   });
   modele = { ...modele, definitions: { ...stock.modele.definitions, ...modele.definitions },

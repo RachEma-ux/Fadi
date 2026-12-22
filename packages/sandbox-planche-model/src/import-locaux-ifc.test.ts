@@ -261,9 +261,40 @@ it("ne retire que les répétitions exactes consécutives", () => {
   const r = importer(texte);
   expect(r.lignes[0]?.surface).toBe(8);
   expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes[0]).toHaveLength(7);
-  expect(importer(texte.replace("#17,#17","#17,#41").replace("#40=","#41=IFCCARTESIANPOINT((2.,0.000000001));\n#40="))
+  // Le fichier déclare une précision plus fine que l'écart : les deux sommets sont voulus, le contour reste refusé.
+  expect(importer(texte.replace("#17,#17","#17,#41").replace("#40=","#41=IFCCARTESIANPOINT((2.,0.000000001));\n#40=").replace("1.E-5","1.E-10"))
     .lignes[0]?.refus).toMatch(/^sommets-sous-tolerance .*distance 1e-9 m$/);
   expect(importer(texte.replace("#17,#17","#17,#19")).lignes[0]?.refus).toBe("sommet-repete");
+});
+
+it("réunit deux sommets voisins sous la tolérance du fichier, et le dit", () => {
+  const double = (y: string, precision: string) => source.replace("#17,#18,#19,#16","#17,#41,#18,#19,#16")
+    .replace("#40=",`#41=IFCCARTESIANPOINT((2.,${y}));\n#40=`).replace("1.E-5",precision);
+  for (const [y, precision] of [["0.000000001","1.E-5"],["0.000000001","$"],["0.000005","1.E-5"]] as const) {
+    const r = importer(double(y,precision));
+    expect(r.lignes[0], `${y} ${precision}`).toMatchObject({ refus: null, nettoye: true, surface: 8 });
+    // Les sommets du fichier restent gardés tels quels dans la provenance.
+    expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes[0]).toHaveLength(6);
+  }
+  expect(importer().lignes[0]).toMatchObject({ refus: null, nettoye: false });
+  // Sans Precision, la tolérance est 1e-6 m ; une Precision d'un mètre ne fait disparaître aucun vrai sommet.
+  expect(importer(double("0.000005","$")).lignes[0]?.nettoye).toBe(false);
+  expect(importer(double("0.5","1.")).lignes[0]).toMatchObject({ refus: null, nettoye: false, surface: 8 });
+});
+
+it("donne le même contour nettoyé quel que soit le sommet de départ, et garde un étranglement refusé", () => {
+  const points = (liste: string) => source.replace("#16,#17,#18,#19,#16",liste)
+    .replace("#40=","#41=IFCCARTESIANPOINT((2.,0.000000001));\n#40=");
+  const contour = (texte: string) => {
+    const r = importer(texte), sol = r.modele.definitions[locauxTries(r.modele)[0]!.ifc!.support!.definition]!.contenu;
+    return Object.values(sol.sommets).map(({ position: p }) => JSON.stringify([p.x,p.y])).sort();
+  };
+  const attendu = ["[0,0]","[0,4]","[2,0]","[2,4]"];
+  for (const liste of ["#16,#17,#41,#18,#19,#16","#41,#18,#19,#16,#17,#41","#17,#16,#19,#18,#41,#17"])
+    expect(contour(points(liste)), liste).toEqual(attendu);
+  // Proches mais non voisins : le contour se touche lui-même, il n'est pas réparé.
+  const etrangle = points("#16,#17,#18,#41,#19,#16");
+  expect(importer(etrangle).lignes[0]?.refus).toMatch(/^sommets-sous-tolerance/);
 });
 
 it("relit un trou explicite et refuse les vides dégénérés, extérieurs ou en contact", () => {
