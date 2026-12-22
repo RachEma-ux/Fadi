@@ -439,4 +439,15 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
     expect(rx.etats[0]!.motif).toBe(MOTIFS_OSM.budget);
   });
 
+  it("le corps d'une réponse non lue (5xx, 429, 3xx, erreur) est annulé (revue P3-4)", async () => {
+    for (const statut of [503, 429, 302, 404]) {
+      reinitialiserOsm();
+      let annule = false;
+      const corps = new ReadableStream({ pull(c) { c.enqueue(new TextEncoder().encode("x")); }, cancel() { annule = true; } });
+      const tr = (async () => new Response(corps, { status: statut, headers: statut === 302 ? { Location: "https://ailleurs.invalid/" } : {} })) as unknown as TransportOsm;
+      const r = await lireMaillesOsm("voirie", ["-733_3370"], { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+      expect(r.etats[0]!.etat).toBe("non-evaluee");
+      expect(annule, `statut ${statut}`).toBe(true);
+    }
+  });
 });

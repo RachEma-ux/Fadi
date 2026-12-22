@@ -236,6 +236,8 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
             body: `data=${encodeURIComponent(requeteOverpass(couche, m))}`, signal: AbortSignal.timeout(DELAI_MS), redirect: "manual",
           });
           statut = r.status;
+          // Corps non lu (redirection, recul, erreur) : annulé, pour rendre la connexion (revue P3-4).
+          if (!r.ok) await r.body?.cancel().catch(() => undefined);
           // Aucune redirection suivie : la réponse doit venir de l'hôte autorisé par la fiche.
           if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.redirection };
           else if (r.status === 429 || r.status >= 500) { reculJusqua = maintenant().getTime() + RECUL_MS; lecture = { etat: "non-evaluee", motif: r.status === 429 ? MOTIFS_OSM.recul : MOTIFS_OSM.indisponible }; }
