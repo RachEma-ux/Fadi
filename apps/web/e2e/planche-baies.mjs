@@ -16,6 +16,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -128,6 +129,7 @@ await page.screenshot({ path: `${OUT}/2-baies-posees.png` });
 // --- Info entité : baies, allège, tableau modifiable, retrait (le mur reste sélectionné après la pose) -------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-baies]").waitFor();
 check("Info entité : 2 baies, allège depuis le pied du mur", (await info.locator("[data-planche-info-mur-baies]").getAttribute("data-planche-info-mur-baies")) === "2" && (await info.locator("[data-planche-info-mur-allege]").getAttribute("data-planche-info-mur-allege")) === "pied" && ((await info.locator("[data-planche-info-mur-allege]").textContent()) ?? "").includes("pied du mur"));
 check("tableau : P1 puis F1, dans l'ordre des distances", (await info.locator("[data-planche-baie]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-baie")))).join(",") === "P1,F1");
