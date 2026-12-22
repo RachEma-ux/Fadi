@@ -3,7 +3,7 @@ import { bilanFluides, nomPortFluide, positionBout, rangsFluides, traceConduit, 
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
-import { nomBout, section as libelleSection } from "./controle-fluides";
+import { nomBout, resumeReseau, section as libelleSection } from "./controle-fluides";
 import { SectionPliable } from "./section-pliable";
 import "./panneau-fluides.css";
 
@@ -97,7 +97,7 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
       {r && <article>
         <strong><i style={{backgroundColor:r.couleur}}/> <span translate="no">{r.nom}</span></strong> <span translate="no">{r.nature}</span>
         <p>{t("planche.fluides.ecoulement")} {t(r.ecoulement?"planche.fluides.oui":"planche.fluides.non")}</p>
-        <p>{t("planche.fluides.conduits")} {conduits.length} / {t("planche.fluides.longueur")} {total===null?t("planche.fluides.sansPente"):format(total)}</p>
+        <p>{resumeReseau(conduits.length,total)}</p>
       </article>}
       {!creation?<div>
         <button type="button" disabled={lecture} onClick={()=>{ouvrir(true);signaler(false);setTeinte("");}}><IconeSandbox nom="couleurAjouter"/>{t("planche.fluides.creer")}</button>

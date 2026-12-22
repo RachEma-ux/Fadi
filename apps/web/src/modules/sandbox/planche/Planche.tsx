@@ -15132,6 +15132,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setReseauMode(null);
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
+  // Réseaux de fluides : le raccourci se lit dans l'info-bulle du titre, pas dans l'en-tête.
+  const teteFluides = panneau === "reseaux-electriques" && (controleActif || reseauOnglet === "fluides" ||
+    (reseauOnglet === "nomenclature" && !!hist.present.modele.annotations?.fluides?.conduits.length));
+  const raccourciTete = (p: string) => afficherRaccourci(entreePanneauTete(p)?.raccourci ?? "");
   const entreePanneauTete = (p: string) =>
     p === "reseaux-electriques" && controleActif ? entreeSandbox("commande", "controle-fluides") :
     p === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil", ID_CONDUIT) :
@@ -19630,7 +19634,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
-            <h3>
+            <h3 title={teteFluides ? raccourciTete(panneau) || undefined : undefined}>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={controleActif ? entreeSandbox("commande", "controle-fluides")!.pictogramme : panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil",ID_CONDUIT)!.pictogramme : pictoPanneau(panneau)} />}
               {controleActif ? t("planche.fluides.controle.commande") :
                 panneau === "reseaux-electriques" && reseauOnglet === "nomenclature" && hist.present.modele.annotations?.fluides?.conduits.length ? t("planche.reseaux.onglet.nomenclature") :
@@ -19641,7 +19645,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
-            {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
+            {!teteFluides && PANNEAUX_EN_TETE_COMPLETE.has(panneau) && raccourciTete(panneau) && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{raccourciTete(panneau)}</span>}
             <button type="button" className="canevas-fermer" onClick={() => {
               setPanneau(null);
               if (panneau === "affichage") racineRef.current?.querySelector<HTMLButtonElement>('[data-planche-panneau-icone="affichage"]')?.focus({ preventScroll: true });

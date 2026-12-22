@@ -26,8 +26,8 @@ function longueur(m: number | null) {
   return m === null ? t("planche.fluides.sansPente") : m.toLocaleString(NOMBRES, { maximumFractionDigits: 3 }) + " m";
 }
 
-const resumeReseau = (n: number, total: number | null) =>
-  t(n === 1 ? "planche.fluides.controle.reseau" : "planche.fluides.controle.reseaux", { n: String(n), longueur: longueur(total) });
+export const resumeReseau = (n: number, total: number | null) =>
+  t(n === 0 ? "planche.fluides.controle.reseauVide" : n === 1 ? "planche.fluides.controle.reseau" : "planche.fluides.controle.reseaux", { n: String(n), longueur: longueur(total) });
 
 function NomReseau({ r }: { r: ReseauFluide }) {
   return <><i style={{ backgroundColor: r.couleur }} /> <span translate="no">{r.nom}</span></>;
