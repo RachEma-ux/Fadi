@@ -10098,6 +10098,20 @@
   font-size: 0.75em;
   opacity: 0.7;
 }
+/* F07.R-b : à 390 px, les tableaux et le lot d'étage défilent dans le panneau au lieu d'être coupés. */
+.sandbox-planche .planche-volume,
+.sandbox-planche .planche-murs-scan {
+  overflow-x: auto;
+}
+.sandbox-planche .planche-murs-scan fieldset {
+  min-width: 0;
+}
+.sandbox-planche .planche-murs-scan fieldset select {
+  max-width: 9rem;
+}
+.sandbox-planche .planche-murs-scan fieldset li {
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-murs-scan:focus {
   outline: none;
 }
