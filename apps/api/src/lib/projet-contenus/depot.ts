@@ -50,7 +50,7 @@ export async function lireFiches(genre: GenreRattachable, auteur: string, cibles
   }
   if (genre === "carte") {
     return (await requete<LigneFiche>(
-      `SELECT id AS cible, nom, modifie_le AS date, jsonb_array_length(composition->'couches') AS nombre, etat = 'active' AS present FROM geodata_cartes
+      `SELECT id AS cible, nom, modifie_le AS date, CASE WHEN jsonb_typeof(composition->'couches') = 'array' THEN jsonb_array_length(composition->'couches') END AS nombre, etat = 'active' AS present FROM geodata_cartes
         WHERE proprietaire_id = $1 AND ($2::text[] IS NOT NULL OR etat = 'active') AND ($2::text[] IS NULL OR id = ANY($2))
         ORDER BY modifie_le DESC, id LIMIT 500`, [auteur, cibles])).map(fiche);
   }
@@ -140,10 +140,11 @@ export async function nombreDeMembres(projet: string): Promise<number> {
 
 // ————————————————————————————————————————————————————————————— Contenus montrés
 
-export interface PlancheRangee { readonly nom: string; readonly version: number; readonly modifieLe: Date; readonly modele: unknown }
+/** `modele` : texte JSON tel que rangé, relu hors du fil des requêtes (`lecture-isolee.ts`). */
+export interface PlancheRangee { readonly nom: string; readonly version: number; readonly modifieLe: Date; readonly modele: string }
 export async function lirePlanche(auteur: string, cible: string): Promise<PlancheRangee | null> {
   const [l] = await requete<PlancheRangee & QueryResultRow>(
-    `SELECT nom, version, modifie_le AS "modifieLe", modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [auteur, cible]);
+    `SELECT nom, version, modifie_le AS "modifieLe", modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [auteur, cible]);
   return l ?? null;
 }
 

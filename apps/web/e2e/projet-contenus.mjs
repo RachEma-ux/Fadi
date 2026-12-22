@@ -379,6 +379,20 @@ await coupure("« Détacher »", iPl, () => proprio.appel("DELETE", `${C}/${iPl}
   check("accès de l'auteur retiré puis rendu : son contenu reste caché jusqu'à un nouveau « Montrer »", avant === 200 && pendant === 404 && (await lue()) === 404 && (await lie())?.montre === false, [avant, pendant, await lie()]);
 }
 
+// --- Contenu devenu illisible : refusé, vite, sans empêcher de lire les autres ----------------------------------------
+{
+  const PI = `pi${T}`;
+  ok(await proprio.appel("PUT", `/sandbox/planches/${PI}`, { nom: "Planche à casser", versionBase: 0, modele: modele() }), [200, 201], "Planche");
+  ok(await proprio.appel("POST", C, { genre: "planche", cible: PI }), 204, "rattacher");
+  const i = (await proprio.appel("GET", C)).body.contenus.find((x) => x.cible === PI).id;
+  ok(await proprio.appel("PUT", `${C}/${i}/montre`, { montre: true }), 204, "montrer");
+  await sql.query(`UPDATE sandbox_planches SET modele = '{"racine":1}'::jsonb, modifie_le = now() + interval '1 second' WHERE id = $1`, [PI]);
+  const debut = Date.now(), liste = await membre.appel("GET", C), duree = Date.now() - debut;
+  const lu = (id) => liste.body?.contenus.find((x) => x.id === id);
+  check("un contenu illisible est refusé et les autres restent lisibles", liste.status === 200 && lu(i)?.refus?.motif === "illisible" && lu(iPres)?.refus === null && duree < 5_000, [liste.status, lu(i)?.refus, lu(iPres)?.refus, duree]);
+  check("il ne s'ouvre pas, l'autre s'ouvre", (await membre.appel("GET", `${C}/${i}/planche`)).status === 409 && (await membre.appel("GET", `${C}/${iPres}/presentation`)).status === 200);
+}
+
 // --- Accès retiré, contenu supprimé ----------------------------------------------------------------------------------
 ok(await proprio.appel("DELETE", `/sandbox/planches/${PL}?version=${(await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version}`), [200, 204], "suppression");
 check("Planche supprimée : elle n'est plus proposée au rattachement", !ok(await proprio.appel("GET", `${C}/candidats?genre=planche`), 200, "candidats").candidats.some((x) => x.cible === PL));

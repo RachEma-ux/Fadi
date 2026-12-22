@@ -113,6 +113,20 @@ describe("Contenus du projet — API", () => {
     expect((await a.client.get(url)).body.contenus[0].refus.objets).toEqual([{ genre: "planche", texte: "Villa …, -…" }]);
   });
 
+  it("un contenu devenu illisible est refusé, et n'empêche pas de lire les autres", async () => {
+    const { a, b, url, id } = await projetPartage();
+    expect((await a.client.put("/sandbox/planches/p2").send({ nom: "Autre", versionBase: 0, modele: dessin() })).status).toBeLessThan(300);
+    expect((await a.client.post(url).send({ genre: "planche", cible: "p2" })).status).toBe(204);
+    const autre = (await a.client.get(url)).body.contenus.find((x: { cible: string }) => x.cible === "p2").id as string;
+    for (const x of [id, autre]) expect((await a.client.put(`${url}/${x}/montre`).send({ montre: true })).status).toBe(204);
+    await pool.query("UPDATE sandbox_planches SET modele = '{\"racine\":1}'::jsonb, modifie_le = now() + interval '1 second' WHERE id = 'p1'");
+    const vus = (await b.client.get(url)).body.contenus as { id: string; refus: { motif: string } | null }[];
+    expect(vus.find((x) => x.id === id)!.refus!.motif).toBe("illisible");
+    expect(vus.find((x) => x.id === autre)!.refus).toBeNull();
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(409);
+    expect((await b.client.get(`${url}/${autre}/planche`)).body.nom).toBe("Autre");
+  });
+
   it("l'accès support ne reçoit que des nombres : ni nom, ni objet à corriger, ni contenu", async () => {
     const { a, projet, url, id } = await projetPartage();
     await a.client.put(`${url}/${id}/montre`).send({ montre: true });

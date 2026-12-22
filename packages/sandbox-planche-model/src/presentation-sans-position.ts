@@ -16,7 +16,7 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
@@ -35,12 +35,17 @@ type Json = Record<string, unknown>;
 const objet = (v: unknown): Json => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : {});
 const liste = (v: unknown): Json[] => (Array.isArray(v) ? v.map(objet) : []);
 const nombres = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+const simple = (v: unknown) => v === null || typeof v !== "object";
+/** Champs permis dont la valeur est simple, une liste simple ou un objet de valeurs simples (un point) ; sinon la scène est refusée. */
 function garder(x: Json, champs: readonly string[]): Json {
+  for (const k of champs) if (!simple(x[k]) && !Object.values(x[k] as object).every(simple)) throw new SceneRefusee();
   return Object.fromEntries(champs.filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
 }
 
 /** Bornes d'une scène lue par le serveur : au-delà, elle est refusée. Une scène de Fadi en reste très loin. */
 const PROFONDEUR_MAX = 200, MESURES_MAX = 2_000_000;
+/** Scène que Fadi n'écrit pas : la lecture s'arrête là. */
+class SceneRefusee extends Error {}
 const MESHOPT = "EXT_meshopt_compression";
 const aligne = (n: number) => Math.ceil(n / 4) * 4;
 const loin = (v: readonly number[]) => v.some((x) => !Number.isFinite(x) || Math.abs(x) > ELOIGNEMENT_MAX);
@@ -118,12 +123,11 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   };
   /** Boîte du maillage, dans son repère puis dans la scène ; les positions portent toujours leurs bornes (glTF 2.0). */
   const mesurer = (i: number, pose: readonly number[]) => {
-    for (const p of liste(maillagesSource[i]?.["primitives"])) {
-      mesures += 1;
-      if (mesures > MESURES_MAX) {
-        lisible = false;
-        return;
-      }
+    const primitives = maillagesSource[i]?.["primitives"];
+    // Comptées avant d'être lues : le même maillage peut être posé par beaucoup de nœuds.
+    mesures += Array.isArray(primitives) ? primitives.length : 0;
+    if (mesures > MESURES_MAX) throw new SceneRefusee();
+    for (const p of liste(primitives)) {
       const a = accesseursSource[objet(p["attributes"])["POSITION"] as number];
       const b = [nombres(a?.["min"]), nombres(a?.["max"])] as const;
       if (b[0].length !== 3 || b[1].length !== 3) {
@@ -195,7 +199,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
     ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),
   };
-  return { ok: true, scene: { json, bin }, objets };
+  return tropImbrique(json) ? illisible : { ok: true, scene: { json, bin }, objets };
 }
 const matiere = (m: Json): Json => ({ ...garder(m, ["metallicFactor", "roughnessFactor"]), ...(m["baseColorFactor"] ? { baseColorFactor: nombres(m["baseColorFactor"]) } : {}) });
 const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -209,6 +213,15 @@ function sonMontre(s: SonPlan): SonPlan | null {
 
 /** Copie montrable d'une présentation publiée, ou le motif du refus. */
 export function presentationSansPosition(p: PresentationLue): PresentationSansPosition {
+  try {
+    return copier(p);
+  } catch (e) {
+    if (e instanceof SceneRefusee || e instanceof RangeError) return { ok: false, motif: "illisible" };
+    throw e;
+  }
+}
+function copier(p: PresentationLue): PresentationSansPosition {
+  if (tropImbrique([p.ambiance, p.sons])) return { ok: false, motif: "illisible" };
   const complete = filtrerScene(p.scenes.complete);
   if (!complete.ok) return complete;
   const allegee = filtrerScene(p.scenes.allegee);

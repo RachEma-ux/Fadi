@@ -23,7 +23,9 @@ const RATTACHABLES: readonly { genre: GenreRattachable; libelle: string }[] = [{
 export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string; peutEcrire: boolean }) {
   const client = useQueryClient();
   const cle = ["projet-contenus", projectId];
-  const q = useQuery({ queryKey: cle, queryFn: () => lireContenus(projectId), refetchOnMount: "always" });
+  const q = useQuery({ queryKey: cle, queryFn: () => lireContenus(projectId), refetchOnMount: "always",
+    // Un contenu pas encore vérifié est redemandé jusqu'à son verdict.
+    refetchInterval: (r) => (r.state.data?.contenus.some((x) => x.refus?.motif === "en-cours") ? 4_000 : false) });
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [choix, setChoix] = useState(false);
   const [detache, setDetache] = useState<Contenu | null>(null);

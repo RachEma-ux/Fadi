@@ -80,6 +80,16 @@ describe("copie d'une Planche sans position", () => {
     expect(texteSitue(`33.76540${blanc}-7.12340`)).toBe(true);
     expect(texteSitue(`lat${blanc}33`)).toBe(true);
   }, 2_000);
+  it("une valeur imbriquée à l'excès se refuse ; beaucoup de textes se lisent", () => {
+    let creux: unknown = 1;
+    for (let k = 0; k < 100_000; k += 1) creux = [creux];
+    const m = situee();
+    Object.assign(m.annotations.textes.t, { position: creux });
+    expect(copieSansPosition(m)).toEqual({ ok: false, motif: "illisible" });
+    const n = situee();
+    n.annotations.textes = Object.fromEntries(Array.from({ length: 150_000 }, (_, k) => [`t${k}`, { ...n.annotations.textes.t, id: `t${k}` }])) as unknown as typeof n.annotations.textes;
+    expect(copieSansPosition(n).ok).toBe(true);
+  });
   it("une image coupée ou aux longueurs piégées se refuse", () => {
     const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
     for (const [type, o] of [["jpeg", [0xff, 0xd8]], ["jpeg", [0xff, 0xd8, 0xff, 0xe1, 0, 0, 0, 0]], ["jpeg", [0xff, 0xd8, 0xff, 0xff, 0xff, 0xff, 0xff]], ["jpeg", [0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9]],

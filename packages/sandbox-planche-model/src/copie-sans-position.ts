@@ -36,6 +36,19 @@ export const ELOIGNEMENT_MAX = 20_000;
 /** Données posées sur un objet lu d'une source géographique : l'objet entier reste chez son auteur. */
 const OBJET_SITUE = /terrain|parcelle|limite|cadastr|site|geodata|emplacement|voirie|osm|kml/i;
 
+/** Imbrication au-delà de laquelle une valeur recopiée est tenue pour piégée ; celles de Fadi n'en comptent pas dix. */
+const IMBRICATION_MAX = 64;
+export function tropImbrique(racine: unknown): boolean {
+  let rang: object[] = typeof racine === "object" && racine ? [racine] : [];
+  for (let n = 0; rang.length; n += 1) {
+    if (n > IMBRICATION_MAX) return true;
+    const suivant: object[] = [];
+    for (const x of rang) for (const y of Object.values(x)) if (typeof y === "object" && y !== null) suivant.push(y);
+    rang = suivant;
+  }
+  return false;
+}
+
 type Champs<T> = readonly (keyof T)[];
 function garder<T extends object>(x: T, champs: Champs<T>): T {
   const r: Partial<T> = {};
@@ -285,7 +298,7 @@ function pointsLoin(racine: unknown): boolean {
     if (!x || typeof x !== "object") continue;
     const p = x as Record<string, unknown>;
     if (typeof p["x"] === "number" && typeof p["y"] === "number" && loin(p["x"], p["y"], typeof p["z"] === "number" ? p["z"] : 0)) return true;
-    aVoir.push(...Object.values(p));
+    for (const y of Object.values(p)) aVoir.push(y);
   }
   return false;
 }
@@ -336,5 +349,5 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   const objets = objetsSitues(nom, racine, definitions, annotations);
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
   const modele = lireModelePlanche({ racine, definitions, prochainId: source.prochainId, annotations });
-  return modele ? { ok: true, modele } : { ok: false, motif: "illisible" };
+  return modele && !tropImbrique(modele) ? { ok: true, modele } : { ok: false, motif: "illisible" };
 }
