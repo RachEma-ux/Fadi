@@ -42,6 +42,8 @@ export interface ApercuMembre {
   readonly empechement: ({ readonly code: string; readonly message: string } & ACorriger) | null;
   /** Sons laissés de côté : leur format ne se nettoie pas sûrement de ses métadonnées. */
   readonly sonsRetires: readonly string[];
+  /** Faces sans groupe retirées avec un terrain éclaté parmi elles. */
+  readonly facesRetirees: number;
   readonly situees: readonly { readonly titre: string; readonly km: number | null }[];
   readonly privees: number;
 }

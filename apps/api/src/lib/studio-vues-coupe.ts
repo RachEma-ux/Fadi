@@ -17,6 +17,7 @@ import { db } from "../db/client.js";
 import { studioDossiers, studioRevisions, studioSectionViews, studioVariants } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { loadProjectAccess } from "./owned-project.js";
+import { garderValeurs } from "./position-valeurs.js";
 import type { Querier } from "./step-rows.js";
 import { assertAccess, lockedAccess, notFound, StudioRequestError, studioArchivedRefusal, studioIdentifierSchema, studyOf } from "./studio-commands.js";
 import { canonicalJson, sha256 } from "./studio-publication-statuts.js";
@@ -146,7 +147,7 @@ export async function updateStudioVueCoupe(projectId: string, studyId: string, i
     if (!row) return notFound();
     const variant = await variantOf(tx, study.id, row.variantId);
     if (study.archivedAt !== null || variant.archivedAt !== null) return studioArchivedRefusal();
-    let definition = input.definition ? definitionControlee(input.definition) : row.definition;
+    let definition = input.definition ? definitionControlee(await garderValeurs(projectId, actorId, access, input.definition, row.definition, "studio-dossiers.ts", "definition")) : row.definition;
     if (input.annotation) {
       try { definition = annoterVueCoupe(definition, input.annotation); }
       catch (e) {

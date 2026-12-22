@@ -12,6 +12,7 @@
  * États visibles par lot : local → synchronisation → synchronisé | conflit | refusé. Les autres membres sont
  * suivis par relecture du journal (`GET /journal?apres=`) ; une entrée d'autrui relit le modèle et rejoue la file.
  */
+import { EVENEMENT_POSITION_MASQUEE } from "../../../lib/project-cache-guard";
 import {
   allegerCommandeExacte,
   appliquerLot,
@@ -101,6 +102,14 @@ export class AtelierClient {
   }
 
   // --- Cycle de vie ---
+  relireSansPosition(): Promise<void> {
+    this.refaireLocal = [];
+    this.etatServeurCache = null;
+    this.emettre({ etat: modeleVide(), journal: [], dernierEffets: null });
+    this.demarrage = this.demarrer();
+    return this.demarrage;
+  }
+
   async demarrer(): Promise<void> {
     this.emettre({ chargement: "chargement", erreur: null });
     let lotsLocaux: LotEnAttente[];
@@ -513,6 +522,8 @@ function versJournal(e: AtelierJournalEntry): EntreeJournal {
 }
 
 const clients = new Map<string, AtelierClient>();
+// Position du terrain retirée à ce compte pendant que l'onglet est ouvert : le modèle en mémoire est vidé puis relu.
+if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MASQUEE, (e) => void clients.get((e as CustomEvent<string>).detail)?.relireSansPosition());
 
 /** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits). */
 export function atelierClientExistant(projectId: string): AtelierClient | null {
