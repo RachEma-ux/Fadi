@@ -8,7 +8,7 @@
  */
 import { Router, type Request } from "express";
 import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
-import { couvertureZone, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
+import { couvertureZone, SQL_AIRE_INTERSECTION, SQL_AIRE_UNITE, SQL_AIRE_ZONE, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
 import { idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
@@ -18,7 +18,7 @@ export const etudesRouter = Router();
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 
 export const METHODE_ANALYSE = "geodata-analyse-superficie";
-export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Couverture : aire de l'union des intersections, une surface superposée n'y compte qu'une fois. Résultat géométrique : ni population, ni estimation statistique.";
+export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées, bords densifiés au même pas). Hors couverture : aire de la zone privée de l'union des unités, une surface superposée n'y compte qu'une fois. Superposition : aire mesurée sur la partie commune des unités. Résultat géométrique : ni population, ni estimation statistique.";
 
 type NatureZone = "zone" | "annotation";
 
@@ -176,13 +176,13 @@ etudesRouter.post("/analyses", async (req, res) => {
   }
   const id = newId("gdana");
   const a = await transaction(async (client) => {
-    const [z] = (await client.query(`SELECT geom, revision, ST_Area(geom::geography) AS aire FROM geodata_zones WHERE id = $1 AND espace_id = $2 FOR SHARE`, [zoneId, espaceId])).rows;
+    const [z] = (await client.query(`SELECT geom, revision, ${SQL_AIRE_ZONE} AS aire FROM geodata_zones WHERE id = $1 AND espace_id = $2 FOR SHARE`, [zoneId, espaceId])).rows;
     const unites = (await client.query(
-      `SELECT o.code, o.nom, ST_Area(ST_Intersection(o.geom, z.geom)::geography) AS aire_intersection, ST_Area(o.geom::geography) AS aire_unite
+      `SELECT o.code, o.nom, ${SQL_AIRE_INTERSECTION} AS aire_intersection, ${SQL_AIRE_UNITE} AS aire_unite
          FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
         ORDER BY aire_intersection DESC, o.code LIMIT ${UNITES_RENDUES_MAX}`, [coucheId, zoneId])).rows;
     const aireZone = Number(z.aire);
-    const couverture = couvertureZone(aireZone, (await client.query(SQL_COUVERTURE_ZONE, [coucheId, zoneId])).rows[0]);
+    const couverture = couvertureZone((await client.query(SQL_COUVERTURE_ZONE, [coucheId, zoneId])).rows[0]);
     const resultat = {
       aireZoneM2: aireZone,
       // Part de la zone couverte par la couche : si la zone sort de la couverture, la part manquante est déclarée.
