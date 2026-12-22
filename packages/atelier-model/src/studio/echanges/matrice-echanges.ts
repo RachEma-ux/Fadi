@@ -36,9 +36,9 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 15 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 16 as const;
 /** Date de l'audit qui a établi la révision courante. */
-export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-19" as const;
+export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
 /**
  * Décisions **Studio** admises pour un statut « renoncé » : vide aujourd'hui (aucune décision du maître d'ouvrage ne
@@ -358,6 +358,19 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       interfaces: [p(`${WEB}analyse-sites/AnalyseSites.tsx`, "lireImportEtude(JSON.parse(await file.text()))")],
     },
     sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
+  },
+  {
+    id: "natif-studio05-publication-html", format: "Publication Analyse de sites de projets (HTML autonome)", versionFormat: "HTML autonome d’une révision publiée (sans script ni ressource externe)", sens: "export", famille: "natif",
+    objet: "Copie sur l’appareil d’une révision publiée de l’étude Studio 05 : cadre, sources citées avec leurs empreintes, récit et limites", taches: ["E.6-02"], statut: "livre",
+    limite: "Copie de lecture seulement : ce n’est pas une remise (la mention le dit), Studio ne relit pas ce fichier ; texte échappé, aucun script, aucune ressource externe.",
+    entites: [{ entite: "Révision publiée Studio 05", couverture: "portee", detail: "Cadre, projet rattaché, empreinte, sources (identifiant, empreinte), récit (titre, légende) et limites, tels que publiés." }],
+    controle: "Tests du client Livrer (export HTML échappé, sans ressource externe).",
+    preuves: {
+      code: [p(`${WEB}analyse-sites/livrer-client.ts`, "htmlPublication")],
+      tests: [p(`${WEB}analyse-sites/livrer-client.test.ts`, "exporte un HTML autonome, échappé, sans ressource externe")],
+      interfaces: [p(`${WEB}analyse-sites/LivrerEtude.tsx`, "a.download = nom")],
+    },
+    sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L14", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
   },
   {
     id: "natif-profil-outils-import", format: "Profil d’outils Studio (JSON)", versionFormat: "fadi-studio-profil/1", sens: "import", famille: "natif",
@@ -1006,6 +1019,7 @@ export const STUDIO_CAPACITES_PAR_SENS: readonly StudioCapacitesFormat[] = geler
       "aller-retour": livre("Brouillon exporté puis relu à l’identique.", p(`${WEB}analyse-sites/configuration.test.ts`, "relit la configuration exportée avec ses références versionnées")),
     },
   },
+  exportSeul("studio05-publication-html", "Publication Analyse de sites de projets (HTML autonome)", ["natif-studio05-publication-html"], "Révision publiée figée, texte échappé, sans script ni ressource externe ; ce n’est pas une remise."),
   {
     id: "profil-outils", format: "Profil d’outils Studio (fadi-studio-profil/1)", entrees: ["natif-profil-outils-export", "natif-profil-outils-import"],
     sens: {

@@ -14,6 +14,7 @@ import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, v
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio05Router = Router();
@@ -55,7 +56,7 @@ interface RevisionStockee {
   sources: RevisionEtude[];
 }
 
-interface ContenuRevision {
+export interface ContenuRevision {
   configuration: ConfigurationStudio05;
   sources: readonly RevisionEtude[];
 }
@@ -65,7 +66,7 @@ function configurationSansContexte(configuration: ConfigurationStudio05): Config
   return { ...reste, schema: "studio05-brouillon/1" };
 }
 
-function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
+export function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
   if (configuration.schema === "studio05-brouillon/1") return null;
   return selectionDuContexteStudio05(SiteContextSchema.parse(configuration.contexteSite));
 }
@@ -118,7 +119,7 @@ function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtu
  * de la révision avec la même empreinte : `verifierSources` les contrôle alors tous (stockage,
  * consultation, export).
  */
-function declarationsResolues(contenu: ContenuRevision): boolean {
+export function declarationsResolues(contenu: ContenuRevision): boolean {
   const empreintes = new Map(contenu.sources.map(source => [source.id, source.revision]));
   const site = couplesReferenceSite(contenu.configuration);
   return site !== null
@@ -130,13 +131,17 @@ function declarationsResolues(contenu: ContenuRevision): boolean {
  * Les identifiants sont ceux des versions du registre GeoData et leur révision est
  * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
  */
-async function verifierSources(
+export async function verifierSources(
   ex: Executeur,
   utilisateur: string,
   references: readonly RevisionEtude[],
   usage: Usage,
 ): Promise<boolean> {
   if (references.length === 0) return true;
+  // Verrou de partage seulement en écriture : le Portfolio relit les droits K5 en transaction READ ONLY (ASP-L14d),
+  // où FOR SHARE est interdit.
+  const [mode] = await requete<{ lecture: string }>("SELECT current_setting('transaction_read_only') AS lecture", [], ex);
+  const verrou = mode?.lecture === "on" ? "" : "\n     FOR SHARE OF v";
   const versions = await requete<{ id: string; empreinte: string; droits: unknown }>(`
     SELECT v.id, v.empreinte, v.droits
       FROM geodata_versions v
@@ -155,8 +160,7 @@ async function verifierSources(
           WHERE s.id = v.source_id AND s.espace_id IS NULL
             AND p.statut NOT IN ('active', 'autorisee')
        )
-     ORDER BY v.id
-     FOR SHARE OF v`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
+     ORDER BY v.id${verrou}`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
   const parId = new Map(versions.map(version => [version.id, version]));
   return references.every(ref => {
     const version = parId.get(ref.id);
@@ -406,10 +410,15 @@ studio05Router.post("/:id/archive", async (req, res) => {
     );
     if (!tete) return { statut: 404 as const };
     if (tete.revision !== entree.data.expectedRevision) return { statut: 409 as const, revision: tete.revision };
+    // ASP-L14b2 : une étude dont une publication est transmise au Parcours (décision K5 approuvée) ne s'archive pas.
+    if (!tete.archivee && await transmissionApprouvee05(ex, id)) return { statut: 422 as const };
     if (!tete.archivee) await ex.query("UPDATE studio05_etudes SET archivee = true WHERE id = $1", [id]);
     return { statut: 204 as const };
   });
   if (resultat.statut === 404) return introuvable(res);
   if (resultat.statut === 409) return repondreEcriture(res, resultat);
+  if (resultat.statut === 422) {
+    return erreur(res, 422, "transmission_approved", "Une publication de cette étude est transmise au Parcours : la décision doit être retirée avant l’archivage.");
+  }
   res.sendStatus(204);
 });

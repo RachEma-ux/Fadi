@@ -41,8 +41,8 @@
       }
     ],
     "interfacesPubliques": {
-      "$commentaire": "Points d'entrée publics ouverts à travers la frontière : aucun n'est décidé. Une entrée s'ajoute ici avec sa décision.",
-      "liste": []
+      "$commentaire": "Points d'entrée publics ouverts à travers la frontière. Une entrée s'ajoute ici avec sa décision. modules/geodata/public/diagramme : décision D6 (ASP-L13, 21 décembre 2026), rendu d'un diagramme GeoData publié, en lecture seule, à partir de sa référence d'étude (relecture à chaque affichage) ; utilisé par les cartes de récit du Studio 05 (ASP-L13b) et par GDE-L12b. Aucun autre import de modules/geodata n'est permis.",
+      "liste": ["modules/geodata/public/diagramme"]
     }
   },
   "studioModele": {

@@ -47,6 +47,7 @@ import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } fr
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
 import { owningOrganizationOf } from "../lib/project-organizations.js";
+import { purgerEtudesStudio05 } from "../lib/studio05-purge.js";
 import { purgerEtudesStudio06 } from "../lib/studio06-purge.js";
 
 export const projectsRouter = Router();
@@ -295,6 +296,8 @@ projectsRouter.delete("/:projectId", async (req, res) => {
     // Revue externe (phase 4) : un paquet partagé (clos ou remplacé compris) est une trace de revue conservée.
     if (await projectHasSharedReviewPackages(tx, project.id)) return "revues_partagees" as const;
     await tx.delete(projects).where(eq(projects.id, project.id));
+    // ASP-L14a : les études de site rattachées au projet partent avec lui (migration 0116).
+    await purgerEtudesStudio05(tx, [project.id]);
     // ECO-L08b-4 : les études économiques rattachées au projet partent avec lui (migration 0115).
     await purgerEtudesStudio06(tx, [project.id]);
     return null;

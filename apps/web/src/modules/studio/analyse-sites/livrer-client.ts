@@ -1,0 +1,209 @@
+/**
+ * ASP-L14e (Studio 05) : logique pure de l'onglet Livrer. Lecture défensive des réponses de l'API de publication et de
+ * remise (`/studio05/api/studies/:id/…`), corps des demandes, messages de refus et export HTML d'une publication figée.
+ *
+ * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
+ * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
+ */
+import { MESSAGES_LIVRER as M } from "./messages";
+import { MESSAGES_RECIT } from "./messages-recit";
+
+export interface Rattachement {
+  /** Projet nommé seulement si le compte le lit encore ; une étude peut être rattachée à un projet masqué. */
+  readonly projet: string | null;
+  readonly rattachee: boolean;
+  readonly lecture: boolean;
+  readonly ecriture: boolean;
+  readonly diffusion: boolean;
+  /** Code et nom du projet lisible, renvoyés par le serveur avec le rattachement (sans lire la liste des projets). */
+  readonly nomme: { readonly code: string; readonly nom: string } | null;
+}
+
+export interface ProjetModifiable { readonly id: string; readonly code: string; readonly nom: string }
+
+export interface PublicationListee { readonly id: string; readonly revision: number; readonly empreinte: string; readonly publieLe: string }
+
+export type GenreCarte = keyof typeof MESSAGES_RECIT.titresDefaut;
+/** Carte citée par le rapport ; un titre vide reste vide (ASP-L13c) et s'affiche par le libellé par défaut du genre. */
+export interface CarteCitee { readonly id: string; readonly titre: string; readonly legende: string; readonly genre: GenreCarte }
+const genreCarte = (g: unknown): g is GenreCarte => typeof g === "string" && Object.hasOwn(MESSAGES_RECIT.titresDefaut, g);
+/** Titre affiché : celui de l'auteur, sinon le libellé par défaut du genre (jamais enregistré). */
+export const titreAffiche = (c: CarteCitee) => c.titre || MESSAGES_RECIT.titresDefaut[c.genre];
+export interface LimiteRapport { readonly code: string; readonly texte: string }
+
+export interface RapportLu {
+  readonly etudeRevision: number;
+  readonly projet: string;
+  readonly empreinte: string;
+  readonly cadre: { readonly nom: string; readonly question: string; readonly territoire: string; readonly phase: string; readonly scenario: string };
+  readonly sources: readonly { readonly id: string; readonly empreinte: string; readonly titre: string | null }[];
+  readonly recit: readonly CarteCitee[];
+  readonly obligatoires: readonly LimiteRapport[];
+  readonly declarees: readonly string[];
+  readonly conclusion: string | null;
+}
+
+export interface PublicationLue {
+  readonly id: string;
+  readonly publieLe: string;
+  readonly situation: "a-jour" | "revision-posterieure";
+  readonly rapport: RapportLu;
+}
+
+export type EtatTransmission = "non-validee" | "approuvee" | "retiree";
+export interface Transmission {
+  readonly id: string;
+  readonly decision: string;
+  readonly etat: EtatTransmission;
+  readonly creeLe: string;
+  readonly decideLe: string | null;
+  readonly motif: string | null;
+}
+
+const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const texte = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const chaine = (v: unknown): v is string => typeof v === "string";
+const entier = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+const identifiant = (v: unknown): v is string => typeof v === "string" && /^[1-9]\d{0,17}$/.test(v);
+const empreinte = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+
+export function lireRattachement(v: unknown): Rattachement | null {
+  if (!objet(v) || !(v.projet === null || texte(v.projet))) return null;
+  if (typeof v.lecture !== "boolean" || typeof v.ecriture !== "boolean" || typeof v.diffusion !== "boolean") return null;
+  const rattachee = v.rattachee === true || v.projet !== null;
+  const nomme = v.projet !== null && texte(v.projetCode) && chaine(v.projetNom) ? { code: v.projetCode, nom: v.projetNom } : null;
+  return { projet: v.projet, rattachee, lecture: v.lecture, ecriture: v.ecriture, diffusion: v.diffusion, nomme };
+}
+
+/** Projets que le compte peut modifier (GET /projects) : seuls le propriétaire et l'éditeur rattachent une étude. */
+export function projetsModifiables(v: unknown): ProjetModifiable[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((p: unknown) => objet(p) && texte(p.id) && chaine(p.code) && chaine(p.name)
+    && (p.role === "proprietaire" || p.role === "editeur") ? [{ id: p.id, code: p.code, nom: p.name }] : []);
+}
+
+export const projetAffiche = (p: Pick<ProjetModifiable, "code" | "nom">) => [p.code, p.nom].filter(Boolean).join(" · ");
+
+export function lirePublications(v: unknown): { revisionCourante: number | null; publications: PublicationListee[] } {
+  if (!objet(v)) return { revisionCourante: null, publications: [] };
+  const liste = Array.isArray(v.publications) ? v.publications : [];
+  return {
+    revisionCourante: entier(v.revisionCourante) ? v.revisionCourante : null,
+    publications: liste.flatMap((p: unknown) => objet(p) && identifiant(p.id) && entier(p.revision) && empreinte(p.empreinte) && texte(p.publieLe)
+      ? [{ id: p.id, revision: p.revision, empreinte: p.empreinte, publieLe: p.publieLe }] : []),
+  };
+}
+
+function lireRecit(v: unknown): CarteCitee[] | null {
+  if (!Array.isArray(v)) return null;
+  const cartes = v.map((c: unknown) => objet(c) && texte(c.id) && chaine(c.titre) && chaine(c.legende) && objet(c.reference) && genreCarte(c.reference.genre)
+    ? { id: c.id, titre: c.titre, legende: c.legende, genre: c.reference.genre } : null);
+  return cartes.every((c) => c !== null) ? cartes as CarteCitee[] : null;
+}
+
+/** Publication figée relue par le serveur ; `null` si la réponse ne porte pas un rapport complet. */
+export function lirePublication(v: unknown): PublicationLue | null {
+  if (!objet(v) || !identifiant(v.id) || !texte(v.publieLe) || (v.situation !== "a-jour" && v.situation !== "revision-posterieure")) return null;
+  const p = v.publication;
+  if (!objet(p) || !entier(p.etudeRevision) || !texte(p.projet) || !empreinte(p.empreinte) || !objet(p.rapport)) return null;
+  const r = p.rapport;
+  const c = r.cadre;
+  if (!objet(c) || ![c.nom, c.question, c.territoire, c.phase, c.scenario].every(chaine)) return null;
+  if (!Array.isArray(r.sources) || !objet(r.limites) || !Array.isArray(r.limites.obligatoires) || !Array.isArray(r.limites.declarees)) return null;
+  const sources = r.sources.map((s: unknown) => objet(s) && texte(s.id) && texte(s.empreinte) && (s.titre === null || chaine(s.titre))
+    ? { id: s.id, empreinte: s.empreinte, titre: s.titre as string | null } : null);
+  const obligatoires = r.limites.obligatoires.map((l: unknown) => objet(l) && texte(l.code) && texte(l.texte) ? { code: l.code, texte: l.texte } : null);
+  const declarees = r.limites.declarees.filter(chaine);
+  const recit = lireRecit(r.recit);
+  if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
+    || recit === null || !(r.conclusion === null || texte(r.conclusion))) return null;
+  return {
+    id: v.id, publieLe: v.publieLe, situation: v.situation,
+    rapport: {
+      etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
+      cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
+      sources: sources as RapportLu["sources"], recit, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
+    },
+  };
+}
+
+const ETATS: readonly EtatTransmission[] = ["non-validee", "approuvee", "retiree"];
+export function lireTransmissions(v: unknown): Transmission[] {
+  const liste = objet(v) && Array.isArray(v.transmissions) ? v.transmissions : [];
+  return liste.flatMap((t: unknown) => objet(t) && identifiant(t.id) && texte(t.decision) && ETATS.includes(t.etat as EtatTransmission) && texte(t.creeLe)
+    ? [{ id: t.id, decision: t.decision, etat: t.etat as EtatTransmission, creeLe: t.creeLe,
+      decideLe: texte(t.decideLe) ? t.decideLe : null, motif: texte(t.motif) ? t.motif : null }] : []);
+}
+
+/** La remise qui compte : la plus récente (le serveur les sert de la plus récente à la plus ancienne). */
+export const remiseCourante = (t: readonly Transmission[]): Transmission | null => t[0] ?? null;
+
+export const LIMITE_TEXTE = 2000;
+export const LIMITES_MAX = 20;
+
+/** Corps de POST /publications ; `null` si la rédaction dépasse ce que le serveur accepte. */
+export function corpsPublication(revision: number, conclusion: string, limites: readonly string[], requestId: string) {
+  const c = conclusion.trim();
+  const l = limites.map((x) => x.trim()).filter(Boolean);
+  if (c.length > LIMITE_TEXTE || l.length > LIMITES_MAX || l.some((x) => x.length > LIMITE_TEXTE)) return null;
+  return { requestId, revision, conclusion: c === "" ? null : c, limites: l };
+}
+
+/** Message d'un refus du serveur (code de l'API) ; un code inconnu reste générique, sans rien supposer. */
+export function messageRefus(code: string): string {
+  const messages: Record<string, string> = {
+    study_not_attached: M.refusNonRattachee,
+    project_not_accessible: M.refusProjet,
+    attachment_immutable: M.refusRattachementFige,
+    source_reference_unavailable: M.refusSource,
+    recit_reference_unavailable: M.refusRecit,
+    invalid_stored_configuration: M.refusConfiguration,
+    publish_not_allowed: M.refusDiffusion,
+    transmission_pending: M.refusRemiseVivante,
+    conclusion_absente: M.refusConclusion,
+    "conclusion-absente": M.refusConclusion,
+    request_conflict: M.refusDemande,
+  };
+  return messages[code] ?? M.refusGenerique;
+}
+
+/** Motifs des cartes du récit qui ne se relisent pas (422 recit_reference_unavailable). */
+export function cartesRefusees(corps: unknown): { carte: string; motif: string }[] {
+  const liste = objet(corps) && Array.isArray(corps.cartes) ? corps.cartes : [];
+  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif) ? [{ carte: c.carte, motif: c.motif }] : []);
+}
+
+const ECHAPPEMENTS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]!);
+
+/**
+ * Export HTML autonome d'une publication figée : aucune ressource externe, aucun script. Le texte est échappé ; le
+ * fichier reste sur l'appareil et n'est pas une remise (la mention le dit).
+ */
+export function htmlPublication(p: PublicationLue, projet: string): string {
+  const r = p.rapport;
+  const e = echapper;
+  const liste = (items: readonly string[]) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(M.aucune)}</p>`;
+  return `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
+</head><body>
+<p><small>STUDIO 05 · ${e(M.publicationRevision)} ${r.etudeRevision} · ${e(M.figee)}</small></p>
+<h1>${e(r.cadre.nom || M.sansTitre)}</h1>
+<p>${e(r.cadre.question)}</p>
+<p>${e([r.cadre.territoire, r.cadre.phase, r.cadre.scenario].filter(Boolean).join(" · "))}</p>
+<p><small>${e(M.projet)} ${e(projet)} · ${e(M.empreinte)} <code>${e(r.empreinte)}</code></small></p>
+<h2>${e(M.sources)}</h2>
+${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`))}
+<h2>${e(M.recit)}</h2>
+${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`))}
+<h2>${e(M.limites)}</h2>
+${liste([...r.obligatoires.map((l) => e(l.texte)), ...r.declarees.map(e)])}
+<h2>${e(M.conclusion)}</h2>
+<p>${e(r.conclusion ?? M.aucune)}</p>
+<h2>${e(M.statuts)}</h2>
+<p>${e(M.statutsTexte)}</p>
+<p><small>${e(M.exportPasRemise)}</small></p>
+</body></html>
+`;
+}
