@@ -13,7 +13,7 @@ const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
     session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`,
-    echec: "Enregistrement impossible. Votre saisie est gardée.", remplacer: "Garder ma saisie",
+    echec: "Enregistrement impossible. Votre saisie est gardée.", remplacer: "Garder ma saisie", conflitSansLecture: "Une révision plus récente existe.",
     cadrer: "Cadrer", analyser: "Analyser", enregistrer: "Enregistrer l’étude", revision: "Enregistrer une révision", nouvelle: "Nouvelle étude",
     question: "Question étudiée", perimetre: "Périmètre de l’étude", devise: "Devise (code à trois lettres)", date: "Date de référence",
     taxes: "Traitement des taxes", montants: "Montants", aucune: "Aucune étude enregistrée pour ce compte.", ouvrir: "Ouvrir",
@@ -42,7 +42,7 @@ const L = {
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`,
-    echec: "Saving not possible. Your input is kept.", remplacer: "Keep my input",
+    echec: "Saving not possible. Your input is kept.", remplacer: "Keep my input", conflitSansLecture: "A newer revision exists",
     cadrer: "Scope", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
     question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
     taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",
@@ -111,7 +111,7 @@ async function intercepter(context, appels, etat) {
         (/^\/(?:assets|polices|images|icons)\//.test(pathname) || /^\/[^/]+\.(?:ico|svg|png|webmanifest)$/.test(pathname))))) {
       return route.continue();
     }
-    appels.push({ methode, pathname });
+    appels.push({ methode, pathname, creationId: methode === "POST" ? requete.postDataJSON()?.creationId : undefined });
     const json = (valeur, status = 200) => route.fulfill({ status, json: valeur });
     if (pathname === "/auth/me") return json({ id: "compte-recette-eco-l01", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
     if (pathname === "/notifications") return json({ seenAt: null, items: [] });
@@ -144,6 +144,7 @@ async function intercepter(context, appels, etat) {
     const m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
     const e = m && etat.etudes.find((x) => x.id === m[1]);
     if (e && methode === "GET") {
+      if (etat.couperLecture) { etat.couperLecture = false; return route.abort("connectionreset"); }
       return json({ id: e.id, revision: e.versions.length, tete: e.versions.length, enregistreLe: e.versions.at(-1).le, etude: e.versions.at(-1).etude,
         revisions: e.versions.map((v, i) => ({ revision: i + 1, enregistre_le: v.le })).reverse(),
         sources: e.versions.at(-1).etude.sources.map((s) => sourceLue(etat, s)) });
@@ -532,13 +533,19 @@ async function verifier(page, appels, etat, langue) {
   await page.getByText(T.echec, { exact: true }).waitFor();
   assert.equal(etat.etudes.length, etudesAvant + 1, "La création a eu lieu ; seule la réponse est perdue.");
   await panneau.getByLabel(T.perimetre, { exact: true }).fill("Saisie changée après la perte");
+  // Le conflit arrive, mais l'étude créée ne se relit pas : l'essai suivant la retrouve, sans en créer une seconde.
+  etat.couperLecture = true;
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.conflitSansLecture }).waitFor();
+  assert.equal(etat.etudes.length, etudesAvant + 1, "Aucune seconde étude, relecture coupée.");
   await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
   const creee = etat.etudes.at(-1);
   const conflitCreation = page.locator(`[data-studio-etude-conflit="1"]`);
   await conflitCreation.waitFor();
   assert.equal(etat.etudes.length, etudesAvant + 1, "Aucune seconde étude.");
   const posts = appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/etudes");
-  assert.equal(posts.length, creationsAvant + 2);
+  assert.equal(posts.length, creationsAvant + 3);
+  assert.equal(new Set(posts.slice(-3).map((a) => a.creationId)).size, 1, "Un seul identifiant de création.");
   assert.equal(await panneau.getByLabel(T.perimetre, { exact: true }).inputValue(), "Saisie changée après la perte", "La saisie reste.");
   await capturer(page, `eco-creation-perdue-conflit-${langue}-${page.viewportSize().width}`);
   await conflitCreation.getByRole("button", { name: T.remplacer, exact: true }).click();
@@ -546,6 +553,20 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(etat.etudes.length, etudesAvant + 1, "Toujours une seule étude.");
   assert.equal(creee.versions.length, 2);
   assert.equal(creee.versions.at(-1).etude.perimetre, "Saisie changée après la perte");
+
+  // Création sans réponse, puis « Nouvelle étude » : la suivante est une autre étude, jamais une révision de la première.
+  for (const [perimetre, perdre] of [["Étude quittée", true], ["Autre étude", false]]) {
+    await page.getByRole("button", { name: T.nouvelle, exact: true }).click();
+    await page.getByText(T.session, { exact: true }).waitFor();
+    await panneau.getByLabel(T.question, { exact: true }).fill(perimetre);
+    await panneau.getByLabel(T.perimetre, { exact: true }).fill(perimetre);
+    etat.perdreCreation = perdre;
+    await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+    await page.getByText(perdre ? T.echec : T.enregistree(1), { exact: true }).waitFor();
+  }
+  assert.equal(etat.etudes.length, etudesAvant + 3, "Deux études distinctes.");
+  assert.deepEqual(etat.etudes.slice(-2).map((x) => [x.versions.length, x.versions[0].etude.perimetre]), [[1, "Étude quittée"], [1, "Autre étude"]]);
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0);
 }
 
 for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
@@ -562,7 +583,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set(), refuserPlage: false, creations: new Map(), perdreCreation: false };
+      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set(), refuserPlage: false, creations: new Map(), perdreCreation: false, couperLecture: false };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue);
     } catch (cause) {

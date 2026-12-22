@@ -451,6 +451,7 @@ export function useEtudeEconomique() {
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
       identifier(o, projet);
+      demandeEcriture.current = null;
       setChoix({ etat: "ferme" });
       setARelire(false);
       repartirDe(cleEtude(o.id), editeurDe(etude, lues));
@@ -473,6 +474,8 @@ export function useEtudeEconomique() {
     setRefusProjet(false);
     setOuverte(null);
     teteLue.current = null;
+    // Une création restée sans réponse appartient à l'étude quittée : la suivante est une autre étude, jamais sa révision.
+    demandeEcriture.current = null;
     setARelire(false);
     setAvis(null);
     setOccupe(false);
@@ -627,7 +630,9 @@ export function useEtudeEconomique() {
       } catch (e) {
         // Toute réponse du serveur (refus, conflit, erreur 5xx) clôt la demande : la révision attendue protège le cas où
         // l'écriture aurait eu lieu. Sans réponse (réseau coupé), elle reste à rejouer telle quelle.
-        if (e instanceof ApiError) demandeEcriture.current = null;
+        // Création déjà faite : l'identifiant reste jusqu'à ce que l'étude créée soit montrée ; si sa relecture échoue, l'essai
+        // suivant la retrouve au lieu d'en créer une seconde.
+        if (e instanceof ApiError && (tete || etudeDuConflit(e.body) === null)) demandeEcriture.current = null;
         throw e;
       }
       demandeEcriture.current = null;
