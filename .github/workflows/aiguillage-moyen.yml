@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ACTIF: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-          CAPACITE: ${{ vars.CI_LOURDS || '3' }}
+          CAPACITE: ${{ vars.CI_LOURDS || '2' }}  # 2 runners lourds (2 × 2 CPU / 9 Go depuis le 21.12)
           NOMBRE: ${{ inputs.nombre }}
           REPLI: ${{ inputs.github }}
         run: |
