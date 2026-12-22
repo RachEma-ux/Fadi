@@ -99,7 +99,41 @@ export function CarteJeu({ jeu, etat, ouvert, enCours, annonce, importe, bascule
 }
 
 /** Lecture de l'état d'un jeu retenu : `null` = jeu absent ou illisible pour ce compte. */
-type LectureRetenu = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: EtatJeu | null };
+export type LectureRetenu = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: EtatJeu | null };
+
+/** Relecture de l'état d'un jeu retenu : 404 = jeu absent ou illisible pour ce compte, autre échec = erreur. */
+export const lireRetenu = (lire: () => Promise<EtatJeu | null>): Promise<LectureRetenu> =>
+  lire().then((valeur): LectureRetenu => ({ etat: "prete", valeur }),
+    (err: unknown): LectureRetenu => err instanceof ApiError && err.status === 404 ? { etat: "prete", valeur: null } : { etat: "erreur" });
+
+/**
+ * T12-8 · Refus 409 d'un import : l'annonce, l'état de la liste des jeux et, si le jeu est retenu par l'étude, l'état
+ * retenu sont relus (corps du refus s'il porte l'état, sinon nouvelle lecture). Sans cela, la carte retenue disait encore
+ * « À jour » et ne proposait pas « Passer à la révision actuelle » avant un rechargement de la page.
+ */
+export function traiterRefusImport(err: ApiError, cle: string, retenu: boolean, actions: {
+  annoncer: (cle: string, texte: string) => void;
+  poserEtat: (e: EtatJeu) => void;
+  recompter: () => void;
+  relireListe: () => void;
+  poserLectureRetenu: (l: LectureRetenu) => void;
+  lireEtat: () => Promise<EtatJeu | null>;
+}): Promise<void> {
+  const corps = (err.body ?? {}) as Record<string, unknown>;
+  const courant = lireEtatJeu(corps);
+  const ids = Array.isArray(corps["coucheIds"]) ? corps["coucheIds"].filter((x): x is string => typeof x === "string") : [];
+  actions.annoncer(cle, texteRefusImport(err.code, ids, courant));
+  if (courant) actions.poserEtat(courant);
+  else actions.recompter();
+  if (err.code === "revision_conflict") actions.relireListe();
+  if (!retenu) return Promise.resolve();
+  if (courant) {
+    actions.poserLectureRetenu({ etat: "prete", valeur: courant });
+    return Promise.resolve();
+  }
+  actions.poserLectureRetenu({ etat: "chargement" });
+  return lireRetenu(actions.lireEtat).then(actions.poserLectureRetenu);
+}
 
 /** Un jeu retenu par l'étude, relu au retour. Rendu pur, testé sans DOM. */
 export function CarteRetenue({ reference, lecture, enCours, annonce, importe, relire, passer, retirer }: {
@@ -122,7 +156,7 @@ export function CarteRetenue({ reference, lecture, enCours, annonce, importe, re
       })()}
       {e ? <span>{texteRetenu(reference, e)}</span> : lecture.etat === "erreur"
         ? <span role="alert">Relecture du jeu impossible pour le moment.</span> : <span role="status">Relecture du jeu dans GeoData…</span>}
-      {e?.cas === "couches" && <ul className="as-contexte-couches">{e.lignes.map((l) => <li key={l}><IconeAnalyse nom="alert-triangle" taille={18} />{l}</li>)}</ul>}
+      {e?.cas === "couches" && <ul className="as-contexte-couches">{e.lignes.map((l, i) => <li key={i}><IconeAnalyse nom="alert-triangle" taille={18} />{l}</li>)}</ul>}
       <p className="as-contexte-actions">
         <button type="button" disabled={e?.cas !== "a-jour" || enCours} onClick={relire}><IconeAnalyse nom="file-search" taille={18} />Relire les objets</button>{" "}
         {e?.cas === "revision" && (
@@ -178,10 +212,8 @@ export function ContextesGeoData({ retenus, modifierRetenus }: {
     const c = new AbortController();
     for (const r of retenusCourants.current) {
       definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: { etat: "chargement" } }));
-      void lireEtat(r.jeuId, c.signal).then((e) => {
-        if (!c.signal.aborted) definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: { etat: "prete", valeur: e } }));
-      }).catch((err: unknown) => {
-        if (!c.signal.aborted) definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: err instanceof ApiError && err.status === 404 ? { etat: "prete", valeur: null } : { etat: "erreur" } }));
+      void lireRetenu(() => lireEtat(r.jeuId, c.signal)).then((l) => {
+        if (!c.signal.aborted) definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: l }));
       });
     }
     return () => c.abort();
@@ -233,14 +265,14 @@ export function ContextesGeoData({ retenus, modifierRetenus }: {
         etat: { etat: "prete", disponibles: c.objets.length, retenus: c.objets.length, plafond: c.plafond } })) } } }));
     }).catch((err: unknown) => {
       if (err instanceof ApiError && err.status === 409) {
-        const corps = (err.body ?? {}) as Record<string, unknown>;
-        const courant = lireEtatJeu(corps);
-        const ids = Array.isArray(corps["coucheIds"]) ? corps["coucheIds"].filter((x): x is string => typeof x === "string") : [];
-        annoncer(cle, texteRefusImport(err.code, ids, courant));
-        if (courant) definirEtats((avant) => ({ ...avant, [jeuId]: { etat: "prete", valeur: courant } }));
-        else recompter(jeuId);
-        if (err.code === "revision_conflict") definirEssai((n) => n + 1);
-        return;
+        return traiterRefusImport(err, cle, retenusCourants.current.some((r) => r.jeuId === jeuId), {
+          annoncer,
+          poserEtat: (courant) => definirEtats((avant) => ({ ...avant, [jeuId]: { etat: "prete", valeur: courant } })),
+          recompter: () => recompter(jeuId),
+          relireListe: () => definirEssai((n) => n + 1),
+          poserLectureRetenu: (l) => definirLecturesRetenus((a) => ({ ...a, [jeuId]: l })),
+          lireEtat: () => lireEtat(jeuId, new AbortController().signal),
+        });
       }
       annoncer(cle, err instanceof ApiError && err.status === 404 ? "Ce jeu n'existe plus dans GeoData : rien n'a été importé."
         : "Import impossible pour le moment : rien n'a été importé.");

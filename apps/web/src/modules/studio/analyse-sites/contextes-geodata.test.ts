@@ -11,7 +11,8 @@ import { COUCHES_OSM_EMPRISE } from "@parcours/geodata-model";
 const ATTRIBUTION_OSM = "© contributeurs OpenStreetMap (ODbL)";
 import { Traducteur } from "../../../lib/i18n/traduire";
 import en from "../../../lib/i18n/en.json";
-import { CarteJeu, CarteRetenue, IMPORT_DE_SESSION } from "./ContextesGeoData";
+import { CarteJeu, CarteRetenue, IMPORT_DE_SESSION, traiterRefusImport, type LectureRetenu } from "./ContextesGeoData";
+import { ApiError } from "../../../lib/api";
 import type { ContexteGeoDataStudio05 } from "@parcours/domain-model";
 import * as ops from "./contextes-geodata";
 
@@ -254,5 +255,54 @@ describe("T12-5b · revue E-27 (P2-a)", () => {
     const ref: ContexteGeoDataStudio05 = { format: "studio05.contexte-geodata/1", jeuId: "0193f3a0-0000-7000-8000-000000000001", revision: 2,
       couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 54 }], importeLe: "2026-12-22T23:30:00.000Z" } as ContexteGeoDataStudio05;
     expect(ops.texteRetenu(ref, { cas: "a-jour" })).toBe("À jour : révision 2 retenue le 23.12.2026, 1 couche.");
+  });
+});
+
+describe("T12-8 · refus 409 d'un import : l'état retenu est relu (relecture T12, P2-1)", () => {
+  /** Joue le refus avec des actions enregistrées ; la dernière lecture posée est rendue dans la carte retenue. */
+  const jouer = async (err: ApiError, retenu: boolean, lu: () => Promise<typeof etat | null>) => {
+    const journal: string[] = [];
+    let lecture: LectureRetenu = { etat: "prete", valeur: etat };
+    await traiterRefusImport(err, "retenu:" + ref.jeuId, retenu, {
+      annoncer: (_c, t) => journal.push("annonce:" + t),
+      poserEtat: (e) => journal.push("etat:" + e.revision),
+      recompter: () => journal.push("recompter"),
+      relireListe: () => journal.push("liste"),
+      poserLectureRetenu: (l) => { lecture = l; journal.push("retenu:" + l.etat); },
+      lireEtat: () => { journal.push("lecture"); return lu(); },
+    });
+    return { journal, lecture };
+  };
+  it("revision_conflict : la carte ne dit plus « À jour » et propose « Passer à la révision actuelle », sans rechargement", async () => {
+    const avant = retenue();
+    expect(avant).toContain("À jour");
+    expect(avant).not.toContain("Passer à la révision actuelle");
+    const { journal, lecture } = await jouer(new ApiError(409, "revision_conflict", null, { revisionCourante: 4 }), true, async () => ({ ...etat, revision: 4 }));
+    expect(journal).toEqual(["annonce:Le jeu a été modifié dans GeoData depuis son ouverture : rien n'a été importé, le jeu est relu.",
+      "recompter", "liste", "retenu:chargement", "lecture", "retenu:prete"]);
+    const h = retenue({ lecture });
+    expect(h).not.toContain("À jour");
+    expect(h).toContain("Passer à la révision actuelle");
+    expect(boutons(h)).toEqual(["file-search (désactivé)", "arrow-forward-up", "trash"]);
+  });
+  it("etat-change : l'état reçu dans le corps du refus est posé sur la carte retenue, sans nouvelle lecture", async () => {
+    const corps = { ...etat, coucheIds: [etat.couches[0]!.coucheId], couches: etat.couches.map((c, i) => i === 0
+      ? { ...c, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 0, motif: "maille-non-lue" } } : c) };
+    const { journal, lecture } = await jouer(new ApiError(409, "etat-change", null, corps), true, async () => { throw new Error("aucune lecture attendue"); });
+    expect(journal.filter((x) => !x.startsWith("annonce:"))).toEqual(["etat:3", "retenu:prete"]);
+    const h = retenue({ lecture });
+    expect(h).not.toContain("À jour");
+  });
+  it("jeu absent à la relecture (404) : non accessible ; jeu non retenu : la carte retenue n'est pas touchée", async () => {
+    const absent = await jouer(new ApiError(409, "revision_conflict", null, {}), true, async () => { throw new ApiError(404, "not_found"); });
+    expect(absent.lecture).toEqual({ etat: "prete", valeur: null });
+    const reseau = await jouer(new ApiError(409, "revision_conflict", null, {}), true, async () => { throw new Error("réseau"); });
+    expect(reseau.lecture).toEqual({ etat: "erreur" });
+    const libre = await jouer(new ApiError(409, "revision_conflict", null, {}), false, async () => ({ ...etat, revision: 4 }));
+    expect(libre.journal.some((x) => x.startsWith("retenu:") || x === "lecture")).toBe(false);
+  });
+  it("deux lignes identiques dans une carte retenue : clés par rang, sans doublon", () => {
+    const h = retenue({ reference: { ...ref, couches: [{ coucheId: "x", versionId: "v", objets: 1 }, { coucheId: "y", versionId: "v", objets: 1 }] } });
+    expect(h.match(/Couche retirée du jeu/g)).toHaveLength(2);
   });
 });
