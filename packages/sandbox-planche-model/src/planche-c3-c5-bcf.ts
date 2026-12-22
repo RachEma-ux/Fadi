@@ -1,6 +1,7 @@
 import {REGLAGES_DEFAUT} from "./annotations.js";
 import {empreintePlanche,serialisationStable} from "./delta.js";
 import {changerDonneesExtension,lireDonneesExtension,lireValeurDonnee} from "./donnees-extensions.js";
+import {ELOIGNEMENT_MAX,texteSitue} from "./copie-sans-position.js";
 import {estIdentiteIfc,type Modele} from "./geometrie-libre.js";
 import {cross,len,scale,sub,v3,type Vec3} from "./vecteur.js";
 
@@ -62,6 +63,12 @@ export interface SujetBcfC5 {
   revision:string; vue:string; composants:string[];
   camera:{type:"perspective";position:Vec3;direction:Vec3;haut:Vec3;champ:number};
   cible:Vec3;
+}
+
+/** Un fichier BCF part chez une autre personne : ses textes, sa caméra et sa cible restent dans le repère du dessin. */
+export function bcfSansPositionC5(s:Pick<SujetBcfC5,"titre"|"auteur"|"commentaires"|"camera"|"cible">){
+  return ![s.titre,s.auteur,...s.commentaires.flatMap(c=>[c.texte,c.auteur])].some(texteSitue)&&
+    [s.camera.position,s.cible].every(p=>[p.x,p.y,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=ELOIGNEMENT_MAX));
 }
 
 // L'hôte contrôle l'archive, le projet et le contrat BCF partagé. Ici, réexaminer le

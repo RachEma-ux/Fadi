@@ -23,7 +23,6 @@ const { outputFiles } = await build({
     import { BrowserRouter,Routes,Route } from "react-router-dom";
     import { PageConsultation } from "./modules/sandbox/consultation/PageConsultation";
     import { SurfacesK2C5 } from "./modules/sandbox/planche/planche-c3-c5-sources";
-    import { PanneauPropositionsAgents } from "./modules/sandbox/planche/panneau-propositions-agents";
     import { ChoisirDossier } from "./modules/sandbox/planche/planche-c3-consultation";
     const sol=ajouterRectangle(modeleVide(),v3(0,0,0),v3(5,0,0),v3(0,4,0)).modele;
     const l=creerLocal(sol,Object.keys(sol.racine.faces)[0],{numero:"1",nom:"Essai"});
@@ -31,13 +30,10 @@ const { outputFiles } = await build({
     const grand=ajouterRectangle(m,v3(8,0,0),v3(1,0,0),v3(0,1,0)).modele;
     window.copie=figerDossierConsultation(grand,{revision:"rev",rubriques:["surfaces","capacite"]});
     function Essai(){
-      const [couche,poser]=useState(null);
       const [choix,changer]=useState({nom:"",rubriques:[]});
       return <>
         <ChoisirDossier choix={choix} changer={changer}/>
         <SurfacesK2C5 modele={m} id="essai"/>
-        <PanneauPropositionsAgents planche="p" verifier={()=>location.search?"perimee":null} surbrillance={poser}/>
-        <output id="couche" translate="no">{couche?.id??"aucune"}</output>
       </>;
     }
     createRoot(document.querySelector("#root")).render(<BrowserRouter><Routes>
@@ -66,11 +62,6 @@ const serveur=createServer((req,res)=>{
     return repondre(p.endsWith(".css")?"text/css":"application/javascript",f?.contents??"",f?200:404);
   }
   if(p.startsWith("/consultation/api/"))return repondre("application/json",JSON.stringify(donnees),refus?404:200);
-  if(p.startsWith("/sandbox/agents/propositions/")){
-    const proposition={id:"essai",nomJeton:"Test",empreinte:"empreinte",demande:{versionBase:1,portee:{genre:"selection",ids:["f1"]},
-      proposition:{nom:"Essai",hypotheses:[],actions:[]}},bilan:{crees:["f1"],modifies:[],effaces:[]}};
-    return repondre("application/json",JSON.stringify({propositions:p.endsWith("journal")?[]:[proposition]}));
-  }
   repondre("text/html",html);
 });
 await new Promise(resolve=>serveur.listen(0,"127.0.0.1",resolve));
@@ -91,19 +82,9 @@ try{
     assert.equal(await page.locator('input[inputmode="decimal"]').inputValue(),"");
     await page.getByText(langue==="fr"?"Non évaluée, aucune capture K2":"Not evaluated, no accessible K2").waitFor();
     assert.equal(await page.locator("[data-c5-k2]").count(),0);
-    const proposition=page.locator("[data-planche-agent-proposition=essai]");
-    const actions=page.locator("[data-c5-couche] button");
-    await proposition.click();
-    await page.locator("#couche").getByText("essai").or(page.locator("#couche",{hasText:"essai"})).first().waitFor();
-    assert(await actions.nth(1).isDisabled()&&await actions.nth(2).isDisabled());
-    await page.locator("[data-c5-couche]").getByText(langue==="fr"?"Décision partielle non disponible côté serveur":"Partial decision unavailable on the server").waitFor();
-    await actions.first().click();
-    await page.locator("#couche",{hasText:"aucune"}).waitFor();
-    await page.goto(url+"/?conflit");
-    await proposition.click();
-    await page.locator('[data-planche-agent-proposition-erreur="perimee"]').waitFor();
-    assert(await actions.first().isDisabled());
     const modele=await page.evaluate(()=>window.copie);
+    // Position fictive : elle est dans le lien, jamais dans la copie gardée sur l’appareil.
+    modele.annotations.reglages.emplacement={latitude:1.234567,longitude:2.345678,altitude:0,nord:0,lieu:"TEMOIN-LIEU"};
     refus=false;
     const date=Date.now();
     donnees={creeLe:new Date(date).toISOString(),maintenant:new Date(date).toISOString(),modele,nom:"Essai",mesure:false};
@@ -116,10 +97,12 @@ try{
     await panneau.getByText(langue==="fr"?"Aucune durée valide déclarée":"No valid duration declared").waitFor();
     assert(await sauver.isDisabled());
     await panneau.locator("summary").click();
-    await page.locator(".c3-public summary").click();
+    await page.locator(".c3-public summary").first().click();
     const questions=page.locator("[data-c5-questions]");
     await questions.getByText(langue==="fr"?"local documenté":"documented room",{exact:true}).waitFor();
-    assert.match(await questions.innerText(),/rev/);
+    assert.doesNotMatch(await page.locator(".c3-public").innerText(),/\brev\b|\b[afl]\d+\b/,"Aucun identifiant hors des références techniques");
+    await questions.locator('[data-section-pliable="references-techniques"] summary').click();
+    assert.match(await questions.innerText(),/rev[\s\S]*(Face) 1 : f\d+/);
     assert.match(await questions.innerText(),/1 · Essai/);
     assert.match(await questions.innerText(),langue==="fr"?/ne permet pas de déduire/:/does not determine/);
     assert(await questions.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -200,6 +183,19 @@ try{
     await page.context().setOffline(true);
     await page.reload();
     await panneau.locator("summary").click();
+    const gardee=await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const ouverture=indexedDB.open("fadi-consultations-c5",1);
+      ouverture.onerror=()=>reject(ouverture.error);
+      ouverture.onsuccess=()=>{
+        const req=ouverture.result.transaction("copies").objectStore("copies").getAll();
+        req.onsuccess=()=>{ouverture.result.close();resolve(JSON.stringify(req.result));};
+      };
+    }));
+    assert(gardee.includes("Convention")&&!/emplacement|TEMOIN-LIEU|1\.234567|2\.345678/.test(gardee),"Copie de l’appareil sans position");
+    await page.locator(".c3-public summary").first().click();
+    await page.locator(".c3-public article").first().waitFor();
+    assert.match(await page.locator(".c3-public").innerText(),/15 m²/);
+    assert.doesNotMatch(await page.locator(".c3-public").innerText(),/Gabarit et capacité|Envelope and capacity/i,"Rubrique non gardée : absente, jamais « non évaluée »");
     await page.locator("[data-copie-etat]",{hasText:langue==="fr"?"Lecture de la copie locale":"Reading the local copy"}).waitFor();
     assert(await page.locator('[data-consultation-mode="mesurer"]').isDisabled());
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -286,7 +282,7 @@ try{
     await indisponible.waitFor();
     assert.deepEqual(erreurs,[]);
     assert.deepEqual(ecritures,[]);
-    console.log(width,langue,"020, rubriques, K2, sources, retour, révocation, expiration, couche 105 et conflit OK");
+    console.log(width,langue,"020, rubriques, K2, sources, retour, révocation, expiration et copie sans position OK");
     await page.close();
   }
   if(process.env.C5_BUILD==="1")await verifierBuild(browser,donnees.modele);

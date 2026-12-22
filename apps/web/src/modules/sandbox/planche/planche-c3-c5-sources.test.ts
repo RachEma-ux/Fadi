@@ -89,7 +89,7 @@ it("R-013 rattache la matière de l’occurrence à sa propre identité",()=>{
   const m=figerDossierConsultation(r.modele,{revision:"copie",rubriques:["surfaces"]})!;
   const copie={...m,annotations:{...m.annotations!,materiaux:{m1:{id:"m1",nom:"Pierre",couleur:"#999999"}}},
     racine:{...m.racine,occurrences:{[id]:{...m.racine.occurrences[id]!,materiau:"m1"}}}};
-  expect(questionsC5(copie)?.matieres).toEqual([{id,libelle:"Occurrence",detail:"Pierre · m1"}]);
+  expect(questionsC5(copie)?.matieres).toEqual([{id,libelle:"Objet",detail:"Pierre"}]);
   expect(boiteSourcesC5(copie,[id])).not.toBeNull();
   expect(questionsC5({...copie,definitions:{}})?.nombre).toBeNull();
 });

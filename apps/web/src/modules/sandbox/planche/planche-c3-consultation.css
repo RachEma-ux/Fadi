@@ -1,13 +1,15 @@
 .c3-dossier { padding:12px; overflow-wrap:anywhere; font:14px/1.45 system-ui,sans-serif; }
 .c3-dossier label { display:block; margin:10px 0; }
 .c3-dossier input:not([type=checkbox]), .c3-dossier select, .c3-dossier button { display:block; width:100%; min-width:0; box-sizing:border-box; margin-top:4px; padding:9px; font:inherit; border:1px solid var(--atelier-ligne,currentColor); border-radius:6px; }
-.c3-dossier input[type=checkbox] { margin-right:8px; }
-.c3-dossier summary { cursor:pointer; font-weight:bold; }
+.c3-dossier .c3-case { display:flex; align-items:center; gap:8px; min-height:44px; margin:0; cursor:pointer; }
+.c3-dossier .c3-case input { flex:none; width:22px; height:22px; margin:0; }
 .c3-dossier article { border-top:1px solid var(--atelier-ligne,currentColor); padding:8px 0; }
 .c3-dossier p { margin:5px 0; }
-.c3-public { max-height:50dvh; overflow:auto; flex:0 0 auto; }
-.c3-public[open] { border-bottom:1px solid currentColor; }
+.c3-dossier code { overflow-wrap:anywhere; }
 .c3-dossier svg { width:20px; height:20px; vertical-align:middle; margin-right:6px; }
-.c3-dossier [data-c5-sources] select, .c3-dossier button, [data-c5-copie] summary { min-height:44px; }
-.consultation:has([data-c5-copie][open]) .c3-public[open] { max-height:32dvh; }
+.c3-dossier .planche-section-pliable > summary > svg { width:16px; height:16px; margin-right:0; }
+.c3-dossier button, .c3-dossier select, .c3-dossier input:not([type=checkbox]) { min-height:44px; }
+.c3-public { max-height:50dvh; overflow:auto; flex:0 0 auto; }
 .c5-lecture { max-height:32dvh; overflow:auto; flex:0 0 auto; }
+.consultation .c3-public, .consultation .c5-lecture { padding-block:4px; }
+.consultation:has([data-c5-copie] > details[open]) .c3-public { max-height:32dvh; }

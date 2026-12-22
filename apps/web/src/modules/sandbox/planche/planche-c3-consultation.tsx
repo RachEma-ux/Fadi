@@ -1,5 +1,8 @@
 import { SourcesC5 } from "./planche-c3-c5-sources";
 import { t } from "../messages";
+import { dateHeure, dateJour } from "./date-heure";
+import { ReferencesTechniques } from "./references-techniques";
+import { SectionPliable } from "./section-pliable";
 import { CapacitesC3 } from "./planche-c3-urbanisme";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -33,9 +36,9 @@ export function ChoisirDossier({choix,changer}:PartageDossier) {
   return <section className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
     <h3>Dossier de consultation</h3>
     <p>Le lien donne accès à une copie complète du dessin. Ce choix détermine les rubriques présentées.</p>
-    {(Object.keys(titres) as RubriqueConsultation[]).map(r=><label key={r}>
+    {(Object.keys(titres) as RubriqueConsultation[]).map(r=><label key={r} className="c3-case">
       <input type="checkbox" checked={choix.rubriques.includes(r)} onChange={e=>changer({...choix,
-        rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/>{titres[r]}
+        rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/><span>{titres[r]}</span>
     </label>)}
     <label>Durée autorisée en heures<input inputMode="decimal" value={choix.duree??""} onChange={e=>changer({...choix,duree:e.target.value})}/></label>
     <p>Sans durée déclarée, aucune copie locale. L’échéance du lien reste prioritaire.</p>
@@ -112,17 +115,19 @@ export function DossierPublic({modele,creeLe,reperer}:{modele:Modele;creeLe:stri
   const d = lireDossierConsultation(modele);
   const [ouvert,ouvrir] = useState(false);
   if (!d) return null;
-  return <details className="c3-dossier c3-public" onToggle={e=>{ouvrir(e.currentTarget.open);if(!e.currentTarget.open)reperer?.([]);}}>
-    <summary>Dossier de consultation</summary>
+  return <div className="c3-dossier c3-public"><SectionPliable nom="dossier-consultation" titre="Dossier de consultation"
+    resume={<span className="est-abregeable">{d.rubriques.map((r,i)=><span key={r}>{i>0&&" · "}<span>{titres[r]}</span></span>)}</span>}
+    onOuverture={o=>{ouvrir(o);if(!o)reperer?.([]);}}>
     {ouvert && <>
-      <p>{t("planche.c3.copie")} · <span translate="no">{d.revision}</span></p>
+      <p>{t("planche.c3.copie")} · <time>{dateHeure(creeLe)}</time></p>
       {reperer&&<SourcesC5 modele={modele} reperer={reperer}/>}
       {d.rubriques.map(r=><section key={r}><h3>{titres[r]}</h3>
         {r==="surfaces"?<SurfacesLues modele={modele}/>:r==="capacite"?<GabaritLu modele={modele}/>:<OmbresLues modele={modele}/>}
       </section>)}
       {d.rubriques.includes("surfaces") && <Decision modele={modele} creeLe={creeLe}/>}
+      <ReferencesTechniques lignes={[[t("planche.c5.revision"),d.revision]]}/>
     </>}
-  </details>;
+  </SectionPliable></div>;
 }
 
 interface ImportAvis { copie:Modele; fichier:unknown; creeLe:string }
@@ -131,6 +136,7 @@ export function RetourDossier({modele,lecture,appliquer,lien}:PartageDossier & {
   const [occupe,charger] = useState(false);
   const [erreur,alerter] = useState(false);
   const version=useRef(0);
+  const choisir=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{
     recevoir(null); charger(false); alerter(false);
     return ()=>{version.current++;};
@@ -156,14 +162,16 @@ export function RetourDossier({modele,lecture,appliquer,lien}:PartageDossier & {
     <h3>Rapprocher une décision</h3>
     <p>{avertissement}</p>
     {!lien && <p>Choisissez un lien actif.</p>}
-    <label>Fichier de décision<input type="file" accept=".json,application/json" disabled={lecture || !lien || occupe}
-      onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) void importer(f);}}/></label>
+    <p>Fichier de décision</p>
+    <button type="button" data-c3-fichier disabled={lecture || !lien || occupe} onClick={()=>choisir.current?.click()}>Choisir un fichier</button>
+    <input hidden type="file" ref={choisir} accept=".json,application/json" disabled={lecture || !lien || occupe}
+      onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) void importer(f);}}/>
     {erreur && <p role="alert">Lecture de la copie ou du fichier impossible</p>}
     {typeof avis==="string" && <p role="alert">{avis==="copie"?"Autre copie":avis==="releve"?"Relevé différent ou non évalué":"Fichier de décision invalide"}</p>}
     {avis && typeof avis!=="string" && retour && <>
       <p>Copie correspondante · Surfaces inchangées</p>
       <strong>{libelle(avis.decision)}</strong>
-      <p translate="no">{avis.signataire} · {avis.date} · {avis.observation}</p>
+      <p translate="no">{avis.signataire} · {dateJour(avis.date)} · {avis.observation}</p>
       <button type="button" disabled={lecture || !lien} onClick={()=>{
         const resultat = rattacherAvisSurfaces(retour.copie,retour.creeLe,modele,retour.fichier);
         if (resultat && !lecture && lien) { appliquer(resultat); recevoir(null); }
@@ -171,7 +179,8 @@ export function RetourDossier({modele,lecture,appliquer,lien}:PartageDossier & {
       }}>Rattacher au dossier</button>
     </>}
     {historique.map(a=><article key={a.revision}><strong>{libelle(a.decision)}</strong>
-      <p translate="no">{a.revision} · {a.signataire} · {a.date} · {a.observation}</p>
+      <p translate="no">{a.signataire} · {dateJour(a.date)} · {a.observation}</p>
+      <ReferencesTechniques lignes={[[t("planche.c5.revision"),a.revision]]}/>
     </article>)}
   </section>;
 }

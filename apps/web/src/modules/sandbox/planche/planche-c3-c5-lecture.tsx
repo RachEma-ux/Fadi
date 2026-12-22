@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from "react";
 import {entreeCommande} from "@parcours/sandbox-planche-model";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
-import {LOCALE} from "../../../lib/i18n";
+import {dateHeure} from "./date-heure";
+import {SectionPliable} from "./section-pliable";
 import {ErreurConsultation,lireConsultation} from "./consultations-client";
-import {DoubleEchecC5,conserverC5,eligibleC5,interdireC5,cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,type CopieC5} from "./planche-c3-c5-copie";
+import {DoubleEchecC5,conserverC5,eligibleC5,interdireC5,cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,versAppareilC5,type CopieC5} from "./planche-c3-c5-copie";
 import "./planche-c3-consultation.css";
 
 type Etat={genre:"chargement"}|{genre:"indisponible"}|({genre:"pret";locale:boolean;presente:boolean}&CopieC5);
@@ -67,7 +68,8 @@ export function useLectureC5(jeton:string){
           copie.limite=Math.min(ancienne.limite,copie.limite);
           copie.autorisation=ancienne.autorisation;
         }
-        await stockageC5(cle,presente?copie:"effacer").catch(()=>{presente=false;signaler(true);});
+        const garde=presente?versAppareilC5(copie):null;
+        await stockageC5(cle,garde??"effacer").catch(()=>{presente=false;signaler(true);});
       }
       if(actuel())poser({...copie,genre:"pret",locale:false,presente});
     };
@@ -120,23 +122,26 @@ export function useLectureC5(jeton:string){
       }else{
         if(!await lecteurDisponibleC5()||!valideC5(etat,Date.now()))throw Error();
         if(numero!==generation.current)return;
-        const {cle,nom,creeLe,mesure,modele,revision,limite,recue}=etat;
-        await conserverC5({cle,nom,creeLe,mesure,modele,revision,limite,recue});
+        const garde=versAppareilC5(etat);
+        if(!garde)throw Error();
+        await conserverC5(garde);
         if(numero===generation.current&&valideC5(etat,Date.now()))poser({...etat,presente:true});
       }
     }catch{signaler(true);}
     finally{attendre(false);}
   }
-  const panneau=etat.genre!=="pret"?null:<details className="c3-dossier c5-lecture" data-c5-copie>
-    <summary><Pictogramme picto={entreeCommande("partager-lien").pictogramme}/> Lecture hors réseau{etat.locale&&<strong> · Lecture de la copie locale</strong>}</summary>
-    <p data-copie-etat>{etat.locale?"Lecture de la copie locale":etat.presente?"Copie enregistrée sur cet appareil":"Aucune copie locale"}</p>
-    {etat.limite===null?<p>Fin de validité non évaluée. Aucune durée valide déclarée.</p>:
-      <p>Fin de validité · <time>{new Date(etat.limite).toLocaleString(LOCALE)}</time></p>}
+  const situation=etat.genre!=="pret"?"":etat.locale?"Lecture de la copie locale":etat.presente?"Copie enregistrée sur cet appareil":"Aucune copie locale";
+  const panneau=etat.genre!=="pret"?null:<div className="c3-dossier c5-lecture" data-c5-copie><SectionPliable nom="lecture-hors-reseau"
+    titre={<><Pictogramme picto={entreeCommande("partager-lien").pictogramme}/> <span>Lecture hors réseau</span></>} resume={<span data-copie-etat>{situation}</span>}>
+    {etat.position?<p>Ce dessin porte une position que Fadi ne sait pas retirer. Aucune copie n’est proposée sur cet appareil.</p>:
+      etat.limite===null?<p>Fin de validité non évaluée. Aucune durée valide déclarée.</p>:
+      <p>Fin de validité · <time>{dateHeure(etat.limite)}</time></p>}
+    <p>La copie garde le dessin et les surfaces du dossier, sans la position du site ni les autres rubriques.</p>
     <p>Hors réseau, la révocation ne peut pas être vérifiée. Au retour du réseau, une révocation reçue efface la copie.</p>
     <p>Les textures servies par le lien ne sont pas conservées.</p>
     <button disabled={occupe||etat.presente||etat.limite===null} onClick={changer}>Conserver une copie sur cet appareil</button>
     <button disabled={occupe||!etat.presente} onClick={changer}>Effacer la copie</button>
     {erreur&&<p role="alert">Lecteur hors réseau ou stockage local indisponible.</p>}
-  </details>;
+  </SectionPliable></div>;
   return {etat,panneau,purge};
 }

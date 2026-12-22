@@ -65,7 +65,7 @@ const {outputFiles}=await build({
         }}/></BcfC5.Provider>;
     }
     createRoot(document.querySelector("main")).render(<Banc/>);
-  `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],define:{"process.env.NODE_ENV":'"production"'},
+  `},jsx:"automatic",bundle:true,write:false,outfile:"test.js",format:"esm",external:["node:module"],define:{"process.env.NODE_ENV":'"production"'},
 });
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
@@ -76,15 +76,16 @@ try{
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
     await page.route("**/*",route=>{
       const path=new URL(route.request().url()).pathname;
-      if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
-      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      if(path==="/")return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/test.css"><main></main><script type="module" src="/test.js"></script>'});
+      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles.find(f=>f.path.endsWith(".js")).text});
+      if(path==="/test.css")return route.fulfill({contentType:"text/css",body:outputFiles.find(f=>f.path.endsWith(".css")).text});
       if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
       return route.fulfill({status:404,json:{}});
     });
     await page.goto("http://localhost/");
-    await page.addStyleTag({path:fileURLToPath(new URL("../src/modules/sandbox/planche/planche-c3-consultation.css",import.meta.url))});
     const panel=page.locator("[data-c5-bcf]"),select=panel.locator("select");
     const bouton=(fr,en)=>panel.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
+    const cache=/IfcWall|0abcdefghij|[a-f0-9]{64}|D8|\bf\d+\//;
     const exporter=bouton("Exporter en BCF","Export as BCF");
     await select.first().selectOption("projet");
     assert(await exporter.isDisabled());
@@ -93,6 +94,15 @@ try{
     await select.nth(2).selectOption({index:0});
     await panel.locator("input:not([type=file])").first().fill("Essai");
     await panel.locator("input:not([type=file])").last().fill("Coordination <A>");
+    assert.match((await select.nth(1).locator("option").nth(1).innerText()).trim(),/^Angle & mur · Vue de coordination$/);
+    assert.match((await select.nth(2).locator("option").first().innerText()).trim(),langue==="fr"?/groupe/i:/group/i);
+    assert.doesNotMatch(await panel.innerText(),cache,"Aucun identifiant hors des références techniques");
+    const commentaire=panel.locator("input:not([type=file])").last();
+    await commentaire.fill("X = 111111,11 Y = 222222,22");
+    await exporter.click();
+    await panel.getByText(langue==="fr"?"Un texte ou la vue porte une position":"A text or the view carries a position").waitFor();
+    assert.equal(await page.evaluate(()=>window.sortie),undefined,"Un texte qui porte des coordonnées ne part pas dans le fichier");
+    await commentaire.fill("Coordination <A>");
     await exporter.click();
     await page.waitForFunction(()=>!!window.sortie);
     const sortie=await page.evaluate(()=>window.sortie);
@@ -106,6 +116,7 @@ try{
     await confirmer.waitFor();
     assert.deepEqual(await page.evaluate(()=>window.etat()),avant);
     assert.match(await panel.locator("article").innerText(),/Coordination <A>/);
+    assert.doesNotMatch(await panel.innerText(),cache);
     await confirmer.click();
     await confirmer.waitFor({state:"hidden"});
     assert.equal((await page.evaluate(()=>window.etat()))[0],2);

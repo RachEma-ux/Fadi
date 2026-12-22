@@ -6,7 +6,7 @@
  */
 import { ChoisirDossier, RetourDossier, type PartageDossier } from "./planche-c3-consultation";
 import type { ReactNode } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { dateHeure, dateJour } from "./date-heure";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_CONSULTATION, type Disponibilite, type IdCommandeConsultation } from "./commandes-objets";
@@ -14,12 +14,9 @@ import { adresseLien, lienActif, type LienConsultation } from "./consultations-c
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const dateCourte = (j: string | null): string => (j ? new Date(`${j}T12:00:00`).toLocaleDateString(LOCALE) : "—");
-/** « 27.11.2026 14 h 05 » (heure de l'appareil). */
-export const versionFigee = (iso: string): string => {
-  const d = new Date(iso);
-  return `${d.toLocaleDateString(LOCALE)} ${LOCALE.startsWith("fr") ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`;
-};
+const dateCourte = (j: string | null): string => (j ? dateJour(j) : "—");
+/** Date et heure de la copie figée, au même format que la page publique. */
+export const versionFigee = dateHeure;
 
 export function PanneauConsultations({
   liens,

@@ -1,4 +1,4 @@
-import { empreintePlanche, lireModelePlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { copieAppareilC5, empreintePlanche, lireModelePlanche, texteSitue, type Modele } from "@parcours/sandbox-planche-model";
 import type { ConsultationPublique } from "./consultations-client";
 
 export interface CopieC5 {
@@ -11,6 +11,16 @@ export interface CopieC5 {
   revision:string;
   limite:number|null;
   recue:number;
+  /** En ligne seulement : ce qui peut être gardé, sans position. `null` avec `limite` nulle : rien n'est gardé. */
+  appareil?:Modele|null;
+  /** Durée valide, mais position que Fadi ne sait pas retirer. */
+  position?:boolean;
+}
+/** Seule forme écrite sur l'appareil : champs nommés, modèle sans position. */
+export function versAppareilC5(c:CopieC5):CopieC5|null{
+  if(!c.appareil)return null;
+  const {cle,autorisation,nom,creeLe,mesure,revision,limite,recue}=c;
+  return {cle,...(autorisation===undefined?{}:{autorisation}),nom,creeLe,mesure,modele:c.appareil,revision,limite,recue};
 }
 export async function cleCopieC5(jeton:string) {
   const octets=new TextEncoder().encode(jeton);
@@ -24,8 +34,11 @@ export function preparerCopieC5(c:ConsultationPublique,cle:string,depart:number)
   const serveur=Date.parse(c.maintenant??"");
   // Une horloge locale lente ne doit pas prolonger la durée renvoyée par le serveur.
   const limite=Math.min(fin,depart+(fin-serveur));
-  return {cle,nom:c.nom,creeLe:c.creeLe,mesure:c.mesure,modele,revision:empreintePlanche(modele),
-    limite:cle&&Number.isFinite(limite)&&limite>depart&&serveur>=Date.parse(c.creeLe)?limite:null,recue:depart};
+  const permise=!!cle&&Number.isFinite(limite)&&limite>depart&&serveur>=Date.parse(c.creeLe);
+  // Le nom du lien est gardé avec la copie : il est lu avec les textes du dessin.
+  const appareil=permise&&!texteSitue(c.nom)?copieAppareilC5(modele):null;
+  return {cle,nom:c.nom,creeLe:c.creeLe,mesure:c.mesure,modele,revision:empreintePlanche(appareil??modele),
+    limite:appareil?limite:null,recue:depart,appareil,position:permise&&!appareil};
 }
 export function valideC5(c:CopieC5,maintenant:number){
   return c.limite!==null&&Number.isFinite(c.limite)&&maintenant>=c.recue&&maintenant<c.limite;

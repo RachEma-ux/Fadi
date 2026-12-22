@@ -1,9 +1,12 @@
 import {useMemo,useState} from "react";
-import {boiteOccurrence,controlerEnveloppe,empreintePlanche,entreeOutil,lireDossierConsultation,
+import {boiteOccurrence,designerObjets,controlerEnveloppe,empreintePlanche,entreeOutil,lireDossierConsultation,
   lireUrbanisme,NOM_BALISE_OMBRES,positionsFace,releverSurfaces,type Modele,type Vec3} from "@parcours/sandbox-planche-model";
 import {lireContratK2,type ReferenceModele,type DroitsReferencesContrat} from "./planche-c3-c5-k2";
 import {LOCALE} from "../../../lib/i18n";
+import {t} from "../messages";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
+import {libelleObjet} from "./libelle-objet";
+import {ReferencesTechniques,distinguer} from "./references-techniques";
 
 const absent="Non évaluée";
 const valeur=(n:number|null,u:string)=>n===null?absent:n.toLocaleString(LOCALE,{maximumSignificantDigits:15})+" "+u;
@@ -33,16 +36,17 @@ export function sourcesC5(m:Modele):Ligne[]{
   }
   if(d.rubriques.includes("capacite")){
     // Un point de contrôle ou le nom de l’enveloppe n’identifie pas le maillage mesuré.
-    for(const l of controlerEnveloppe(m).lignes)ajouter(l.libelle||l.id,absent,l.source,[]);
+    for(const l of controlerEnveloppe(m).lignes)ajouter(l.libelle||"Contrôle sans nom",absent,l.source,[]);
     // Une variante déclarative n'est pas une référence à un objet du modèle.
     for(const v of lireUrbanisme(m)?.variantes??[])ajouter(v.nom,valeur(v.mesure,v.unite),v.source,[]);
   }
   if(d.rubriques.includes("ombres")){
+    const nommer=designerObjets(m);
     const balises=new Set(Object.values(m.annotations?.balises??{}).filter(b=>b.nom===NOM_BALISE_OMBRES).map(b=>b.id));
     for(const o of Object.values(m.racine.occurrences)){
       if(!o.balise||!balises.has(o.balise))continue;
       const def=m.definitions[o.definition];
-      ajouter(o.nom||def?.nom||o.id,def?.description||absent,o.id,[o.id]);
+      ajouter(libelleObjet(nommer(o.id)),def?.description||absent,libelleObjet(nommer(o.id)),[o.id]);
     }
   }
   return lignes;
@@ -65,20 +69,21 @@ export function SourcesC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])
   const lignes=useMemo(()=>sourcesC5(modele),[modele]);
   const [choix,choisir]=useState("");
   const l=choix?lignes[Number(choix)]:null;
+  const noms=distinguer(lignes.map(x=>x.nom));
   return <>
     <QuestionsC5 modele={modele} reperer={reperer}/>
     <section data-c5-sources>
     <h3><Pictogramme picto={entreeOutil("metre").pictogramme}/> Retrouver les objets sources</h3>
     <label>Chiffre du dossier<select value={choix} disabled={!lignes.length} onChange={e=>{choisir(e.target.value);reperer([]);}}>
       <option value="">Aucun chiffre sélectionné</option>
-      {lignes.map((x,i)=><option key={i} value={i} translate="no">{x.nom}</option>)}
+      {lignes.map((_,i)=><option key={i} value={i} translate="no">{noms[i]}</option>)}
     </select></label>
     <p>Valeur · <span>{l?.valeur??absent}</span></p>
-    <p>Source · <span>{l?.source??absent}</span></p>
-    <p>Révision · <span translate="no">{lireDossierConsultation(modele)?.revision}</span></p>
+    <p>Source · <span translate={l&&l.source!==absent?"no":undefined}>{l?.source??absent}</span></p>
     {!l?.ids.length&&<p>Aucun objet source identifié dans cette copie. La localisation reste indisponible.</p>}
     <button disabled={!l?.ids.length} onClick={()=>l&&reperer(l.ids)}>Repérer les objets sources</button>
     <button onClick={()=>reperer([])}>Revenir à la vue initiale</button>
+    <ReferencesTechniques lignes={[[t("planche.c5.revision"),lireDossierConsultation(modele)?.revision??""],...(l?.ids??[]).map(id=>[libelleObjet(designerObjets(modele)(id)),id] as const)]}/>
   </section></>;
 }
 
@@ -98,7 +103,7 @@ export function SurfacesK2C5({modele,id,echange}:{modele:Modele;id?:string;
     {origine:"planche",id,revision:empreintePlanche(modele)},echange.droits):null;
   if(!capture)return <p>Non évaluée, aucune capture K2 accessible pour cette révision.</p>;
   return <section data-c5-k2><p>Surface des faces · K2 / F11</p>
-    {capture.lignes.map(l=><p key={l.cle}><span translate="no">{l.nom||l.cle}</span> · {valeur(l.faces,"m²")}</p>)}
+    {capture.lignes.map(l=><p key={l.cle}><span translate="no">{l.nom||"—"}</span> · {valeur(l.faces,"m²")}</p>)}
     <strong>{valeur(capture.total.faces,"m²")}</strong>
     <p>Cette mesure géométrique ne définit aucune surface réglementaire.</p>
   </section>;
@@ -119,14 +124,14 @@ export function questionsC5(m:Modele){
     }
     faces.add(l.face);
     numeros.add(numero);
-    locaux.push({id:l.face,libelle:"Local",detail:[numero,l.nom,l.usage,id].filter(Boolean).join(" · ")});
+    locaux.push({id:l.face,libelle:"Local",detail:[numero,l.nom,l.usage].filter(Boolean).join(" · ")});
   }
   function affectation(id:string,libelle:string,ref?:string){
     if(ref===undefined)return;
     const mat=m.annotations?.materiaux[ref];
     if(!mat?.nom.trim()||mat.id!==ref){inconnu=true;return;}
     references.add(ref);
-    matieres.push({id,libelle,detail:mat.nom+" · "+ref});
+    matieres.push({id,libelle,detail:mat.nom});
   }
   for(const f of Object.values(m.racine.faces)){
     affectation(f.id,"Face recto",f.materiauRecto);
@@ -134,7 +139,7 @@ export function questionsC5(m:Modele){
   }
   for(const o of Object.values(m.racine.occurrences)){
     if(o.materiau!==undefined&&!m.definitions[o.definition])inconnu=true;
-    affectation(o.id,"Occurrence",o.materiau);
+    affectation(o.id,"Objet",o.materiau);
   }
   const surfaces=(releverSurfaces(m)?.parts??[]).flatMap(p=>{
     const id=m.annotations?.locaux?.[p.local]?.face;
@@ -151,11 +156,11 @@ function QuestionsC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])=>voi
   if(!q)return null;
   const lignes=q[choix];
   const ids=[...new Set(lignes.map(l=>l.id))];
+  const designer=designerObjets(modele);
   const motif=choix==="matieres"?(q.inconnu?"Référence de matière incomplète.":"Aucune matière affectée à la racine."):
     q.incoherent?"Référence de local absente ou ambiguë.":choix==="locaux"?"Aucun local documenté.":"Aucune surface retenue avec source.";
   return <section data-c5-questions>
     <h3><Pictogramme picto={{...entreeOutil("metre").pictogramme,source:"tabler",nom:"eye"}}/>Questions sur la copie</h3>
-    <p>Révision · <span translate="no">{q.revision}</span></p>
     <label>Question<select style={{minHeight:44}} value={choix} onChange={e=>{
       choisir(e.target.value as typeof choix);reperer([]);
     }}>
@@ -167,9 +172,10 @@ function QuestionsC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])=>voi
       choix==="locaux"?<>{lignes.length} <span>{lignes.length===1?"local documenté":"locaux documentés"}</span></>:
       choix==="matieres"?<>{q.nombre} <span>{q.nombre===1?"matière à la racine":"matières à la racine"}</span></>:
       <span>Surfaces par convention</span>}</output>
-    {lignes.map(l=><p key={JSON.stringify(l)}><span>{l.libelle}</span> · <span translate="no">{l.detail} · {l.id}</span></p>)}
+    {lignes.map(l=><p key={JSON.stringify(l)}><span>{l.libelle}</span> · <span translate="no">{choix==="matieres"?libelleObjet(designer(l.id))+" · "+l.detail:l.detail}</span></p>)}
     <button disabled={!ids.length||!boiteSourcesC5(modele,ids)} onClick={()=>reperer(ids)}>Repérer les objets sources</button>
     {choix==="locaux"&&<><p>Nombre de pièces habitables non évalué.</p>
       <p>Le nombre de locaux décrits ne permet pas de déduire le nombre de pièces habitables.</p></>}
+    <ReferencesTechniques lignes={[[t("planche.c5.revision"),q.revision],...ids.map(id=>[libelleObjet(designer(id)),id] as const)]}/>
   </section>;
 }
