@@ -193,6 +193,9 @@
   // l'orientation et ses dimensions (nombre de marches, giron, largeur, épaisseur, hauteur cible ; revue de A sur #890,
   // P6) restent « non renseignées » à la pose tant que l'utilisateur ne les a pas saisies ou retouchées.
   var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle", "nombre", "giron", "largeur", "epaisseurMarche", "hauteurCible"];
+  // La hauteur à franchir d'exemple n'est pas une déclaration effacée à la pose (les niveaux la confirment), mais sa
+  // provenance est gardée : un nombre de contremarches déduit d'elle reste une valeur d'exemple (revue de A, 3e lecture).
+  var PROVENANCE_EXEMPLE = DECLARATIONS_EXEMPLE.concat(["hauteur"]);
   var exemplesNonTouches = {};
   var provenanceRelue = false;
   var appliquerExemple = function () {
@@ -216,17 +219,18 @@
   var relireProvenance = function (e) {
     if (provenanceRelue || !e || !Array.isArray(e.exemples)) return;
     provenanceRelue = true;
-    e.exemples.forEach(function (id) { if (DECLARATIONS_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
+    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
   };
   /** Dimensions de pose encore tirées de l'exemple (aucune saisie ni réglage). */
   var dimensionsExemplePose = function (valeurs) {
     var r = ["largeur", "nombre", "giron"].filter(function (id) { return exemplesNonTouches[id]; });
     if (valeurs.modeHauteur === "cible" && exemplesNonTouches.hauteurCible && r.indexOf("nombre") < 0) r.push("hauteurCible");
+    if (valeurs.modeHauteur === "cible" && exemplesNonTouches.hauteur && r.indexOf("nombre") < 0) r.push("hauteur");
     return r;
   };
   var exempleInitialise = false;
   var regulateurs = null;
-  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0){n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;}};
+  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0){n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));if(exemplesNonTouches.hauteurCible||exemplesNonTouches.hauteur)exemplesNonTouches.nombre=true;else delete exemplesNonTouches.nombre;}};
   var synchroniserRegulateurs = function () {
     recalculerNombre();
     if (!regulateurs) return;
@@ -264,7 +268,7 @@
         var H=el("champ-hauteur"),N=el("champ-nombre"),G=el("champ-giron"),W=el("champ-largeur");
         var oldB=100*(2*numeroSimulation(H.value)/numeroSimulation(N.value)+numeroSimulation(G.value));
         var v=Number(input.value),B=s[0]==="blondel"?v:oldB;
-        if(s[0]==="hauteur")H.value=String(v);
+        if(s[0]==="hauteur"){H.value=String(v);delete exemplesNonTouches.hauteur;}
         if(s[0]==="nombre"){N.value=String(v);if(el("champ-modeHauteur"))el("champ-modeHauteur").value="fixe";}
         recalculerNombre();
         if(s[0]==="largeur")W.value=String(v);

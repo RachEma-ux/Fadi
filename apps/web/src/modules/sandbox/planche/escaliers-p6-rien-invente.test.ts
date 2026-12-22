@@ -10,18 +10,19 @@ const planche = readFileSync(new URL("./Planche.tsx", import.meta.url), "utf8");
 /** Exécute l'exemple et la lecture de pose du panneau sur un formulaire simulé (aucun DOM). */
 function formulaire() {
   const debut = panneau.indexOf("  var exempleSimulation =");
-  const fin = panneau.indexOf("  var exempleInitialise = false;");
+  const fin = panneau.indexOf("  var synchroniserRegulateurs =");
   expect(debut).toBeGreaterThan(0);
   const champs: Record<string, { name: string; value: string; tagName: string; options?: { value: string; disabled: boolean }[] }> = {};
-  for (const [id, tag] of [["hauteur", "INPUT"], ["nombre", "INPUT"], ["giron", "INPUT"], ["largeur", "INPUT"], ["epaisseurMarche", "INPUT"], ["hauteurCible", "INPUT"], ["materiau", "SELECT"], ["exposition", "SELECT"], ["usage", "SELECT"], ["fonction", "SELECT"], ["implantationAngle", "INPUT"]] as const) {
+  for (const [id, tag] of [["hauteur", "INPUT"], ["nombre", "INPUT"], ["giron", "INPUT"], ["largeur", "INPUT"], ["epaisseurMarche", "INPUT"], ["hauteurCible", "INPUT"], ["materiau", "SELECT"], ["exposition", "SELECT"], ["usage", "SELECT"], ["fonction", "SELECT"], ["implantationAngle", "INPUT"], ["modeHauteur", "INPUT"]] as const) {
     champs[id] = { name: id, value: "", tagName: tag, ...(tag === "SELECT" ? { options: ["", "beton", "bois", "interieur", "exterieur-abrite", "enseignement", "principal"].map((value) => ({ value, disabled: false })) } : {}) };
   }
   const contexte = {
     el: (id: string) => (id === "formulaire" ? { elements: Object.values(champs) } : champs[id.replace(/^champ-/, "")] ?? null),
+    numeroSimulation: (v: unknown) => Number(String(v).replace(",", ".")),
     lireValeurs: () => Object.fromEntries(Object.values(champs).map((c) => [c.name, c.value])),
   };
-  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance; this.dimensionsExemplePose = dimensionsExemplePose;`, contexte);
-  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void; dimensionsExemplePose(v: Record<string, string>): string[] }) };
+  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance; this.dimensionsExemplePose = dimensionsExemplePose; this.recalculerNombre = recalculerNombre;`, contexte);
+  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void; dimensionsExemplePose(v: Record<string, string>): string[]; recalculerNombre(): void }) };
 }
 
 describe("Escaliers P6 — témoins", () => {
@@ -76,7 +77,7 @@ describe("Escaliers P6 — témoins", () => {
     expect(f.valeursPose()).toMatchObject({ nombre: "", giron: "", largeur: "", epaisseurMarche: "" });
     // Curseurs et calcul par hauteur cible : un réglage adopte explicitement ce qu'il écrit.
     expect(panneau).toContain('if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}');
-    expect(panneau).toContain("if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;");
+    expect(panneau).toContain("if(exemplesNonTouches.hauteurCible||exemplesNonTouches.hauteur)exemplesNonTouches.nombre=true;else delete exemplesNonTouches.nombre;");
   });
 
   it("1 quater. contre-revue de A : « Poser un droit » refuse largeur, nombre et giron venus de l'exemple, et le nombre déduit d'une hauteur cible d'exemple", () => {
@@ -88,13 +89,43 @@ describe("Escaliers P6 — témoins", () => {
     delete f.touches["nombre"];
     expect(f.dimensionsExemplePose({ modeHauteur: "fixe" })).toEqual([]);
     // Hauteur cible : un nombre saisi puis recalculé depuis une hauteur cible d'exemple reste une valeur d'exemple.
-    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["hauteurCible"]);
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["hauteurCible", "hauteur"]);
     delete f.touches["hauteurCible"];
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["hauteur"]);
+    delete f.touches["hauteur"];
     expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual([]);
     // La pose s'arrête avant tout calcul ni appel à l'hôte.
     const pose = panneau.slice(panneau.indexOf("var poserDroitCourant"), panneau.indexOf('fadi.action("poser-droit-natif"'));
     expect(pose.indexOf("if (dimensionsExemplePose(valeurs).length)")).toBeGreaterThan(0);
     expect(pose.indexOf("if (dimensionsExemplePose(valeurs).length)")).toBeLessThan(pose.indexOf('fadi.action("etat"'));
+  });
+
+  it("1 quinquies. 3e lecture de A : une hauteur cible saisie sur la hauteur à franchir d'exemple ne dérive aucun nombre posé", () => {
+    const f = formulaire();
+    f.appliquerExemple();
+    for (const id of ["largeur", "giron"]) delete f.touches[id];
+    // Scénario de A : largeur et giron saisis, mode hauteur cible, hauteur de marche 0,20 m ; hauteur à franchir d'exemple 5,50 m.
+    f.champs.modeHauteur!.value = "cible";
+    f.champs.hauteurCible!.value = "0.20";
+    delete f.touches["hauteurCible"];
+    f.recalculerNombre();
+    expect(f.champs.nombre!.value).toBe("28");
+    expect(f.touches["nombre"]).toBe(true);
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["nombre"]);
+    // Un nombre saisi avant le passage en hauteur cible est écrasé depuis l'exemple : il redevient une valeur d'exemple.
+    delete f.touches["nombre"];
+    f.recalculerNombre();
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["nombre"]);
+    // Hauteur à franchir saisie : le nombre déduit est une saisie.
+    delete f.touches["hauteur"];
+    f.recalculerNombre();
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual([]);
+    // Réouverture : la provenance de la hauteur d'exemple est relue avec les déclarations.
+    const g = formulaire();
+    g.relireProvenance({ exemples: ["hauteur", "nombre"] });
+    expect(g.touches["hauteur"]).toBe(true);
+    // Le curseur de hauteur est une adoption explicite.
+    expect(panneau).toContain('if(s[0]==="hauteur"){H.value=String(v);delete exemplesNonTouches.hauteur;}');
   });
 
   it("2. la notice IFC dit ce qui existe : volées écrites à l'export général, d'un seul tenant si la décomposition est refusée", () => {
