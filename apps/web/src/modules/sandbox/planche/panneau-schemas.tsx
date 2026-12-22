@@ -1,7 +1,7 @@
 import { useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,validerSchema,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
-import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
+import { libelleNoeudSchema,SchemaGraphe,toucheRetenueSchema } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
 import { appliquerPortsSchema,changementsPortsSchema,type ChangementPortSchema } from "./schema-parametrique-liens";
 import type { IssueSchema } from "./schema-parametrique-execution";
@@ -76,9 +76,11 @@ const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",c
 const nombre=(texte:string)=>texte.trim()===""?NaN:Number(texte.replace(",","."));
 const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
 // Les touches ne sont arrêtées que dans les champs (et dans le graphe, qui gère les siennes) : Ctrl+Z après « Appliquer »
-// reste celui de la Planche.
-const couper=(e:{target:EventTarget;key:string;stopPropagation():void})=>{
+// reste celui de la Planche. Suppr et les lettres ne quittent jamais le panneau : après un bouton, elles effaceraient l'objet
+// choisi ou changeraient d'outil.
+const couper=(e:{target:EventTarget;key:string;ctrlKey:boolean;metaKey:boolean;altKey:boolean;stopPropagation():void})=>{
   if(!(e.target instanceof Element))return;
+  if(toucheRetenueSchema(e))return e.stopPropagation();
   if(e.target.closest("input,select,textarea,summary")||(e.target.closest("button")&&(e.key==="Enter"||e.key===" ")))e.stopPropagation();
 };
 function noeudNeuf(id:string,type:Famille|FonctionSchema):NoeudSchema {
@@ -126,7 +128,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
   // État courant, relu après la lecture (asynchrone) d'un fichier.
   const courant=useRef({schema,schemas:p.schemas,depart});
   useEffect(()=>{courant.current={schema,schemas:p.schemas,depart}},[schema,p.schemas,depart]);
-  const fichierImport=useRef<HTMLInputElement>(null);
+  const fichierImport=useRef<HTMLInputElement>(null),cadrePanneau=useRef<HTMLDivElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
     const m=window.matchMedia("(max-width: 720px)");
@@ -252,7 +254,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
     const entrees=[...n.entrees];if(port.facultatif&&!v)entrees.splice(i);else entrees[i]=v;
     adj({...n,entrees});
   }))}{mettreLien(label("ordre"),n.apres??"",v=>{const {apres:_a,...reste}=n;adj(v?{...reste,apres:v}:reste)})}</>;
-  return <div className="planche-controle planche-schemas" data-planche-schemas data-planche-schema-apercu={p.pret?"pret":undefined} onKeyDown={couper}>
+  return <div ref={cadrePanneau} tabIndex={-1} className="planche-controle planche-schemas" data-planche-schemas data-planche-schema-apercu={p.pret?"pret":undefined} onKeyDown={couper}>
     <div className="planche-debit-barre">
       <select aria-label={t("planche.schemas.choisir")} value={schema&&p.schemas[schema.id]?schema.id:""} onChange={ev=>{
         if(p.schemas[ev.target.value])demander({genre:"liste",id:ev.target.value});
@@ -304,7 +306,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
         })()}
       </>}
       {!p.lecture&&n&&ports}
-      {!mobile&&!p.lecture&&n&&<button type="button" onClick={()=>{setSchema(retirerNoeudSchema(schema,n.id));setActif(null)}} data-planche-schema-retirer><Pictogramme picto={PICTO_RETIRER} /> {t("planche.schemas.retirer")}</button>}
+      {!mobile&&!p.lecture&&n&&<button type="button" onClick={()=>{setSchema(retirerNoeudSchema(schema,n.id));setActif(null);cadrePanneau.current?.focus({preventScroll:true})}} data-planche-schema-retirer><Pictogramme picto={PICTO_RETIRER} /> {t("planche.schemas.retirer")}</button>}
       </Fiche>
       <label><input type="checkbox" checked={apercevoir} onChange={e=>setApercevoir(e.target.checked)}/> {t("planche.schemas.apercu")}</label>
       {p.calcul&&<p role="status">{t("planche.schemas.attente")}</p>}

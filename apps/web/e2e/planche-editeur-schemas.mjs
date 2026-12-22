@@ -139,7 +139,7 @@ try{
   await panneau.locator("[data-planche-schema-exemple]").click();
   assert.equal(await question.count(),0,"Un brouillon vide se remplace sans question");
   await liste.selectOption(entree.schema.id);
-  await panneau.locator("[data-planche-schema-remplacer]").click();
+  assert.equal(await question.count(),0,"Un exemple laissé tel quel se remplace sans question");
   assert.equal(await nomSchema.inputValue(),entree.schema.nom);
   await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
   await recu.waitFor();
