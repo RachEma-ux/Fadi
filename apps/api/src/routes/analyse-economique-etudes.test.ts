@@ -296,12 +296,39 @@ describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", ()
     expect((await a.get(chemin)).body.revision).toBe(3);
 
     // Provenance écrite une fois : la base refuse de la modifier, et refuse une reprise d'une révision non antérieure.
-    await expect(pool.query("UPDATE studio06_etudes_versions SET reprise_de = 2 WHERE etude_id = $1 AND revision = 3", [cree.body.id]))
-      .rejects.toThrow(/studio06_version_immuable/);
-    await expect(pool.query(
-      "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de) SELECT etude_id, 4, $2, document, 4 FROM studio06_etudes_versions WHERE etude_id = $1 AND revision = 3",
-      [cree.body.id, randomUUID()],
-    )).rejects.toThrow(/studio06_etudes_versions_reprise_de_ck/);
+    // DB-3 masque les erreurs SQL en QUERY_FAILED : le SQLSTATE, la contrainte et le message se vérifient en base.
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('fadi.temoin_etude', $1, false)", [cree.body.id]);
+      await client.query(`DO $$
+        DECLARE
+          temoin text := current_setting('fadi.temoin_etude');
+          etat text;
+          contrainte text;
+          message text;
+        BEGIN
+          BEGIN
+            UPDATE studio06_etudes_versions SET reprise_de = 2 WHERE etude_id::text = temoin AND revision = 3;
+            RAISE EXCEPTION 'Provenance modifiée sans refus';
+          EXCEPTION WHEN check_violation THEN
+            GET STACKED DIAGNOSTICS etat = RETURNED_SQLSTATE, message = MESSAGE_TEXT;
+            IF etat IS DISTINCT FROM '23514' OR message IS DISTINCT FROM 'studio06_version_immuable' THEN RAISE; END IF;
+          END;
+          BEGIN
+            INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de)
+              SELECT etude_id, 4, gen_random_uuid(), document, 4 FROM studio06_etudes_versions WHERE etude_id::text = temoin AND revision = 3;
+            RAISE EXCEPTION 'Reprise non antérieure acceptée';
+          EXCEPTION WHEN check_violation THEN
+            GET STACKED DIAGNOSTICS etat = RETURNED_SQLSTATE, contrainte = CONSTRAINT_NAME;
+            IF etat IS DISTINCT FROM '23514' OR contrainte IS DISTINCT FROM 'studio06_etudes_versions_reprise_de_ck' THEN RAISE; END IF;
+          END;
+        END $$;`);
+    } finally {
+      await client.query("SELECT set_config('fadi.temoin_etude', '', false)");
+      client.release();
+    }
+    expect((await pool.query("SELECT revision, reprise_de FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision", [cree.body.id])).rows)
+      .toEqual([{ revision: 1, reprise_de: null }, { revision: 2, reprise_de: null }, { revision: 3, reprise_de: 1 }]);
 
     expect((await a.post(chemin + "/archive").send({ expectedRevision: 3 })).status).toBe(204);
     expect((await a.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
