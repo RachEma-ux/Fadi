@@ -5739,7 +5739,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       choisirOutil("assemblage-bois");
     },
     onRetirer: (l: LigneAssemblageBois) => void moteurBooleens().then((b) => {
-      if (b) operer(t("planche.assemblageBois.operation.retirer"), (m) => {
+      if (b) operer(nomOperation("planche.assemblageBois.operation.retirer"), (m) => {
         const r = retirerAssemblageBois(m, l.id, b);
         return r.ok ? { modele: r.modele } : { modele: m, message: MOTIFS_ASSEMBLAGE_BOIS[r.motif] };
       });
