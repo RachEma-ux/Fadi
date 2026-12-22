@@ -127,7 +127,9 @@ describe("refus de GeoData en anglais", () => {
       const anglais = dictionnaire[gabarit];
       if (!anglais) return [`${ou} — sans anglais : ${gabarit}`];
       const rendu = traducteur.traduire(remplir(gabarit));
-      return rendu === remplir(anglais) ? [] : [`${ou} — mal rendu : ${gabarit} → ${rendu}`];
+      // Les milliers du dictionnaire (espace fine) s'affichent à l'anglaise.
+      const attendu = remplir(anglais).replace(/(\d)[\u202f\u00a0](?=\d{3})/g, "$1,");
+      return rendu === attendu ? [] : [`${ou} — mal rendu : ${gabarit} → ${rendu}`];
     });
     expect([...new Set(sans)]).toEqual([]);
   });

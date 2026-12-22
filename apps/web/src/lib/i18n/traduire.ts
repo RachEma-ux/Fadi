@@ -53,8 +53,11 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 const ANGLAIS_SUR = /^\d{1,3}(?:,\d{3})+\.\d+$|^\d{1,3}(?:,\d{3}){2,}$/;
 const MILLIERS = /(?<![\p{L}\d.,]|\d[\u202f\u00a0])([1-9]\d{0,2})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}]|[\u202f\u00a0]\d)/gu;
-/** Mot qui annonce une référence, juste avant le nombre : ses chiffres ne sont pas une quantité. */
-const REFERENCE = /(?<!\p{L})(?:n[°ºo]|no\.|nos|r[ée]f\.?|r[ée]f[ée]rences?|references?|identifiant|identifier|id|t[ée]l\.?|t[ée]l[ée]phone|phone)[\s\u00a0\u202f]*:?[\s\u00a0\u202f]*$/iu;
+/**
+ * Mot qui annonce une référence, juste avant le nombre : ses chiffres ne sont pas une quantité. « référence » en toutes
+ * lettres n'en est pas : « surface de référence 1 200 m² » en est une.
+ */
+const REFERENCE = /(?<!\p{L})(?:n[°º]|no\.|r[ée]f\.?|identifiant|identifier|id|t[ée]l\.?|t[ée]l[ée]phone|phone)[\s\u00a0\u202f]*:?[\s\u00a0\u202f]*$/iu;
 const milliersBruts = (s: string) => s.replace(MILLIERS, (x: string, tete: string, groupes: string, pos: number, tout: string) =>
   REFERENCE.test(tout.slice(Math.max(0, pos - 20), pos)) ? x : tete + groupes.replace(/[\u202f\u00a0]/g, ","));
 const decimalesBrutes = (s: string) => milliersBruts(s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2"))));
@@ -74,6 +77,8 @@ const normaliser = (s: string) => s.replace(/\s+/g, (w: string, i: number, tout:
 
 export class Traducteur {
   private exact = new Map<string, string>();
+  /** Gabarits du code (clés à `{0}`, `{1}`…) et leur anglais, pour un rendu où les valeurs sont posées après coup. */
+  private gabarits = new Map<string, string>();
   private motifs: Motif[] = [];
   private cache = new Map<string, string | null>();
   // Aucune mémoire des textes produits (relecture de la pile des extensions, P2-1) : une sortie peut être aussi un texte
@@ -102,6 +107,7 @@ export class Traducteur {
         for (const p of en.split(/\{\d+\}/)) if (/\d,\d{3}/.test(p) && p.replace(/[^A-Za-z]/g, "").length >= 5) this.dejaEcrits.push(p.trim());
       }
       if (/\{\d+\}/.test(fr)) {
+        this.gabarits.set(normaliser(fr).trim(), en);
         const parts = fr.split(/\{\d+\}/);
         const lettres = parts.join("").replace(/[^A-Za-zÀ-ÿ]/g, "");
         // Un motif sans au moins quelques lettres littérales reconnaîtrait n'importe quoi.
@@ -182,6 +188,17 @@ export class Traducteur {
     if (!/[A-Za-zÀ-ÿ]/.test(c) || estCite(c)) return null;
     const r = this.coeur(c, profondeur) ?? this.morceaux(c, niveau, profondeur);
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
+  }
+
+  /**
+   * Anglais d'un gabarit du code (« « {0} » : couverture incohérente ({1}). ») ou d'un libellé exact, **sans valeurs** :
+   * les valeurs (libellés saisis, nombres déjà formatés) y sont posées ensuite telles quelles, jamais relues par le
+   * dictionnaire ni passées au point décimal. Ses propres milliers sont déjà à l'anglaise, par la règle du dictionnaire.
+   * `null` si la clé n'est pas au dictionnaire.
+   */
+  gabarit(fr: string): string | null {
+    const cle = normaliser(fr).trim();
+    return this.gabarits.get(cle) ?? this.exact.get(cle) ?? null;
   }
 
   /**

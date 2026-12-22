@@ -58,6 +58,8 @@ describe("nombres affichés en anglais", () => {
     expect(nu.traduire(`2${F}500${F}000${N}CHF`)).toBe(`2,500,000${N}CHF`);
     expect(nu.traduire(`12,5${N}%`)).toBe(`12.5${N}%`);
     expect(nu.traduire("45,5°")).toBe("45.5°");
+    expect(nu.traduire(`zorg has no 7${F}500`)).toBe("zorg has no 7,500");
+    expect(nu.traduire(`Zorg de référence 1${F}200 m²`)).toBe("Zorg de référence 1,200 m²");
   });
 
   it("valeur reprise dans une phrase du dictionnaire", () => {

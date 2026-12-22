@@ -66,6 +66,20 @@ let anglais: Promise<import("./traduire").Traducteur> | undefined;
 /** Traducteur chargé, pour une traduction immédiate à l'affichage (null tant que le dictionnaire n'est pas lu). */
 let pret: import("./traduire").Traducteur | null = null;
 
+/** Pose le traducteur chargé au démarrage en anglais (`demarrerLangue`) ; `null` le retire (essais). */
+export function definirTraducteurInterface(t: import("./traduire").Traducteur | null): void {
+  pret = t;
+}
+
+/**
+ * Gabarit d'interface dans la langue demandée (D-163) : le français vient du code, l'anglais de `en.json` (même clé).
+ * Les valeurs sont posées ensuite par l'appelant, hors traduction : un libellé saisi (« Dalle 1,2 ») reste intact. Clé
+ * absente du dictionnaire ou dictionnaire non chargé : le français, jamais un texte inventé.
+ */
+export function modeleInterface(fr: string, langue: Langue = LANGUE): string {
+  return langue === "en" ? pret?.gabarit(fr) ?? fr : fr;
+}
+
 /**
  * Textes déjà écrits en anglais par un catalogue (Planche : `modules/sandbox/messages.ts`) : la traduction de
  * l'affichage les laisse tels quels (`Traducteur`, « Close » ne devient pas « Closed »), sous la racine de la Planche

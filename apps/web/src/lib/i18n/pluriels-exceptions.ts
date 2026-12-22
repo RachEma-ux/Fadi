@@ -139,7 +139,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: readonly str
     textes: [
       "{0} poste(s) valorisé(s) sur {1} retenu(s)",
       "Total partiel : {0} poste(s) valorisé(s) sur {1}.",
-      "Partial total: {0} valued item(s) out of {1}.",
     ],
   },
   "web:studio/taches/journal-correlation.ts": {
