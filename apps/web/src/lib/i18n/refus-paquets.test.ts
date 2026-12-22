@@ -17,7 +17,7 @@ const t = new Traducteur(dico);
 export function textesErreurs(source: string): string[] {
   const out: string[] = [];
   for (const ligne of source.split("\n")) {
-    const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\bfail\(|\berreur\(res, |\brefus\(\d|\bdetail: ["`]|\bmessage: ["`]/);
+    const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\bfail\(|\berreur\(res, |\brefus\(\d|\b(?:detail|message|erreur|error): ["`]|\bfail\(\d/);
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       // `${test ? "a" : "b"}` compte pour sa première branche ; les phrases composées (`${nom} invalide.`, `Image source : …`, nombres accordés) sont contrôlées en entier plus bas.
@@ -62,6 +62,15 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["atelier-model/src/studio/commandes/modification.ts", 3],
     ["atelier-model/src/studio/commandes/division.ts", 3],
     ["atelier-model/src/studio/commandes/scenes.ts", 3],
+    ["../apps/api/src/routes/com.ts", 2],
+    ["../apps/api/src/routes/sandbox-planches.ts", 2],
+    ["../apps/api/src/routes/sandbox-presentations.ts", 2],
+    ["../apps/api/src/routes/participants.ts", 2],
+    ["../apps/api/src/routes/analyse-economique-etudes.ts", 2],
+    ["../apps/api/src/routes/analyse-economique-publications.ts", 2],
+    ["../apps/api/src/routes/project-planning.ts", 2],
+    ["../apps/api/src/routes/members.ts", 2],
+    ["../apps/api/src/routes/sandbox-references.ts", 2],
     ["../apps/api/src/lib/geodata/prix/pipeline.ts", 20],
     ["../apps/api/src/lib/geodata/terrain/distant.ts", 15],
     ["../apps/api/src/lib/geodata/geopackage.ts", 5],
