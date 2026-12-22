@@ -342,7 +342,9 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
       carte("c-1", { genre: "diagramme", diagramme: d1 }), carte("c-2", { genre: "situation", zone: { id: "z-1", revision: 2 } }),
       carte("c-3", { genre: "diagramme", diagramme: d2 }), carte("c-4", { genre: "diagramme", diagramme: d1 }),
     ]);
-    expect(element?.diagrammes).toEqual([{ revision: 3, zoneRevision: 2 }, { revision: 1, zoneRevision: 2 }]);
+    // GDE-L12d : identifiants du diagramme et de sa zone, pour l'adresse directe vers GeoData (aucune position).
+    expect(element?.diagrammes).toEqual([
+      { id: "d-a", zoneId: "z-1", revision: 3, zoneRevision: 2 }, { id: "d-b", zoneId: "z-1", revision: 1, zoneRevision: 2 }]);
     // Élément ancien (enregistré avant L12c) dont la publication cite un diagramme : son empreinte est celle de
     // l'ancienne formule, recopiée ; la publication figée (empreinte h("1")) couvre déjà le récit.
     const avant = empreintePortfolio([

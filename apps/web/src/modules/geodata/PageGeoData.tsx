@@ -66,6 +66,7 @@ import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, 
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { lireFondsNavigateur } from "./fonds-navigateur";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
+import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
 import "./geodata.css";
 
 type Onglet = OngletPanneau;
@@ -816,6 +817,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   async function ouvrirAdresse(a: NonNullable<ReturnType<typeof lireAdresseVue>>) {
     const camera = a.camera;
+    // GDE-L12d : diagramme publié de l'adresse, ouvert dans Études ; la zone filtre la carte comme `z`.
+    if (a.diagramme && a.zoneId) { setDiagrammeAdresse({ ...a.diagramme, zoneId: a.zoneId });
+      panneaux((e) => e.volet === "etudes" ? e : basculerVolet(e, "etudes", estTelephone())); }
     const placer = () => { if (camera) { setComposition((c) => ({ ...c, camera })); moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap }); } };
     if (a.indicateur) setIndicateurActif(a.indicateur);
     if (a.zoneId) { derniereZone.current = a.zoneId; setZoneFiltre(a.zoneId); }
@@ -1091,6 +1095,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Applique une transition pure des panneaux (P4, `etat/panneaux-ops.ts`). */
   const panneaux = (f: (e: EtatPanneaux) => EtatPanneaux) => { const e = f({ onglet, panneauOuvert, volet }); setOnglet(e.onglet); setPanneauOuvert(e.panneauOuvert); setVolet(e.volet); };
   const ouvrirVolet = (v: Volet) => panneaux((e) => basculerVolet(e, v, estTelephone()));
+  const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const ouvrirOnglet = (o: Onglet) => panneaux((e) => ouvrirOngletPur(e, o, estTelephone()));
   // Bouton « Données » (sur la carte et dans le menu) : ouvre le catalogue rangé par catégorie, ou referme le panneau.
   const basculerDonnees = () => panneaux((e) => basculerOnglet(e, "catalogue", estTelephone()));
@@ -1735,6 +1740,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
+              diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
             {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}

@@ -17,15 +17,17 @@ import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
-type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
+type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
+  /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
+  revisionInitiale?: { id: string; revision: number } | undefined };
 import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
-  const [ouvert, ouvrir] = useState(false);
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, revisionInitiale }: Props) {
+  const [ouvert, ouvrir] = useState(!!revisionInitiale);
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
@@ -34,18 +36,21 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props)
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} revisionInitiale={revisionInitiale}
       fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoriser }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, revisionInitiale, fermer, motif, memoriser }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition,motif);
+  // GDE-L12d : la révision de l'adresse est relue une fois, comme « Rouvrir » ; refusée, le dialogue le dit.
+  const premiere=useRef(revisionInitiale);
+  useEffect(()=>{ if(premiere.current) void r.relire(premiere.current); premiere.current=undefined; },[]); // eslint-disable-line react-hooks/exhaustive-deps
   const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"catalogue">("calques");
   const etat=r.h.present;
   const analytique=!!(etat.definition || etat.preuveInvalidee);

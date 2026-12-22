@@ -19411,5 +19411,12 @@
 "Diagrammes GeoData cités": "Cited GeoData diagrams",
 "{0} diagramme": "{0} diagram",
 "{0} diagrammes": "{0} diagrams",
-"Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.": "Read-only. Revision, zone and layer rights checked each time the Portfolio opens."
+"Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.": "Read-only. Revision, zone and layer rights checked each time the Portfolio opens.",
+"Ouverture du diagramme publié…": "Opening the published diagram…",
+"Diagramme indisponible : il n’existe plus, ou vos droits ne permettent pas de le lire.": "Diagram unavailable: it no longer exists, or your rights do not allow you to read it.",
+"il n’existe plus, ou vos droits ne permettent pas de le lire.": "it no longer exists, or your rights do not allow you to read it.",
+"Diagramme indisponible : la zone a changé depuis sa publication.": "Diagram unavailable: the area has changed since it was published.",
+"la zone a changé depuis sa publication.": "the area has changed since it was published.",
+"Retour à l’étude": "Back to the study",
+"Retour au Portfolio": "Back to the Portfolio"
 }

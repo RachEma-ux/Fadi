@@ -304,6 +304,9 @@ export function memePublicationSite(p: PublicationSite, publicationId: string, c
 
 /** Diagramme GeoData cité par le récit d'une publication, tel que le Portfolio l'affiche (GDE-L12c). */
 export interface DiagrammeCite {
+  /** GDE-L12d : identifiants seulement, pour l'adresse directe dans GeoData (jamais une position). */
+  readonly id: string;
+  readonly zoneId: string;
   readonly revision: number;
   readonly zoneRevision: number;
 }
@@ -318,7 +321,7 @@ export function diagrammesCitesSite(recit: readonly CarteRecit[]): DiagrammeCite
     const cle = JSON.stringify([d.id, d.revision, d.empreinte]);
     if (vus.has(cle)) continue;
     vus.add(cle);
-    liste.push({ revision: d.revision, zoneRevision: d.zone.revision });
+    liste.push({ id: d.id, zoneId: d.zone.id, revision: d.revision, zoneRevision: d.zone.revision });
   }
   return liste;
 }

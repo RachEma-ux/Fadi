@@ -199,3 +199,20 @@
 .portfolio-projet .portfolio-diagrammes p {
   margin: 4px 0 0;
 }
+
+/* GDE-L12d : adresse directe du diagramme publié dans GeoData. */
+.portfolio-projet .portfolio-lien-diagramme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-inline-start: 8px;
+  color: #1e5a55;
+  font-weight: 650;
+}
+
+.portfolio-projet .portfolio-lien-diagramme svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}

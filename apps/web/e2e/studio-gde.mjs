@@ -199,7 +199,9 @@ async function passage(t, options) {
   await pli(carte, "preferences").locator("summary").getByText(t.preferences, { exact: true }).waitFor();
   // Composition de recette sans couche : la légende n'a aucune entrée et n'est pas proposée.
   assert.equal(await pli(carte, "legende").count(), 0);
-  assert.equal(await carte.getByRole("link", { name: t.ouvrirGeoData }).getAttribute("href"), "/geodata");
+  // GDE-L12d : adresse directe du diagramme et de sa révision, retour à l'étude ; aucune position (ni v, ni c, ni carte).
+  const adresse = new URLSearchParams({ z: DIAG_OK.zone.id, d: [DIAG_OK.id, DIAG_OK.revision, DIAG_OK.zone.revision].join("~"), retour: "etude" });
+  assert.equal(await carte.getByRole("link", { name: t.ouvrirGeoData }).getAttribute("href"), "/geodata#" + adresse);
   const avecDiagramme = JSON.parse(await brouillonExporte(page, module, t));
   assert.deepEqual(avecDiagramme.diagramme, DIAG_OK, "la référence est gardée avec l'étude");
   assert.equal(avecDiagramme.vue, "Plan 2D", "le diagramme porte la vue sur Plan 2D");

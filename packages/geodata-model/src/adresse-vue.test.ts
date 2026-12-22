@@ -38,3 +38,29 @@ describe("état de la carte dans l'adresse (D-GD-40)", () => {
     expect("zoneId" in lireAdresseVue("#v=1,2,3,0")!).toBe(false);
   });
 });
+
+describe("GDE-L12d · adresse directe d'un diagramme publié", () => {
+  const base = { camera: null, carteId: null, couches: [], indicateur: null, zoneId: "gdzone_1" };
+
+  it("lit le diagramme, sa révision, la révision de sa zone et la page de retour", () => {
+    expect(lireAdresseVue("#z=gdzone_1&d=gdd_7~3~2&retour=etude")).toEqual({
+      ...base, diagramme: { id: "gdd_7", revision: 3, zoneRevision: 2, retour: "etude" } });
+    expect(lireAdresseVue("#z=gdzone_1&d=gdd_7%7E3%7E2&retour=portfolio")!.diagramme)
+      .toEqual({ id: "gdd_7", revision: 3, zoneRevision: 2, retour: "portfolio" });
+    expect(lireAdresseVue("#z=gdzone_1&d=gdd_7~3~2")!.diagramme!.retour).toBeNull();
+    expect(lireAdresseVue("#z=gdzone_1&d=gdd_7~3~2&retour=ailleurs")!.diagramme!.retour).toBeNull();
+  });
+
+  it("refuse un diagramme sans zone, avec une position, ou mal formé", () => {
+    expect(lireAdresseVue("#d=gdd_7~3~2&retour=etude")).toBeNull();
+    expect("diagramme" in lireAdresseVue("#v=1,2,3,0&z=gdzone_1&d=gdd_7~3~2")!).toBe(false);
+    for (const d of ["gdd_7~3", "gdd_7~0~2", "gdd_7~3~-1", "gdd_7~3~2~9", "gdd/7~3~2", "~3~2", "gdd_7~1.5~2", "gdd_7~3e2~2"]) {
+      expect("diagramme" in lireAdresseVue(`#z=gdzone_1&d=${encodeURIComponent(d)}`)!, d).toBe(false);
+    }
+  });
+
+  it("n'est jamais réécrit dans l'adresse de la vue (aucune trace après l'ouverture)", () => {
+    const lu = lireAdresseVue("#z=gdzone_1&d=gdd_7~3~2&retour=etude")!;
+    expect(ecrireAdresseVue(lu)).toBe("z=gdzone_1");
+  });
+});

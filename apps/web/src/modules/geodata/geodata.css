@@ -722,3 +722,9 @@
 .geodata-page [data-gd-contour] [data-gd-svg]{justify-content:center;min-height:44px}
 .geodata-page [data-gd-contour] [data-gd-svg]:enabled{background:var(--gd-accent);color:white}
 .geodata-page [data-gd-contour] [role] svg{vertical-align:middle;margin-right:6px}
+
+/* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
+.geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}
+.geodata-page .gd-diagramme-adresse p{margin:0}
+.geodata-page .gd-diagramme-adresse [data-gd-retour]{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px}
+.geodata-page .gd-diagramme-adresse svg{flex-shrink:0;vertical-align:middle}

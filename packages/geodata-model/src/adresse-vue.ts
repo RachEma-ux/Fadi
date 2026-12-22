@@ -6,7 +6,9 @@
  *
  * Forme : `v=lon,lat,zoom,cap` ; `carte=<id>` (carte enregistrée ouverte) ; `c=<couche>~<version>[~m][~g],…` (couches,
  * de bas en haut ; `m` masquée, `g` points regroupés) ; `i=<clé de l'indicateur actif en JSON>` ; `z=<zone d'étude qui
- * filtre>` (D-GD-41 ; une zone est propre à son espace : ailleurs, elle est refusée par le serveur et ignorée).
+ * filtre>` (D-GD-41 ; une zone est propre à son espace : ailleurs, elle est refusée par le serveur et ignorée) ;
+ * `d=<diagramme>~<révision>~<révision de zone>` et `retour=etude|portfolio` (GDE-L12d : diagramme publié de la zone `z`
+ * à ouvrir, relu avec les droits du lecteur, et page d'où il a été ouvert). Jamais une position avec un diagramme.
  */
 import type { Camera } from "./composition.js";
 import { MILIEUX, SEXES, type Milieu, type Sexe } from "./dimensions.js";
@@ -26,9 +28,20 @@ export interface EtatAdresse {
   readonly indicateur: CleIndicateur | null;
   /** Zone d'étude qui filtre la carte, la table et la synthèse (D-GD-41) ; absente = aucun filtre de zone. */
   readonly zoneId?: string | null;
+  /** GDE-L12d : diagramme publié de la zone `zoneId` à ouvrir dès la lecture de l'adresse. */
+  readonly diagramme?: DiagrammeAdresse;
+}
+
+export interface DiagrammeAdresse {
+  readonly id: string;
+  readonly revision: number;
+  readonly zoneRevision: number;
+  readonly retour: "etude" | "portfolio" | null;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ID_DIAGRAMME = /^[A-Za-z0-9_.-]{1,64}$/;
+const NUMERO = /^[1-9][0-9]{0,8}$/;
 const MAX_COUCHES_ADRESSE = 20;
 const arrondi = (x: number, n: number) => Number(x.toFixed(n));
 
@@ -40,6 +53,16 @@ export function ecrireAdresseVue(e: EtatAdresse): string {
   if (e.indicateur) p.set("i", JSON.stringify(e.indicateur));
   if (e.zoneId) p.set("z", e.zoneId);
   return p.toString();
+}
+
+/** Diagramme de l'adresse : seulement avec sa zone, sans caméra (aucune position n'accompagne un diagramme). */
+function lireDiagramme(p: URLSearchParams, zoneId: string | null, camera: Camera | null): DiagrammeAdresse | null {
+  const d = p.get("d");
+  if (!d || !zoneId || camera) return null;
+  const [id, revision, zoneRevision, ...reste] = d.split("~");
+  if (reste.length || !id || !ID_DIAGRAMME.test(id) || !NUMERO.test(revision ?? "") || !NUMERO.test(zoneRevision ?? "")) return null;
+  const r = p.get("retour");
+  return { id, revision: Number(revision), zoneRevision: Number(zoneRevision), retour: r === "etude" || r === "portfolio" ? r : null };
 }
 
 function lireCamera(v: string | null): Camera | null {
@@ -85,6 +108,7 @@ export function lireAdresseVue(fragment: string): EtatAdresse | null {
   const indicateur = lireIndicateur(p.get("i"));
   const z = p.get("z");
   const zoneId = z && ID.test(z) ? z : null;
+  const diagramme = lireDiagramme(p, zoneId, camera);
   if (!camera && !carteId && !couches.length && !indicateur && !zoneId) return null;
-  return { camera, carteId, couches, indicateur, ...(zoneId ? { zoneId } : {}) };
+  return { camera, carteId, couches, indicateur, ...(zoneId ? { zoneId } : {}), ...(diagramme ? { diagramme } : {}) };
 }

@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import {
   datePublication, diagrammeDeLaZone, lireDiagrammesPublies, memeDiagramme, vueApresChoix, zoneRetenue,
 } from "./diagramme-etude-client";
+import { adresseDiagrammeGeoData } from "@parcours/domain-model";
+import { lireAdresseVue } from "@parcours/geodata-model";
 import { motifVues, VuesRepresentation } from "./PresenterVues";
 import { MOTIFS_RECIT } from "./messages-recit";
 import { MOTIFS_VUES_PROPRES } from "./messages";
@@ -116,6 +118,16 @@ describe("GDE-L12b · Présenter › Vues, rendu initial", () => {
     // Ni provenance ni badge tant que GeoData n'a pas confirmé le diagramme.
     expect(html).not.toContain("Vérifié à l’ouverture");
     expect(html).not.toContain("Lecture seule");
+  });
+
+  it("GDE-L12d · « Ouvrir dans GeoData » mène au diagramme et à sa révision, retour à l'étude, sans position", () => {
+    const html = rendre({ zone: { id: "z-1", revision: 2 }, choisi: ref("d-1", 3), choisir: rien });
+    const a = /<a [^>]*data-presenter-geodata[^>]*>/.exec(html)![0];
+    const href = /href="([^"]+)"/.exec(a)![1]!.replace(/&amp;/g, "&");
+    expect(href).toBe("/geodata#z=z-1&d=d-1%7E3%7E2&retour=etude");
+    expect(lireAdresseVue(href.slice(href.indexOf("#")))).toEqual({ camera: null, carteId: null, couches: [], indicateur: null,
+      zoneId: "z-1", diagramme: { id: "d-1", revision: 3, zoneRevision: 2, retour: "etude" } });
+    expect(adresseDiagrammeGeoData(ref("d-1", 3), "portfolio")).toBe("/geodata#z=z-1&d=d-1%7E3%7E2&retour=portfolio");
   });
 
   it("plie les préférences par défaut, avec un résumé d'une ligne", () => {

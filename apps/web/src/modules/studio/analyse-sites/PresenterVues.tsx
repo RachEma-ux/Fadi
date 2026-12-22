@@ -3,7 +3,7 @@
 // Les autres vues restent sans résultat. Aucun calcul n'est lancé ; la référence est gardée avec l'étude.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { ReferenceDiagrammeEtude } from "@parcours/domain-model";
+import { adresseDiagrammeGeoData, type ReferenceDiagrammeEtude } from "@parcours/domain-model";
 import { ApercuDiagramme, type EtatApercuDiagramme, type MotifDiagrammeIndisponible } from "../../geodata/public/diagramme";
 import { vues } from "./choix";
 import {
@@ -183,7 +183,9 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
             : <Diagramme key={cleRendu} reference={choisi} publieLe={courant?.publieLe ?? null}
               surEtat={e => recevoirEtat({ cle: cleRendu, etat: e.etat })} />}
           <div className="as-presenter-actions">
-            <Link to="/geodata" className="as-presenter-action"><IconeRecit nom="external-link" /> {V.ouvrirDansGeoData}</Link>
+            {/* GDE-L12d : adresse directe du diagramme et de sa révision, retour à l'étude ; aucune position. */}
+            <Link to={adresseDiagrammeGeoData(choisi, "etude")} className="as-presenter-action" data-presenter-geodata="">
+              <IconeRecit nom="external-link" /> {V.ouvrirDansGeoData}</Link>
             <button type="button" onClick={() => choisir(undefined)}><IconeRecit nom="unlink" /> {V.retirer}</button>
           </div>
         </>}

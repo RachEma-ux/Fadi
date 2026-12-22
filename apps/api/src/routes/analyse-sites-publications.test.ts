@@ -603,7 +603,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const k5 = () => a.client.get(`${base}/${t.body.id}/k5`);
     expect((await k5()).status).toBe(200);
     const recus = await recevoir(pa, a.id);
-    expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ revision: reference.revision, zoneRevision: 1 }] }]);
+    expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ id: reference.id, zoneId: reference.zone.id, revision: reference.revision, zoneRevision: 1 }] }]);
     const refuse = async () => {
       expect((await k5()).status).toBe(409);
       expect(await recevoir(pa, a.id)).toEqual([]);

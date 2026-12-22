@@ -24,7 +24,7 @@ export interface ElementPortfolio {
    * Diagrammes GeoData cités par une publication Studio 05 (GDE-L12c), relus à chaque lecture. Absent sans diagramme :
    * l'élément et son empreinte restent alors ceux d'avant GDE-L12c.
    */
-  diagrammes?: readonly { readonly revision: number; readonly zoneRevision: number }[];
+  diagrammes?: readonly { readonly id: string; readonly zoneId: string; readonly revision: number; readonly zoneRevision: number }[];
 }
 
 export type EtatFamillesPortfolio = Readonly<Record<FamillePortfolio, {

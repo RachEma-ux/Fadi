@@ -77,6 +77,21 @@ export const ReferenceDiagrammeEtudeSchema = z.strictObject({
 });
 export type ReferenceDiagrammeEtude = z.infer<typeof ReferenceDiagrammeEtudeSchema>;
 
+/** Page d'où l'on ouvre un diagramme dans GeoData, pour y revenir (GDE-L12d). */
+export type RetourDiagrammeGeoData = "etude" | "portfolio";
+
+/**
+ * Adresse directe d'un diagramme publié dans GeoData (GDE-L12d) : zone, diagramme, révision et révision de zone, rien
+ * d'autre. Aucune position ni cadrage : GeoData relit la révision avec les droits du lecteur à l'ouverture. Forme lue par
+ * `lireAdresseVue` (geodata-model, paramètres `z`, `d` et `retour`).
+ */
+export function adresseDiagrammeGeoData(
+  ref: Pick<ReferenceDiagrammeEtude, "id" | "revision" | "zone">, retour: RetourDiagrammeGeoData,
+): string {
+  const p = new URLSearchParams({ z: ref.zone.id, d: [ref.id, ref.revision, ref.zone.revision].join("~"), retour });
+  return "/geodata#" + p.toString();
+}
+
 export const RepresentationEtudeSchema = z.strictObject({
   format: z.literal("studio.representation/1"), representation: revision, resultats: z.array(revision),
   vue: texte, mode: texte.optional(), camera: z.record(texte, z.json()), style: revision.nullable(),

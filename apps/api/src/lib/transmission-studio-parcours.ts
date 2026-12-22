@@ -234,7 +234,7 @@ function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: Contenu
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
     // GDE-L12c-r1 : les diagrammes cités n'entrent pas dans l'empreinte de l'élément ; l'empreinte de la publication
     // figée les couvre déjà (récit compris), et un élément enregistré avant L12c garde ainsi la sienne.
-    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
+    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ id: d.id, zoneId: d.zoneId, revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
   };
 }
 
