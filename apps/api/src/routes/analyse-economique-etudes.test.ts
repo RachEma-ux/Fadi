@@ -262,3 +262,63 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     expect((await a.get(etudes + "/donnees-retenues")).body.donnees[0]).toMatchObject({ etat: "indisponible", motif: "version_retiree", source: null });
   });
 });
+
+describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", () => {
+  it("crée une nouvelle révision avec le contenu choisi ; aucune révision n'est modifiée", async () => {
+    const a = await compte("revisions-proprietaire");
+    const b = await compte("revisions-autre");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Première") });
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Deuxième") })).body.revision).toBe(2);
+    const avant = (await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision", [cree.body.id])).rows;
+
+    const demande = { requestId: randomUUID(), expectedRevision: 2 };
+    const repris = await a.post(chemin + "/versions/1/repartir").send(demande);
+    expect([repris.status, repris.body]).toEqual([200, { id: cree.body.id, revision: 3, repriseDe: 1 }]);
+    const lue = (await a.get(chemin)).body;
+    expect([lue.revision, lue.etude.question]).toEqual([3, "Première"]);
+    expect(lue.revisions.map((r: { revision: number; reprise_de: number | null }) => [r.revision, r.reprise_de])).toEqual([[3, 1], [2, null], [1, null]]);
+    // Les révisions 1 et 2 sont intactes.
+    expect((await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision < 3 ORDER BY revision", [cree.body.id])).rows).toEqual(avant);
+
+    // Rejeu : même réponse ; même identifiant pour une autre révision, ou tête dépassée : conflit.
+    expect((await a.post(chemin + "/versions/1/repartir").send(demande)).body).toEqual({ id: cree.body.id, revision: 3, repriseDe: 1 });
+    expect((await a.post(chemin + "/versions/2/repartir").send(demande)).status).toBe(409);
+    const perimee = await a.post(chemin + "/versions/2/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect([perimee.status, perimee.body.error, perimee.body.revision]).toEqual([409, "revision_conflict", 3]);
+    const actuelle = await a.post(chemin + "/versions/3/repartir").send({ requestId: randomUUID(), expectedRevision: 3 });
+    expect([actuelle.status, actuelle.body.error]).toEqual([422, "revision_is_current"]);
+    expect((await a.post(chemin + "/versions/9/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.post(chemin + "/versions/0/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.post(chemin + "/versions/1/repartir").send({ expectedRevision: 3 })).status).toBe(400);
+    // Un autre compte ne voit pas l'étude ; une étude archivée ne se reprend pas.
+    expect((await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.get(chemin)).body.revision).toBe(3);
+
+    // Provenance écrite une fois : la base refuse de la modifier, et refuse une reprise d'une révision non antérieure.
+    await expect(pool.query("UPDATE studio06_etudes_versions SET reprise_de = 2 WHERE etude_id = $1 AND revision = 3", [cree.body.id]))
+      .rejects.toThrow(/studio06_version_immuable/);
+    await expect(pool.query(
+      "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de) SELECT etude_id, 4, $2, document, 4 FROM studio06_etudes_versions WHERE etude_id = $1 AND revision = 3",
+      [cree.body.id, randomUUID()],
+    )).rejects.toThrow(/studio06_etudes_versions_reprise_de_ck/);
+
+    expect((await a.post(chemin + "/archive").send({ expectedRevision: 3 })).status).toBe(204);
+    expect((await a.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+  });
+
+  it("refuse avec son motif une révision dont une source n'est plus disponible ; rien n'est créé", async () => {
+    const e1 = await version(V1, C1, { consultation: "autorise", stockage: "autorise" });
+    const a = await compte("revisions-source");
+    expect((await a.put("/geodata/api/source/retenues").send({ revision: 0, selection: [{ type: "couche", coucheId: C1, versionId: V1 }] })).status).toBe(200);
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Sourcée", { sources: [{ id: V1, revision: e1 }] }) });
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Sans source") })).body.revision).toBe(2);
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V1]);
+    const refus = await a.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect([refus.status, refus.body.error, refus.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V1, motif: "version_retiree", usage: null }]]);
+    expect((await a.get(chemin)).body.revision).toBe(2);
+    // La révision 1 reste consultable, sa source signalée.
+    expect((await a.get(chemin + "/versions/1")).body.sources[0]).toMatchObject({ id: V1, disponible: false, motif: "version_retiree" });
+  });
+});
