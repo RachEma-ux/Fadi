@@ -66,6 +66,8 @@ export function useFileAtelier(projectId: string): EtatFileAtelier {
 /** Envoie la file maintenant (bouton « Synchroniser ») : ouvre le client si besoin, qui rejoue les lots locaux. */
 export async function synchroniserAtelier(projectId: string, canWrite = false): Promise<void> {
   if (!canWrite || reachability.get() !== "reachable" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  // Rien à envoyer et aucun client ouvert : le modèle de l'Atelier n'est pas chargé pour rien.
+  if (!atelierClientExistant(projectId) && (await localStore.lots(projectId)).length === 0) return;
   const c = await ouvrirClient(projectId, { readOnly: false });
   await c.demarrage;
   await c.envoyer();
