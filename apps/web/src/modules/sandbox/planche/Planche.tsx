@@ -884,7 +884,7 @@ import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from "./serveur-planche";
-import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
+import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSauvegarde, type EtatSauvegarde } from "./sauvegarde-brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
 import { lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
@@ -1876,7 +1876,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const vueLargeRef = useRef<{ meta: HTMLMetaElement; avant: string; style: string; racine: HTMLElement; maj: () => void } | null>(null);
   const clavierRef = useRef<{ touche: (e: KeyboardEvent) => void; relache: (e: KeyboardEvent) => void; perte: () => void; pointeur: () => void } | null>(null);
   const [brouillonCharge, setBrouillonCharge] = useState(false);
-  const [etatSauvegarde, setEtatSauvegarde] = useState<EtatSauvegarde>("chargement");
+  const [annonceSauvegarde, setAnnonceSauvegarde] = useState<AnnonceSauvegarde>({ etat: "chargement", modele: null });
+  const annonceSauvegardeRef = useRef(annonceSauvegarde);
+  const setEtatSauvegarde = useCallback((etat: EtatSauvegarde, modele: Modele | null = null) => {
+    annonceSauvegardeRef.current = { etat, modele };
+    setAnnonceSauvegarde(annonceSauvegardeRef.current);
+  }, []);
+  const etatSauvegarde = etatPour(annonceSauvegarde, hist.present.modele, brouillonCharge && !readOnly);
   // Planches nommées de ce navigateur (menu de la Planche) : l'index dit laquelle est ouverte ; l'enregistrement
   // automatique écrit toujours dans la Planche courante et met sa date à jour.
   const [indexPlanches, setIndexPlanches] = useState<IndexPlanches>(() => indexInitial());
@@ -4314,11 +4320,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return () => { window.clearTimeout(minuterie); sauvegarde.invalider(); };
   }, [hist.present.modele, readOnly, brouillonCharge, sauvegarde, essaiSauvegarde]);
   useEffect(() => {
-    if (readOnly || etatSauvegarde === "enregistre" || etatSauvegarde === "chargement") return;
-    const prevenir = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    if (readOnly) return;
+    // Le dessin tenu en mémoire est comparé au moment de quitter : un changement tout juste fait est déjà protégé, même
+    // si l'écran n'a pas encore été redessiné.
+    const prevenir = (e: BeforeUnloadEvent) => {
+      if (!changementEnAttente(annonceSauvegardeRef.current, histRef.current.present.modele, brouillonCharge)) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
     window.addEventListener("beforeunload", prevenir);
     return () => window.removeEventListener("beforeunload", prevenir);
-  }, [etatSauvegarde, readOnly]);
+  }, [brouillonCharge, readOnly]);
   // Lot 7 : première ouverture après la mise en service, puis chaque ouverture — les Planches de ce navigateur jamais
   // envoyées, ou modifiées ici depuis leur dernier envoi accepté (hors ligne), partent sur le serveur ; la courante part
   // avec son propre enregistrement. Un même dessin renvoyé ne change pas la version du serveur.
@@ -4424,6 +4436,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
+      return modele;
     };
     const noter = (description: string) => {
       journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description });
@@ -4528,8 +4541,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       enregistrer: async () => {
         try {
           noter(t("planche.sb.journal.enregistree"));
-          await ecrireCourante();
-          setEtatSauvegarde("enregistre");
+          setEtatSauvegarde("enregistre", await ecrireCourante());
           setMessage(t("planche.sb.enregistree", { nom: nomAffiche(courante()) }));
         } catch (e) {
           setEtatSauvegarde("erreur");

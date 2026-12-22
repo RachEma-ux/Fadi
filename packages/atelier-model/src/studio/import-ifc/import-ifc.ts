@@ -236,7 +236,8 @@ function dalleStudio(c: Corps, preuve: IdentiteIfcStudio, zDeclare: number | und
   verifierLongueursStudio(preuve, { [cle]: dalle.thickness, Base: dalle.base }, zDeclare);
   if (preuve.comptes.get("ContourVertices") !== dalle.contour.length || (preuve.comptes.get("Voids") ?? 0) !== (dalle.holes?.length ?? 0))
     throw new Refus("dimensions-non-interpretables", "Le contour ou les vides de la dalle Studio ne concordent pas avec le corps IFC.");
-  // Aire nette écrite par l'export : un sommet déplacé dans le corps ne passe pas pour la dalle d'origine.
+  // Aire nette écrite par l'export. Limite : la preuve ne porte pas de coordonnées. Un sommet déplacé sans changer l'aire
+  // ni le nombre de sommets n'est pas décelé ; la dalle revient alors native, avec le contour lu dans le fichier.
   const aire = preuve.aires.get("Area"), lue = metreStructurel(dalle).surface;
   const perimetre = [dalle.contour, ...(dalle.holes ?? [])].reduce((n, a) => n + a.reduce((l, p, i) => l + Math.hypot(p.x - a[(i + 1) % a.length]!.x, p.y - a[(i + 1) % a.length]!.y), 0), 0);
   if (aire === undefined || lue === null || lue === undefined || Math.abs(aire - lue) > TOL_IDENTITE_IFC_M * Math.max(1, perimetre))

@@ -18,7 +18,7 @@ export function temoinArchitectureQ11() {
     { toolId: "studio.architecture.ouverture", params: { id: "baie-p118", type: "opening", hostId: "mur-p118", position: 4, width: 1.2, height: 1.1, sill: 0.9, kind: "baie" } },
   ]);
 }
-const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
+const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCSLAB", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
   .map(e => [e.type, e.attrs[0]]);
 
 it("reprend les StudioId et les trois classes de GlobalId à clé d’export inchangée, jamais par Name ou Tag", () => {
