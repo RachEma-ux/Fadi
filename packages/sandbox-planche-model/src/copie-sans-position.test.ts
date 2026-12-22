@@ -32,7 +32,7 @@ const situee = () => ({
 const avecTexte = (texte: string) => { const m = situee(); m.annotations.textes.t.texte = texte; return m; };
 const avecImage = (image: string) => {
   const m = situee(), e = "a".repeat(64);
-  return { ...m, annotations: { ...m.annotations, textures: { [`tx-${e}`]: { id: `tx-${e}`, empreinte: e, image } }, materiaux: { k: { id: "k", nom: "Bois", couleur: "#445566", opacite: 1, texture: { empreinte: e, largeur: 1, hauteur: 1, licence: "Recette", largeurPx: 1, hauteurPx: 1, type: "image/jpeg" } } } } };
+  return { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, mur: { ...m.racine.occurrences.mur, materiau: "k" } } }, annotations: { ...m.annotations, textures: { [`tx-${e}`]: { id: `tx-${e}`, empreinte: e, image } }, materiaux: { k: { id: "k", nom: "Bois", couleur: "#445566", opacite: 1, texture: { empreinte: e, largeur: 1, hauteur: 1, licence: "Recette", largeurPx: 1, hauteurPx: 1, type: "image/jpeg" } } } } };
 };
 const octets = (...o: (number | string)[]) => Buffer.concat(o.map((x) => (typeof x === "string" ? Buffer.from(x, "latin1") : Buffer.from([x]))));
 
@@ -164,6 +164,28 @@ describe("copie d'une Planche sans position", () => {
       expect(copieSansPosition(avecImage(`data:image/${type};base64,${Buffer.from(o).toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
     }
   });
+  it("la matière d'un objet retiré part avec lui, image comprise ; celle du bâtiment reste", () => {
+    const mur = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele.racine, f = Object.keys(mur.faces)[0]!, e = "b".repeat(64);
+    const m = {
+      ...modeleVide(), prochainId: 500,
+      racine: { ...mur, faces: { [f]: { ...mur.faces[f]!, materiauRecto: "bois" } }, occurrences: { t: occ("t", "dt", { materiau: "vue", donnees: { "terrain-site": {} } }), p: occ("p", "dp", { materiau: "brique" }) } },
+      definitions: { dt: { id: "dt", nom: "Relief", genre: "groupe", contenu: contenu("t") }, dp: { id: "dp", nom: "Pile", genre: "groupe", contenu: contenu("p") } },
+      annotations: {
+        guides: {}, plansDeCoupe: {}, balises: {}, cotes: {}, textes: {}, textures: { [`tx-${e}`]: { id: `tx-${e}`, empreinte: e, image: "data:image/jpeg;base64,AAAA" } },
+        materiaux: { bois: { id: "bois", nom: "Bois", couleur: "#445566", opacite: 1 }, brique: { id: "brique", nom: "Brique", couleur: "#aa5566", opacite: 1 }, vue: { id: "vue", nom: "Vue-Secrete", couleur: "#445566", opacite: 1, texture: { empreinte: e, largeur: 1, hauteur: 1, licence: "Recette", largeurPx: 1, hauteurPx: 1, type: "image/jpeg" } } },
+      },
+    };
+    const r = copieSansPosition(m);
+    if (!r.ok) throw new Error(r.motif);
+    expect(Object.keys(r.modele.annotations!.materiaux)).toEqual(["bois", "brique"]);
+    expect(JSON.stringify(r.modele)).not.toMatch(/Secrete|tx-b/);
+  });
+
+  it("reconnaît deux nombres suivis de leur axe, et Easting ou Northing", () => {
+    for (const t of ["111111 E et 222222 N", "Easting 111111.25 Northing 222222.75", "111111,25 (E) 222222,75 (N)", "111111 E - 222222 N", "111,111 E, 222,222 N", "222222 N, 111111 E", "111 111 E et 222 222 N", "EASTING: 111111"]) expect(texteSitue(t), t).toBe(true);
+    for (const t of ["Lot 12 E et 14 N", "Surface 120 000 et 140 000", "Façade E 12,50 et N 8,20", "Northing Street 12"]) expect(texteSitue(t), t).toBe(false);
+  });
+
   it("retire les métadonnées des images et refuse celles qu'il ne sait pas lire", () => {
     const jpeg = octets(0xff, 0xd8, 0xff, 0xe1, 0, 12, "GPS-SECRET", 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9, "SUITE-SECRETE");
     const r = copieSansPosition(avecImage(`data:image/jpeg;base64,${jpeg.toString("base64")}`));

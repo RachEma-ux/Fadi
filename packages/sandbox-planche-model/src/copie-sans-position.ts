@@ -126,6 +126,16 @@ function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>):
   return garder(x, ["id", "nom", "couleur", "opacite"]);
 }
 
+/** Matières que porte encore le dessin copié : celle d'un objet retiré part avec lui, son nom et son image compris. */
+function matieresPosees(contextes: readonly Contexte[]): ReadonlySet<Id> {
+  const posees = new Set<Id>();
+  for (const c of contextes) {
+    for (const f of Object.values(c.faces)) for (const m of [f.materiauRecto, f.materiauVerso]) if (m) posees.add(m);
+    for (const o of Object.values(c.occurrences)) if (o.materiau) posees.add(o.materiau);
+  }
+  return posees;
+}
+
 // ————————————————————————————————————————————————————————————— Images : métadonnées
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -162,7 +172,13 @@ const AXE = String.raw`(?:(?:[YENX]|Est|Nord|Ouest|Sud)\s*[:=]?\s*)`;
 /** Ce qui suit un nombre avant son séparateur : l'unité, puis la lettre d'axe (« 111111.25 m E »). */
 const APRES = String.raw`\s*(?:m\b)?\s*(?:(?:[EWONS]|Est|Nord|Ouest|Sud)\b)?`;
 
+/** Deux grands nombres suivis chacun de sa lettre d'axe : l'axe suffit, quels que soient les milliers et la liaison. */
+const GRAND = String.raw`(?<![\d.,])(?:\d{6,7}|\d{3}[ '’.,]\d{3}|\d[ '’.,]\d{3}[ '’.,]\d{3})(?:[.,]\d+)?\s*(?:m\b)?\s*\(?`;
+const LIAISON = String.raw`\)?[\s,;:/|–—-]*(?:(?:et|and)\s+)?`;
+
 const COORDONNEES: readonly RegExp[] = [
+  new RegExp(String.raw`${GRAND}[EO]\b${LIAISON}${GRAND}[NS]\b|${GRAND}[NS]\b${LIAISON}${GRAND}[EOW]\b`),
+  new RegExp(String.raw`\b(?:easting|northing)\b\s*(?:\(m\)\s*)?[:=]?\s*${GRAND}`, "i"),
   /\bEPSG\b/i,
   /\b(NGF|NGM|EGM ?\d*|WGS ?84|Lambert|Merchich|UTM)\b/i,
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,
@@ -299,7 +315,8 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   const situes = situesDe(source);
   const racine = copierContexte(source.racine, situes, situes.libre(null));
   const definitions = definitionsPosees(racine, source.definitions, situes);
-  const materiauxSource = Object.values(a?.materiaux ?? {});
+  const matieres = matieresPosees([racine, ...Object.values(definitions).map((d) => d.contenu)]);
+  const materiauxSource = Object.values(a?.materiaux ?? {}).filter((m) => matieres.has(m.id));
   const images: Record<Id, ImageTexture> = {};
   for (const m of materiauxSource) {
     const t = m.texture && a?.textures?.[`tx-${m.texture.empreinte}`];
@@ -316,7 +333,7 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
     cotes: parId(a?.cotes, (c) => (estCoteDuTerrain(c) || cotesDuTerrain.has(c.id) ? null : copierCote(c))),
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
-    materiaux: parId(a?.materiaux, (m) => copierMatiere(m, images)),
+    materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images) : null)),
     balises: parId(a?.balises, (b) => garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"])),
     scenes: parId(a?.scenes, copierScene),
     textures: images,
