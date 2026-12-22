@@ -8,6 +8,9 @@
  *
  *   GET    /       → { planches: [{ id, nom, version, modifieLe, taille }] } — Planches du compte, sans le dessin ;
  *   GET    /:id    → { id, nom, version, modifieLe, modele } ; absente → 404 ;
+ *   GET    /:id/position-exportable → { accordee } : le compte peut-il sortir la position de cette Planche dans un
+ *                  fichier ? Oui avec le droit d'export sur chaque projet où il l'a rattachée ; sinon, non, sans dire
+ *                  pourquoi ; absente → 404 ;
  *   PUT    /:id    { nom, modele, versionBase, operations } → { id, nom, version, modifieLe } :
  *                  - forme fautive ou dessin illisible (`lireModelePlanche`, la lecture du navigateur) → 400 invalid_input,
  *                    champ nommé ; dessin de plus de 8 Mo → 413 ;
@@ -35,6 +38,7 @@ import express, { Router, type Response } from "express";
 import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { accessAllows, loadProjectAccess } from "../lib/owned-project.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
@@ -84,6 +88,17 @@ sandboxPlanchesRouter.get("/:id", async (req, res) => {
   const l = r.rows[0];
   if (!l) return introuvable(res);
   res.json({ ...fiche(l), modele: l.modele });
+});
+
+/** Droit de sortir une position : la même règle que pour le contenu du projet (`accessAllows`, « export »), projet par projet. */
+sandboxPlanchesRouter.get("/:id/position-exportable", async (req, res) => {
+  const id = String(req.params["id"]), compte = req.user!.id;
+  if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
+  const planche = await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [compte, id]);
+  if (planche.rowCount === 0) return introuvable(res);
+  const r = await pool.query<{ projet: string }>("SELECT projet_id AS projet FROM projets_contenus WHERE auteur_id = $1 AND genre = 'planche' AND cible = $2 AND detache_le IS NULL", [compte, id]);
+  const acces = await Promise.all(r.rows.map((l) => loadProjectAccess(l.projet, compte)));
+  res.json({ accordee: acces.every((a) => a !== null && accessAllows(a, "export")) });
 });
 
 sandboxPlanchesRouter.put("/:id", async (req, res) => {

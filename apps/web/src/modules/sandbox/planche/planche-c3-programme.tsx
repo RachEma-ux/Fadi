@@ -1,8 +1,8 @@
 import { t } from "../messages";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { csvHauteurs, lireNombreSaisi, lireExigences, saisirExigence, tableauLocauxGarde, verifierProgramme,
+import { OBSTACLE_BAS, OBSTACLE_BAS_MAX, csvHauteurs, obstacleBasDe, reglerObstacleBas, lireNombreSaisi, lireExigences, saisirExigence, tableauLocauxGarde, verifierProgramme,
   type MesureLocal, type Modele, type Vec3, type LigneProgramme, type CritereLocal, type EtatControleLocal } from "@parcours/sandbox-planche-model";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useHauteurs } from "./hauteurs-progressives";
@@ -38,17 +38,42 @@ const sansAccents = (s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,""
 function Sous({ligne}:{ligne:MesureLocal}) {
   const nature = obstacleDe(ligne);
   const nom = ligne.plusBasse.nom;
-  if (!nom) return <>{nature}</>;
+  const dessus = ligne.plusBasse.etat==="evaluee" && ligne.plusBasse.auSol && ` · ${t("planche.c3.hauteurs.au-dessus")}`;
+  if (!nom) return <>{nature}{dessus}</>;
   // Conduit de fluide sans repère : son numéro d'usage suit la nature (« gaine 3 »).
-  if (/^\d+$/.test(nom)) return <>{nature} <span translate="no">{nom}</span></>;
+  if (/^\d+$/.test(nom)) return <>{nature} <span translate="no">{nom}</span>{dessus}</>;
   const dit = sansAccents(nom).split(/[^a-z0-9]+/).includes(sansAccents(nature));
-  return <>{!dit && `${nature} · `}<span translate="no">{nom}</span></>;
+  return <>{!dit && `${nature} · `}<span translate="no">{nom}</span>{dessus}</>;
 }
 const metres = (n:number,decimales=3)=>n.toLocaleString(NOMBRES,{minimumFractionDigits:2,maximumFractionDigits:decimales});
 const signe = (n:number)=>(n>0?"+":n<0?"−":"")+metres(Math.abs(n));
 /** Ce qui limite la hauteur d'un local, ou pourquoi elle n'est pas évaluée (l'objet en cause est nommé à part, jamais traduit). */
 export const obstacleDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?t(`planche.c3.obstacle.${b.nature}`):"";
+const obstacleCsv = (l:MesureLocal)=>obstacleDe(l)+(l.plusBasse.etat==="evaluee" && l.plusBasse.auSol?` · ${t("planche.c3.hauteurs.au-dessus")}`:"");
 export const motifDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?"":t(`planche.c3.motif.${b.motif}`);
+
+/** Réglage du projet : jusqu'où un obstacle est « bas ». Vide, il revient à la valeur de départ de Fadi. */
+function ReglageObstacleBas({modele,lecture,appliquer}:Pick<Props,"modele"|"lecture"|"appliquer">) {
+  const {hauteur,choisi} = obstacleBasDe(modele);
+  const ecrit = nombreEcran(metres(hauteur,15));
+  const [texte,saisir] = useState<string|null>(null);
+  const [refus,refuser] = useState(false);
+  function valider() {
+    if (texte===null) return;
+    const v = texte.trim()===""?null:lireNombreSaisi(texte);
+    const m = texte.trim()!=="" && v===null ? null : v===hauteur ? modele : reglerObstacleBas(modele,v);
+    refuser(!m);
+    if (!m) return;
+    saisir(null);
+    if (m!==modele) appliquer(m);
+  }
+  return <>
+    <label>{t("planche.c3.obstacle-bas.champ")}<input data-c3-obstacle-bas inputMode="decimal" disabled={lecture} value={texte ?? ecrit}
+      onChange={e=>{ saisir(e.target.value); refuser(false); }} onBlur={valider} onKeyDown={e=>{ if (e.key==="Enter") valider(); }}/></label>
+    <p data-c3-obstacle-bas-origine={choisi?"projet":"fadi"}>{t("planche.c3.obstacle-bas.aide")} {t(choisi?"planche.c3.obstacle-bas.projet":"planche.c3.obstacle-bas.fadi",{hauteur:metres(OBSTACLE_BAS)})}</p>
+    {refus && <p role="alert">{t("planche.c3.obstacle-bas.refus",{max:metres(OBSTACLE_BAS_MAX)})}</p>}
+  </>;
+}
 
 function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter,lu}:{lu:(l:MesureLocal)=>boolean;locaux:readonly MesureLocal[];choisi:string;choisir:(id:string)=>void;montrer:Props["montrer"];exporter:(()=>void)|undefined}) {
   const ligneChoisie = locaux.find(l=>l.local.id===choisi && lu(l));
@@ -127,7 +152,7 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
   }
   const exporterReleve = exporter && pret ? ()=>exporter(csvHauteurs(modele,entrees,{
     entetes:(["numero","local","niveau","hauteur","sous","motif","source","seuil","marge","surface","etat"] as const).map(c=>c==="local"||c==="sous"?t(`planche.c3.hauteurs.${c}`):t(`planche.c3.csv.${c}`)),
-    obstacle:obstacleDe,motif:motifDe,nonEvalue:t("planche.c3.absent"),
+    obstacle:obstacleCsv,motif:motifDe,nonEvalue:t("planche.c3.absent"),
     etats:resultatCsv,
   }),t("planche.c3.hauteurs.fichier")) : undefined;
   const enregistres = <>
@@ -190,6 +215,7 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     <h3>Hauteurs libres</h3>
     <SectionPliable nom="hauteurs-releve" titre={t("planche.c3.hauteurs.releve")} resume={<span>{resumeReleve}</span>}>
       <RelevePlusBasses lu={lu} locaux={locaux} choisi={local} choisir={choisir} montrer={montrer} exporter={exporterReleve}/>
+      <ReglageObstacleBas modele={modele} lecture={lecture} appliquer={appliquer}/>
     </SectionPliable>
     <SectionPliable nom="hauteurs-controle" titre={t("planche.c3.hauteurs.controle")} resume={<span>{resumeControle}</span>} alerte={compte("ecart")>0}>{controle}</SectionPliable>
   </section>;

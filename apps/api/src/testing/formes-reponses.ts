@@ -19,6 +19,9 @@ export interface RouteRelevee {
 const VERBES = new Set(["get", "post", "put", "patch", "delete", "all"]);
 const ENVOIS = new Set(["send", "end", "write", "sendFile", "download", "redirect", "location"]);
 
+/** Nom d'un fichier de routes ; ceux de l'administration portent leur dossier, car plusieurs ont un homonyme. */
+const nomDe = (chemin: string): string => (/\/routes\/admin\//.test(chemin) ? `admin/${basename(chemin)}` : basename(chemin));
+
 export interface Releve { readonly routes: readonly RouteRelevee[]; readonly messages: Readonly<Record<string, ReadonlySet<string>>> }
 
 /** `entrees` : routeur de chaque préfixe ; `messages` : types des messages envoyés par un canal en direct. */
@@ -102,14 +105,21 @@ export function releverReponses(racine: string, entrees: Readonly<Record<string,
   const routes = new Map<ts.Symbol, { verbe: string; chemins: string[]; fichier: string; noeud: ts.CallExpression }[]>(), montages = new Map<ts.Symbol, { chemin: string; cible: ts.Symbol }[]>();
   /** Fonctions posées devant toutes les routes d'un routeur : elles peuvent répondre à leur place. */
   const devant = new Map<ts.Symbol, ts.Node[]>();
+  /** Routeurs que le serveur nomme : deux routeurs de même nom ne se confondent pas. */
+  const servis = new Set<ts.Symbol>();
   const ajouter = <T,>(m: Map<ts.Symbol, T[]>, s: ts.Symbol, x: T) => void m.set(s, [...(m.get(s) ?? []), x]);
   for (const source of programme.getSourceFiles().filter((f) => /\/src\/(routes\/|app\.ts)/.test(f.fileName) && !f.isDeclarationFile)) {
+    const duServeur = source.fileName.endsWith("/src/app.ts");
     const voir = (n: ts.Node): void => {
+      if (duServeur && ts.isIdentifier(n) && /router$/i.test(n.text)) {
+        const s = symbole(n);
+        if (s) servis.add(s);
+      }
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression)) {
         const verbe = n.expression.name.text, porteur = n.expression.expression;
         if (/router$/i.test(porteur.text) && VERBES.has(verbe)) {
           const chemins = textes(n.arguments[0]), s = symbole(porteur);
-          if (s) ajouter(routes, s, { verbe: verbe.toUpperCase(), chemins, fichier: basename(source.fileName), noeud: n });
+          if (s) ajouter(routes, s, { verbe: verbe.toUpperCase(), chemins, fichier: nomDe(source.fileName), noeud: n });
         } else if (verbe === "use" && symbole(porteur)) {
           const chemin = textes(n.arguments[0])[0] ?? "";
           for (const a of n.arguments) if (ts.isArrowFunction(a) || ts.isFunctionExpression(a)) ajouter(devant, symbole(porteur)!, a);
@@ -132,9 +142,9 @@ export function releverReponses(racine: string, entrees: Readonly<Record<string,
     for (const m of montages.get(s) ?? []) visiter(m.cible, prefixe + m.chemin);
   };
   for (const [nom, prefixe] of Object.entries(entrees)) {
-    const s = [...new Set([...routes.keys(), ...montages.keys()])].find((x) => x.name === nom);
-    if (!s) throw new Error(`Routeur introuvable : ${nom}`);
-    visiter(s, prefixe);
+    const trouves = [...new Set([...routes.keys(), ...montages.keys()])].filter((x) => x.name === nom && servis.has(x));
+    if (trouves.length !== 1) throw new Error(`${trouves.length ? "Plusieurs routeurs servis" : "Aucun routeur servi"} sous le nom ${nom}`);
+    visiter(trouves[0]!, prefixe);
   }
   const canaux = Object.fromEntries(messages.map((nom) => {
     const d = programme.getSourceFiles().flatMap((f) => f.statements.filter((n) => ts.isTypeAliasDeclaration(n) && n.name.text === nom))[0], lu: Lu = { champs: new Set(), dictionnaires: new Set(), libres: new Set(), envois: new Set() };

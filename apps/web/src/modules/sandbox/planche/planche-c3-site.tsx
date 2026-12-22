@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
@@ -35,8 +35,11 @@ interface Props {
   lecture: boolean;
   choisir: (id: IdCommandeTerrain) => void;
   appliquer: (avant: Modele, apres: Modele, titre: string) => boolean;
-  /** Export d'une position : `false` = pas de droit d'export, aucun fichier. Absent pour un invité de session. */
-  exporter?: (csv: string, nom: string) => Promise<boolean>;
+  /**
+   * Export d'une position : `false` = pas de droit d'export, `null` = le serveur ne l'a pas dit ; aucun fichier dans les deux
+   * cas. Absent pour un invité de session.
+   */
+  exporter?: (csv: string, nom: string) => Promise<boolean | null>;
 }
 
 const nombre = (v: number | null) => v === null ? "Non évalué" : v.toLocaleString(NOMBRES, { maximumFractionDigits: 6 });
@@ -156,7 +159,7 @@ function Limite({site, modele, lecture, appliquer, exporter}: Props) {
   const [colle, saisirColle] = useState("");
   const [collage, setCollage] = useState<Collage | null>(null);
   const [avantCollage, garder] = useState<{lignes:string[][];matricules:readonly (string|null)[];repere:string|null}|null>(null);
-  const [etatExport, poserExport] = useState<"attente"|"refus"|null>(null);
+  const [etatExport, poserExport] = useState<"attente"|"refus"|"inconnu"|null>(null);
   // Une annulation peut restaurer une autre base sans démonter le panneau.
   const [repereSaisi, fixerRepere] = useState<string | null>(null);
   const courant = base?.systeme.trim() ?? "";
@@ -200,11 +203,13 @@ function Limite({site, modele, lecture, appliquer, exporter}: Props) {
   const [reference] = parcelle?.vertices ?? [];
   const site0 = reference ? [reference[0]!,reference[1]!] as const : compatible && base ? [base.e,base.n] as const : null;
   const loin = bilan ? limiteLoinDuSite(saisie.vertices,site0) : null;
+  // La réponse du serveur vaut pour le tableau montré : un sommet ou un repère changé l'efface.
+  useEffect(()=>poserExport(null),[lignes,crs]);
   async function exporterSommets() {
     if (!exporter) return;
     poserExport("attente");
-    const fait = await exporter(csvSommets(lignes.map(([x,y],i)=>({matricule:matricules[i] ?? null,e:x!,n:y!})),crs,t("planche.c3.sommets.systeme-inconnu")),t("planche.c3.sommets.fichier")).catch(()=>false);
-    poserExport(fait?null:"refus");
+    const fait = await exporter(csvSommets(lignes.map(([x,y],i)=>({matricule:matricules[i] ?? null,e:x!,n:y!})),crs,t("planche.c3.sommets.systeme-inconnu")),t("planche.c3.sommets.fichier")).catch(()=>null);
+    poserExport(fait?null:fait===false?"refus":"inconnu");
   }
   const complet = lignes.length>2 && saisie.vertices.every(v=>v.every(Number.isFinite));
   return <section>
@@ -228,13 +233,13 @@ function Limite({site, modele, lecture, appliquer, exporter}: Props) {
       <label>{t("planche.c3.sommets.champ")}
         <textarea data-c3-coller rows={5} value={colle} disabled={lecture} spellCheck={false} placeholder={"S1 ; 1000,40 ; 2000,20"}
           onChange={e=>{ saisirColle(e.target.value); setCollage(null); }}/></label>
-      <button type="button" data-c3-coller-valider disabled={lecture || !colle.trim()} onClick={coller}>{t("planche.c3.sommets.remplacer")}</button>
+      <button type="button" data-c3-coller-valider disabled={lecture || !colle.trim()} onClick={coller}><IconeSandbox nom="sommetsRemplacer"/>{t("planche.c3.sommets.remplacer")}</button>
       {collage && !collage.ok && <p role="alert">{t(`planche.c3.sommets.refus.${collage.motif}`,{ligne:String(collage.ligne ?? ""),max:String(SOMMETS_MAX)})}</p>}
       {collage?.ok && <p role="status">{t("planche.c3.sommets.fait",{nombre:String(collage.sommets.length)})}</p>}
-      {avantCollage && <button type="button" data-c3-coller-annuler disabled={lecture} onClick={annulerCollage}>{t("planche.c3.sommets.annuler")}</button>}
+      {avantCollage && <button type="button" data-c3-coller-annuler disabled={lecture} onClick={annulerCollage}><IconeSandbox nom="annuler"/>{t("planche.c3.sommets.annuler")}</button>}
     </SectionPliable>
     <div>Contenance reçue (m²)<span>{nombre(saisie.officialArea)}</span></div>
-    <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? nombre(bilan.aire)+" / "+nombre(bilan.ecart) : "Non évalué"}</span></div>
+    <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? <>{nombre(bilan.aire)} / {nombre(bilan.ecart)}</> : "Non évalué"}</span></div>
     {loin && <p data-c3-loin>{t(loin.inversees?"planche.c3.sommets.inversees":"planche.c3.sommets.loin",{distance:nombre(Math.round(loin.distance/100)/10),seuil:nombre(LIMITE_LOIN/1000)})}</p>}
     {!verifiable && <p role="alert">{t("planche.c3.repere-non-verifiable")}</p>}
     {changement && <>
@@ -252,8 +257,8 @@ function Limite({site, modele, lecture, appliquer, exporter}: Props) {
     {verifiable && !compatible && !changement && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
     {verifiable && (!bilan || refus) && <p>Saisissez un contour simple en mètres.</p>}
     <button type="button" className="est-principal" disabled={!compatible || !bilan || lecture} onClick={tracer}>Tracer la limite</button>
-    {exporter && <button type="button" data-c3-sommets-csv disabled={!complet || etatExport==="attente"} onClick={()=>void exporterSommets()}>{t("planche.c3.sommets.exporter")}</button>}
-    {etatExport==="refus" && <p role="alert">{t("planche.c3.sommets.refus-export")}</p>}
+    {exporter && <button type="button" data-c3-sommets-csv disabled={!complet || etatExport==="attente"} onClick={()=>void exporterSommets()}><IconeSandbox nom="sommetsExporter"/>{t("planche.c3.sommets.exporter")}</button>}
+    {(etatExport==="refus" || etatExport==="inconnu") && <p role="alert">{t(`planche.c3.sommets.${etatExport}-export`)}</p>}
   </section>;
 }
 

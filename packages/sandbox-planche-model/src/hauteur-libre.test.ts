@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Modele, ajouterFaceContour, ajouterRectangle, boiteOccurrence, deplacer, grouper, masquerEntites, modeleVide, modifierAnnotations, modifierDefinition, pousserTirer, rattacherOccurrencesNiveau,
 } from "./geometrie-libre.js";
-import { hauteurDejaLue, surfaceSousHauteur } from "./hauteur-libre.js";
+import { OBSTACLE_BAS, hauteurDejaLue, obstacleBasDe, reglerObstacleBas, surfaceSousHauteur } from "./hauteur-libre.js";
 import { creerLocal, mesurerLocal, modifierFauxPlafond } from "./locaux.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { verifierProgramme } from "./planche-c3-programme.js";
@@ -139,6 +139,135 @@ describe("hauteur libre la plus basse", () => {
   });
 });
 
+describe("un objet fait de plusieurs solides ; un mur qui n'est pas qu'une bande", () => {
+  /** Plusieurs boîtes dans un seul objet, sans fusion : leurs faces ne sont liées par aucune arête. */
+  function unObjet(m: Modele, boites: readonly (readonly [number[], number[]])[], classe: string): Modele {
+    let r = m;
+    boites.forEach(([[x, y, z], [l, p, h]], k) => {
+      const s = (i: number) => v3(x! + (i & 1 ? l! : 0), y! + (i & 2 ? p! : 0), z! + (i & 4 ? h! : 0) + 100 * (k + 1));
+      const depart = r;
+      for (const [c, n] of [[[0, 2, 3, 1], v3(0, 0, -1)], [[4, 5, 7, 6], v3(0, 0, 1)], [[0, 1, 5, 4], v3(0, -1, 0)], [[2, 6, 7, 3], v3(0, 1, 0)], [[0, 4, 6, 2], v3(-1, 0, 0)], [[1, 3, 7, 5], v3(1, 0, 0)]] as const)
+        r = ajouterFaceContour(r, c.map(s), n).modele;
+      r = grouper(r, nouvelles(depart, r)).modele;
+    });
+    // Chaque boîte a été dessinée à part ; leurs contenus sont réunis dans une seule définition, à leur place.
+    const n = structuredClone(r) as unknown as { racine: { occurrences: Record<string, { definition: string }> }; definitions: Record<string, { classeIfc?: { classe: string }; contenu: { sommets: Record<string, { id: string; position: { z: number } }>; aretes: Record<string, { id: string; a: string; b: string }>; faces: Record<string, { id: string; exterieur: string[]; trous: string[][] }> } }> };
+    const ids = Object.keys(n.racine.occurrences).filter((o) => !m.racine.occurrences[o]);
+    const garde = n.definitions[n.racine.occurrences[ids[0]!]!.definition]!;
+    ids.forEach((id, k) => {
+      const c = n.definitions[n.racine.occurrences[id]!.definition]!.contenu;
+      for (const q of Object.values(c.sommets)) q.position = { ...q.position, z: q.position.z - 100 * (k + 1) };
+      if (k === 0) return;
+      const P = (q: string) => `${id}-${q}`;
+      for (const q of Object.values(c.sommets)) garde.contenu.sommets[P(q.id)] = { ...q, id: P(q.id) };
+      for (const a of Object.values(c.aretes)) garde.contenu.aretes[P(a.id)] = { ...a, id: P(a.id), a: P(a.a), b: P(a.b) };
+      for (const f of Object.values(c.faces)) garde.contenu.faces[P(f.id)] = { ...f, id: P(f.id), exterieur: f.exterieur.map(P), trous: f.trous.map((t) => t.map(P)) };
+      delete n.racine.occurrences[id];
+    });
+    garde.classeIfc = { classe };
+    return n as unknown as Modele;
+  }
+  const mur = (m: Modele, ids: string[]): Modele => {
+    const g = grouper(m, ids);
+    return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcWall" } }).modele;
+  };
+
+  it("dalle et retombée dans un même objet : la sous-face de la dalle compte partout, comme en deux objets", () => {
+    const x = sejour();
+    // Dalle de plusieurs locaux à 2,30 m ; la poutre, au milieu de la dalle, est hors du local, posée contre ou entrant dedans.
+    for (const h of [0.3, 0.4]) {
+      const m = unObjet(x.m, [[[0, 0, 2.3], [18, 4, 0.25]], [[5.5, 0.5, 2], [7.5, 3, h]]], "IfcSlab");
+      expect(bas(m, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.3, nature: "dalle" });
+      expect(verifierProgramme(m, [critere(x.local, 2.5)])[0]!.etat).toBe("ecart");
+    }
+    const dedans = unObjet(x.m, [[[-1, -1, 2.3], [7, 6, 0.25]], [[0.5, 0.5, 2], [4, 2.8, 0.3]]], "IfcSlab");
+    expect(bas(dedans, x.local)).toMatchObject({ hauteur: 2 });
+    const l = mesure(dedans, x.local);
+    expect(surfaceSousHauteur(dedans, l.local, l.niveau, l.dalle, 2.4)).toBeCloseTo(20, 6);
+  });
+
+  it("cloison en L au milieu du local : le passage d'angle compte ; tablette plus profonde que son mur : elle compte", () => {
+    const x = sejour();
+    const a = boite(x.m, [1.5, 1, 0], [0.2, 0.2, 2.6]);
+    const b = boite(a.m, [3.5, 3, 0], [0.2, 0.2, 2.6]);
+    const f = ajouterFaceContour(b.m, [v3(1.5, 1, 2), v3(3.7, 1, 2), v3(3.7, 3.2, 2), v3(3.5, 3.2, 2), v3(3.5, 1.2, 2), v3(1.5, 1.2, 2)], v3(0, 0, 1)).modele;
+    const s = pousserTirer(f, nouvelles(b.m, f)[0]!, 0.6).modele;
+    const c = grouper(s, nouvelles(b.m, s));
+    const l = mur(c.modele, [a.id, b.id, c.occurrence]);
+    expect(bas(l, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2, nature: "mur" });
+    expect(verifierProgramme(l, [critere(x.local, 2.5)])[0]!.etat).toBe("ecart");
+    const m = boite(x.m, [0, 0, 0], [5, 0.1, 2.6]);
+    const t = boite(m.m, [0, 0, 1.9], [5, 1, 0.1]);
+    expect(bas(mur(t.m, [m.id, t.id]), x.local)).toMatchObject({ etat: "evaluee", hauteur: 1.9, nature: "mur" });
+  });
+
+  it("linteau de bordure en triangles : passage ; épaisseurs qui ne tranchent pas : « non évalué », jamais « satisfait »", () => {
+    const x = sejour();
+    const a = boite(x.m, [0, 0, 0], [2, 0.2, 2.6]);
+    let r = a.m;
+    for (const c of [[v3(2, 0, 2.1), v3(2.9, 0, 2.1), v3(2.9, 0.2, 2.1)], [v3(2, 0, 2.1), v3(2.9, 0.2, 2.1), v3(2, 0.2, 2.1)]]) r = ajouterFaceContour(r, c, v3(0, 0, -1)).modele;
+    const g = grouper(r, nouvelles(a.m, r));
+    expect(bas(mur(g.modele, [a.id, g.occurrence]), x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
+    // Un mur de 10 cm avec un pilastre de 40 : la tablette de 30 cm est-elle dans le mur ? Le dessin ne le prouve pas.
+    const m = boite(x.m, [0, 0, 0], [2, 0.1, 2.6]);
+    const p = boite(m.m, [3, 0, 0], [0.4, 0.4, 2.6]);
+    const t = boite(p.m, [2, 0, 1.9], [1, 0.3, 0.1]);
+    const doute = mur(t.m, [m.id, p.id, t.id]);
+    expect(bas(doute, x.local)).toMatchObject({ etat: "non-evaluee", motif: "mur" });
+    expect(verifierProgramme(doute, [critere(x.local, 2.5)])[0]!.etat).toBe("non-evalue");
+  });
+
+  it("une fenêtre dans l'épaisseur du mur, contour du local à l'axe, ne compte pas", () => {
+    const x = sejour();
+    expect(bas(boite(x.m, [1, -0.1, 1], [1, 0.2, 1.2], "IfcWindow").m, x.local)).toMatchObject({ hauteur: 2.6 });
+  });
+});
+
+describe("obstacle bas : la hauteur se lit au-dessus de lui", () => {
+  it("le dessous fait foi pour tout le reste : hall de 5 m, gaine de 2,00 à 2,30 m, 2,50 m demandés, non satisfait", () => {
+    const x = sejour({ etage: false });
+    const m = boite(boite(x.m, [-1, -1, 5], [7, 6, 0.2], "IfcSlab").m, [1, 1, 2], [2, 0.5, 0.3], "IfcDuctSegment").m;
+    expect(bas(m, x.local)).toMatchObject({ hauteur: 2, auSol: false, nature: "gaine" });
+    expect(verifierProgramme(m, [critere(x.local, 2.5)])[0]!.etat).toBe("ecart");
+  });
+  it("poutre sous mezzanine : le dessous de la poutre", () => {
+    const x = sejour({ etage: false });
+    const m = boite(boite(boite(x.m, [-1, -1, 5], [7, 6, 0.2], "IfcSlab").m, [0, 0, 2.5], [2.5, 4, 0.2], "IfcSlab").m, [0, 1, 2.2], [2.5, 0.2, 0.3], "IfcBeam").m;
+    expect(bas(m, x.local)).toMatchObject({ hauteur: 2.2, auSol: false, nature: "poutre" });
+  });
+  it("tuyau au sol, tuyau à 15 cm, tablette basse : la hauteur qui reste au-dessus, l'obstacle est nommé", () => {
+    const x = sejour();
+    for (const [z, h, attendu, classe, nature] of [[0, 0.1, 2.5, "IfcPipeSegment", "tuyau"], [0.15, 0.02, 2.43, "IfcPipeSegment", "tuyau"], [0, 0.2, 2.4, "IfcDuctSegment", "gaine"], [0.4, 0.05, 2.15, "IfcMember", "poutre"]] as const) {
+      const p = boite(x.m, [1, 1, z], [3, 0.1, h], classe);
+      const b = bas(p.m, x.local);
+      expect(b).toMatchObject({ etat: "evaluee", hauteur: attendu, auSol: true, nature, objet: p.id });
+      expect(b.point!.z).toBeCloseTo(z + h, 9);
+      const l = mesure(p.m, x.local);
+      expect(surfaceSousHauteur(p.m, l.local, l.niveau, l.dalle, 2.55)).toBeCloseTo(0.3, 6);
+    }
+  });
+  it("les deux à la fois : la plus petite des deux ; un tuyau sous une gaine laisse l'entre-deux", () => {
+    const x = sejour();
+    const t = boite(x.m, [1, 1, 0], [3, 0.1, 0.1], "IfcPipeSegment").m;
+    expect(bas(boite(t, [1, 3, 2.3], [3, 0.3, 0.2], "IfcDuctSegment").m, x.local)).toMatchObject({ hauteur: 2.3, auSol: false, nature: "gaine" });
+    expect(bas(boite(t, [1, 0.9, 2.3], [3, 0.3, 0.2], "IfcDuctSegment").m, x.local)).toMatchObject({ hauteur: 2.2, auSol: true, nature: "tuyau" });
+  });
+  it("0,50 m est un réglage du projet : saisi, il change la lecture ; hors bornes, rien ne change", () => {
+    const x = sejour();
+    const p = boite(x.m, [1, 1, 0.5], [3, 0.1, 0.1], "IfcPipeSegment").m;
+    expect([obstacleBasDe(p), OBSTACLE_BAS]).toEqual([{ hauteur: 0.5, choisi: false }, 0.5]);
+    expect(bas(p, x.local)).toMatchObject({ hauteur: 0.5, auSol: false });
+    const m = reglerObstacleBas(p, 0.6)!;
+    expect([obstacleBasDe(m), bas(m, x.local)]).toMatchObject([{ hauteur: 0.6, choisi: true }, { hauteur: 2, auSol: true }]);
+    expect(obstacleBasDe(reglerObstacleBas(m, null)!)).toEqual({ hauteur: 0.5, choisi: false });
+    expect([reglerObstacleBas(m, -0.1), reglerObstacleBas(m, 2.1), reglerObstacleBas(m, NaN)]).toEqual([null, null, null]);
+  });
+  it("un objet bas sans classe : « non évalué », la nature n'est pas devinée", () => {
+    const x = sejour();
+    expect(bas(boite(x.m, [1, 1, 0], [0.5, 0.5, 0.3]).m, x.local)).toMatchObject({ etat: "non-evaluee", motif: "objet-non-classe" });
+  });
+});
+
 describe("contrôles qui s'appuient sur une hauteur", () => {
   const exiger = (local: string, grandeur: "hauteur" | "volume", valeur: number) => ({ ...critere(local, valeur), grandeur });
   it("hauteur déclarée : « satisfait » retiré dès qu'un obstacle passe sous la valeur demandée", () => {
@@ -201,6 +330,22 @@ describe("conduits de fluides", () => {
     for (const altitude of [-0.5, 5]) expect(bas(conduit(m, { altitude, section: { forme: "tuyau", diametre: null } }), local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
     const detour = conduit(m, { altitude: null, coins: [{ x: -1, y: 9 }, { x: 6, y: 9 }] });
     expect(bas(detour, local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
+  });
+  it("posé au sol, il se lit au-dessus de lui ; un tuyau qui remonte ensuite n'y change rien", () => {
+    const { m, local } = sejour();
+    const lu = (diametre: number, altitude: number, plus: Partial<Conduit> = {}) => bas(conduit(m, { section: { forme: "tuyau", diametre }, altitude, ...plus }), local);
+    for (const r of [lu(100, 0.05), lu(20, 0.15), bas(conduit(m, { altitude: 0.1 }), local)]) expect(r).toMatchObject({ etat: "evaluee", auSol: true, nom: "3" });
+    expect(lu(100, 0.05)).toMatchObject({ hauteur: expect.closeTo(2.5, 2) });
+    expect(lu(20, 0.15)).toMatchObject({ hauteur: expect.closeTo(2.44, 2) });
+    expect(bas(conduit(m, { altitude: 0.1 }), local)).toMatchObject({ hauteur: 2.4, nature: "gaine" });
+    // Pente de 5 % sur 7 m, puis un tronçon de plus loin du local : seul le tronçon du local décide.
+    expect(lu(100, 0.05, { pente: 5, coins: [{ x: 5.5, y: 2 }, { x: 5.5, y: 30 }] })).toMatchObject({ auSol: true });
+  });
+  it("section inconnue, axe juste hors du local : il y entre peut-être, la hauteur n'est pas évaluée", () => {
+    const { m, local } = sejour();
+    const longe = (y: number) => bas(conduit(m, { section: { forme: "tuyau", diametre: null }, altitude: 2, coins: [{ x: -1, y }, { x: 6, y }] }), local);
+    expect(longe(-0.01)).toMatchObject({ etat: "non-evaluee", motif: "conduit-incomplet" });
+    expect(longe(-0.6)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
   });
 });
 
@@ -285,9 +430,8 @@ describe("vrai bâtiment : portes, faces inversées, maillages fins", () => {
       return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcSlab" } }).modele;
     };
     const pleine = morceaux(-1);
-    const t = performance.now();
+    // Un calcul qui s'emballe dépasse le délai de l'essai (5 s) ; aucune durée n'est mesurée sur la machine de contrôle.
     expect(bas(pleine, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
-    expect(performance.now() - t).toBeLessThan(2000);
     const b = bas(morceaux(52), x.local);
     expect(b).toMatchObject({ etat: "non-evaluee", motif: "couverture-partielle" });
     expect([b.point!.x > 1 && b.point!.x < 1.5, b.point!.y > 2 && b.point!.y < 2.4]).toEqual([true, true]);

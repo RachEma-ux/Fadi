@@ -903,7 +903,7 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, suiviApresEnregistre, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
+import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, positionExportable, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -1092,7 +1092,7 @@ import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type Systeme
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
-import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, positionExportable, revoquerLien, type LienConsultation } from "./consultations-client";
+import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
@@ -20471,9 +20471,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisir={executerTerrain} appliquer={(avant, apres, titre) =>
                   operer(titre, m => m === avant ? { modele: apres, message: titre } : null)}
                 exporter={sessionUi && sessionUi.moi !== sessionUi.session.hoteId ? undefined : async (csv, nom) => {
-                  if (!(await positionExportable(indexPlanches.courante))) return false;
-                  telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom);
-                  return true;
+                  const accordee = await positionExportable(indexPlanches.courante);
+                  if (accordee) telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom);
+                  return accordee;
                 }} />
             )}
             {panneau === "terrain-site" && !commandeC3 && (

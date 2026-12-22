@@ -54,13 +54,11 @@ try {
     let sourcePlanche;
     const fiche = { id:"source-test", nom:"Mur", version:1, modifieLe:"2026-12-01T12:00:00Z" };
     let archives = 0;
-    let exportAccorde = false;
     await page.route("**/*", route => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
       const fichier = outputFiles.find(f=>f.path.endsWith(path));
       if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
-      if (exportAccorde && path.startsWith("/sandbox/consultations/position/")) return route.fulfill({json:{accordee:true}});
       if (path === "/sites/api/sites") return route.fulfill({json:{sites:sansSite?[]:[{id:site.id}]}});
       if (path === "/sites/api/sites/site-test") return route.fulfill({json:site});
       if (sourcePlanche && path === "/sandbox/planches") return route.fulfill({json:{planches:[fiche,{...fiche,id:"source-autre",nom:"Wall"}]}});
@@ -137,11 +135,12 @@ try {
       await manuel.locator("[data-c3-coller-valider]").click();
       assert.match(await manuel.getByRole("alert").innerText(),langue==="fr"?/Ligne 2 : coordonnée illisible/:/Line 2: unreadable coordinate/);
       assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),valeurs);
-      await zone.fill("Point\tE\tN\nS1\t500 000,00\t300 000,00\nS2\t500008\t300000\nS3\t500008\t300003\nS4\t500000\t300003");
+      await zone.fill("N°\tE\tN\nS1\t500 000,00\t300 000,00\nS2\t500008\t300000\nS3\t500008\t300003\nS4\t500000\t300003");
       await manuel.locator("[data-c3-coller-valider]").click();
       await manuel.getByRole("status").waitFor();
       assert.deepEqual(await manuel.locator("tbody td:first-child").allTextContents(),["S1","S2","S3","S4"]);
       assert.ok(await tracer.isEnabled());
+      for (const b of ["[data-c3-coller-valider]","[data-c3-coller-annuler]","[data-c3-sommets-csv]"]) assert.equal(await manuel.locator(`${b} svg[data-picto]`).count(),1,b);
       await manuel.locator("[data-c3-coller]").scrollIntoViewIfNeeded();
       await page.screenshot({path:`${OUT}/coller-${width}-${langue}.png`});
       // Un seul geste rend les anciens sommets.
@@ -158,15 +157,13 @@ try {
       await manuel.locator("[data-c3-coller-valider]").click();
       assert.equal(await manuel.locator("[data-c3-loin]").count(),0);
       assert.match(await manuel.locator("[data-c3-systeme]").innerText(),/EPSG:26191/);
-      // Sans droit d'export dit par le serveur : aucun fichier.
+      // Pas de serveur ici : aucun droit d'export n'est dit, aucun fichier. L'export accordé et refusé se joue sur l'API
+      // réelle (planche-limite-export.mjs).
       const csvBouton=manuel.locator("[data-c3-sommets-csv]");
       let fichiers=0; page.on("download",()=>{ fichiers++; });
       await csvBouton.click();
-      assert.match(await manuel.getByRole("alert").innerText(),langue==="fr"?/droit d’export/:/export right/);
+      assert.match(await manuel.getByRole("alert").innerText(),langue==="fr"?/n’a pas confirmé le droit d’export/:/has not confirmed the export right/);
       assert.equal(fichiers,0);
-      exportAccorde=true;
-      const [csv]=await Promise.all([page.waitForEvent("download"),csvBouton.click()]);
-      assert.match(readFileSync(await csv.path(),"utf8"),/Matricule;E \(EPSG:26191\);N \(EPSG:26191\)\r\nS1;500000,00;300000,00\r\n/);
       await manuel.locator("[data-section-pliable='limite-coller'] > summary").click();
       await tracer.click();
       await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["limite-cadastrale"]?.aire===24));

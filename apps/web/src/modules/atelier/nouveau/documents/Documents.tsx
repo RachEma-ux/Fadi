@@ -44,6 +44,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
+import { compositionAJour } from "./composition-a-jour";
 import { composerFeuilleHorsFil, genererVueHorsFil } from "./generation-client";
 
 export interface PropsDocuments {
@@ -575,7 +576,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
   // Les places libres se calculent sur la composition de la feuille telle qu'elle est enregistrée, jamais sur une composition en retard.
-  const compositionAJour = !enCours && echec === null && feuille !== null;
+  const placementPossible = feuille !== null && echec === null && compositionAJour(cleDessin, cleValeur);
   const placees = new Set(p.vues.map((v) => v.vueId));
   const disponibles = vues.filter((v) => !placees.has(v.id));
   const [aPlacer, setAPlacer] = useState("");
@@ -675,7 +676,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
                 {disponibles.map((v) => <option key={v.id} value={v.id}>{v.nom}</option>)}
               </select>
             </label>
-            <button type="button" disabled={!aPlacer || !compositionAJour} onClick={() => void placer()} data-placer="ok">Placer</button>
+            <button type="button" disabled={!aPlacer || !placementPossible} onClick={() => void placer()} data-placer="ok">Placer</button>
           </div>
         )}
         {local && <p className="docs-erreur" role="alert">{local}</p>}
@@ -700,7 +701,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
                 {tableauxDisponibles.map((t) => <option key={t} value={t}>{TABLEAUX[t]}</option>)}
               </select>
             </label>
-            <button type="button" disabled={!tableauAPlacer || !compositionAJour} onClick={placerTableau} data-placer="tableau-ok">Placer</button>
+            <button type="button" disabled={!tableauAPlacer || !placementPossible} onClick={placerTableau} data-placer="tableau-ok">Placer</button>
           </div>
         )}
       </section>

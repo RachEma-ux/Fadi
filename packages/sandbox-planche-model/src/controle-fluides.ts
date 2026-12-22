@@ -18,6 +18,8 @@ const FACETTES_TUYAU = 48;
 export function facesFluides(f: Fluides) {
   const faces: FacePlacee[] = [];
   const nonEvalues: string[] = [];
+  /** Faces de chaque tronçon droit, qui forme un volume fermé. */
+  const troncons: { readonly conduit: string; readonly faces: readonly FacePlacee[] }[] = [];
   const fleches = new Map<string, number>();
   for (const c of f.conduits) {
     const points = traceConduit(f, c).chemin;
@@ -48,15 +50,17 @@ export function facesFluides(f: Fluides) {
         : [[1,1], [-1,1], [-1,-1], [1,-1]] as const;
       const section = (point: Vec3) => contour.map(([x,y]) => add(point, add(scale(largeur,x*l/2000), scale(hauteur,y*h/2000))));
       const u = section(debut), v = section(fin);
+      const debutTroncon = faces.length;
       face([...u].reverse());
       face(v);
       for (let j = 0; j < u.length; ++j) {
         const k = (j + 1) % u.length;
         face([u[j]!, u[k]!, v[k]!, v[j]!]);
       }
+      troncons.push({ conduit: c.id, faces: faces.slice(debutTroncon) });
     }
   }
-  return { faces, nonEvalues, fleches };
+  return { faces, troncons, nonEvalues, fleches };
 }
 
 // Le noyau ne retient que les traversées franches. Pour les autres couples,

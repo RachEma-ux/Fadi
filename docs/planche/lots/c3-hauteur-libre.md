@@ -9,12 +9,18 @@ comptait pas, et le contrôle pouvait dire « Satisfait » à tort.
   poutre, gaine, plafond dessiné, rampant. Un objet masqué dans la vue existe et compte. Une variante inactive et un objet
   « à démolir » ne comptent pas.
 - Un conduit de fluide est lu à sa section, son altitude et sa pente saisies. S'il en manque une et qu'il passe au-dessus du
-  local, la hauteur est « non évaluée ».
+  local, la hauteur est « non évaluée ». De section inconnue, il compte aussi s'il longe le local à moins de 0,50 m. Chaque
+  tronçon droit se lit à part : posé au sol, la hauteur se lit au-dessus de lui.
 - Le mobilier, les appareils sanitaires et ménagers, les garde-corps et les portes ne comptent pas, posés ou suspendus, s'ils
   portent leur classe IFC.
 - Le dessous d'un mur posé au sol, tout entier dans l'épaisseur de ce mur et en bordure du local, est un passage de porte ou
-  une baie : il ne compte pas. Un linteau ou une poutre à l'intérieur du local compte toujours.
-- Le dessus et le dessous d'un objet fermé se prouvent par sa géométrie, jamais par le sens de ses faces.
+  une baie : il ne compte pas. L'épaisseur se lit sur ce que le mur pose au sol. Un linteau, une tablette plus profonde que son
+  mur, un passage d'angle à l'intérieur du local comptent ; si les épaisseurs du mur ne tranchent pas, « non évalué ». Une
+  fenêtre dans l'épaisseur du mur ne compte pas non plus.
+- Le dessous d'un obstacle fait foi. Exception, l'obstacle bas, dont le dessus est à 0,50 m du sol au plus : la hauteur se lit
+  au-dessus de lui, et l'écran le nomme. Ce 0,50 m est un réglage du projet, « choix de Fadi, à confirmer », jamais une norme.
+- Le dessus et le dessous se prouvent par la géométrie, solide par solide, jamais par le sens des faces : une dalle et sa
+  retombée dans un même objet importé se lisent comme deux objets.
 - « Non évalué », avec son motif : contour ouvert, local sans niveau, sol fini ou faux plafond non saisi, aucune dalle
   rattachée au niveau du dessus, faux plafond sans dalle, rien au-dessus de tout ou partie du local, objet posé au sol sans
   classe et plus bas que le reste, objet suspendu de nature non précisée (sans classe, ou « IfcBuildingElementProxy »), escalier
