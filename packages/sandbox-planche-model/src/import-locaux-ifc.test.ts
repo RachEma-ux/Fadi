@@ -58,7 +58,7 @@ it("sauvegarde la provenance et relit l'agrégation dans chaque schéma", () => 
   for (const schema of SCHEMAS_IFC) {
     const retour = exporterLocauxIfc(m, r, { ...options, schema });
     expect(retour.lignes[0]).toMatchObject({ emis: g, surface: 8, refus: null,
-      retour: ["numero-non-reemis","hauteur-non-reemis"] });
+      retour: ["hauteur-non-reemis"] });
     expect(retour.lignes[0]!.motifs).toContain("aireDeclaree-absent");
     expect(() => exporterLocauxIfc(m,r,{ ...options,schema,nom:"autre" },retour.fichier)).toThrow("step-perime");
   }
@@ -372,7 +372,7 @@ it("relit un trou explicite et refuse les vides dégénérés, extérieurs ou en
   expect(r.lignes[0]?.surface).toBe(7.5);
   for (const schema of SCHEMAS_IFC) {
     const retour = exporterLocauxIfc(r.modele,r,{ ...options,schema });
-    expect(retour.lignes[0]?.retour).toEqual(["numero-non-reemis","hauteur-non-reemis"]);
+    expect(retour.lignes[0]?.retour).toEqual(["hauteur-non-reemis"]);
     expect(importer(retour.fichier.contenu).lignes[0]).toMatchObject({ surface:7.5, aireNette:7.9, aireDeclaree:null });
   }
   expect(importer(t.replace("#48,#49","#48,#48")).lignes[0]?.refus).toBe("trou-degenere");
@@ -529,4 +529,21 @@ END-ISO`));
   // Fin du fichier manquante : les objets s'importent, les locaux ne sont pas évalués.
   const coupe = lire(source.replace("ENDSEC;\nEND-ISO-10303-21;", "ENDSEC;"));
   expect(importerIfcLu(vide, coupe, choix, "coupe.ifc")).toMatchObject({ locaux: null, niveaux: 1 });
+});
+
+it("le numéro d'un local importé survit à l'export, modifié ou non, et le texte d'origine reste", () => {
+  const m = importer().modele, id = locauxTries(m)[0]!.id;
+  const change = (c: Parameters<typeof modifierLocal>[2]) => {
+    const r = modifierLocal(m, id, c);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.modele;
+  };
+  for (const schema of SCHEMAS_IFC) {
+    const retour = (x: Modele) => {
+      const [l] = locauxTries(importer(exporterIfcStructure(x, { ...options, schema }).contenu).modele);
+      return [l?.numero, l?.nom, l?.ifc?.name];
+    };
+    expect([retour(m), retour(change({ numero: "B-77", nom: "Bureau neuf" }))])
+      .toEqual([["R12", "Salle", "A"], ["B-77", "Bureau neuf", "A"]]);
+  }
 });

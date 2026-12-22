@@ -1728,9 +1728,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const sol = solLocalIfc(m,lc);
     const forme = sol ? representationSol(sol.pos) : "$";
     const sp = e(`IFCSPACE('${gid}',${hist},${valeur(name)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},${forme},${valeur(nom)},.ELEMENT.,${ifc2x3 ? ".INTERNAL." : ".NOTDEFINED."},$)`);
+    const lier = (jeu: number, cle: string) =>
+      e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(cle+"|relation|"+lc.id)}',${hist},$,$,(#${sp}),#${jeu})`);
+    // Le numéro courant s'écrit là où l'import le lit ; `Name` garde le texte du fichier reçu.
+    if (lc.ifc && lc.numero.trim()) {
+      const p = e(`IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER(${chaineIfc(lc.numero)}),$)`);
+      lier(e(`IFCPROPERTYSET('${guidIfc("numero|"+lc.id)}',${hist},'Pset_SpaceCommon',$,(#${p}))`),"numero");
+    }
     if (lc.ifc && sol) {
-      const lier = (jeu: number, cle: string) =>
-        e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(cle+"|relation|"+lc.id)}',${hist},$,$,(#${sp}),#${jeu})`);
       if (lc.ifc.aireNette !== null) {
         const q = e(`IFCQUANTITYAREA('NetFloorArea',$,$,${reel(lc.ifc.aireNette,9)}${ifc2x3 ? "" : ",$"})`);
         lier(e(`IFCELEMENTQUANTITY('${guidIfc("net|"+lc.id)}',${hist},'${ifc2x3 ? "BaseQuantities" : "Qto_SpaceBaseQuantities"}',$,$,(#${q}))`),"net");

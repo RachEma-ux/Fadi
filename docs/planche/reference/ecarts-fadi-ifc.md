@@ -62,6 +62,11 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 - Les locaux (IfcSpace) deviennent des locaux de la Planche, avec leur contour au sol et leur provenance. Le fichier dit
   avant l'import combien seront créés, et pourquoi un local est refusé ; des sommets confondus à la précision du fichier
   sont réunis. Un local suit son sol déplacé ou tourné ; si la forme change, sa surface est « non évaluée ».
+  À l'export, un local importé garde son contour et son `Name` d'origine ; son numéro courant s'écrit dans
+  `Pset_SpaceCommon.Reference`, là où l'import le lit.
+- Un local importé n'a pas de face dessinée. « Rechercher les locaux » et l'envoi vers Studio le comptent comme les
+  autres. Le laissent encore de côté : sols et plinthes, revêtements, zones thermiques, visite, plan de vol,
+  présentation, appareils électriques.
 - Trame (IfcGrid) : chaque axe devient un guide en ligne et un texte avec son étiquette, posé au début de l'axe.
 - Géoréférencement lu (IfcMapConversion ou ePset d'IFC2X3) : posé en point de base sur demande, jamais à la place d'un
   point de base existant ; H n'est pas reporté (le niveau de référence reste celui de la Planche).
