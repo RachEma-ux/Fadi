@@ -68,7 +68,10 @@ export * from "./trace-cables.js";
 export * from "./nomenclature-electrique.js";
 export * from "./panneaux-solaires.js";
 export * from "./escaliers.js";
+export * from "./escaliers-p118.js";
+export { sourceEscalierP118, type SourceEscalier, type DeclarationEscalier, type SupportEscalier, type LiaisonNativeEscalier } from "./escaliers-supports.js";
 export * from "./objet-escalier-v2.js";
+export { repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
 export * from "./poser-garde-etude-escalier-v2.js";
 export type { RiveGardeEscalierV2, ParametresGardeEtudeV2 } from "./escaliers-garde-corps-v2.js";
 export type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";
@@ -215,6 +218,9 @@ export * from "./rendu-presentation.js";
 export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
+export { previsualiserTremiesEscalier, appliquerTremiesEscalier, percerTremieLiee, type DemandeTremies, type CibleTremie, type ApercuTremies } from "./escaliers-tremies.js";
+export { projeterEscalierF10 } from "./escaliers-f10.js";
+export { controlerCollisionEscalier } from "./escaliers-collisions.js";
 export * from "./nuanciers.js";
 
 export * from "./transformations-objet.js";
