@@ -42,6 +42,11 @@ export interface DependancesSynchro {
   readonly vierge?: (id: string, modele: Modele) => boolean;
   /** Lit la Planche du compte et la pose ici à la place de la Planche vierge ; n'écrit rien sur le serveur. */
   readonly reprendreVierge?: (id: string) => Promise<IssueReprise>;
+  /**
+   * Version et date du serveur si le dessin `modele` nommé `nom` est exactement celui qu'il a déjà (empreinte du dernier
+   * envoi accepté ou du dernier dessin repris de lui), sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
+   */
+  readonly dejaSurServeur?: (id: string, nom: string, modele: Modele) => Promise<{ readonly version: number; readonly modifieLe: string | null } | null>;
 }
 
 interface Demande {
@@ -62,6 +67,8 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   /** Dessins repris du compte, tels quels : leur premier enregistrement local ne renvoie rien au serveur. */
   const repris = new Map<string, { readonly texte: string; readonly etat: EtatServeur }>();
   const texteDe = (nom: string, modele: Modele) => texteCanonique([nom, modele]);
+  /** Planches dont le premier envoi de la page a déjà été comparé au dessin du serveur. */
+  const verifiees = new Set<string>();
   let file = Promise.resolve();
   const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
 
@@ -74,6 +81,20 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     const deja = repris.get(id);
     repris.delete(id);
     if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) return d.annoncer(id, deja.etat);
+    // Le serveur a déjà ce dessin, à la version connue ici, sans opération à déclarer : rien ne part (3,3 Mo évités
+    // à l'ouverture de P.118 bis). Un dessin plus récent arrivé pendant la vérification part, lui.
+    // Vérifié au premier envoi de la Planche dans cette page seulement (l'empreinte relit tout le dessin) : les gestes
+    // suivants changent le dessin, il part.
+    if (base > 0 && !demande.operations.length && d.dejaSurServeur && !verifiees.has(id)) {
+      verifiees.add(id);
+      const s = await d.dejaSurServeur(id, demande.nom, demande.modele).catch(() => null);
+      if (s && s.version === base) {
+        // Sans date connue de l'envoi, l'état affiché reste celui d'avant : aucune date n'est inventée.
+        if (enAttente.has(id)) await envoyerUne(id);
+        else if (s.modifieLe !== null) d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe });
+        return;
+      }
+    }
     d.annoncer(id, { genre: "envoi" });
     if (base === 0 && d.reprendreVierge && d.vierge?.(id, demande.modele)) {
       const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
