@@ -21249,5 +21249,9 @@
 "Aucune rubrique renseignée sur {0}": "No section filled in out of {0}",
 "1 rubrique sur {0} renseignée": "1 section out of {0} filled in",
 "{0} rubriques sur {1} renseignées": "{0} sections out of {1} filled in",
-"À remplir :": "To fill in:"
+"À remplir :": "To fill in:",
+"Surface de référence non renseignée": "Reference area not filled in",
+"Surface de référence :": "Reference area:",
+"{0} relation": "{0} relation",
+"{0} relations": "{0} relations"
 }

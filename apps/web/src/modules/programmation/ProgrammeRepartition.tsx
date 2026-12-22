@@ -7,10 +7,11 @@
  * (P.118), la vue devient « Répartition renseignée et liée au modèle » :
  * sommes calculées depuis les fiches d'espaces, jamais recopiées.
  */
-import { useId, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
+import { SectionPliable } from "../../components/SectionPliable";
 import { api, ApiError, type ProgrammeMode, type ProgrammeView } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
@@ -211,10 +212,14 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
 
   const rep = view.repartition;
   const commit = (patch: ChangementRepartition["patch"]) => save.mutate({ patch });
+  const enErreur = [...avis.keys()][0] ?? (save.isError && !(save.error instanceof EcartServeur) ? "La répartition n’a pas pu être enregistrée." : null);
+  const typeLabel = view.reference.types.find((t) => t.key === rep.type)?.label;
+  const relations = view.reference.adjacency.length;
 
   return (
-    <section className="biz-card" aria-labelledby="programme-title">
-      <h2 id="programme-title">Répartition programmatique par type de bâtiment</h2>
+    <SectionPliable nom="repartition" classe="biz-card est-pliable" titre="Répartition programmatique par type de bâtiment"
+      resume={<ResumeRepartition erreur={enErreur} type={typeLabel} surface={view.totals.baseArea === null ? null : m2(view.totals.baseArea)} />}
+      alerte={enErreur !== null} aRemplir={view.totals.baseArea === null}>
       <p className="biz-sub">{view.reference.subtitle}</p>
       <WriteFieldset projectId={projectId}>
       <div className="programme-controls">
@@ -284,6 +289,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
               <tr key={r.key}>
                 <td>
                   <b>{r.label}</b>
+                  <small className="programme-fourchette-etroit">{r.range[0]}–{r.range[1]} %</small>
                 </td>
                 <td>
                   {r.range[0]}–{r.range[1]} %
@@ -298,8 +304,8 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
           </tbody>
         </table>
       </div>
-      <div className="programme-panel">
-        <b>Matrice d’adjacence à transmettre à la conception</b>
+      <SectionPliable sous nom="repartition-adjacence" classe="programme-adjacence" titre="Matrice d’adjacence à transmettre à la conception"
+        resume={`${relations.toLocaleString(NOMBRES)} ${relations > 1 ? "relations" : "relation"}`}>
         <div className="programme-adj">
           {view.reference.adjacency.map(([pair, rule]) => (
             <div key={pair}>
@@ -309,7 +315,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
             </div>
           ))}
         </div>
-      </div>
+      </SectionPliable>
       <p className="programme-note">
         <b>Statut :</b> {view.reference.statusNote.replace(/^Statut : /, "")}
       </p>
@@ -320,8 +326,20 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
           {save.error instanceof ApiError && save.error.serverMessage ? save.error.serverMessage : "La répartition n’a pas pu être enregistrée."}
         </p>
       )}
-    </section>
+    </SectionPliable>
   );
+}
+
+/**
+ * Résumé de la répartition pliée : le type de bâtiment et la surface de référence enregistrée. Sans surface, il le dit
+ * et ne montre ni surface d'exemple ni solde. Une saisie refusée passe devant, avec le champ en cause.
+ */
+export function ResumeRepartition({ erreur, type, surface }: { erreur: string | null; type: string | undefined; surface: string | null }) {
+  const parties: ReactNode[] = [];
+  if (erreur !== null) parties.push(<><span>Erreur</span>{" · "}<span>{erreur}</span></>);
+  if (type) parties.push(<span>{type}</span>);
+  parties.push(surface === null ? <span>Surface de référence non renseignée</span> : <><span>Surface de référence :</span>{" "}<span>{surface}</span></>);
+  return <>{parties.map((p, i) => <Fragment key={i}>{i > 0 && " · "}{p}</Fragment>)}</>;
 }
 
 /** Bloc « Programme transmis à l'Atelier Architectural » (étape 10) — badges et règles actives, depuis le réglage courant. */
