@@ -107,7 +107,7 @@ export default function PageAnalyseEconomique() {
         </span>
       </header>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.conflit !== null} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.aRelire || etude.conflit !== null} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
           <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
         </button>
         <button type="button" onClick={() => { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }} data-studio-etude-nouvelle>
