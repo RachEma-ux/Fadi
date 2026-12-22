@@ -2561,7 +2561,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const tir = tirTelemetreRef.current;
         const modele = ev.genre === "saisie" && tir && ev.texte === tir.texte ? marquerAretesMesurees(ctx.modele, tr.modele, tir.metres) : tr.modele;
         if (ev.genre === "saisie") tirTelemetreRef.current = null;
-        poserHistorique(enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
+        const historique = histRef.current;
+        poserHistorique(enregistrer(historique, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
+        // Opération refusée : rien n'a changé, le motif et la sélection restent, l'outil repart de zéro.
+        if (histRef.current === historique) {
+          etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
+          rafraichir();
+          return true;
+        }
         change = true;
       }
       if (tr.selection) {
@@ -2942,7 +2949,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
         const change = r.modele !== avant;
         if (change && annoncerCopies(avant, r.modele, () => opererRef.current(nom, fn))) return false;
-        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
+        const historique = histRef.current;
+        if (change) poserHistorique(enregistrer(historique, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
+        // Opération refusée (composant déclaré comme équipement, vue éclatée…) : le motif reste affiché, la sélection aussi.
+        if (change && histRef.current === historique) return false;
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
         setMessage(r.message ?? null);
