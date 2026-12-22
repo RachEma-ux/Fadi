@@ -1,0 +1,88 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32, inflateRawSync } from "node:zlib";
+import { afterAll, describe, expect, it } from "vitest";
+import { ArchiveZip } from "./archive-zip.js";
+import { lisezMoi, nomDansArchive, sansAcces } from "./contenu.js";
+
+const dossier = mkdtempSync(join(tmpdir(), "zip-"));
+afterAll(() => rmSync(dossier, { recursive: true, force: true }));
+
+/** Lecteur indépendant de l'écrivain : part de la fin du fichier, suit l'index, ZIP64 compris. */
+function lire(b: Buffer): Map<string, Buffer> {
+  const fin = b.length - 22;
+  expect(b.readUInt32LE(fin)).toBe(0x06054b50);
+  let n = b.readUInt16LE(fin + 10);
+  let p = b.readUInt32LE(fin + 16);
+  if (b.length > 42 && b.readUInt32LE(fin - 20) === 0x07064b50) {
+    const z = Number(b.readBigUInt64LE(fin - 12));
+    expect(b.readUInt32LE(z)).toBe(0x06064b50);
+    n = Number(b.readBigUInt64LE(z + 32));
+    p = Number(b.readBigUInt64LE(z + 48));
+  }
+  const out = new Map<string, Buffer>();
+  for (let i = 0; i < n; i++) {
+    expect(b.readUInt32LE(p)).toBe(0x02014b50);
+    const [crc, z, taille, nom, extra] = [b.readUInt32LE(p + 16), b.readUInt32LE(p + 20), b.readUInt32LE(p + 24), b.readUInt16LE(p + 28), b.readUInt16LE(p + 30)];
+    const titre = b.toString("utf8", p + 46, p + 46 + nom);
+    const debut = extra ? Number(b.readBigUInt64LE(p + 46 + nom + 4)) : b.readUInt32LE(p + 42);
+    expect([b.readUInt32LE(debut), b.readUInt32LE(debut + 14), b.readUInt32LE(debut + 18), b.readUInt32LE(debut + 22)]).toEqual([0x04034b50, crc, z, taille]);
+    const d = debut + 30 + b.readUInt16LE(debut + 26);
+    const contenu = inflateRawSync(b.subarray(d, d + z));
+    expect([contenu.length, crc32(contenu)]).toEqual([taille, crc]);
+    out.set(titre, contenu);
+    p += 46 + nom + extra;
+  }
+  return out;
+}
+
+const gros = Buffer.from(Array.from({ length: 900_000 }, (_, i) => (i * 2654435761) & 0xff));
+
+describe("archive ZIP au fil de l'eau", () => {
+  for (const [cas, seuil] of [["index ordinaire", undefined], ["index ZIP64", 10]] as const)
+    it(`relit chaque entrée à l'identique (${cas})`, async () => {
+      const f = join(dossier, `${cas}.zip`);
+      const zip = await ArchiveZip.creer(f, new Date("2026-12-22T09:00:00Z"), seuil);
+      await zip.ajouter("a/é.txt", ["un ", "deux", " é"]);
+      await zip.ajouter("vide.bin", []);
+      await zip.ajouter("gros.bin", [gros, gros]);
+      const taille = await zip.terminer();
+      const b = readFileSync(f);
+      expect(b.length).toBe(taille);
+      const lu = lire(b);
+      expect([...lu.keys()]).toEqual(["a/é.txt", "vide.bin", "gros.bin"]);
+      expect(lu.get("a/é.txt")!.toString("utf8")).toBe("un deux é");
+      expect(lu.get("gros.bin")!.equals(Buffer.concat([gros, gros]))).toBe(true);
+    });
+
+  it("refuse deux entrées du même nom et rend la panne de la source", async () => {
+    const zip = await ArchiveZip.creer(join(dossier, "refus.zip"), new Date());
+    await zip.ajouter("a", ["x"]);
+    await expect(zip.ajouter("a", ["y"])).rejects.toThrow(/déjà pris/);
+    await expect(zip.ajouter("b", (async function* () { yield "x"; throw new Error("source perdue"); })())).rejects.toThrow("source perdue");
+    await zip.fermer();
+  });
+});
+
+describe("noms et colonnes de l'export", () => {
+  it("un nom de fichier ne sort jamais de son dossier", () => {
+    expect(nomDansArchive("sites/fichiers", 3, "../../etc/passwd")).toBe("fichiers/sites/fichiers/0003-_.._etc_passwd");
+    expect(nomDansArchive("sites/fichiers", 4, "plan\u0000.pdf")).toBe("fichiers/sites/fichiers/0004-plan_.pdf");
+    expect(nomDansArchive("sites/fichiers", 5, null)).toBe("fichiers/sites/fichiers/0005-fichier");
+    expect(nomDansArchive("sites/fichiers", 6, `${"é".repeat(300)}.dxf`).length).toBeLessThan(120);
+  });
+  it("une colonne d'accès est retirée même si l'extrait l'a oubliée", () => {
+    expect(sansAcces({ id: "a", jeton: "x", token_hash: "x", password_hash: "x", totp_secret_enc: "x", key_digest: "x", jeton_id: "b" })).toEqual({ id: "a", jeton_id: "b" });
+  });
+  it("le LISEZMOI nomme ce qui manque, en heure suisse", () => {
+    const t = lisezMoi({
+      extraits: [{ chemin: "sites/fichiers", titre: "Fichiers déposés dans les sites", lignes: 2, fichiers: 1, manquants: 1 }, { chemin: "geodata/zones", titre: "Zones", lignes: 0, fichiers: 0, manquants: 0 }],
+      projets: [{ code: "P1", nom: "Un", fichier: "projets/0001-P1 Un.json" }, { code: "P2", nom: "Deux", fichier: null }],
+    }, new Date("2026-12-22T09:00:00Z"));
+    expect(t).toContain("10:00 (heure suisse)");
+    expect(t).toContain("donnees/sites/fichiers.json : Fichiers déposés dans les sites (2) ; ATTENTION, 1 fichier(s) n'ont pas pu être relus");
+    expect(t).toMatch(/Sans contenu pour votre compte\r\n  Zones/);
+    expect(t).toContain("ATTENTION, la sauvegarde du projet P2 (Deux) n'a pas pu être jointe");
+  });
+});

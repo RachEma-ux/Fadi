@@ -177,6 +177,7 @@ Matrice générée couvrant 100 % des routes déclarées ; cas « dernier admin 
 8. **Suspension / réactivation** : `POST /admin/users/:id/suspend|reactivate` → révocation des sessions + libération des `projects.editing_lock` détenus.
 9. **Suppression (D-5)** :
    - `GET /auth/me/export` : export JSON des données personnelles (profil, appartenances, commentaires rédigés, journal d'audit le concernant).
+   - `GET /auth/me/export/complet` : archive ZIP de toutes les données du compte, avec ses fichiers et la sauvegarde de ses projets. Le sort de chaque table est déclaré dans `apps/api/src/lib/donnees-compte/registre.ts` ; une table sans déclaration fait échouer `registre.test.ts`.
    - `DELETE /auth/me` (mot de passe + confirmation) et `DELETE /admin/users/:id` : refus tant que l'utilisateur est **propriétaire de projets partagés** → proposer le transfert (`…/members/:userId/propriete`).
    - Sinon : `deletion_requested_at = now()`, sessions révoquées, connexion bloquée, courriel avec lien d'annulation (`cancel_deletion`, valable 30 j).
    - Tâche planifiée quotidienne (dans le worker) : au-delà de 30 jours → `status = 'deleted'`, anonymisation (e-mail remplacé par `deleted-<id>@invalid`, nom effacé, hash de mot de passe, TOTP et codes de secours supprimés), projets non partagés supprimés, commentaires et révisions conservés sous « Compte supprimé ».
