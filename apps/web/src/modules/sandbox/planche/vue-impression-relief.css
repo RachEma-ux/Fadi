@@ -1,0 +1,31 @@
+/* G21-a : un résumé d'état n'est jamais coupé ; il passe à la ligne, l'icône d'alerte reste devant le texte. */
+.planche-impression-relief .planche-section-resume {
+  flex-wrap: nowrap;
+  white-space: normal;
+}
+
+.planche-impression-relief .planche-section-resume > svg {
+  flex: none;
+}
+
+.planche-impression-relief .planche-section-resume > .planche-impression-ligne {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Références techniques : identifiant et empreinte entiers, coupés n'importe où plutôt que de déborder. */
+.planche-impression-relief .planche-impression-reference {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.planche-impression-relief .planche-impression-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.planche-impression-relief .planche-impression-actions > button {
+  min-height: 2.75rem;
+}

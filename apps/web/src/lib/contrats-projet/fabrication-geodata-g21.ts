@@ -26,12 +26,18 @@ export interface RaccordG21 {
 
 type Motif = "site" | "droits" | "echelle" | "profil" | "raccord" | "contours" | "terrain"
   | "couverture" | "controle" | "plateau" | "epaisseurs";
-export type ResultatG21 = { readonly ok: false; readonly motif: Motif }
+export type ResultatG21 = { readonly ok: false; readonly motif: Exclude<Motif, "couverture"> }
+  /** Relief à lacunes : un solide troué ne s'imprime pas ; le nombre de points sans altitude est dit, rien n'est comblé. */
+  | { readonly ok: false; readonly motif: "couverture"; readonly manquants: number; readonly total: number }
   | { readonly ok: true; readonly empreinteSite: string; readonly source: VersionK1;
     readonly echelle: number; readonly mode: DemandeG21["mode"]; readonly dimensionsMm: readonly number[];
     readonly contours?: { readonly exterieurs: number; readonly interieurs: number } };
 
-const refus = (motif: Motif): ResultatG21 => ({ ok: false, motif });
+const refus = (motif: Exclude<Motif, "couverture">): ResultatG21 => ({ ok: false, motif });
+const lacunes = (profils: readonly (readonly { readonly couverte: boolean }[])[]): ResultatG21 => ({
+  ok: false, motif: "couverture", manquants: profils.reduce((n, l) => n + l.filter(p => !p.couverte).length, 0),
+  total: profils.reduce((n, l) => n + l.length, 0),
+});
 const positif = (x: number) => Number.isFinite(x) && x > 0;
 const xy = (p: Point) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
 
@@ -84,13 +90,14 @@ export function controlerFabricationG21(
     || !positif(seuilMm)) return refus("profil");
   if (!k.terrain) return refus("terrain");
   const { profils, versionId, empreinteVersion } = k.terrain;
-  if (profils.length < 2 || profils[0]!.length < 2 || profils.some(l => l.some(p => !p.couverte))) return refus("couverture");
+  if (profils.length < 2 || profils[0]!.length < 2) return refus("terrain");
+  if (profils.some(l => l.some(p => !p.couverte))) return lacunes(profils);
   const grille = raccord.relief(k);
   if (!grille || grille.length !== profils.length || profils.some((l, i) =>
     grille[i]?.length !== l.length || l.some((_, j) => {
       const p = grille[i]![j];
       return !p || !xy(p) || !Number.isFinite(p.z);
-    }))) return refus("couverture");
+    }))) return refus("controle");
   const bilan = raccord.impression(grille, plateauMm, echelle, seuilMm);
   if (!bilan || bilan.dimensionsMm.length !== 3 || !Array.from(bilan.dimensionsMm).every(positif)
     || bilan.depasse.length !== 3) return refus("controle");

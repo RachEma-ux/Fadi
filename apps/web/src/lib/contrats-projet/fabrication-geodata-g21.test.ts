@@ -46,7 +46,7 @@ describe("G21 · préparation des contrôles de fabrication", () => {
   it("ne comble pas les lacunes de K1 et refuse une grille tronquée", () => {
     const { lire, contrat, attendu, impression, raccord } = preparation();
     expect(controlerFabricationG21(contrat, attendu, impression, () => true, raccord))
-      .toEqual({ ok: false, motif: "couverture" });
+      .toEqual({ ok: false, motif: "couverture", manquants: 1, total: 4 });
     expect(lire(impression, { relief: () => [] }).ok).toBe(false);
     expect(raccord.impression).not.toHaveBeenCalled();
   });

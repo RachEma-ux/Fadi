@@ -1088,7 +1088,7 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
-import { PanneauRelief, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
+import { PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../lib/i18n";
@@ -6115,7 +6115,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
     zero: plancheDe(indexPlanches).altitudeRef ?? null,
     systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
-  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
+  const { scene: terrainScene, commande: commandeK1, documentOuvert: documentK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
+  // G21-a : impression 3D du relief, proposée seulement quand le relief relu est posé sur le site du dessin.
+  const reliefImpression = reliefPourImpression(terrainScene, documentK1, repereK1, relireTerrainK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), "relief-du-site-mm.stl"));
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);
@@ -20913,6 +20916,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   montrer: montrerImpression,
                   surligner: setContoursImpression,
                   exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
+                  relief: reliefImpression,
                 } : null}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}

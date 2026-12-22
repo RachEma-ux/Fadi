@@ -73,6 +73,8 @@ export function useTerrainK1(revision: object, dessin: RepereDessinK1 | null, si
     };
   }, [actif, ouvrir, revision]);
   const courante = actif && lecture?.revision === revision ? lecture : null;
+  // G21-a : le document ouvert, pour une relecture au serveur au moment de fabriquer (droits courants).
+  const documentOuvert = useCallback(() => (actif ? fichier.current : null), [actif]);
   return { scene: courante?.scene ?? (sitePresent ? nonAtteste : absent),
-    commande: actif ? { ouvrir, charge: courante?.charge ?? false } : null };
+    commande: actif ? { ouvrir, charge: courante?.charge ?? false } : null, documentOuvert };
 }

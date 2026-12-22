@@ -12,7 +12,7 @@ export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";
  * Erreur d'un appel : `code` lisible par l'interface (réseau, compte, fermé, trop grand, demande, conflit, serveur). Un
  * 409 garde son corps (`corps`) : motif et état recompté par GeoData (jeu de contexte, T12-6).
  */
-export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "conflit" | "serveur";
+export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "conflit" | "serveur" | "droits";
 export class ErreurTerrainGeoData extends Error {
   constructor(readonly code: CodeErreurTerrain, readonly corps: unknown = null) {
     super(`Terrain GeoData : ${code}`);
@@ -27,6 +27,8 @@ export async function appel(adresse: string, init?: RequestInit): Promise<unknow
     throw new ErreurTerrainGeoData("reseau");
   }
   if (r.status === 401) throw new ErreurTerrainGeoData("compte");
+  // Usage refusé par GeoData pour la version (export, téléchargement…) : refus de droits, pas une panne.
+  if (r.status === 403) throw new ErreurTerrainGeoData("droits");
   if (r.status === 404 || r.status === 503) throw new ErreurTerrainGeoData("ferme");
   if (r.status === 413) throw new ErreurTerrainGeoData("trop-grand");
   if (r.status === 400) throw new ErreurTerrainGeoData("demande");

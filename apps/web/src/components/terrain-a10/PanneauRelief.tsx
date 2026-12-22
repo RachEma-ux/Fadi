@@ -86,3 +86,5 @@ export function PanneauRelief({ terrain, commande }: { readonly terrain: Terrain
 }
 
 export { useTerrainK1 } from "../../lib/contrats-projet/useTerrainK1";
+// G21-a : impression 3D du relief posé, même entrée que le relief (aucun client HTTP ici).
+export { reliefPourImpression, type ReliefImpression } from "./relief-impression";
