@@ -8,7 +8,12 @@ import { LANGUE } from "./index";
 export async function demarrerLangue(): Promise<void> {
   document.documentElement.lang = LANGUE;
   if (LANGUE !== "en") return;
-  const [{ Traducteur }, { demarrerTraductionDom }, dico] = await Promise.all([import("./traduire"), import("./dom"), import("./en.json")]);
+  const [{ Traducteur }, { demarrerTraductionDom }, dico, { EN }, { inscrireMessagesAnglais }] = await Promise.all([
+    import("./traduire"), import("./dom"), import("./en.json"),
+    // Messages anglais de la couche d'ergonomie (Planche) : une page en français ne les charge jamais.
+    import("../../modules/sandbox/messages-en"), import("../../modules/sandbox/messages-en-acces"),
+  ]);
+  inscrireMessagesAnglais(EN);
   const t = new Traducteur((dico as { default: Record<string, string> }).default);
   demarrerTraductionDom(t, document.body);
   const { alert: a, confirm: c, prompt: p } = window;
