@@ -11684,3 +11684,16 @@
     max-height: calc(100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }
+/* Panneau Locaux, « Trouver les pièces » : titre et croix sur une ligne. */
+.sandbox-planche .planche-recherche-locaux-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-recherche-locaux-tete h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}

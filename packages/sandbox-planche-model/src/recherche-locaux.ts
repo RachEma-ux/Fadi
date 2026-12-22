@@ -53,7 +53,10 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   if (!n) return erreur("niveau");
   // mesurerLocal attribue par altitude : ne jamais annoncer le mauvais niveau.
   if (Object.values(m.annotations?.niveaux ?? {}).some((autre) => autre.id !== niveau && Math.abs(autre.altitude - n.altitude) <= EPS_NIVEAU_LOCAL)) return erreur("altitude");
-  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau);
+  // L'empreinte native représente le pied du mur, pas une section horizontale à une autre hauteur.
+  // Un rattachement d'occurrence ne déplace pas son axe : exiger aussi que son pied soit à la cote recherchée.
+  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau &&
+    w.axe.length >= 2 && w.axe.every((p) => Math.abs(p.z - n.altitude) <= EPS_NIVEAU_LOCAL));
   if (ws.reduce((s, w) => s + w.axe.length, 0) > LIMITE_SOMMETS) return erreur("limite");
   if (ws.some((w) => !geometrieMurIntacte(m, w))) return erreur("mur");
 

@@ -527,6 +527,7 @@ const commandes: EntreeSandbox[] = [
   c("retenir-variante", "niveau", "arrow-merge", "Ctrl+Maj+Espace, Maj+B, Maj+T", "panneau-variantes", true),
   c("supprimer-variante", "niveau", "square-x", "Ctrl+Maj+Espace, Maj+B, Maj+X", "panneau-variantes", true),
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
+  c("trouver-pieces", "local", "fadi:trouver-pieces", "Ctrl+Maj+Espace, Maj+B, Maj+7", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
   // Famille F17, lot 7 (validation 107, maquettes f17-lot7) : zones thermiques dans le panneau Locaux, porte Bâtiment

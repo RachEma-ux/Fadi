@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { annuler, enregistrer, historiqueInitial } from "./historique";
 
@@ -61,6 +61,31 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     const hist = enregistrer(historiqueInitial(m), apres.modele, "Créer les locaux sélectionnés");
     expect(hist.passe).toHaveLength(1);
     expect(annuler(hist)?.present.modele).toBe(m);
+  });
+
+  it("n’unit pas deux murs en L rattachés au même niveau si leur pied est à Z 0 et Z 3", () => {
+    const { modele, id: rdc } = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+    const faire = (haut: number) => {
+      const r = ok(poserMurs(modele, [
+        trace(0, [0, 0], [5, 0], [5, 4]),
+        trace(haut, [5, 4], [0, 4], [0, 0]),
+      ], { epaisseur: 0.2, hauteur: 2.8, reference: "axe" }));
+      return rattacherOccurrencesNiveau(r.modele, mursDuModele(r.modele).map(w => w.occurrence), rdc).modele;
+    };
+    // Témoin positif : exactement les mêmes emprises coplanaires forment bien la pièce de 18,24 m².
+    const coplanaire = ok(rechercherLocaux(faire(0), rdc, plans)).recherche;
+    expect(coplanaire.candidats).toHaveLength(1);
+    expect(coplanaire.candidats[0]?.surface).toBeCloseTo(18.24, 5);
+
+    const croise = faire(3);
+    const avant = JSON.stringify(croise);
+    expect(mursDuModele(croise).map(w => w.axe[0]?.z)).toEqual([0, 3]);
+    const etat = ok(rechercherLocaux(croise, rdc, plans)).recherche;
+    expect(etat.murs).toHaveLength(1);
+    expect(etat.ouvertures).toEqual([[0, 0], [5, 4]]);
+    expect(etat.candidats).toEqual([]);
+    expect(creerLocauxTrouves(croise, etat, new Set(["1"]), String)).toEqual({ ok: false, motif: "selection" });
+    expect(JSON.stringify(croise)).toBe(avant);
   });
 
   it("refuse le modèle périmé, l'altitude ambiguë ou une clé non reconnue", () => {
