@@ -818,6 +818,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { contexteMemorise, memoriserContexte } from "./contexte-travail";
 import { BarreReperes, libellePlan } from "./BarreReperes";
+import { suivreClavier } from "./clavier-virtuel";
 import { PanneauReperes } from "./PanneauReperes";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
 import { type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
@@ -4201,7 +4202,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.saisie.inactive"));
       return;
     }
-    envoyer({ genre: "saisie", texte: saisie });
+    // Une étape sans valeur attendue ignore la saisie : le dire, plutôt que de laisser OK sans effet visible.
+    if (!envoyer({ genre: "saisie", texte: saisie }) && vue.mesures.saisie?.attendu === "aucune") setMessage(t("planche.saisie.inactive"));
     setTexte({ texte: saisie, statut: "valide" });
   }, [envoyer, envoyerTouche, rafraichir, setHauteurOeil, setTexte, setAttenteNomJalon, vue.mesures]);
   const validerRef = useRef(valider);
@@ -4226,6 +4228,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (volet) o.observe(volet);
     return () => o.disconnect();
   }, []);
+
+  // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
+  useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
+
+  // Réponse à une saisie validée (refus surtout) : montrée en entier au toucher, jusqu'à la frappe ou l'étape
+  // suivante.
+  const [saisieRepondue, setSaisieRepondue] = useState(false);
+  useEffect(() => setSaisieRepondue(false), [outilId, vue.consigne]);
 
   useEffect(() => {
     // Largeur de la fenêtre qui porte la Planche (page, ou fenêtre détachée redimensionnée) : barre d'actions du bandeau
@@ -21644,7 +21654,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         </div>
       )}
-      <footer className="planche-bas">
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
@@ -21678,7 +21688,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             const d = separerDiagnostic(etatBarre);
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
-                {refusVolume && !dans ? "" : " | "}
+                {refusVolume && !dans ? "" : <span className="planche-message-separateur"> | </span>}
                 <span>{d.message}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>
@@ -21992,6 +22002,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           className="planche-mesures"
           onSubmit={(e) => {
             e.preventDefault();
+            setSaisieRepondue(true);
             valider();
           }}
         >
@@ -22029,7 +22040,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 setMessage(t("planche.references.planche.extraire.abandon"));
               }
             }}
-            onChange={(e) => setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null)}
+            onChange={(e) => {
+              setSaisieRepondue(false);
+              setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null);
+            }}
           />
           {tirTelemetreRef.current && texte?.texte === tirTelemetreRef.current.texte && texte.statut === "frappe" && <small className="planche-mesures-source" data-planche-mesures-telemetre>{t("planche.telemetre.source")}</small>}
           {vue.mesures?.aide && <small className="planche-mesures-aide-tab" data-planche-mesures-aide-tab>{vue.mesures.aide}</small>}

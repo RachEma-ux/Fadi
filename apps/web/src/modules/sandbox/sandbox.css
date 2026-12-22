@@ -1130,20 +1130,6 @@
     padding-top: 1rem;
   }
 }
-/* Clavier qui réduit la fenêtre : la rangée de saisie se pose à son bord bas le temps de la saisie, au-dessus de la
-   navigation ; la consigne s'efface. OK garde le focus dans la rangée : elle ne bouge pas sous le doigt. */
-@media (max-width: 760px) and (max-height: 520px) {
-  .sandbox-planche .planche-pied:focus-within {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 1000;
-    background: var(--flottant-fond);
-    border-top: 1px solid var(--atelier-ligne);
-  }
-  .sandbox-planche .planche-pied:focus-within > .planche-bas {
-    display: none;
-  }
-}
 .sandbox-planche .planche.outils-replies .planche-outils .outil-libelle,
 .sandbox-planche .planche.outils-replies .planche-outils .outil-lot {
   display: none;
@@ -3821,6 +3807,72 @@
     max-height: calc(100% - var(--pied-h, 2.5rem) - (0.5rem + 2 * 54px + 0.85rem + 0.25rem + 36px - 1px) - 1rem);
     overflow-y: auto;
   }
+}
+/* Au toucher, la réponse à une saisie (refus surtout) se lit en entier : elle remplace la consigne et grandit vers le haut,
+   par-dessus le dessin, sans déplacer la rangée. */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-bas[data-planche-avis] {
+    position: relative;
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-etat {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    max-height: 40vh;
+    padding: 4px 8px;
+    overflow: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: var(--flottant-fond);
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-consigne,
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-message-separateur {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-pied:not([data-clavier]) {
+    position: relative;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] {
+    position: static;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] .planche-etat {
+    inset: auto 0 100%;
+  }
+}
+/* Clavier du téléphone ouvert pendant la saisie (clavier-virtuel.ts) : la rangée se pose juste au-dessus de lui ; la consigne
+   s'efface, une réponse à la saisie reste. */
+.sandbox-planche .planche-pied[data-clavier] {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--clavier-bord));
+  z-index: 1000;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
+  background: var(--flottant-fond);
+  border-top: 1px solid var(--atelier-ligne);
+  border-radius: 8px 8px 0 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] {
+  display: block;
+  flex: none;
+  min-height: 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] .planche-etat {
+  position: static;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] > :not(.planche-etat) {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] .planche-mesures {
+  flex: 1 1 142px;
 }
 @media (min-width: 761px) and (hover: none) and (pointer: coarse) {
   .sandbox-planche .planche-pied .planche-ok {

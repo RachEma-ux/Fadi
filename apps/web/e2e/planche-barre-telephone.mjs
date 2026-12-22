@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 // Planche au téléphone : rangée de saisie sans recouvrement (aide, Maj, Ctrl, Alt, Mesures, OK), consigne sur une ligne
 // au-dessus, langue et périphérique dans le menu ☰ « Réglages ». Recette autonome, sans compte ni réseau : la vraie Planche
 // et les vrais styles, montés dans une page éphémère avec la marge de la page Sandbox. À 761 px, rien ne change.
+// Clavier du téléphone (simulé : page réduite, ou fenêtre visible seule) : champ, OK et refus restent au-dessus, debout et couché.
 // CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-barre-telephone.mjs
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -48,25 +49,98 @@ const mesurer = () => {
   return { cadres, recouvrements, caches, pied, etat: { ...cadre(etat), coupe: s.textOverflow, blanc: s.whiteSpace, texte: etat.innerText.trim(), visible: document.elementFromPoint(cadre(etat).x + 8, cadre(etat).y + cadre(etat).h / 2)?.closest("[data-planche-etat]") === etat }, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 };
 
+/** Champ et OK entiers dans la fenêtre visible, au-dessus de tout ; message de refus entier, sans la consigne. */
+const visibles = (page) => page.evaluate(() => {
+  const vv = window.visualViewport, haut = vv.offsetTop, bas = vv.offsetTop + vv.height;
+  const vu = (s) => {
+    const e = document.querySelector(`.planche-pied ${s}`), r = e?.getBoundingClientRect();
+    return !!r && r.height > 0 && r.top >= haut - 0.5 && r.bottom <= bas + 0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  };
+  const etat = document.querySelector("[data-planche-etat]"), message = document.querySelector("[data-planche-message]");
+  return { champ: vu("[data-planche-mesures]"), ok: vu(".planche-ok"), message: !!message && vu("[data-planche-etat]") && etat.scrollHeight <= etat.clientHeight + 1 && etat.scrollWidth <= etat.clientWidth + 1, texte: message?.innerText.trim() ?? "", pose: document.querySelector(".planche-pied").dataset.clavier ?? null, bord: bas - document.querySelector(".planche-pied").getBoundingClientRect().bottom };
+});
+const INACTIVE = { fr: "Le champ Mesures n'accepte pas de valeur à cette étape.", en: "The Measurements field accepts no value at this step." };
+async function verifierClavier(page, racine, { la, largeur, hauteur, visible, langue }) {
+  const champ = racine.locator("[data-planche-mesures]"), ok = racine.locator(".planche-pied .planche-ok").last();
+  await page.evaluate(() => { window.okTouche = 0; document.querySelector(".planche-saisie .planche-ok").addEventListener("click", () => { window.okTouche++; }); });
+  const cas = [
+    ["page réduite", () => page.setViewportSize({ width: largeur, height: visible }), () => page.setViewportSize({ width: largeur, height: hauteur })],
+    ["fenêtre visible réduite", () => page.evaluate((h) => simulerClavier(h, 0), visible), () => page.evaluate(() => simulerClavier(null, null))],
+    ["fenêtre visible réduite et décalée", () => page.evaluate(([h, d]) => simulerClavier(h, d), [visible, hauteur - visible]), () => page.evaluate(() => simulerClavier(null, null))],
+  ];
+  // Sélection : aucune valeur n'est attendue, OK le dit (rien ne se passait).
+  await champ.fill("abc");
+  await ok.tap();
+  let sans = await visibles(page);
+  assert.ok(sans.message && sans.texte === INACTIVE[langue], `${la} : saisie sans objet annoncée ${JSON.stringify(sans)}`);
+  await champ.fill("");
+  await racine.locator('[data-planche-outil="ligne"]').first().click();
+  let appuis = 1;
+  for (const [nom, ouvrir, fermer] of cas) {
+    await champ.tap();
+    await ouvrir();
+    await page.waitForFunction(() => document.querySelector(".planche-pied").dataset.clavier === "ouvert");
+    await champ.fill("12");
+    let v = await visibles(page);
+    assert.equal(v.message, false, `${la}, ${nom} : la frappe efface la réponse précédente`);
+    assert.deepEqual([v.champ, v.ok, Math.abs(v.bord) <= 1], [true, true, true], `${la}, ${nom} : champ et OK juste au-dessus du clavier ${JSON.stringify(v)}`);
+    if (nom === "fenêtre visible réduite" && process.env.OUT) await page.waitForTimeout(300), await page.screenshot({ path: `${process.env.OUT}/clavier-${largeur}-${langue}.png` });
+    await champ.fill("abc");
+    await ok.tap();
+    appuis++;
+    assert.equal(await page.evaluate(() => window.okTouche), appuis, `${la}, ${nom} : OK agit au premier appui`);
+    v = await visibles(page);
+    assert.ok(v.message && /abc.*\[x, y, z\]/.test(v.texte), `${la}, ${nom} : refus lisible en entier ${JSON.stringify(v)}`);
+    assert.deepEqual([v.champ, v.ok], [true, true], `${la}, ${nom} : champ et OK visibles avec le refus`);
+    if (nom === "fenêtre visible réduite" && process.env.OUT) await page.waitForTimeout(300), await page.screenshot({ path: `${process.env.OUT}/refus-clavier-${largeur}-${langue}.png` });
+    await fermer();
+    await page.waitForFunction(() => document.querySelector(".planche-pied").dataset.clavier === undefined);
+    await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
+    v = await visibles(page);
+    assert.ok(v.message, `${la}, ${nom} : refus lisible en entier, clavier fermé ${JSON.stringify(v)}`);
+    if (nom === "fenêtre visible réduite" && process.env.OUT) await page.waitForTimeout(300), await page.screenshot({ path: `${process.env.OUT}/refus-${largeur}-${langue}.png` });
+    await champ.fill("");
+    await champ.blur();
+  }
+  // Sans clavier, Maj, Ctrl et Alt ne déplacent pas la rangée.
+  for (const mod of ["Maj", "Ctrl", "Alt"]) {
+    const b = racine.locator(`[data-planche-mod="${mod}"]`), y = () => b.evaluate((e) => e.getBoundingClientRect().y);
+    await b.scrollIntoViewIfNeeded();
+    const avant = await y();
+    await b.tap();
+    assert.ok(Math.abs((await y()) - avant) <= 0.5 && (await racine.locator(".planche-pied").getAttribute("data-clavier")) === null, `${la} : ${mod} ne déplace pas la rangée`);
+  }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
+async function ouvrir(langue, largeur, hauteur, tel) {
+  const ctx = await browser.newContext({ viewport: { width: largeur, height: hauteur }, ...(tel ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await ctx.newPage();
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await page.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
+  // Chrome pour Android et Safari pour iPhone : le clavier ne réduit que la fenêtre visible, la page garde sa hauteur.
+  await page.addInitScript(() => {
+    const vv = window.visualViewport, simule = { height: null, offsetTop: null };
+    for (const c of ["height", "offsetTop"]) { const lire = Object.getOwnPropertyDescriptor(VisualViewport.prototype, c).get; Object.defineProperty(vv, c, { get: () => simule[c] ?? lire.call(vv) }); }
+    window.simulerClavier = (height, offsetTop) => { Object.assign(simule, { height, offsetTop }); vv.dispatchEvent(new Event("resize")); };
+  });
+  await page.route("**/*", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/recette.css"><style>body{margin:0}#root{padding:14px}</style><div id="root"></div><script type="module" src="/recette.js"></script>` });
+    const f = outputFiles.find((x) => x.path.endsWith(path));
+    if (f) return route.fulfill({ body: f.text, contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://localhost/");
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.locator("[data-planche-etat]").waitFor({ state: "attached" });
+  return { ctx, page, erreurs };
+}
 try {
   for (const langue of ["fr", "en"]) for (const largeur of [320, 360, 390, 430, 761, 1280]) {
     const tel = largeur <= 760;
-    const ctx = await browser.newContext({ viewport: { width: largeur, height: 780 }, ...(tel ? { hasTouch: true, isMobile: true } : {}) });
-    const page = await ctx.newPage();
-    const erreurs = [];
-    page.on("pageerror", (e) => erreurs.push(e.message));
-    await page.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
-    await page.route("**/*", (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/recette.css"><style>body{margin:0}#root{padding:14px}</style><div id="root"></div><script type="module" src="/recette.js"></script>` });
-      const f = outputFiles.find((x) => x.path.endsWith(path));
-      if (f) return route.fulfill({ body: f.text, contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
-      return route.fulfill({ status: 404, body: "" });
-    });
-    await page.goto("http://localhost/");
-    await page.waitForFunction(() => !!window.fadiPlanche);
-    await page.locator("[data-planche-etat]").waitFor({ state: "attached" });
+    const { ctx, page, erreurs } = await ouvrir(langue, largeur, 780, tel);
     const racine = page.locator("[data-sandbox-planche]");
     await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
     if (!tel) {
@@ -101,22 +175,8 @@ try {
     await racine.locator("[data-planche-mesures]").fill("");
     assert.equal(await racine.locator("[data-planche-mesures]").evaluate((e) => getComputedStyle(e).fontSize), "16px", `${la} : police du champ (pas de zoom à la saisie)`);
 
-    // Clavier qui réduit la fenêtre pendant la saisie : le champ et OK restent entiers et libres ; OK agit au premier appui.
-    await racine.locator("[data-planche-mesures]").tap();
-    await page.setViewportSize({ width: largeur, height: 430 });
-    await racine.locator("[data-planche-mesures]").pressSequentially("1");
-    const clavier = await page.evaluate(() => ["[data-planche-mesures]", ".planche-ok"].map((s) => {
-      const e = document.querySelector(`.planche-pied ${s}`), r = e.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
-    }));
-    assert.deepEqual(clavier, [true, true], `${la} : champ et OK visibles, fenêtre de 430 px`);
-    assert.deepEqual((await page.evaluate(mesurer)).recouvrements, []);
-    if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/clavier-${largeur}-${langue}.png` });
-    await racine.locator("[data-planche-mesures]").fill("");
-    await page.evaluate(() => { window.okTouche = 0; document.querySelector(".planche-pied .planche-ok").addEventListener("click", () => { window.okTouche++; }); });
-    await racine.locator(".planche-ok").tap();
-    assert.equal(await page.evaluate(() => window.okTouche), 1, `${la} : OK agit au premier appui`);
-    await page.setViewportSize({ width: largeur, height: 780 });
+    // Clavier ouvert pendant la saisie, page réduite ou fenêtre visible seule réduite (page parfois décalée).
+    await verifierClavier(page, racine, { la, largeur, hauteur: 780, visible: 430, langue });
     await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
 
     // Langue et périphérique : menu ☰, rubrique « Réglages », libellés visibles, cibles de 44 px, effet gardé.
@@ -134,6 +194,17 @@ try {
     assert.equal(await zone.locator("[data-nav-peripherique-rapide]").inputValue(), "trackpad");
     assert.deepEqual(erreurs, []);
     console.log(la, "barre sans recouvrement, champ", m.cadres.mesure.l.toFixed(0), "px, consigne sur une ligne, Réglages OK");
+    await ctx.close();
+  }
+  // Téléphone couché, sous et au-dessus de la limite de 760 px.
+  for (const langue of ["fr", "en"]) for (const largeur of [740, 844]) {
+    const la = `couché ${largeur} ${langue}`;
+    const { ctx, page, erreurs } = await ouvrir(langue, largeur, 360, true);
+    const racine = page.locator("[data-sandbox-planche]");
+    await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
+    await verifierClavier(page, racine, { la, largeur, hauteur: 360, visible: 190, langue });
+    assert.deepEqual(erreurs, []);
+    console.log(la, "saisie au-dessus du clavier, refus entier, rangée stable OK");
     await ctx.close();
   }
 } finally { await browser.close(); }
