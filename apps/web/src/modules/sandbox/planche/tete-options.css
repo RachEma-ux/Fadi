@@ -3,9 +3,36 @@
   display: none;
 }
 @media (max-width: 760px), (max-height: 500px) {
-  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] > :not(.planche-options-tete, :has(> .planche-options-tete), [data-options-actions]),
-  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] > :has(> .planche-options-tete) > :not(.planche-options-tete) {
+  /* Pliée : la tête, les gestes du tracé, un refus (`data-options-refus`) et le bouton d'action dès qu'il est utilisable (`data-options-action`). */
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] :not(.planche-options-tete, .planche-options-tete *, :has(.planche-options-tete), [data-options-actions], [data-options-actions] *, [data-options-action]:enabled, [data-options-action]:enabled *, [data-options-refus], [data-options-refus] *, :has([data-options-action]:enabled, [data-options-refus])) {
     display: none;
+  }
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] :has([data-options-action]:enabled, [data-options-refus]) {
+    display: contents;
+  }
+  /* Annuler accompagne l'action ; seul, il n'a rien à annuler. */
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"]:not(:has([data-options-action="oui"]:enabled)) [data-options-action="annuler"] {
+    display: none;
+  }
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"]:has([data-options-action="oui"]:enabled, [data-options-refus]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding: 0.35rem 0.5rem;
+  }
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"]:has([data-options-action="oui"]:enabled, [data-options-refus]) .planche-options-tete.est-pliable {
+    flex: 1 1 9rem;
+  }
+  .sandbox-planche [data-options-pliees="oui"] [data-options-refus] {
+    flex: 1 1 100%;
+    margin: 0;
+    padding: 0 0.25rem 0.25rem;
+    font-size: 0.85rem;
+  }
+  .sandbox-planche [data-options-pliees="oui"] [data-options-action] {
+    flex: none;
+    min-height: 44px;
   }
   .sandbox-planche .planche-options-tete.est-pliable {
     flex: 1 0 100%;

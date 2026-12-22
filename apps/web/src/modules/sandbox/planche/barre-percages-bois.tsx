@@ -61,7 +61,7 @@ export function BarrePercagesBois({s,onSaisie,catalogue,lecture,valide,onConfirm
     <label>{t("direction")} <select value={s.axe} disabled={lecture} onKeyDown={stop} onChange={e=>onSaisie({...s,axe:e.target.value as SaisiePercagesBois["axe"]})}>
       {(["x","y","xy"] as const).map(a=><option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>
     <label>{t("trous")} <textarea value={s.trous} onChange={e=>onSaisie({...s,trous:e.target.value})} onKeyDown={stop} disabled={lecture} data-planche-percages-lignes/></label>
-    <button type="button" disabled={lecture||!valide} onClick={onConfirmer} data-planche-percages-confirmer>{t("confirmer")}</button>
-    <button type="button" disabled={!svgDisponible} onClick={onSvg} data-planche-percages-svg>{t("svg")}</button>
+    <button type="button" disabled={lecture||!valide} onClick={onConfirmer} data-options-action="oui" data-planche-percages-confirmer>{t("confirmer")}</button>
+    <button type="button" disabled={!svgDisponible} onClick={onSvg} data-options-action="oui" data-planche-percages-svg>{t("svg")}</button>
   </div>;
 }

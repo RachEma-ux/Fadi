@@ -87,7 +87,7 @@ export function PanneauProfiles({
           {t("planche.profiles.face")}
         </button>
       )}
-      <output className={erreur ? "planche-profiles-etat planche-profiles-erreur" : "planche-profiles-etat"} aria-live="polite" data-planche-profiles-section={section ? "ok" : "aucune"}>
+      <output className={erreur ? "planche-profiles-etat planche-profiles-erreur" : "planche-profiles-etat"} aria-live="polite" data-options-refus={erreur ? "" : undefined} data-planche-profiles-section={section ? "ok" : "aucune"}>
         {/* Données du projet (désignation, source du catalogue) : jamais traduites par la couche DOM. */}
         {section ? (
           <>
@@ -98,7 +98,7 @@ export function PanneauProfiles({
         ) : (erreur ?? t("planche.profiles.aucune"))}
       </output>
       {onPoser && (
-        <button type="button" disabled={lecture || !section} onClick={onPoser} data-planche-profiles-poser>
+        <button type="button" disabled={lecture || !section} onClick={onPoser} data-options-action="oui" data-planche-profiles-poser>
           {t("planche.profiles.poser")}
         </button>
       )}

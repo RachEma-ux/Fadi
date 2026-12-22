@@ -214,10 +214,49 @@ async function verifierPli(page, racine, la, langue) {
   await page.touchscreen.tap(...libre);
   await page.waitForFunction(() => document.querySelector("[data-planche-options-plier]").getAttribute("aria-expanded") === "false");
   assert.match(await resume(), /100\s?mm · 200\s?mm/, `${la} : résumé du Profilé`);
+  await tete.click();
+  await racine.locator('[data-planche-profiles-champ="hauteur"]').fill("100");
+  await tete.click();
+  assert.match(await resume(), /100\s?mm · 100\s?mm/, `${la} : section carrée, les deux côtés sont dits`);
 
   await page.keyboard.press("Escape");
   if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-profile-${la.replace(/ /g, "-")}.png` });
+  if (la.includes("390")) await verifierActionPliee(page, racine, la, langue, prendre);
   await racine.locator('[data-planche-outil="selection"]').first().evaluate((e) => e.click());
+}
+
+/** Toiture pliée : le refus d'un contour en L, puis le bouton qui pose un contour juste, restent sous les yeux. */
+async function verifierActionPliee(page, racine, la, langue, prendre) {
+  const tracer = async (points) => {
+    await prendre("selection", ["Escape", " "]);
+    await prendre("toiture", ["Control+Shift+Space", "Shift+B", "o"]);
+    for (const [x, y] of points) {
+      const p = await page.evaluate((q) => {
+        const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect(), e = window.fadiPlanche.versEcran(q);
+        const X = c.x + e.x, Y = c.y + e.y;
+        return { X, Y, libre: document.elementFromPoint(X, Y)?.tagName === "CANVAS" };
+      }, { x, y, z: 0 });
+      assert.ok(p.libre, `${la} : point ${x};${y} touchable`);
+      await page.mouse.move(p.X, p.Y);
+      await page.mouse.click(p.X, p.Y);
+      await page.waitForTimeout(120);
+    }
+    assert.equal(await racine.locator("[data-planche-options-plier]").getAttribute("aria-expanded"), "false", `${la} : Toiture pliée`);
+  };
+  const [statut, valider] = [racine.locator("[data-planche-toiture-apercu]"), racine.locator("[data-planche-toiture-valider]")];
+  await tracer([[-1, -1], [0, -1], [0, -0.5], [-0.5, -0.5], [-0.5, 0], [-1, 0], [-1, -1]]);
+  await racine.locator("[data-planche-toiture-apercu=refus]").waitFor();
+  assert.match(await statut.innerText(), langue === "fr" ? /contour convexe/ : /convex/, `${la} : refus lisible, barre pliée`);
+  assert.equal(await valider.isVisible(), false, `${la} : rien à valider sur un refus`);
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-toiture-refus-${langue}.png` });
+  await tracer([[-1, -1], [0, -1], [0, 0], [-1, 0], [-1, -1]]);
+  await racine.locator("[data-planche-toiture-apercu=pret]").waitFor({ state: "attached" });
+  const b = await valider.boundingBox();
+  assert.ok(b && b.height >= 43.9, `${la} : le bouton qui pose la toiture reste, barre pliée ${JSON.stringify(b)}`);
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-toiture-pret-${langue}.png` });
+  await valider.click();
+  await page.waitForFunction(() => window.fadiPlanche.pas() > 0);
+  await page.keyboard.press("Escape");
 }
 
 // Pour rejouer une partie : LANGUES=fr LARGEURS=390,844. Sans elles, tout est joué.

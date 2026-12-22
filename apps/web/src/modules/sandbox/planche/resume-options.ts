@@ -6,6 +6,8 @@ export interface ElementResume {
   readonly texte: string;
   /** Nom saisi par une personne : jamais traduit. */
   readonly nom: boolean;
+  /** Nombre saisi : deux nombres égaux sont deux valeurs (100 mm sur 100 mm). */
+  readonly nombre?: boolean;
 }
 export interface ResumeOptions {
   readonly elements: readonly ElementResume[];
@@ -13,8 +15,8 @@ export interface ResumeOptions {
   readonly manque: boolean;
 }
 
-/** `data-hors-resume` : réglage qui n'apprend rien en une ligne (mode de saisie). */
-const CHAMPS = 'input, select:not([data-hors-resume]), button[aria-pressed="true"]';
+/** `data-hors-resume` : réglage qui n'apprend rien en une ligne (mode de saisie, nombre de carreaux). */
+const CHAMPS = 'input:not([data-hors-resume]), select:not([data-hors-resume]), button[aria-pressed="true"]';
 /** Trois valeurs au plus : la ligne se lit d'un coup d'œil. */
 const RESUME_MAX = 3;
 const texteDe = (e: Element | null | undefined): string => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -45,7 +47,9 @@ function lire(e: Element): ElementResume | null {
   if (!valeur || /^0+([.,]0+)?$/.test(valeur)) return null;
   // L'unité suit le champ, ou termine son libellé : « Largeur (mm) ».
   const unite = i.nextElementSibling?.getAttribute("aria-hidden") === "true" ? texteDe(i.nextElementSibling) : (/\(([^()]{1,3})\)$/.exec(texteDe(i.closest("label")?.querySelector("span")))?.[1] ?? "");
-  return { texte: unite ? `${valeur}\u00a0${unite}` : valeur, nom: true };
+  // Un nombre sans unité ne dit rien sans son nom : « Segments 12 ».
+  const nomChamp = unite ? "" : (i.getAttribute("aria-label") ?? texteDe(i.closest("label")?.querySelector("span")));
+  return { texte: unite ? `${valeur}\u00a0${unite}` : `${nomChamp} ${valeur}`.trim(), nom: true, nombre: true };
 }
 
 /** `titre` : nom de l'outil, déjà écrit devant le résumé, donc jamais répété. `mesure` : valeur en cours, dite d'abord. */
@@ -55,7 +59,7 @@ export function resumerOptions(barre: Element, tete: Element, titre: string, mes
   for (const e of barre.querySelectorAll(CHAMPS)) {
     if (tete.contains(e) || e.closest("[data-options-actions]")) continue;
     const r = lire(e);
-    if (!r?.texte || r.texte === titre || elements.length === RESUME_MAX || elements.some((x) => x.texte === r.texte)) continue;
+    if (!r?.texte || r.texte === titre || elements.length === RESUME_MAX || elements.some((x, i) => x.texte === r.texte && !(r.nombre && (i > 0 || !mesure)))) continue;
     premier ??= e;
     elements.push(r);
   }

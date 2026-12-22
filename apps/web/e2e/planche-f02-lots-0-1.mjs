@@ -109,7 +109,7 @@ check(
   "survol du pan : panneau « 50,0 % · 26,6° », face plane",
   ((await panneauPente.locator("[data-planche-pente-valeur]").textContent()) ?? "") === "50,0 %" && ((await panneauPente.locator("[data-planche-pente-angle]").textContent()) ?? "") === "26,6°",
 );
-check("panneau : titre et raccourci", ((await panneauPente.textContent()) ?? "").includes("Lire la pente") && ((await panneauPente.textContent()) ?? "").includes("Q"));
+check("panneau : titre, raccourci en info-bulle", /^Lire la pente \(.*Q/.test((await panneauPente.locator(".planche-options-tete").getAttribute("title")) ?? ""));
 const corps = async () => (await page.locator("body").textContent()) ?? "";
 check("bulle dans la vue : « Pente 50,0 % · 26,6° · face plane »", (await corps()).includes("Pente 50,0 % · 26,6° · face plane"));
 check("barre d'état : consigne de lecture", (await corps()).includes("Lire la pente : face plane, 50,0 % (26,6°)."));

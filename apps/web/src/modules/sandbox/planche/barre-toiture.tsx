@@ -134,10 +134,10 @@ export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, on
           {cote("faitage", apercu?.altitudeFaitage)}
         </>
       )}
-      <span role="status" data-planche-toiture-apercu={apercu?.pret ? "pret" : erreur ? "refus" : "attente"}>
+      <span role="status" data-options-refus={erreur ? "" : undefined} data-planche-toiture-apercu={apercu?.pret ? "pret" : erreur ? "refus" : "attente"}>
         {erreur ?? (apercu?.pret ? t(mode === "lucarne" ? "planche.toiture.lucarne.apercu" : "planche.toiture.apercu") : mode === "lucarne" ? t("planche.toiture.lucarne.attente") : null)}
       </span>
-      <button type="button" className="planche-mur-commande" disabled={lecture || !apercu?.pret} onClick={onValider} data-planche-toiture-valider>
+      <button type="button" className="planche-mur-commande" disabled={lecture || !apercu?.pret} onClick={onValider} data-options-action="oui" data-planche-toiture-valider>
         {t(mode === "lucarne" ? "planche.toiture.lucarne.poser" : "planche.toiture.valider")}
       </button>
     </div>

@@ -300,10 +300,10 @@ export function BarreCalepinage({
             {etat.texte}
           </span>
         )}
-        <button type="button" className="planche-mur-commande est-principal" disabled={lecture || !possible} onClick={onCalepiner} data-planche-calepinage-poser>
+        <button type="button" className="planche-mur-commande est-principal" disabled={lecture || !possible} onClick={onCalepiner} data-options-action="oui" data-planche-calepinage-poser>
           {t("planche.calepinage.poser")}
         </button>
-        <button type="button" className="planche-mur-commande" onClick={onAnnuler} data-planche-calepinage-annuler>
+        <button type="button" className="planche-mur-commande" onClick={onAnnuler} data-options-action="annuler" data-planche-calepinage-annuler>
           {t("planche.calepinage.annuler")}
         </button>
       </div>
@@ -376,11 +376,11 @@ export function SectionCalepinage({
         <dd>{t("planche.calepinage.info.face.conservee")}</dd>
       </dl>
       <div className="planche-calepinage-ligne">
-        <button type="button" className="planche-mur-commande est-principal" disabled={lecture} onClick={onModifier} data-planche-calepinage-modifier>{t("planche.calepinage.modifier")}</button>
-        <button type="button" className="planche-mur-commande" onClick={onCopier} data-planche-calepinage-copier>{t("planche.calepinage.copier")}</button>
-        <button type="button" className="planche-mur-commande" onClick={onExporter} data-planche-calepinage-csv>{t("planche.calepinage.csv")}</button>
+        <button type="button" className="planche-mur-commande est-principal" disabled={lecture} onClick={onModifier} data-options-action="oui" data-planche-calepinage-modifier>{t("planche.calepinage.modifier")}</button>
+        <button type="button" className="planche-mur-commande" onClick={onCopier} data-options-action="oui" data-planche-calepinage-copier>{t("planche.calepinage.copier")}</button>
+        <button type="button" className="planche-mur-commande" onClick={onExporter} data-options-action="oui" data-planche-calepinage-csv>{t("planche.calepinage.csv")}</button>
       </div>
-      {note && <p role="status" data-planche-calepinage-note>{note}</p>}
+      {note && <p role="status" data-options-refus="" data-planche-calepinage-note>{note}</p>}
       <p className="planche-calepinage-aide">{t("planche.calepinage.info.aide")}</p>
       </PliableInfo>
     </section>

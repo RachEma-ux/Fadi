@@ -105,7 +105,19 @@ await page.waitForFunction(() => document.querySelector("[data-planche-etirer-lo
 check("allongement 0,60 au panneau : longueur 8,00 → 8,60 m", /^8,00\s+8,60 m$/.test(((await panneau.locator("[data-planche-etirer-longueur]").textContent()) ?? "").trim()), (await panneau.locator("[data-planche-etirer-longueur]").textContent()) ?? "");
 await page.screenshot({ path: `${OUT}/2a-etirer-deux-plans.png` });
 const pas0 = await pas();
+// Au téléphone, panneau plié : le bouton d'action reste dans la ligne dès qu'il est utilisable.
+const taille = page.viewportSize();
+for (const [largeur, hauteur] of [[844, 390], [390, 844]]) {
+  await page.setViewportSize({ width: largeur, height: hauteur });
+  const plier = panneau.locator("[data-planche-options-plier]");
+  if ((await plier.getAttribute("aria-expanded")) === "true") await plier.click();
+  const [action, champ, h] = [panneau.locator("[data-planche-etirer-appliquer]"), panneau.locator("[data-planche-etirer-allongement]"), await panneau.evaluate((e) => e.getBoundingClientRect().height)];
+  const boite = await action.boundingBox();
+  check(`${largeur} × ${hauteur}, plié : « Étirer » s'applique depuis la ligne`, (await action.isVisible()) && boite.height >= 43.9 && !(await champ.isVisible()) && h <= 120, `${JSON.stringify(boite)} ${h}`);
+  await page.screenshot({ path: `${OUT}/2a-etirer-plie-${largeur}.png` });
+}
 await panneau.locator("[data-planche-etirer-appliquer]").click();
+await page.setViewportSize(taille);
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
 let xs = (await sommets()).map((p) => p.x).sort((a, b) => a - b);
 check("bouton Étirer : un pas, extrémité à 8,60 m, origine fixe", proche(xs[0], 0) && proche(xs[xs.length - 1], 8.6), JSON.stringify(xs));

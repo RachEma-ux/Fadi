@@ -139,8 +139,8 @@ export function BarreCalerTexture({
         <button type="button" disabled={lecture} onClick={onFilDuBois} data-planche-caler-fil>{t("planche.caler.fil")}</button>
         <button type="button" disabled={lecture} aria-pressed={pipette !== null} onClick={onPipette} data-planche-caler-pipette>{t("planche.caler.pipette")}</button>
         <button type="button" disabled={lecture} onClick={onDefaut} data-planche-caler-defaut>{t("planche.caler.defaut")}</button>
-        <button type="button" className="est-principal" disabled={!possible || !lu.ok} onClick={onCaler} data-planche-caler-valider>{t("planche.caler.caler")}</button>
-        <button type="button" onClick={onAnnuler} data-planche-caler-annuler>{t("planche.caler.annuler")}</button>
+        <button type="button" className="est-principal" disabled={!possible || !lu.ok} onClick={onCaler} data-options-action="oui" data-planche-caler-valider>{t("planche.caler.caler")}</button>
+        <button type="button" onClick={onAnnuler} data-options-action="annuler" data-planche-caler-annuler>{t("planche.caler.annuler")}</button>
       </div>
       <p className="planche-mur-aide" data-planche-caler-aide>
         {pipette === "source" ? t("planche.caler.pipette.source") : pipette === "cibles" ? t("planche.caler.pipette.cibles") : t("planche.caler.aide")}

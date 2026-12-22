@@ -219,6 +219,6 @@ export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,va
       {option("socle",quelques("profondeurSocle","epaisseurSocle"))}
     </>}
     {!catalogue?.length&&<span role="status">{t("charger")}</span>}
-    <button type="button" disabled={lecture||!valide} onClick={confirmer} data-planche-agencement-confirmer>{t("confirma")}</button>
+    <button type="button" disabled={lecture||!valide} onClick={confirmer} data-options-action="oui" data-planche-agencement-confirmer>{t("confirma")}</button>
   </div>;
 }

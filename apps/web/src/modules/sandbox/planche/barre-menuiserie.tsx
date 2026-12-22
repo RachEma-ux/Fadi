@@ -22,7 +22,7 @@ function Champ({ c, saisie, onSaisie, lecture, libelle }: { c: ChampMenuiserie; 
   return (
     <label className="planche-mur-champ">
       {libelle && <span>{libelle}</span>}
-      <ChampNombre value={saisie[c]} inputMode={carreaux ? "numeric" : "decimal"} size={carreaux ? 2 : 5} disabled={lecture} aria-label={t(`planche.menuiserie.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-menuiserie-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode={carreaux ? "numeric" : "decimal"} size={carreaux ? 2 : 5} disabled={lecture} aria-label={t(`planche.menuiserie.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-hors-resume={carreaux || undefined} data-planche-menuiserie-champ={c} />
       {!carreaux && <span aria-hidden="true">m</span>}
     </label>
   );

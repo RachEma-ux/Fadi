@@ -36,9 +36,9 @@ export function BarreCharpenteBois({s,changer,toiture,niveau,erreur,lecture,vali
     {(Object.keys(champs) as Champ[]).map(k=><label key={k}>{champs[k]} <ChampNombre data-planche-charpente-champ={k} value={s[k]}
       inputMode={k==="provenance"?"text":"decimal"} maxLength={k==="provenance"?250:28}
       disabled={lecture} onChange={e=>changer({...s,[k]:e.target.value})} onKeyDown={e=>e.stopPropagation()}/></label>)}
-    <button type="button" disabled={lecture||!valide||!toiture} onClick={()=>configurer("apercu","")} data-planche-charpente-apercu>Aperçu</button>
-    <button type="button" disabled={lecture||!apercu} onClick={()=>configurer("poser","")} data-planche-charpente-poser>Poser la charpente</button>
-    <span role="status" data-planche-charpente-statut>{erreur?MOTIFS_CHARPENTE[erreur]:apercu?"Vérifiez les axes, puis posez la charpente.":""}</span>
+    <button type="button" disabled={lecture||!valide||!toiture} onClick={()=>configurer("apercu","")} data-options-action="oui" data-planche-charpente-apercu>Aperçu</button>
+    <button type="button" disabled={lecture||!apercu} onClick={()=>configurer("poser","")} data-options-action="oui" data-planche-charpente-poser>Poser la charpente</button>
+    <span role="status" data-options-refus={erreur?"":undefined} data-planche-charpente-statut>{erreur?MOTIFS_CHARPENTE[erreur]:apercu?"Vérifiez les axes, puis posez la charpente.":""}</span>
     <span>Fermes, pannes intermédiaires et liteaux : non évalués.</span>
   </div>;
 }

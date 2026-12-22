@@ -94,14 +94,14 @@ export function BarreMur({
       {COMMANDES_MUR.map((c) => {
         const d = disponibilite(c.id);
         return (
-          <button key={c.id} type="button" className="planche-mur-commande" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-planche-commande={c.id}>
+          <button key={c.id} type="button" className="planche-mur-commande" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-options-action="oui" data-planche-commande={c.id}>
             <Pictogramme picto={c.picto} /> {t(c.court)}
           </button>
         );
       })}
       {!valide && <span className="planche-mur-erreur" role="alert" data-planche-mur-erreur>{t(couchesInvalides ? "planche.mur.motif.couches" : "planche.mur.motif.parametres")}</span>}
       <MentionElement texte={mention} />
-      {note && <span className="planche-mur-note" role="status" data-planche-mur-note>{note}</span>}
+      {note && <span className="planche-mur-note" role="status" data-options-refus="" data-planche-mur-note>{note}</span>}
     </div>
   );
 }

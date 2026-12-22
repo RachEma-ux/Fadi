@@ -87,6 +87,6 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     {saisie.assise !== "aucune" && (["assiseHauteur","assiseRetrait"] as const).map(champ)}
     {saisie.assise === "socle" && champ("assiseEpaisseur")}
     {saisie.assise === "pieds" && (["piedLargeur","piedProfondeur"] as const).map(champ)}
-    <button type="button" onClick={onConfirmer} disabled={lecture || !valide} data-planche-caisson-confirmer>{t("planche.caisson.confirmer")}</button>
+    <button type="button" onClick={onConfirmer} disabled={lecture || !valide} data-options-action="oui" data-planche-caisson-confirmer>{t("planche.caisson.confirmer")}</button>
   </div>;
 }

@@ -139,10 +139,10 @@ export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }:
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-coplanaire-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!c.pret} onClick={appliquer} data-planche-coplanaire-appliquer>
             {t("planche.f02.coplanaire.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-coplanaire-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-coplanaire-annuler>
             {t("planche.f02.coplanaire.annuler")}
           </button>
         </div>
@@ -349,10 +349,10 @@ export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vu
           </table>
         )}
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!e.pret} onClick={appliquer} data-planche-etirer-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!e.pret} onClick={appliquer} data-planche-etirer-appliquer>
             {t("planche.f02.etirer.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-etirer-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-etirer-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -373,6 +373,7 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
         value={c.valeur}
         inputMode={c.repartition === "nombre" ? "numeric" : "decimal"}
         disabled={lecture}
+        aria-invalid={c.valeur.trim() === "" || undefined}
         aria-label={t(`planche.f02.chemin.champ.${c.repartition}` as CleMessage)}
         onKeyDown={arreter}
         onChange={(ev) => configurer("valeur", ev.target.value)}
@@ -476,10 +477,10 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-chemin-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!c.pret} onClick={appliquer} data-planche-chemin-appliquer>
             {t("planche.f02.chemin.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-chemin-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-chemin-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -554,10 +555,10 @@ export function PanneauProjeterFace({ vue, sep, configurer, appliquer, lecture }
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-projeter-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!p.pret} onClick={appliquer} data-planche-projeter-appliquer>
             {t("planche.f02.projeter.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-projeter-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-projeter-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -666,10 +667,10 @@ export function PanneauDeformer({ vue, sep, configurer, appliquer, lecture }: { 
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!d.pret} onClick={appliquer} data-planche-deformer-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!d.pret} onClick={appliquer} data-planche-deformer-appliquer>
             {t("planche.f02.deformer.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-deformer-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-deformer-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -799,10 +800,10 @@ export function PanneauPlier({ vue, sep, configurer, appliquer, lecture }: { vue
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-plier-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!p.pret} onClick={appliquer} data-planche-plier-appliquer>
             {t("planche.f02.plier.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-plier-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-plier-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
