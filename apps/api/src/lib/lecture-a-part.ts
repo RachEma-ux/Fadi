@@ -172,6 +172,9 @@ export class LecturesOccupees extends Error {}
 /** Réception d'une demande : compte ce qu'elle garde en mémoire, `false` quand il n'y a plus de place. */
 export type CompterOctets = (octets: number) => boolean;
 
+/** Ce compte lit déjà un fichier, ou fait déjà un calcul à part : sa demande suivante sera refusée jusque-là. */
+export const compteEnLecture = (compte: string): boolean => comptes.has(compte);
+
 /**
  * Donne une place à la lecture d'un compte, puis la rend. `null` : la demande est à refaire, parce que ce compte lit
  * déjà un fichier ou que trop de fichiers attendent. Un envoi lent ne prend pas la place d'une lecture : elle se prend

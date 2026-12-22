@@ -6,9 +6,9 @@
  */
 import { z } from "zod";
 import { MOTIFS_CONTRACTUELS, type LigneChiffrable } from "@parcours/sandbox-planche-model";
-import { avecPlaceDeLecture, DELAI_LECTURE_A_PART_MS, executerAPart } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, compteEnLecture, DELAI_LECTURE_A_PART_MS, executerAPart } from "./lecture-a-part.js";
 
-export type MotifMetreClasse = "portee_indisponible" | "chiffrage_occupe" | "chiffrage_delai" | "chiffrage_indisponible";
+export type MotifMetreClasse = "portee_indisponible" | "chiffrage_deja_en_cours" | "chiffrage_occupe" | "chiffrage_delai" | "chiffrage_indisponible";
 export type IssueMetreClasse = { readonly ok: true; readonly lignes: readonly LigneChiffrable[] } | { readonly ok: false; readonly motif: MotifMetreClasse };
 
 const sortie = z.object({
@@ -23,6 +23,8 @@ const sortie = z.object({
 
 /** `modele` : le texte JSON lu en base, relu et contrôlé par le processus. Ne lève jamais. */
 export async function lignesMetreClasseHorsFil(compte: string, modele: string, o: { readonly signal?: AbortSignal; readonly delaiMs?: number; readonly cible?: URL } = {}): Promise<IssueMetreClasse> {
+  // Même compte, autre onglet ou import en cours : la cause n'est pas la charge du serveur, elle se dit autrement.
+  if (compteEnLecture(compte)) return { ok: false, motif: "chiffrage_deja_en_cours" };
   const issue = await avecPlaceDeLecture(compte, (tour) => tour(() => executerAPart<unknown>({
     developpement: o.cible ?? new URL("./metre-classe.worker-dev.mjs", import.meta.url),
     production: o.cible ?? new URL("./metre-classe.worker.js", import.meta.url),

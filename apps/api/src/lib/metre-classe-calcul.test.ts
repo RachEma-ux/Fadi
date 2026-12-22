@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, copier, ecrireClassementMetre, grouper, lignesChiffrables, lireModelePlanche, modeleVide, v3 } from "@parcours/sandbox-planche-model";
-import { avecPlaceDeLecture } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, DEMANDES_MAX } from "./lecture-a-part.js";
 import { lignesMetreClasseHorsFil } from "./metre-classe-calcul.js";
 
 const categorie = { id: "cat1", lot: "Structure", codeOuvrage: "A", libelle: "Compartiments", unite: "m³" as const };
@@ -42,7 +42,14 @@ describe("métré classé du chiffrage hors de l'API", () => {
     expect(await lignesMetreClasseHorsFil("a", "{}")).toEqual({ ok: false, motif: "portee_indisponible" });
     expect(await lignesMetreClasseHorsFil("a", texte, { delaiMs: 1 })).toEqual({ ok: false, motif: "chiffrage_delai" });
     expect(await lignesMetreClasseHorsFil("a", texte, { cible: new URL("../testing/metre-classe-panne.mjs", import.meta.url) })).toEqual({ ok: false, motif: "chiffrage_indisponible" });
-    expect(await avecPlaceDeLecture("a", () => lignesMetreClasseHorsFil("a", texte))).toEqual({ ok: false, motif: "chiffrage_occupe" });
+    expect(await avecPlaceDeLecture("a", () => lignesMetreClasseHorsFil("a", texte))).toEqual({ ok: false, motif: "chiffrage_deja_en_cours" });
+    // D'autres comptes occupent toutes les places : là, c'est bien le serveur qui est occupé.
+    let finir = () => {};
+    const fin = new Promise<void>((r) => { finir = r; });
+    const autres = Array.from({ length: DEMANDES_MAX }, (_, i) => avecPlaceDeLecture(`autre-${i}`, (tour) => tour(() => fin)));
+    expect(await lignesMetreClasseHorsFil("a", texte)).toEqual({ ok: false, motif: "chiffrage_occupe" });
+    finir();
+    await Promise.all(autres);
     expect(await lignesMetreClasseHorsFil("a", texte, { signal: AbortSignal.abort() })).toEqual({ ok: false, motif: "chiffrage_indisponible" });
   }, 60_000);
 });

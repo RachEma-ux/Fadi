@@ -615,20 +615,34 @@ const joindreMatieres = (a: MatiereMetree, b: MatiereMetree): MatiereMetree =>
   a === undefined ? b : b === undefined ? a :
     a === "absente-ou-mixte" || b === "absente-ou-mixte" || a.id !== b.id ? "absente-ou-mixte" : a;
 
-/** Poses gardées par contenu ; un composant posé plus souvent se mesure de nouveau. */
+/** Poses gardées par contenu avant un premier tri ; au-delà de POSES_MAX, tout le contenu se mesure de nouveau. */
 const POSES_GARDEES = 512;
-interface MesureGardee { readonly acc: Readonly<Accumulateur>; readonly unites: number }
+const POSES_MAX = 20_000;
+/** Un tri garde les poses vues par les derniers parcours : l'aperçu, l'inventaire et une sélection se suivent. */
+const PARCOURS_GARDES = 4;
+interface MesureGardee { readonly acc: Readonly<Accumulateur>; readonly unites: number; vue: number }
+interface PosesGardees { readonly poses: Map<string, MesureGardee>; seuil: number }
+let parcours = 0;
 /**
  * Mesure de la géométrie propre d'un contenu dans un repère du monde. Un contenu n'est jamais modifié sur place : tant
  * que lui et sa pose restent, la mesure ne peut pas changer. Matière, balise et provenance n'en font pas partie.
  */
-const mesuresGardees = new WeakMap<Contexte, Map<string, MesureGardee>>();
+const mesuresGardees = new WeakMap<Contexte, PosesGardees>();
+
+/** Retire les poses qu'aucun parcours récent n'a vues : celles des positions passées d'un objet déplacé. */
+function trierPoses(g: PosesGardees): void {
+  for (const [pose, x] of g.poses) if (x.vue <= parcours - PARCOURS_GARDES) g.poses.delete(pose);
+  if (g.poses.size >= POSES_MAX) g.poses.clear();
+  // Le tri suivant attend que la taille double : son coût reste négligeable devant les mesures.
+  g.seuil = Math.min(POSES_MAX, Math.max(POSES_GARDEES, 2 * g.poses.size));
+}
 
 function mesureClassee(c: Contexte, W: Matrice4, budget: BudgetMetre): { readonly acc: Accumulateur; readonly nouvelles: number } {
-  const poses = mesuresGardees.get(c) ?? new Map<string, MesureGardee>();
+  const g = mesuresGardees.get(c) ?? { poses: new Map<string, MesureGardee>(), seuil: POSES_GARDEES };
   const pose = W.join(",");
-  const gardee = poses.get(pose);
+  const gardee = g.poses.get(pose);
   if (gardee) {
+    gardee.vue = parcours;
     engager(budget, gardee.unites);
     return { acc: { ...gardee.acc }, nouvelles: 0 };
   }
@@ -637,9 +651,9 @@ function mesureClassee(c: Contexte, W: Matrice4, budget: BudgetMetre): { readonl
   const acc = vide();
   mesurerGeometrie(c, W, acc, propre, true);
   engager(budget, propre.unites);
-  if (poses.size >= POSES_GARDEES) poses.clear();
-  poses.set(pose, { acc: { ...acc }, unites: propre.unites });
-  mesuresGardees.set(c, poses);
+  if (g.poses.size >= g.seuil) trierPoses(g);
+  g.poses.set(pose, { acc: { ...acc }, unites: propre.unites, vue: parcours });
+  mesuresGardees.set(c, g);
   return { acc, nouvelles: propre.unites };
 }
 
@@ -652,6 +666,7 @@ const UNITES_PAR_EMPREINTE = 100;
  * s'arrête et l'inventaire donne le motif.
  */
 export function* preparerMesuresClassees(m: Modele, limite: number = BUDGET_METRE_CLASSE): Generator<void, void, void> {
+  parcours++;
   const budget: BudgetMetre = { unites: 0, limite };
   let paquet = 0;
   function* visiter(c: Contexte, W: Matrice4, profondeur: number): Generator<void, void, void> {
@@ -676,6 +691,7 @@ export function* preparerMesuresClassees(m: Modele, limite: number = BUDGET_METR
 
 /** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
 export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre, limite: number = BUDGET_METRE_CLASSE): InventaireOccurrencesMetrees {
+  parcours++;
   const budget: BudgetMetre = { unites: 0, limite };
   const objets: MesureOccurrenceClassee[] = [];
   const chemin = portee.portee === "selection" ? (portee.chemin ?? []) : [];

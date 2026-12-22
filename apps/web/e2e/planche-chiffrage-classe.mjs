@@ -39,8 +39,8 @@ try {
   const page = await context.newPage(), erreurs = [];
   page.on("pageerror", e => erreurs.push(e.message));
   let controle = 0, apercuCharge = null, previsualisations = 0, publication = 0;
-  // Le métré se calcule à part sur le serveur : d'abord occupé, puis trop long, puis rendu quand la recette le permet.
-  const refus = ["chiffrage_occupe", "chiffrage_delai"];
+  // Le métré se calcule à part sur le serveur : d'abord pris par le même compte, puis occupé, puis trop long, puis rendu quand la recette le permet.
+  const refus = ["chiffrage_deja_en_cours", "chiffrage_occupe", "chiffrage_delai"];
   let rendre = () => {};
   const attendu = new Promise(ok => { rendre = ok; });
   const racine = "/projects/f114-estimation/sandbox/chiffrage";
@@ -57,7 +57,7 @@ try {
     if (path === racine + "/bordereaux/12") return json({ bordereau: prix });
     if (path === racine + "/estimatifs/lignes") {
       const p = r.postDataJSON();
-      if (p.portee !== "metre-classe") return json({ lignes: [] });
+      if (p.portee !== "metre-classe") return json({ error: "portee_indisponible" }, 422);
       assert.deepEqual(p, exact);
       if (refus.length) return json({ error: refus.shift() }, 503);
       controle++;
@@ -91,13 +91,16 @@ try {
   const panneau = page.locator("[data-planche-chiffrage]");
   await panneau.locator("[data-chiffrage-projet]").selectOption("f114-estimation");
   await panneau.locator("[data-chiffrage-bordereau]").selectOption("12");
-  await panneau.locator("[data-chiffrage-portee]").selectOption("metre-classe");
+  // Dessin trop grand pour la première portée : le panneau passe de lui-même au métré classé, sans s'ouvrir sur un refus.
+  await page.waitForFunction(() => document.querySelector("[data-chiffrage-portee]")?.value === "metre-classe");
   // La date déclarée se lit dans le format de la langue, jamais sous sa forme technique.
   assert.match(await panneau.locator("[data-section-pliable='bordereau'] > summary").textContent(), /20\/12\/2026/);
   assert.ok(!(await panneau.textContent()).includes("2026-12-20"));
   const groupes = panneau.locator("[data-chiffrage-classe]");
   const refusee = panneau.locator("[data-chiffrage-mesure='refusee']");
   for (const [motif, texte] of [
+    ["deja-en-cours", langue === "en" ? "A calculation or an import is already running on your account. Try again when it finishes. Quantities not evaluated."
+      : "Un calcul ou un import est déjà en cours sur votre compte. Réessayez quand il est fini. Quantités non évaluées."],
     ["occupe", langue === "en" ? "The server is busy. Quantities not evaluated." : "Le serveur est occupé. Quantités non évaluées."],
     ["delai", langue === "en" ? "The quantity calculation exceeded the server limit. Quantities not evaluated." : "Le calcul du métré a dépassé la limite du serveur. Quantités non évaluées."],
   ]) {
