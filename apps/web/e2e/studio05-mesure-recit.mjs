@@ -108,6 +108,9 @@ async function servicesDeRecette(page, journal) {
     }
     return r.fulfill({ status: 404, json: { error: "not_found" } });
   });
+  // ASP-L11 : le panneau Études lit les sources et les reçus de scénarios ; aucun ici (`studio05-scenarios.mjs` les couvre).
+  await page.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
+  await page.route((url) => /^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(url.pathname), (r) => r.fulfill({ json: { scenarios: [] } }));
 }
 
 // Brouillon courant, tel que Livrer l'exporte : base de l'étude enregistrée de recette.
