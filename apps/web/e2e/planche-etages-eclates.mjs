@@ -80,6 +80,46 @@ async function charger(page) {
   await posee(page);
   for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
 }
+/** Le dessin entier est dans la vue, au téléphone entre les outils et la colonne. */
+const entier = (page) => page.evaluate(() => {
+  const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
+  const etroit = innerWidth <= 760;
+  const [g, d] = etroit ? [document.querySelector(".planche-outils").getBoundingClientRect().right, document.querySelector(".planche-colonne").getBoundingClientRect().left] : [c.left, c.right];
+  return [0, 10].every((x) => [0, 7].every((y) => [0, 8.8].every((z) => { const e = window.fadiPlanche.versEcran({ x, y, z }); return e && e.x + c.left >= g && e.y >= 0 && e.x + c.left <= d && e.y <= c.height; })));
+});
+const camera = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.camera()));
+/** Ouverture : le dessin est cadré ; une vue bougée pendant le chargement, une Planche vide ou un enregistrement ne le sont pas. */
+async function ouverture(largeur) {
+  const { c, page } = await ouvrir(largeur, largeur < 760);
+  const l = `${largeur} px`;
+  const vide = await camera(page);
+  await page.waitForFunction(() => document.querySelector("[data-planche-brouillon]")?.getAttribute("data-sauvegarde") !== "chargement");
+  await posee(page);
+  check(`${l} : Planche vide, la vue ne bouge pas`, (await camera(page)) === vide);
+  await charger(page);
+  check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
+  await page.screenshot({ path: `${out}/0-ouverture-${largeur}.png` });
+  const cadree = await camera(page);
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  check(`${l} : enregistrée puis relue, la vue ne bouge pas`, (await camera(page)) === cadree);
+  // Molette tournée sans arrêt pendant qu'une autre Planche se charge : la vue reste celle de la personne.
+  await page.evaluate(() => {
+    const avant = window.fadiPlanche.modele();
+    const toile = document.querySelector("[data-planche-vue] canvas");
+    const b = toile.getBoundingClientRect();
+    const tourner = () => {
+      if (window.fadiPlanche.modele() !== avant) return void (window.__bougee = true);
+      toile.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true }));
+      setTimeout(tourner, 4);
+    };
+    tourner();
+  });
+  await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(modele));
+  await page.waitForFunction(() => window.__bougee === true);
+  await posee(page);
+  check(`${l} : vue bougée avant la fin du chargement, elle n'est pas reprise`, !(await entier(page)));
+  await c.close();
+}
 /** Première image du .zip « série d'images des scènes » (rangée sans compression). */
 async function imageDeSerie(page, nom) {
   await page.locator("[data-planche-vue]").focus();
@@ -296,6 +336,8 @@ async function doigt() {
 
 try {
   mkdirSync(out, { recursive: true });
+  await ouverture(1280);
+  await ouverture(390);
   await souris();
   await doigt();
 } finally {

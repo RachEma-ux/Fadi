@@ -4094,6 +4094,17 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /** Tout le dessin tient dans la vue, hors `marges`, à une taille lisible (un dixième de la vue au moins). */
+  estCadre(boite: { min: Vec3; max: Vec3 }, marges = { gauche: 0, droite: 0, haut: 0, bas: 0 }): boolean {
+    const coins = [boite.min.x, boite.max.x].flatMap((x) => [boite.min.y, boite.max.y].flatMap((y) => [boite.min.z, boite.max.z].map((z) => this.versEcran({ x, y, z }))));
+    if (coins.some((c) => c === null)) return false;
+    const xs = coins.map((c) => c!.x);
+    const ys = coins.map((c) => c!.y);
+    const [g, d, h, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return g >= marges.gauche && h >= marges.haut && d <= this.largeur - marges.droite && b <= this.hauteur - marges.bas
+      && Math.max((d - g) / this.largeur, (b - h) / this.hauteur) >= 0.1;
+  }
+
   /** Zoom fenêtre : la zone écran [de, a] remplit la vue. */
   zoomFenetre(de: Point2, a: Point2): void {
     const cx = (de.x + a.x) / 2;

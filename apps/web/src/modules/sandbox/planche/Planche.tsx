@@ -1933,6 +1933,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [chargeId, setChargeId] = useState(0);
   /** Avance à la fin de chaque chargement de dessin (annonce « projet.ouvert » aux extensions). */
   const [dessinCharge, setDessinCharge] = useState(0);
+  /** Caméra au début du chargement : si elle a bougé à la fin, la vue a été choisie (personne, scène, session) et reste. */
+  const cameraAvantOuverture = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
       const id = indexRef.current.courante;
@@ -3258,6 +3260,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     return { min, max };
   }, []);
+  // Planche ouverte (premier affichage, autre Planche, fichier importé) : si la vue ne montre pas tout le dessin, il est
+  // cadré comme par « Cadrer ». Une Planche relue après son enregistrement ne passe pas par ici : la vue ne bouge pas.
+  const ouvertureCadree = useRef(0);
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v || dessinCharge === 0 || ouvertureCadree.current === dessinCharge) return;
+    ouvertureCadree.current = dessinCharge;
+    const avant = cameraAvantOuverture.current;
+    if (avant && JSON.stringify(v.etatCamera()) !== JSON.stringify(avant)) return;
+    const boite = v.emprise();
+    const { cadre, couvert } = margesOuverture(racineRef.current);
+    if (boite && !v.estCadre(boite, couvert)) v.cadrer(boite, cadre);
+  }, [dessinCharge, webgl]);
   const zoomSelection = useCallback(() => {
     const b = boiteSelection();
     if (b) vueRef.current?.cadrer(b, margesVue(racineRef.current));
@@ -4328,6 +4343,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     let annule = false;
     setBrouillonCharge(false);
+    cameraAvantOuverture.current = vueRef.current?.etatCamera() ?? null;
     void (async () => {
       try {
         const idx = await chargerIndex();
@@ -22264,6 +22280,23 @@ function margesVue(racine: HTMLElement | null): { gauche: number; droite: number
     haut: haut ? Math.max(0, haut.bottom - r.top) : 0,
     bas: pied ? Math.max(0, r.bottom - pied.top) : 0,
   };
+}
+
+/** Ouverture : au téléphone, outils, colonne et barre d'actions sont posés sur la vue ; le dessin se cadre entre eux. */
+function margesOuverture(racine: HTMLElement | null): { cadre: ReturnType<typeof margesVue>; couvert?: ReturnType<typeof margesVue> } {
+  const m = margesVue(racine);
+  if (!racine || !(racine.ownerDocument.defaultView ?? window).matchMedia("(max-width: 760px)").matches) return { cadre: m };
+  const r = racine.getBoundingClientRect();
+  const boite = (sel: string) => { const b = racine.querySelector(sel)?.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
+  const [outils, colonne, actions] = [boite(".planche-outils"), boite(".planche-colonne"), boite("[data-barre-actions]")];
+  const cadre = {
+    gauche: outils ? Math.max(0, outils.right - r.left) : 0,
+    droite: colonne ? Math.max(0, r.right - colonne.left) : 0,
+    // Barre d'actions à sa place, en haut ; déplacée plus bas par la personne, elle ne compte pas.
+    haut: Math.max(m.haut, actions && actions.bottom - r.top < r.height / 2 ? actions.bottom - r.top : 0),
+    bas: m.bas,
+  };
+  return { cadre, couvert: cadre };
 }
 
 /** Boîte Texte 3D (§4.14, P-7 : police géométrique intégrée) : texte, hauteur, plein, extrusion ; OK place au curseur. */
