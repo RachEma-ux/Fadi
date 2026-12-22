@@ -217,12 +217,28 @@ try {
   await champ("hauteurFenetre").fill("1,70");
   await champ("allege").fill("0,80");
   await rapport.locator("summary").click();
+  // Le scan ne connaît aucune hauteur : le champ est vide, et une hauteur qui contredit le DXF se dit et bloque la pose.
+  check("la barre Baie ne fournit aucune hauteur au scan", await champ("hauteurPorteScan").inputValue() === "");
+  await champ("hauteurPorteScan").fill("2,30");
+  const contradiction = rapport.locator('[data-planche-murs-scan-lot-motif="cotes-contradictoires"]');
+  await contradiction.waitFor({ state: "attached" });
+  check("contradiction DXF 2,14 m et scan 2,30 m dite, sans rien poser", /DXF hauteur 2,14 m.*Scan hauteur 2,30 m/.test(await contradiction.innerText()) &&
+    await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').isVisible() && await appliquer.isDisabled() && (await pas()) === pasAvant);
+  await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/contradiction.png` });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').scrollIntoViewIfNeeded();
+  check("390 : les champs et l'avis tiennent dans le panneau", await lot.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+  await page.screenshot({ path: `${OUT}/contradiction-390.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await champ("hauteurPorteScan").fill("2,14");
+  await contradiction.waitFor({ state: "detached" });
 
   await page.waitForFunction(() => document.querySelectorAll('[data-planche-murs-scan-lot-motif="repris"]').length === 2);
   check("aperçu : rapports DXF, doublon raster, un trait raster ignoré et ouverture hors mur", (await rapport.locator('[data-planche-murs-scan-lot-motif="doublon-raster"]').count()) === 1 &&
     (await rapport.locator('[data-planche-murs-scan-lot-motif="trait-non-repris"]').count()) === 1 &&
     /A-PORTES-ID.*X.*Y/.test(await rapport.locator('[data-planche-murs-scan-lot-motif="sans-mur"]').innerText()));
-  check("deux baies DXF montrées sur la scène native, avec la baie raster conservée", (await page.evaluate(() => window.fadiPlanche.propositionsMurs()))?.baies === 3);
+  check("deux baies DXF montrées sur la scène native, l'ouverture vue aussi par le scan comptée une fois", (await page.evaluate(() => window.fadiPlanche.propositionsMurs()))?.baies === 3);
   check("aucune mutation en aperçu ; poser interdit avant les trois décisions", (await pas()) === pasAvant && JSON.stringify(await modele()) === JSON.stringify(avant) && await appliquer.isDisabled());
   for (const [num, choix] of [[1, "accepter"], [2, "accepter"], [3, "rejeter"]]) {
     await panneau.locator(`[data-planche-murs-scan-${choix}]`).click();

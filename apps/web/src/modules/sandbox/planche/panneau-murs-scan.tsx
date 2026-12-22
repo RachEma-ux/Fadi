@@ -23,7 +23,7 @@ export interface LignePropositionScan {
   readonly etat: EtatPropositionScan;
 }
 
-export type ChampLotMursScan = "actif" | "niveau" | "porte" | "fenetre" | "hauteurMur" | "hauteurPorte" | "hauteurFenetre" | "allege";
+export type ChampLotMursScan = "actif" | "niveau" | "porte" | "fenetre" | "hauteurMur" | "hauteurPorte" | "hauteurFenetre" | "allege" | "hauteurPorteScan" | "hauteurFenetreScan" | "allegeScan";
 export interface PropsLotMursScan {
   readonly actif: boolean;
   readonly niveaux: readonly { id: string; nom: string }[];
@@ -35,6 +35,12 @@ export interface PropsLotMursScan {
   readonly hauteurPorte: string;
   readonly hauteurFenetre: string;
   readonly allege: string;
+  /** Cotes des ouvertures vues par le scan : vides au départ, jamais reprises de la barre Baie. */
+  readonly hauteurPorteScan: string;
+  readonly hauteurFenetreScan: string;
+  readonly allegeScan: string;
+  /** Genres d'ouvertures vus par le scan. */
+  readonly genresScan: readonly ("porte" | "fenetre")[];
   readonly rapport: readonly LigneRapportScan[];
   readonly pret: boolean;
   readonly modifier: (champ: ChampLotMursScan, valeur: string | boolean) => void;
@@ -140,8 +146,9 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                       <option value="">{t("planche.murs-scan.lot.choisir-niveau")}</option>
                       {lot.niveaux.map((x) => <option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
                     </select></td></tr>
-                  {(["hauteurMur", "porte", "hauteurPorte", "fenetre", "hauteurFenetre", "allege"] as const).map((champ) => {
+                  {(["hauteurMur", "porte", "hauteurPorte", "fenetre", "hauteurFenetre", "allege", "hauteurPorteScan", "hauteurFenetreScan", "allegeScan"] as const).map((champ) => {
                     if ((champ === "hauteurPorte" && !lot.porte) || ((champ === "hauteurFenetre" || champ === "allege") && !lot.fenetre)) return null;
+                    if ((champ === "hauteurPorteScan" && !lot.genresScan.includes("porte")) || ((champ === "hauteurFenetreScan" || champ === "allegeScan") && !lot.genresScan.includes("fenetre"))) return null;
                     return (
                       <tr key={champ}>
                         <td><label htmlFor={`planche-scan-${champ}`}>{t(`planche.murs-scan.lot.${champ}`)}</label></td>
@@ -158,6 +165,11 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                   })}
                 </tbody>
               </table>
+              {(["cotes-contradictoires", "cotes-scan-absentes"] as const).map((motif) => {
+                const k = lot.rapport.filter((l) => l.motif === motif).length;
+                return k > 0 && <p key={motif} className={motif === "cotes-contradictoires" ? "planche-scinder-erreur" : "planche-reduire-note"} role="status" data-planche-murs-scan-lot-avis={motif}>
+                  {t(motif === "cotes-contradictoires" ? "planche.murs-scan.lot.contradiction" : "planche.murs-scan.lot.sans-cotes", { n: String(k) })}</p>;
+              })}
               <button type="button" className="est-principal" disabled={!lot.pret || p.lecture} onClick={lot.appliquer} data-planche-murs-scan-lot-appliquer>{t("planche.murs-scan.lot.appliquer")}</button>
               <div data-planche-murs-scan-lot-rapport><SectionPliable nom="rapport-sources" titre={t("planche.murs-scan.lot.rapport")} resume={t("planche.murs-scan.lot.rapport.resume", { n: String(lot.rapport.length) })}>
                 <ul>{lot.rapport.map((l, i) => (
@@ -165,6 +177,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                     {t(`planche.murs-scan.lot.source.${l.source}`)} · {l.calque ? `${l.calque} / ` : ""}{l.id}
                     {l.genre ? ` · ${t(`planche.murs-scan.lot.genre.${l.genre}`)}` : ""}
                     {" · "}{t(`planche.murs-scan.lot.motif.${l.motif}`)}
+                    {l.cotes && (["dxf", "scan"] as const).map((s) => ` · ${t(`planche.murs-scan.lot.source.${s === "scan" ? "raster" : s}`)} ${t("planche.murs-scan.lot.cotes", { h: n(l.cotes![s].hauteur), a: n(l.cotes![s].allege) })}`)}
                     {l.position && ` · (X ${n(l.position.x)} ; Y ${n(l.position.y)}) m`}
                   </li>
                 ))}</ul>
