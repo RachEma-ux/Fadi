@@ -4,7 +4,7 @@ import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_SOLEIL as M } from "./messages-soleil";
 import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
-import { etiquettesAzimut, joursDansAnnee, lectureAnimee, minuteCurseur, segmentsCourse } from "./course-affichage";
+import { bornesJournee, dateLocale, etiquettesAzimut, fuseauValide, joursDansAnnee, lectureAnimee, minuteCurseur, minuteSuivante, segmentsCourse } from "./course-affichage";
 import { LANGUE } from "../../../lib/i18n";
 import "./soleil.css";
 
@@ -56,7 +56,7 @@ const JOUR = 1440 * MINUTE;
 const LARGEUR = 360, HAUTEUR = 120;
 
 function aujourdhui(): string {
-  return new Date().toISOString().slice(0, 10);
+  return dateLocale(new Date());
 }
 function dateDuRang(annee: number, rang: number): string {
   return new Date(Date.UTC(annee, 0, rang)).toISOString().slice(0, 10);
@@ -91,28 +91,35 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
     ...(site?.position ? { reference: { id: site.id, revision: site.revision, source: site.position.source, hypothese: site.position.hypothese } } : {}),
   } : null;
   const instants = instantsCivils(`${date}T${texteMinute(minute)}`, fuseau.trim());
-  const minuit = instantsCivils(`${date}T00:00`, fuseau.trim())[0] ?? instantsCivils(`${date}T01:00`, fuseau.trim())[0];
+  // Journée civile du fuseau (23, 24 ou 25 heures), indépendante de l'instant choisi : le diagramme reste dessiné
+  // même quand la minute choisie n'existe pas ou se répète ; seul le point de l'instant manque alors.
+  const bornes = bornesJournee(date, fuseau.trim());
   let journee: CourseSite | null = null, heure: CourseSite | null = null;
+  if (lieuSolaire && bornes) {
+    try { journee = courseSite(lieuSolaire, bornes.debut, bornes.fin, 10); } catch { journee = null; }
+  }
   if (lieuSolaire && instants.length === 1) {
-    try {
-      heure = courseSite(lieuSolaire, instants[0]!, instants[0]! + 60 * MINUTE, 10);
-      if (minuit !== undefined) journee = courseSite(lieuSolaire, minuit, minuit + JOUR, 10);
-    } catch { heure = null; }
+    try { heure = courseSite(lieuSolaire, instants[0]!, instants[0]! + 60 * MINUTE, 10); } catch { heure = null; }
   }
 
-  const fuseauValide = fuseauSaisi && instantsCivils(`${date}T12:00`, fuseau.trim()).length > 0;
-  const anime = lectureAnimee(lecture, heure !== null, lieuValide, fuseauValide);
+  const fuseauOk = fuseauValide(fuseau, date);
+  const anime = lectureAnimee(lecture, lieuValide, fuseauOk);
+  // Fuseau vidé ou devenu invalide (ou emplacement retiré) pendant la lecture : la lecture s'arrête, le bouton
+  // revient à « Lecture » ; elle ne reprendrait pas seule quand le fuseau redevient valide.
+  useEffect(() => {
+    if (lecture && !anime) definirLectureAnim(false);
+  }, [lecture, anime]);
   useEffect(() => {
     if (!anime) return;
-    const t = setInterval(() => definirMinute(m => (m + 10) % 1440), 250);
+    const t = setInterval(() => definirMinute(m => minuteSuivante(m, date, fuseau.trim())), 250);
     return () => clearInterval(t);
-  }, [anime]);
+  }, [anime, date, fuseau]);
 
   const x = (azimut: number) => (azimut / 360) * LARGEUR;
   const y = (hauteur: number) => HAUTEUR - (Math.max(0, hauteur) / 90) * HAUTEUR;
   const jour = journee?.points.filter(p => p.hauteur > 0) ?? [];
   function deplacer(e: PointerEvent<SVGSVGElement>) {
-    if (!svg.current || !jour.length || !minuit || (e.type === "pointermove" && e.buttons !== 1)) return;
+    if (!svg.current || !jour.length || (e.type === "pointermove" && e.buttons !== 1)) return;
     const r = svg.current.getBoundingClientRect();
     const az = ((e.clientX - r.left) / r.width) * 360;
     const proche = jour.reduce((a, b) => Math.abs(b.azimut - az) < Math.abs(a.azimut - az) ? b : a);
@@ -156,24 +163,24 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
             <input type="range" min={0} max={1430} step={10} value={minute} onChange={e => definirMinute(Number(e.target.value))} />
           </label>
           <div className="as-soleil-ligne-controles">
-            <button type="button" aria-pressed={lecture} onClick={() => definirLectureAnim(v => !v)}>{lecture ? M.pause : M.lecture}</button>
+            <button type="button" aria-pressed={anime} onClick={() => definirLectureAnim(!anime)}>{anime ? M.pause : M.lecture}</button>
             <label>{M.date}<input type="date" value={date} onChange={e => e.target.value && definirDate(e.target.value)} /></label>
             <label>{M.fuseau}<input translate="no" value={fuseau} onChange={e => definirFuseau(e.target.value)} /></label>
           </div>
         </fieldset>
         {!lieuValide && <p role="status">{M.controlesNonEvalues}</p>}
         {lieuValide && !fuseauSaisi && <p role="status">{M.fuseauNonEvalue}</p>}
-        {lieuValide && fuseauSaisi && instants.length !== 1 && <p role="alert">{M.instantInvalide}</p>}
+        {lieuValide && fuseauSaisi && instants.length !== 1 && !anime && <p role="alert">{M.instantInvalide}</p>}
       </SectionPliee>
       <SectionPliee titre={M.course} resume={resumeCourse}>
-        {journee && position ? (
+        {journee ? (
           <figure className="as-soleil-diagramme">
             <svg ref={svg} viewBox={`-28 -8 ${LARGEUR + 40} ${HAUTEUR + 30}`} role="img" aria-label={M.diagramme}
               onPointerDown={deplacer} onPointerMove={deplacer}>
               {[0, 30, 60, 90].map(h => <g key={h}><line x1={0} x2={LARGEUR} y1={y(h)} y2={y(h)} className="as-soleil-grille" /><text x={-6} y={y(h) + 3} textAnchor="end">{h}°</text></g>)}
               {[0, 90, 180, 270, 360].map(a => <g key={a}><line x1={x(a)} x2={x(a)} y1={0} y2={HAUTEUR} className="as-soleil-grille" /><text x={x(a)} y={HAUTEUR + 14} textAnchor="middle">{etiquettesAzimut(LANGUE)[a / 90]}</text></g>)}
               {segmentsCourse(jour, x, y).map((points, i) => <polyline key={i} className="as-soleil-courbe" points={points} />)}
-              {position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
+              {position && position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
             </svg>
             <figcaption>{M.legendeDiagramme}</figcaption>
           </figure>

@@ -2,6 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SiteOuvert } from "../../../lib/sites/client";
 import { lectureSite, SoleilSite } from "./SoleilSite";
+import * as affichage from "./course-affichage";
+
+// Câblage (relecture P3, point 5) : SoleilSite décide de la lecture animée par fuseauValide et lectureAnimee.
+vi.mock("./course-affichage", async (original) => {
+  const reel = await original<typeof import("./course-affichage")>();
+  return { ...reel, fuseauValide: vi.fn(reel.fuseauValide), lectureAnimee: vi.fn(reel.lectureAnimee) };
+});
 
 const site = { id: "site-1", revision: 2 } as SiteOuvert;
 
@@ -53,5 +60,20 @@ describe("SoleilSite", () => {
       vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
       expect(renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />)).toMatch(/<input type="range" min="1" max="365" value="365"/);
     });
+  });
+
+  it("câble la lecture animée sur le fuseau saisi et la date (point 5)", () => {
+    vi.mocked(affichage.fuseauValide).mockClear();
+    vi.mocked(affichage.lectureAnimee).mockClear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 21, 12, 0));
+    try {
+      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
+      // Saisie libre : fuseau vide, date du jour locale ; la lecture n'est pas demandée, pas d'emplacement.
+      expect(affichage.fuseauValide).toHaveBeenCalledWith("", "2026-06-21");
+      expect(affichage.lectureAnimee).toHaveBeenCalledWith(false, false, false);
+      // Le bouton suit la lecture effective, pas la seule demande.
+      expect(html).toMatch(/<button type="button" aria-pressed="false">Lecture<\/button>/);
+    } finally { vi.useRealTimers(); }
   });
 });
