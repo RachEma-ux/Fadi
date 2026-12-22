@@ -19123,5 +19123,7 @@
 "Enregistrez ou abandonnez vos modifications avant de repartir d’une révision.": "Save or discard your changes before starting again from a revision.",
 "Cette révision ne respecte plus les règles d’enregistrement actuelles. Elle reste consultable ; aucune révision n’a été créée.": "This revision no longer meets the current saving rules. It can still be viewed; no revision was created.",
 "Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.": "A source of this revision is no longer available. It can still be viewed; no revision was created.",
-"Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.": "You can read this study’s project but not modify it: no revision was created."
+"Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.": "You can read this study’s project but not modify it: no revision was created.",
+"Reprise impossible : aucune révision n’a été créée.": "Could not start again: no revision was created.",
+"Création de la révision…": "Creating the revision…"
 }

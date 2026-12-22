@@ -674,6 +674,8 @@ export const MESSAGES_REVISION = {
   refusRegles: "Cette révision ne respecte plus les règles d’enregistrement actuelles. Elle reste consultable ; aucune révision n’a été créée.",
   refusSource: "Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.",
   refusProjet: "Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.",
+  echecReprise: "Reprise impossible : aucune révision n’a été créée.",
+  repriseEnCours: "Création de la révision…",
 } as const;
 
 /** Textes des révisions qui portent un nombre, une date ou une donnée de l'étude : posés hors traduction. */

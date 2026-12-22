@@ -14,7 +14,7 @@ import { ComparaisonEtude } from "./ComparaisonEtude";
 import { EstimationEtude } from "./EstimationEtude";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
-import { RevisionConsultee } from "./RevisionConsultee";
+import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -88,7 +88,11 @@ export default function PageAnalyseEconomique() {
           {etude.avis.texte}
         </p>
       )}
-      <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation} />
+      <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation}
+        actions={etude.consultation.etat === "ouverte" && etude.ouverte && (
+          <RepartirDeRevision key={etude.consultation.lue.revision} revision={etude.consultation.lue.revision} actuelle={etude.ouverte.revision}
+            modifiee={etude.modifiee} occupe={etude.occupe} repartir={etude.repartir} />
+        )} />
       <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
         {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}

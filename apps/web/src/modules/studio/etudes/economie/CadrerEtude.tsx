@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  controlerDiagnostic, controlerSensibilites, diagnosticVide, lireEtudeEconomique, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique,
+  canonique, controlerDiagnostic, controlerSensibilites, diagnosticVide, lireEtudeEconomique, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique,
   type Sensibilite,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
+import { gabarit as gabaritValeurs } from "./gabarit";
 import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetAffiche, projetsRattachables, revisionDuRattachement, saisieDeDocument,
   type ProjetRattachable, type SaisieCadre,
@@ -13,7 +14,7 @@ import {
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
 import { postesLiesMetre, sourcesOrphelines } from "./estimation";
 import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP,
-  MESSAGES_RATTACHEMENT as MR, MESSAGES_REVISION as MV, TEXTES_RATTACHEMENT_STUDIO06,
+  MESSAGES_RATTACHEMENT as MR, MESSAGES_REVISION as MV, TEXTES_RATTACHEMENT_STUDIO06, TEXTES_REVISION_STUDIO06,
 } from "./messages";
 import { lireProjet, type ProjetRattache } from "./publication";
 import type { Consultation } from "./RevisionConsultee";
@@ -33,7 +34,31 @@ export function dateEnregistrement(iso: string): string {
 }
 
 interface EntreeListe { id: string; revision: number; question: string | null; enregistre_le: string }
-interface RevisionListe { revision: number; enregistre_le: string }
+/** `reprise_de` : révision dont celle-ci reprend le contenu (« Repartir de cette révision »), sinon null. */
+interface RevisionListe { revision: number; enregistre_le: string; reprise_de?: number | null }
+
+/**
+ * Empreinte de ce que l'éditeur tient (cadre, sources, scénarios, sensibilités, diagnostic) : la même qu'au chargement,
+ * l'éditeur n'a pas de modification non enregistrée. Pur.
+ */
+export function empreinteEditeur(saisie: SaisieCadre, sources: readonly SourceVue[], scenarios: readonly ScenarioEconomique[],
+  sensibilites: readonly Sensibilite[], diagnostic: DiagnosticTerritorial): string {
+  return canonique({ saisie, sources: sourcesDuDocument([...sources]), scenarios, sensibilites, diagnostic });
+}
+
+/** Issue de « Repartir de cette révision » : créée, ou refusée avec son texte (la révision reste consultable). */
+export type IssueReprise = { ok: true } | { ok: false; texte: string };
+
+/** Texte d'un refus du serveur pour « Repartir » ; aucune révision n'a été créée. */
+export function texteRefusReprise(e: unknown): string {
+  if (e instanceof ApiError && e.status === 409) return M.conflit;
+  if (e instanceof ApiError && e.status === 422) {
+    if (e.code === "source_reference_unavailable") return MV.refusSource;
+    if (e.code === "project_not_accessible") return MV.refusProjet;
+    return MV.refusRegles;
+  }
+  return MV.echecReprise;
+}
 /** `projet` : projet de rattachement relu à l'ouverture (L08c) ; `null` pour une étude autonome. */
 export interface EtudeOuverte { id: string; revision: number; revisions: RevisionListe[]; projet: ProjetRattache | null }
 
@@ -245,9 +270,28 @@ export function useEtudeEconomique() {
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
   const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
   const lecteur = useRef<AbortController | null>(null);
+  /** Empreinte de l'éditeur à la dernière lecture ou au dernier enregistrement (null : étude nouvelle). */
+  const [chargee, setChargee] = useState<string | null>(null);
   const fermerConsultation = useCallback(() => {
     lecteur.current?.abort();
     setConsultation({ etat: "fermee" });
+  }, []);
+
+  /** Applique une étude relue (ouverture, enregistrement, reprise) : identité, contenu et empreinte changent ensemble. */
+  const appliquer = useCallback((o: EtudeOuverte, etude: EtudeEconomique, lues: SourceVue[], projet: ProjetEnregistre) => {
+    const s = saisieDeDocument(etude, LANGUE);
+    setOuverte(o);
+    setSaisie(s);
+    setSources(lues);
+    setScenarios(etude.scenarios);
+    setEnregistres(etude.scenarios);
+    setSensibilites(etude.sensibilites ?? []);
+    const d = etude.diagnostic ?? diagnosticVide();
+    setDiagnostic(d);
+    setProjetEnregistre(projet);
+    setChoix({ etat: "ferme" });
+    setRefusProjet(false);
+    setChargee(empreinteEditeur(s, lues, etude.scenarios, etude.sensibilites ?? [], d));
   }, []);
 
   const charger = useCallback(async () => {
@@ -272,23 +316,14 @@ export function useEtudeEconomique() {
       // changent ensemble ; aucun rendu ne mêle l'étude précédente et les scénarios de la suivante.
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
-      setSaisie(saisieDeDocument(etude, LANGUE));
-      setSources(lues);
-      setScenarios(etude.scenarios);
-      setEnregistres(etude.scenarios);
-      setSensibilites(etude.sensibilites ?? []);
-      setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(projet);
-      setChoix({ etat: "ferme" });
-      setRefusProjet(false);
-      setOuverte(o);
+      appliquer(o, etude, lues, projet);
       setAvis(null);
     } catch {
       if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.ouvertureImpossible });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [fermerConsultation]);
+  }, [fermerConsultation, appliquer]);
 
   const nouvelle = useCallback(() => {
     fermerConsultation();
@@ -303,6 +338,7 @@ export function useEtudeEconomique() {
     setProjetEnregistre(null);
     setRefusProjet(false);
     setOuverte(null);
+    setChargee(null);
     setAvis(null);
     setOccupe(false);
   }, [fermerConsultation]);
@@ -363,16 +399,7 @@ export function useEtudeEconomique() {
       const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(r.id)}`, { cache: "no-store", signal: c.signal }));
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
-      setOuverte(o);
-      setSaisie(saisieDeDocument(etude, LANGUE));
-      setSources(lues);
-      setScenarios(etude.scenarios);
-      setEnregistres(etude.scenarios);
-      setSensibilites(etude.sensibilites ?? []);
-      setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(projet);
-      setChoix({ etat: "ferme" });
-      setRefusProjet(false);
+      appliquer(o, etude, lues, projet);
       setAvis({ ton: "info", texte: M.enregistre });
       // La révision actuelle a changé : une comparaison ouverte ne vaudrait plus.
       fermerConsultation();
@@ -391,7 +418,43 @@ export function useEtudeEconomique() {
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger, fermerConsultation]);
+  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger, fermerConsultation, appliquer]);
+
+  /** Modifications non enregistrées : l'éditeur diffère de ce qui a été lu ou enregistré en dernier. */
+  const modifiee = ouverte !== null && chargee !== empreinteEditeur(saisie, sources, scenarios, sensibilites, diagnostic);
+
+  /**
+   * Studio 06 · révisions : « Repartir de cette révision ». Crée une révision qui reprend le contenu de `revision` ; la
+   * révision actuelle est gardée. Refusé sans requête si l'éditeur a des modifications non enregistrées. Après succès,
+   * l'étude est relue (nouvelle révision actuelle) et la consultation se ferme.
+   */
+  const repartir = useCallback(async (revision: number): Promise<IssueReprise> => {
+    if (!ouverte) return { ok: false, texte: MV.echecReprise };
+    if (modifiee) return { ok: false, texte: MV.modifications };
+    controleur.current?.abort();
+    const c = new AbortController();
+    controleur.current = c;
+    setOccupe(true);
+    try {
+      const base = `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}`;
+      const r = await apiRequest<{ revision: number }>(`${base}/versions/${revision}/repartir`, {
+        method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), expectedRevision: ouverte.revision }),
+        headers: { "Content-Type": "application/json" }, signal: c.signal,
+      });
+      const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(base, { cache: "no-store", signal: c.signal }));
+      const projet = await lireProjetEnregistre(o, c.signal);
+      if (c.signal.aborted) return { ok: false, texte: MV.echecReprise };
+      appliquer(o, etude, lues, projet);
+      setAvis({ ton: "info", texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creee, r.revision, revision) });
+      fermerConsultation();
+      void charger();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, texte: texteRefusReprise(e) };
+    } finally {
+      if (!c.signal.aborted) setOccupe(false);
+    }
+  }, [ouverte, modifiee, appliquer, fermerConsultation, charger]);
 
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });
@@ -416,6 +479,7 @@ export function useEtudeEconomique() {
   return {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
+    modifiee, repartir,
   };
 }
 
@@ -452,7 +516,8 @@ export function ColonneEtudes({ liste, ouverte, occupe, ouvrir, consulter, consu
             {ouverte.revisions.map((r) => (
               <li key={r.revision} data-studio-revision={r.revision} data-consultee={consultee === r.revision ? "oui" : undefined}>
                 <IconeAnalyse nom="history" taille={18} />
-                <span><span>{gabarit(M.revision, r.revision)}</span>{" "}<small>{gabarit(M.enregistreeLe, dateEnregistrement(r.enregistre_le))}</small></span>
+                <span><span>{gabarit(M.revision, r.revision)}</span>{" "}<small>{gabarit(M.enregistreeLe, dateEnregistrement(r.enregistre_le))}</small>
+                  {typeof r.reprise_de === "number" && <>{" "}<small translate="no" data-studio-revision-reprise-de={r.reprise_de}>{gabarit(TEXTES_REVISION_STUDIO06[LANGUE].repriseDe, r.reprise_de)}</small></>}</span>
                 {consulter && r.revision !== ouverte.revision && (
                   <button type="button" disabled={occupe} aria-pressed={consultee === r.revision} onClick={() => consulter(r.revision)}
                     aria-label={gabarit(MV.consulterRevision, r.revision)} data-studio-revision-consulter={r.revision}>

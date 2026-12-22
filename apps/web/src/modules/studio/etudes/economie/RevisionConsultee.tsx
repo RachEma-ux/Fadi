@@ -1,9 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { comparerRevisions, valoriserScenario, type EtudeEconomique, type PosteEconomique, type ValeurEconomique } from "@parcours/domain-model";
 import { LANGUE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { IconeAnalyse } from "../IconeAnalyse";
-import { dateEnregistrement } from "./CadrerEtude";
+import { dateEnregistrement, type IssueReprise } from "./CadrerEtude";
 import { motifSource, type SourceVue } from "./donnees-etude";
 import { ligneAffichee } from "./estimation";
 import { gabarit } from "./gabarit";
@@ -178,5 +178,43 @@ export function RevisionConsultee({ consultation, fermer, actions }: {
         <button type="button" onClick={fermer} data-studio-revision-fermer><IconeAnalyse nom="x" taille={18} />{M.fermer}</button>
       </div>
     </section>
+  );
+}
+
+/**
+ * « Repartir de cette révision » (bouton secondaire) : une phrase de confirmation en ligne, Confirmer ou Renoncer. Refus
+ * sans requête si l'éditeur a des modifications non enregistrées ; un refus du serveur laisse la révision consultable.
+ */
+export function RepartirDeRevision({ revision, actuelle, modifiee, occupe, repartir }: {
+  revision: number; actuelle: number; modifiee: boolean; occupe: boolean; repartir: (revision: number) => Promise<IssueReprise>;
+}) {
+  const [etat, setEtat] = useState<{ etat: "repos" } | { etat: "confirmation" } | { etat: "envoi" } | { etat: "refus"; texte: string }>({ etat: "repos" });
+  if (etat.etat === "confirmation" || etat.etat === "envoi") {
+    return (
+      <div className="studio-economie-revision-confirmation" role="group" aria-label={M.repartir} data-studio-revision-confirmation={revision}>
+        <p translate="no">{gabarit(T.confirmation, actuelle, actuelle + 1, revision)}</p>
+        {etat.etat === "envoi" && <p role="status">{M.repriseEnCours}</p>}
+        <div className="studio-economie-actions">
+          <button type="button" className="studio-bouton-principal" disabled={etat.etat === "envoi" || occupe} data-studio-revision-confirmer
+            onClick={async () => {
+              setEtat({ etat: "envoi" });
+              const issue = await repartir(revision);
+              if (!issue.ok) setEtat({ etat: "refus", texte: issue.texte });
+            }}>
+            <IconeAnalyse nom="file-check" taille={18} />{M.confirmer}
+          </button>
+          <button type="button" disabled={etat.etat === "envoi"} onClick={() => setEtat({ etat: "repos" })} data-studio-revision-renoncer>{M.renoncer}</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {etat.etat === "refus" && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-revision-refus>{etat.texte}</p>}
+      <button type="button" disabled={occupe} data-studio-revision-repartir={revision}
+        onClick={() => setEtat(modifiee ? { etat: "refus", texte: M.modifications } : { etat: "confirmation" })}>
+        <IconeAnalyse nom="history" taille={18} />{M.repartir}
+      </button>
+    </>
   );
 }

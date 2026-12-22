@@ -128,3 +128,56 @@ describe("Studio 06 · révisions : panneau de lecture", () => {
     expect(cles(TEXTES_REVISION_STUDIO06.en)).toEqual(cles(TEXTES_REVISION_STUDIO06.fr));
   });
 });
+
+describe("Studio 06 · révisions : repartir d'une révision passée", () => {
+  it("modifications non enregistrées : l'empreinte de l'éditeur change dès qu'un champ ou un poste change", async () => {
+    const { empreinteEditeur } = await import("./CadrerEtude");
+    const { diagnosticVide } = await import("@parcours/domain-model");
+    const { nouvelleSaisieCadre } = await import("./cadre-etude");
+    const saisie = { ...nouvelleSaisieCadre(), question: "Comparer", perimetre: "Test" };
+    const base = empreinteEditeur(saisie, [], ancienne.scenarios, [], diagnosticVide());
+    expect(empreinteEditeur({ ...saisie }, [], structuredClone(ancienne.scenarios), [], diagnosticVide())).toBe(base);
+    expect(empreinteEditeur({ ...saisie, question: "Comparer encore" }, [], ancienne.scenarios, [], diagnosticVide())).not.toBe(base);
+    expect(empreinteEditeur(saisie, [], actuelle.scenarios, [], diagnosticVide())).not.toBe(base);
+    expect(empreinteEditeur(saisie, [source("s1", true)], ancienne.scenarios, [], diagnosticVide())).not.toBe(base);
+  });
+
+  it("refus du serveur : un texte par cause, aucune révision créée", async () => {
+    const { texteRefusReprise } = await import("./CadrerEtude");
+    const { ApiError } = await import("../../../../lib/api");
+    const { MESSAGES_CADRE } = await import("./messages");
+    const M = MESSAGES_REVISION;
+    expect(texteRefusReprise(new ApiError(409, "revision_conflict"))).toBe(MESSAGES_CADRE.conflit);
+    expect(texteRefusReprise(new ApiError(422, "source_reference_unavailable"))).toBe(M.refusSource);
+    expect(texteRefusReprise(new ApiError(422, "project_not_accessible"))).toBe(M.refusProjet);
+    expect(texteRefusReprise(new ApiError(422, "invalid_study"))).toBe(M.refusRegles);
+    expect(texteRefusReprise(new Error("réseau"))).toBe(M.echecReprise);
+    for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications]) expect(t).toMatch(/révision/);
+    for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications]) expect(new Traducteur(dico as Record<string, string>).traduire(t)).not.toBe(t);
+  });
+
+  it("bouton secondaire « Repartir de cette révision », sans requête au rendu ; la liste dit « reprise de la révision N »", async () => {
+    const { RepartirDeRevision } = await import("./RevisionConsultee");
+    const { ColonneEtudes } = await import("./CadrerEtude");
+    const repartir = vi.fn();
+    const html = renderToStaticMarkup(createElement(RepartirDeRevision, { revision: 2, actuelle: 4, modifiee: false, occupe: false, repartir }));
+    expect(html).toContain('data-studio-revision-repartir="2"');
+    expect(html).toContain("Repartir de cette révision");
+    expect(html).not.toContain("studio-bouton-principal");
+    expect(repartir).not.toHaveBeenCalled();
+    expect(gabaritTexte(TEXTES_REVISION_STUDIO06.fr.confirmation, 4, 5, 2)).toBe("La révision 4 est gardée ; une révision 5 reprendra le contenu de la révision 2.");
+    expect(gabaritTexte(TEXTES_REVISION_STUDIO06.en.confirmation, 4, 5, 2)).toBe("Revision 4 is kept; a revision 5 will take the content of revision 2.");
+    const colonne = renderToStaticMarkup(createElement(ColonneEtudes, {
+      liste: { etat: "prete", etudes: [] }, occupe: false, ouvrir: () => undefined, consulter: () => undefined, consultee: null,
+      ouverte: { id: "e", revision: 3, projet: null, revisions: [
+        { revision: 3, enregistre_le: "2026-12-22T09:00:00Z", reprise_de: 1 },
+        { revision: 2, enregistre_le: "2026-12-21T09:00:00Z", reprise_de: null },
+        { revision: 1, enregistre_le: "2026-12-20T09:00:00Z" },
+      ] },
+    }));
+    expect(colonne).toContain('<small translate="no" data-studio-revision-reprise-de="1">reprise de la révision 1</small>');
+    expect(colonne.match(/data-studio-revision-reprise-de/g)).toHaveLength(1);
+  });
+});
+
+function gabaritTexte(modele: string, ...v: number[]) { return modele.replace(/\{(\d)\}/g, (_, i: string) => String(v[Number(i)])); }

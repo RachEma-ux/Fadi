@@ -270,3 +270,7 @@
 @media (max-width: 720px) {
   .studio-economie-revision-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+/* Studio 06 · révisions : confirmation en ligne de « Repartir de cette révision » (phrase entière, jamais coupée). */
+.studio-economie-revision-confirmation { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-revision-confirmation p { margin: 0; overflow-wrap: anywhere; }
+.studio-economie-revision > .studio-economie-actions { flex-wrap: wrap; }
