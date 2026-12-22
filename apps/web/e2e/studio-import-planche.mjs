@@ -326,6 +326,7 @@ try {
   await ficheL.waitFor();
   const ficheSejour = await texteDe(ficheL);
   check("9c. fiche du local : ce que la Planche déclare, surface identique, vide déduit", /Usage Habitation/.test(ficheSejour) && /Surface 23,00 m² 1 vide déduit/.test(ficheSejour) && /identique/.test(ficheSejour) && /2,50 m saisie dans la Planche/.test(ficheSejour), ficheSejour);
+  check("9c bis. aucun formulaire d'extrusion pour un local de la Planche", !/Extrusion en mètres|Extruder la sélection/i.test(await page.locator(".studio-properties").innerText()));
   await page.goto(`${BASE}${L}?domaine=documentation`);
   const section = page.locator("[data-studio-locaux]");
   await section.waitFor();

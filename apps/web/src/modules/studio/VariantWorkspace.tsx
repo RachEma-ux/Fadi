@@ -83,7 +83,7 @@ import { ChampMesures } from "./planche2d/accrochage/ChampMesures";
 import { estTransformation, optionsDeSaisie } from "./planche2d/outils/modification";
 import { commandePolyligne } from "./planche2d/outils/courbes";
 import type { ContexteCreation, ModeArc } from "./planche2d/outils/type";
-import { commandesAplatir, commandesExtrusion, formesSelectionnees, valeursDe, VALEURS_VIDES, type ValeursExtrusion } from "./vue3d/extrusion";
+import { commandesAplatir, commandesExtrusion, formesExtrudables, formesSelectionnees, valeursDe, VALEURS_VIDES, type ValeursExtrusion } from "./vue3d/extrusion";
 import { cartoucheInitial } from "./feuille/feuille-ui";
 import { revisionDocument } from "./taches/empreinte";
 import { PanneauCommentaires } from "./commentaires/PanneauCommentaires";
@@ -867,7 +867,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     setExportsLances((n) => n + 1);
     setRapportExport(id);
   }
-  const formesChoisies = drawing ? formesSelectionnees(drawing, selectionIds) : [];
+  const formesChoisies = drawing ? formesExtrudables(drawing, selectionIds) : [];
   const toolAvailable = (t: StudioToolEntry) => outilDisponible(t, { writable, selectionIds, formesChoisies });
   const commandAvailable = (c: CommandeEditeur) => !(autonome && COMMANDES_D_ETUDE.has(c.id)) && commandeDisponible(c, { writable, brouillon, drawing, trace, suite, selectionIds, tool, canSave, largeurVue: cadre.w });
   /** Lance un outil ou une commande (raccourci, palette, gestionnaire) ; `verifier` : refuse une commande indisponible. */
