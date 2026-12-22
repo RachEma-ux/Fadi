@@ -38,6 +38,7 @@ import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFich
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { MiseADisposition, type LegendeBornage } from "./panneaux/MiseADisposition";
 import { AdministrationRoles } from "./panneaux/AdministrationRoles";
+import { AdministrationSources } from "./panneaux/AdministrationSources";
 import { AdministrationVersions } from "./panneaux/AdministrationVersions";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
@@ -132,8 +133,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   } = usePanneaux(ongletPage === "cartes");
   // T12-3 r1 : légende du bornage du jeu de contexte en préparation (onglet « Mettre à disposition »).
   const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
-  // Écran de « Administration GeoData » ouvert depuis ☰, un seul à la fois : gabarits (T12-4), versions (B7-1), rôles (B7-2).
-  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | null>(null);
+  // Écran de « Administration GeoData » ouvert depuis ☰, un seul à la fois : gabarits (T12-4), versions (B7-1), rôles (B7-2), sources (B7-3).
+  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | "sources" | null>(null);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
@@ -1313,6 +1314,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;
   const gereRoles = espace?.capacites.includes("gerer-roles") ?? false;
+  const activeSources = espace?.capacites.includes("autoriser-acquisition") ?? false;
   const responsablePublication = espace?.capacites.includes("publier-version") ?? false;
   const MENU_CARTES: { cle: string; titre: string; entrees: { cle: string; libelle: string; action?: () => void; desactive?: boolean; volet?: string }[] }[] = [
     { cle: "mes-cartes", titre: "Mes cartes", entrees: [
@@ -1334,10 +1336,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     ] },
     // T12-4 : écran de l'administrateur GeoData (capacité lue du serveur ; le serveur refuse l'écriture aux autres).
     // Chaque compte n'y voit que les écrans de ses rôles.
-    ...(administrateurGeoData || gereRoles || responsablePublication ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
+    ...(administrateurGeoData || gereRoles || responsablePublication || activeSources ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
       ...(administrateurGeoData ? [{ cle: "gabarits", libelle: "Gabarits de contexte", action: () => setAdministration("gabarits") }] : []),
       ...(gereRoles ? [{ cle: "roles", libelle: "Rôles GeoData", action: () => setAdministration("roles") }] : []),
       ...(responsablePublication ? [{ cle: "versions", libelle: "Versions publiées", action: () => setAdministration("versions") }] : []),
+      ...(activeSources ? [{ cle: "sources", libelle: "Sources d'acquisition", action: () => setAdministration("sources") }] : []),
     ] }] : []),
   ];
   const coucheDeTable = coucheTable ? couchesConnues.get(coucheTable) : undefined;
@@ -1673,6 +1676,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       <div className="gd-corps">
         {administration === "gabarits" && administrateurGeoData && <GabaritsContexte onFermer={() => setAdministration(null)} />}
         {administration === "roles" && gereRoles && <AdministrationRoles onFermer={() => setAdministration(null)} />}
+        {administration === "sources" && activeSources && <AdministrationSources onFermer={() => setAdministration(null)} />}
         {administration === "versions" && responsablePublication && <AdministrationVersions onFermer={() => setAdministration(null)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
         {ongletPage === "fiche" && (

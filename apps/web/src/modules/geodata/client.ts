@@ -818,5 +818,9 @@ export const apiAdministration = {
   roles: () => appeler<{ roles: import("./administration-roles-ops").AttributionRecue[] }>("/admin/roles"),
   /** Compte désigné par son adresse exacte ; aucune recherche de compte n'existe. */
   donnerRole: (email: string, role: string, motif: string) => envoyer<{ resultat: "donne" | "deja" }>("/admin/roles", "POST", { email, role, motif }),
+  sources: () => appeler<{ sources: import("./administration-sources-ops").SourceAdministreeRecue[]; fiches: import("./administration-sources-ops").FicheActivableRecue[] }>("/admin/sources"),
+  activerSource: (id: string, corps: { cible: { type: string; fiche: string }; couverturePreuve: string; qualitePreuve: string | null; motif: string }) =>
+    envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "POST", corps),
+  couperSource: (id: string, motif: string) => envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "DELETE", { motif }),
   retirerRole: (userId: string, role: string, motif: string) => envoyer<unknown>(`/admin/roles/${encodeURIComponent(userId)}/${encodeURIComponent(role)}`, "DELETE", { motif }),
 };

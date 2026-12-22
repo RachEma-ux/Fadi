@@ -2,6 +2,7 @@
  * B7 · second temps d'un geste d'administration : ce qu'il va changer, le motif écrit, puis la confirmation. Le bouton
  * reste fermé tant que le motif est trop court ; « Ne rien changer » abandonne sans rien envoyer.
  */
+import { useState } from "react";
 import { MOTIF_MAX, motifValable } from "../administration-versions-ops";
 import { IconeTabler } from "./IconeTabler";
 
@@ -27,4 +28,24 @@ export function ConfirmationGeste(p: ProprietesConfirmation) {
       </div>
     </div>
   );
+}
+
+export const texteErreur = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Second temps d'un geste : saisie du motif, envoi, refus affiché sur place. */
+export function GesteConfirme(p: {
+  readonly titre: string; readonly effets: readonly string[]; readonly danger: boolean; readonly motifsDuRefus?: (e: unknown) => readonly string[];
+  readonly envoyer: (motif: string) => Promise<void>; readonly onAbandon: () => void;
+}) {
+  const [motif, setMotif] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [refus, setRefus] = useState<readonly string[]>([]);
+  const confirmer = async () => {
+    const m = motifValable(motif);
+    if (m === null || envoi) return;
+    setEnvoi(true); setRefus([]);
+    try { await p.envoyer(m); } catch (e) { setRefus(p.motifsDuRefus?.(e) ?? [texteErreur(e)]); } finally { setEnvoi(false); }
+  };
+  return <ConfirmationGeste titre={p.titre} effets={p.effets} danger={p.danger} motif={motif} envoi={envoi} refus={refus} onMotif={setMotif}
+    onConfirmer={() => void confirmer()} onAbandon={p.onAbandon} />;
 }

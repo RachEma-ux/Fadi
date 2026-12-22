@@ -5,6 +5,7 @@
  *
  *   POST   /registre-sources/:id/activation       { cible, couverturePreuve, qualitePreuve, motif }   autoriser-acquisition
  *   DELETE /registre-sources/:id/activation       { motif }                                           autoriser-acquisition
+ *   GET    /admin/sources                         (activation, licence, budgets, fiches activables)     autoriser-acquisition
  *   GET    /registre-sources/:id/activation                                                          compte connecté
  *   GET    /acquisitions?source=<id>                                                                 compte connecté
  *   GET    /acquisitions/:id                      (plan, exécutions, provenance)                     compte connecté
@@ -22,6 +23,7 @@
 import { Router, type Request, type Response } from "express";
 import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, type Capacite, type MotifPlan } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, requete, transaction } from "../../lib/geodata/acces.js";
+import { sourcesAdministrees } from "../../lib/geodata/acquisitions/administration-sources.js";
 import { resoudreFiche } from "../../lib/geodata/acquisitions/fiches.js";
 import {
   ErreurPlan, SQL_ACTIVATION_COURANTE, activerSource, agirSurPlan, creerPlan, lirePlan, listerPlans, revoquerActivation, type ActionApi, type LignePlan,
@@ -61,6 +63,12 @@ const motifDe = (corps: unknown): string | null => {
 };
 
 // ——— Activation d'une source ———
+
+acquisitionsRouter.get("/admin/sources", async (req, res) => {
+  if (!(await exiger(req, res, "autoriser-acquisition"))) return;
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(await transaction((c) => sourcesAdministrees(c), "lecture-coherente"));
+});
 
 acquisitionsRouter.get("/registre-sources/:id/activation", async (req, res) => {
   if (!ID_SOURCE.test(req.params.id)) { erreur(res, 404, "source_absente", "Source inconnue."); return; }

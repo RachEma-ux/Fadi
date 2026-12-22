@@ -8,30 +8,10 @@ import type { RoleGeoData } from "@parcours/geodata-model";
 import {
   adresseSaisie, comptesDuRole, dernierAdministrateur, effetDon, effetRetrait, resumeComptes, roleDecrit, ROLES, type AttributionRecue,
 } from "../administration-roles-ops";
-import { dateFr, motifValable } from "../administration-versions-ops";
+import { dateFr } from "../administration-versions-ops";
 import { apiAdministration, ErreurGeoData } from "../client";
-import { ConfirmationGeste } from "./ConfirmationGeste";
+import { GesteConfirme, texteErreur } from "./ConfirmationGeste";
 import { IconeTabler } from "./IconeTabler";
-
-const texteErreur = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Second temps d'un geste : saisie du motif, envoi, refus affiché sur place. */
-function GesteConfirme(p: {
-  readonly titre: string; readonly effets: readonly string[]; readonly danger: boolean;
-  readonly envoyer: (motif: string) => Promise<void>; readonly onAbandon: () => void;
-}) {
-  const [motif, setMotif] = useState("");
-  const [envoi, setEnvoi] = useState(false);
-  const [refus, setRefus] = useState<readonly string[]>([]);
-  const confirmer = async () => {
-    const m = motifValable(motif);
-    if (m === null || envoi) return;
-    setEnvoi(true); setRefus([]);
-    try { await p.envoyer(m); } catch (e) { setRefus([texteErreur(e)]); } finally { setEnvoi(false); }
-  };
-  return <ConfirmationGeste titre={p.titre} effets={p.effets} danger={p.danger} motif={motif} envoi={envoi} refus={refus} onMotif={setMotif}
-    onConfirmer={() => void confirmer()} onAbandon={p.onAbandon} />;
-}
 
 function DonnerRole(p: { readonly onFait: (avis: string) => void }) {
   const [email, setEmail] = useState("");
