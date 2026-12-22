@@ -93,7 +93,16 @@ try {
 
   // 3. Interface, à 1280 puis à 390.
   if (OUT) await mkdir(OUT, { recursive: true });
-  const capture = async (p, nom) => { if (OUT) await p.screenshot({ path: `${OUT}/${nom}.png`, fullPage: true }); };
+  // Capture de l'élément observé (le rapport entier dépasse 20 000 px), ou de la fenêtre.
+  const capture = async (p, nom, element) => { if (!OUT) return; await p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined)); await (element ?? p).screenshot({ path: `${OUT}/${nom}.png` }); };
+  /** Du haut du bloc « Exemple Studio » au bas de la section des dalles (le reste du rapport est hors sujet). */
+  const captureRapport = async (p, nom, dalles) => {
+    if (!OUT) return;
+    await p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    const haut = await p.locator("[data-studio-exemple-p118]").boundingBox(), bas = await dalles.boundingBox();
+    const y = haut.y + (await p.evaluate(() => window.scrollY)), fin = bas.y + bas.height + (await p.evaluate(() => window.scrollY));
+    await p.screenshot({ path: `${OUT}/${nom}.png`, fullPage: true, clip: { x: Math.max(0, haut.x - 8), y: Math.max(0, y - 8), width: Math.min(haut.width + 16, p.viewportSize().width), height: fin - y + 24 } });
+  };
   for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
     const ctx = largeur === 1280 ? context : await browser.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
     const p = largeur === 1280 ? page : await ctx.newPage();
@@ -102,6 +111,8 @@ try {
     await p.goto(`${BASE}/studio/projets/${cid}`);
     await p.locator("[data-studio-charger-exemple]").click();
     await p.locator("[data-studio-ouvrir-exemple]").waitFor({ timeout: 120000 });
+    // Les liens d'évitement (position fixe) apparaissent au milieu d'une capture pleine page : masqués pour la capture seulement.
+    if (OUT) await p.addStyleTag({ content: ".fadi-skip{visibility:hidden}" });
     const rapportUi = p.locator("[data-studio-exemple-rapport]");
     await rapportUi.locator(":scope > summary").click();
     const dallesUi = rapportUi.locator("[data-studio-dalles-source]");
@@ -110,15 +121,15 @@ try {
     const resume = (await dallesUi.locator("[data-studio-dalles-resume]").textContent())?.trim();
     check(`${largeur} : résumé d'une ligne « ${totalDalles} dalles · ${totalVides} vides · 0 refusée »`, resume === `${totalDalles} dalles · ${totalVides} vides · 0 refusée`, resume);
     await dallesUi.scrollIntoViewIfNeeded();
-    await capture(p, `lod-s2-rapport-plie-${largeur}`);
+    await captureRapport(p, `lod-s2-rapport-plie-${largeur}`, dallesUi);
     await dallesUi.locator(":scope > summary").click();
     await parNiveau.locator(":scope > summary").click();
     check(`${largeur} : bilan ouvert, épaisseur structurelle, matériau et quantités « Non évalué »`,
-      (await dallesUi.locator("dd", { hasText: "Non évalué" }).count()) === 3 && (await dallesUi.locator("[data-studio-dalles-converties]").textContent())?.trim() === String(totalDalles));
+      (await dallesUi.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 3 && (await dallesUi.locator("[data-studio-dalles-converties]").textContent())?.trim() === String(totalDalles));
     check(`${largeur} : écart d'épaisseur montré (valeur non reprise et motif)`, await dallesUi.locator("[data-studio-dalles-epaisseur-declaree]").isVisible());
     check(`${largeur} : une ligne par dalle dans « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalle]").count()) === totalDalles);
     await dallesUi.scrollIntoViewIfNeeded();
-    await capture(p, `lod-s2-rapport-ouvert-${largeur}`);
+    await captureRapport(p, `lod-s2-rapport-ouvert-${largeur}`, dallesUi);
 
     // Variante RDC : plan percé, puis fiche de la dalle.
     await p.locator("[data-studio-ouvrir-exemple]").click();
@@ -131,6 +142,10 @@ try {
     await dalle2d.waitFor({ state: "attached" });
     check(`${largeur} : plan RDC, dalle percée en pair-impair et ${rdcAtt.vides.length} bords de vide`,
       (await dalle2d.locator('path[fill-rule="evenodd"]').count()) === 1 && (await dalle2d.locator("[data-studio-dalle-vide]").count()) === rdcAtt.vides.length);
+    // Vue cadrée sur tout le niveau (Cadrer, Maj+Z, raccourci existant) pour que les vides soient dans le champ.
+    await p.locator('[aria-label="Planche de dessin 2D"]').first().focus().catch(() => undefined);
+    await p.keyboard.press("Shift+Z");
+    await p.waitForTimeout(600);
     await capture(p, `lod-s2-plan-perce-${largeur}`);
     const choisir = p.locator(`[data-studio-architecture-choisir="${rdcAtt.id}"]`);
     if (!(await choisir.isVisible())) await p.locator("[data-studio-replier-panneaux], [data-studio-onglet-panneaux]").first().click().catch(() => undefined);
@@ -139,9 +154,9 @@ try {
     const fiche = p.locator("[data-studio-dalle-fiche]");
     await fiche.waitFor();
     check(`${largeur} : fiche de la dalle, ${rdcAtt.vides.length} vides, statut de représentation`, (await fiche.getAttribute("data-studio-vides")) === String(rdcAtt.vides.length)
-      && (await fiche.getAttribute("data-studio-statut-epaisseur")) === "representation" && (await fiche.locator("dd", { hasText: "Non évalué" }).count()) === 2);
+      && (await fiche.getAttribute("data-studio-statut-epaisseur")) === "representation" && (await fiche.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 2);
     await fiche.scrollIntoViewIfNeeded();
-    await capture(p, `lod-s2-fiche-dalle-${largeur}`);
+    await capture(p, `lod-s2-fiche-dalle-${largeur}`, p.locator("[data-studio-dalle-fiche]").locator("xpath=.."));
     if (p !== page) await ctx.close();
   }
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));

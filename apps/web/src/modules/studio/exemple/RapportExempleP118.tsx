@@ -2,6 +2,7 @@ import type { CodeRefusDalleP118, CodeRefusPoteauP118, RapportPoteauxP118 } from
 import type { StudioExempleRapport } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { LIBELLES_REFUS_DALLES, LIBELLES_REFUS_POTEAUX, MESSAGES_EXEMPLE_STUDIO as messages } from "./messages";
+import "./rapport-exemple.css";
 
 const FAMILLE_DALLE = "paths · floor-slab";
 const AIRE = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
