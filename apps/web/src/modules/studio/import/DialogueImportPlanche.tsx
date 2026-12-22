@@ -85,7 +85,7 @@ const Message = ({ alerte, children }: { alerte?: string; children: ReactNode })
 export function BilanPlanche({ bilan }: { bilan: BilanImport }) {
   const r = resumes(bilan);
   const section = (cle: keyof BilanImport, titre: string, icone: IconName) => bilan[cle].length > 0 && <details className="studio-bilan" data-studio-bilan={cle}>
-    <summary><Icon name={icone} size={20} /><span>{titre}<small>{r[cle].map((x, i) => <Fragment key={x}>{i > 0 && ", "}<span>{x}</span></Fragment>)}</small></span><Icon name="chevron-down" size={18} /></summary>
+    <summary><Icon name={icone} size={20} /><span>{titre}<small>{r[cle].map((x, i) => <Fragment key={x}>{i > 0 && (cle === "converti" ? " ; " : ", ")}<span>{x}</span></Fragment>)}</small></span><Icon name="chevron-down" size={18} /></summary>
     <ul>{bilan[cle].map((l) => <li key={l.code} data-studio-bilan-ligne={l.code} data-nombre={l.nombre}>{libelleLigne(l)}<Ecart ligne={l} /></li>)}</ul>
   </details>;
   return <>{section("repris", "Repris tel quel", "check")}{section("converti", "Converti", "studio-import-convert")}{section("absent", "Ne passe pas", "studio-import-omit")}</>;
