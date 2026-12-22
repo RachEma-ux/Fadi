@@ -140,7 +140,7 @@ try {
     await reglage.fill("9"); await reglage.press("Enter");
     assert.match(await panneau.getByRole("alert").innerText(),langue==="fr"?/de 0 à 2,00 m/:/from 0 to 2[.]00 m/);
     await regler("0,05","projet");
-    assert.match(await lu("101"),langue==="fr"?/2[,.]30 m Poutre P1/:/2[,.]30 m Beam · Poutre P1/);
+    assert.match(await lu("101"),langue==="fr"?/Non évalué : objet plein posé au sol, plus haut qu’un obstacle bas · Tuyau T1/:/Not evaluated: solid object standing on the floor, higher than a low obstacle · Tuyau T1/);
     await regler("","fadi");
     assert.match(await lu("101"),surTuyau);
     await reglage.evaluate(e=>e.scrollIntoView({block:"center"}));
