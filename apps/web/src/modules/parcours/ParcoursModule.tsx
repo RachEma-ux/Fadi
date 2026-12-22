@@ -6,7 +6,7 @@
  * Suivante. L'étape ouverte vit dans l'URL (`?etape=N`) pour survivre à un
  * rechargement et aux boutons Précédent/Suivant du navigateur.
  */
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api, type ParcoursFieldValue, type ParcoursStep, type Project, type SiteObservationsInput } from "../../lib/api";
@@ -28,7 +28,7 @@ import { LibraryFold, SiteQualitiesFold } from "../programmation/ProgrammeCase";
 import { ProgrammeTransferFold } from "../programmation/ProgrammeTransferFold";
 import { HarmoniePanel, HarmonieToast, type HarmonieTab } from "./HarmoniePanel";
 import { PortfolioProjet } from "./PortfolioProjet";
-import { ecartObservations, observationsDe, type ObservationsSaisies } from "./SiteHarmonie";
+import { observationsDe, type ObservationsSaisies } from "./SiteHarmonie";
 import { StepForm, toInputValue, type EnvoyerChamp } from "./StepForm";
 import { useReachable } from "../../components/SyncIndicator";
 
@@ -166,26 +166,15 @@ function StepDetail({
     onSuccess: adopt,
     onError: (err, v) => recordConflict(queryClient, projectId, err, `Étape ${pad2(step.number)} · saisie`, step.number, { attempted: v.body.fields ?? {} }),
   });
-  // Champs saisis au clavier : un envoi par champ et dans l'ordre ; un envoi en échec garde la saisie et le dit.
-  const [champsEnEchec, setChampsEnEchec] = useState<ReadonlySet<string>>(new Set());
-  const [messageEchec, setMessageEchec] = useState<string | null>(null);
+  // Champs saisis au clavier : un envoi par champ et dans l'ordre ; un envoi en échec garde la saisie et le dit sous le champ.
   const envoyerChamp: EnvoyerChamp = async (key, value, baseline) => {
     try {
       return toInputValue(await envoyerChampEtape(queryClient, { projectId, stepNumber: step.number, key, value, baseline }));
     } catch (err) {
       if (err instanceof EcartServeur) throw new EcartServeur(toInputValue(err.actuel as ParcoursFieldValue), err.consigne);
-      setMessageEchec(err instanceof ApiError ? err.serverMessage : null);
       throw err;
     }
   };
-  const suivreEchec = useCallback((key: string, echec: boolean) => {
-    setChampsEnEchec((s) => {
-      if (s.has(key) === echec) return s;
-      const n = new Set(s);
-      if (echec) n.add(key); else n.delete(key);
-      return n;
-    });
-  }, []);
   const decide = useMutation({
     mutationKey: MUTATION_KEYS.decide,
     mutationFn: (v: DecideVars) => api.decideHarmonie(v.projectId, v.stepNumber, v.proposalId, v.input),
@@ -248,9 +237,10 @@ function StepDetail({
       adopt(updated);
       setToast("Données du site enregistrées ; propositions actualisées sous leurs hypothèses.");
     },
-    onError: (err, { lues }) => {
+    onError: (err) => {
       if (err instanceof EcartServeur) {
-        setSiteError(ecartObservations(lues, err.actuel as ObservationsSaisies));
+        // Dit sous chaque donnée concernée (`SiteDataFold`).
+        setSiteError(null);
         void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
         return;
       }
@@ -360,7 +350,6 @@ function StepDetail({
           readOnly={!access.canWrite}
           onCommit={(fields, baseline) => patch.mutate({ projectId, stepNumber: step.number, body: { fields, baseline } })}
           onEnvoyer={envoyerChamp}
-          onEchec={suivreEchec}
         />
       )}
       {(step.number === 6 || step.number === 7) && <ProgrammeRepartition projectId={projectId} />}
@@ -373,9 +362,9 @@ function StepDetail({
       {/* Études Studio liées à cette étape : bloc facultatif, absent sans lien (l'étape elle-même est inchangée). */}
       <EtudesStudioLiees projectId={projectId} stepNumber={step.number} />
 
-      {(champsEnEchec.size > 0 || (patch.isError && !(patch.error instanceof ApiError && patch.error.status === 409))) && (
+      {patch.isError && !(patch.error instanceof ApiError && patch.error.status === 409) && (
         <p role="alert" className="h7-error">
-          {(champsEnEchec.size > 0 ? messageEchec : patch.error instanceof ApiError ? patch.error.serverMessage : null) ?? "La saisie n’a pas pu être enregistrée."}
+          {(patch.error instanceof ApiError ? patch.error.serverMessage : null) ?? "La saisie n’a pas pu être enregistrée."}
         </p>
       )}
 

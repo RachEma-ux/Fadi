@@ -182,8 +182,6 @@ describe("Boîte « Importer DXF »", () => {
       "{0} objet(s) à ajouter : {1} ligne(s), {2} rectangle(s), {3} segment(s) de polyligne.", "Étendue : X de {0} à {1} m, Y de {2} à {3} m (repère local).",
       "{0} entité(s) avec une cote Z non nulle : projetée(s) sur le plan, Z ignoré.", "Non pris : {0} élément(s), listés par type.", "({0} objet(s))",
       "Import DXF ajouté au brouillon : {0} objet(s). Enregistrez pour l’envoyer au serveur.",
-      "Enregistrement partiel : {0} lot(s) sur {1} enregistré(s), puis une autre révision est devenue la version courante. Les {2} commande(s) non envoyée(s) restent dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur les perdra.",
-      "Enregistrement partiel : {0} lot(s) sur {1} enregistré(s), la suite est refusée. Les {2} commande(s) non envoyée(s) restent en attente dans le brouillon, sur la dernière révision enregistrée.",
       "coordonnées manquantes", "largeur ignorée", "épaisseur ignorée", "coordonnée au-delà de 10⁹ m", "longueur nulle après conversion",
       "L’import dépasserait la limite de {0} objets du document : rien n’est ajouté.", "L’import dépasserait la limite de {0} calques du document : rien n’est ajouté.",
       "Calque verrouillé dans le document : {0}. Déverrouillez-le avant l’import.",

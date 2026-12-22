@@ -14,9 +14,9 @@ import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView 
 import { adoptStep } from "../../lib/mutations";
 import { accesMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 
-const fmt = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+const fmt = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 export const IDENTITE_NON_VERIFIEE = "Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.";
 const toLonLat = (c: { lon: number; lat: number }): LonLat => [c.lon, c.lat];
 
@@ -70,6 +70,9 @@ export function MapTilerKeyDialog({ onClose, onReady }: { onClose: () => void; o
 }
 
 /** Mosaïque satellite rendue comme le prototype (`#h7-map-host`) : tuiles positionnées, contour et sommets, variante de site superposée (hypothèse), crédit. */
+/** Repère saisi par la personne : jamais traduit. Les types SVG de React ignorent `translate`, que le DOM accepte. */
+const SANS_TRADUCTION = { translate: "no" } as const;
+
 function MapView({ mosaic, site, proposal }: { mosaic: SatelliteMosaic; site: SiteView; proposal: HarmonieProposal | null }) {
   const poly = mosaic.polygon;
   // Superposition de la variante de site retenue (ou affichée, ou la première) : toutes les surfaces restent des hypothèses.
@@ -102,7 +105,7 @@ function MapView({ mosaic, site, proposal }: { mosaic: SatelliteMosaic; site: Si
               {poly.map((q, i) => (
                 <g key={i}>
                   <circle cx={q[0]} cy={q[1]} r={4} fill="white" />
-                  <text x={q[0] + 7} y={q[1] - 9} fill="white" stroke="#173f35" strokeWidth={3} paintOrder="stroke" fontSize={13}>
+                  <text x={q[0] + 7} y={q[1] - 9} fill="white" stroke="#173f35" strokeWidth={3} paintOrder="stroke" fontSize={13} {...SANS_TRADUCTION}>
                     {site.parcel.vertexIds[i] ?? `B${i + 1}`}
                   </text>
                 </g>

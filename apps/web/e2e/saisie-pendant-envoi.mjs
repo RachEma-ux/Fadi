@@ -72,6 +72,14 @@ async function devient(lire, attendu, timeout = 15_000) {
   return false;
 }
 
+/** Le message est juste sous la case, relié à elle pour un lecteur d'écran, et la case porte un contour d'erreur. */
+const relie = (champ) => champ.evaluate((e) => {
+  const avis = e.ownerDocument.getElementById(e.getAttribute("aria-describedby") ?? "");
+  if (!avis || e.getAttribute("aria-invalid") !== "true" || avis.getAttribute("role") !== "alert") return false;
+  const a = e.getBoundingClientRect(), b = avis.getBoundingClientRect(), v = e.ownerDocument.documentElement;
+  return b.top >= a.bottom - 1 && b.top - a.bottom < 24 && b.right <= v.clientWidth + 1 && e.ownerDocument.defaultView.getComputedStyle(e).borderTopWidth === "2px";
+});
+
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 const TEXTES = {
@@ -146,8 +154,9 @@ async function passage(largeur, langue) {
       await champ.press("Enter");
       await r.attendre(5);
       r.perdre();
-      await page.locator(".h7-error").filter({ hasText: t.echecChamp }).waitFor();
-      check(`${nom} · Parcours : un enregistrement en échec garde la saisie et le dit`, (await champ.inputValue()) === "Trois");
+      await page.locator("[data-biz-echec=f1]").filter({ hasText: t.echecChamp }).waitFor();
+      check(`${nom} · Parcours : un enregistrement en échec garde la saisie et le dit sous le champ`, (await champ.inputValue()) === "Trois" && await relie(champ));
+      await page.locator("[data-biz-echec=f1]").evaluate((e) => e.scrollIntoView({ block: "center" }));
       await captures("parcours-echec");
       await champ.fill("Deux");
       await champ.press("Enter");
@@ -268,9 +277,9 @@ async function passage(largeur, langue) {
       await api("PUT", new URL(r.recues[0].url).pathname, { ...autres, note: "Valeur B7" });
       await r.fin();
       await enregistrerSite.click();
-      const avisSite = cadre.locator(".h7-panel form .h7-error");
+      const avisSite = cadre.locator(".h7-panel form .avis-champ");
       await avisSite.waitFor();
-      check(`${nom} · Données du site : la note d'un autre appareil est montrée, rien n'est remplacé`, (await avisSite.innerText()).includes("Valeur B7") && (await note.inputValue()) === "Note un et suite" && (await observations()).note === "Valeur B7", await avisSite.innerText());
+      check(`${nom} · Données du site : la note d'un autre appareil est montrée sous sa case, rien n'est remplacé`, (await avisSite.count()) === 1 && await relie(note) && (await avisSite.innerText()).includes("Valeur B7") && (await note.inputValue()) === "Note un et suite" && (await observations()).note === "Valeur B7", await avisSite.innerText());
       await cadre.locator(".h7-panel form").first().screenshot({ path: `${OUT}/site-autre-valeur-${largeur}-${langue}.png` });
       await enregistrerSite.click();
       check(`${nom} · Données du site : enregistrer de nouveau la remplace`, await devient(async () => (await observations()).note, "Note un et suite"));

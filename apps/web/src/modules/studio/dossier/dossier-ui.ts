@@ -1,8 +1,10 @@
 /**
  * Règles d'affichage du panneau « Feuilles et dossier » (E.3-01 à E.3-03). Pur : ni React, ni DOM.
  */
-import { sousTotauxAvecNet, STUDIO_DEFAULT_LAYER_ID, STUDIO_NON_EVALUE, type BilanQuantitesStudio, type StudioDocument, type TotalBilan } from "@parcours/atelier-model";
+import { sousTotauxAvecNet, STUDIO_DEFAULT_LAYER_ID, STUDIO_NON_EVALUE, studioBoiteEnglobante, type BilanQuantitesStudio, type StudioDocument, type TotalBilan } from "@parcours/atelier-model";
 import type { StudioSheet, StudioSheetInput } from "../../../lib/api";
+import { estVisible } from "../planche2d/calques";
+import { emprise } from "../planche2d/geometrie-2d";
 
 /** Saisie initiale d'une nouvelle feuille : numéro proposé, A3 paysage ajustée, calques visibles, auteur vide. */
 export interface SaisieFeuilleUi {
@@ -112,4 +114,24 @@ export function messageRefusDossier(status: number, body: unknown): string {
   if (status === 403) return "Action refusée : vos droits sur ce projet ne la permettent pas.";
   if (status === 423) return "Édition réservée par un autre compte : réessayez plus tard.";
   return "Action refusée par le serveur.";
+}
+
+/**
+ * Étendue en plan de ce qui est visible (dessin 2D, bâtiment et solides), pour remplir le cadrage d'une vue de coupe à la
+ * demande ; au centimètre, arrondie vers l'extérieur pour ne rien rogner. `null` : rien à reprendre.
+ */
+export function etendueDessin(doc: StudioDocument): { xMin: string; yMin: string; xMax: string; yMax: string } | null {
+  const visible = (calque: string | undefined) => estVisible(doc, calque);
+  const plan = emprise(doc, visible);
+  const boites = [...(plan ? [plan] : []), ...[...(doc.solides ?? []), ...(doc.exacts ?? [])].filter((s) => visible(s.layerId)).map(studioBoiteEnglobante)];
+  if (!boites.length) return null;
+  // Bruit binaire retiré avant l'arrondi : 0,3 ne devient pas 0,31.
+  const cm = (v: number, sens: "floor" | "ceil") => Math[sens](Number((v * 100).toFixed(6))) / 100 + 0;
+  const c = {
+    xMin: cm(Math.min(...boites.map((b) => b.min.x)), "floor"), yMin: cm(Math.min(...boites.map((b) => b.min.y)), "floor"),
+    xMax: cm(Math.max(...boites.map((b) => b.max.x)), "ceil"), yMax: cm(Math.max(...boites.map((b) => b.max.y)), "ceil"),
+  };
+  // Une ligne seule n'a pas de fenêtre : le cadrage exige une largeur et une hauteur.
+  if (!(c.xMax > c.xMin && c.yMax > c.yMin)) return null;
+  return { xMin: String(c.xMin), yMin: String(c.yMin), xMax: String(c.xMax), yMax: String(c.yMax) };
 }

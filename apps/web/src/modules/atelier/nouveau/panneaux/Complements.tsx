@@ -30,6 +30,7 @@ import {
   type ParamsReferentiel,
   type TypeContrainte,
 } from "@parcours/atelier-model";
+import { lireNombre } from "../../../../lib/non-evalue";
 
 type OnCommandes = (commandes: Commande[], label: string) => void;
 const PHASES = [
@@ -266,7 +267,7 @@ function caracteristiques(o: OccurrenceQuelconque & { classe: "esquisse" }, genr
   if (genre === "segment") return [...Array.from({ length: Math.max(0, nbSeg) }, (_, i) => ({ cle: `segment[${i}]`, libelle: `${i + 1}` })), ...(tangence && rond ? [{ cle: "cercle", libelle: "cercle" }] : [])];
   return rond ? [{ cle: "cercle", libelle: o.params.forme === "arc" ? "arc" : "cercle" }] : [];
 }
-const nombre = (v: string) => Number(v.trim().replace(",", "."));
+const nombre = (v: string) => lireNombre(v) ?? Number.NaN;
 
 /** Contraintes d'une ou deux esquisses sélectionnées : ajout, diagnostic, suppression. */
 export function Contraintes({ sel, etat, readOnly, onCommandes }: { sel: OccurrenceQuelconque[]; etat: ModeleAtelier; readOnly: boolean; onCommandes: OnCommandes }) {

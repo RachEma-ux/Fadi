@@ -76,7 +76,7 @@ await mesurer("proposition de l'assistant « feuilles et quantités » (règles,
   await page.waitForSelector('.auto-proposition[data-statut="proposee"]', { timeout: 60000 });
 });
 const texte = (await page.locator(".auto-proposition").textContent()) ?? "";
-check("proposition : séquence inspectable, journal des hypothèses, essai valide, aperçu des créations", /Proposée — en attente de votre accord/.test(texte) && /Échelle des plans 1:100/.test(texte) && /Essai 1 : \d+ commande\(s\), valide/.test(texte) && /\d+ création\(s\)/.test(texte) && /Séquence de \d+ commande/.test(texte), texte.slice(0, 300));
+check("proposition : séquence inspectable, journal des hypothèses, essai valide, aperçu des créations", /Proposée — en attente de votre accord/.test(texte) && /Échelle des plans 1:100/.test(texte) && /Essai 1 : \d+ commandes?, valide/.test(texte) && /\d+ création\(s\)/.test(texte) && /Séquence de \d+ commande/.test(texte), texte.slice(0, 300));
 check("rien n'est écrit avant l'accord (révision inchangée) ; aperçu : le tableau des pièces produit sera à recalculer", (await modele(pid)).revision === rev0 && /1 document\(s\) à recalculer/.test(texte), texte.match(/\d+ document\(s\) à recalculer/)?.[0] ?? "aucun document annoncé");
 await axe("panneau d'automatisation", ".automatisation");
 await page.locator(".auto-proposition").scrollIntoViewIfNeeded();
@@ -137,7 +137,7 @@ await champ("epaisseur").fill("0,2");
 await champ("hauteur").fill("2,8");
 await page.waitForSelector('[data-editeur-verdict="valide"]', { timeout: 10000 }).catch(() => {});
 const verdict = (await page.locator("[data-editeur-verdict]").textContent()) ?? "";
-check("éditeur guidé : script valide à mesure, 2 commandes développées", /Script valide : 2 commande\(s\)/.test(verdict), verdict);
+check("éditeur guidé : script valide à mesure, 2 commandes développées", /Script valide : 2 commandes/.test(verdict), verdict);
 await axe("éditeur guidé de scripts", ".auto-editeur");
 await page.locator('[data-editeur="enregistrer"]').click();
 await page.waitForFunction(() => /Script « Deux murs parallèles » enregistré \(version 1\)/.test(document.querySelector(".auto-editeur")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});

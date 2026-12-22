@@ -9,20 +9,21 @@
  *   fidélité ; le cartouche porte « non évalué » pour toute valeur absente. PDF et JSON téléchargeables ; le dossier
  *   figure aussi au catalogue des Documents du projet.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { STUDIO_SHEET_SCALES, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { api, ApiError, type StudioDossier, type StudioSectionView, type StudioSheet } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
 import {
-  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan, revisionCourte,
+  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, etendueDessin, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan, revisionCourte,
   saisieInitiale, type SaisieFeuilleUi,
 } from "./dossier-ui";
 import "./dossier.css";
+import { lireNombre } from "../../../lib/non-evalue";
 
 export interface PanneauDossierProps {
   projectId: string;
@@ -67,7 +68,7 @@ export function PanneauDossier({ projectId, studyId, variantId, revisionId, revi
           )}
           {ecriture && <NouvelleFeuille projectId={projectId} studyId={studyId} variantId={variantId} revisionId={revisionId} revision={revision} feuilles={liste} surCree={relire} />}
         </section>
-        <VuesCoupe projectId={projectId} studyId={studyId} variantId={variantId} vues={vues.data?.vues ?? []} ecriture={ecriture} surChange={relire} />
+        <VuesCoupe projectId={projectId} studyId={studyId} variantId={variantId} vues={vues.data?.vues ?? []} revision={revision} ecriture={ecriture} surChange={relire} />
         <section aria-labelledby="studio-dossier-conception-titre">
           <h3 id="studio-dossier-conception-titre">Dossier de conception</h3>
           {dossiers.isError && <p role="alert">Dossiers indisponibles. <button type="button" onClick={() => void dossiers.refetch()}>Réessayer</button></p>}
@@ -180,15 +181,19 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   );
 }
 
+/** Bords du cadrage d'une vue de coupe, dans l'ordre du formulaire. */
+const BORDS = ["xMin", "yMin", "xMax", "yMax"] as const;
+const LIBELLES_BORDS = { xMin: "X minimum", yMin: "Y minimum", xMax: "X maximum", yMax: "Y maximum" } as const;
+
 /**
  * Vues de coupe enregistrées (EX-075) : niveau (z, repère local-3d), cadrage, échelle, styles et annotations propres ;
  * chacune lit une révision enregistrée, devient « périmée » quand la variante avance et s'actualise explicitement. Une
  * annotation de la vue reste à la vue : elle ne modifie jamais un objet du modèle.
  */
-function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; ecriture: boolean; surChange: () => Promise<unknown> }) {
+function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; revision: StudioDocument; ecriture: boolean; surChange: () => Promise<unknown> }) {
   const [nom, setNom] = useState("Coupe AA");
-  const [z, setZ] = useState("1");
-  const [cadrage, setCadrage] = useState({ xMin: "-1", yMin: "-1", xMax: "20", yMax: "20" });
+  const [z, setZ] = useState("");
+  const [cadrage, setCadrage] = useState({ xMin: "", yMin: "", xMax: "", yMax: "" });
   const [echelle, setEchelle] = useState<number>(50);
   const [trait, setTrait] = useState<"fin" | "moyen" | "fort">("fort");
   const [hachure, setHachure] = useState<"aucune" | "diagonale" | "croisee">("diagonale");
@@ -200,11 +205,15 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
     setEnCours(true); setErreur("");
     try { await action(); await surChange(); } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
-  const nombre = (v: string) => Number(v.replace(",", "."));
+  // Une case vide n'est pas 0 : la vue n'est pas créée tant qu'une cote ou un bord du cadrage manque.
+  const nombre = (v: string) => lireNombre(v) ?? Number.NaN;
+  const manquants = [...(z.trim() === "" ? ["Cote du plan de coupe"] : []), ...BORDS.filter((k) => cadrage[k].trim() === "").map((k) => LIBELLES_BORDS[k])];
+  const etendue = useMemo(() => etendueDessin(revision), [revision]);
+  const idManque = useId();
   function creer(e: FormEvent) {
     e.preventDefault();
     const c = { xMin: nombre(cadrage.xMin), yMin: nombre(cadrage.yMin), xMax: nombre(cadrage.xMax), yMax: nombre(cadrage.yMax) };
-    if (![nombre(z), c.xMin, c.yMin, c.xMax, c.yMax].every(Number.isFinite)) { setErreur("Cote et cadrage : nombres attendus (mètres)."); return; }
+    if (manquants.length > 0 || ![nombre(z), c.xMin, c.yMin, c.xMax, c.yMax].every(Number.isFinite)) { setErreur("Cote et cadrage : nombres attendus (mètres)."); return; }
     void agir(() => api.createStudioSectionView(projectId, studyId, variantId, { definition: { nom: nom.trim() || "Coupe", niveau: { repere: "local-3d", z: nombre(z) }, cadrage: c, echelle, styles: { trait, hachure }, annotations: [] } }));
   }
   return (
@@ -235,14 +244,18 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
       {ecriture && <form className="studio-dossier-editer" onSubmit={creer} data-studio-vue-coupe-nouvelle>
         <h4>Nouvelle vue de coupe (révision affichée)</h4>
         <label>Nom<input value={nom} maxLength={200} onChange={(e) => setNom(e.target.value)} /></label>
-        <label>Cote du plan de coupe (m, repère local 3D)<input inputMode="decimal" value={z} onChange={(e) => setZ(e.target.value)} data-studio-vue-coupe-z /></label>
+        <label>Cote du plan de coupe (m, repère local 3D)<input inputMode="decimal" placeholder="Cote en m" value={z} onChange={(e) => setZ(e.target.value)} data-studio-vue-coupe-z /></label>
         <fieldset><legend>Cadrage (m, repère local du plan)</legend>
-          {(["xMin", "yMin", "xMax", "yMax"] as const).map((k) => <label key={k}>{k}<input inputMode="decimal" value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} /></label>)}
+          {BORDS.map((k) => <label key={k}>{LIBELLES_BORDS[k]}<input inputMode="decimal" placeholder={`${LIBELLES_BORDS[k]} en m`} value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} /></label>)}
+          <button type="button" disabled={!etendue} onClick={() => { if (etendue) setCadrage(etendue); }} data-studio-vue-coupe-etendue>Reprendre l’étendue du dessin</button>
+          {!etendue && <p>Aucune étendue à reprendre : le dessin n’a pas encore de surface.</p>}
         </fieldset>
         <label>Échelle<select value={echelle} onChange={(e) => setEchelle(Number(e.target.value))}>{STUDIO_SHEET_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}</select></label>
         <label>Trait de coupe<select value={trait} onChange={(e) => setTrait(e.target.value as typeof trait)}><option value="fin">Fin</option><option value="moyen">Moyen</option><option value="fort">Fort</option></select></label>
         <label>Hachure<select value={hachure} onChange={(e) => setHachure(e.target.value as typeof hachure)}><option value="aucune">Aucune</option><option value="diagonale">Diagonale</option><option value="croisee">Croisée</option></select></label>
-        <button disabled={enCours} data-studio-vue-coupe-creer>Enregistrer la vue de coupe</button>
+        {manquants.length > 0 && <p id={idManque} data-studio-vue-coupe-manque><span>Il manque :</span>{" "}
+          {manquants.map((m, i) => <span key={m}>{i > 0 && ", "}<span>{m}</span></span>)}</p>}
+        <button disabled={enCours || manquants.length > 0} aria-describedby={manquants.length > 0 ? idManque : undefined} data-studio-vue-coupe-creer>Enregistrer la vue de coupe</button>
       </form>}
       {erreur && <p role="alert" data-studio-vue-coupe-erreur>{erreur}</p>}
     </section>
@@ -287,7 +300,7 @@ function Dossiers({ projectId, studyId, variantId, revisionId, feuilles, vues, d
 
 function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>> }) {
   const a = d.assembly;
-  const b = a.metre ? resumeBilan(a.metre.bilan, LOCALE) : null;
+  const b = a.metre ? resumeBilan(a.metre.bilan, NOMBRES) : null;
   return (
     <div data-studio-dossier-empreinte={a.empreinte}>
       <p><strong translate="no">{a.titre}</strong></p>

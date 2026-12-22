@@ -1519,7 +1519,7 @@ function EspaceProgramme({ projectId, pieceId, readOnly }: { projectId: string; 
             <ul className="inspecteur-liste">
               {lies.map((r) => (
                 <li key={r.space.id} data-espace-lie={r.space.id}>
-                  {r.space.name} (cible {String(r.space.target).replace(".", ",")} m²{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
+                  {r.space.name} (cible {r.space.target === null ? "non évaluée" : `${String(r.space.target).replace(".", ",")} m²`}{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
                   {!readOnly && <button type="button" className="lien" disabled={lier.isPending} onClick={() => lier.mutate({ spaceId: r.space.id, retirer: true })}>Délier</button>}
                 </li>
               ))}

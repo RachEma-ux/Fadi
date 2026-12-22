@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, type IconName } from "../../components/Icon";
 import { ConflictPanel } from "../../components/ConflictPanel";
+import { NON_EVALUE } from "@parcours/domain-model";
 import { ApiError } from "../../lib/api";
+import { ouNonEvalue } from "../../lib/non-evalue";
 import { dossierReconnectHref } from "../../lib/dossier-return";
 import { reachability } from "../../lib/reachability";
 import { useProjectAccess } from "../../lib/access";
@@ -13,6 +15,7 @@ import { useDossierQueries, type DossierQueries, dateLabel, denied, resourceLabe
 import { completeParcoursList, resolveDossierPrimaryAction, type DossierActionIntent } from "./dossier-state";
 import { useDossierSync } from "./use-dossier-sync";
 import { ContenusDuProjet } from "../projet-contenus/ContenusDuProjet";
+import { NOMBRES } from "../../lib/i18n";
 import { RoadmapPreview } from "../pilotage/RoadmapPreview";
 
 export function DossierDashboard({ projectId, applicationHome = false }: { projectId: string; applicationHome?: boolean }) {
@@ -137,8 +140,8 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
         </figure>
         <ResourceNote query={queries.preview} connected={connected} onRetry={() => void queries.preview.refetch()} label="l’aperçu" />
         <dl className="dossier-facts">
-          <div><dt>Parcelle</dt><dd>{!queries.steps.data ? resourceLabel(queries.steps, connected) : area == null || area <= 0 ? "Parcelle non renseignée" : `${Math.round(area).toLocaleString()} m²`}</dd></div>
-          <div><dt>{reference ? "Programme de référence" : "Programme cible"}</dt><dd>{programmeArea == null ? resourceLabel(queries.programme, connected) : `${Math.round(programmeArea).toLocaleString()} m²`}{reference && <small>Non enregistré</small>}</dd></div>
+          <div><dt>Parcelle</dt><dd>{!queries.steps.data ? resourceLabel(queries.steps, connected) : area == null || area <= 0 ? "Parcelle non renseignée" : `${Math.round(area).toLocaleString(NOMBRES)} m²`}</dd></div>
+          <div><dt>{reference ? "Programme de référence" : "Programme cible"}</dt><dd>{programme && programmeArea == null ? NON_EVALUE : programmeArea == null ? resourceLabel(queries.programme, connected) : `${Math.round(programmeArea).toLocaleString(NOMBRES)} m²`}{reference && <small>Non enregistré</small>}</dd></div>
           <div><dt>Parcours</dt><dd>{done === null ? resourceLabel(queries.steps, connected) : `${done} / 21 étapes`}</dd></div>
         </dl>
         <ResourceReadings queries={queries} connected={connected} />
@@ -158,7 +161,7 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
       </aside>}
     </div>
     {!applicationHome && <><section className="dossier-modules" aria-labelledby="dossier-modules-heading"><h2 id="dossier-modules-heading">Modules du projet</h2><div>{([{ module: "projets-sources", icon: "site", title: "Explorer la parcelle", description: "Site, limites et contexte" }, { module: "programmation", icon: "programme", title: "Organiser le programme", description: reference ? "Référence · non enregistrée" : "Espaces, surfaces et besoins" }, { module: "atelier", icon: "cube", title: "Concevoir dans l’Atelier", description: "Plans, volumes et détails" }] as { module: string; icon: IconName; title: string; description: string }[]).map((item) => <Link key={item.module} className="panel" to={moduleLink(item.module)}><Icon name={item.icon} size={26} /><span><strong>{item.title}</strong><small>{item.description}</small></span><Icon name="arrow-right" size={18} /></Link>)}</div></section>
-    <div className="dossier-resources"><section className="panel"><h2>Programme du projet</h2>{programme ? <><p>{reference ? "Programme de référence · Non enregistré" : programme.typeLabel}</p>{programme.programmeCase && <p>{programme.programmeCase.spaceCount} fiches · {Math.round(programme.programmeCase.sums.total).toLocaleString()} m²</p>}<Link to={moduleLink("programmation")}>Ouvrir le programme</Link></> : <p role="status">{resourceLabel(queries.programme, connected)}</p>}<ResourceNote query={queries.programme} connected={connected} onRetry={() => void queries.programme.refetch()} label="le programme" /></section>
+    <div className="dossier-resources"><section className="panel"><h2>Programme du projet</h2>{programme ? <><p>{reference ? "Programme de référence · Non enregistré" : programme.typeLabel}</p>{programme.programmeCase && <p>{programme.programmeCase.spaceCount} fiches · {ouNonEvalue(programme.programmeCase.sums.total, (v) => `${Math.round(v).toLocaleString(NOMBRES)} m²`)}</p>}<Link to={moduleLink("programmation")}>Ouvrir le programme</Link></> : <p role="status">{resourceLabel(queries.programme, connected)}</p>}<ResourceNote query={queries.programme} connected={connected} onRetry={() => void queries.programme.refetch()} label="le programme" /></section>
       <section className="panel"><h2>Documents du dossier</h2>{queries.documents.data ? <><p>{queries.documents.data.documents.filter((d) => d.produced !== null).length} document(s) produit(s)</p><ul className="dossier-documents">{queries.documents.data.documents.filter((d) => d.produced).slice(0, 3).map((d) => <li key={d.kind}><Icon name="file" size={18} /><span>{d.label}<small>{d.freshness === "perime" ? "À actualiser" : "Production enregistrée"}{d.produced ? ` · ${dateLabel(d.produced.producedAt)}` : ""}</small></span></li>)}</ul>{!queries.documents.data.documents.some((d) => d.produced) && <p>Aucun document produit pour l’instant.</p>}<Link to={moduleLink("documents")}>Consulter les documents</Link></> : <p role="status">{resourceLabel(queries.documents, connected)}</p>}<ResourceNote query={queries.documents} connected={connected} onRetry={() => void queries.documents.refetch()} label="les documents" /></section></div></>}
   </>;
 }

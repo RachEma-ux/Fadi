@@ -12,12 +12,13 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
 import { TextConflictsTable } from "./TextConflicts";
-import { fmtLib, type BuildingScenario, type LibrarySpace } from "@parcours/domain-model";
-import { api, ApiError, type ProgrammeCaseView, type ProgrammeView as ProgrammeViewData } from "../../lib/api";
+import { fmtLib, programmePartiel, type BuildingScenario, type LibrarySpace } from "@parcours/domain-model";
+import { api, type ProgrammeCaseView, type ProgrammeView as ProgrammeViewData } from "../../lib/api";
 import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
 import { LOCALE } from "../../lib/i18n";
-import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { exigerValeurLue } from "../../lib/saisie-gardee";
+import { textePartiel, texteSaisi } from "../../lib/non-evalue";
 
 const fmt = fmtLib;
 
@@ -32,10 +33,12 @@ export function appliedCase(view: ProgrammeViewData | undefined): (ProgrammeCase
 export function ProgrammeTransmission({ projectId, view }: { projectId: string; view: ProgrammeViewData }) {
   const a = appliedCase(view);
   if (!a) return null;
+  const partiel = programmePartiel(a.spaces);
   return (
     <section className="bl-summary-insert programme-transmission">
       <b>Programme lié · {a.title}</b>
-      {a.scenarioLabel} · révision {a.revision} · {a.spaces.length} lignes · {fmt(a.sums.programme)} m² hors parois
+      {a.scenarioLabel} · révision {a.revision} · {a.spaces.length} lignes · {a.sums.programme === null ? "programme non évalué" : `${fmt(a.sums.programme)} m² hors parois`}
+      {partiel && <small> · {textePartiel(partiel.nonEvalues, `${fmt(partiel.sommes.programme)} m²`)}</small>}
       <br />
       <span>Objectifs de programme ≠ surfaces dessinées. Aucune modification géométrique automatique.</span>
       <div className="bl-actions">
@@ -94,7 +97,6 @@ export function SiteQualitiesFold({ projectId, siteText }: { projectId: string; 
 export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; view: ProgrammeViewData }) {
   const queryClient = useQueryClient();
   const a = appliedCase(view)!;
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const libraryCase = useQuery({ queryKey: ["building-case", a.caseId], queryFn: () => api.getBuildingCase(a.caseId), staleTime: Infinity });
   const edit = useMutation({
@@ -103,7 +105,7 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
       const actuel = await api.getProgramme(projectId);
       const espace = appliedCase(actuel)?.spaces.find((x) => x.id === spaceId);
       try {
-        if (espace) exigerValeurLue(lue, String(espace[key]), value);
+        if (espace) exigerValeurLue(lue, texteSaisi(espace[key]), value);
       } catch (err) {
         queryClient.setQueryData(["programme", projectId], actuel);
         throw err;
@@ -111,13 +113,12 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
       return api.patchProgrammeSpace(projectId, spaceId, { [key]: value });
     },
     onSuccess: (next) => {
-      setError(null);
       setNotice("Surfaces et Répartition recalculées ; géométrie conservée, revues à reprendre.");
       queryClient.setQueryData(["programme", projectId], next);
       void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
     },
-    // Une valeur changée entre-temps est dite à côté de son champ (`NombreEspace`).
-    onError: (err) => setError(err instanceof EcartServeur ? null : err instanceof ApiError && err.serverMessage ? err.serverMessage : "Action interrompue."),
+    // Un refus, ou une valeur changée entre-temps, est dit sous sa case (`NombreEspace`).
+    onError: () => setNotice(null),
   });
   const c = libraryCase.data?.case;
   if (!c) return <p className="loading-notice">Chargement du programme…</p>;
@@ -156,14 +157,12 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
             {notice}
           </p>
         )}
-        {error && (
-          <p className="bl-note danger" role="alert">
-            Action interrompue : {error}
-          </p>
-        )}
       </section>
       <WriteFieldset projectId={projectId}>
-        <ProgrammeView c={c} s={s} surfaceConvention={libraryCase.data!.surfaceConvention} cleSaisie={`espaces:${projectId}:${a.caseId}:${a.scenarioId}`} onEdit={async (spaceId, key, value, lue) => String(appliedCase(await edit.mutateAsync({ spaceId, key, value, lue }))?.spaces.find((x) => x.id === spaceId)?.[key] ?? value)} />
+        <ProgrammeView c={c} s={s} surfaceConvention={libraryCase.data!.surfaceConvention} cleSaisie={`espaces:${projectId}:${a.caseId}:${a.scenarioId}`} onEdit={async (spaceId, key, value, lue) => {
+          const ecrit = appliedCase(await edit.mutateAsync({ spaceId, key, value, lue }))?.spaces.find((x) => x.id === spaceId);
+          return ecrit ? texteSaisi(ecrit[key]) : value;
+        }} />
       </WriteFieldset>
       {a.decisionReview?.required && (
         <section className="bl-card">

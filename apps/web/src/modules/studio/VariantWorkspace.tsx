@@ -77,7 +77,7 @@ import { basculer, commandesDeplacement, elements, estForme, selectionValide, to
 import { zoomerAuCentre } from "./planche2d/vue";
 import { aidePlanche, apercuPlanche, outilPlanche } from "./planche2d/outils";
 import { traceGeste } from "./taches/trace-geste";
-import { CONTENU_INITIAL, formulaireInactif, SOMMETS_INITIAUX, soumettre, VALEURS_INITIALES, valeursObjet, type Valeurs } from "./planche2d/outils/formulaire";
+import { CONTENU_INITIAL, formulaireInactif, SOMMETS_INITIAUX, soumettre, sensPartage, VALEURS_INITIALES, valeursObjet, valeursPourOutil, type Valeurs } from "./planche2d/outils/formulaire";
 import { useGestesPlanche } from "./planche2d/outils/gestes";
 import { ChampMesures } from "./planche2d/accrochage/ChampMesures";
 import { estTransformation, optionsDeSaisie } from "./planche2d/outils/modification";
@@ -235,7 +235,9 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const [info, setInfo] = useState("");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [loading, setLoading] = useState(!autonome);
-  const [values, setValues] = useState<Valeurs>(VALEURS_INITIALES);
+  // Plusieurs outils partagent deux champs sous des libellés différents : `sensValeurs` retient sous lequel ils ont été donnés.
+  const [valeursSaisies, setValues] = useState<Valeurs>(VALEURS_INITIALES);
+  const [sensValeurs, setSensValeurs] = useState<string | null>(null);
   const [extrusion, setExtrusion] = useState<ValeursExtrusion>(VALEURS_VIDES);
   // Mode des planches de Dessin et modélisation (I.4-02) : Planche 2D, Planche 3D (vue 3D du modèle) ou Double vue ;
   // `?domaine=dessin&planche=3d|double` l'ouvre à l'arrivée.
@@ -391,6 +393,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // Calque d'un élément choisi, murs (A.4) compris : `elements` ne parcourt pas `architecture`.
   const calqueDe = (id: string): string => itemDe(id)?.layerId ?? drawing?.architecture?.find((a): a is StudioWall | StudioLadder => a.id === id && a.type !== "opening")?.layerId ?? STUDIO_DEFAULT_LAYER_ID;
   const selected = selectionIds.length === 1 ? itemDe(selectionIds[0]) : null;
+  const values = valeursPourOutil(valeursSaisies, sensValeurs, tool, selected);
+  function saisirValeur(k: keyof Valeurs, v: number) {
+    setValues((x) => ({ ...valeursPourOutil(x, sensValeurs, tool, selected), [k]: v }));
+    setSensValeurs((sens) => sensPartage(tool, selected) ?? sens);
+  }
   // Objet du panneau Architecture : l'ouverture ou le mur désigné, ou le seul mur de la sélection.
   const panneauArchi = elementArchitectural(drawing, selectionArchi) ? selectionArchi
     : selectionIds.length === 1 && (elementArchitectural(drawing, selectionIds[0]!)?.type ?? "opening") !== "opening" ? selectionIds[0]! : null;
@@ -492,6 +499,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     setExtrusion(saisies ?? VALEURS_VIDES);
     const r = valeursObjet(o);
     if (r.maj) setValues(r.maj);
+    if (r.sens) setSensValeurs(r.sens);
     if (r.sommets) { setSommetsTexte(r.sommets.texte); setFermee(r.sommets.fermee); }
     if (r.texte) setTexteSaisi(r.texte);
   }
@@ -991,7 +999,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
                 surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
-              values={values} surValeur={(k, v) => setValues(x => ({ ...x, [k]: v }))} modeArc={modeArc} surModeArc={m => { setModeArc(m); cancelTrace(); }}
+              values={values} surValeur={saisirValeur} modeArc={modeArc} surModeArc={m => { setModeArc(m); cancelTrace(); }}
               sommetsTexte={sommetsTexte} surSommets={setSommetsTexte} fermee={fermee} surFermee={setFermee} surSoumettre={numeric} texte={texteSaisi} surTexte={setTexteSaisi} />}
             calques={<PanneauCalques doc={drawing} actif={actif?.id ?? STUDIO_DEFAULT_LAYER_ID} modifiable={writable} nom={nomCalque} nomRef={nomRef} surActif={id => setCalqueActif(id)} surNom={setNomCalque} surReglage={setLayer} surRenommer={renameLayer} />} />
         </PanneauLateral>}

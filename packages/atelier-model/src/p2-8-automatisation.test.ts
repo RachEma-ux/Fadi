@@ -114,7 +114,7 @@ describe("graphes de génération contrôlée (P2-8, DA-19-03 / 04)", () => {
     const prop = proposerGraphe(g, e, { niveauId: "n1", nx: 3, ny: 2, px: 4, py: 5, hauteur: 2.7 }, "n1");
     expect(prop.statut).toBe("proposee");
     expect(prop.commandes).toHaveLength(6);
-    expect(prop.explication).toMatch(/6 commande\(s\), 3 règle\(s\) tenue\(s\)/);
+    expect(prop.explication).toMatch(/6 commandes, 3 règles tenues\./);
     expect(prop.hypotheses.map((h) => h.texte)).toContain("emprise = 40");
     // L'accord est l'affaire du serveur : ici, la séquence passe par les mêmes réducteurs.
     const apres = lot(e, prop.commandes).etat;

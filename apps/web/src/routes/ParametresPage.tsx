@@ -20,6 +20,7 @@ import { IconeFournisseurs } from "../components/comptes/IconeFournisseurs";
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
 import { LOCALE } from "../lib/i18n";
+import { AvisChamp, lienAvis } from "../lib/avis-champ";
 import { avisEcart, exigerValeurLue, valeurAttendue } from "../lib/saisie-gardee";
 import { useSaisieGardee } from "../lib/use-saisie-gardee";
 import { api, type NotificationKind, type NotificationPreferencesView } from "../lib/api";
@@ -408,6 +409,7 @@ function DisplayNameForm() {
   const value = etat.saisie;
   const saving = etat.envois.length > 0;
   const inchange = value.trim() === valeurAttendue(etat);
+  const avis = etat.autre ? avisEcart("Nom affiché", etat.autre.valeur) : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : null;
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const nom = value.trim();
@@ -423,14 +425,16 @@ function DisplayNameForm() {
     <form className="settings-name-form" onSubmit={onSubmit}>
       <label htmlFor="display-name">Nom affiché</label>
       <div className="settings-name-row">
-        <input id="display-name" name="displayName" type="text" maxLength={60} value={value} onChange={(e) => { controle.taper(e.target.value); setEnregistre(false); }} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
+        <input id="display-name" {...lienAvis("display-name-avis", avis)} name="displayName" type="text" maxLength={60} value={value} onChange={(e) => { controle.taper(e.target.value); setEnregistre(false); }} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
         <button type="submit" className="button-primary" disabled={inchange && !etat.autre}>
           {saving && inchange ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
-      <small>
-        {etat.autre ? avisEcart("Nom affiché", etat.autre.valeur) : enregistre && inchange && !saving ? "Nom enregistré : l’accueil vous salue par ce nom." : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
-      </small>
+      {avis ? <AvisChamp id="display-name-avis" avis={avis} /> : (
+        <small>
+          {enregistre && inchange && !saving ? "Nom enregistré : l’accueil vous salue par ce nom." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
+        </small>
+      )}
     </form>
   );
 }
