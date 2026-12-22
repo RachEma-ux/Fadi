@@ -6,17 +6,18 @@ const lignes = [[[1, 45], [2, 45]], [[1, 46], [2, 46]]] as const;
 const empreinte = "a".repeat(64);
 
 /** Serveur simulé : catalogue donné, profil à une altitude, reçu joint seulement si une version est imposée. */
-function serveur(jeux: unknown[], recuFaux = false) {
+function serveur(jeux: unknown[], recuFaux = false, latCouverte = Infinity) {
   const demandes: Record<string, unknown>[] = [];
   vi.stubGlobal("fetch", vi.fn(async (adresse: string, init?: RequestInit) => {
     if (adresse.includes("/jeux?")) return Response.json({ jeux });
     const d = JSON.parse(String(init?.body)) as Record<string, unknown> & { ligne: number[][]; versionId?: string };
     demandes.push(d);
     const source = d.versionId ?? "mondial";
-    const points = d.ligne.map(([lon, lat]) => ({ lon, lat, altitude: 0, source, interpolee: false }));
+    const points = d.ligne.map(([lon, lat]) => ({ lon, lat, 
+      ...(lat! < latCouverte ? { altitude: 0, source } : { altitude: null, source: null }), interpolee: false }));
     return Response.json({ points, sources: [{ versionId: source, produit: "MNT" }],
       ...(d.versionId ? { recu: { versionId: d.versionId, empreinte: recuFaux ? "b".repeat(64) : empreinte,
-        droits: { consultation: "autorise", calcul: "autorise" }, echantillons: points } } : {}) });
+        droits: { consultation: "autorise", calcul: "autorise" }, echantillons: points.filter(p => p.altitude !== null) } } : {}) });
   }));
   return demandes;
 }
@@ -34,6 +35,13 @@ describe("Terrain GeoData lu par rangs", () => {
   it("refuse un reçu qui ne correspond pas à la version imposée", async () => {
     serveur([{ versionId: "affichee", empreinte, pas: { metres: 5 } }], true);
     await expect(lireRangs(controle, lignes, 10, "MNT")).rejects.toThrow("non attestée");
+  });
+
+  it("rend des lacunes pour un rang hors couverture, sans perdre les rangs couverts", async () => {
+    serveur([{ versionId: "affichee", empreinte, pas: { metres: 5 } }], false, 46);
+    const { rangs, sources } = await lireRangs(controle, lignes, 10, "MNT");
+    expect(rangs.map(r => r.map(p => p.altitude))).toEqual([[0, 0], [null, null]]);
+    expect(sources.map(s => s.versionId)).toEqual(["affichee"]);
   });
 
   it("garde la lecture du fond mondial, sans version ni reçu", async () => {

@@ -183,13 +183,16 @@ export interface RecuProfilTerrain extends VersionProfilTerrain {
   readonly echantillons: readonly { readonly lon: number; readonly lat: number; readonly altitude: number; readonly source: string }[];
 }
 
-/** Contrôle de la réponse fraîche du serveur uniquement. Un document importé doit toujours être relu. */
+/**
+ * Contrôle de la réponse fraîche du serveur uniquement. Un document importé doit toujours être relu. Un reçu sans échantillon
+ * n'est admis que si tous les points sont des lacunes (ligne hors couverture) : aucune altitude n'est alors attestée.
+ */
 export function verifierRecuProfil(reponse: unknown, version: VersionProfilTerrain, produit: string): void {
   const r = reponse as { recu?: RecuProfilTerrain; points?: RecuProfilTerrain["echantillons"]; sources?: {versionId: string; produit: string}[] };
   const preuve = r?.recu;
   if (!preuve || preuve.versionId !== version.versionId || preuve.empreinte !== version.empreinte ||
     preuve.droits?.consultation !== "autorise" || preuve.droits.calcul !== "autorise" ||
-    !Array.isArray(r.points) || !Array.isArray(preuve.echantillons) || !preuve.echantillons.length ||
+    !Array.isArray(r.points) || !Array.isArray(preuve.echantillons) || !r.points.length ||
     r.sources?.length !== 1 || r.sources[0]?.versionId !== version.versionId || r.sources[0].produit !== produit)
     throw new Error("Version numérique non attestée");
   let i = 0;

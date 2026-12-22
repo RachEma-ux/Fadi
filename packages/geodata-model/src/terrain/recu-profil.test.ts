@@ -13,4 +13,10 @@ it("lie le reçu au produit, à la version, aux droits et à chaque point hors l
     expect(() => verifierRecuProfil({ ...r, recu:faux },v,"MNT")).toThrow();
   expect(() => verifierRecuProfil(r,v,"MNS")).toThrow();
   expect(() => versionDuProfil({ versionId: "seule" })).toThrow();
+  // Ligne entièrement hors couverture : reçu vide admis, jamais avec une altitude ni sans point.
+  const lacunes = r.points.map(p => ({ ...p, altitude: null, source: null }));
+  const vide = { ...recu, echantillons: [] };
+  expect(() => verifierRecuProfil({ ...r, points: lacunes, recu: vide },v,"MNT")).not.toThrow();
+  expect(() => verifierRecuProfil({ ...r, recu: vide },v,"MNT")).toThrow();
+  expect(() => verifierRecuProfil({ ...r, points: [], recu: vide },v,"MNT")).toThrow();
 });

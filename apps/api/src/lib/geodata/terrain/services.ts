@@ -432,9 +432,7 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
   }));
   const resultat = { profil: profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil), lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
   if (!demande) return resultat;
-  if (!resultat.profil.points.some(p => p.altitude !== null)) {
-    throw new ServiceRefuse(422, "profil_sans_donnee", "Aucune altitude lue sur la version imposée.");
-  }
+  // Une ligne entièrement hors couverture est une lecture faite, toute en lacunes : le reçu vide le dit, sans refus.
   const confirmee = await verifierVersionProfil(ex, demande, produit);
   return { ...resultat, recu: { versionId: confirmee.id, empreinte: demande.empreinte, droits: confirmee.droits } };
 }
