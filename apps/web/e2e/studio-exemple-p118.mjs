@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { supprimerProjet } from "./lib-suppression.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
@@ -235,8 +236,8 @@ try {
     && [...attendusParNiveau.values()].every((attendus, i) => memesPoteaux(poteauxAvantArchive[i], attendus)));
   const archive = (await api("get", `/projects/${cid}/archive`)).body;
   check("archive de la copie : section Studio présente", !!archive?.studio, archive ? Object.keys(archive).join(",") : "");
-  const suppression = await page.request.delete(`${BASE}/projects/${cid}`);
-  check("copie supprimée avant la restauration (identifiants Studio libres)", suppression.status() === 204, String(suppression.status()));
+  const suppression = await supprimerProjet((m, ...r) => api(m.toLowerCase(), ...r), cid);
+  check("copie supprimée avant la restauration (identifiants Studio libres)", suppression.status === 204, String(suppression.status));
   const restauration = await api("post", "/projects/import", archive);
   const rid = restauration.body?.projects?.[0]?.id;
   check("restauration : 201, partie Studio restaurée", restauration.status === 201 && restauration.body.projects[0].studio?.restored === true, JSON.stringify(restauration.body?.projects?.[0]?.studio ?? restauration.body).slice(0, 300));

@@ -31,6 +31,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { supprimerProjet } from "./lib-suppression.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const require = createRequire(import.meta.url);
@@ -183,7 +184,7 @@ try {
   check("fichiers figés = empreintes du manifeste de la publication", shared.body.files.every((f) => manifest.documents.some((d) => d.format === f.format && d.sha256 === f.sha256)));
   check("brouillon partagé : suppression refusée (409)", (await alice.call("delete", `/projects/${pid}/reviews/${p1}`)).status === 409);
   check("paquet partagé : identité figée (409)", (await alice.call("patch", `/projects/${pid}/reviews/${p1}`, { title: "Autre" })).status === 409);
-  check("suppression du projet refusée tant qu'un paquet partagé existe (409)", (await alice.call("delete", `/projects/${pid}`)).body?.error === "revues_partagees");
+  check("suppression du projet refusée tant qu'un paquet partagé existe (409)", (await supprimerProjet((m, ...r) => alice.call(m.toLowerCase(), ...r), pid)).body?.error === "revues_partagees");
   if (pgClient) {
     const frozen = await pgClient.query("SELECT id FROM volumes WHERE id = ANY($1::text[])", [shared.body.files.map((f) => f.sha256)]);
     check("fichiers rangés dans volumes", frozen.rowCount === 4);

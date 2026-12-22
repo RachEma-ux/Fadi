@@ -20,6 +20,7 @@ import { chromium } from "playwright";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { createHash } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { supprimerProjet } from "./lib-suppression.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const DOMAINES = ["dessin", "bim", "visualisation", "documentation"];
@@ -179,7 +180,7 @@ try {
   const ligne = archive?.studio?.tables?.studio_studies?.find((s) => s.id === studyId);
   check("archive : la ligne studio_studies porte workflow_phase", ligne?.workflow_phase === "controler", JSON.stringify(ligne));
   const ancienne = JSON.parse(JSON.stringify(archive));
-  const sansPhase = (await page.request.delete(`${BASE}/projects/${projet.id}`)).status();
+  const sansPhase = (await supprimerProjet((m, ...r) => api(m.toLowerCase(), ...r), projet.id)).status;
   const restaure = await api("post", "/projects/import", archive);
   const rid = restaure.body?.projects?.[0]?.id;
   const relue = rid ? (await api("get", `/projects/${rid}/studio/studies/${studyId}`)).body : null;
@@ -193,7 +194,7 @@ try {
   const comptes = [...s.accounts].map((c) => ({ id: c.id, email: c.email })).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   s.manifest.hash = sha(canonique({ tables: s.manifest.tables, sourceProjectId: s.sourceProjectId, ownerId: s.ownerId, accounts: comptes }));
   delete s.signature;
-  if (rid) await page.request.delete(`${BASE}/projects/${rid}`);
+  if (rid) await supprimerProjet((m, ...r) => api(m.toLowerCase(), ...r), rid);
   const restaureAncienne = await api("post", "/projects/import", ancienne);
   const rid2 = restaureAncienne.body?.projects?.[0]?.id;
   const relueAncienne = rid2 ? (await api("get", `/projects/${rid2}/studio/studies/${studyId}`)).body : null;
