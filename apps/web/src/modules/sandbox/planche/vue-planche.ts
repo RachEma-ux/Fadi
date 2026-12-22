@@ -4415,9 +4415,9 @@ export class VuePlanche {
     return this.options;
   }
 
-  /** Position du soleil d'après l'heure, le jour de l'année et la latitude (formule de déclinaison simplifiée, nv). */
+  /** Position du soleil d'après l'heure, le jour de l'année et la latitude (calcul commun, NOAA). */
   private majSoleil(): void {
-    // Calcul pur du modèle (`soleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
+    // Calcul pur de `core-geometry` (`positionSoleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
     // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
     const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
