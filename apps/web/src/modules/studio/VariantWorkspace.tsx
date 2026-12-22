@@ -126,7 +126,7 @@ import {
   dansPaletteDuDomaine, definitionDomaine, DOMAINES_STUDIO, domaineDeLAdresse, domaineExecution, montre2d, montre3d, panneauxDuDomaine, PLANCHE_PAR_DEFAUT,
   type DomaineStudio, type FonctionStudio, type ModePlanche,
 } from "./domaines/domaines";
-import { LienPublications, NavigationDomaines, SectionDomaine, SelecteurPlanche, useEcranTelephone } from "./domaines/DomainesStudio";
+import { LienPublications, NavigationDomaines, REQUETE_BARRE_ACTIONS, REQUETE_BARRE_DOMAINES, REQUETE_BARRE_PLANCHES, SectionDomaine, SelecteurPlanche, useEcran, useEcranTelephone } from "./domaines/DomainesStudio";
 import type { ElementBarre, IdFamille } from "./planche2d/barre-compacte";
 import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio";
 import { memoriserContexte } from "./accueil/dernier-contexte";
@@ -328,6 +328,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // (adresses antérieures) n'est réécrite qu'au premier choix explicite.
   const plancheActive: ModePlanche = modePlanche;
   const telephone = useEcranTelephone();
+  const domainesReplies = useEcran(REQUETE_BARRE_DOMAINES), actionsRepliees = useEcran(REQUETE_BARRE_ACTIONS), planchesReduites = useEcran(REQUETE_BARRE_PLANCHES);
   const adresseSuivie = domaine !== null;
   function ecrireAdresse(a: { domaine: DomaineStudio; planche: ModePlanche | null; commentaires: boolean }, remplacer: boolean) {
     surAdresse?.({ ...a, planche: a.domaine === "dessin" ? a.planche ?? modePlanche : null }, { remplacer });
@@ -1062,14 +1063,14 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {/* Barre de l'espace, persistante en haut quel que soit le domaine (téléphone compris) : domaines, planches, phase,
           actions de l'espace et commentaires. */}
       <div className="studio-barre-espace" data-studio-barre-espace>
-        <NavigationDomaines actif={domaineActif} adresse={adresseDuDomaine} surChoix={choisirDomaine} compacte={telephone} />
-        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} compacte={telephone} />}
+        <NavigationDomaines actif={domaineActif} adresse={adresseDuDomaine} surChoix={choisirDomaine} compacte={domainesReplies} />
+        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} compacte={planchesReduites} />}
         <span className="studio-barre-espace-vide" />
         {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
-          compacte={telephone} enSession={tr.etat.connexion !== "hors-session"}>{!autonome && <>
+          compacte={actionsRepliees} enSession={tr.etat.connexion !== "hors-session"}>{!autonome && <>
             <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
           surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />
-            <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} />{telephone && <span>Commentaires</span>}</button>
+            <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} />{actionsRepliees && <span>Commentaires</span>}</button>
           </>}</ActionsEspace>}
         {pleinEcran && <button type="button" className="studio-bouton-commentaires" aria-label="Quitter le plein écran" title="Quitter le plein écran" aria-keyshortcuts="Control+Shift+F Escape"
           onClick={() => void document.exitFullscreen()} data-studio-quitter-plein-ecran><Icon name="studio-fullscreen" size={18} /></button>}

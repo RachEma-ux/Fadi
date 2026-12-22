@@ -229,6 +229,31 @@ try {
     return { hauteur: Math.round(b.height), cibles: cibles.length, petites: cibles.filter((r) => r.width < 44 || r.height < 44).length, dehors: cibles.filter((r) => r.left < b.left || r.right > b.right).length,
       lignes: new Set(cibles.map((r) => Math.round(r.top + r.height / 2))).size, ctrl: barre.textContent.includes("Ctrl+K"), doubles: document.querySelectorAll('[data-studio-planche="double"]').length };
   });
+  // Tablette tenue droite comprise : de 320 à 1280 px, on peut toujours changer de domaine, et rien ne sort de la rangée.
+  const largeurs = async (domaine) => {
+    await mobile.goto(`${baseRestauree}?domaine=${domaine}`);
+    await mobile.locator("[data-studio-barre-espace] [data-studio-commande=enregistrer]").waitFor();
+    const defauts = [];
+    for (let width = 1280; width >= 320; width -= 20) {
+      await mobile.setViewportSize({ width, height: 900 });
+      await mobile.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
+      const d = await mobile.evaluate(() => {
+        const barre = document.querySelector("[data-studio-barre-espace]"), b = barre.getBoundingClientRect(), n = barre.querySelector("[data-studio-domaines]"), r = n.getBoundingClientRect(), lien = n.querySelector("a").getBoundingClientRect();
+        const compacte = n.hasAttribute("data-studio-compacte"), dehors = [...barre.querySelectorAll("button")].filter((e) => !e.closest("[hidden]") && e.getClientRects().length && e.getBoundingClientRect().right > b.right + 1).length;
+        const place = compacte ? r.width >= 44 && n.querySelector("[data-studio-domaines-menu]").getBoundingClientRect().width >= 44 : r.width >= lien.width;
+        return { largeur: innerWidth, domaines: Math.round(r.width), dehors, page: document.documentElement.scrollWidth - innerWidth, ok: place && dehors === 0 && document.documentElement.scrollWidth <= innerWidth };
+      });
+      if (!d.ok) defauts.push(d);
+    }
+    return defauts;
+  };
+  for (const domaine of ["dessin", "documentation"]) { const d = await largeurs(domaine); check(`barre de 320 à 1280 px, ${domaine} : domaines à portée, rien hors de la rangée`, d.length === 0, JSON.stringify(d)); }
+  await mobile.setViewportSize({ width: 768, height: 1024 });
+  await mobile.locator("[data-studio-domaines-menu]").tap();
+  await mobile.locator('[data-studio-domaine-lien="bim"]').tap();
+  await mobile.locator('[data-studio-domaine-affiche="bim"]').waitFor();
+  check("tablette de 768 px : le menu des domaines conduit à un autre domaine", true);
+  await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.goto(`${baseRestauree}?domaine=dessin`);
   await mobile.locator('[data-studio-domaine-affiche="dessin"] [data-studio-espace-plus]').waitFor();
   const r = await rangee();

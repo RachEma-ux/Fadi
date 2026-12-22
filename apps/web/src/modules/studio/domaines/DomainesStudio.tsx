@@ -30,22 +30,31 @@ export const clicSimple = (e: Pick<MouseEvent, "button" | "ctrlKey" | "metaKey" 
 
 /** Écran de téléphone (même seuil que les feuilles de style de Studio). */
 export const REQUETE_TELEPHONE = "(max-width: 540px)";
-export function useEcranTelephone(): boolean {
-  const lire = () => typeof window !== "undefined" && !!window.matchMedia?.(REQUETE_TELEPHONE).matches;
-  const [telephone, setTelephone] = useState(lire);
+/**
+ * Barre de l'espace, une seule rangée : elle se replie quand la place manque, avant que les domaines ne soient écrasés.
+ * Domaines en menu (tablette, petite fenêtre), puis actions secondaires sous « ⋯ », puis Double vue retirée.
+ */
+export const REQUETE_BARRE_DOMAINES = "(max-width: 1000px)";
+export const REQUETE_BARRE_ACTIONS = "(max-width: 860px)";
+export const REQUETE_BARRE_PLANCHES = "(max-width: 700px)";
+
+export function useEcran(requete: string): boolean {
+  const lire = () => typeof window !== "undefined" && !!window.matchMedia?.(requete).matches;
+  const [oui, setOui] = useState(lire);
   useEffect(() => {
-    const m = window.matchMedia?.(REQUETE_TELEPHONE);
+    const m = window.matchMedia?.(requete);
     if (!m) return;
-    const suivre = () => setTelephone(m.matches);
+    const suivre = () => setOui(m.matches);
     suivre();
     m.addEventListener("change", suivre);
     return () => m.removeEventListener("change", suivre);
-  }, []);
-  return telephone;
+  }, [requete]);
+  return oui;
 }
+export const useEcranTelephone = (): boolean => useEcran(REQUETE_TELEPHONE);
 
 /**
- * Barre des domaines. `compacte` (téléphone) : un bouton nomme le domaine affiché et déplie la liste des quatre ; un
+ * Barre des domaines. `compacte` (téléphone, tablette) : un bouton nomme le domaine affiché et déplie la liste des quatre ; un
  * choix la referme. Les liens existent toujours une fois dans le document (liste masquée quand le menu est fermé).
  */
 export function NavigationDomaines({ actif, adresse, surChoix, compacte = false }: { actif: DomaineStudio; adresse: (id: DomaineStudio) => string; surChoix: (id: DomaineStudio) => void; compacte?: boolean }) {
