@@ -7,7 +7,7 @@ import { ProprietesCible } from "./Inspecteur";
 import { ClasserParRegle, EtatsCalques } from "./Complements";
 import { Arborescence } from "./Affichage";
 import { useMemo, useState } from "react";
-import { altimetrieDu, descendantsCalque, CLASSES, ensemblesPartages, LIBELLES_ONTOLOGIE, niveauxOrdonnes, ONTOLOGIES_ACTIVABLES, ontologiesActives, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { altimetrieDu, descendantsCalque, CLASSES, ensemblesPartages, LIBELLES_ONTOLOGIE, niveauxOrdonnes, ONTOLOGIES_ACTIVABLES, ontologiesActives, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi, type FiltresAffichage } from "../etat-ui";
 import { normaliser } from "../outils";
 
@@ -263,8 +263,8 @@ function GererNiveau({ etat, niveauId, onCommandes }: { etat: ModeleAtelier; niv
         <select value={mode} onChange={(e) => setMode(e.target.value)} data-niveau="suppression">
           <option value="">Choisir…</option>
           {nbObjets === 0 && <option value="vide">supprimer (niveau vide)</option>}
-          {nbObjets > 0 && <option value="avec">supprimer avec ses {nbObjets} objet(s)</option>}
-          {nbObjets > 0 && autres.map((x) => <option key={x.id} value={`vers:${x.id}`}>réaffecter ses {nbObjets} objet(s) à « {x.nom} »</option>)}
+          {nbObjets > 0 && <option value="avec">{nbObjets < 2 ? "supprimer avec son objet" : `supprimer avec ses ${nbObjets} objets`}</option>}
+          {nbObjets > 0 && autres.map((x) => <option key={x.id} value={`vers:${x.id}`}>{nbObjets < 2 ? `réaffecter son objet à « ${x.nom} »` : `réaffecter ses ${nbObjets} objets à « ${x.nom} »`}</option>)}
         </select>
       </label>
       <button
@@ -307,12 +307,12 @@ function EnsemblesAffichage({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
       <h3 id="nav-ensembles">Ensembles d'affichage</h3>
       {ui.isolement && (
         <p className="nav-detail" data-isolement-actif={ui.isolement.length}>
-          Isolement actif : {ui.isolement.length} objet(s) seulement.{" "}
+          Isolement actif : {accord(ui.isolement.length, "objet")} seulement.{" "}
           <button type="button" className="lien" data-isolement-quitter onClick={() => etatUi.set({ isolement: null })}>Quitter l'isolement</button>
         </p>
       )}
       <p className="nav-detail" data-filtres-actifs={actifs}>
-        {actifs ? `Filtres pour vous : ${f.classesMasquees.length} classe(s), ${f.calquesMasques.length} calque(s) masqués.` : "Tout est affiché (filtres locaux vides)."}
+        {actifs ? `Filtres pour vous : ${accord(f.classesMasquees.length, "classe masquée", "classes masquées")}, ${accord(f.calquesMasques.length, "calque masqué.", "calques masqués.")}` : "Tout est affiché (filtres locaux vides)."}
         {actifs > 0 && <button type="button" className="lien" data-ensemble-tout onClick={() => etatUi.set({ filtres: { classesMasquees: [], calquesMasques: [] } })}>Tout afficher</button>}
       </p>
       {calques.length > 0 && (
@@ -434,8 +434,8 @@ function GererCalques({ etat, onCommandes }: { etat: ModeleAtelier; onCommandes:
               <button type="button" title="Monter" onClick={() => echanger(-1)} disabled={calques[0]?.id === c.id}>↑<span className="sr-only">Monter {c.nom}</span></button>
               <button type="button" title="Descendre" onClick={() => echanger(1)} disabled={calques[calques.length - 1]?.id === c.id}>↓<span className="sr-only">Descendre {c.nom}</span></button>
               <ProprietesCible cible={{ calqueCible: c.id }} proprietes={c.proprietes} readOnly={false} onCommandes={onCommandes} libelle={`calque « ${c.nom} »`} />
-              <button type="button" data-calque-supprimer disabled={objets > 0} title={objets ? `${objets} objet(s) sur ce calque : les réaffecter d'abord` : "Supprimer le calque"} onClick={() => onCommandes([{ type: "calque.supprimer", params: { id: c.id } }], `Supprimer le calque ${c.nom}`)}>
-                Supprimer{objets ? ` (${objets} objet(s))` : ""}
+              <button type="button" data-calque-supprimer disabled={objets > 0} title={objets ? `${accord(objets, "objet")} sur ce calque : ${objets < 2 ? "le réaffecter" : "les réaffecter"} d'abord` : "Supprimer le calque"} onClick={() => onCommandes([{ type: "calque.supprimer", params: { id: c.id } }], `Supprimer le calque ${c.nom}`)}>
+                Supprimer{objets ? ` (${accord(objets, "objet")})` : ""}
               </button>
             </>
           )}

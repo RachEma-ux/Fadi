@@ -186,7 +186,7 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
     const sans = { ...STUDIO_MATRICE_ECHANGES, entrees: STUDIO_MATRICE_ECHANGES.entrees.map((e) => (e.id === "maquette-obj" ? { ...e, entites: [] } : e)) };
     expect(controlerMatriceEchanges(sans)).toContain("maquette-obj : export 3D hors d’une entrée d’export livrée avec ses entités");
     const deux = { ...STUDIO_MATRICE_ECHANGES, entrees: STUDIO_MATRICE_ECHANGES.entrees.map((e) => (e.id === "maquette-stl" ? { ...e, export3d: "obj" as const } : e)) };
-    expect(controlerMatriceEchanges(deux)).toContain("format obj : 2 entrée(s) d'export 3D (1 attendue)");
+    expect(controlerMatriceEchanges(deux)).toContain("format obj : 2 entrées d'export 3D (1 attendue)");
     for (const sens of ["import", "export"]) {
       const d = entree(`dwg-${sens}`);
       expect(d.statut).toBe("non-livre");

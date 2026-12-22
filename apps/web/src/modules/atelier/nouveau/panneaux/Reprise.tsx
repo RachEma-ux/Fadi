@@ -10,6 +10,7 @@ import { api, type RepriseDemande } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { messageErreur } from "./Versions";
 import { lireNombre } from "../../../../lib/non-evalue";
+import { accord } from "@parcours/atelier-model";
 
 const FAMILLES: [RepriseDemande["options"]["familles"][number], string][] = [
   ["architecture", "Architecture (murs, ouvertures, dalles, toitures, escaliers, poteaux, garde-corps)"],
@@ -149,13 +150,13 @@ export function Reprise({ projectId, client, readOnly }: { projectId: string; cl
       {apercu && apercu.cle === cle && (
         <div className="ver-diff reprise-apercu" data-reprise-apercu={apercu.ajouts["objets"] ?? 0}>
           <p>
-            Depuis « {apercu.rapport.source.nom} » (révision {apercu.rapport.source.revision}) : {apercu.ajouts["objets"] ?? 0} objet(s), {apercu.ajouts["niveaux"] ?? 0} niveau(x) créé(s), {apercu.ajouts["definitions"] ?? 0} définition(s), {apercu.ajouts["calques"] ?? 0} calque(s).
+            Depuis « {apercu.rapport.source.nom} » (révision {apercu.rapport.source.revision}) : {accord(apercu.ajouts["objets"] ?? 0, "objet")}, {accord(apercu.ajouts["niveaux"] ?? 0, "niveau créé", "niveaux créés")}, {accord(apercu.ajouts["definitions"] ?? 0, "définition")}, {accord(apercu.ajouts["calques"] ?? 0, "calque.", "calques.")}
           </p>
           <ul>
             {apercu.rapport.parClasse.map((c) => <li key={c.classe}>{c.classe} : {c.reprises} / {c.source}</li>)}
             {apercu.rapport.niveaux.map((n) => <li key={n.source}>Niveau « {n.source} » → {n.action === "apparie" ? `apparié à « ${n.cible} »` : "créé"}</li>)}
             {apercu.rapport.homonymes.map((h) => <li key={h.nature + h.nom}>{h.nature === "calque" ? "Calque" : "Définition"} « {h.nom} » : {h.action === "reutilise" ? "réutilisé" : "renommé"}</li>)}
-            {apercu.rapport.aReparer.length > 0 && <li>{apercu.rapport.aReparer.length} référence(s) à réparer (objet visé non repris)</li>}
+            {apercu.rapport.aReparer.length > 0 && <li>{accord(apercu.rapport.aReparer.length, "référence à réparer (objet visé non repris)", "références à réparer (objet visé non repris)")}</li>}
             {apercu.rapport.nonRepris.slice(0, 10).map((n) => <li key={n.id}>Non repris : {n.id} — {n.motif}</li>)}
             {apercu.rapport.remarques.map((r) => <li key={r}>{r}</li>)}
           </ul>

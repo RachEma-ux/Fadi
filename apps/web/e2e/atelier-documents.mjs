@@ -176,7 +176,7 @@ await page.locator(".ajout-contrainte select").first().selectOption("horizontal"
 await page.locator('.ajout-contrainte button:has-text("Ajouter la contrainte")').click();
 await enregistre();
 const esqApres = (await modele()).objets[esq.id];
-check("contrainte « horizontal » : premier segment rendu horizontal, contrainte listée avec les degrés de liberté", Math.abs(esqApres.params.points[0].y - esqApres.params.points[1].y) < 1e-6 && (await page.locator(".liste-contraintes li").count()) === 1 && /degré\(s\) de liberté/.test(await page.locator(".inspecteur-contraintes > summary").textContent()), JSON.stringify(esqApres.params.points.slice(0, 2).map((p) => [p.x, p.y])));
+check("contrainte « horizontal » : premier segment rendu horizontal, contrainte listée avec les degrés de liberté", Math.abs(esqApres.params.points[0].y - esqApres.params.points[1].y) < 1e-6 && (await page.locator(".liste-contraintes li").count()) === 1 && /(degré|degrés) de liberté/.test(await page.locator(".inspecteur-contraintes > summary").textContent()), JSON.stringify(esqApres.params.points.slice(0, 2).map((p) => [p.x, p.y])));
 // Angle (D-051) : 90° du premier au second segment, saisi dans l'inspecteur.
 await page.locator(".ajout-contrainte select").first().selectOption("angle");
 await page.locator(".ajout-contrainte select").nth(2).selectOption({ label: "2" });

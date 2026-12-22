@@ -4,7 +4,7 @@
  * supposé : sections, essences et classes sont saisies ou tirées d'un catalogue sourcé du projet (D-180).
  */
 import { useState } from "react";
-import { designationBois, elementsDeOssature, longueurElementBois, planOssature, volumePanneauClt, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { designationBois, elementsDeOssature, longueurElementBois, planOssature, volumePanneauClt, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre as nombre } from "../../../../lib/non-evalue";
@@ -142,12 +142,12 @@ export function FicheOssature({ o, etat, readOnly, onCommandes }: { o: Occurrenc
       <dl className="inspecteur-champs">
         <div className="champ"><dt>{o.params.genre === "mur" ? "Mur hôte" : "Toiture hôte"}</dt><dd>{hote ? nomDe(hote) : `${o.params.hoteId} (absent)`}</dd></div>
         <div className="champ"><dt>Entraxe</dt><dd>{Math.round(o.params.entraxe.value * 1000)} mm · {designationBois(o.params.sectionMontant)}{o.params.sectionLisse ? ` / ${designationBois(o.params.sectionLisse)}` : ""}</dd></div>
-        <div className="champ"><dt>Déjà généré</dt><dd data-ossature-generes>{generes.length ? `${generes.length} pièce(s)` : "rien"}</dd></div>
+        <div className="champ"><dt>Déjà généré</dt><dd data-ossature-generes>{generes.length ? accord(generes.length, "pièce d'ossature", "pièces d'ossature") : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
         <legend>Génération contrôlée</legend>
         {o.params.genre === "mur" && <div className="champ"><label htmlFor={`oss-h-${o.id}`}>Hauteur de l'ossature (m ; vide : celle du mur)</label><input id={`oss-h-${o.id}`} inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-ossature-hauteur /></div>}
-        {message ? <p className="inspecteur-alerte" role="note" data-ossature-apercu>{message}</p> : <p className="inspecteur-meta" data-ossature-apercu>Aperçu : {plan!.length} pièce(s) seront créées ({parRole}) ; ce qui existe déjà à la même place n'est pas recréé.</p>}
+        {message ? <p className="inspecteur-alerte" role="note" data-ossature-apercu>{message}</p> : <p className="inspecteur-meta" data-ossature-apercu>Aperçu : {accord(plan!.length, "pièce d'ossature", "pièces d'ossature")} {plan!.length < 2 ? "sera créée" : "seront créées"} ({parRole}) ; ce qui existe déjà à la même place n'est pas recréé.</p>}
         <div className="boutons"><button type="button" data-ossature-generer disabled={readOnly || !onCommandes || !plan} onClick={() => onCommandes?.([{ type: "ossature.generer", params: { id: o.id, ...(h && h > 0 ? { hauteur: { value: h, unit: "m" } } : {}) } }], `Générer ${o.params.nom}`)}>Générer (accord)</button></div>
       </fieldset>
       <p className="inspecteur-aide">Liste des pièces : mode Documents → tableau « Liste des pièces de bois ».</p>

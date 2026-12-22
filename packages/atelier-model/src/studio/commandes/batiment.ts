@@ -4,6 +4,7 @@ import { validerNiveau } from "../batiment/niveaux.js";
 import { controlerMurs } from "../architecture/validation.js";
 import { fail, idList, record } from "../noyau/validation.js";
 import { editable, freeId, type Etat, type Gestionnaire } from "./etat.js";
+import { accord } from "../../accord.js";
 
 /**
  * Commandes du bâtiment (lot W3-B, X.1-04) : niveaux comme objets, composants 3D (définition partagée + occurrences).
@@ -119,7 +120,7 @@ export function avecBatiment(base: Gestionnaire): Gestionnaire {
     for (const c of state.composants) {
       if (!choisis.has(c.id)) continue;
       const restantes = state.occurrences.filter((o: StudioOccurrence) => o.composantId === c.id && !partantes.has(o.id));
-      if (restantes.length) fail(path, `le composant ${c.id} a encore ${restantes.length} occurrence(s) (${restantes.slice(0, 5).map((o) => o.id).join(", ")}) : supprimez-les d’abord, ou choisissez-les avec lui`);
+      if (restantes.length) fail(path, `le composant ${c.id} a encore ${accord(restantes.length, "occurrence")} (${restantes.slice(0, 5).map((o) => o.id).join(", ")}) : ${restantes.length < 2 ? "supprimez-la d’abord, ou choisissez-la avec lui" : "supprimez-les d’abord, ou choisissez-les avec lui"}`);
     }
     state.occurrences = state.occurrences.filter((o) => !partantes.has(o.id));
     state.composants = state.composants.filter((c) => !choisis.has(c.id));

@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { calageCadastral, pt, type Commande } from "@parcours/atelier-model";
+import { calageCadastral, pt, type Commande, accord } from "@parcours/atelier-model";
 import { api, type ReferenceExterneEtat } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { messageErreur } from "./Versions";
@@ -109,7 +109,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
     agir(async () => {
       const d = await api.getAtelierMiseAJourReference(projectId, r.id);
       const lignes = [
-        `De « ${d.epinglee.nom} » (r${d.epinglee.revision}) à « ${d.derniere.nom} » (r${d.derniere.revision}) : ${d.differences.ajoutes} objet(s) ajouté(s), ${d.differences.modifies} modifié(s), ${d.differences.supprimes} supprimé(s).`,
+        `De « ${d.epinglee.nom} » (r${d.epinglee.revision}) à « ${d.derniere.nom} » (r${d.derniere.revision}) : ${accord(d.differences.ajoutes, "objet ajouté", "objets ajoutés")}, ${accord(d.differences.modifies, "modifié")}, ${accord(d.differences.supprimes, "supprimé")}.`,
         d.representation.change ? `Le plan référencé change (${d.representation.traitsAvant} → ${d.representation.traitsApres} traits).` : "Le plan référencé ne change pas.",
         d.niveauSourcePresent ? "" : "Le niveau source n'existe plus dans la dernière publication.",
       ].filter(Boolean);

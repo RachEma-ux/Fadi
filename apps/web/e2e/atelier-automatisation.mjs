@@ -76,8 +76,8 @@ await mesurer("proposition de l'assistant « feuilles et quantités » (règles,
   await page.waitForSelector('.auto-proposition[data-statut="proposee"]', { timeout: 60000 });
 });
 const texte = (await page.locator(".auto-proposition").textContent()) ?? "";
-check("proposition : séquence inspectable, journal des hypothèses, essai valide, aperçu des créations", /Proposée — en attente de votre accord/.test(texte) && /Échelle des plans 1:100/.test(texte) && /Essai 1 : \d+ commandes?, valide/.test(texte) && /\d+ création\(s\)/.test(texte) && /Séquence de \d+ commande/.test(texte), texte.slice(0, 300));
-check("rien n'est écrit avant l'accord (révision inchangée) ; aperçu : le tableau des pièces produit sera à recalculer", (await modele(pid)).revision === rev0 && /1 document\(s\) à recalculer/.test(texte), texte.match(/\d+ document\(s\) à recalculer/)?.[0] ?? "aucun document annoncé");
+check("proposition : séquence inspectable, journal des hypothèses, essai valide, aperçu des créations", /Proposée — en attente de votre accord/.test(texte) && /Échelle des plans 1:100/.test(texte) && /Essai 1 : \d+ commandes?, valide/.test(texte) && /\d+ objets? créés?/.test(texte) && /Séquence de \d+ commande/.test(texte), texte.slice(0, 300));
+check("rien n'est écrit avant l'accord (révision inchangée) ; aperçu : le tableau des pièces produit sera à recalculer", (await modele(pid)).revision === rev0 && /1 document à recalculer/.test(texte), texte.match(/\d+ documents? à recalculer/)?.[0] ?? "aucun document annoncé");
 await axe("panneau d'automatisation", ".automatisation");
 await page.locator(".auto-proposition").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/8-assistant-proposition.png` });
@@ -99,7 +99,7 @@ for (const [k, v] of Object.entries({ nx: "3", ny: "2", px: "5", py: "5", ox: "2
 check("exécuter n'est possible qu'après un essai avec ces paramètres", await page.locator('.auto-script button:has-text("Exécuter")').isDisabled());
 await page.locator('.auto-script button:has-text("Essayer")').click();
 await page.waitForSelector(".automatisation > .auto-apercu", { timeout: 30000 });
-check("essai à blanc : 6 créations annoncées, séquence de 6 poteau.creer, révision inchangée", /6 création\(s\)/.test(await page.locator(".automatisation > .auto-apercu").textContent()) && (await page.locator(".automatisation > .auto-apercu .auto-sequence li").count()) === 6 && (await modele(pid)).revision === rev0 + 1);
+check("essai à blanc : 6 créations annoncées, séquence de 6 poteau.creer, révision inchangée", /6 objets créés/.test(await page.locator(".automatisation > .auto-apercu").textContent()) && (await page.locator(".automatisation > .auto-apercu .auto-sequence li").count()) === 6 && (await modele(pid)).revision === rev0 + 1);
 await page.locator(".automatisation > .auto-apercu").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/8-script-essai.png` });
 await page.locator('.auto-script button:has-text("Exécuter")').click();

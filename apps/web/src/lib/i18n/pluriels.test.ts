@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { accord } from "@parcours/atelier-model";
 import dico from "./en.json";
@@ -22,35 +23,25 @@ function fichiers(dossier: string, liste: string[] = []): string[] {
   return liste;
 }
 
-/** Retire les interpolations `${…}` d'un gabarit (accolades imbriquées comprises). */
-function sansInterpolations(t: string): string {
-  let sortie = "", profondeur = 0;
-  for (let i = 0; i < t.length; i++) {
-    if (profondeur === 0 && t[i] === "$" && t[i + 1] === "{") { profondeur = 1; i++; continue; }
-    if (profondeur > 0) { if (t[i] === "{") profondeur++; else if (t[i] === "}") profondeur--; continue; }
-    sortie += t[i];
-  }
-  return sortie;
-}
-
 const MOT_S = /[A-Za-zÀ-ÿœ]\((?:s|es)\)|au\(x\)/;
-/** Textes d'un fichier qui écrivent encore « mot(s) » : chaînes, gabarits (hors interpolations) et texte JSX. */
-export function textesAvecS(source: string): string[] {
-  const s = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+/** Textes d'un fichier qui écrivent encore « mot(s) », lus sur l'arbre syntaxique : chaînes, gabarits (imbriqués compris, hors code des interpolations) et texte JSX. */
+export function textesAvecS(source: string, jsx = true): string[] {
+  if (!MOT_S.test(source)) return [];
   const trouves: string[] = [];
-  for (const m of s.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g)) {
-    const t = m[0].startsWith("`") ? sansInterpolations(m[0]) : m[0];
-    if (MOT_S.test(t)) trouves.push(t);
-  }
-  const sansChaines = s.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
-  for (const m of sansChaines.matchAll(/[>}]([^<>{}=;]*?(?:[A-Za-zÀ-ÿœ]\((?:s|es)\)|au\(x\))[^<>{}=;]*)[<{]/g)) trouves.push(m[1]!.trim());
+  const visite = (n: ts.Node): void => {
+    const textes = ts.isStringLiteralLike(n) || ts.isJsxText(n) ? [n.text]
+      : ts.isTemplateExpression(n) ? [n.head.text, ...n.templateSpans.map((p) => p.literal.text)] : [];
+    if (textes.some((t) => MOT_S.test(t))) trouves.push(textes.join("…").trim());
+    ts.forEachChild(n, visite);
+  };
+  visite(ts.createSourceFile("releve", source, ts.ScriptTarget.Latest, false, jsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
   return trouves;
 }
 
 function releve(): Record<string, number> {
   const comptes: Record<string, number> = {};
   for (const d of DOSSIERS) for (const f of fichiers(join(RACINE, d))) {
-    const n = textesAvecS(readFileSync(f, "utf8")).length;
+    const n = textesAvecS(readFileSync(f, "utf8"), f.endsWith("x")).length;
     // Clé courte « web:… » pour les modules de l'application (le chemin complet d'un module ne s'écrit que chez lui).
     if (n) comptes[relative(RACINE, f).replace("apps/web/src/modules/", "web:")] = n;
   }
@@ -68,7 +59,7 @@ describe("vrais pluriels : aucun « (s) » affiché", () => {
     }
     for (const [f, e] of Object.entries(EXCEPTIONS_PLURIELS)) if (!comptes[f]) ecarts.push(`${f} : exception ${e.textes} devenue inutile`);
     expect(ecarts).toEqual([]);
-  });
+  }, 60_000); // Tout le dépôt est relu : au-delà des 5 s par défaut quand la suite entière tourne.
 
   it("chaque exception a son motif", () => {
     for (const e of Object.values(EXCEPTIONS_PLURIELS)) expect(e.motif.length).toBeGreaterThan(10);
@@ -80,6 +71,7 @@ describe("vrais pluriels : aucun « (s) » affiché", () => {
     expect(textesAvecS("<p>{n} commande(s) : <code/></p>")).toHaveLength(1);
     expect(textesAvecS("const b = `${e(s)}/x`; if (!objet(s) || texte(s)) return [];")).toHaveLength(0);
     expect(textesAvecS("// 3 objet(s)\n/* 2 face(s) */")).toHaveLength(0);
+    expect(textesAvecS('const a = `hachure${n ? ` ; ${n} îlot(s)` : ""}`;')).toHaveLength(1);
     expect(textesAvecS("<a onClick={() => navigate(adresse(x), r)}>{n} niveau(x)</a>")).toHaveLength(1);
   });
 });
@@ -136,4 +128,26 @@ const CAS_STUDIO: [string, string][] = [
 
 describe("vrais pluriels : Studio en anglais", () => {
   it.each(CAS_STUDIO)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
+});
+
+const CAS_ATELIER: [string, string][] = [
+  ["contour extérieur en hachure, motif nommé avec 1 ligne de définition", "outer outline as a hatch, named pattern with 1 definition line"],
+  ["contour extérieur en hachure, motif nommé avec 3 lignes de définition (tirets rendus en traits continus) ; 1 îlot non porté ; 2 arêtes elliptiques ou splines ignorées",
+    "outer outline as a hatch, named pattern with 3 definition lines (dashes rendered as solid lines) ; 1 island not carried ; 2 elliptical or spline edges ignored"],
+  [`Serveur injoignable : ${accord(2, "modification gardée", "modifications gardées")} sur cet appareil.`, "Server unreachable: 2 changes kept on this device."],
+  [`${accord(1, "objet collé", "objets collés")} (décalé de 1 m).`, "1 object pasted (offset by 1 m)."],
+  [`${accord(3, "propriété importée", "propriétés importées")} de a.csv sur ${accord(4, "ligne")} ; ${accord(1, "refusée")}.`, "3 properties imported from a.csv on 4 rows; 1 refused."],
+  [`Gommer ${accord(2, "esquisse")} (${accord(1, "verrouillée gardée", "verrouillées gardées")})`, "Erase 2 sketches (1 locked kept)"],
+  [`Plancher créé (12.5 m², ${accord(2, "trémie")}, ${accord(1, "écartée")}).`, "Floor created (12.5 m², 2 openings, 1 set aside)."],
+  [`De « A » (r1) à « B » (r2) : ${accord(0, "objet ajouté", "objets ajoutés")}, ${accord(1, "modifié")}, ${accord(2, "supprimé")}.`, "From “A” (r1) to “B” (r2): 0 objects added, 1 modified, 2 removed."],
+  [`${accord(3, "zone réservée", "zones réservées")} jusqu'à 18:00 : les objets qui y ont un point sont protégés.`, "3 zones reserved until 18:00: objects with a point inside are protected."],
+  [`BCF : ${accord(1, "vue 3D importée", "vues 3D importées")} (repère local du projet).`, "BCF: 1 3D view imported (local project frame)."],
+  [accord(1, "modification encore en cours d'envoi.", "modifications encore en cours d'envoi."), "1 change still being sent."],
+  [accord(0, "document à recalculer après exécution", "documents à recalculer après exécution"), "0 documents to recompute after execution"],
+  [`Numéroter ${accord(1, "pièce")}`, "Number 1 room"],
+  [`${accord(3, "conflit")} : la version du tronc sera rejouée sur ces objets. Continuer ?`, "3 conflicts: the trunk version will be replayed on these objects. Continue?"],
+];
+
+describe("vrais pluriels : Atelier en anglais", () => {
+  it.each(CAS_ATELIER)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
 });
