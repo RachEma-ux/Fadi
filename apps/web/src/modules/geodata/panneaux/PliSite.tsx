@@ -8,7 +8,8 @@ import { IconeTabler } from "./IconeTabler";
 import type { PartieResume, ResumeSite } from "./resumes-site";
 
 export function TexteResume({ parties }: { parties: readonly PartieResume[] }) {
-  return <>{parties.map((p, i) => p.traduire ? <span key={i}>{p.texte}</span> : <span key={i} translate="no">{p.texte}</span>)}</>;
+  return <>{parties.map((p, i) => p.alerte ? <span key={i} className="gd-badge gd-badge-alerte" data-gd-pli-alerte>{p.texte}</span>
+    : p.traduire ? <span key={i}>{p.texte}</span> : <span key={i} translate="no">{p.texte}</span>)}</>;
 }
 
 export function PliSite({ id, titre, resume, ouvert, basculer, classe, attributs, children }: {

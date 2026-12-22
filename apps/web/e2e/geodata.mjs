@@ -1156,7 +1156,7 @@ check("raster : légende en dégradé avec grandeur et unité", (await legendeRa
 const idRaster = (await legendeRaster.getAttribute("data-gd-legende-couche")) ?? "";
 const valeurRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.79&lat=30.15`)).json();
 const horsRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.995&lat=30.295`)).json();
-check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0)", valeurRaster.valeur === 225 && horsRaster.valeur === null, `${valeurRaster.valeur} / ${horsRaster.valeur}`);
+check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0), avec son motif", valeurRaster.valeur === 225 && valeurRaster.motif === null && horsRaster.valeur === null && horsRaster.motif === "sans-donnee", `${valeurRaster.valeur} / ${horsRaster.valeur} ${horsRaster.motif}`);
 // P8 (champs additifs de l'API) : version de la valeur au point ; version et couverture « non évaluée » de la proximité.
 check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[0-9a-f]{64}$/.test(valeurRaster.version?.empreinte ?? ""), JSON.stringify(valeurRaster.version?.empreinte));
 {
@@ -1185,7 +1185,7 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
   check("site · grille affichée : valeur de la cellule lue (225) avec sa source", (await grille.getAttribute("data-gd-site-etat")) === "evaluee" && texteGrille.includes("225") && (await grille.locator("[data-gd-site-provenance]").count()) === 1, texteGrille.slice(0, 200));
   await page.screenshot({ path: join(OUT, "site-grille.png") });
   await lireSiteA(-8.995, 30.295);
-  check("site · cellule sans donnée : grille « non évaluée » (hors emprise), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='hors-emprise']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
+  check("site · cellule sans donnée : grille « non évaluée » (cellule sans donnée, pas « hors emprise »), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='sans-donnee']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
 }

@@ -15,6 +15,9 @@ import { PliSite } from "./PliSite";
 import { resumeEnsemble, resumeLireLieu, resumesSite, type CleRubrique, type ResumeSite } from "./resumes-site";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
 
+/** Libellé d'un lieu saisi au clavier : texte de l'interface (traduit), à la différence d'un nom lu en base. */
+export const LIBELLE_COORDONNEES = "Coordonnées saisies";
+
 export type EtatSite =
   | { etat: "chargement"; lieu: { lon: number; lat: number; libelle: string } }
   | { etat: "ok"; lieu: { lon: number; lat: number; libelle: string }; lecture: LectureSite };
@@ -70,6 +73,8 @@ export function VoletSite(p: {
   const [lon, setLon] = useState("");
   const [lat, setLat] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  // Champs en erreur, chacun pour lui : une latitude fausse ne marque pas la longitude.
+  const [invalides, setInvalides] = useState<{ lon: boolean; lat: boolean }>({ lon: false, lat: false });
   const [copie, setCopie] = useState<string | null>(null);
   // Sections ouvertes, gardées tant que le volet reste ouvert (une relecture ne les replie pas).
   const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set());
@@ -87,12 +92,13 @@ export function VoletSite(p: {
     setCible(null);
   }, [cible]);
   const s = p.site;
-  const resumes = s?.etat === "ok" ? resumesSite(s.lecture, p.rayonM) : null;
+  const resumes = s?.etat === "ok" ? resumesSite(s.lecture) : null;
   return (
     <div className="gd-site" data-gd-site={s?.etat ?? "vide"}>
       {s && (
         <p className="gd-discret" data-gd-site-lieu>
-          <span>Lieu lu :</span> <span translate="no">{`${s.lieu.libelle} (${s.lieu.lat.toFixed(6)}, ${s.lieu.lon.toFixed(6)}, WGS 84)`}</span>
+          <span>Lieu lu :</span> {s.lieu.libelle === LIBELLE_COORDONNEES ? <span data-gd-site-lieu-libelle>{s.lieu.libelle}</span> : <span translate="no" data-gd-site-lieu-libelle>{s.lieu.libelle}</span>}
+          {" "}<span translate="no">{`(${s.lieu.lat.toFixed(6)}, ${s.lieu.lon.toFixed(6)}, WGS 84)`}</span>
           {s.etat === "ok" && <>{" · "}<span>lu le</span> <span translate="no">{heureSuisse(s.lecture.lueLe)}</span> <span>(heure suisse)</span></>}
         </p>
       )}
@@ -123,7 +129,7 @@ export function VoletSite(p: {
           <RubriqueSite id="grilles" titre="Grilles" r={s.lecture.grilles} resume={resumes!.grilles} plis={plis} rendu={(gs) => (
             <dl className="gd-site-valeurs">{gs.map((g) => (
               <div key={g.coucheId} data-gd-site-grille={g.coucheId}><dt translate="no">{`${g.titre} · ${g.grandeur}`}</dt>
-                <dd>{g.valeur === null ? <span data-gd-site-motif="hors-emprise">{libelleNonEvalue("hors-emprise")}</span>
+                <dd>{g.valeur === null ? <span data-gd-site-motif={g.motif ?? "sans-donnee"}>{libelleNonEvalue(g.motif ?? "sans-donnee")}</span>
                   : g.classe ? <span translate="no">{g.classe}</span>
                   : <><span data-gd-site-nombre>{formatNombre(g.valeur, Math.abs(g.valeur) >= 100 ? 0 : 2)}</span>{g.unite && <>{" "}<span translate="no">{g.unite}</span></>}</>}</dd></div>
             ))}</dl>
@@ -145,6 +151,7 @@ export function VoletSite(p: {
           const x = Number(lon.replace(",", ".")), y = Number(lat.replace(",", "."));
           const lonValide = !!lon.trim() && Number.isFinite(x) && x >= -180 && x <= 180;
           const latValide = !!lat.trim() && Number.isFinite(y) && y >= -90 && y <= 90;
+          setInvalides({ lon: !lonValide, lat: !latValide });
           if (!lonValide || !latValide) {
             setErreur("Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux.");
             setOuvertes((o) => new Set(o).add("lieu"));
@@ -152,12 +159,12 @@ export function VoletSite(p: {
             return;
           }
           setErreur(null);
-          p.onLire({ lon: x, lat: y, libelle: "Coordonnées saisies" });
+          p.onLire({ lon: x, lat: y, libelle: LIBELLE_COORDONNEES });
         }}>
           <label className="gd-champ">Longitude<input ref={champLon} inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)}
-            aria-invalid={erreur !== null || undefined} data-gd-site-lon /></label>
+            aria-invalid={invalides.lon || undefined} data-gd-site-lon /></label>
           <label className="gd-champ">Latitude<input ref={champLat} inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)}
-            aria-invalid={erreur !== null || undefined} data-gd-site-lat /></label>
+            aria-invalid={invalides.lat || undefined} data-gd-site-lat /></label>
           {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
           <button type="submit">Lire ce lieu</button>
         </form>

@@ -30,7 +30,14 @@ const remplie = (lon: number, lat: number): LectureSite => ({
   ...vide(lon, lat),
   unites: ev([{ code: "F-03", nom: "Commune fictive", rang: 3, coucheId: "c3", versionId: "v3" }, { code: "F-01", nom: "Région fictive", rang: 1, coucheId: "c1", versionId: "v1" }]),
   indicateurs: ev([{ titre: "Indicateur fictif", unite: null, periode: null, valeur: { valeur: 42, motifAbsence: null } }]),
-  services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 1250, plusProche: { nom: "Point fictif", distanceM: 85 }, couvertureDeclaree: null }]),
+  services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 1000, plusProche: { nom: "Point fictif", distanceM: 85 }, couvertureDeclaree: null },
+    { coucheId: "p2", titre: "Points fictifs 2", nombre: 250, plusProche: null, couvertureDeclaree: null }]),
+  // Grilles : une valeur, une hors emprise, une cellule sans donnée ; source provisoire (visible section pliée).
+  grilles: { etat: "evaluee", nature: "source", provenance: [{ ...source, qualification: { etat: "provisoire" } } as Provenance], valeur: [
+    { coucheId: "g1", titre: "Grille fictive", grandeur: "Grandeur fictive", unite: null, valeur: 3, classe: null, motif: null },
+    { coucheId: "g2", titre: "Grille fictive 2", grandeur: "Grandeur fictive", unite: null, valeur: null, classe: null, motif: "hors-emprise" },
+    { coucheId: "g3", titre: "Grille fictive 3", grandeur: "Grandeur fictive", unite: null, valeur: null, classe: null, motif: "sans-donnee" },
+  ] },
   terrain: ev({ altitude: 1234.56, produit: "MNT", titreSource: "Terrain fictif" }),
 });
 

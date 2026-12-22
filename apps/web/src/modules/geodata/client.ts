@@ -111,7 +111,9 @@ export type ProximiteCouche =
     version?: VersionRecue; couverture?: { etat: "non-evaluee"; declaree: string | null };
   };
 /** `version` (P8, additif) : version publiée de la couche dont la valeur est lue. */
-export interface ValeurRasterRecue { lon: number; lat: number; valeur: number | null; classe: string | null; unite: string | null; grandeur: string; version?: VersionRecue }
+export interface ValeurRasterRecue { lon: number; lat: number; valeur: number | null;
+  /** Motif d'une valeur absente (champ additif) : hors de l'emprise de la grille, ou cellule sans donnée. */
+  motif?: "hors-emprise" | "sans-donnee" | null; classe: string | null; unite: string | null; grandeur: string; version?: VersionRecue }
 export interface ValeurRecue { valeur: number | null; motifAbsence: MotifAbsence | null }
 export interface LigneTable { code: string; nom: string | null; niveau: string | null; geometrieReparee: boolean; proprietes: Record<string, unknown>; valeurs: Record<string, ValeurRecue> }
 export interface FicheRecue {

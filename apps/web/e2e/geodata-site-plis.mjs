@@ -17,19 +17,21 @@ if (captures) mkdirSync(captures, { recursive: true });
 const L = {
   fr: {
     titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Lire un autre lieu"],
-    nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "4 rubriques évaluées sur 7",
+    nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "5 rubriques évaluées sur 7",
     terrainVide: "Non évalué : terrain indisponible à cet endroit", unitesVide: "Non évalué : aucune unité du découpage en base à cet endroit",
-    altitude: "1\u202f234,6 m", nombreServices: "1\u202f250", distance: "85 m",
+    altitude: "1\u202f234,6 m", nombresServices: ["1\u202f000", "85 m", "250"], lieuSaisi: "Coordonnées saisies",
+    grilles: "3 grilles · 1 hors emprise · 1 sans donnée · Source provisoire", provisoire: "Source provisoire",
     lieu: "Par longitude et latitude, sans souris", erreur: "Erreur · Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux.",
-    unites: "Commune fictive · 2 territoires", services: "1\u202f250 équipements dans 500 m", terrain: "Altitude 1\u202f234,6 m", indicateurs: "1 indicateur",
+    unites: "Commune fictive · 2 territoires", services: "1\u202f250 points lus dans 2 couches", terrain: "1\u202f234,6 m", indicateurs: "Commune fictive · 1 indicateur",
   },
   en: {
     titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Read another place"],
-    nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "No section evaluated out of 7", ensemble: "4 sections evaluated out of 7",
+    nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "No section evaluated out of 7", ensemble: "5 sections evaluated out of 7",
     terrainVide: "Not evaluated: terrain unavailable at this location", unitesVide: "Not evaluated: no unit of the territorial division in the database at this location",
-    altitude: "1,234.6 m", nombreServices: "1,250", distance: "85 m",
+    altitude: "1,234.6 m", nombresServices: ["1,000", "85 m", "250"], lieuSaisi: "Entered coordinates",
+    grilles: "3 grids · 1 outside coverage · 1 without data · Provisional source", provisoire: "Provisional source",
     lieu: "By longitude and latitude, without a mouse", erreur: "Error · Longitude −180 to 180 and latitude −90 to 90, in decimal degrees.",
-    unites: "Commune fictive · 2 territories", services: "1,250 facilities within 500 m", terrain: "Elevation 1,234.6 m", indicateurs: "1 indicator",
+    unites: "Commune fictive · 2 territories", services: "1,250 points read in 2 layers", terrain: "1,234.6 m", indicateurs: "Commune fictive · 1 indicator",
   },
 };
 
@@ -102,6 +104,7 @@ try {
     assert.equal(await page.locator('[data-gd-pli-resume="lieu"]').getAttribute("data-ton"), "erreur");
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-gd-site-lon")), true, "saut vers le champ en cause");
     assert.equal(await page.locator("[data-gd-site-lon]").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.locator("[data-gd-site-lat]").getAttribute("aria-invalid"), null, "la latitude juste n'est pas marquée");
     await bouton("lieu").click();
     assert.equal(await resume("lieu"), T.erreur, "pliée, la section dit l'erreur");
     await capturer("site-plis-erreur");
@@ -113,6 +116,9 @@ try {
     await page.evaluate(() => document.querySelector("[data-gd-site-coordonnees]").requestSubmit());
     await page.locator('[data-gd-pli="lieu"][data-gd-pli-ouvert="oui"]').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-gd-site-lat")), true, "le champ en cause est la latitude");
+    // Une latitude fausse ne marque que la latitude.
+    assert.equal(await page.locator("[data-gd-site-lat]").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.locator("[data-gd-site-lon]").getAttribute("aria-invalid"), null, "la longitude juste n'est pas marquée");
 
     // Lecture valide : résumés évalués (valeur clé, compte accordé, nombres de la langue) ; Altitude reste ouverte.
     await page.locator("[data-gd-site-lat]").fill("3");
@@ -121,6 +127,15 @@ try {
     assert.equal(await resume("services"), T.services);
     assert.equal(await resume("terrain"), T.terrain);
     assert.equal(await resume("indicateurs"), T.indicateurs);
+    // Grilles pliées : deux motifs distincts, et la source provisoire se voit sans ouvrir la section.
+    assert.equal(await resume("grilles"), T.grilles);
+    assert.equal(await bouton("grilles").getAttribute("aria-expanded"), "false");
+    assert.equal((await page.locator('[data-gd-pli-resume="grilles"] [data-gd-pli-alerte]').innerText()).trim(), T.provisoire);
+    assert.ok(await page.locator('[data-gd-pli-resume="grilles"] [data-gd-pli-alerte]').isVisible());
+    assert.equal(await page.locator('[data-gd-site-rubrique="grilles"] [data-gd-site-motif="hors-emprise"]').count(), 1);
+    assert.equal(await page.locator('[data-gd-site-rubrique="grilles"] [data-gd-site-motif="sans-donnee"]').count(), 1);
+    // Lieu saisi au clavier : son libellé est un texte de l'interface, traduit.
+    assert.equal((await page.locator("[data-gd-site-lieu-libelle]").innerText()).trim(), T.lieuSaisi);
     assert.match(await resume("prix"), T.nonEvalue);
     assert.equal(await resume("lieu"), T.lieu, "l'erreur corrigée quitte le résumé");
     assert.equal((await page.locator("[data-gd-site-ensemble]").innerText()).trim(), T.ensemble);
@@ -129,7 +144,7 @@ try {
     // Corps des rubriques évaluées : nombres écrits à la française, passés à l'anglaise par le traducteur comme les résumés.
     await page.waitForFunction((v) => document.querySelector("[data-gd-site-altitude]")?.textContent?.trim() === v, T.altitude);
     const nombres = await page.locator('[data-gd-site-rubrique="services"] [data-gd-site-nombre]').allTextContents();
-    assert.deepEqual(nombres.map((n) => n.trim()), [T.nombreServices, T.distance]);
+    assert.deepEqual(nombres.map((n) => n.trim()), T.nombresServices);
     await capturer("site-plis-evalue");
 
     // Accessibilité du volet (sections pliées et ouvertes mêlées) : aucune violation WCAG 2.2 AA.
