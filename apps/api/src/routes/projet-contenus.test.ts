@@ -87,7 +87,8 @@ describe("Contenus du projet — API", () => {
     expect(lue.status).toBe(409);
     expect(lue.body.motif).toBe("texte-coordonnees");
     expect(lue.text).not.toContain(String(LAT));
-    expect((await a.client.get(url)).body.contenus[0].refus.motif).toBe("texte-coordonnees");
+    expect((await b.client.get(url)).body.contenus[0].refus).toEqual({ motif: "texte-coordonnees", message: lue.body.message });
+    expect((await a.client.get(url)).body.contenus[0].refus).toMatchObject({ motif: "texte-coordonnees", objets: [{ genre: "texte", texte: "Borne …, -…" }], autres: 0 });
     await a.client.put(`${url}/${id}/montre`).send({ montre: false });
     expect((await a.client.put(`${url}/${id}/montre`).send({ montre: true })).body).toMatchObject({ error: "non_montrable", code: "position" });
   });

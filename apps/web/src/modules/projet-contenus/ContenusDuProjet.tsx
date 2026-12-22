@@ -12,8 +12,8 @@ import { Link } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
-import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, resume, textePrive, VIDES } from "./textes";
+import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
+import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -122,7 +122,7 @@ function Ligne({ projectId, contenu: x, peutEcrire, occupe, panneau, onMontrer, 
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
         {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x)}</span></span>}
-        {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : "Cette Planche ne peut pas être ouverte."}</span> <span>{x.refus.message}</span></span>}
+        {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : "Cette Planche ne peut pas être ouverte."}</span> <span>{x.refus.message}</span><ObjetsACorriger de={x.refus} /></span>}
       </div>
       <div className="pc-actions">
         {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
@@ -153,6 +153,18 @@ const ACCORDS: Record<Exclude<Genre, "site" | "etude">, { titre: string; visible
   },
 };
 
+/** Où corriger, pour l'auteur : l'objet et son texte, sans les nombres. */
+function ObjetsACorriger({ de }: { de: ACorriger }) {
+  if (!de.objets?.length) return null;
+  return (
+    <span className="pc-objets" data-contenu-objets>
+      <span>À corriger dans la Planche :</span>
+      {de.objets.map((o, i) => <span key={i}><span>{OBJETS[o.genre]}</span> <q translate="no">{o.texte}</q></span>)}
+      {!!de.autres && <span>{`et ${de.autres} autre${de.autres > 1 ? "s" : ""}`}</span>}
+    </span>
+  );
+}
+
 /** Ce que les membres verront, avant l'accord ; un empêchement ou une couche qui révèle le lieu y est dit. */
 function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projectId: string; contenu: Contenu; occupe: boolean; onConfirmer(): void; onAnnuler(): void }) {
   const q = useQuery({ queryKey: ["projet-contenus", projectId, "apercu", contenu.id], queryFn: () => lireApercu(projectId, contenu.id), gcTime: 0, staleTime: 0 });
@@ -166,13 +178,14 @@ function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projec
         {a.caches.map((x) => <li key={x} className="pc-non"><Icon name="close" size={16} /><span>{x}</span></li>)}
       </ul>
       {contenu.genre === "planche" && <p>Relisez les textes du dessin : une adresse écrite à la main reste visible. Valable pour les membres actuels et futurs.</p>}
+      {contenu.genre === "carte" && <p data-contenu-carte-ouverte>« Ne plus montrer » ne ferme pas une carte déjà ouverte chez un membre : il garde ces couches publiques à l’écran jusqu’à ce qu’il quitte la carte.</p>}
       {q.data && q.data.situees.length > 0 && (
         <div className="pc-alerte" role="status" data-contenu-situees>
           <strong>Ces couches publiques se limitent aux abords d’un lieu : elles révèlent la position du site.</strong>
           <ul>{q.data.situees.map((s) => <li key={s.titre}><span translate="no">{s.titre}</span> <span>{`(${etendue(s.km)})`}</span></li>)}</ul>
         </div>
       )}
-      {refus && <p className="pc-erreur" role="alert" data-contenu-empechement>{refus.message}</p>}
+      {refus && <p className="pc-erreur" role="alert" data-contenu-empechement><span>{refus.message}</span><ObjetsACorriger de={refus} /></p>}
       {q.isError && <p className="pc-erreur" role="alert">{messageDe(q.error)}</p>}
       <div className="pc-actions">
         <button type="button" className="pc-bouton pc-principal" disabled={occupe || !q.data || refus !== null} onClick={onConfirmer} data-contenu-accorder><Icon name="members" size={16} />Montrer aux membres</button>

@@ -267,3 +267,11 @@
   color: inherit;
   font-size: 14px;
 }
+.pc-objets {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pc-objets q {
+  overflow-wrap: anywhere;
+}

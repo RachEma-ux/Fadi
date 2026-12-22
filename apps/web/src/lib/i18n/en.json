@@ -19490,5 +19490,11 @@
 "Le dessin est tracé en coordonnées géographiques ou projetées : sa position ne peut pas être retirée.": "The drawing uses geographic or projected coordinates: its position cannot be removed.",
 "Un nom ou un texte du dessin contient des coordonnées ou un système de repérage.": "A name or text in the drawing contains coordinates or a coordinate system.",
 "Une image du dessin ne peut pas être débarrassée de ses métadonnées.": "The metadata of an image in the drawing cannot be removed.",
-"Cette carte n’a aucune couche publique : les membres n’y verraient rien.": "This map has no public layer: members would see nothing in it."
+"Cette carte n’a aucune couche publique : les membres n’y verraient rien.": "This map has no public layer: members would see nothing in it.",
+"« Ne plus montrer » ne ferme pas une carte déjà ouverte chez un membre : il garde ces couches publiques à l’écran jusqu’à ce qu’il quitte la carte.": "“Stop showing” does not close a map a member already has open: these public layers stay on their screen until they leave the map.",
+"À corriger dans la Planche :": "To correct in the drawing:",
+"Nom de la Planche": "Drawing name",
+"Style de cote": "Dimension style",
+"et {0} autre": "and {0} more",
+"et {0} autres": "and {0} more"
 }

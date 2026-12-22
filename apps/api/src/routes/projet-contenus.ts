@@ -23,7 +23,7 @@
  * « Détacher » valent dès la lecture suivante.
  */
 import { Router, type Request, type Response } from "express";
-import { copieSansPosition, type MotifPosition } from "@parcours/sandbox-planche-model";
+import { copieSansPosition, type MotifPosition, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { composerCarteMembre, couchesCitees } from "../lib/projet-contenus/carte-membre.js";
 import {
@@ -49,6 +49,12 @@ const MESSAGES_POSITION: Record<MotifPosition, string> = {
   "image-illisible": "Une image du dessin ne peut pas être débarrassée de ses métadonnées.",
 };
 const refusPosition = (motif: MotifPosition) => ({ motif, message: MESSAGES_POSITION[motif] });
+/** Objets nommés à l'auteur ; au-delà, seul leur nombre est donné. */
+const OBJETS_NOMMES = 5;
+const objetsACorriger = (objets: readonly ObjetSitue[] = []) => ({ objets: objets.slice(0, OBJETS_NOMMES), autres: Math.max(0, objets.length - OBJETS_NOMMES) });
+
+/** `objets` et `autres` : ce que l'auteur doit corriger ; absents pour un autre membre. */
+interface Refus { motif: MotifPosition; message: string; objets?: readonly ObjetSitue[]; autres?: number }
 
 export interface ContenuVu {
   id: string;
@@ -61,14 +67,14 @@ export interface ContenuVu {
   montre: boolean;
   present: boolean;
   /** Montré mais non ouvrable : une position ne sait pas être retirée. Le motif ne répète pas la donnée. */
-  refus: { motif: MotifPosition; message: string } | null;
+  refus: Refus | null;
 }
 
-async function refusDe(l: LienContenu): Promise<ContenuVu["refus"]> {
+async function refusDe(l: LienContenu, mien: boolean): Promise<Refus | null> {
   if (l.genre !== "planche" || !l.montre) return null;
   const p = await lirePlanche(l.auteur, l.cible);
   const copie = p && copieSansPosition(p.modele, p.nom);
-  return copie && !copie.ok ? refusPosition(copie.motif) : null;
+  return copie && !copie.ok ? { ...refusPosition(copie.motif), ...(mien ? objetsACorriger(copie.objets) : {}) } : null;
 }
 
 /** Fiches des contenus liés, lues chez leur auteur ; une requête par auteur et par genre. */
@@ -98,9 +104,9 @@ projetContenusRouter.get("/", async (req, res) => {
   for (const l of liens) {
     const f = fiches.get(l.id);
     const mien = l.auteur === moi && !support;
-    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, montre: l.montre, present: f?.present === true, refus: await refusDe(l) });
+    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, montre: l.montre, present: f?.present === true, refus: await refusDe(l, true) });
     else if (!f?.present) continue;
-    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: f.nom, date: f.date, nombre: null, mien, montre: true, present: true, refus: await refusDe(l) });
+    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: f.nom, date: f.date, nombre: null, mien, montre: true, present: true, refus: await refusDe(l, false) });
     else prives[l.genre] += 1;
   }
   for (const s of sites) {
@@ -173,14 +179,14 @@ async function carteMembre(l: LienContenu) {
   return carte && { nom: c.nom, ...carte };
 }
 
-type Empechement = { code: "absent" | "position" | "sans-couche"; message: string };
+type Empechement = { code: "absent" | "position" | "sans-couche"; message: string; objets?: readonly ObjetSitue[]; autres?: number };
 async function empechement(l: LienContenu): Promise<Empechement | null> {
   const absent: Empechement = { code: "absent", message: "Ce contenu n’est plus disponible." };
   if (l.genre === "planche") {
     const p = await lirePlanche(l.auteur, l.cible);
     if (!p) return absent;
     const copie = copieSansPosition(p.modele, p.nom);
-    return copie.ok ? null : { code: "position", message: MESSAGES_POSITION[copie.motif] };
+    return copie.ok ? null : { code: "position", message: MESSAGES_POSITION[copie.motif], ...objetsACorriger(copie.objets) };
   }
   if (l.genre === "carte") {
     const c = await carteMembre(l);

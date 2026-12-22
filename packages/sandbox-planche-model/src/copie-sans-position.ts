@@ -18,7 +18,13 @@ import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-l
 import type { ImageTexture } from "./textures.js";
 
 export type MotifPosition = "illisible" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible";
-export type CopieSansPosition = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly motif: MotifPosition };
+export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composant" | "scene" | "coupe" | "matiere" | "balise" | "reglage";
+/** Objet dont un texte porte des coordonnées, pour que l'auteur le retrouve : ses nombres sont remplacés par « … ». */
+export interface ObjetSitue { readonly genre: GenreObjetSitue; readonly texte: string }
+export type CopieSansPosition =
+  | { readonly ok: true; readonly modele: Modele }
+  /** `objets` : renseigné pour `texte-coordonnees`. À l'auteur seulement, jamais dans une réponse faite à un membre. */
+  | { readonly ok: false; readonly motif: MotifPosition; readonly objets?: readonly ObjetSitue[] };
 
 /**
  * Éloignement de l'origine (m) au-delà duquel un dessin est tenu pour tracé en coordonnées projetées : aucune Planche ne
@@ -182,16 +188,39 @@ export const texteSitue = (t: string): boolean => COORDONNEES.some((r) => r.test
 
 /** Clés dont le texte est un identifiant ou une image, jamais une phrase de l'auteur. */
 const HORS_TEXTE = new Set(["id", "definition", "a", "b", "courbe", "balise", "materiau", "materiauRecto", "materiauVerso", "empreinte", "image", "couleur"]);
-function textesSitues(racine: unknown): boolean {
+function textesDe(racine: unknown): string[] {
+  const textes: string[] = [];
   const aVoir: unknown[] = [racine];
   while (aVoir.length) {
     const x = aVoir.pop();
-    if (typeof x === "string") {
-      if (texteSitue(x)) return true;
-    } else if (Array.isArray(x)) for (const y of x) aVoir.push(y);
+    if (typeof x === "string") textes.push(x);
+    else if (Array.isArray(x)) for (const y of x) aVoir.push(y);
     else if (x && typeof x === "object") for (const [k, y] of Object.entries(x)) if (!HORS_TEXTE.has(k)) aVoir.push(y);
   }
-  return false;
+  return textes;
+}
+
+/** Le texte en cause, reconnaissable par son auteur, sans ses nombres ; un repère court (« B1 ») reste. */
+const masquer = (t: string) => t.replace(/([A-Za-z]\d{1,2}\b(?![.,°]\d))|\d+(?:[.,°'’′"″]\d+)*[°'’′"″]?/g, (_n, repere?: string) => repere ?? "…").trim().slice(0, 80);
+
+function objetsSitues(nom: string, racine: Contexte, definitions: Readonly<Record<Id, Definition>>, a: Partial<AnnotationsMutables>): ObjetSitue[] {
+  const contextes = [racine, ...Object.values(definitions).map((d) => d.contenu)];
+  const parGenre: readonly (readonly [GenreObjetSitue, readonly unknown[]])[] = [
+    ["planche", [nom]],
+    ["texte", Object.values(a.textes ?? {})],
+    ["cote", Object.values(a.cotes ?? {})],
+    ["objet", contextes.flatMap((c) => Object.values(c.occurrences))],
+    ["composant", Object.values(definitions).map((d) => d.nom)],
+    ["scene", Object.values(a.scenes ?? {})],
+    ["coupe", Object.values(a.plansDeCoupe ?? {})],
+    ["matiere", Object.values(a.materiaux ?? {})],
+    ["balise", Object.values(a.balises ?? {})],
+    ["reglage", [a.reglages]],
+  ];
+  return parGenre.flatMap(([genre, liste]) => liste.flatMap((x) => {
+    const texte = textesDe(x).find(texteSitue);
+    return texte === undefined ? [] : [{ genre, texte: masquer(texte) }];
+  }));
 }
 
 const loin = (...n: number[]) => n.some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
@@ -242,7 +271,8 @@ export function copieSansPosition(brut: unknown, nom = ""): CopieSansPosition {
       : {}),
   };
   if (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations)) return { ok: false, motif: "geometrie-projetee" };
-  if (textesSitues([nom, annotations, racine.occurrences, ...Object.values(definitions).map((d) => [d.nom, d.contenu.occurrences])])) return { ok: false, motif: "texte-coordonnees" };
+  const objets = objetsSitues(nom, racine, definitions, annotations);
+  if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
   const modele = lireModelePlanche({ racine, definitions, prochainId: source.prochainId, annotations });
   return modele ? { ok: true, modele } : { ok: false, motif: "illisible" };
 }

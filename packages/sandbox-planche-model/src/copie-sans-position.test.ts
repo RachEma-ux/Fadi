@@ -49,8 +49,10 @@ describe("copie d'une Planche sans position", () => {
   it("refuse un dessin projeté, un texte ou un nom qui porte des coordonnées, un modèle illisible", () => {
     const m = situee();
     expect(copieSansPosition({ ...m, racine: contenu("r", 318_765) })).toEqual({ ok: false, motif: "geometrie-projetee" });
-    expect(copieSansPosition(avecTexte("Borne 33.76543, -7.12345"))).toEqual({ ok: false, motif: "texte-coordonnees" });
-    expect(copieSansPosition(situee(), "Relevé EPSG:26191")).toEqual({ ok: false, motif: "texte-coordonnees" });
+    expect(copieSansPosition(avecTexte("Borne 33.76543, -7.12345"))).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "texte", texte: "Borne …, -…" }] });
+    expect(copieSansPosition(situee(), "Relevé EPSG:26191")).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "planche", texte: "Relevé EPSG:…" }] });
+    const nomme = { ...m, racine: { ...m.racine, occurrences: { mur: occ("mur", "dMur", { nom: "Angle B1 X 318765.43 Y 345678.91" }) } } };
+    expect(copieSansPosition(nomme)).toMatchObject({ motif: "texte-coordonnees", objets: [{ genre: "objet", texte: "Angle B1 X … Y …" }] });
     expect(copieSansPosition({})).toEqual({ ok: false, motif: "illisible" });
   });
 

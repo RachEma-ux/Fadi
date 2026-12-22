@@ -9,7 +9,7 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
 - **Détacher ne supprime rien.** Le contenu reste chez son auteur.
 - **La position ne sort jamais.** Une Planche montrée est une copie composée de ce qui est permis
   (`copieSansPosition`) : ni Emplacement, ni point de base, ni terrain, parcelle, photos ou références. Si une position ne
-  sait pas être retirée, la lecture est refusée avec un motif qui ne répète pas la donnée. Une carte montrée n'est que
+  sait pas être retirée, la lecture est refusée avec un motif qui ne répète pas la donnée. L'auteur voit quel objet corriger, ses nombres masqués. Une carte montrée n'est que
   l'adresse de ses couches publiques, sans cadrage. Le site et l'étude ne sont jamais montrés.
 - **Une couche publique peut révéler un lieu.** Celle dont l'emprise fait moins de 25 km est nommée à l'auteur avant qu'il
   accepte ; Fadi ne la retire pas de lui-même.
@@ -22,7 +22,7 @@ Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-conten
 
 ## Limites connues
 
-- Une carte déjà ouverte par un membre dans GeoData y reste : elle ne contient que des couches publiques. Seule sa
+- Une carte déjà ouverte par un membre dans GeoData y reste, et l’auteur en est averti : elle ne contient que des couches publiques. Seule sa
   réouverture depuis le projet est refusée.
 - Une texture trop lourde pour être rangée dans la Planche s'affiche au membre dans la couleur unie de sa matière.
 - Une adresse postale écrite à la main dans un texte n'est pas reconnue : l'auteur en est averti avant de montrer.

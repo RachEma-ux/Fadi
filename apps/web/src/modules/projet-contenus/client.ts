@@ -2,12 +2,15 @@
  * Contenus du projet : client de `/projects/:id/contenus`. Rien de ce qu'il lit n'est gardé dans le navigateur
  * (`NON_PERSISTED_QUERIES`) : un contenu qu'on ne montre plus ne doit pas y survivre.
  */
-import type { PublicationPresentation } from "@parcours/sandbox-planche-model";
+import type { ObjetSitue, PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { apiRequest } from "../../lib/api";
 
 export const GENRES = ["planche", "carte", "site", "presentation", "etude"] as const;
 export type Genre = (typeof GENRES)[number];
 export type GenreRattachable = Exclude<Genre, "etude">;
+
+/** Objets de la Planche dont un texte porte des coordonnées, nombres masqués ; donnés à l'auteur seulement. */
+export interface ACorriger { readonly objets?: readonly ObjetSitue[]; readonly autres?: number }
 
 export interface Contenu {
   readonly id: string;
@@ -21,7 +24,7 @@ export interface Contenu {
   readonly mien: boolean;
   readonly montre: boolean;
   readonly present: boolean;
-  readonly refus: { readonly motif: string; readonly message: string } | null;
+  readonly refus: ({ readonly motif: string; readonly message: string } & ACorriger) | null;
 }
 export interface ContenusDuProjet {
   readonly role: string;
@@ -32,7 +35,7 @@ export interface ContenusDuProjet {
 }
 export interface Candidat { readonly cible: string; readonly nom: string; readonly date: string | null; readonly nombre: number | null }
 export interface ApercuMembre {
-  readonly empechement: { readonly code: string; readonly message: string } | null;
+  readonly empechement: ({ readonly code: string; readonly message: string } & ACorriger) | null;
   readonly situees: readonly { readonly titre: string; readonly km: number | null }[];
   readonly privees: number;
 }

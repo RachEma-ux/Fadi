@@ -1,10 +1,14 @@
 /** Textes et adresses de « Contenus du projet » : fonctions pures. Un texte = un fragment traduit d'un seul tenant. */
+import type { GenreObjetSitue } from "@parcours/sandbox-planche-model";
 import type { Contenu, ContenusDuProjet, Genre } from "./client";
 import { GENRES } from "./client";
 import type { IconName } from "../../components/Icon";
 
 export const LIBELLES: Record<Genre, string> = { planche: "Planche", carte: "Carte GeoData", site: "Site de projet", presentation: "Présentation", etude: "Étude économique" };
 export const ICONES: Record<Genre, IconName> = { planche: "cube", carte: "map", site: "site", presentation: "presentation", etude: "economic-study" };
+export const OBJETS: Record<GenreObjetSitue, string> = {
+  planche: "Nom de la Planche", texte: "Texte", cote: "Cote", objet: "Objet", composant: "Composant", scene: "Scène", coupe: "Plan de coupe", matiere: "Matière", balise: "Balise", reglage: "Style de cote",
+};
 export const VIDES: Record<Genre, string> = {
   planche: "Aucune Planche rattachée", carte: "Aucune carte rattachée", site: "Aucun site rattaché", presentation: "Aucune présentation rattachée", etude: "Aucune étude rattachée",
 };

@@ -161,6 +161,16 @@ check("position ajoutée après avoir montré : lecture refusée avec un motif c
   await page.locator("[data-projet-contenus='pret'] > summary").click();
   check("membre : le motif du refus est affiché, sans « Ouvrir »", /coordonnées/.test(await page.locator(`[data-contenu-id="${iPl}"] [data-contenu-refus]`).innerText()) && (await page.locator(`[data-contenu-id="${iPl}"] [data-contenu-ouvrir]`).count()) === 0);
   await page.screenshot({ path: `${OUT}/membre-refus-1280.png`, fullPage: true });
+  check("membre : l'objet en cause n'est ni servi ni affiché", !JSON.stringify((await lire(C)).body.contenus).includes("Borne") && (await page.locator("[data-contenu-objets]").count()) === 0);
+  await page.context().close();
+}
+{
+  const page = await ouvrirPage(proprio, `/projets/${projet}`, { largeur: 390 });
+  await page.locator("[data-projet-contenus='pret'] > summary").click();
+  const refus = page.locator(`[data-contenu-id="${iPl}"] [data-contenu-refus]`);
+  const texte = await refus.innerText();
+  check("auteur : l'objet à corriger est nommé, sans ses coordonnées", texte.includes("Texte") && texte.includes("Borne B1 : …, -…") && !texte.includes(String(LAT)), texte);
+  await page.locator(`[data-contenu-id="${iPl}"]`).screenshot({ path: `${OUT}/auteur-refus-390.png` });
   await page.context().close();
 }
 ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: 2, modele: modele() }), 200, "Planche rétablie");
@@ -219,6 +229,7 @@ await coupure("« Ne plus montrer »", iPl, () => proprio.appel("PUT", `${C}/${i
   await section.locator("[data-contenu='carte'] [data-contenu-cacher]").click();
   await section.locator("[data-contenu='carte'] [data-contenu-montrer]").click();
   await section.locator("[data-contenu-situees]").waitFor();
+  check("propriétaire : le panneau dit qu'une carte déjà ouverte n'est pas fermée", (await section.locator("[data-contenu-carte-ouverte]").count()) === 1);
   check("propriétaire : le panneau « Montrer cette carte » nomme la couche qui révèle le lieu", (await section.locator("[data-contenu-situees]").innerText()).includes("Voirie des abords témoin"));
   await section.screenshot({ path: `${OUT}/montrer-carte-390.png` });
   await section.locator("[data-contenu-accorder]").click();
