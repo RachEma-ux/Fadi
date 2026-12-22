@@ -101,6 +101,8 @@ describe("GEO-OSM, fiche de source (règle du 22.12.2026)", () => {
   it("fiche valide : mention « non vérifié » et base OpenStreetMap des mailles lues, référence de la fiche au détail", () => {
     const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
     expect(html).toContain("data-gd-osm-mention");
+    // Mention et base séparées par un point (captures du 22.12 : « non vérifié Base … » collés).
+    expect(html).toMatch(/non vérifié\.<\/span> <span>Base OpenStreetMap du /);
     expect(html).toContain("Contenu OpenStreetMap, non vérifié");
     expect(html).toContain("Base OpenStreetMap du 2026-12-22T03:00:00Z.");
     expect(html).toContain(`Fiche de source : osm-contexte-emprise (empreinte ${"a".repeat(12)}).`);

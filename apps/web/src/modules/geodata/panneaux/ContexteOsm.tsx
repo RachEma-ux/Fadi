@@ -74,7 +74,7 @@ export function CarteCoucheOsm(p: {
       </div>
       <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
       <p className="gd-discret" role="status" data-gd-osm-resume>{resumeOsm(p.couche, p.etat, p.zoom)}</p>
-      {mention && <p className="gd-discret" data-gd-osm-mention><span>{mention.mention}</span> <span>{mention.base}</span></p>}
+      {mention && <p className="gd-discret" data-gd-osm-mention><span>{/[.!?]$/.test(mention.mention) ? mention.mention : `${mention.mention}.`}</span>{" "}<span>{mention.base}</span></p>}
       {inactive && <p className="gd-alerte" data-gd-osm-fiche-inactive><IconeTabler nom="alert-triangle" /> {`Couche inactive : ${inactive}`}</p>}
       {p.sitePriveActif && p.etat.active && (
         <div className="gd-alerte" data-gd-osm-site-prive>
