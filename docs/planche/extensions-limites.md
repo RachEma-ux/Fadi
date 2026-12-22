@@ -1,43 +1,60 @@
 # Extensions de la Planche : limites de temps
 
-À lire par qui écrit une extension. Deux limites s'appliquent à chaque appel, une troisième à
-l'extension entière. Elles sont fixées dans
-`BORNES_EXTENSION` (`packages/sandbox-planche-model/src/protocole-extensions.ts`) et tenues par l'hôte
-(`apps/web/src/modules/sandbox/planche/hote-extensions.ts`).
+À lire par qui écrit une extension. Deux limites, fixées dans `BORNES_EXTENSION`
+(`packages/sandbox-planche-model/src/protocole-extensions.ts`) : le délai de chaque appel, tenu par l'hôte
+(`apps/web/src/modules/sandbox/planche/hote-extensions.ts`), et l'occupation de la page, tenue par un seul compteur par
+extension (`occupation-extension.ts`).
 
-| Appel | Délai de travail | Plafond en temps réel |
-| --- | --- | --- |
-| Événement (`modele.change`, `selection.change`, minuterie…) | 1 s | 10 s |
-| Geste d'un outil | 1 s | 10 s |
-| Commande, action d'un panneau | 5 s | 50 s |
+## Délai de travail d'un appel
 
-## Délai de travail
+| Appel | Délai |
+| --- | --- |
+| Événement (`modele.change`, `selection.change`, minuterie…), geste d'un outil | 1 s |
+| Commande, action d'un panneau | 5 s |
 
 Il ne compte que le temps de l'extension. Ne comptent pas : le temps que la Planche passe à servir une demande, une
 fenêtre ouverte (saisie, fichier), le chargement du module de géométrie, un schéma en cours, ni le temps où la Planche
 est occupée à dessiner. Une extension qui a répondu à temps n'est donc pas arrêtée parce que l'appareil est lent.
 
-## Plafond
+Au-delà, l'extension est arrêtée et l'opération en cours est abandonnée. Elle redémarre à neuf à l'appel suivant : ses
+variables sont perdues.
 
-Il compte le temps réel depuis le début de l'appel, y compris les demandes servies par la Planche. Seules les attentes
-qui ne viennent pas de l'extension en sont retirées : fenêtre ouverte, chargement du module de géométrie, schéma en
-cours. Le calcul géométrique lui-même compte. Au-delà, la demande suivante arrête l'extension.
+## Occupation de la page
 
-## Plafond de l'extension
+Tous appels confondus, une extension ne prend pas à la page plus de **36 s sur 40 s glissantes**. Le temps est mesuré,
+jamais estimé, et un même instant ne compte qu'une fois. Comptent :
 
-Tous appels confondus, une extension ne prend pas à la Planche plus de 10 s sur 20 s glissantes. Comptent : les
-événements, les minuteries, les actions d'un panneau (la page peut les relancer seule), les messages envoyés hors de tout appel (`planche.afficher` compris) et les demandes servies
-pendant qu'une commande attend (fenêtre ouverte, schéma en cours). Le temps que la personne prend pour répondre ne compte
-pas, ni le travail d'une commande ou d'un geste d'outil, qui a son propre plafond.
+- la lecture de ses messages, y compris hors de tout appel, et ceux de la page de son panneau ;
+- le service de ses demandes, calcul géométrique compris ;
+- ce que la page fait à la suite : tâches en file, puis les deux images dessinées après le dernier travail.
 
-Chaque message compte pour la durée de son service, plus la pause depuis le précédent, dans la limite de 20 ms. Pendant
-une échéance de minuterie, la pause compte en entier.
+Le temps que la personne prend pour répondre à une fenêtre ne compte pas : la page ne travaille pas.
 
-## À l'arrêt
+Au-delà, l'extension est **bloquée** : espace isolé fermé, opération abandonnée, appels en file annulés, page du panneau
+retirée, outil rendu. Aucun événement, aucune minuterie, aucun panneau ni aucune commande ne la fait repartir. Seul le
+bouton « Relancer l'extension », dans l'avis ou à la place du panneau, remet le compteur à zéro.
 
-L'espace isolé est fermé et l'opération en cours est abandonnée. L'utilisateur lit laquelle des limites est
-dépassée : l'extension n'a pas répondu dans son délai, ou elle occupait encore la Planche au bout du plafond. Elle redémarre à
-neuf à l'appel suivant : ses variables sont perdues.
+Un calcul fait d'un seul bloc (une union de très nombreux points) ne peut pas être interrompu : il est compté à sa fin.
+
+### D'où vient le plafond
+
+Mesures du 22 décembre 2026, Chromium sans carte graphique (donc plus lent qu'un appareil courant), 30 s de gestes
+sans pause. Part de la page prise par l'extension :
+
+| Usage normal | Processeur | Part |
+| --- | --- | --- |
+| Outil d'extension en mouvement, dessin de 27 escaliers | normal | 79 % |
+| Même geste | ralenti 4 fois, 6 fois | 45 %, 47 % |
+| Extension Escaliers, un escalier choisi toutes les 1,2 s, 27 escaliers | ralenti 4 fois, 6 fois | 70 %, 47 % |
+
+Une extension qui ne s'arrête jamais prend de 90 à 100 % de la page. Le plafond, 90 %, passe entre les deux. En dessous, la page
+reste utilisable et l'extension n'est pas arrêtée.
+
+## Ajouter une porte
+
+Tout ce qui se fait dans la page pour une extension passe par `occuper`. `hote-extensions.test.ts` le vérifie : chaque
+demande du protocole y est jouée et son travail comparé au compteur ; une option nouvelle de l'hôte fait échouer les
+types tant qu'elle n'y est pas ajoutée.
 
 ## Conseils
 

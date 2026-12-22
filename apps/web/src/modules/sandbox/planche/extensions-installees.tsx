@@ -1,3 +1,4 @@
+import type { CompteurOccupation } from "./occupation-extension";
 import { PlanFoulee } from "./plan-foulee-escalier";
 import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote";
 import type { ImplantationEscalier } from "./capture-escalier-natif";
@@ -65,6 +66,10 @@ export interface AvisAffiche {
   readonly texte: string;
   /** `arret` : posé par la Planche (échec, délai, démarrage impossible). */
   readonly genre: "info" | "alerte" | "arret";
+  /** Extension bloquée : le bouton de l'avis, seul geste qui la relance. */
+  readonly relancer?: () => void;
+  /** Identifiant de l'extension bloquée : au plus un avis de blocage par extension. */
+  readonly bloquee?: string;
 }
 
 /** Avis encore affichés après l'ajout d'un nouveau : les trois derniers. */
@@ -81,6 +86,7 @@ export function AvisExtensions({ avis, onFermer }: { avis: readonly AvisAffiche[
           <div className="planche-avis-extension-corps">
             <strong>{a.extension}</strong>
             <div data-planche-avis-texte>{a.texte}</div>
+            {a.relancer && <button type="button" className="planche-bouton-principal" onClick={a.relancer} data-planche-avis-relancer>{t("extensions.avis.relancer")}</button>}
           </div>
           <button type="button" className="planche-avis-extension-fermer" aria-label={t("extensions.avis.fermer")} title={t("extensions.avis.fermer")} onClick={() => onFermer(a.cle)} data-planche-avis-fermer>
             <IconeSandbox nom="fermer" />
@@ -364,12 +370,14 @@ export type ReponseActionPanneau = { readonly ok: true; readonly resultat: unkno
  * `allow-same-origin`) : la page ne voit ni la Planche, ni le compte, ni l'enregistrement local ; sa règle de contenu
  * interdit tout réseau. `appeler` adresse une action nommée à l'extension ; `brancher` reçoit ce que l'extension envoie.
  */
-export function CadrePanneauExtension({ paquet, panneau, titre, appeler, brancher }: {
+export function CadrePanneauExtension({ paquet, panneau, titre, appeler, brancher, porte }: {
   paquet: PaquetExtension;
   panneau: string;
   titre: string;
   appeler: (action: string, donnees: unknown) => Promise<ReponseActionPanneau>;
   brancher: (recevoir: (donnees: unknown) => void) => () => void;
+  /** Compteur d'occupation de l'extension : ce que sa page fait faire à la Planche y passe aussi. */
+  porte: CompteurOccupation["occuper"];
 }) {
   const cadre = useRef<HTMLIFrameElement>(null);
   const [hauteur, setHauteur] = useState<number>(BORNES_PANNEAU.hauteurMin);
@@ -383,20 +391,23 @@ export function CadrePanneauExtension({ paquet, panneau, titre, appeler, branche
     const recevoir = (e: MessageEvent) => {
       // Seule la page de ce cadre est écoutée ; ce qu'elle dit est relu avant tout usage.
       if (!cadre.current || e.source !== cadre.current.contentWindow) return;
-      const m = lireMessagePagePanneau(e.data);
+      porte(() => traiter(e.data));
+    };
+    const traiter = (brut: unknown) => {
+      const m = lireMessagePagePanneau(brut);
       if (!m) return;
       if (m.sorte === "hauteur") return setHauteur(m.px);
       const refuser = (detail: string) => poster({ fadi: "reponse", id: m.id, ok: false, erreur: "argument_invalide", detail });
       if (m.donnees === undefined) return void refuser(`donnees : des données seulement, ${BORNES_PANNEAU.donnees} caractères au plus`);
       if (enAttente >= BORNES_PANNEAU.enAttente) return void refuser("trop d'actions en attente");
       enAttente++;
-      void appelerRef.current(m.nom, m.donnees).then((r) => {
+      void appelerRef.current(m.nom, m.donnees).then((r) => porte(() => {
         enAttente--;
         if (!r.ok) return void poster({ fadi: "reponse", id: m.id, ok: false, erreur: r.erreur, detail: r.detail });
         const resultat = donneesPanneau(r.resultat);
         if (resultat === undefined) return void refuser("réponse trop grande");
         poster({ fadi: "reponse", id: m.id, ok: true, resultat });
-      });
+      }));
     };
     window.addEventListener("message", recevoir);
     const debrancher = brancher((donnees) => poster({ fadi: "donnees", donnees }));
@@ -405,7 +416,7 @@ export function CadrePanneauExtension({ paquet, panneau, titre, appeler, branche
       window.removeEventListener("message", recevoir);
       debrancher();
     };
-  }, [brancher, page]);
+  }, [brancher, page, porte]);
   if (page === null) return null;
   return (
     <>

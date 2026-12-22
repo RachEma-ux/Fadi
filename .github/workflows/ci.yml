@@ -2507,6 +2507,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/extensions-panneau node apps/web/e2e/extensions-panneau.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'occupation de la page par une extension — bloquée au plafond, page du panneau retirée, rien ne repart avant le bouton de relance, français et anglais (apps/web/e2e/extensions-occupation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/extensions-occupation node apps/web/e2e/extensions-occupation.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'outil d'extension — outil dans la liste avec son icône et son raccourci, barre d'état et zone de saisie rendues par l'extension, aperçu décrit, accrochage de la Planche, deux clics ou longueur saisie, Échap, un pas d'annulation, anglais (apps/web/e2e/extensions-outil.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
