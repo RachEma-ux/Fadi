@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { filesDuModele, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { filesDuModele, type ZeroProjet, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { Fragment, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -294,7 +294,7 @@ function ToitureFenetre({ v, balises, lecture, onModifier }: { v: ToitureVue; ba
         <span>{t("planche.feuilles.toiture.descentes")}</span>
         <select value={v.descentes ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier(e.target.value ? { ...v, descentes: e.target.value } : { unite: v.unite })} data-planche-toiture-champ="descentes">
           <option value="">{t("planche.feuilles.coupe.non-designe")}</option>
-          {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+          {balises.map((b) => <option key={b.id} value={b.id} translate="no">{b.nom}</option>)}
         </select>
       </label>
       <p className="inspecteur-aide" data-planche-toiture-aide>{t("planche.feuilles.toiture.aide")}</p>
@@ -363,13 +363,13 @@ function PerspectiveFenetre({ v, scenes, plans, lecture, onModifier }: { v: Pers
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.perspective.scene")}</span>
         <select value={v.scene} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...v, scene: e.target.value })} data-planche-perspective-champ="scene">
-          {scenes.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
+          {scenes.map((s) => <option key={s.id} value={s.id} translate="no">{s.nom}</option>)}
         </select>
       </label>
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.perspective.plan")}</span>
         <select value={v.plan} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...v, plan: e.target.value })} data-planche-perspective-champ="plan">
-          {plans.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+          {plans.map((p) => <option key={p.id} value={p.id} translate="no">{p.nom}</option>)}
         </select>
       </label>
       <div className="planche-feuilles-champ est-large">
@@ -411,7 +411,7 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
       <span>{t(`planche.feuilles.coupe.${k}`)}</span>
       <select value={c[k] ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => regler({ [k]: e.target.value || undefined })} data-planche-coupe-champ={k}>
         <option value="">{t("planche.feuilles.coupe.non-designe")}</option>
-        {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+        {balises.map((b) => <option key={b.id} value={b.id} translate="no">{b.nom}</option>)}
       </select>
     </label>
   );
@@ -426,7 +426,7 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
             return (
               <label key={p.id} className="planche-feuilles-coche">
                 <input type="checkbox" checked={coche} disabled={lecture || (coche && c.plans.length === 1)} onKeyDown={arreter} onChange={() => regler({ plans: suivants })} data-planche-coupe-plan={p.nom} />
-                <span>{p.nom}</span>
+                <span translate="no">{p.nom}</span>
               </label>
             );
           })}
@@ -555,7 +555,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
             <span>{t("planche.feuilles.etage.niveau")}</span>
             <select value={e.niveau} disabled={lecture} onKeyDown={arreter} onChange={(x) => onModifier({ etage: { ...e, niveau: x.target.value } })} data-planche-etage-champ="niveau">
               {!niveau && <option value={e.niveau}>{t("planche.feuilles.etage.niveau-absent")}</option>}
-              {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+              {niveaux.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
             </select>
           </label>
           <label className="planche-feuilles-champ">
@@ -606,7 +606,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
             <tbody>
               {balises.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.nom}</td>
+                  <td translate="no">{b.nom}</td>
                   <td>
                     <select value={b.echelleMax === undefined ? "" : String(b.echelleMax)} disabled={lecture} aria-label={t("planche.feuilles.selon-echelle.jusqua-de", { nom: b.nom })} onKeyDown={arreter} onChange={(x) => onEchelleMax(b.id, x.target.value ? Number(x.target.value) : null)} data-planche-balise-echelle-max={b.nom}>
                       <option value="">{t("planche.feuilles.selon-echelle.toujours")}</option>
@@ -727,11 +727,11 @@ function AnnotationsFenetre({ w, files, lecture, onModifier }: { w: FenetreVue; 
 }
 
 /** (C2, D4a, D7-F11-145) Cotes de contrôle de la feuille : valeur lue, formule et source saisies, détail au toucher. */
-function ControlesFeuille({ controles, modele, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
+function ControlesFeuille({ controles, modele, zero, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; zero: ZeroProjet; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
   const [ouverte, setOuverte] = useState<string | null>(null);
   if (!modele || controles.length === 0) return null;
   const sep = LANGUE_INTERFACE === "en" ? "." : ",";
-  const ref = referenceControle(modele);
+  const ref = referenceControle(modele, zero);
   const coord = (id: Id) => {
     const p = modele.racine.sommets[id]?.position;
     return p ? `(${[p.x, p.y, p.z].map((v) => v.toFixed(2).replace(".", sep)).join(" ; ")})` : t("planche.feuilles.controles.non-renseigne");
@@ -832,7 +832,7 @@ function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }:
               return (
                 <tr key={b.id} data-planche-remplacement-balise={b.nom}>
                   <th scope="row">
-                    <span className="planche-feuilles-pastille-couleur" style={{ background: b.couleur }} aria-hidden="true" /> {b.nom}
+                    <span className="planche-feuilles-pastille-couleur" style={{ background: b.couleur }} aria-hidden="true" /> <span translate="no">{b.nom}</span>
                   </th>
                   <td>
                     <input type="checkbox" checked={cachee} disabled={lecture} aria-label={t("planche.feuilles.remplacements.cacher", { nom: b.nom })} onKeyDown={arreter} onChange={() => appliquer({ ...r, cachees: cachee ? (r.cachees ?? []).filter((x) => x !== b.id) : [...(r.cachees ?? []), b.id] })} data-planche-remplacement-cacher={b.nom} />
@@ -889,6 +889,7 @@ export function PanneauFeuilles({
   cochees,
   scenes,
   modele,
+  zero,
   altitudeEmplacement,
   plans,
   motifNoms,
@@ -953,6 +954,8 @@ export function PanneauFeuilles({
   scenes: readonly Scene[];
   /** (C2, D3d) Modèle courant (chemin d'un profil) et altitude de l'Emplacement saisie ou non. */
   modele: Modele | null;
+  /** ±0,00 du projet, hors du modèle. */
+  zero: ZeroProjet;
   altitudeEmplacement: boolean;
   plans: readonly PlanDeCoupe[];
   motifNoms: string;
@@ -1471,7 +1474,7 @@ export function PanneauFeuilles({
                         return (
                           <label key={b.id} className="planche-feuilles-coche">
                             <input type="checkbox" checked={coche} disabled={lecture} onKeyDown={arreter} onChange={() => onModifierFenetre({ demiTeinte: suivantes.length ? suivantes : undefined })} data-planche-fenetre-demi-balise={b.nom} />
-                            <span>{b.nom}</span>
+                            <span translate="no">{b.nom}</span>
                           </label>
                         );
                       })}
@@ -1498,7 +1501,7 @@ export function PanneauFeuilles({
       </div>
       )}
       {choisie && <ReperageFeuille feuille={choisie} modele={modele} donnees={donneesReperage} s={saisie} lecture={lecture} actions={actionsReperage} />}
-      {choisie && <ControlesFeuille controles={choisie.controles ?? []} modele={modele} lecture={lecture} onModifier={onModifierControle} onRetirer={onRetirerControle} />}
+      {choisie && <ControlesFeuille controles={choisie.controles ?? []} modele={modele} zero={zero} lecture={lecture} onModifier={onModifierControle} onRetirer={onRetirerControle} />}
       <details className="planche-feuilles-table" data-planche-table-echelles={tableEchelles.length} open={tableEchelles.length > 0 || undefined}>
         <summary>{t("planche.feuilles.table")}</summary>
         <p className="inspecteur-aide">{t("planche.feuilles.table.aide")}</p>

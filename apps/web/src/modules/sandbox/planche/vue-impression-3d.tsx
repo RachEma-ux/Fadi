@@ -170,7 +170,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p className="inspecteur-aide">{t(compte ? "planche.impression.profil-serveur" : "planche.impression.profil-compte")}</p>
         {profilRefuse && <p role="alert">{t("planche.impression.profil-refus")}</p>}
         {profils.length > 0 && <select aria-label={t("planche.impression.profil")} data-impression-profils value="" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { const p = profils.find((p) => p.nom === e.target.value); if (p) prendre(p); }}>
-          <option value="">{t("planche.impression.charger")}</option>{profils.map((p) => <option value={p.nom} key={p.nom}>{p.nom}</option>)}
+          <option value="">{t("planche.impression.charger")}</option>{profils.map((p) => <option value={p.nom} key={p.nom} translate="no">{p.nom}</option>)}
         </select>}
         <input aria-label={t("planche.impression.nom")} data-impression-nom maxLength={60} value={nom} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setNom(e.target.value)} />
         <button type="button" data-impression-enregistrer disabled={!enregistrable} onClick={() => modifierProfils((c, signal) => enregistrerProfilImpression(c, { nom: nomPropre, plateauMm: [x, y, z], echelle, seuilMm }, signal))}>{t("planche.impression.enregistrer")}</button>
@@ -190,15 +190,15 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p data-impression-depasse>{t("planche.impression.depasse", { axes: ["X", "Y", "Z"].filter((_, i) => bilan.depasse[i]).join(", ") || "-" })}</p>
         <p data-impression-borne>{t("planche.impression.borne", { valeurs: bilan.borneParAxe.join(" / ") })}</p>
         <h4>{t("planche.impression.ouverts")}</h4>
-        <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         {bilan.nonMesurables.length > 0 && <div data-impression-non-mesurables>
           <h4>{t("planche.impression.non-mesurables")}</h4>
           <p className="inspecteur-aide">{t("planche.impression.non-mesurables-motif")}</p>
-          <ul>{bilan.nonMesurables.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+          <ul>{bilan.nonMesurables.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         </div>}
         {bilan.volumesNuls.length > 0 && <div data-impression-volume-nul>
           <h4>{t("planche.impression.volumes-nuls")}</h4>
-          <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+          <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}><span translate="no">{o.nom}</span>{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         </div>}
         {parois && (parois.ok ? <>
           <p data-impression-parois>

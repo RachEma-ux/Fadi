@@ -167,6 +167,9 @@ export function validateStudioDocument(value: unknown): StudioDocument {
   architecture.forEach((o, i) => {
     if (o.type !== "opening" && o.niveauId !== undefined && !niveauIds.has(o.niveauId)) fail(`studioDocument.architecture[${i}].niveauId`, `niveau introuvable : ${o.niveauId}`);
   });
+  subdivisions.forEach((s, i) => {
+    if (s.niveauId !== undefined && !niveauIds.has(s.niveauId)) fail(`studioDocument.subdivisions[${i}].niveauId`, `niveau introuvable : ${s.niveauId}`);
+  });
   const composants = Object.hasOwn(d, "composants") ? validerComposants(array(d.composants, "studioDocument.composants"), "studioDocument.composants") : [];
   for (const c of composants) unique(c.id, "composants");
   const composantIds = new Set(composants.map((c) => c.id));

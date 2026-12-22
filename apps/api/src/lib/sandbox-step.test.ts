@@ -35,7 +35,7 @@ describe("Lecture STEP du Sandbox", () => {
       return Math.max(...coordonnees) - Math.min(...coordonnees);
     });
     expect(dimensions).toEqual([1, 2, 3]);
-  });
+  }, 30_000); // Le noyau exact se charge deux fois : ici et dans le travailleur.
 
   it("refuse avant le calcul un fichier IFC et libère une requête déjà annulée", async () => {
     const signal = new AbortController();

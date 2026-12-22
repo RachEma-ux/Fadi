@@ -15,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-types-murs";
@@ -146,6 +147,7 @@ await page.locator("[data-planche-panneau-icone='info-entite']").click();
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), (await murs()).find((w) => w.id === w1.id).occurrence);
 const info = page.locator("[data-planche-panneau='info-entite']");
 await info.waitFor();
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-info-mur-remplacer]").waitFor();
 check("Info entité : type du mur montré", (await info.locator("[data-planche-info-mur-type]").getAttribute("data-planche-info-mur-type")) === brique.id);
 await info.locator("[data-planche-info-mur-remplacer]").click();

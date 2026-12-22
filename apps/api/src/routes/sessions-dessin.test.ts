@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, pousserTirer, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -47,6 +47,100 @@ async function decor() {
 }
 
 describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
+  it("±0,00 de l'hôte : le même pour tous les participants, strict, et « non transmis » quand il manque", async () => {
+    const d = await decor();
+    const adresse = `/projects/${d.projet}/sessions-dessin`;
+    const zero = { altitude: 42.84, systemeVertical: "EGM2008", statut: "estimee" };
+    const ouvrir = (requestId: string, z?: unknown) => d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Zéro", modele: d.base, requestId, ...(z === undefined ? {} : { zero: z }) });
+    const o = await ouvrir("req-zero", zero);
+    expect(o.status).toBe(201);
+    const s = `${adresse}/${o.body.session.id as string}`;
+    expect((await d.hote.client.post(`${s}/participants`).send({ userId: d.lecteur.id })).status).toBe(201);
+    for (const c of [d.hote.client, d.lecteur.client]) expect((await c.get(s)).body.zero).toEqual(zero);
+    expect((await d.lecteur.client.get(`${s}?depuis=0`)).body).not.toHaveProperty("zero");
+    expect((await d.editeur.client.get(s)).status).toBe(404); // membre du projet, pas invité
+    // Ouverte sans ±0,00 (ancienne version) : non transmis, jamais 0.
+    expect((await d.hote.client.get(`${adresse}/${d.session}`)).body.zero).toBeNull();
+    // Ni position, ni nord, ni site ; une altitude absente n'a ni système ni statut.
+    for (const [i, z] of [{ ...zero, e: 1 }, { ...zero, nord: 0 }, { ...zero, altitude: "42" }, { ...zero, altitude: null }, { ...zero, statut: "verifiee" }].entries()) expect((await ouvrir(`req-refus-${i}`, z)).status).toBe(422);
+  });
+
+  it("adresse, parcelle, lieu et données qui situent : jamais enregistrés ni rendus, même envoyés ou déjà en base", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const reglages = { ...REGLAGES_DEFAUT, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN", parcelle: "PARCELLE-TEMOIN" }, emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" }, donneesExtensions: { tierce: { note: "EXTENSION-TEMOIN" } } };
+    const modele = json(modifierAnnotations(d.base, (a) => { a.reglages = reglages; }).modele);
+    const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Réserve", modele, requestId: "req-reserve", position: "emplacement" });
+    expect(o.status).toBe(201);
+    const id = o.body.session.id as string, s = `${adresse}/${id}`;
+    await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
+    const delta = { annotations: { reglages: { ...reglages, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN-2" } } } };
+    const op = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta, libelle: "Fiche", requestId: "op-reserve" });
+    expect(op.status).toBe(201);
+    const enBase = await pool.query("SELECT s.modele_base, o.delta FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_operations o ON o.session_id = s.id WHERE s.id = $1", [id]);
+    expect(enBase.rows).toHaveLength(1);
+    expect(JSON.stringify(enBase.rows)).toContain("Client visible");
+    expect(JSON.stringify([enBase.rows, op.body])).not.toContain("-TEMOIN");
+    // Session ouverte avant cette règle : ses données sont encore en base, elles ne sortent plus.
+    await pool.query("UPDATE sandbox_sessions_dessin SET modele_base = $2 WHERE id = $1", [id, JSON.stringify(modele)]);
+    await pool.query("UPDATE sandbox_sessions_dessin_operations SET delta = $2 WHERE session_id = $1", [id, JSON.stringify(delta)]);
+    for (const url of [s, `${s}?depuis=0`]) {
+      const vu = await d.editeur.client.get(url);
+      expect(vu.status).toBe(200);
+      expect(vu.body.moi).toBe(d.editeur.id);
+      expect(JSON.stringify(vu.body)).not.toContain("-TEMOIN");
+    }
+  });
+
+  it("refus par défaut : hôte muet ou d'une ancienne version, aucune position n'est enregistrée ni rendue, même posée ensuite", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const pointDeBase = { e: 2611111.5, n: 1222222.5, systeme: "EPSG:26191", rotation: 0 }, emplacement = { latitude: 33.61234, longitude: -7.76543, nord: 0 };
+    const reglages = { ...REGLAGES_DEFAUT, ficheProjet: { maitreOuvrage: "Client visible" }, pointDeBase, emplacement };
+    const modele = json(modifierAnnotations(d.base, (a) => { a.reglages = reglages; }).modele);
+    const secrets = ["2611111", "1222222", "33.61234", "7.76543"];
+    for (const [cle, annonce] of [["muet", { position: null }], ["ancien", {}]] as const) {
+      const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: cle, modele, requestId: `req-${cle}`, ...annonce });
+      expect(o.status).toBe(201);
+      const id = o.body.session.id as string, s = `${adresse}/${id}`;
+      await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
+      const op = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta: { annotations: { reglages: { ...reglages, ficheProjet: { maitreOuvrage: "Client visible 2" } } } }, libelle: "Fiche", requestId: `op-${cle}` });
+      expect(op.status).toBe(201);
+      const enBase = await pool.query("SELECT s.position, s.modele_base, o.delta FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_operations o ON o.session_id = s.id WHERE s.id = $1", [id]);
+      const vu = await d.editeur.client.get(s);
+      expect(vu.body.position).toBeNull();
+      const tout = JSON.stringify([enBase.rows, op.body, vu.body]);
+      expect(tout).toContain("Client visible 2");
+      for (const x of secrets) expect(tout).not.toContain(x);
+      const invite = await d.editeur.client.post(`${s}/operations`).send({ baseSeq: 1, delta: { annotations: { reglages: { ...REGLAGES_DEFAUT, pointDeBase } } }, libelle: "Position", requestId: `invite-${cle}` });
+      expect([invite.status, invite.body.error]).toEqual([403, "position_hote"]);
+    }
+    expect((await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Autre", modele, requestId: "req-autre", position: "ailleurs" })).status).toBe(422);
+  });
+
+  it("un invité ne déclare, ne modifie ni ne retire le point de base ou l'Emplacement ; l'hôte, si", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const ouverte = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Position", modele: d.base, requestId: "req-position", position: "les-deux" });
+    expect(ouverte.status).toBe(201);
+    const s = `${adresse}/${ouverte.body.session.id as string}`;
+    await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
+    let n = 0;
+    const envoyer = (c: typeof d.hote.client, baseSeq: number, r: object) => c.post(`${s}/operations`).send({ baseSeq, delta: { annotations: { reglages: { ...REGLAGES_DEFAUT, ...r } } }, libelle: "Position", requestId: `position-${n++}` });
+    const pointDeBase = { e: 1, n: 2, systeme: "EPSG:26191", rotation: 0 }, emplacement = { latitude: 1, longitude: 2, nord: 0 };
+    const refuse = async (baseSeq: number, r: object) => {
+      const x = await envoyer(d.editeur.client, baseSeq, r);
+      expect(x.status).toBe(403);
+      expect(x.body.error).toBe("position_hote");
+    };
+    await refuse(0, { pointDeBase });
+    await refuse(0, { emplacement });
+    expect((await envoyer(d.hote.client, 0, { pointDeBase, emplacement })).status).toBe(201);
+    await refuse(1, {});
+    await refuse(1, { pointDeBase });
+    await refuse(1, { pointDeBase: { ...pointDeBase, e: 3 }, emplacement });
+    // Le reste de ses réglages passe, position de l'hôte intacte.
+    expect((await envoyer(d.editeur.client, 1, { pointDeBase, emplacement, ficheProjet: { maitreOuvrage: "Client" } })).status).toBe(201);
+    expect((await d.hote.client.get(s)).body.operations).toHaveLength(2);
+  });
+
   it("F23.3 : une proposition appliquée via F19 garde le droit humain d’annuler et la provenance Agent",async()=>{
     const d=await decor(),h=d.hote.client;
     const url=`/projects/${d.projet}/sessions-dessin/${d.session}`;

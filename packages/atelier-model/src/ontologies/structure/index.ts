@@ -5,6 +5,7 @@
  * ontologie directement : le poteau du socle est créé par le modèle typé (`creerOccurrence`), rien d'autre.
  * Aucune valeur normative : sections et masses linéiques viennent du projet (saisie ou catalogue sourcé, D-180).
  */
+import { objetsSuivis } from "../../suivis.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque, ParamsTrame } from "../../modele.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
 import { creerOccurrence, modifierOccurrence, supprimerIds, supprimerOccurrence } from "../../commandes/objets.js";
@@ -190,7 +191,7 @@ export function controlerStructure(_avant: ModeleAtelier, etat: ModeleAtelier, c
     problemes = { ...problemes, [pb.id]: pb };
     effets.problemes.push(pb);
   };
-  for (const o of Object.values(etat.objets) as OccurrenceQuelconque[]) {
+  for (const o of objetsSuivis(etat.objets).structure) {
     if (o.classe === "soudure" && (!etat.objets[o.params.a] || !etat.objets[o.params.b])) signaler(o.id, `soudure ${o.id} : un élément relié a disparu — à réparer`);
     else if (o.classe === "assemblage-structurel" && o.params.elements.some((e) => !etat.objets[e])) signaler(o.id, `assemblage structurel ${o.id} : un élément relié a disparu — à réparer`);
     else if (o.classe === "armature" && o.params.hoteId && !etat.objets[o.params.hoteId]) signaler(o.id, `armature ${o.id} : l'hôte ${o.params.hoteId} a disparu — à réparer`);

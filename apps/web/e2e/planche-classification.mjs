@@ -171,7 +171,7 @@ try {
   const resultats = page.locator("[data-planche-info-bim-classification-resultats]");
   await resultats.waitFor();
   const texteResultats = (await resultats.textContent()) ?? "";
-  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultat(s)`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
+  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultats`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
   await page.screenshot({ path: `${OUT}/3-recherche.png` });
   const pas0 = await pas();
   await page.locator('[data-planche-info-bim-classification-choix="B 2.1"]').click();
@@ -182,7 +182,7 @@ try {
   }, poteau);
   check("B 2.1 posé sur le composant (table, édition, source, code, libellé), en un pas", JSON.stringify(codes) === JSON.stringify([{ table: TABLE, edition: "2026", source: "Fichier de recette", code: "B 2.1", libelle: "Poteau porteur" }]) && (await pas()) === pas0 + 1, JSON.stringify(codes));
   const note = (await page.locator("[data-planche-info-bim-classification-note]").textContent()) ?? "";
-  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("ses 2 occurrence(s)") && note.includes("un code par table"), note);
+  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("ses 2 occurrences") && note.includes("un code par table"), note);
   const debord = await page.evaluate(() => {
     const dl = document.querySelector("[data-planche-info-bim]")?.closest("dl");
     const droite = dl?.getBoundingClientRect().right ?? 0;

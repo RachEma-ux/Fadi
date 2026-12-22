@@ -10,7 +10,7 @@ Conversion au serveur (`apps/api/src/lib/planche-vers-studio.ts`), par le propri
 
 - L'Emplacement, le point de base, le terrain, la limite, le voisinage, les gabarits et les surfaces libres.
 - Tout objet qui porte une donnée absente de la liste blanche.
-- Les objets venus d'un fichier IFC, sauf si leur origine est prouvée. L'import IFC enregistre la classe et les contenants lus dans le fichier (`donnees.ifc.origine`). L'objet passe si sa classe est un ouvrage connu et si tous ses contenants mènent à un bâtiment. Ni le nom ni une classe choisie à la main ne changent cette décision.
+- Les objets venus d'un fichier IFC, sauf si leur origine est prouvée. L'import IFC enregistre la classe et les contenants lus dans le fichier (`donnees.ifc.origine`). L'objet passe si sa classe est un ouvrage connu et si tous ses contenants mènent à un bâtiment. Ni le nom ni une classe choisie à la main ne changent cette décision. Chaque contenant n'est remonté qu'une fois ; une boucle, ou une suite de contenants de plus de 64 classes différentes, ne prouve rien.
 - `IfcSite`, `IfcGeographicElement`, les classes géotechniques et d'infrastructure, `IfcBuilding`, `IfcSpace`, `IfcCivilElement` et `IfcBuildingElementProxy` : ce dernier sert souvent à ranger le terrain.
 
 ### Dessin qui a contenu un site : seul le bâtiment prouvé part d'office
@@ -29,7 +29,9 @@ Suivre l'origine objet par objet ne couvre pas toutes les commandes. Une règle 
 - Un terrain venu d'un fichier de maillage (OBJ, STL, glTF) n'est pas reconnu comme un site : ces fichiers ne disent pas ce qu'ils contiennent.
 - Une classe d'ouvrage donnée à la main à un volume tiré du terrain le fait passer : c'est la décision de la personne. De même pour une dalle dessinée sur le contour de la limite.
 - La preuve est par objet et par faces : chaque objet contenu a la sienne. L'empreinte est la signature de la fiche, écrite à la pose et à chaque reconstruction, ou celle que la pose de la classe enregistre. Absente ou différente (ancienne classe sans empreinte, ouvrage retouché, face poussée, objet rangé dedans), elle ne bloque rien : l'objet passe dans « Copier aussi N éléments », compté et nommé. Peindre, verrouiller ou déplacer un ouvrage ne change pas sa forme ; un escalier sur tracé ou hélicoïdal dont les pièces ont été peintes une à une est toutefois à vérifier. Pour prouver de nouveau un objet classé, la personne retire sa classe puis la repose.
-- Copier ou coller un mur, une dalle, une toiture ou un escalier copie sa forme, pas sa fiche : dans un dessin qui a contenu un site, la copie compte « à vérifier ». Une variante de la Planche garde, elle, les fiches.
+- Copier un mur, une dalle, une toiture avec ses lucarnes, un escalier, une rampe ou un garde-corps tracé (une fois, en réseau, par collage) copie aussi sa fiche, sous une identité neuve, à deux conditions : la copie est seulement déplacée ou tournée dans le plan, au même niveau, et la fiche dit vrai. Pour un mur, l'original est d'abord reconstruit à sa place, avec ses voisins, et ses faces comparées ; sa copie se raccorde ensuite aux murs qu'elle rencontre. Pour les autres ouvrages, c'est la copie reconstruite qui est comparée. Un ouvrage peint passe la même preuve et garde sa peinture. Au croisement de deux murs copiés ensemble, le mur qui passe est le même que dans l'original.
+- Au moindre doute la copie reste une forme : redimensionnée, mise en miroir, montée d'un étage, mur ajusté à une toiture (la toiture, elle, garde sa fiche), garde-corps ou escalier lié à un autre objet, sol et plinthes d'une pièce, ouvrage dont le niveau ou le sol fini a changé depuis la pose. Dans un dessin qui a contenu un site, une telle forme compte « à vérifier ».
+- Un ouvrage copié a sa propre géométrie. Si le dessin devait dépasser 7 Mo (une Planche s'enregistre jusqu'à 8 Mo), rien n'est copié : un avis s'ouvre sur la vue, avec le nombre de copies possibles, et seul « Copier les formes seules » pose des formes sans fiche. Repères mesurés sur P. 118 bis (3,3 Mo) : 500 murs pleins passent en 1 s, 100 murs à dix fenêtres en 2,6 s ; au-delà de 100 de ces derniers, l'avis paraît.
 - L'empreinte est une somme sans signature : refaite à la main dans un fichier `.planche`, elle est acceptée. Pour un fichier reçu d'un tiers, la preuve vaut ce que vaut l'expéditeur.
 - L'axe d'un mur ne se tire pas d'un corps plus épais ou plus haut que sa fiche : le mur passe alors en forme.
 - Une forme dessinée puis groupée seule parmi les faces d'un terrain éclaté peut être comptée comme objet du site.
@@ -71,3 +73,25 @@ Aucune migration. La copie de référence est retrouvée dans l'historique (comm
 ### Preuves
 
 `packages/atelier-model/src/studio/mise-a-jour-planche.test.ts`, `apps/api/src/routes/studio-planche-maj.test.ts` (base simulée), `apps/web/src/modules/studio/import/maj-planche.test.ts`, étapes 7a à 7n de la recette.
+
+## IP-4a — Ouvrages
+
+Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, ni une baie, ni un escalier arrive dans Studio comme **« Ouvrage »** : volume exact, nom, classe IFC déclarée et type écrits à la source. C'est une surface de subdivision au niveau 0 qui porte la déclaration `ouvrage` (`packages/atelier-model/src/studio/objets-3d/ouvrages.ts`).
+
+### Règles
+
+- La classe n'est jamais proposée ni déduite du nom : sans classe à la source, « Classe non déclarée ».
+- Le type écrit à la main reste un texte. Une « Réservation » ne perce pas les dalles ; elle n'est comptée comme vide que si la Planche la déclare ainsi.
+- La règle d'origine IFC d'IP-1b s'applique aussi aux ouvrages.
+- Escalier et rampe en pièces : une volée d'escalier (`IfcStairFlight`), une volée de rampe (`IfcRampFlight`) et un palier (`IfcSlab`, type prédéfini `LANDING`) gardent leur classe de la Planche. Un palier n'est jamais compté avec les dalles : il a son propre total, et ressort en IFC comme palier. La classe vient de la déclaration dans la Planche, jamais du nom.
+- Quantités : les ouvrages sont comptés à part, jamais dans les totaux des murs, dalles et poteaux. Un total par classe ; aucun total pour « Objet générique », détaillé par type déclaré. Un volume que la source dit « estimé » garde la mention, jusque dans le total de sa classe.
+- Superpositions entre ouvrages (`superpositions.ts`) : volume commun calculé sur les faces, signalé à partir de 0,001 m³ et de 1 % du plus petit volume. Au-delà du plafond de calcul (1 000 000 de couples de faces par paire, 5 000 000 en tout), la paire est « Non évalué », jamais « aucune superposition ». Rien n'est corrigé ni déduit.
+
+### Limites
+
+- Les superpositions entre un ouvrage et un mur, une dalle ou un poteau ne sont pas cherchées.
+- Un volume ouvert ou retourné n'est pas un ouvrage : il reste une forme, sans volume compté.
+
+### Preuves
+
+`packages/atelier-model/src/studio/ouvrages.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/quantites/csv-quantites.test.ts`, étapes 3b, 3c et 8a à 8c de la recette.

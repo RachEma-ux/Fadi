@@ -1054,9 +1054,19 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
 export const REGISTRE_SANDBOX: readonly EntreeSandbox[] = Object.freeze([...outils, ...commandes, ...panneaux]);
 
 
+/** Le registre est figé : la première entrée de chaque nature et identifiant, comme le ferait une recherche, lue sans parcours. */
+let indexDuRegistre: ReadonlyMap<string, EntreeSandbox> | null = null;
+
 /** Entrée du registre par nature et identifiant (`undefined` si absente). */
 export function entreeSandbox(nature: NatureEntree, id: string): EntreeSandbox | undefined {
-  return REGISTRE_SANDBOX.find((e) => e.nature === nature && e.id === id);
+  return indexRegistre().get(`${nature}:${id}`);
+}
+
+function indexRegistre(): ReadonlyMap<string, EntreeSandbox> {
+  if (indexDuRegistre) return indexDuRegistre;
+  const m = new Map<string, EntreeSandbox>();
+  for (const e of REGISTRE_SANDBOX) if (!m.has(`${e.nature}:${e.id}`)) m.set(`${e.nature}:${e.id}`, e);
+  return (indexDuRegistre = m);
 }
 
 function exiger(nature: NatureEntree, id: string): EntreeSandbox {

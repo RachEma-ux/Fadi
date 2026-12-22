@@ -102,3 +102,10 @@ describe("dessiner à plusieurs — canal", () => {
     expect(lireMessageDessin(JSON.stringify({ v: 1, type: "trace", genre: "trait", points: Array.from({ length: 201 }, () => ({ x: 0, y: 0, z: 0 })) })).ok).toBe(false);
   });
 });
+
+it("±0,00 transmis à l'ouverture d'une session : altitude, système vertical et statut, rien d'autre", async () => {
+  const { ZERO_SESSION } = await import("./dessin-protocole.js");
+  const zero = { altitude: 42.84, systemeVertical: "EGM2008", statut: "estimee" };
+  for (const z of [zero, { altitude: 0, systemeVertical: "", statut: null }, { altitude: null, systemeVertical: "", statut: null }]) expect(ZERO_SESSION.parse(z)).toEqual(z);
+  for (const z of [{ ...zero, e: 1 }, { ...zero, nord: 0 }, { ...zero, latitude: 33 }, { ...zero, altitude: "42" }, { ...zero, altitude: Number.NaN }, { ...zero, altitude: null }, { ...zero, statut: "verifiee" }, { ...zero, systemeVertical: "x".repeat(41) }, {}]) expect(ZERO_SESSION.safeParse(z).success).toBe(false);
+});

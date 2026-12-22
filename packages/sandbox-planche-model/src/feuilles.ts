@@ -25,6 +25,7 @@ import { sha256Hex } from "./empreinte.js";
 import { texteCanonique } from "./versions-l7.js";
 import type { FamilleHachure, Feuille, FenetreVue, MotifHachure, PlanDeCoupe, Scene } from "./annotations.js";
 import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from "./geometrie-libre.js";
+import type { ZeroProjet } from "./altitude-zero.js";
 import { dessinerCote } from "./cotes.js";
 import { type ClasseTrait, type P2, type PlanProjete, type VueProjection, planDeCoupeActif, projeterPlan, repereVue } from "./plan-vectoriel.js";
 import { dot } from "./vecteur.js";
@@ -697,6 +698,8 @@ export interface LibellesFeuille {
   readonly mire?: string;
   /** Séparateur décimal des cotes (langue de l'interface) ; « , » par défaut. */
   readonly separateur?: "." | ",";
+  /** ±0,00 du projet, rangé hors du modèle : lu par les cotes d'altitude, le tableau des points et les profils. */
+  readonly zero?: ZeroProjet;
   /** (D5-F6-032) Élévations développées : textes de la vue (référence des hauteurs, objet sans numéro, vue vide). */
   readonly elevation?: LibellesElevation;
   /** (C2, D3b) Titres des vues dérivées et libellés du gabarit ; absent = français. */
@@ -778,7 +781,7 @@ export interface CoteProjetee {
  * Une cote est reprise si elle n'est pas retirée par le plan de coupe et ne se réduit pas à un point dans la vue ; ses
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
-export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly sourcesDxf?: boolean; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
+export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly zero?: ZeroProjet; readonly precision?: number; readonly format?: FormatCote; readonly sourcesDxf?: boolean; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
   if(w.atelierBois){
     const a=projectionAtelierBois(m,w.atelierBois,w.echelle,o.separateur);
     return a ? {scene:undefined,plan:a.plan,cotes:a.cotes} : {scene:undefined,plan:{traits:[],poches:[],cadre:null},cotes:[]};
@@ -803,7 +806,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
   if (w.nature === "axonometrie" && w.axo) return { scene: undefined, plan: projeterAxonometrie(m, w.axo), cotes: [] };
   // (C2, D3d) Profil en long et plan de toiture : dessin et habillage (repères, pentes, arêtes nommées), tableau du profil.
   if (w.nature === "profil" && w.profil) {
-    const r = projeterProfil(m, w.profil);
+    const r = projeterProfil(m, w.profil, o.zero);
     return { scene: undefined, plan: r.plan, cotes: [], habillage: r.habillage, tableau: r.tableau };
   }
   if (w.nature === "toiture" && w.toiture) {
@@ -828,7 +831,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
   // (C2, D4a, D7-F11-154) Cotes du modèle reprises si le réglage le permet, et seulement parallèles au plan de la vue :
   // une cote vue en raccourci est listée, jamais redessinée faussée.
   for (const c of w.cotesModele === false ? [] : Object.values(m.annotations?.cotes ?? {})) {
-    const d = dessinerCote(m, c, pas, precision, sep, o.format);
+    const d = dessinerCote(m, c, pas, precision, sep, o.format, o.zero);
     if (!d || d.orpheline) continue;
     const pts = d.lignes.flat();
     if (!pts.every(garde)) continue;
@@ -1015,7 +1018,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       const w = f.fenetres.find(v => v.id === id);
       if (!w || perimees.has(w.id) || w.elevation || w.nature || w.coupe !== "aucune") return [];
       const ligne = ligneDeLEchelle(m, w.echelle);
-      const p = projectionFenetre(m, w, { fenetres: f.fenetres, separateur: sep, ...(ligne ? {format: ligne.format, precision: ligne.precision} : {}) });
+      const p = projectionFenetre(m, w, { fenetres: f.fenetres, separateur: sep, ...(l.zero ? { zero: l.zero } : {}), ...(ligne ? {format: ligne.format, precision: ligne.precision} : {}) });
       return p.plan.cadre ? [{id, p, cadre: p.plan.cadre}] : [];
     });
     const cadres = cadrerSerieFacades(vues.map(v => v.cadre));
@@ -1047,7 +1050,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       clore();
       return;
     }
-    const brut = vuesFacade.get(w.id) ?? projectionFenetre(m, w, { ...(sourcesDxf ? { sourcesDxf:true } : {}), fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
+    const brut = vuesFacade.get(w.id) ?? projectionFenetre(m, w, { ...(sourcesDxf ? { sourcesDxf:true } : {}), fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(l.zero ? { zero: l.zero } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
     const k = 1000 / w.echelle;
     // (C2, D3a, D7-F11-065) Selon l'échelle : balises cachées au-delà de leur échelle, détail omis sous le seuil papier.
     const cachee = (b: Id | undefined) => baliseCacheeALEchelle(m, b, w.echelle);
@@ -1345,7 +1348,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       for (let i = 1; i < h.points.length; i++) prims.push({ genre: "trait", a: h.points[i-1]!, b: h.points[i]!, epaisseur: h.plume, calque: CALQUE_HABILLAGE });
     }
   }
-  reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre, perimees);
+  reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre, perimees, l.zero);
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective" && !perimees.has(w.id)).map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
@@ -2028,10 +2031,10 @@ export function centreSymboleFeuille(f: Feuille, s: SymbolePose): P2 | null {
 }
 
 /** Tableau des points, légende des notes (au-dessus du cartouche), symboles du gabarit, flèches de principe. */
-function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }, perimees: ReadonlySet<string>): void {
+function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }, perimees: ReadonlySet<string>, zero?: ZeroProjet): void {
   const rang = taille * 1.8;
   if (f.tableauPoints) {
-    const t = lignesPoints(m, f, f.tableauPoints.systeme, sep, l);
+    const t = lignesPoints(m, f, f.tableauPoints.systeme, sep, l, zero);
     if (t) {
       const { x, y } = f.tableauPoints;
       const cols = [0, 14, 44, 74];
