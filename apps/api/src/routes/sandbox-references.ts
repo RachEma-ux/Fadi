@@ -20,6 +20,8 @@ import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
+import { avecPlaceDeLecture } from "../lib/lecture-a-part.js";
+import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { formatEnteteStep, lireStepSandbox } from "../lib/sandbox-step.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -114,43 +116,39 @@ export const sandboxReferencesRouter = Router();
 sandboxReferencesRouter.use(requireAuth);
 sandboxReferencesRouter.use(prive);
 
-// Borner un calcul par processus avant de mettre en mémoire un autre fichier, en prélecture comme en réouverture.
-let lectureStepEnCours = false;
+async function repondreScene(res: Response, octets: Buffer, depart: AbortSignal, tour: <R>(lire: () => Promise<R>) => Promise<R>): Promise<void> {
+  if (formatEnteteStep(octets) !== "step") return void res.status(415).json({ error: "step_fichier" });
+  const resultat = await tour(() => lireStepSandbox(octets, depart));
+  if (depart.aborted) return;
+  if (resultat.ok) return void res.type("application/json").send(resultat.contenu);
+  const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_indisponible: 503 }[resultat.code];
+  res.status(statut).json({ error: resultat.code });
+}
+
+// Même file que les imports de l'Atelier (`avecPlaceDeLecture`), en prélecture comme en réouverture : la place se prend
+// avant de mettre le fichier en mémoire.
 function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | null>): RequestHandler {
   return async (req, res) => {
-    if (lectureStepEnCours) {
-      res.setHeader("Retry-After", "1");
-      return void res.status(429).json({ error: "step_occupe" });
-    }
-    lectureStepEnCours = true;
-    const annulation = new AbortController();
-    const annuler = () => annulation.abort();
-    res.once("close", annuler);
-    try {
+    const depart = signalDepart(res);
+    const fait = await avecPlaceDeLecture(req.user!.id, async (tour) => {
       const octets = await charger(req, res);
-      if (!octets || annulation.signal.aborted) return;
-      if (formatEnteteStep(octets) !== "step") return void res.status(415).json({ error: "step_fichier" });
-      const resultat = await lireStepSandbox(octets, annulation.signal);
-      if (annulation.signal.aborted) return;
-      if (resultat.ok) return void res.type("application/json").send(resultat.contenu);
-      const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_indisponible: 503 }[resultat.code];
-      res.status(statut).json({ error: resultat.code });
-    } finally {
-      res.removeListener("close", annuler);
-      lectureStepEnCours = false;
-    }
+      if (octets && !depart.aborted) await repondreScene(res, octets, depart, tour);
+      return true;
+    });
+    if (fait) return;
+    req.resume();
+    res.setHeader("Retry-After", "1");
+    res.status(429).json({ error: "step_occupe" });
   };
 }
 
-const corpsStep = express.raw({ type: ["application/octet-stream", "application/step"], limit: LIMITE_FICHIER_REFERENCE, inflate: false });
 sandboxReferencesRouter.post("/lire-step", lectureStep(async (req, res) => {
   const encodage = req.get("Content-Encoding");
   if (encodage && encodage.toLowerCase() !== "identity") {
     res.status(415).json({ error: "step_fichier" });
     return null;
   }
-  await new Promise<void>((resolve, reject) => corpsStep(req, res, (erreur) => erreur ? reject(erreur) : resolve()));
-  return Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  return recevoirFichier(req, res, LIMITE_FICHIER_REFERENCE, { type: ["application/octet-stream", "application/step"], inflate: false });
 }));
 
 sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res) => {

@@ -11,7 +11,7 @@
  */
 import * as WebIFC from "web-ifc";
 import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, ProduitIfcLu } from "@parcours/atelier-model";
-import { BORNES_IFC_SERVEUR, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
 let instance: Promise<WebIFC.IfcAPI> | null = null;
 function ifcApi(): Promise<WebIFC.IfcAPI> {
@@ -130,6 +130,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     };
 
     const produits = new Map<number, ProduitIfcLu>();
+    const compter = compteurGeometrie(bornes.triangles);
     const ajouterMaillage = (mesh: WebIFC.FlatMesh) => {
       verifierDuree();
       const id = mesh.expressID;
@@ -147,8 +148,10 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         produits.set(id, p);
       }
       for (let g = 0; g < mesh.geometries.size(); g++) {
+        verifierDuree();
         const pg = mesh.geometries.get(g);
         const geo = api.GetGeometry(modele, pg.geometryExpressID);
+        compter(geo.GetVertexDataSize() / 6, geo.GetIndexDataSize() / 3);
         const v = api.GetVertexArray(geo.GetVertexData(), geo.GetVertexDataSize());
         const ix = api.GetIndexArray(geo.GetIndexData(), geo.GetIndexDataSize());
         const t = pg.flatTransformation;

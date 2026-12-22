@@ -1,7 +1,7 @@
 /** Bornes de lecture d'un IFC reçu par le serveur : refus lisible avant calcul, lecture ordinaire inchangée. */
 import { describe, expect, it } from "vitest";
 import { lireIfc } from "./atelier-ifc.js";
-import { BORNES_IFC_SERVEUR, LectureIfcRefusee } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, LectureIfcRefusee } from "./ifc-bornes.js";
 
 /** Un mur d'un mètre cube ; `item` : sa représentation. */
 const fichier = (item: string, corps: readonly string[] = []) => new TextEncoder().encode(`ISO-10303-21;
@@ -65,6 +65,38 @@ describe("bornes de lecture IFC du serveur", () => {
     expect(l.produits[0]!.maillage.indices).toHaveLength(9 * 12 * 3);
     expect((await lireIfc(fichier("#21", materiau(6, 2)))).produits[0]!.materiaux).toHaveLength(64);
     expect((await lireIfc(fichier("#21", annotation(2, 3)))).annotations![0]!.polylignes).toHaveLength(9);
+  });
+
+  /** Bande de `n` triangles ; `murs` produits partagent la même forme. */
+  const bande = (n: number) => [`#40=IFCCARTESIANPOINTLIST3D((${suite(n + 2, (i) => `(${i}.,${i % 2}.,${i % 3}.)`).join(",")}));`,
+    `#41=IFCTRIANGULATEDFACESET(#40,$,.F.,(${suite(n, (i) => `(${i + 1},${i + 2},${i + 3})`).join(",")}),$);`];
+  const murs = (n: number) => suite(n, (i) => `#${1000 + i}=IFCWALL('0W${String(i).padStart(20, "0")}',$,'M${i}',$,$,#9,#22,$,.NOTDEFINED.);`);
+  const percements = (n: number) => suite(n, (i) => `#${2000 + 2 * i}=IFCOPENINGELEMENT('0X${String(i).padStart(20, "0")}',$,'O',$,$,#9,$,$,.OPENING.);\n#${2001 + 2 * i}=IFCRELVOIDSELEMENT('0Y${String(i).padStart(20, "0")}',$,$,$,#30,#${2000 + 2 * i});`);
+
+  it.each([
+    ["faces répétées dans un objet", fichier(liste(1001, "#41"), bande(1000))],
+    ["forme partagée par plusieurs produits", fichier(liste(100, "#41"), [...bande(1000), ...murs(10)])],
+  ])("%s : le total des triangles compte chaque répétition", async (_cas, octets) => {
+    await expect(lireIfc(octets)).rejects.toThrow("sa géométrie dépasse 1 000 000 triangles, objets répétés compris");
+  });
+
+  it("forme partagée sous la borne : chaque produit la reçoit en entier", async () => {
+    const l = await lireIfc(fichier(liste(10, "#41"), [...bande(100), ...murs(3)]));
+    expect(l.produits.map((p) => p.maillage.indices.length)).toEqual(suite(4, () => 3 * 1000));
+  });
+
+  it("géométrie rendue par le moteur : triangles et sommets comptés avant d'être copiés", async () => {
+    // Un mur extrudé compte douze triangles, que le fichier n'annonce pas.
+    await expect(lireIfc(fichier("#21", murs(9)), { ...BORNES_IFC_SERVEUR, triangles: 119 })).rejects.toThrow(/dépasse 119 triangles/);
+    expect((await lireIfc(fichier("#21", murs(9)), { ...BORNES_IFC_SERVEUR, triangles: 120 })).produits).toHaveLength(10);
+    const compter = compteurGeometrie(10);
+    compter(30, 0);
+    expect(() => compter(1, 0)).toThrow(LectureIfcRefusee);
+  });
+
+  it("ouvertures d'un même élément : refus au-delà de la borne, lecture en dessous", async () => {
+    await expect(lireIfc(fichier("#21", percements(501)))).rejects.toThrow("un même élément porte plus de 500 ouvertures");
+    expect((await lireIfc(fichier("#21", percements(20)))).produits).toHaveLength(1);
   });
 
   it("durée dépassée : refus lisible", async () => {

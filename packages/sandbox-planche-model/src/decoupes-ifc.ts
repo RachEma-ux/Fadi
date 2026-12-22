@@ -31,12 +31,25 @@ export const DUREE_DECOUPES_IFC = 10_000;
 export const SOMMETS_FACE_IFC = 10_000;
 /** Éléments, puis triangles, qu'un fichier peut produire par des objets répétés placés dans d'autres objets répétés. */
 const COPIES_IMBRIQUEES = { elements: 20_000, triangles: 1_000_000 };
+/** Éléments et triangles qu'un fichier peut produire en citant plusieurs fois la même forme, à tous les rangs. */
+export const REPETITIONS_IFC = 2_000_000;
+/** Éléments dont les faces sont comptées une à une (voir `faceAdmise`). */
+export const ELEMENTS_A_FACES = new Set(["IFCPOLYGONALFACESET", "IFCFACETEDBREP", "IFCFACETEDBREPWITHVOIDS", "IFCSHELLBASEDSURFACEMODEL", "IFCFACEBASEDSURFACEMODEL"]);
+/** Triangles d'une extrusion que son profil, partagé avec d'autres, produit sans compter comme une répétition. */
+const TRIANGLES_PROFIL_PARTAGE = 200;
+/** Pas de remontée admis pour répartir les ouvertures des ensembles ; au-delà, elles sont annoncées « limite atteinte ». */
+export const REMONTEES_IFC = 2_000_000;
+
+/** Travail d'une face ou d'une extrusion, en triangles : le découpage d'un long contour croît comme son carré. */
+const travailContour = (triangles: number): number => triangles + (triangles * triangles) / 100;
 
 /** Bornes d'une lecture : un petit fichier piégé ne doit pas figer l'onglet, et rien de borné ne passe sans avis. */
 export class BornesLectureIfc {
   private depense = 0;
   private elements = 0;
   private triangles = 0;
+  private repetitions = 0;
+  private readonly vus = new Set<number>();
   constructor(private readonly duree = DUREE_DECOUPES_IFC, private readonly horloge: () => number = Date.now) {}
   /** Temps des découpes écoulé. */
   get epuise(): boolean { return this.depense >= this.duree; }
@@ -48,6 +61,38 @@ export class BornesLectureIfc {
   /** Un élément imbriqué de plus ; `false` : la borne est atteinte. */
   copieAdmise(): boolean { return this.triangles <= COPIES_IMBRIQUEES.triangles && ++this.elements <= COPIES_IMBRIQUEES.elements; }
   compterTriangles(n: number): void { this.triangles += n; }
+  /** Note une entité du fichier ; `true` : elle a déjà servi. Ce qui n'est cité qu'une fois est borné par la taille du fichier. */
+  dejaVu(id: number): boolean {
+    if (this.vus.has(id)) return true;
+    this.vus.add(id);
+    return false;
+  }
+  get repetitionsPleines(): boolean { return this.repetitions > REPETITIONS_IFC; }
+  compterRepetition(triangles: number, contour: boolean): void { this.repetitions += contour ? travailContour(triangles) : triangles; }
+  compterProfilPartage(triangles: number): void { this.repetitions += Math.max(0, travailContour(triangles) - travailContour(TRIANGLES_PROFIL_PARTAGE)); }
+  /**
+   * Un élément de représentation de plus, au rang donné, déjà cité ou non ; `false` : une borne est atteinte. La liste qui le cite s'arrête
+   * alors là : la parcourir jusqu'au bout pour tout refuser coûterait autant que la lire.
+   */
+  elementAdmis(deja: boolean, rang: number): boolean {
+    if (rang > 1 && !this.copieAdmise()) return false;
+    if (deja) this.repetitions++;
+    return !deja || !this.repetitionsPleines;
+  }
+  /** Une face et ses contours : `lire` rend les triangles produits. `false` : la borne des répétitions est atteinte. */
+  faceAdmise(ids: readonly number[], lire: () => number): boolean {
+    const deja = ids.filter((id) => this.dejaVu(id)).length > 0;
+    if (deja && this.repetitionsPleines) return false;
+    const triangles = lire();
+    if (deja) this.repetitions += 1 + travailContour(triangles);
+    return true;
+  }
+  /** Une liste de points de plus ; `false` : partagée, et la borne des répétitions est atteinte. */
+  listeAdmise(id: number, points: number): boolean {
+    if (!this.dejaVu(id)) return true;
+    this.repetitions += points / 3;
+    return !this.repetitionsPleines;
+  }
 }
 
 /** Écart (m) sous lequel un point rendu par le moteur (simple précision) est ramené sur les plans d'origine. */
@@ -148,34 +193,57 @@ export const noterRefus = (refus: RefusDecoupes, motif: MotifDecoupeIfc, nombre 
 export interface OuverturesHote {
   readonly propres: readonly number[];
   readonly recues: readonly number[];
+  /** Des ouvertures d'ensemble n'ont pas pu être réparties jusqu'à lui. */
+  readonly incomplet?: boolean;
 }
 
 /**
- * Répartit les ouvertures (hôte, vide) ; un hôte sans corps transmet les siennes à ses parties. Chaque partie remonte
- * vers ses ensembles en ne passant qu'une fois par chacun : ni une boucle ni des parents multiples ne multiplient le travail.
+ * Répartit les ouvertures (hôte, vide) ; un hôte sans corps transmet les siennes à ses parties. Chaque ensemble percé est
+ * descendu une seule fois, et ses parties ne sont vues qu'une fois dans cette descente : ni une boucle, ni une longue
+ * suite d'ensembles, ni des parents multiples ne multiplient le travail.
  */
 export function repartirOuvertures(
   percements: Iterable<readonly [hote: number, vide: number]>,
   parties: ReadonlyMap<number, readonly number[]>,
   aUnCorps: (id: number) => boolean,
+  max = REMONTEES_IFC,
 ): (id: number) => OuverturesHote {
-  const propres = new Map<number, Set<number>>(), parents = new Map<number, Set<number>>();
-  const ajouter = (m: Map<number, Set<number>>, cle: number, id: number) => {
-    const s = m.get(cle);
-    if (s) s.add(id);
-    else m.set(cle, new Set([id]));
-  };
-  for (const [hote, vide] of percements) ajouter(propres, hote, vide);
-  if (propres.size) for (const [parent, enfants] of parties) for (const id of enfants) ajouter(parents, id, parent);
-  return (id) => {
-    const siennes = propres.get(id), recues = new Set<number>(), vus = new Set([id]);
-    // `vus` s'allonge pendant le parcours : c'est la file des ensembles à remonter.
-    for (const x of vus) for (const p of parents.get(x) ?? []) {
-      if (vus.has(p)) continue;
-      vus.add(p);
-      if (propres.has(p) && !aUnCorps(p)) for (const v of propres.get(p)!) if (!siennes?.has(v)) recues.add(v);
+  const propres = new Map<number, Set<number>>();
+  for (const [hote, vide] of percements) {
+    const s = propres.get(hote);
+    if (s) s.add(vide);
+    else propres.set(hote, new Set([vide]));
+  }
+  const donneurs = [...propres.keys()].filter((id) => parties.has(id) && !aUnCorps(id));
+  const recus = new Map<number, number[]>();
+  let pas = 0, faits = 0;
+  /** Parties d'un ou de plusieurs ensembles, à tous les rangs ; `null` : trop de pas. */
+  const descendre = (depart: readonly number[], borne: number): Set<number> | null => {
+    const vus = new Set(depart);
+    // `vus` s'allonge pendant le parcours : c'est la file des ensembles à descendre.
+    for (const x of vus) for (const id of parties.get(x) ?? []) {
+      if (++pas > borne) return null;
+      vus.add(id);
     }
-    return { propres: [...(siennes ?? [])], recues: [...recues] };
+    return vus;
+  };
+  for (const donneur of donneurs) {
+    const vus = descendre([donneur], max);
+    if (!vus) break;
+    faits++;
+    vus.delete(donneur);
+    for (const id of vus) {
+      const l = recus.get(id);
+      if (l) l.push(donneur);
+      else recus.set(id, [donneur]);
+    }
+  }
+  const restants = donneurs.slice(faits);
+  const incomplets = restants.length ? descendre(restants, Infinity)! : new Set<number>();
+  return (id) => {
+    const siennes = propres.get(id), recues = new Set<number>();
+    for (const d of recus.get(id) ?? []) for (const v of propres.get(d)!) if (!siennes?.has(v)) recues.add(v);
+    return { propres: [...(siennes ?? [])], recues: [...recues], ...(incomplets.has(id) ? { incomplet: true } : {}) };
   };
 }
 
@@ -186,6 +254,7 @@ export type FormeOuverture = CorpsIfc | "deja-percee" | MotifDecoupeIfc;
 export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme: (id: number) => FormeOuverture, moteur: MoteurDecoupe | undefined, refus: RefusDecoupes, bornes = new BornesLectureIfc()): { readonly corps: CorpsIfc; readonly percees: readonly number[]; readonly dejaPercees: readonly number[] } {
   const percees: number[] = [], dejaPercees: number[] = [];
   let courant = corps;
+  if (ouvertures.incomplet) noterRefus(refus, "limite-atteinte");
   for (const [ids, propre] of [[ouvertures.propres, true], [ouvertures.recues, false]] as const) {
     const lisibles: { readonly id: number; readonly corps: CorpsIfc }[] = [];
     for (const id of ids) {

@@ -33,12 +33,10 @@ export function formatEnteteStep(octets: Buffer): "step" | "ifc" | null {
 export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Promise<ResultatLectureStep> {
   if (signal.aborted) return { ok: false, code: "step_indisponible" };
   if (formatEnteteStep(octets) !== "step") return { ok: false, code: "step_fichier" };
-  const donnees = Uint8Array.from(octets);
   const issue = await executerAPart<ResultatLectureStep>({
     developpement: new URL("./sandbox-step.worker-dev.mjs", import.meta.url),
     production: new URL("./sandbox-step.worker.js", import.meta.url),
-    donnees,
-    transferts: [donnees.buffer],
+    octets,
     signal,
   });
   return issue.etat === "lue" ? issue.reponse : { ok: false, code: issue.etat === "interrompue" ? "step_limite" : "step_indisponible" };

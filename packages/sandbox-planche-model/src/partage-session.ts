@@ -1,3 +1,4 @@
+import { ranger } from "./cles-reservees.js";
 import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import type { Fond } from "./fonds.js";
@@ -134,8 +135,9 @@ const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== 
 function separerJeux(classe: string | null, jeux: JeuxLus, valeurs: JeuxLus | null): { readonly partage: JeuxLus; readonly reserve: JeuxLus } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
   for (const [jeu, entrees] of Object.entries(jeux)) for (const [nom, v] of Object.entries(entrees)) {
-    const part = valeurs ? /^IFC[A-Z0-9]{1,60}$/.test(String(v)) && proprietePart(classe, jeu, nom, valeurs[jeu]?.[nom]) : proprietePart(classe, jeu, nom, v);
-    ((part ? partage : reserve)[jeu] ??= {})[nom] = v;
+    const lues = valeurs && Object.hasOwn(valeurs, jeu) ? valeurs[jeu]! : {};
+    const part = valeurs ? /^IFC[A-Z0-9]{1,60}$/.test(String(v)) && proprietePart(classe, jeu, nom, Object.hasOwn(lues, nom) ? lues[nom] : undefined) : proprietePart(classe, jeu, nom, v);
+    ranger(part ? partage : reserve, jeu, nom, v);
   }
   return { partage, reserve };
 }
@@ -182,13 +184,13 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
       if (JEUX_LUS.has(cle) && estJeuxLus(valeur)) {
         const c = entrees["classe"], lues = entrees["proprietes"];
         const s = separerJeux(c === undefined ? null : String(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
-        (partage[extension] ??= {})[cle] = retenues ? s.partage : valeur;
-        if (retenues) (reserve[extension] ??= {})[cle] = s.reserve;
-      } else ((CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve)[extension] ??= {})[cle] = valeur;
+        ranger(partage, extension, cle, retenues ? s.partage : valeur);
+        if (retenues) ranger(reserve, extension, cle, s.reserve);
+      } else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
       continue;
     }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));
-    ((part ? partage : reserve)[extension] ??= {})[cle] = valeur;
+    ranger(part ? partage : reserve, extension, cle, valeur);
   }
   return { ...(Object.keys(partage).length ? { partage } : {}), ...(Object.keys(reserve).length ? { reserve } : {}) };
 }

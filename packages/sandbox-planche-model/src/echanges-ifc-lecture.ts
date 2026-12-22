@@ -13,7 +13,7 @@
  */
 import { appliquer, composer, inverserMatrice, type Matrice4 } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
-import { BornesLectureIfc, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
 
@@ -362,6 +362,11 @@ const corpsDeTriangles = (t: readonly Triangle[]): CorpsIfc => ({ positions: t.f
 const tourner = (c: Vec3[], sens: 1 | -1): Vec3[] =>
   c.reduce((s, p, i) => { const q = c[(i + 1) % c.length]!; return s + p.x * q.y - q.x * p.y; }, 0) * sens < 0 ? [...c].reverse() : c;
 const triplets = (c: readonly Vec3[]) => c.map((q) => [q.x, q.y, q.z]);
+const ajouterA = (m: Map<number, number[]>, cle: number, id: number): void => {
+  const l = m.get(cle);
+  if (l) l.push(id);
+  else m.set(cle, [id]);
+};
 const trousSuivis = (exterieur: readonly Vec3[], trous: readonly (readonly Vec3[])[]): boolean =>
   !trous.length || (exterieur.length >= 3 && trous.every((t) => t.length >= 3) && trianglesFaceIfc(triplets(exterieur), trous.map(triplets)) !== null);
 
@@ -375,17 +380,36 @@ interface Lu {
   lues: Record<GenreRepresentation, number>;
 }
 
-/** Un élément de représentation, sous la matrice M (placement de l'objet composé avec un éventuel `IfcMappedItem`). */
-function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur = 0): void {
+/** Éléments d'une représentation, sous la matrice M (placement de l'objet composé avec un éventuel `IfcMappedItem`) ; `false` : borne atteinte. */
+function lireItems(L: Lecteur, liste: ValeurStep | undefined, M: Matrice4, lu: Lu, profondeur = 0): boolean {
+  const { bornes } = lu;
+  for (const r of Array.isArray(liste) ? (liste as ValeurStep[]) : []) {
+    const item = L.get(r);
+    if (!item) continue;
+    // Une forme peut être citée plusieurs fois et en contenir d'autres : au-delà des bornes, la suite est dite non lue.
+    const deja = bornes.dejaVu(item.id);
+    const partage = item.type === "IFCEXTRUDEDAREASOLID" && !deja && bornes.dejaVu(L.get(item.args[0])?.id ?? item.id);
+    if (!bornes.elementAdmis(deja, profondeur) || (partage && bornes.repetitionsPleines)) {
+      lu.nonLues.push(classeIfc("IFCMAPPEDITEM"));
+      return false;
+    }
+    const avant = lu.triangles.length;
+    lireItem(L, item, M, lu, profondeur);
+    const faits = lu.triangles.length - avant;
+    if (partage) bornes.compterProfilPartage(faits);
+    else if (deja && item.type !== "IFCMAPPEDITEM" && !ELEMENTS_A_FACES.has(item.type)) bornes.compterRepetition(faits, item.type === "IFCEXTRUDEDAREASOLID");
+  }
+  return true;
+}
+
+function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur: number): void {
   const a = item.args;
-  // Un objet répété peut en contenir d'autres : au-delà des bornes, la partie manquante est comptée non lue.
-  if (profondeur > 1 && !lu.bornes.copieAdmise()) return void lu.nonLues.push(classeIfc("IFCMAPPEDITEM"));
   switch (item.type) {
     case "IFCTRIANGULATEDFACESET": {
       const pts = L.listePoints(a[0]);
       const pn = L.nombres(a[4]);
       const indices = Array.isArray(a[3]) ? (a[3] as ValeurStep[]) : [];
-      if (!pts) return void lu.nonLues.push(classeIfc(item.type));
+      if (!pts || !lu.bornes.listeAdmise(L.get(a[0])!.id, pts.length)) return void lu.nonLues.push(classeIfc(item.type));
       const pt = (k: number) => pts[(pn.length ? (pn[k - 1] as number) : k) - 1];
       for (const t of indices) {
         const [i, j, k] = L.nombres(t);
@@ -399,14 +423,22 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
     case "IFCPOLYGONALFACESET": {
       const pts = L.listePoints(a[0]);
       const pn = L.nombres(a[3]);
-      if (!pts) return void lu.nonLues.push(classeIfc(item.type));
+      if (!pts || !lu.bornes.listeAdmise(L.get(a[0])!.id, pts.length)) return void lu.nonLues.push(classeIfc(item.type));
       const pt = (k: number) => pts[(pn.length ? (pn[k - 1] as number) : k) - 1];
       for (const r of Array.isArray(a[2]) ? (a[2] as ValeurStep[]) : []) {
         const f = L.get(r);
         if (!f) continue;
         const contour = (v: ValeurStep | undefined) => L.nombres(v).map((k) => pt(k)).filter((p): p is Vec3 => !!p);
         const trous = f.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? (Array.isArray(f.args[1]) ? (f.args[1] as ValeurStep[]) : []).map(contour) : [];
-        trianglesPolygone(contour(f.args[0]), trous, M, lu);
+        const admise = lu.bornes.faceAdmise([f.id], () => {
+          const avant = lu.triangles.length;
+          trianglesPolygone(contour(f.args[0]), trous, M, lu);
+          return lu.triangles.length - avant;
+        });
+        if (!admise) {
+          lu.nonLues.push(classeIfc(item.type));
+          break;
+        }
       }
       lu.lues["faces-polygonales"]++;
       return;
@@ -449,24 +481,33 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
       for (const r of faces) {
         const f = L.get(r);
         if (!f) continue;
-        let exterieur: Vec3[] = [];
-        const trous: Vec3[][] = [];
-        for (const rb of Array.isArray(f.args[0]) ? (f.args[0] as ValeurStep[]) : []) {
-          const b = L.get(rb);
-          const boucle = L.get(b?.args[0]);
-          if (!b || !boucle || boucle.type !== "IFCPOLYLOOP") {
-            if (b && b.type !== "IFCFACEOUTERBOUND") noterRefus(lu.refus, "contour-illisible");
-            else lu.nonLues.push(classeIfc(boucle?.type ?? "IFCFACEOUTERBOUND"));
-            continue;
+        const contours = Array.isArray(f.args[0]) ? (f.args[0] as ValeurStep[]) : [];
+        const admise = lu.bornes.faceAdmise([f.id, ...contours.flatMap((c) => L.get(L.get(c)?.args[0])?.id ?? [])], () => {
+          const avant = lu.triangles.length;
+          let exterieur: Vec3[] = [];
+          const trous: Vec3[][] = [];
+          for (const rb of contours) {
+            const b = L.get(rb);
+            const boucle = L.get(b?.args[0]);
+            if (!b || !boucle || boucle.type !== "IFCPOLYLOOP") {
+              if (b && b.type !== "IFCFACEOUTERBOUND") noterRefus(lu.refus, "contour-illisible");
+              else lu.nonLues.push(classeIfc(boucle?.type ?? "IFCFACEOUTERBOUND"));
+              continue;
+            }
+            let pts = (Array.isArray(boucle.args[0]) ? (boucle.args[0] as ValeurStep[]) : []).map((q) => L.point(q)).filter((p): p is Vec3 => p !== null);
+            if ((b.args[1] as EnumStep | null)?.enum === "F") pts = pts.reverse();
+            if (b.type === "IFCFACEOUTERBOUND" || exterieur.length === 0) {
+              if (exterieur.length) trous.push(exterieur);
+              exterieur = pts;
+            } else trous.push(pts);
           }
-          let pts = (Array.isArray(boucle.args[0]) ? (boucle.args[0] as ValeurStep[]) : []).map((q) => L.point(q)).filter((p): p is Vec3 => p !== null);
-          if ((b.args[1] as EnumStep | null)?.enum === "F") pts = pts.reverse();
-          if (b.type === "IFCFACEOUTERBOUND" || exterieur.length === 0) {
-            if (exterieur.length) trous.push(exterieur);
-            exterieur = pts;
-          } else trous.push(pts);
+          trianglesPolygone(exterieur, trous, M, lu);
+          return lu.triangles.length - avant;
+        });
+        if (!admise) {
+          lu.nonLues.push(classeIfc(item.type));
+          break;
         }
-        trianglesPolygone(exterieur, trous, M, lu);
       }
       lu.lues.brep++;
       return;
@@ -481,10 +522,7 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
       if (!origine) return void lu.nonLues.push(classeIfc(item.type));
       const T = composer(composer(M, transformation(L, cible)), origine);
       const avant = lu.triangles.length;
-      for (const r of Array.isArray(rep.args[3]) ? (rep.args[3] as ValeurStep[]) : []) {
-        const it = L.get(r);
-        if (it) lireItem(L, it, T, lu, profondeur + 1);
-      }
+      lireItems(L, rep.args[3], T, lu, profondeur + 1);
       if (profondeur === 1) lu.bornes.compterTriangles(lu.triangles.length - avant);
       return;
     }
@@ -677,6 +715,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       }
     } else continue;
     const nomJeu = typeof jeu.args[2] === "string" ? jeu.args[2] : classeIfc(jeu.type);
+    if (nomJeu === "__proto__") continue; // aucune donnée ne se range sous ce nom
     for (const r of Array.isArray(x.args[4]) ? (x.args[4] as ValeurStep[]) : []) {
       if (!r || typeof r !== "object" || !("ref" in r)) continue;
       const p = proprietes.get(r.ref) ?? {};
@@ -704,16 +743,13 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     // Corps seulement (« Body ») quand il est déclaré : l'axe ou l'emprise ne sont pas des solides.
     const corps = reps.filter((r) => r.args[1] === "Body");
     for (const r of corps.length ? corps : reps.filter((r) => r.args[1] !== "Axis" && r.args[1] !== "FootPrint" && r.args[1] !== "Box")) {
-      for (const it of Array.isArray(r.args[3]) ? (r.args[3] as ValeurStep[]) : []) {
-        const item = L.get(it);
-        if (item) lireItem(L, item, M, lu);
-      }
+      if (!bornes.elementAdmis(bornes.dejaVu(r.id), 0) || !lireItems(L, r.args[3], M, lu)) break;
     }
     return lu;
   };
   // (LOD-V) Ouvertures : percées dans leur hôte, ou annoncées sur lui.
   const partiesDe = new Map<number, number[]>();
-  for (const [enfant, p] of parent) partiesDe.set(p, [...(partiesDe.get(p) ?? []), enfant]);
+  for (const [enfant, p] of parent) ajouterA(partiesDe, p, enfant);
   const percements = [...e.values()].filter((x) => x.type === "IFCRELVOIDSELEMENT").map((x) => [ref(x.args[4]), ref(x.args[5])] as const).filter((x): x is readonly [number, number] => x[0] !== null && x[1] !== null);
   const ouverturesDe = repartirOuvertures(percements, partiesDe, (id) => !!L.get(e.get(id)?.args[6]));
   const formes = new Map<number, FormeOuverture>();

@@ -46,7 +46,7 @@ import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
-import { BornesLectureIfc, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
 
@@ -335,36 +335,64 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     else refuser("contour-illisible", Math.max(1, lus.length));
     refuser("contour-illisible", trous.length - lus.length);
   };
+  /** Une face et ses contours : `false` quand la borne des répétitions est atteinte, l'objet est alors lu en partie. */
+  const face = (ids: readonly number[], lire: () => void): boolean => {
+    const admise = bornes.faceAdmise(ids, () => {
+      const avant = tris.length;
+      lire();
+      return (tris.length - avant) / 3;
+    });
+    if (!admise) illisible = true;
+    return admise;
+  };
   const faces = (refs: number[], Mx: M) => {
     for (const fr of refs) {
       const fa = get(fr);
-      const bornes = refsDe(fa?.args[0]).map((b) => get(b));
-      const ext = bornes.find((b) => b?.type === "IFCFACEOUTERBOUND") ?? bornes[0];
+      const contours = refsDe(fa?.args[0]).map((b) => get(b));
+      const ext = contours.find((b) => b?.type === "IFCFACEOUTERBOUND") ?? contours[0];
       const boucle = get(refDe(ext?.args[0]));
       if (boucle?.type !== "IFCPOLYLOOP") {
         illisible = true;
         continue;
       }
-      let poly = refsDe(boucle.args[0]).map((r) => point(r));
-      if (enumDe(ext?.args[1]) === "F") poly = poly.reverse();
-      const interieurs = bornes.filter((b) => b && b !== ext).map((b) => get(refDe(b!.args[0])));
-      const trous = interieurs.map((b) => (b?.type === "IFCPOLYLOOP" ? refsDe(b.args[0]).map((r) => point(r)) : []));
-      poserTrous(poly, trous, Mx);
+      const interieurs = contours.filter((b) => b && b !== ext).map((b) => get(refDe(b!.args[0])));
+      const admise = face([fr, ...contours.flatMap((b) => refDe(b?.args[0]) ?? [])], () => {
+        const poly = refsDe(boucle.args[0]).map((r) => point(r));
+        const trous = interieurs.map((b) => (b?.type === "IFCPOLYLOOP" ? refsDe(b.args[0]).map((r) => point(r)) : []));
+        poserTrous(enumDe(ext?.args[1]) === "F" ? poly.reverse() : poly, trous, Mx);
+      });
+      if (!admise) return;
     }
   };
-  const item = (id: number | null, Mx: M, profondeur = 0): void => {
-    const it = get(id);
-    if (!it) return;
-    // Un objet répété peut en contenir d'autres, voire lui-même : au-delà des bornes, la partie manquante est dite.
-    if (profondeur > 16 || (profondeur > 1 && !bornes.copieAdmise())) {
-      illisible = true;
-      return;
+  /** Éléments d'une représentation. Une forme peut en contenir d'autres, voire elle-même : au-delà des bornes, la suite est dite non lue. */
+  const items = (liste: ArgStep | undefined, Mx: M, profondeur = 0): boolean => {
+    for (const x of listeDe(liste)) {
+      const id = refDe(x), it = get(id);
+      if (id === null || !it) continue;
+      const deja = bornes.dejaVu(id);
+      const partage = it.type === "IFCEXTRUDEDAREASOLID" && !deja && bornes.dejaVu(refDe(it.args[0]) ?? id);
+      if (profondeur > 16 || !bornes.elementAdmis(deja, profondeur) || (partage && bornes.repetitionsPleines)) {
+        illisible = true;
+        return false;
+      }
+      const avant = tris.length;
+      item(it, Mx, profondeur);
+      const faits = (tris.length - avant) / 3;
+      if (partage) bornes.compterProfilPartage(faits);
+      else if (deja && it.type !== "IFCMAPPEDITEM" && !ELEMENTS_A_FACES.has(it.type)) bornes.compterRepetition(faits, it.type === "IFCEXTRUDEDAREASOLID");
     }
+    return true;
+  };
+  const item = (it: EntiteIfcStep, Mx: M, profondeur: number): void => {
     switch (it.type) {
       case "IFCTRIANGULATEDFACESET":
       case "IFCTRIANGULATEDIRREGULARNETWORK": {
         const liste = get(refDe(it.args[0]));
         const coords = listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0));
+        if (liste && !bornes.listeAdmise(refDe(it.args[0])!, coords.length)) {
+          illisible = true;
+          return;
+        }
         const idx = listeDe(it.args[3]).map((t) => listeDe(t).map((x) => (nombreDe(x) ?? 1) - 1));
         const pn = listeDe(it.args[4]).map((x) => (nombreDe(x) ?? 1) - 1);
         const base = pts.length / 3;
@@ -376,11 +404,15 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       case "IFCPOLYGONALFACESET": {
         const liste = get(refDe(it.args[0]));
         const coords = listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0));
+        if (liste && !bornes.listeAdmise(refDe(it.args[0])!, coords.length)) {
+          illisible = true;
+          return;
+        }
         for (const fr of refsDe(it.args[2])) {
           const fa = get(fr);
           const idx = listeDe(fa?.args[0]).map((x) => (nombreDe(x) ?? 1) - 1);
           const boucles = fa?.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? listeDe(fa.args[1]).map((b) => listeDe(b).map((x) => coords[(nombreDe(x) ?? 1) - 1] ?? [0, 0, 0])) : [];
-          poserTrous(idx.map((i) => coords[i] ?? [0, 0, 0]), boucles, Mx);
+          if (!face([fr], () => poserTrous(idx.map((i) => coords[i] ?? [0, 0, 0]), boucles, Mx))) return;
         }
         return;
       }
@@ -470,7 +502,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const Mm = mul(mul(Mx, T), placementAxes(refDe(source?.args[0])));
         const repr = get(refDe(source?.args[1]));
         const avant = tris.length;
-        for (const r of refsDe(repr?.args[3])) item(r, Mm, profondeur + 1);
+        items(repr?.args[3], Mm, profondeur + 1);
         if (profondeur === 1) bornes.compterTriangles((tris.length - avant) / 3);
         return;
       }
@@ -479,7 +511,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         // Premier opérande seulement : la découpe n'est pas calculée, elle est annoncée (LOD-V).
         if (enumDe(it.args[0]) !== "UNION") refuser("operation-non-calculee");
         else illisible = true;
-        item(refDe(it.args[1]), Mx, profondeur + 1);
+        items([it.args[1]!], Mx, profondeur + 1);
         return;
       default:
         illisible = true;
@@ -508,11 +540,16 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     if (g) for (const e of refsDe(r.args[5])) if (!etageDe.has(e)) etageDe.set(e, g);
   }
 
+  const ajouterA = (m: Map<number, number[]>, cle: number, id: number) => {
+    const l = m.get(cle);
+    if (l) l.push(id);
+    else m.set(cle, [id]);
+  };
   // (LOD-V) Ouvertures par hôte ; un hôte décomposé transmet les siennes à ses parties.
   const partiesDe = new Map<number, number[]>();
   for (const r of parType("IFCRELAGGREGATES")) {
     const parent = refDe(r.args[4]);
-    if (parent !== null) partiesDe.set(parent, [...(partiesDe.get(parent) ?? []), ...refsDe(r.args[5])]);
+    if (parent !== null) for (const id of refsDe(r.args[5])) ajouterA(partiesDe, parent, id);
   }
   const percements = parType("IFCRELVOIDSELEMENT").map((r) => [refDe(r.args[4]), refDe(r.args[5])] as const).filter((x): x is readonly [number, number] => x[0] !== null && x[1] !== null);
   const ouverturesDe = repartirOuvertures(percements, partiesDe, (id) => !!get(refDe(get(id)?.args[6])));
@@ -530,7 +567,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       const repr = get(rr);
       const ident = texteDe(repr?.args[1])?.toUpperCase();
       if (ident && ident !== "BODY" && ident !== "FACETATION" && ident !== "MAPPEDREPRESENTATION") continue;
-      for (const it of refsDe(repr?.args[3])) item(it, Mo);
+      if (!bornes.elementAdmis(bornes.dejaVu(rr), 0) || !items(repr?.args[3], Mo)) break;
     }
     return { positions: pts.map((v) => v * echelle), triangles: [...tris] };
   };

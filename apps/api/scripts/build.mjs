@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build de production de l'API : serveur ESM `dist/server.js` et ses travailleurs (STEP, contenus de projet).
+ * Build de production de l'API : serveur ESM `dist/server.js`, ses lecteurs à part (IFC, STEP, nuages) et son travailleur (contenus de projet).
  *
  * Pourquoi un bundle et non `tsc` seul : `@parcours/domain-model` expose ses
  * sources TypeScript (`exports: "./src/index.ts"`), ce que `tsx`, Vite et

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MoteurExact } from "@parcours/geometry-exact";
 import { retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
 import { lireAPart } from "./atelier-lectures.js";
-import { avecPlaceDeLecture, LECTURES_EN_ATTENTE, LECTURES_SIMULTANEES } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, DEMANDES_MAX, LECTURES_SIMULTANEES } from "./lecture-a-part.js";
 
 const octets = (t: string) => new TextEncoder().encode(t);
 const IFC = octets(`ISO-10303-21;
@@ -40,28 +40,28 @@ const deuxCubes = async () => {
 
 describe("lectures de l'Atelier à part", () => {
   it("un fichier ordinaire de chaque format se lit", async () => {
-    const ifc = await lireAPart<"ifc">({ genre: "ifc", octets: IFC });
+    const ifc = await lireAPart<"ifc">(IFC, { genre: "ifc" });
     expect(ifc.statut === 200 && ifc.lecture.produits.map((p) => p.nom)).toEqual(["Mur A"]);
-    const nuage = await lireAPart<"nuage">({ genre: "nuage", octets: octets("1 2 3\n4 5 6\n"), nom: "a.xyz", plafond: 100 });
+    const nuage = await lireAPart<"nuage">(octets("1 2 3\n4 5 6\n"), { genre: "nuage", nom: "a.xyz", plafond: 100 });
     expect(nuage.statut === 200 && nuage.lecture.points).toEqual([{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }]);
-    const step = await lireAPart<"step">({ genre: "step", octets: octets(await deuxCubes()) });
+    const step = await lireAPart<"step">(octets(await deuxCubes()), { genre: "step" });
     expect(step.statut === 200 && step.lecture.map((s) => Number(s.volume.toFixed(6)))).toEqual([1, 1]);
   }, 30_000);
 
   it("un fichier illisible se refuse avec sa phrase", async () => {
-    expect(await lireAPart<"nuage">({ genre: "nuage", octets: octets("rien"), nom: "a.e57", plafond: 100 })).toMatchObject({ statut: 400, message: expect.stringContaining("E57") });
-    expect(await lireAPart<"step">({ genre: "step", octets: octets("ISO-10303-21;\nrien") })).toMatchObject({ statut: 400, message: expect.stringMatching(/STEP/) });
-    expect(await lireAPart<"ifc">({ genre: "ifc", octets: octets("ISO-10303-21;\nrien") })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
+    expect(await lireAPart<"nuage">(octets("rien"), { genre: "nuage", nom: "a.e57", plafond: 100 })).toMatchObject({ statut: 400, message: expect.stringContaining("E57") });
+    expect(await lireAPart<"step">(octets("ISO-10303-21;\nrien"), { genre: "step" })).toMatchObject({ statut: 400, message: expect.stringMatching(/STEP/) });
+    expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
   }, 30_000);
 
   it("une lecture trop longue est arrêtée ; l'API répond pendant ce temps et la suivante aboutit", async () => {
     let tours = 0;
     const horloge = setInterval(() => { tours += 1; }, 5);
     const lourd = octets("1 2 3\n".repeat(3_000_000));
-    expect(await lireAPart<"nuage">({ genre: "nuage", octets: lourd, nom: "a.xyz", plafond: 100 }, 400)).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de temps ou de mémoire/) });
+    expect(await lireAPart<"nuage">(lourd, { genre: "nuage", nom: "a.xyz", plafond: 100 }, { delai: 400 })).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de temps ou de mémoire/) });
     expect(tours).toBeGreaterThan(20);
     clearInterval(horloge);
-    expect(await lireAPart<"nuage">({ genre: "nuage", octets: octets("1 2 3"), nom: "a.xyz", plafond: 100 })).toMatchObject({ statut: 200 });
+    expect(await lireAPart<"nuage">(octets("1 2 3"), { genre: "nuage", nom: "a.xyz", plafond: 100 })).toMatchObject({ statut: 200 });
   }, 30_000);
 
   it("une lecture à la fois, les suivantes à leur tour ; un compte n'en a qu'une, et la file est bornée", async () => {
@@ -72,7 +72,7 @@ describe("lectures de l'Atelier à part", () => {
       ensemble -= 1;
       return compte;
     }));
-    const places = LECTURES_SIMULTANEES + LECTURES_EN_ATTENTE;
+    const places = DEMANDES_MAX;
     const demandes = Array.from({ length: places }, (_, i) => lire(`c${i}`));
     expect(await lire("c0")).toBeNull();
     expect(await lire("un-de-trop")).toBeNull();
@@ -82,20 +82,43 @@ describe("lectures de l'Atelier à part", () => {
     expect(await lire("c0")).toBe("c0");
   });
 
-  it("solides STEP d'une commande : lus à part, ou repris du calcul du serveur, jamais d'un contenu annoncé", async () => {
-    const step = await deuxCubes();
+  it("la pose qui suit une lecture ne retient pas les lectures suivantes", async () => {
+    let poser!: () => void;
+    const pose = new Promise<void>((r) => { poser = r; });
+    const premiere = avecPlaceDeLecture("a", async (tour) => { await tour(async () => undefined); await pose; });
+    expect(await avecPlaceDeLecture("b", (tour) => tour(async () => "lue"))).toBe("lue");
+    poser();
+    await premiere;
+  });
+
+  it("mémoire épuisée : seul le lecteur s'arrête, avec un refus lisible, et la lecture suivante aboutit", async () => {
+    // Beaucoup de triangles sous la borne, dans un lecteur à qui l'on donne peu de mémoire.
+    const n = 1000, bande = `#40=IFCCARTESIANPOINTLIST3D((${Array.from({ length: n + 2 }, (_, i) => `(${i}.,${i % 2}.,${i % 3}.)`).join(",")}));\n#41=IFCTRIANGULATEDFACESET(#40,$,.F.,(${Array.from({ length: n }, (_, i) => `(${i + 1},${i + 2},${i + 3})`).join(",")}),$);\n`;
+    const lourd = octets(new TextDecoder().decode(IFC).replace("(#21));", `(${Array(900).fill("#41").join(",")}));`).replace("#30=", `${bande}#30=`));
+    for (const memoireMo of [{ objets: 80, processus: 4096 }, { objets: 512, processus: 40 }]) {
+      expect(await lireAPart<"ifc">(lourd, { genre: "ifc" }, { memoireMo })).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de temps ou de mémoire/) });
+    }
+    expect(await lireAPart<"ifc">(lourd, { genre: "ifc" })).toMatchObject({ statut: 200 });
+  }, 60_000);
+
+  it("demande abandonnée : la lecture s'arrête aussitôt", async () => {
+    const depart = new AbortController(), debut = performance.now();
+    const lecture = lireAPart<"nuage">(octets("1 2 3\n".repeat(3_000_000)), { genre: "nuage", nom: "a.xyz", plafond: 100 }, { signal: depart.signal });
+    setTimeout(() => depart.abort(), 100);
+    expect(await lecture).toMatchObject({ statut: 503 });
+    expect(performance.now() - debut).toBeLessThan(2_000);
+  }, 30_000);
+
+  it("solides STEP : repris du calcul du serveur, jamais lus depuis une commande", async () => {
     const commande = (entrees: object) => ({ type: TYPE_CREER_EXACT, params: { niveauId: "rdc", operation: { type: "import-step", sources: [], libelle: "x", entrees } } }) as never;
-    const recue = commande({ type: "import-step", step, solide: 1 });
-    expect(await revaliderSolidesExacts([recue])).toBeNull();
-    expect((recue as { params: { volume: number } }).params.volume).toBeCloseTo(1, 6);
-    expect(await revaliderSolidesExacts([commande({ type: "import-step", step })])).toMatchObject({ status: 400 });
-    expect(await revaliderSolidesExacts([commande({ type: "import-step", step, solide: 9 })])).toMatchObject({ status: 400 });
     const entrees = { type: "import-step", step: "ISO-10303-21;", solide: 0 };
     retenirSolideCalcule(entrees, { brep: "b", maillage: { positions: [], indices: [] }, volume: 7, aire: 1, faces: 1, solides: 1, moteur: "m", versionMoteur: "v", empreinte: "e" } as never);
     const calculee = commande(entrees);
     expect(await revaliderSolidesExacts([calculee])).toBeNull();
     expect((calculee as { params: { volume: number } }).params.volume).toBe(7);
-    // La même opération, reçue en JSON, n'a pas de calcul retenu : elle est relue, et refusée.
-    expect(await revaliderSolidesExacts([commande(JSON.parse(JSON.stringify(entrees)) as object)])).toMatchObject({ status: 400 });
+    // La même opération, reçue en JSON, n'a pas de calcul retenu ; un fichier valide n'y change rien.
+    for (const recue of [JSON.parse(JSON.stringify(entrees)) as object, { type: "import-step", step: await deuxCubes(), solide: 1 }]) {
+      expect(await revaliderSolidesExacts([commande(recue)])).toMatchObject({ status: 400, reponse: { message: expect.stringMatching(/importez-le depuis le menu Fichier/) } });
+    }
   }, 30_000);
 });

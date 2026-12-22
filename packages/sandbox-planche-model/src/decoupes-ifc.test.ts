@@ -1,7 +1,7 @@
 /** (LOD-V) Trous et ouvertures d'un IFC reçu, sans moteur booléen : trous suivis, reste annoncé objet par objet. */
 import { describe, expect, it } from "vitest";
 import { modeleVide } from "./geometrie-libre.js";
-import { BornesLectureIfc, SOMMETS_FACE_IFC, trianglesFaceIfc, volumeSigne } from "./decoupes-ifc.js";
+import { BornesLectureIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, volumeSigne } from "./decoupes-ifc.js";
 import { lireIfcComplet } from "./echanges-ifc-lecture.js";
 import { controlerAvantEmissionIfc, importerIfcStructure, lireIfcStructure, rubriqueBim } from "./ifc-structure.js";
 import { metre } from "./metres.js";
@@ -173,6 +173,42 @@ describe("(LOD-V) bornes de lecture", () => {
     }
   });
 
+  it("répétitions qui se croisent (R × R, puis sous un même produit) : la liste s'arrête à la borne et l'objet le dit", () => {
+    for (const texte of [repetes(3, 1200), repetes(2, 1200)]) {
+      expect(texte.length).toBeLessThan(160_000);
+      const l = vite(() => lu(texte));
+      expect([l.partiels["IfcSlab"], l.nonLus["IfcSlab"]]).toContain(1);
+      const complet = vite(() => lireIfcComplet(texte)).objets[0]!;
+      expect(complet.nonLues.length).toBeGreaterThan(0);
+      expect(complet.nonLues.length).toBeLessThan(5_000);
+    }
+  });
+  it("forme citée aux rangs 0 et 1, face et liste de points partagées : comptées, coupées à la borne ; en dessous, rien ne manque", () => {
+    const n = 1000, bande = `#40=IFCCARTESIANPOINTLIST3D((${Array.from({ length: n + 2 }, (_, i) => `(${i}.,${i % 2}.,${i % 3}.)`).join(",")}));\n#21=IFCTRIANGULATEDFACESET(#40,$,.F.,(${Array.from({ length: n }, (_, i) => `(${i + 1},${i + 2},${i + 3})`).join(",")}),$);`;
+    const cite = (k: number, murs: number) => fichier([bande, forme(22, 21).replace("(#21)", `(${Array(k).fill("#21").join(",")})`),
+      ...Array.from({ length: murs }, (_, i) => `#${1000 + i}=IFCSLAB('${GUID(i + 1)}',$,'D',$,$,#9,#22,$,.FLOOR.);`)].join("\n"));
+    const entier = lu(cite(20, 5));
+    expect([entier.objets.map((o) => o.triangles.length / 3), entier.partiels]).toEqual([Array(5).fill(20 * n), {}]);
+    const complet = lireIfcComplet(cite(20, 5));
+    expect(complet.objets.map((o) => [o.triangles.length, o.nonLues.length])).toEqual(Array(5).fill([20 * n, 0]));
+    const trop = cite(1000, 4), l = vite(() => lu(trop)), c = vite(() => lireIfcComplet(trop));
+    for (const total of [l.objets.reduce((t, o) => t + o.triangles.length / 3, 0), c.objets.reduce((t, o) => t + o.triangles.length, 0)]) {
+      expect(total).toBeGreaterThan(1_000_000);
+      expect(total).toBeLessThan(2_100_000);
+    }
+    expect((l.partiels["IfcSlab"] ?? 0) + (l.nonLus["IfcSlab"] ?? 0)).toBeGreaterThan(0);
+    // Beaucoup de produits sur la même forme : une fois la borne atteinte, chacun est refusé sans relire la liste.
+    vite(() => lu(cite(1000, 900)));
+  });
+  it("faces répétées dans une même coque : coupées à la borne", () => {
+    const k = 4000, texte = fichier([...Array.from({ length: k }, (_, i) => `#${10000 + i}=IFCCARTESIANPOINT((${(10 * Math.cos((2 * Math.PI * i) / k)).toFixed(4)},${(10 * Math.sin((2 * Math.PI * i) / k)).toFixed(4)},0.));`),
+      `#50=IFCPOLYLOOP((${Array.from({ length: k }, (_, i) => `#${10000 + i}`).join(",")}));`, "#51=IFCFACEOUTERBOUND(#50,.T.);", "#52=IFCFACE((#51));", `#53=IFCCLOSEDSHELL((${Array(k).fill("#52").join(",")}));`,
+      "#54=IFCFACETEDBREP(#53);", forme(22, 54), `#30=IFCSLAB('${GUID(1)}',$,'Dalle',$,$,#9,#22,$,.FLOOR.);`].join("\n"));
+    const l = vite(() => lu(texte));
+    expect(l.partiels["IfcSlab"]).toBe(1);
+    expect(l.objets[0]!.triangles.length / 3).toBeLessThan(2_100_000);
+  });
+
   it("une courbe composée qui se contient elle-même n'est pas lue, sans blocage", () => {
     const texte = dalle([]).replace("#20=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#100);",
       `#20=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#80);\n#80=IFCCOMPOSITECURVE((${Array(20).fill("#81").join(",")}),.F.);\n#81=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#80);`);
@@ -195,6 +231,40 @@ describe("(LOD-V) bornes de lecture", () => {
     expect(SOMMETS_FACE_IFC).toBe(10_000);
     const n = 10_000, cercle = Array.from({ length: n }, (_, i) => [10 * Math.cos((2 * Math.PI * i) / n), 10 * Math.sin((2 * Math.PI * i) / n), 0]);
     expect(vite(() => trianglesFaceIfc(cercle, [[[0, 0, 0], [0, 1, 0], [1, 1, 0]]]))).toBeNull();
+  });
+});
+
+describe("(LOD-V) ouvertures d'un ensemble réparties sur ses parties", () => {
+  /** Répartition écrite sans se soucier du temps : chaque partie remonte tous ses ensembles. */
+  const naive = (percements: readonly (readonly [number, number])[], parties: ReadonlyMap<number, readonly number[]>, aUnCorps: (id: number) => boolean) => (id: number) => {
+    const propres = percements.filter(([h]) => h === id).map(([, v]) => v), vus = new Set([id]);
+    for (const x of vus) for (const [p, enfants] of parties) if (enfants.includes(x)) vus.add(p);
+    vus.delete(id);
+    const recues = percements.filter(([h, v]) => vus.has(h) && !aUnCorps(h) && !propres.includes(v)).map(([, v]) => v);
+    return { propres: [...new Set(propres)].sort(), recues: [...new Set(recues)].sort() };
+  };
+  it("même répartition qu'une remontée complète, sur des liens quelconques, boucles comprises", () => {
+    let graine = 7;
+    const hasard = (n: number) => (graine = (graine * 1103515245 + 12345) % 2147483648) % n;
+    for (let essai = 0; essai < 200; essai++) {
+      const parties = new Map<number, number[]>();
+      for (let k = 0; k < 14; k++) { const p = hasard(9), e = hasard(9); parties.set(p, [...(parties.get(p) ?? []), e]); }
+      const percements = Array.from({ length: 6 }, () => [hasard(9), 100 + hasard(5)] as const), corps = (id: number) => id % 3 === 0;
+      const vite = repartirOuvertures(percements, parties, corps), lente = naive(percements, parties, corps);
+      for (let id = 0; id < 9; id++) { const r = vite(id); expect({ propres: [...r.propres].sort(), recues: [...r.recues].sort() }).toEqual(lente(id)); }
+    }
+  });
+  it("longue suite d'ensembles et un seul vide : le temps suit la taille du fichier", () => {
+    const n = 60_000, parties = new Map(Array.from({ length: n }, (_, i) => [i, [i + 1]] as const));
+    const debut = performance.now(), r = repartirOuvertures([[0, -1]], parties, () => false);
+    for (let i = 1; i <= n; i++) expect(r(i).recues.length === 1 || i).toBe(true);
+    expect(performance.now() - debut).toBeLessThan(2_000);
+  });
+  it("trop de remontées : les parties restantes le disent, aucune ouverture ne disparaît en silence", () => {
+    const n = 100, parties = new Map(Array.from({ length: n }, (_, i) => [i, [i + 1]] as const));
+    const r = repartirOuvertures(Array.from({ length: n }, (_, i) => [i, 1000 + i] as const), parties, () => false, 300);
+    for (let i = 1; i <= n; i++) expect(r(i).recues.length === i || r(i).incomplet, String(i)).toBe(true);
+    expect(r(n).incomplet).toBe(true);
   });
 });
 

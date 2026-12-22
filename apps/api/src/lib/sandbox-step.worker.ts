@@ -1,5 +1,5 @@
 import { memoireMoteur } from "./memoire-moteur.js";
-import { parentPort, workerData } from "node:worker_threads";
+import { repondreAPart } from "./lecteur-a-part.js";
 import { ErreurExacte, MoteurExact } from "@parcours/geometry-exact";
 import type { LectureStepFabricant, Matrice4 } from "@parcours/sandbox-planche-model";
 import type { RefusLectureStep, ResultatLectureStep } from "./sandbox-step.js";
@@ -53,5 +53,4 @@ async function lire(donnees: Uint8Array): Promise<ResultatLectureStep> {
   }
 }
 
-const port = parentPort;
-if (port) port.postMessage(await lire(workerData as Uint8Array));
+await repondreAPart((octets) => lire(octets));

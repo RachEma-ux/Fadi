@@ -1,7 +1,7 @@
 /**
- * Mémoire d'un moteur WebAssembly bornée dans un travailleur : les limites de Node ne comptent que les objets
- * JavaScript. Au-delà, l'agrandissement échoue et le moteur s'arrête. À importer avant le moteur, dans un travailleur
- * seulement : la borne vaut pour tout le fil.
+ * Mémoire d'un moteur WebAssembly bornée dans un lecteur à part : les limites de Node ne comptent que les objets
+ * JavaScript. Au-delà, l'agrandissement échoue et le moteur s'arrête. À importer avant le moteur, dans un lecteur
+ * seulement : la borne vaut pour tout le processus.
  */
 import { MEMOIRE_LECTURE_MO } from "./lecture-a-part.js";
 
