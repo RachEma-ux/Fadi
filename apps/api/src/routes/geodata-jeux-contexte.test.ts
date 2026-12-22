@@ -162,7 +162,7 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
       await client.query("SELECT set_config('fadi.temoin_jeu', $1, false)", [j.body.id]);
       await client.query(`DO $$
         DECLARE
-          temoin text := current_setting('fadi.temoin_jeu');
+          temoin uuid := current_setting('fadi.temoin_jeu')::uuid;
         BEGIN
           BEGIN
             UPDATE geodata_jeux_contexte SET centre = ST_SetSRID(ST_MakePoint(6.7, 46.6), 4326) WHERE id = temoin;

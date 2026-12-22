@@ -13,6 +13,7 @@
  */
 import type { Local, Niveau } from "./annotations.js";
 import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
+import { type HauteurLaPlusBasse, hauteurLaPlusBasse } from "./hauteur-libre.js";
 import { etageVoisin, niveauxTries } from "./niveaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
@@ -42,8 +43,10 @@ export interface MesureLocal {
   readonly volume: number | null;
   /** (Lot C1, étape 1b) Épaisseur de la dalle du niveau au-dessus, lue sur l'objet dalle rattaché ; `null` = non évaluée. */
   readonly dalle: number | null;
-  /** (Lot C1, étape 1b) Hauteur libre : brut au-dessus − dalle − faux plafond − sol fini ; `null` = non évaluée. */
+  /** (Lot C3, étape 5a) Hauteur libre la plus basse de toute la surface, du sol fini au premier obstacle ; `null` = non évaluée. */
   readonly hauteurLibre: number | null;
+  /** (Lot C3, étape 5a) D'où vient cette hauteur (lieu, obstacle), ou pourquoi elle n'est pas évaluée. */
+  readonly plusBasse: HauteurLaPlusBasse;
 }
 
 export interface SaisieLocal {
@@ -214,16 +217,15 @@ export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: n
 }
 
 /**
- * Hauteur libre d'un local : brut du niveau au-dessus − dalle (lue sur l'objet) − faux plafond (saisi au local) − sol fini
- * (saisi au niveau du local). Une seule donnée absente rend la hauteur « non évaluée » ; aucune hauteur minimale n'est
- * contrôlée ici.
+ * Hauteur libre d'un local : la plus basse de toute sa surface (`hauteur-libre.ts`), et l'épaisseur de la dalle du
+ * niveau au-dessus lue au centre. Aucune hauteur minimale n'est contrôlée ici.
  */
-function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3): { readonly dalle: number | null; readonly hauteurLibre: number | null } {
+function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3): Pick<MesureLocal, "dalle" | "hauteurLibre" | "plusBasse"> {
   const idDessus = niveau ? etageVoisin(m, niveau.id, 1) : null;
   const dessus = idDessus ? (m.annotations?.niveaux?.[idDessus] ?? null) : null;
   const dalle = dessus ? epaisseurDalle(m, dessus, centre) : null;
-  if (!niveau || !dessus || dalle === null || l.fauxPlafond === undefined || niveau.solFini === undefined) return { dalle, hauteurLibre: null };
-  return { dalle, hauteurLibre: Math.round((dessus.altitude - niveau.altitude - dalle - l.fauxPlafond - niveau.solFini) * 1e9) / 1e9 };
+  const plusBasse = hauteurLaPlusBasse(m, l, niveau, dalle);
+  return { dalle, hauteurLibre: plusBasse.etat === "evaluee" ? plusBasse.hauteur : null, plusBasse };
 }
 
 /** Saisie de l'épaisseur de faux plafond (virgule ou point) ; vide = non saisie (`null`). */
@@ -247,9 +249,11 @@ export function modifierFauxPlafond(m: Modele, id: Id, fauxPlafond: number | nul
   return { ok: true, modele, id };
 }
 
+const SANS_CONTOUR: HauteurLaPlusBasse = { etat: "non-evaluee", motif: "contour", point: null, nom: null, objet: null };
+
 /** Mesures d'un local d'après la géométrie courante. */
 export function mesurerLocal(m: Modele, l: Local): MesureLocal {
-  const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null } as const;
+  const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null, plusBasse: SANS_CONTOUR } as const;
   const f = m.racine.faces[l.face];
   const declaree = l.hauteur ?? null;
   if (!f) return { local: l, etat: "contour-ouvert", ...vide, hauteur: declaree, origineHauteur: declaree === null ? null : "declaree" };

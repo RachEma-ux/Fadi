@@ -14,7 +14,8 @@ import { fluidesDuModele } from "./commandes-fluides.js";
 
 const FACETTES_TUYAU = 48;
 
-function facesFluides(f: Fluides) {
+/** Faces des conduits à leur section saisie, et conduits que la saisie ne permet pas de placer. Un conduit est nommé par `chemin[0]`. */
+export function facesFluides(f: Fluides) {
   const faces: FacePlacee[] = [];
   const nonEvalues: string[] = [];
   const fleches = new Map<string, number>();

@@ -585,6 +585,7 @@ export class VuePlanche {
   private readonly groupeBaieMontree = new THREE.Group();
   private marqueBaie: Etiquette[] = [];
   private marquesContourC24: Etiquette[] = [];
+  private marqueHauteur: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -3272,6 +3273,21 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /** Point le plus bas d'un local (cas 4, lot C3, étape 5a) : une étiquette à son lieu ; `null` la retire. */
+  poserMarqueHauteur(marque: { readonly point: Vec3; readonly titre: string } | null): void {
+    for (const x of this.marqueHauteur) x.el.remove();
+    this.marqueHauteur = [];
+    if (marque) {
+      const el = document.createElement("div");
+      el.className = "planche-marque-baie";
+      el.textContent = marque.titre;
+      el.dataset["plancheMarqueHauteur"] = "";
+      this.etiquettesDom.append(el);
+      this.marqueHauteur.push({ el, point: marque.point });
+    }
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -3288,7 +3304,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marqueHauteur, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const glisse = e.groupe ? this.glisseEclate.get(e.groupe) : undefined;
       const point = e.point && glisse ? { x: e.point.x + glisse.x, y: e.point.y + glisse.y, z: e.point.z + glisse.z } : e.point;
       const p = e.cachee ? null : point ? this.versEcran(point) : e.ecran ?? null;
