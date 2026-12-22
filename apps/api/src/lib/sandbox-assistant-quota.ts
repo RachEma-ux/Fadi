@@ -22,6 +22,8 @@ import type { Tx } from "./sandbox-assistant-stockage.js";
 export const ACTION_GENERATION = "account.assistant.generation" as const;
 export const ACTION_QUOTA_ATTEINT = "account.assistant.quota_exceeded" as const;
 const FENETRE_MAX_MINUTES = 44_640;
+/** Borne d'un entier PostgreSQL : le quota sert de décalage dans la requête du comptage. */
+const GENERATIONS_MAX = 2_147_483_647;
 
 export interface QuotaAssistant {
   /** Générations admises par compte sur la fenêtre. */
@@ -49,7 +51,7 @@ export interface ContexteGeneration {
 export interface QuotaDeps {
   readonly regle: () => QuotaAssistant | null;
   /**
-   * `reserver` faux : contrôle sans rien consommer ; vrai : réserve une génération si la limite le permet. `tx` : la
+   * `reserver` faux : contrôle sans rien consommer, dont le refus se note une fois par fenêtre et par compte ; vrai : réserve une génération si la limite le permet. `tx` : la
    * transaction déjà ouverte par l'appelant ; sans elle, une transaction courte est ouverte.
    */
   readonly controler: (c: ContexteGeneration, regle: QuotaAssistant, reserver: boolean, tx?: Tx) => Promise<DepassementAssistant | null>;
@@ -63,7 +65,7 @@ const entier = (v: string | undefined, max: number): number | null => {
 
 /** Règle lue de l'environnement, ou null (quota non configuré : assistant fermé). */
 export function lireQuotaAssistant(env: Record<string, string | undefined> = process.env): QuotaAssistant | null {
-  const max = entier(env["ASSISTANT_QUOTA_GENERATIONS"], Number.MAX_SAFE_INTEGER);
+  const max = entier(env["ASSISTANT_QUOTA_GENERATIONS"], GENERATIONS_MAX);
   const fenetreMinutes = entier(env["ASSISTANT_QUOTA_FENETRE_MINUTES"], FENETRE_MAX_MINUTES);
   return max !== null && fenetreMinutes !== null ? { max, fenetreMinutes } : null;
 }
@@ -89,6 +91,14 @@ export async function controlerQuotaAssistant(c: ContexteGeneration, regle: Quot
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`assistant-quota:${c.compte}`}))`);
     const d = await depassement(tx, c.compte, regle);
     const metadata = { planche: c.planche, ...(c.service ? { service: c.service } : {}), limite: regle.max, fenetreMinutes: regle.fenetreMinutes };
+    if (d && !reserver) {
+      // Le contexte de la demande n'est pas encore vérifié ici : le refus ne porte que sur le compte.
+      const deja = await tx.execute(sql`
+        SELECT 1 FROM admin.audit_log WHERE actor_id = ${c.compte} AND action = ${ACTION_QUOTA_ATTEINT}
+           AND created_at > clock_timestamp() - make_interval(mins => ${regle.fenetreMinutes}::int) LIMIT 1`);
+      if (!deja.rows.length) await audit(tx, { actorId: c.compte, action: ACTION_QUOTA_ATTEINT, metadata: { limite: regle.max, fenetreMinutes: regle.fenetreMinutes }, ip: c.ip });
+      return d;
+    }
     if (d) {
       await audit(tx, { actorId: c.compte, action: ACTION_QUOTA_ATTEINT, target: { type: "project", id: c.projet }, metadata, ip: c.ip });
       return d;

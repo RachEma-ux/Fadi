@@ -31,13 +31,13 @@ export function versErreurTache(e: unknown): ErreurTache {
  */
 export type AccompagnementExecution = (nature: string) => (issue: "aboutie" | CodeEchec) => void;
 
-/** Exécuteur sur un groupe d'hôtes. */
-export function executeurGroupe(hotes: readonly HoteWorker[], accompagner?: AccompagnementExecution): Executeur {
+/** Exécuteur sur un groupe d'hôtes. `chargeImmuable` : le module garantit que ses charges ne changent plus une fois soumises. */
+export function executeurGroupe(hotes: readonly HoteWorker[], accompagner?: AccompagnementExecution, o: { readonly chargeImmuable?: boolean } = {}): Executeur {
   return ({ nature, charge, emplacement, signal, delaiMs, reprise, surProgression }) => {
     const h = hotes[emplacement % hotes.length]!;
     const fin = accompagner?.(nature);
     let issue: "aboutie" | CodeEchec = "aboutie";
-    return h.demander(nature, charge, { signal, delaiMs, surProgression, compterEchec: !reprise })
+    return h.demander(nature, charge, { signal, delaiMs, surProgression, compterEchec: !reprise, chargeImmuable: o.chargeImmuable ?? false })
       .catch((e: unknown) => { const err = versErreurTache(e); issue = err.code; throw err; })
       .finally(() => fin?.(issue));
   };

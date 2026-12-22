@@ -82,6 +82,16 @@ describe("groupe de Workers sous l'ordonnanceur", () => {
     } finally { retirer(); }
   });
 
+  it("document immuable de Studio : la charge part telle quelle, sans copie sur le fil principal", async () => {
+    const { ord } = groupe(1);
+    const document = { objets: ["a"] };
+    const p = ord.soumettre({ ...dem("m"), charge: document });
+    expect(dernier().envoyes[0]).toMatchObject({ charge: document });
+    expect((dernier().envoyes[0] as unknown as { charge: unknown }).charge).toBe(document);
+    dernier().repondre("ok");
+    await expect(p.issue).resolves.toEqual({ etat: "done", valeur: "ok" });
+  });
+
   it("deux plantages : échec explicite ; la tâche suivante repart sur un Worker neuf", async () => {
     const { ord } = groupe(1);
     const p = ord.soumettre(dem("m"));

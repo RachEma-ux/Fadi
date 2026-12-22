@@ -38,6 +38,12 @@ describe("F23.6-Q : quota des générations de l'assistant sur base réelle", ()
     }
     expect(await lignes(compte, ACTION_GENERATION)).toHaveLength(2);
     expect(await lignes(compte, ACTION_QUOTA_ATTEINT)).toHaveLength(2);
+    // Avant la vérification du projet, le refus ne porte que sur le compte et ne se note qu'une fois par fenêtre.
+    for (let i = 0; i < 5; i++) expect(await controlerQuotaAssistant(contexte(compte, null), regle, false)).not.toBeNull();
+    const refus = await lignes(compte, ACTION_QUOTA_ATTEINT);
+    expect(refus).toHaveLength(2);
+    expect(refus[0]).toEqual({ target_type: null, target_id: null, ip: "203.0.113.7", metadata: { limite: 2, fenetreMinutes: 60 } });
+    expect(refus[1]).toMatchObject({ target_type: "project", target_id: "projet-temoin" });
     // Un autre compte garde toute sa limite.
     expect(await controlerQuotaAssistant(contexte(`quota-${randomUUID()}`), regle, true)).toBeNull();
   });

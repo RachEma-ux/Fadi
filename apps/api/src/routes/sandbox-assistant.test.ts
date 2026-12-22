@@ -223,6 +223,8 @@ describe("Assistant intégré : quota par compte (F23.6-Q)", () => {
     for (const [n, f] of [["0", "60"], ["-1", "60"], ["2.5", "60"], ["20", "0"], ["20", "44641"], ["vingt", "60"], ["", "60"]])
       expect(lireQuotaAssistant({ ASSISTANT_QUOTA_GENERATIONS: n, ASSISTANT_QUOTA_FENETRE_MINUTES: f }), `${n}/${f}`).toBeNull();
     expect(lireQuotaAssistant({ ASSISTANT_QUOTA_GENERATIONS: " 20 ", ASSISTANT_QUOTA_FENETRE_MINUTES: "44640" })).toEqual({ max: 20, fenetreMinutes: 44640 });
+    expect(lireQuotaAssistant({ ASSISTANT_QUOTA_GENERATIONS: "2147483647", ASSISTANT_QUOTA_FENETRE_MINUTES: "60" })).toEqual({ max: 2147483647, fenetreMinutes: 60 });
+    expect(lireQuotaAssistant({ ASSISTANT_QUOTA_GENERATIONS: "2147483648", ASSISTANT_QUOTA_FENETRE_MINUTES: "60" })).toBeNull();
     expect(corpsQuotaAssistant({ limite: 20, fenetreMinutes: 60, reessayerDansS: 7 })).toMatchObject({ error: "quota_exceeded", retryAfterSeconds: 7 });
   });
 
