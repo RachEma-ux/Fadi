@@ -27,8 +27,8 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/studio/workers/studio.worker.ts` | Studio | oui | traitements Studio (B2) |
 | `apps/web/src/modules/sandbox/planche/reduction-maillage.worker.ts` | Sandbox | oui | pilote B3 |
 | `apps/web/src/modules/geodata/champ-image.worker.ts` | GeoData (SIG) | oui | B8.1, image d'un champ |
-| `apps/web/src/modules/sandbox/planche/murs-scan.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
-| `apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
+| `apps/web/src/modules/sandbox/planche/murs-scan.worker.ts` | Sandbox | oui | B3-b |
+| `apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts` | Sandbox | oui | B3-b |
 | `apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts` | Sandbox | non | soleil, B9 |
 | `apps/web/src/modules/sandbox/planche/extension-planche.worker.ts` | Sandbox | non | extensions |
 | `apps/web/src/modules/sandbox/planche/scripts-planche.worker.ts` | Sandbox | non | scripts, isolement propre |

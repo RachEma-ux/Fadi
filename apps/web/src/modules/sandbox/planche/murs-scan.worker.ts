@@ -1,24 +1,13 @@
 /// <reference lib="webworker" />
 /**
  * Travailleur « Murs depuis un plan scanné » (cas 4, lot C1, suite point 5b : D4-F23-036) : détecte les murs d'une image
- * en niveaux de gris hors du fil principal. Rien n'est posé ici : chaque proposition est acceptée une à une.
+ * en niveaux de gris hors du fil principal. Protocole commun des Workers (`lib/calcul`, ADR-COMPUTE-01, lot B3-b) :
+ * demande `{ id, nature, charge }`, une réponse valeur ou erreur. Rien n'est posé ici : chaque proposition est acceptée
+ * une à une.
  */
-import { detecterMursScan, type ImageGrise, type ReglagesScan } from "@parcours/sandbox-planche-model";
+import { brancher, type PorteeWorker } from "../../../lib/calcul/protocole-worker";
+import { TRAITEMENTS_SCAN } from "./murs-scan-traitements";
 
-export interface DemandeScan {
-  readonly image: ImageGrise;
-  readonly echelle: number;
-  readonly reglages: ReglagesScan;
-}
+export type { DemandeScan, ReponseScan } from "./murs-scan-traitements";
 
-export interface ReponseScan {
-  readonly resultat: ReturnType<typeof detecterMursScan>;
-  readonly ms: number;
-}
-
-self.onmessage = (e: MessageEvent<DemandeScan>) => {
-  const t0 = performance.now();
-  const d = e.data;
-  const resultat = detecterMursScan(d.image, d.echelle, d.reglages);
-  (self as unknown as Worker).postMessage({ resultat, ms: Math.round(performance.now() - t0) } satisfies ReponseScan);
-};
+brancher(self as unknown as PorteeWorker, TRAITEMENTS_SCAN);
