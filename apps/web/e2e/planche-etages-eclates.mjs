@@ -209,7 +209,8 @@ async function ouverture(largeur) {
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
   await ouvrirParLeMenu(page, idA);
   await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
-  await page.waitForTimeout(500);
+  // Le cadrage suit l'arrivée du dessin, parfois de plus d'une seconde sous charge : l'état est attendu, pas une durée.
+  for (const fin = Date.now() + 10_000; !(await entier(page)) && Date.now() < fin;) await page.waitForTimeout(100);
   check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
   // Immeuble sur sa parcelle : l'ouverture prend l'immeuble, « Cadrer » prend aussi la parcelle.
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
