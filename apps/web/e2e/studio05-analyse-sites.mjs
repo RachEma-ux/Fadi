@@ -646,6 +646,14 @@ try {
     assert.deepEqual(ecritures, []);
     await onglet("Cadrer").click();
     if (!(await persistance.evaluate(element => element.open))) await etudes.click();
+    // Une copie qui perdrait les critères illisibles est refusée avec son motif, sans écriture.
+    await saisirRevision.getByLabel("Révision", { exact: true }).fill("2");
+    await action(version(2), () => saisirRevision.getByRole("button", { name: "Ouvrir", exact: true }).click());
+    await action(version(2), () => persistance.getByRole("button", { name: "Dupliquer", exact: true }).click());
+    await persistance.getByRole("status")
+      .filter({ hasText: /^Duplication impossible : les critères de cette étude ne sont pas lisibles avec vos droits\.$/ }).waitFor();
+    assert.deepEqual(ecritures, []);
+    await ouvrirCourante();
     await nom.fill("Cadrage modifié sans écriture de comparaison");
     await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
     const [maj] = await Promise.all([
@@ -726,10 +734,9 @@ try {
     const editeur = panneau.getByTestId("studio05-criteres");
     const critere = i => editeur.locator("details.as-section-pliee").nth(i);
     const resumeDe = i => critere(i).locator(":scope > summary .as-section-ligne");
-    const attendreTexte = async (cible, texte) => {
-      await cible.filter({ hasText: texte }).waitFor();
-      assert.equal((await cible.textContent()).replace(/[\u202f\u00a0]/g, " "), texte);
-    };
+    // Texte entier : « Modifications non enregistrées » contient aussi « Enregistré ».
+    const attendreTexte = (cible, texte) => cible
+      .filter({ hasText: new RegExp(`^${texte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s")}$`) }).waitFor();
     const champ = (i, nom) => critere(i).getByLabel(nom, { exact: true });
     const enregistrer = editeur.getByRole("button", { name: "Enregistrer", exact: true });
     const statut = editeur.getByRole("status");

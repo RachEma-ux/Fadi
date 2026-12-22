@@ -307,6 +307,11 @@ export function PersistanceEtude({
     void executer("ecriture", async signal => {
       // Une copie garde les critères de l'étude dupliquée. Le serveur ne les reprend de lui-même que pour une révision.
       const lue = origine ? await lireComparaisonRevision(origine, signal) : null;
+      if (signal.aborted) return;
+      if (lue?.etat === "occultee") {
+        setMessage(MComparaison.criteres.copieSansDroit);
+        return;
+      }
       const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
       const id = precedente?.signature === cle ? precedente.id : crypto.randomUUID();

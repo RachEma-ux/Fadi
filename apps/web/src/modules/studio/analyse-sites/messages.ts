@@ -263,6 +263,7 @@ export const MComparaison = {
     nonEnregistre: "Modifications non enregistrées.",
     corriger: "Corrigez les critères signalés avant d’enregistrer.",
     corrigerDansComparer: "Des critères sont à corriger dans Comparer avant l’enregistrement.",
+    copieSansDroit: "Duplication impossible : les critères de cette étude ne sont pas lisibles avec vos droits.",
     inchange: "Aucune modification des critères.",
     champs: {
       intitule: "Intitulé",

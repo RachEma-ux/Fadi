@@ -19456,6 +19456,7 @@
 "Une valeur ne se saisit pas ici.": "A value cannot be entered here.",
 "Corrigez les critères signalés avant d’enregistrer.": "Correct the flagged criteria before saving.",
 "Des critères sont à corriger dans Comparer avant l’enregistrement.": "Some criteria must be corrected in Compare before saving.",
+"Duplication impossible : les critères de cette étude ne sont pas lisibles avec vos droits.": "Cannot duplicate: your access rights do not let you read this study’s criteria.",
 "Aucune modification des critères.": "No change to the criteria.",
 "Poids, premier jeu": "Weight, first set",
 "Poids, second jeu": "Weight, second set",
