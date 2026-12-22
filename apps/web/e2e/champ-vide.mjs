@@ -34,8 +34,12 @@ async function devient(lire, attendu, timeout = 15_000) {
 }
 
 const TEXTES = {
-  fr: { ne: "Non évalué", partiel: /partiel : 1 non évalué\(s\), .+ connus/, position: "Position non évaluée : une coordonnée manque." },
-  en: { ne: "Not evaluated", partiel: /partial: 1 not evaluated, .+ known/, position: "Position not evaluated: one coordinate is missing." },
+  fr: { ne: "Non évalué", partiel: /partiel : 1 non évalué\(s\), .+ connus/, position: "Position non évaluée : une coordonnée manque.",
+    aides2d: ["X en m", "Y en m", "Largeur en m", "Hauteur en m"], manque2d: "Il manque : X, Y, Largeur, Hauteur", hauteur2d: "Il manque : Hauteur",
+    manqueCoupe: "Il manque : Cote du plan de coupe, xMin, yMin, xMax, yMax" },
+  en: { ne: "Not evaluated", partiel: /partial: 1 not evaluated, .+ known/, position: "Position not evaluated: one coordinate is missing.",
+    aides2d: ["X in m", "Y in m", "Width in m", "Height in m"], manque2d: "Missing: X, Y, Width, Height", hauteur2d: "Missing: Height",
+    manqueCoupe: "Missing: Section plane level, xMin, yMin, xMax, yMax" },
 };
 /** Mots français courants : un texte d'interface qui en contient n'est pas traduit. */
 const FRANCAIS = /[éèêàùçœ]|\b(le|la|les|des|du|une|un|et|ou|est|dans|pour|avec|sans|sur|aucune?|cette?|côté|enregistrer|données|site de|projet)\b/i;
@@ -128,6 +132,54 @@ async function passage(largeur, langue) {
       await surface.waitFor();
       check(`${nom} · Répartition : après rechargement, vide reste vide et 0 reste 0`, (await surface.inputValue()) === "" && (await ratios.nth(0).inputValue()) === "" && (await ratios.nth(1).inputValue()) === "0");
       check(`${nom} · Répartition : les totaux affichent « ${t.ne} »`, await devient(() => kpi.allInnerTexts(), [t.ne, t.ne, t.ne, t.ne]));
+    });
+
+    await etape("Studio", async () => {
+      const pid = await creer("Essai de dessin vide");
+      const et = (await api("POST", `/projects/${pid}/studio/studies`, { name: "Étude vide" })).body;
+      const adresse = `${BASE}/studio/projets/${pid}/etudes/${et.study.id}/variantes/${et.variant.id}`;
+      await page.goto(`${adresse}?domaine=dessin`);
+      const outil = page.locator('[data-studio-outil="studio.dessin.rectangle"]').first();
+      await outil.waitFor({ state: "attached" });
+      if (!(await outil.isVisible())) {
+        const menu = await outil.evaluate((e) => e.closest("[data-studio-menu-liste]")?.id ?? null);
+        if (menu) await page.locator(`[aria-controls="${menu}"]`).first().click();
+      }
+      await outil.click();
+      const form = page.locator('[data-studio-formulaire="studio.dessin.rectangle"]');
+      await form.waitFor({ state: "attached" });
+      if (!(await form.isVisible())) await form.evaluate((e) => { for (let d = e.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true; });
+      const cases = form.locator("input[type=number]"), manque = form.locator("[data-studio-manque]"), ajouter = form.locator("button[type=submit]");
+      const aides = () => cases.evaluateAll((l) => l.map((e) => e.placeholder));
+      check(`${nom} · Studio 2D : les dimensions s'ouvrent vides, avec une aide sans valeur`, (await cases.evaluateAll((l) => l.map((e) => e.value).join(""))) === "" && await devient(aides, t.aides2d));
+      check(`${nom} · Studio 2D : le bouton est inactif et dit ce qui manque`, (await ajouter.isDisabled()) && await devient(async () => (await manque.innerText()).replace(/\s+/g, " "), t.manque2d));
+      await tient("Studio 2D", "[data-studio-formulaire] input[type=number]");
+      await captures(form, "studio-2d-vide");
+      for (const [i, v] of ["0", "0", "2"].entries()) await cases.nth(i).fill(v);
+      check(`${nom} · Studio 2D : un 0 saisi compte, seule la hauteur manque encore`, (await ajouter.isDisabled()) && await devient(async () => (await manque.innerText()).replace(/\s+/g, " "), t.hauteur2d));
+      await cases.nth(3).fill("1");
+      await ajouter.click();
+      check(`${nom} · Studio 2D : complet, le rectangle est ajouté`, await devient(() => page.locator('svg [data-studio-objet]').count(), 1));
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press("Control+s");
+      const objets = async () => (await api("GET", `/projects/${pid}/studio/studies/${et.study.id}/variants/${et.variant.id}`)).body.revision.document.objects.map((o) => [o.origin.x, o.origin.y, o.width, o.height]);
+      check(`${nom} · Studio 2D : seules les valeurs saisies sont enregistrées`, await devient(objets, [[0, 0, 2, 1]]));
+
+      await page.goto(`${adresse}?domaine=documentation`);
+      await page.locator('[data-studio-palette-outils="documentation"] button[data-studio-commande="dossier"]').first().waitFor({ state: "attached" });
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press("Control+Shift+D");
+      const coupe = page.locator("[data-studio-vue-coupe-nouvelle]");
+      await coupe.waitFor();
+      const nombres = coupe.locator("input[inputmode=decimal]"), creerVue = coupe.locator("[data-studio-vue-coupe-creer]");
+      check(`${nom} · Vue de coupe : cote et cadrage s'ouvrent vides, le bouton est inactif et le dit`, (await nombres.evaluateAll((l) => l.map((e) => e.value).join(""))) === "" && (await creerVue.isDisabled())
+        && await devient(async () => (await coupe.locator("[data-studio-vue-coupe-manque]").innerText()).replace(/\s+/g, " "), t.manqueCoupe));
+      await tient("Vue de coupe", "[data-studio-vue-coupe-nouvelle] input[inputmode=decimal]");
+      await captures(coupe, "studio-coupe-vide");
+      for (const [i, v] of ["1", "-1", "-1", "5", "5"].entries()) await nombres.nth(i).fill(v);
+      check(`${nom} · Vue de coupe : remplie, elle peut être enregistrée`, await devient(() => creerVue.isEnabled(), true));
+      await creerVue.click();
+      check(`${nom} · Vue de coupe : elle porte les valeurs saisies`, await devient(() => page.locator("[data-studio-vue-coupe][data-actualite]").count(), 1));
     });
 
     await etape("Programme", async () => {

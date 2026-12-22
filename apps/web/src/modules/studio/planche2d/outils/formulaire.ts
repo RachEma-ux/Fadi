@@ -22,8 +22,17 @@ export type Valeurs = {
   /** Second rayon d'une cote angulaire (point), rayon de son arc ; hauteur et rotation (°) d'un texte. */
   c: number; d: number; ra: number; h: number; rot: number;
 } & Pick<SaisieTransformation, "angle" | "facteur" | "copies" | "garder" | "volumes">;
-export const VALEURS_INITIALES: Valeurs = { x: 0, y: 0, a: 4, b: 3, dx: 1, dy: 0, offset: 0.5, r: 1, a0: 0, a1: 90, distance: 0.5, c: 0, d: 4, ra: 1, h: 0.25, rot: 0, angle: 90, facteur: 2, copies: 1, garder: 1, volumes: 0 };
-export const SOMMETS_INITIAUX = "0 0; 4 0; 4 3";
+const VIDE = Number.NaN;
+/**
+ * À l'ouverture, aucune dimension, position ni angle n'est proposé : une case vide se lit NaN et le bouton attend (`champsManquants`).
+ * Seuls restent les réglages de présentation dont le tracé au pointeur se sert (décalage de cote, rayon de l'arc de cote,
+ * hauteur et rotation d'un texte) et les options (une copie, original gardé, volumes exclus) : aucun n'entre dans un métré.
+ */
+export const VALEURS_INITIALES: Valeurs = {
+  x: VIDE, y: VIDE, a: VIDE, b: VIDE, dx: VIDE, dy: VIDE, r: VIDE, a0: VIDE, a1: VIDE, distance: VIDE, c: VIDE, d: VIDE, angle: VIDE, facteur: VIDE,
+  offset: 0.5, ra: 1, h: 0.25, rot: 0, copies: 1, garder: 1, volumes: 0,
+};
+export const SOMMETS_INITIAUX = "";
 
 /** Texte saisi : contenu (donnée du projet, jamais traduite) et justification. */
 export interface SaisieContenu { contenu: string; justification: StudioTextJustification }
@@ -62,6 +71,24 @@ export function champsFormulaire(tool: StudioToolId, selected: Selectionne) {
   } as Partial<Record<keyof Valeurs, string>>)[k] ?? k;
   const bouton = tool === "studio.dessin.deplacer" ? "Déplacer la sélection" : tool === "studio.dessin.decaler" ? "Décaler la sélection" : tool === "studio.dessin.modifier" ? "Modifier la sélection" : "Ajouter au dessin";
   return { fields, label, saisiePolyligne, saisieTexte, bouton };
+}
+
+/** Aide affichée dans une case vide : la grandeur et son unité, jamais une valeur. */
+export function aideChamp(k: keyof Valeurs, libelle: string): string {
+  if (k === "facteur" || k === "copies") return libelle;
+  if (k === "a0" || k === "a1" || k === "rot" || k === "angle") return `${libelle.replace(" (°)", "")} en degrés`;
+  // Axe d'une symétrie : le libellé nomme déjà le point, l'aide garde la coordonnée.
+  return `${/^Axe : ([XY])/.exec(libelle)?.[1] ?? libelle} en m`;
+}
+
+/** Libellés des champs encore vides de l'outil actif, dans l'ordre du formulaire ; aucun : le bouton est actif. */
+export function champsManquants(tool: StudioToolId, selected: Selectionne, values: Valeurs, sommetsTexte: string, contenu: string): string[] {
+  const { fields, label, saisiePolyligne, saisieTexte } = champsFormulaire(tool, selected);
+  return [
+    ...(saisieTexte && contenu.trim() === "" ? ["Texte"] : []),
+    ...fields.filter((k) => !Number.isFinite(values[k])).map(label),
+    ...(saisiePolyligne && sommetsTexte.trim() === "" ? ["Sommets"] : []),
+  ];
 }
 
 /** Le formulaire attend une sélection (Déplacer, Décaler) ou un objet unique (Modifier). */
