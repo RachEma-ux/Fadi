@@ -828,6 +828,35 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       if (avant === undefined) delete process.env["GEODATA_SOURCES_PROVISOIRES"]; else process.env["GEODATA_SOURCES_PROVISOIRES"] = avant;
     }
   });
+  it("emprise couverte (0129) : déclarée à la publication avec sa base, figée ensuite ; absente, elle reste nulle", async () => {
+    const pub = await compte("gd-emprise@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
+    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send(corps);
+    const enBase = async (id: string) => (await pool.query(
+      "SELECT etat, ST_AsText(emprise_couverte) AS emprise, emprise_couverte_base AS base FROM geodata_versions WHERE id = $1", [id])).rows[0];
+    const geometrie = { type: "Polygon", coordinates: [[[-9, 30], [-8, 30], [-8, 31], [-9, 31], [-9, 30]]] };
+    const base = "Zone couverte indiquée dans la notice du producteur";
+
+    const avec = await publierReference({ cle: "test-emprise", publier: false });
+    // Papillon : refusé avec son motif, jamais réparé ; la version reste en préparation.
+    const papillon = { type: "Polygon", coordinates: [[[-9, 30], [-8, 31], [-8, 30], [-9, 31], [-9, 30]]] };
+    const refus = await publier(avec.versionId, { empriseCouverte: { geometrie: papillon, base } });
+    expect(refus.status).toBe(400);
+    expect(refus.body.message).toMatch(/^Emprise couverte invalide/);
+    expect((await publier(avec.versionId, { empriseCouverte: { geometrie } })).status).toBe(400);
+    expect(await enBase(avec.versionId)).toEqual({ etat: "preparation", emprise: null, base: null });
+
+    expect((await publier(avec.versionId, { empriseCouverte: { geometrie, base } })).status).toBe(200);
+    expect(await enBase(avec.versionId)).toEqual({ etat: "publiee", emprise: "MULTIPOLYGON(((-9 30,-8 30,-8 31,-9 31,-9 30)))", base });
+    expect((await pub.client.get(`${API}/couches/${avec.coucheId}`)).body.version.empriseCouverte).toEqual({ base });
+    await expect(pool.query("UPDATE geodata_versions SET emprise_couverte = NULL, emprise_couverte_base = NULL WHERE id = $1", [avec.versionId])).rejects.toThrow();
+    expect((await enBase(avec.versionId)).base).toBe(base);
+
+    const sans = await publierReference({ cle: "test-sans-emprise", publier: false });
+    expect((await publier(sans.versionId)).status).toBe(200);
+    expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
+    expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
+  });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);
