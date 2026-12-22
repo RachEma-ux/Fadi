@@ -742,9 +742,15 @@ jobs:
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
           docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
-      - run: npm run build
+      # Construction sans `tsc --noEmit` (22.12.2026, 1,5 min sur 2,9 par tranche) : la vérification des types du même
+      # commit est faite par validate-noyau (`npm run typecheck`, contrôle requis `validate`) ; les recettes ne lisent
+      # que le résultat de Vite et de l'API. Mêmes commandes que `npm run build` d'apps/web et d'apps/api, tsc en moins.
+      - name: Construction du web et de l'API pour les recettes (sans tsc, vérifié par validate)
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          (cd apps/web && npx vite build && node scripts/construire-lecteur-hors-ligne.mjs)
+          npm run build --workspace=@fadi/api
       # Clé de signature des archives propre à l'exécution (jamais écrite dans le dépôt, masquée dans les journaux) :
       # partagée par l'API et la seconde API de la recette de restauration Studio (même « serveur »).
       - name: Clé de signature des archives de l'exécution
