@@ -50,6 +50,8 @@ describe("informations du compte : « non lu » n'est jamais « vide »", () => 
     expect(reunirInfosCompte(connu, { altitudeRef: null }, { altitudeRef: null })).toEqual(connu);
     expect(reunirInfosCompte(connu, { altitudeRef: null }, connu)).toEqual({ altitudeRef: null });
     expect(reunirInfosCompte({ altitudeRef: 50, origine }, connu, connu)).toEqual({ altitudeRef: 50, origine });
+    // On ne retire que ce qu'on a vu : base jamais lue du compte (14 saisi puis annulé) ou périmée.
+    expect(reunirInfosCompte(connu, { altitudeRef: null }, { altitudeRef: 14 })).toEqual(connu);
     // Le statut seul est un changement ; l'altitude et sa qualité restent ensemble.
     const declaree = { altitudeRef: 42.84, altitudeQualite: { systemeVertical: "EGM2008", statut: "declaree" as const } };
     expect(reunirInfosCompte(connu, declaree, connu)).toEqual(declaree);

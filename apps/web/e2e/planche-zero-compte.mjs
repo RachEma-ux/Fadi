@@ -123,10 +123,10 @@ try {
   check("Second onglet : son jalon part, le ±0,00 du compte reste", connu(v2), JSON.stringify(v2.infos));
   await A2.close();
 
-  const neuf = async (nom, regle) => {
+  const neuf = async (nom, regle, adresse = `**${ADRESSE}`) => {
     const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", storageState: { cookies: await ctxA.cookies(), origins: [] } });
     const page = await c.newPage();
-    if (regle) await page.route(`**${ADRESSE}`, regle);
+    if (regle) await page.route(adresse, regle);
     await ouvrir(page, nom);
     return page;
   };
@@ -150,6 +150,19 @@ try {
   await C.waitForTimeout(5500);
   check("Lecture lente : C a la valeur du compte", (await zero(C)) === "42,84", await zero(C));
   check("Lecture lente : le compte garde la valeur", connu(await lire()));
+
+  // --- Navigateur tout neuf : rien n'est encore arrivé du compte
+  let retenu = true;
+  const D = await neuf("D", async (route) => { while (retenu) await new Promise((r) => setTimeout(r, 100)); await route.continue().catch(() => undefined); }, "**/sandbox/planches**");
+  await menu(D, "renommer");
+  const champD = D.locator("[data-planche-volet-niveau]");
+  check("Navigateur neuf, compte pas encore lu : le ±0,00 est « non lu » et ne se saisit pas", (await champD.isDisabled()) && (await champD.getAttribute("placeholder")) === "non lu");
+  retenu = false;
+  await D.waitForFunction(() => document.querySelector("[data-planche-volet-niveau]")?.value === "42,84" || !document.querySelector("[data-planche-volet-niveau]"), null, { timeout: 20000 }).catch(() => undefined);
+  await D.waitForTimeout(2500);
+  check("Navigateur neuf : le dessin du compte arrive aussi", (await D.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length)) >= 2);
+  check("Navigateur neuf : la valeur arrive, le compte la garde", connu(await lire()), JSON.stringify((await lire())?.infos));
+  await D.close();
 
   // --- Effacement voulu, depuis l'appareil à jour
   await poserZero(C, "Essai du zéro", "");

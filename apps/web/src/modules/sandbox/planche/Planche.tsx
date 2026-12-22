@@ -97,6 +97,7 @@ import {
   intersecterAvecModele,
   inverserFaces,
   machineParId,
+  champsInfosChanges,
   masquerEntites,
   matriceChemin,
   modeleVide,
@@ -879,7 +880,7 @@ import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
-import { avecCourante, avecInfo, avecInfosCompte, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
+import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
@@ -2019,14 +2020,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Planche du compte dont la première lecture des informations est en cours : son ±0,00 vide ici est inconnu. */
   const [zeroEnLecture, setZeroEnLecture] = useState<string | null>(null);
   const zeroEnLectureRef = useRef<string | null>(null);
-  const zeroNonLu = plancheDe(indexPlanches).nonLues === true || zeroEnLecture === indexPlanches.courante;
+  /** ±0,00 vide ici et jamais comparé à celui du compte. */
+  const jamaisLu = (p: InfoPlanche | undefined) => !!p && !p.compte && p.altitudeRef === null;
+  const zeroNonLu = plancheDe(indexPlanches).nonLues === true || (zeroEnLecture === indexPlanches.courante && jamaisLu(plancheDe(indexPlanches)));
   const zeroNonLuRef = useRef<() => boolean>(() => false);
-  zeroNonLuRef.current = () => plancheDe(indexRef.current).nonLues === true || zeroEnLectureRef.current === indexRef.current.courante;
+  zeroNonLuRef.current = () => plancheDe(indexRef.current).nonLues === true || (zeroEnLectureRef.current === indexRef.current.courante && jamaisLu(plancheDe(indexRef.current)));
   const reprendreViergeRef = useRef<(id: string) => Promise<IssueReprise>>(async () => ({ genre: "hors-ligne" }));
   /** Planche neuve, jamais touchée ici : ni dessin, ni pas d'historique, ni nom, ni niveau, ni origine. */
   const plancheVierge = (id: string, modele: Modele): boolean => {
     const p = indexRef.current.planches.find((x) => x.id === id);
-    if (!p || p.nom !== "" || p.altitudeRef !== null || p.origine || p.brouillonDe || !dessinVierge(modele)) return false;
+    // Informations arrivées du compte avant le dessin : rien n'a été touché ici, le dessin du compte doit encore suivre.
+    const touchees = !!p && (p.compte ? champsInfosChanges(infosCompteDe(p), p.compte).length > 0 : p.altitudeRef !== null || !!p.origine || !!p.brouillonDe);
+    if (!p || p.nom !== "" || touchees || !dessinVierge(modele)) return false;
     return id !== indexRef.current.courante || (!consultationRef.current && histRef.current.passe.length === 0 && histRef.current.futur.length === 0 && dessinVierge(histRef.current.present.modele));
   };
   const [synchro] = useState(() => {
@@ -11259,14 +11264,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   registreRef.current = registre;
   const [jalonChoisi, setJalonChoisi] = useState<string | null>(null);
   /**
-   * Relit informations et jalons de la Planche `id`. Connue du compte mais jamais lue ici, avec un ±0,00 vide : il est
-   * inconnu le temps de la lecture, et le reste (dit à l'écran, repris) si elle échoue.
+   * Relit informations et jalons de la Planche `id`. Un ±0,00 vide et jamais lu ici est inconnu le temps de la lecture ;
+   * si elle échoue, il le reste (dit à l'écran, repris) quand la Planche est connue du compte.
    */
   const lireInfosCompte = async (id: string) => {
-    const jamaisLu = (p: InfoPlanche | undefined) => !!p && !p.compte && p.altitudeRef === null;
     const inconnu = jamaisLu(indexRef.current.planches.find((p) => p.id === id)) && ((await lireSuivi()).versions[id] ?? 0) > 0;
-    const enLecture = (x: string | null) => { zeroEnLectureRef.current = x; setZeroEnLecture(x); };
-    if (inconnu && indexRef.current.courante === id) enLecture(id);
     try {
       const lu = await versionsCompteRef.current?.tirer(id);
       if (lu || !inconnu || !jamaisLu(indexRef.current.planches.find((p) => p.id === id))) return;
@@ -11275,11 +11277,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setIndexPlanches(idx);
       void enregistrerIndex(idx).catch(() => undefined);
     } finally {
-      if (zeroEnLectureRef.current === id) enLecture(null);
+      if (zeroEnLectureRef.current === id) poserLectureZero(null);
     }
   };
+  const poserLectureZero = (id: string | null) => { zeroEnLectureRef.current = id; setZeroEnLecture(id); };
   useEffect(() => {
     let annule = false;
+    poserLectureZero(plancheCourante);
     const lu = (r: RegistreVersions) => {
       if (annule) return;
       registreRef.current = r;

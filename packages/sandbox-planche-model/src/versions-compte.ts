@@ -66,15 +66,16 @@ export const champsInfosChanges = (a: InfosPlancheCompte, b: InfosPlancheCompte)
 /**
  * Réunit les informations du compte (`compte`) et celles d'un navigateur (`ici`). `base` : ce que ce navigateur avait lu
  * du compte avant ses propres changements ; `null` = il ne l'a jamais lu.
- * - avec une base : seul un champ changé ici depuis cette base l'emporte, effacement compris (c'est un geste) ; le reste
- *   garde la valeur du compte, même posée entre-temps par un autre onglet ou un autre appareil ;
+ * - avec une base : seul un champ changé ici depuis cette base l'emporte, effacement compris (c'est un geste) si
+ *   la base est bien la valeur actuelle du compte ; le reste garde la valeur du compte, même posée entre-temps par un autre onglet ou un autre appareil ;
  * - sans base : « non lu » n'est pas « vide », une valeur connue du compte n'est jamais effacée. Seule exception : un
  *   brouillon devenu variante (origine reçue, plus de brouillon) n'est plus un brouillon.
  */
 export function reunirInfosCompte(compte: InfosPlancheCompte | null, ici: InfosPlancheCompte, base: InfosPlancheCompte | null): InfosPlancheCompte {
   if (!compte) return ici;
   const prend = (c: ChampInfosCompte): boolean => {
-    if (base) return cleInfos(ici, c) !== cleInfos(base, c);
+    // On ne retire que ce qu'on a vu : un retrait depuis une base périmée laisse la valeur du compte.
+    if (base) return cleInfos(ici, c) !== cleInfos(base, c) && (!videInfos(ici, c) || cleInfos(base, c) === cleInfos(compte, c));
     if (c === "brouillonDe" && ici.origine && ici.brouillonDe === undefined) return true;
     // Même altitude reçue sans sa qualité : la qualité connue reste.
     if (c === "altitude" && ici.altitudeRef === compte.altitudeRef && !ici.altitudeQualite) return false;
