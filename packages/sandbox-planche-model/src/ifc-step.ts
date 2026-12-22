@@ -43,6 +43,10 @@ export interface FichierStep {
     /** Types lus pour chaque numéro exclu, sans retenir ses définitions. */
     readonly typesExclus?: ReadonlyMap<number, ReadonlySet<string>>;
     readonly contenances: ReadonlySet<number>;
+    /** Enfant → jeux possibles, sans réintroduire une relation exclue dans les entités. */
+    readonly proprietes?: ReadonlyMap<number, ReadonlySet<number>>;
+    /** Candidats exclus réservés aux contrôles de conflit, jamais à la lecture d’une fiche. */
+    readonly candidatsProprietes?: ReadonlyMap<number, readonly EntiteIfcStep[]>;
   };
 }
 
@@ -228,11 +232,26 @@ export function lireStep(texte: string): FichierStep {
   const parentsAgregations = new Set<number>();
   const identitesVues = new Set<string>();
   const espacesExclus = new Set<string>();
+  const proprietes = new Map<number, Set<number>>();
+  const candidatsProprietes = new Map<number, EntiteIfcStep[]>();
   let projetExclu = false;
   const parentsDesMembres = new Map<number, Set<number>>(), typesExclus = new Map<number, Set<string>>();
   function exclure(e: EntiteIfcStep) {
     if (e.type === "IFCPROJECT") projetExclu = true;
     typesExclus.set(e.id, (typesExclus.get(e.id) ?? new Set<string>()).add(e.type));
+    if (e.type === "IFCPROPERTYSET" || e.type === "IFCPROPERTYSINGLEVALUE") {
+      const candidats = candidatsProprietes.get(e.id) ?? [];
+      candidats.push(e);
+      candidatsProprietes.set(e.id, candidats);
+    }
+    if (e.type === "IFCRELDEFINESBYPROPERTIES") {
+      const jeu = refDe(e.args[5]);
+      for (const enfant of refsDe(e.args[4])) {
+        const jeux = proprietes.get(enfant) ?? new Set<number>();
+        if (jeu !== null) jeux.add(jeu);
+        proprietes.set(enfant, jeux);
+      }
+    }
     const guid = candidatGlobalIdStep(e);
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
       globalIds.add(guid);
@@ -305,7 +324,7 @@ export function lireStep(texte: string): FichierStep {
     if (guid && globalIds.has(guid)) exclure(e);
   }
   return { schema, entites, definitionsRepetees, ambiguites: {
-    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus,
+    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus, proprietes, candidatsProprietes,
   } };
 }
 

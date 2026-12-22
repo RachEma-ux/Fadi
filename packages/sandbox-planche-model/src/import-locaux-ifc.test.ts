@@ -1,0 +1,412 @@
+import { expect, it } from "vitest";
+import { ajouterRectangle, ajouterNiveau, v3, exporterIfcStructure, lireStep, texteDe, type SourceLocalIfc, guidIfc, modeleVide, lireModelePlanche, locauxTries, mesurerLocal, creerLocal, modifierLocal,
+  importerIfcAvecLocaux, exporterLocauxIfc, SCHEMAS_IFC, estLocal, lireSaisieLocal } from "./index.js";
+
+const g = guidIfc("espace");
+const choix = { niveaux: true, trame: false, georef: false };
+const options = { schema: SCHEMAS_IFC[0]!, maintenant: new Date(0), nom: "Essai", georef: false, reference: null };
+const source = `ISO-10303-21;
+HEADER; FILE_SCHEMA(('IFC4')); ENDSEC;
+DATA;
+#1=IFCPROJECT('${guidIfc("p")}',$,'P',$,$,$,$,(#40),#2);
+#2=IFCUNITASSIGNMENT((#3,#4));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);
+#5=IFCBUILDINGSTOREY('${guidIfc("e")}',$,'N',$,$,#6,$,$,.ELEMENT.,3.);
+#28=IFCSITE('${guidIfc("site-test")}',$,'Site',$,$,#29,$,$,.ELEMENT.,$,$,$,$,$);
+#29=IFCLOCALPLACEMENT($,#10);
+#30=IFCBUILDING('${guidIfc("bat-test")}',$,'B',$,$,#31,$,$,.ELEMENT.,$,$,$);
+#31=IFCLOCALPLACEMENT(#29,#10);
+#32=IFCRELAGGREGATES('${guidIfc("ps")}',$,$,$,#1,(#28));
+#33=IFCRELAGGREGATES('${guidIfc("sb")}',$,$,$,#28,(#30));
+#34=IFCRELAGGREGATES('${guidIfc("be")}',$,$,$,#30,(#5));
+#6=IFCLOCALPLACEMENT(#31,#7);
+#7=IFCAXIS2PLACEMENT3D(#8,$,$);
+#8=IFCCARTESIANPOINT((0.,0.,3.));
+#9=IFCLOCALPLACEMENT(#6,#10);
+#10=IFCAXIS2PLACEMENT3D(#11,$,$);
+#11=IFCCARTESIANPOINT((0.,0.,0.));
+#12=IFCSPACE('${g}',$,'A',$,$,#9,#13,'Salle',.ELEMENT.,.SPACE.,$);
+#13=IFCPRODUCTDEFINITIONSHAPE($,$,(#14));
+#14=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#15));
+#15=IFCPOLYLINE((#16,#17,#18,#19,#16));
+#16=IFCCARTESIANPOINT((0.,0.));
+#17=IFCCARTESIANPOINT((2.,0.));
+#18=IFCCARTESIANPOINT((2.,4.));
+#19=IFCCARTESIANPOINT((0.,4.));
+#20=IFCRELAGGREGATES('${guidIfc("a")}',$,$,$,#5,(#12));
+#21=IFCPROPERTYSET('${guidIfc("ref")}',$,'Pset_SpaceCommon',$,(#22));
+#22=IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('R12'),$);
+#23=IFCRELDEFINESBYPROPERTIES('${guidIfc("num")}',$,$,$,(#12),#21);
+#24=IFCELEMENTQUANTITY('${guidIfc("q")}',$,'Qto_SpaceBaseQuantities',$,$,(#25,#26));
+#25=IFCQUANTITYLENGTH('Height',$,$,2.75,$);
+#26=IFCQUANTITYAREA('NetFloorArea',$,$,7.9,$);
+#27=IFCRELDEFINESBYPROPERTIES('${guidIfc("mes")}',$,$,$,(#12),#24);
+#40=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#10,$);
+ENDSEC;
+END-ISO-10303-21;`;
+const importer = (texte = source, niveaux = true) =>
+  importerIfcAvecLocaux(modeleVide(), new TextEncoder().encode(texte), { ...choix, niveaux }, "essai.ifc");
+
+it("sauvegarde la provenance et relit l'agrégation dans chaque schéma", () => {
+  const r = importer();
+  const m = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+  const local = locauxTries(m)[0]!;
+  expect(local).toMatchObject({ nom: "Salle", numero: "R12", hauteur: 2.75, ifc: { globalId: g, name: "A", code: null, aireNette: 7.9 } });
+  expect(mesurerLocal(m, local)).toMatchObject({ altitude: 3, surface: 8, hauteur: 2.75 });
+  for (const schema of SCHEMAS_IFC) {
+    const retour = exporterLocauxIfc(m, r, { ...options, schema });
+    expect(retour.lignes[0]).toMatchObject({ emis: g, surface: 8, refus: null,
+      retour: ["numero-non-reemis","hauteur-non-reemis"] });
+    expect(retour.lignes[0]!.motifs).toContain("aireDeclaree-absent");
+    expect(() => exporterLocauxIfc(m,r,{ ...options,schema,nom:"autre" },retour.fichier)).toThrow("step-perime");
+  }
+  expect(() => exporterLocauxIfc(modeleVide(),r,options)).toThrow("modele-perime");
+  expect(() => exporterLocauxIfc(m,{ ...r, lignes: [] },options)).toThrow("releve-perime");
+  expect(importerIfcAvecLocaux(m,source,choix,"bis").lignes[0]?.refus).toBe("deja-importe");
+});
+
+it("ne relâche pas la saisie manuelle et ne fabrique aucun champ", () => {
+  const r = importer(source.replace("'Reference'", "'Autre'").replace("'Salle'", "$").replace("'Height'", "'Autre'"));
+  const l = locauxTries(r.modele)[0]!;
+  expect(l).toMatchObject({ numero: "", nom: "", ifc: { numero: null, longName: null, hauteur: null } });
+  expect(mesurerLocal(r.modele,l).hauteur).toBeNull();
+  expect(estLocal(l.id, l)).toBe(true);
+  expect(estLocal(l.id, { ...l, ifc: undefined })).toBe(false);
+  expect(estLocal(l.id, { ...l, ifc: { ...l.ifc, classe: "IFCWALL" } })).toBe(false);
+  expect(modifierLocal(r.modele,l.id,{ numero:"", nom:"X" })).toEqual({ ok:false, erreur:"numero" });
+  const sans = { ...r.modele, annotations: { ...r.modele.annotations!, locaux: {} } };
+  expect(creerLocal(sans,l.face,{ numero:"1", nom:"" })).toEqual({ ok:false, erreur:"face" });
+  expect(lireSaisieLocal({ numero:"", nom:"X", usage:"", hauteur:"" })).toEqual({ erreur:"numero" });
+});
+
+it("refuse les deux numéros fournis identiques, même si leurs GUID diffèrent", () => {
+  const deux = source.replace("#13=IFC", `#41=IFCSPACE('${guidIfc("bis")}',$,$,$,$,#9,#13,$,.ELEMENT.,.SPACE.,$);\n#13=IFC`)
+    .replaceAll("(#12)", "(#12,#41)");
+  expect(importer(deux).lignes.map(l => l.refus)).toEqual(["numero-pris","numero-pris"]);
+  expect(importer(deux.replace(guidIfc("bis"),g)).lignes.map(l => l.refus)).toEqual(["globalid-duplique","globalid-duplique"]);
+});
+
+it.each([
+  ["#5,(#12)", "#5,(#13)", "agregation-absente"],
+  ["#5,(#12)", "#5,(#12,#12)", "agregation-ambigue"],
+  ["#5,(#12)", "#1,(#12)", "parent-non-etage"],
+  ["#6,#10", "#7,#10", "placement-non-concordant"],
+  ["PLACEMENT(#31,#7)", "PLACEMENT(#6,#7)", "placement-non-concordant"],
+  [".LENGTHUNIT.,$", ".LENGTHUNIT.,.MILLI.", "unite-longueur-incompatible"],
+  ["#19,#16", "#19,#17", "contour-ouvert"],
+  ["#17,#18", "#18,#17", "auto-intersection"],
+  ["(#15)", "(#15,#15)", "contours-multiples-ou-absents"],
+  ["'R12'", "'R123456789012345'", "libelle-trop-long"],
+  [g, "abc", "espace-non-concordant"],
+  ["(#14)", "(#14,#42)", "trou-en-contact"],
+])("refuse sans géométrie orpheline · %s → %s", (a,b,motif) => {
+  const t = source.replace(a,b).replace("#40=IFC", `#42=IFCSHAPEREPRESENTATION(#40,'Body','SweptSolid',(#43));
+#43=IFCEXTRUDEDAREASOLID(#44,#10,#45,3.);
+#44=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#15,(#15));
+#45=IFCDIRECTION((0.,0.,1.));
+#40=IFC`);
+  const r = importer(t);
+  expect(r.lignes[0]?.refus).toBe(motif);
+  expect(r.modele.racine.faces).toEqual({});
+  expect(locauxTries(r.modele)).toHaveLength(0);
+  expect(exporterLocauxIfc(r.modele,r,options).lignes[0]?.motifs).toContain(motif);
+});
+
+it("ne confond ni classe, ni ordre, ni niveaux homonymes", () => {
+  expect(importer(source.replace("IFCSPACE(","IFCZONE(")).lignes).toEqual([]);
+  expect(importer(source,false).lignes[0]?.refus).toBe("niveau-non-cree");
+  const t = source.replace("#5=IFC", `#50=IFCBUILDINGSTOREY('${guidIfc("autre")}',$,'N',$,$,#6,$,$,.ELEMENT.,0.);\n#5=IFC`);
+  const r = importer(t.replace(/DATA;([\s\S]*)ENDSEC;/, (_,bloc:string) => "DATA;" + bloc.split("\n").reverse().join("\n") + "ENDSEC;"));
+  expect(r.lignes[0]?.niveauId).toBe(Object.values(r.modele.annotations!.niveaux!).find(n => n.altitude === 3)?.id);
+  expect(r.lignes[0]?.refus).toBeNull();
+});
+
+it("refuse le STEP tronqué et ne choisit aucune des définitions concurrentes", () => {
+  const double = importer(source.replace("#13=IFC","#12=IFC"));
+  expect(double.lignes).toEqual([]);
+  expect(double.refusDefinitions).toEqual([{ reference:12, motif:"definition-step-dupliquee" }]);
+  expect(() => importer(source.slice(0,-20))).toThrow("step-incomplet");
+});
+
+it("trace le GUID renouvelé en cas de conflit au retour", () => {
+  const r = importer(source.replace(g,guidIfc("projet")));
+  const ligne = exporterLocauxIfc(r.modele,r,options).lignes[0]!;
+  expect(ligne.retour).toContain("globalid-renouvele");
+  expect(ligne.emis).not.toBe(ligne.globalId);
+});
+
+it.each([
+  ["-0.0078125", "-0.0078125", -0.0078125, -0.007812],
+  ["0.", "0.", 0, 0],
+  ["$", "3.", null, 3],
+] as const)("conserve les cotes distinctes · Elevation %s et placement %s", (elevation,z,coteSource,coteImportee) => {
+  const r = importer(source.replace(".ELEMENT.,3.", ".ELEMENT.," + elevation).replace("0.,0.,3.", "0.,0.," + z));
+  expect(r.lignes[0]).toMatchObject({ coteSource, coteImportee, referenceEtage:5, referenceRelation:20, refus:null });
+  const local = locauxTries(r.modele)[0]!;
+  expect(mesurerLocal(r.modele,local).altitude).toBe(coteImportee);
+  expect(local.ifc).toMatchObject({ coteSource, coteImportee });
+  expect(r.lignes[0]!.motifs.includes("elevation-absente")).toBe(coteSource === null);
+  for (const schema of SCHEMAS_IFC) {
+    const l = exporterLocauxIfc(r.modele,r,{ ...options,schema }).lignes[0]!;
+    expect(l.coteReemise).toBe(coteImportee);
+    expect(l.retour).not.toContain("cote-modifiee");
+  }
+});
+
+it("deux niveaux de même nom et de même cote conservent deux identités", () => {
+  const t = source.replace("#5=IFC", `#50=IFCBUILDINGSTOREY('${guidIfc("homonyme")}',$,'N',$,$,#6,$,$,.ELEMENT.,3.);\n#5=IFC`);
+  const r = importer(t);
+  const niveaux = Object.values(r.modele.annotations!.niveaux!);
+  expect(niveaux).toHaveLength(2);
+  const lie = niveaux.find(n => n.nom === "N (2)")!;
+  expect(r.lignes[0]).toMatchObject({ referenceEtage:5, etageGlobalId:guidIfc("e"), niveauId:lie.id, refus:null });
+  expect(mesurerLocal(r.modele,locauxTries(r.modele)[0]!).niveau?.id).toBe(lie.id);
+  expect(exporterLocauxIfc(r.modele,r,options).lignes[0]!.retour).not.toContain("etage-perdu");
+});
+
+it("refuse un placement en contradiction avec la cote, dans les deux sens", () => {
+  for (const t of [source.replace(".ELEMENT.,3.",".ELEMENT.,4."),source.replace("0.,0.,3.","0.,0.,4.")]) {
+    expect(importer(t).lignes[0]?.refus).toBeTruthy();
+  }
+});
+
+// Cas de sauvegarde construit directement pour tester le contrat du document
+// indépendamment de l'import. Le plafond visible ne fournit aucune hauteur IFC.
+function documentIfc() {
+  const a = ajouterNiveau(modeleVide(), { nom: "N", altitude: 3, hauteur: 4 });
+  if (!a.ok) throw new Error(a.erreur);
+  const sol = ajouterRectangle(a.modele, v3(0,0,3), v3(2,0,0), v3(0,4,0)).modele;
+  const plafond = ajouterRectangle(sol, v3(0,0,7), v3(2,0,0), v3(0,4,0)).modele;
+  const face = Object.keys(sol.racine.faces)[0]!;
+  const ifc: SourceLocalIfc = {
+    classe: "IFCSPACE", reference: 12, globalId: g, etageGlobalId: guidIfc("e"),
+    referenceEtage: 5, referenceRelation: 20, coteSource: 3, coteImportee: 3, niveauId: a.id,
+    name: "A", longName: null, code: "A", numero: null, aireDeclaree: null, aireNette: 7.9, hauteur: null,
+  };
+  const local = { id: "l100", face, numero: "", nom: "", ifc };
+  const modele = { ...plafond, prochainId: 101, annotations: { ...plafond.annotations!, locaux: { l100: local } } };
+  return { modele, local, plafond };
+}
+
+it("hors raccord · une hauteur mesurable ne remplace pas la déclaration absente", () => {
+  const { modele, local, plafond } = documentIfc();
+  expect(lireModelePlanche(JSON.parse(JSON.stringify(modele)))).not.toBeNull();
+  expect(mesurerLocal(modele,local)).toMatchObject({ surface: 8, hauteur: null, volume: null, origineHauteur: null });
+  expect(creerLocal(plafond,local.face,{ numero:"", nom:"Salle" })).toEqual({ ok:false, erreur:"numero" });
+  expect(creerLocal(plafond,local.face,{ numero:"A", nom:"" })).toEqual({ ok:false, erreur:"nom" });
+  const manuel = creerLocal(plafond,local.face,{ numero:"A", nom:"Salle" });
+  if (!manuel.ok) throw new Error(manuel.erreur);
+  expect(mesurerLocal(manuel.modele,locauxTries(manuel.modele)[0]!)).toMatchObject({ hauteur: 4, origineHauteur: "mesuree" });
+});
+
+it("hors raccord · refuse une provenance incohérente dans le document", () => {
+  const { local } = documentIfc();
+  for (const modif of [{ referenceEtage: 12 }, { referenceRelation: 5 }, { classe:"IFCZONE" },
+    { etageGlobalId:g }, { numero:"01" }, { longName:"Salle" }, { hauteur:0 }, { coteImportee:Infinity }]) {
+    expect(estLocal(local.id,{ ...local, ifc: { ...local.ifc, ...modif } }), JSON.stringify(modif)).toBe(false);
+  }
+});
+
+it.each(SCHEMAS_IFC)("hors raccord · %s conserve Name sans numéro et évite un repli au bâtiment", schema => {
+  const { modele } = documentIfc();
+  const fichier = exporterIfcStructure(modele,{ ...options, schema });
+  expect(fichier.objets).toBe(1);
+  expect(fichier.globalIds).toEqual([guidIfc("objet|racine"),g]);
+  const espaces = [...lireStep(fichier.contenu).entites.values()].filter(e => e.type === "IFCSPACE");
+  expect(espaces).toHaveLength(1);
+  expect(texteDe(espaces[0]!.args[2])).toBe("A");
+  expect(espaces[0]!.args[7]).toBeNull();
+  const sans = { ...modele, annotations: { ...modele.annotations, niveaux: {} } };
+  const retour = exporterIfcStructure(sans,{ ...options,schema });
+  expect(retour.locaux).toBe(0);
+  expect(retour.contenu).not.toContain("=IFCSPACE(");
+});
+
+it("ignore DATA et les pseudo-définitions dans les chaînes et commentaires", () => {
+  const t = source.replace("HEADER;", "HEADER; FILE_DESCRIPTION(('DATA; #12=IFCSPACE();'),'2;1'); /* DATA; #12= */");
+  expect(importer(t).lignes[0]?.refus).toBeNull();
+  const double = importer(t.replace("#13=IFC","#12=IFC"));
+  expect(double.lignes).toEqual([]);
+  expect(double.refusDefinitions).toEqual([{ reference:12, motif:"definition-step-dupliquee" }]);
+});
+
+it("refuse au rechargement le doublon de GlobalId, avant toute réutilisation du support", () => {
+  const { modele } = importer();
+  const local = locauxTries(modele)[0]!;
+  const copie = JSON.parse(JSON.stringify(modele));
+  copie.annotations.locaux.bis = { ...local, id:"bis" };
+  const motifs: string[] = [];
+  expect(lireModelePlanche(copie,m => motifs.push(m))).toBeNull();
+  expect(motifs).toEqual(["globalid-local-ifc-duplique"]);
+});
+
+it("invalide un support déplacé ou déformé", () => {
+  const { modele } = importer();
+  const local = locauxTries(modele)[0]!;
+  const s = local.ifc!.support!;
+  for (const deplacer of [true,false]) {
+    const copie = JSON.parse(JSON.stringify(modele));
+    const c = copie.definitions[s.definition].contenu;
+    if (deplacer) copie.racine.occurrences[s.occurrence].transformation[12] = 1;
+    else c.sommets[c.faces[local.face].exterieur[0]].position.x += 1;
+    expect(mesurerLocal(copie,local).surface).toBeNull();
+    expect(lireModelePlanche(copie)).toBeNull();
+    expect(exporterIfcStructure(copie,options).contenu).not.toContain("=IFCSPACE(");
+  }
+});
+
+it("ne retire que les répétitions exactes consécutives", () => {
+  const texte = source.replace("#17,#18,#19,#16","#17,#17,#18,#19,#16,#16");
+  const r = importer(texte);
+  expect(r.lignes[0]?.surface).toBe(8);
+  expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes[0]).toHaveLength(7);
+  expect(importer(texte.replace("#17,#17","#17,#41").replace("#40=","#41=IFCCARTESIANPOINT((2.,0.000000001));\n#40="))
+    .lignes[0]?.refus).toMatch(/^sommets-sous-tolerance .*distance 1e-9 m$/);
+  expect(importer(texte.replace("#17,#17","#17,#19")).lignes[0]?.refus).toBe("sommet-repete");
+});
+
+it("relit un trou explicite et refuse les vides dégénérés, extérieurs ou en contact", () => {
+  const t = source.replace("(#14)","(#14,#42)").replace("#40=",`#42=IFCSHAPEREPRESENTATION(#40,'Body','SweptSolid',(#43));
+#43=IFCEXTRUDEDAREASOLID(#44,#10,#45,3.);
+#44=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#15,(#46));
+#45=IFCDIRECTION((0.,0.,1.));
+#46=IFCPOLYLINE((#47,#48,#49,#47));
+#47=IFCCARTESIANPOINT((0.5,1.));
+#48=IFCCARTESIANPOINT((1.5,1.));
+#49=IFCCARTESIANPOINT((0.5,2.));
+#40=`);
+  const r = importer(t);
+  expect(r.lignes[0]?.surface).toBe(7.5);
+  for (const schema of SCHEMAS_IFC) {
+    const retour = exporterLocauxIfc(r.modele,r,{ ...options,schema });
+    expect(retour.lignes[0]?.retour).toEqual(["numero-non-reemis","hauteur-non-reemis"]);
+    expect(importer(retour.fichier.contenu).lignes[0]).toMatchObject({ surface:7.5, aireNette:7.9, aireDeclaree:null });
+  }
+  expect(importer(t.replace("#48,#49","#48,#48")).lignes[0]?.refus).toBe("trou-degenere");
+  expect(importer(t.replace("0.5,1.","0.,1.")).lignes[0]?.refus).toBe("trou-en-contact");
+  expect(importer(t.replaceAll("0.5,","3.5,").replace("1.5,","4.5,")).lignes[0]?.refus).toBe("trou-hors-surface");
+});
+
+it.each(SCHEMAS_IFC)("raccord lecteur %s · le séparateur commenté et le nom de propriété ne changent pas l’identité", schema => {
+  const t = source.replace("'IFC4'", "'" + schema + "'");
+  for (const texte of [
+    t.replace("#20=", "#20/* note */="),
+    t.replace("'Reference'", "'" + g + "'"),
+  ]) {
+    expect.soft(importer(texte).lignes[0]).toMatchObject({ globalId:g, refus:null, surface:8 });
+  }
+});
+
+it.each(SCHEMAS_IFC)("raccord lecteur %s · aucun gagnant, seul le local dépendant est refusé", schema => {
+  const bis = guidIfc("autre");
+  const t = source.replace("'IFC4'", "'" + schema + "'").replace("#13=IFC", `#41=IFCSPACE('${bis}',$,'B',$,$,#9,#42,'Bureau',.ELEMENT.,.SPACE.,$);
+#42=IFCPRODUCTDEFINITIONSHAPE($,$,(#43));
+#43=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#44));
+#44=IFCPOLYLINE((#16,#17,#18,#19,#16));
+#45=IFCRELAGGREGATES('${guidIfc("autre-lien")}',$,$,$,#5,(#41));
+#13=IFC`);
+  for (const [id, contenu] of [
+    [20, `IFCRELAGGREGATES('${guidIfc("autre-parent")}',$,$,$,#1,(#12))`],
+    [15, "IFCPOLYLINE((#16,#17,#18,#16))"],
+    [26, "IFCQUANTITYAREA('NetFloorArea',$,$,9.,$)"],
+  ] as const) {
+    const variante = "#" + id + "/* note */=" + contenu + ";";
+    const ligne = t.split("\n").find(l => l.startsWith("#" + id + "="))!;
+    for (const paire of [[ligne,variante],[variante,ligne]]) {
+      const r = importer(t.replace(ligne,paire.join("\n")));
+      expect(r.refusDefinitions).toEqual([{ reference:id, motif:"definition-step-dupliquee" }]);
+      expect(r.lignes).toMatchObject([
+        { globalId:g, refus:"definition-step-dupliquee", localId:null, surface:null },
+        { globalId:bis, refus:null, surface:8 },
+      ]);
+      expect(locauxTries(r.modele)).toHaveLength(1);
+    }
+  }
+});
+
+it("raccord lecteur · une référence répétée hors du chemin du local reste signalée et liée au relevé", () => {
+  const intact = importer();
+  const texte = source.replace("#40=", `#51=IFCCARTESIANPOINT((1.,0.));
+#51/* note */=IFCCARTESIANPOINT((2.,0.));
+#51=IFCCARTESIANPOINT((3.,0.));
+#40=`);
+  const r = importer(texte);
+  expect(r.lignes).toEqual(intact.lignes);
+  expect(r.refusDefinitions).toEqual([{ reference:51, motif:"definition-step-dupliquee" }]);
+  expect(exporterLocauxIfc(r.modele,r,options).refusDefinitions).toEqual(r.refusDefinitions);
+  expect(() => exporterLocauxIfc(r.modele,{ ...r, refusDefinitions:[] },options)).toThrow("releve-perime");
+});
+
+function deuxBureaux(schema: string, numero: string) {
+  const bis = guidIfc("bureau");
+  const t = source.replace("'IFC4'", "'" + schema + "'").replace("#40=", `#41=IFCSPACE('${bis}',$,'B',$,$,#9,#42,'Bureau',.ELEMENT.,.SPACE.,$);
+#42=IFCPRODUCTDEFINITIONSHAPE($,$,(#43));
+#43=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#44));
+#44=IFCPOLYLINE((#45,#46,#47,#48,#45));
+#45=IFCCARTESIANPOINT((3.,0.));
+#46=IFCCARTESIANPOINT((6.,0.));
+#47=IFCCARTESIANPOINT((6.,4.));
+#48=IFCCARTESIANPOINT((3.,4.));
+#49=IFCRELAGGREGATES('${guidIfc("lien-b")}',$,$,$,#5,(#41));
+#50=IFCPROPERTYSET('${guidIfc("jeu-b")}',$,'Pset_SpaceCommon',$,(#51));
+#51=IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('${numero}'),$);
+#52=IFCRELDEFINESBYPROPERTIES('${guidIfc("num-b")}',$,$,$,(#41),#50);
+#40=`);
+  return { t, bis };
+}
+
+for (const numero of ["R12", "R13"]) {
+  for (const variante of ["identique", "quantité avant", "quantité après"]) {
+    it.each(SCHEMAS_IFC)(`R2 %s · #23 ${variante}, B en ${numero}`, schema => {
+      const { t, bis } = deuxBureaux(schema, numero);
+      const conflit = numero === "R12";
+      const avant = importer(t);
+      expect(avant.lignes.map(l => l.refus)).toEqual(conflit ? ["numero-pris","numero-pris"] : [null,null]);
+      const ligne = t.split("\n").find(l => l.startsWith("#23="))!;
+      const autre = variante === "identique" ? ligne : ligne.replace("#21", "#24");
+      const paire = variante === "quantité avant" ? [autre,ligne] : [ligne,autre];
+      const r = importer(t.replace(ligne, paire.join("\n")));
+      expect(r.refusDefinitions).toEqual([{ reference:23, motif:"definition-step-dupliquee" }]);
+      expect(r.lignes).toMatchObject([
+        { globalId:g, refus:"definition-step-dupliquee", localId:null, surface:null },
+        conflit ? { globalId:bis, refus:"numero-pris", localId:null, surface:null }
+          : { globalId:bis, numero, refus:null, surface:12, referenceEtage:5, referenceRelation:49 },
+      ]);
+      expect(locauxTries(r.modele).map(l => l.ifc?.globalId)).toEqual(conflit ? [] : [bis]);
+    });
+  }
+}
+
+for (const ids of [[21], [22], [21,22], [21,23], [22,23], [21,22,23]]) {
+  for (const numero of ["R12","R13"]) {
+    it.each(SCHEMAS_IFC)(`R3 %s · doublons ${ids.join("+")}, B en ${numero}`, schema => {
+      const { t, bis } = deuxBureaux(schema, numero);
+      const conflit = numero === "R12";
+      const avant = importer(t);
+      expect(avant.lignes.map(l => l.refus)).toEqual(conflit ? ["numero-pris","numero-pris"] : [null,null]);
+      const double = t.split("\n").flatMap(l => ids.some(id => l.startsWith("#" + id + "=")) ? [l,l] : [l]);
+      const r = importer(double.join("\n"));
+      expect(r.refusDefinitions.map(d => d.reference)).toEqual(ids);
+      expect(r.lignes).toMatchObject([
+        { globalId:g, numero:null, refus:"definition-step-dupliquee", localId:null, surface:null },
+        conflit ? { globalId:bis, refus:"numero-pris", localId:null, surface:null }
+          : { globalId:bis, numero, refus:null, surface:12, referenceEtage:5, referenceRelation:49 },
+      ]);
+      expect(locauxTries(r.modele).map(l => l.ifc?.globalId)).toEqual(conflit ? [] : [bis]);
+    });
+  }
+}
+
+it.each(SCHEMAS_IFC)("R3 %s · les deux numéros concurrents restent réservés dans les deux ordres", schema => {
+  for (const numero of ["R12", "R14"]) {
+    const { t } = deuxBureaux(schema, numero);
+    const ligne = t.split("\n").find(l => l.startsWith("#22="))!;
+    const autre = ligne.replace("R12", " r14 ");
+    for (const paire of [[ligne,autre],[autre,ligne]]) {
+      const r = importer(t.replace(ligne,paire.join("\n")));
+      expect(r.lignes.map(l => l.refus)).toEqual(["definition-step-dupliquee","numero-pris"]);
+      expect(locauxTries(r.modele)).toHaveLength(0);
+    }
+  }
+});

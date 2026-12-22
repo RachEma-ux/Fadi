@@ -2,7 +2,7 @@
  * Locaux (pièces) de la Planche (cas 4 du catalogue des extensions, étape 3 : D9-F10-016). Pur : ni React, ni DOM.
  *
  * Un local (`annotations.locaux`, préfixe « l ») porte numéro, nom et usage, et s'appuie sur une face de sol
- * horizontale de la racine. Tout le reste est **calculé** à chaque lecture depuis la géométrie, donc suit les parois
+ * horizontale de la racine ou d’un support IFC isolé. Tout le reste est **calculé** à chaque lecture depuis la géométrie, donc suit les parois
  * quand elles bougent :
  * - surface nette (trous déduits), périmètre du contour extérieur, centre de l'étiquette ;
  * - niveau : celui dont l'altitude est celle de la face (au millimètre), sinon aucun ;
@@ -11,8 +11,9 @@
  * Une face disparue (fusionnée, effacée) donne un « contour ouvert » ; une face inclinée, un contour « non horizontal » :
  * jamais une surface fausse. Création, modification et suppression : un pas d'annulation chacune.
  */
+import { sha256Hex } from "./empreinte.js";
 import type { Local, Niveau } from "./annotations.js";
-import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
+import { IDENTITE, type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
 import { etageVoisin, niveauxTries } from "./niveaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
@@ -70,7 +71,30 @@ const texte = (v: unknown, max: number, vide: boolean): v is string => typeof v 
 export function estLocal(id: Id, v: unknown): v is Local {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const l = v as Record<string, unknown>;
-  return l["id"] === id && texte(l["numero"], NUMERO_LOCAL_MAX, false) && texte(l["nom"], NOM_LOCAL_MAX, false) && (l["usage"] === undefined || texte(l["usage"], NOM_LOCAL_MAX, false)) && typeof l["face"] === "string" && l["face"] !== "" && (l["hauteur"] === undefined || (fini(l["hauteur"]) && l["hauteur"] > 0)) && (l["fauxPlafond"] === undefined || (fini(l["fauxPlafond"]) && l["fauxPlafond"] >= 0));
+  const source = l["ifc"];
+  if (source !== undefined) {
+    if (!source || typeof source !== "object") return false;
+    const s = source as Record<string, unknown>;
+    const support = s["support"] as Record<string, unknown> | undefined;
+    if (support !== undefined) {
+      const hash = (x: unknown) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x);
+      if (!support || !texte(support["occurrence"], Infinity, false) || !texte(support["definition"], Infinity, false)
+        || !hash(support["empreinte"]) || !hash(support["fichier"]) || !Array.isArray(support["brutes"])
+        || !support["brutes"].length || !support["brutes"].every(b => Array.isArray(b) && b.length >= 3
+          && b.every(p => p && fini(p.x) && fini(p.y) && fini(p.z)))) return false;
+    }
+    const guid = (x: unknown) => typeof x === "string" && /^[0-3][0-9A-Za-z_$]{21}$/.test(x);
+    const references = [s["reference"], s["referenceEtage"], s["referenceRelation"]];
+    if (s["classe"] !== "IFCSPACE" || !guid(s["globalId"]) || !guid(s["etageGlobalId"]) ||
+        s["globalId"] === s["etageGlobalId"] || !texte(s["niveauId"], Infinity, false) ||
+        new Set(references).size !== 3 || !references.every(ref => Number.isSafeInteger(ref) && Number(ref) > 0) ||
+        !fini(s["coteImportee"]) || (s["coteSource"] !== null && !fini(s["coteSource"])) ||
+        !["name", "longName", "code", "numero"].every(k => s[k] === null || typeof s[k] === "string") ||
+        !["aireDeclaree", "aireNette", "hauteur"].every(k => s[k] === null || (fini(s[k]) && s[k] >= 0)) ||
+        s["hauteur"] === 0 || (l["numero"] === "" && s["numero"] !== null) ||
+        (l["nom"] === "" && String(s["longName"] ?? "").trim())) return false;
+  }
+  return l["id"] === id && texte(l["numero"], NUMERO_LOCAL_MAX, source !== undefined && l["numero"] === "") && texte(l["nom"], NOM_LOCAL_MAX, source !== undefined && l["nom"] === "") && (l["usage"] === undefined || texte(l["usage"], NOM_LOCAL_MAX, false)) && typeof l["face"] === "string" && l["face"] !== "" && (l["hauteur"] === undefined || (fini(l["hauteur"]) && l["hauteur"] > 0)) && (l["fauxPlafond"] === undefined || (fini(l["fauxPlafond"]) && l["fauxPlafond"] >= 0));
 }
 
 /** Saisie du panneau lue (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
@@ -212,14 +236,32 @@ export function modifierFauxPlafond(m: Modele, id: Id, fauxPlafond: number | nul
   return { ok: true, modele, id };
 }
 
+export function empreinteSolIfc(pos: ReturnType<typeof positionsFace>) {
+  return sha256Hex(JSON.stringify([pos.exterieur, ...pos.trous].map(b => b.map(p => [p.x,p.y,p.z]))));
+}
+
+/** Un support IFC déplacé ou altéré ne peut plus justifier les quantités de la source. */
+export function solLocalIfc(m: Modele, l: Local) {
+  const s = l.ifc?.support;
+  if (!s || !l.ifc || m.annotations?.niveaux?.[l.ifc.niveauId]?.altitude !== l.ifc.coteImportee) return null;
+  const o = m.racine.occurrences[s.occurrence];
+  const c = m.definitions[s.definition]?.contenu;
+  const f = c?.faces[l.face];
+  if (!o || o.definition !== s.definition || !IDENTITE.every((v,i) => o.transformation[i] === v)
+      || !c || !f || Object.keys(c.faces).length !== 1 || Object.keys(c.occurrences).length) return null;
+  const pos = positionsFace(c,f);
+  return empreinteSolIfc(pos) === s.empreinte ? { f, pos } : null;
+}
+
 /** Mesures d'un local d'après la géométrie courante. */
 export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null } as const;
-  const f = m.racine.faces[l.face];
+  const sol = l.ifc?.support ? solLocalIfc(m,l) : null;
+  const f = l.ifc?.support ? sol?.f : m.racine.faces[l.face];
   const declaree = l.hauteur ?? null;
   if (!f) return { local: l, etat: "contour-ouvert", ...vide, hauteur: declaree, origineHauteur: declaree === null ? null : "declaree" };
   if (!horizontale(f)) return { local: l, etat: "non-horizontal", ...vide, hauteur: declaree, origineHauteur: declaree === null ? null : "declaree" };
-  const pos = positionsFace(m.racine, f);
+  const pos = sol?.pos ?? positionsFace(m.racine, f);
   const surface = len(newell(pos.exterieur)) / 2 - pos.trous.reduce((s, t) => s + len(newell(t)) / 2, 0);
   let perimetre = 0;
   for (let i = 0; i < pos.exterieur.length; i++) {
@@ -229,8 +271,8 @@ export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   }
   const altitude = pos.exterieur.reduce((s, p) => s + p.z, 0) / pos.exterieur.length;
   const centre = centreEtiquette(pos, altitude);
-  const niveau = niveauxTries(m).find((n) => Math.abs(n.altitude - altitude) <= EPS_NIVEAU) ?? null;
-  const mesuree = declaree === null ? hauteurMesuree(m, centre, f.id) : null;
+  const niveau = niveauxTries(m).find((n) => (!l.ifc || n.id === l.ifc.niveauId) && Math.abs(n.altitude - altitude) <= EPS_NIVEAU) ?? null;
+  const mesuree = declaree === null && !l.ifc ? hauteurMesuree(m, centre, f.id) : null;
   const hauteur = declaree ?? mesuree;
   const libre = hauteurLibreDe(m, l, niveau, centre);
   return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, ...libre };
@@ -298,7 +340,7 @@ export function modifierLocal(m: Modele, id: Id, v: ValeursLocal): ResultatLocal
   const e = valider(m, v, id);
   if (e) return refus(e);
   const modele = modifierAnnotations(m, (a) => {
-    a.locaux[id] = { id, numero: v.numero.trim(), nom: v.nom.trim(), ...(v.usage ? { usage: v.usage.trim() } : {}), face: l.face, ...(v.hauteur !== undefined ? { hauteur: v.hauteur } : {}), ...(l.fauxPlafond !== undefined ? { fauxPlafond: l.fauxPlafond } : {}) };
+    a.locaux[id] = { id, ...(l.ifc ? { ifc: l.ifc } : {}), numero: v.numero.trim(), nom: v.nom.trim(), ...(v.usage ? { usage: v.usage.trim() } : {}), face: l.face, ...(v.hauteur !== undefined ? { hauteur: v.hauteur } : {}), ...(l.fauxPlafond !== undefined ? { fauxPlafond: l.fauxPlafond } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }

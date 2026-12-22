@@ -35,7 +35,7 @@ import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccor
 import { axesQuadrillage, type PointDeBase, estFacteurProjection } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { locauxTries, mesurerLocal, solLocalIfc } from "./locaux.js";
 import { dimensionsMurConservees, mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { classificationsDe, cleTable } from "./classification.js";
@@ -759,7 +759,7 @@ export function maillagesDeLecture(l: LectureIfcStructure): MaillageLu[] {
   return l.objets.map((o) => ({ nom: o.nom, positions: o.positions, triangles: o.triangles }));
 }
 
-export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: ChoixImportIfc, fichier: string): ResultatImportIfcStructure {
+export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: ChoixImportIfc, fichier: string, niveauImporte?: (globalId: string, id: Id) => void): ResultatImportIfcStructure {
   // Un contenu par objet, gardé avec son objet (les objets sans triangle utile ne sont pas posés).
   const paires: { objet: ObjetIfcStructure; contenu: ContenuImporte }[] = [];
   let ignores = 0;
@@ -802,6 +802,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
       pris.add(nom.toLocaleLowerCase("fr"));
       modele = a.modele;
       niveaux++;
+      niveauImporte?.(e.globalId, a.id);
       const ids = parEtage.get(e.globalId) ?? [];
       if (ids.length > 0) modele = rattacherOccurrencesNiveau(modele, ids, a.id).modele;
     });
@@ -1253,8 +1254,13 @@ const reel = (x: number, decimales = 6): string => {
   return t.endsWith(".") ? t : t.includes(".") ? t : `${t}.`;
 }
 
-export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
-  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()]);
+function maillagesIfc(m: Modele) {
+  const supports = new Set(locauxTries(m).flatMap(l => l.ifc?.support && solLocalIfc(m,l) ? [l.ifc.support.occurrence] : []));
+  return maillagesPlanche(m).filter(x => !supports.has(x.id));
+}
+
+export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure, espacesEmis?: Map<Id, string>): ExportIfcStructure {
+  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()],espacesEmis);
 }
 
 /** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
@@ -1297,7 +1303,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
   }
 }
 
-function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = []): ExportIfcStructure {
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = [], espacesEmis?: Map<Id, string>): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -1416,7 +1422,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   let renouveles = 0;
   // Un escalier décomposé est écrit par ses parties : son maillage d'un seul tenant n'est pas repris.
   const decomposes = new Map(escaliers.map((x) => [x.occurrence, x] as const));
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0 && !decomposes.has(x.id));
+  const maillages = maillagesIfc(m).filter((x) => x.triangles.length > 0 && !decomposes.has(x.id));
   // (F16, lot 1) Murs d'un type (cas 4, #584) : rattachés à leur IfcWallType ; un mur qui n'a plus les couches de son type
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
@@ -1627,21 +1633,65 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const contenancesDifferees = pansEmis.size > 0 || escaliersImportes.groupes.length > 0;
   if (!contenancesDifferees) ecrireContenances();
 
-  // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
+  // Le repère local hérite du Z de l’étage. Les vides nécessitent de vraies bornes de face.
+  function representationSol(pos: NonNullable<ReturnType<typeof solLocalIfc>>["pos"]) {
+    const points = pos.exterieur.map(p => e(`IFCCARTESIANPOINT((${reel(p.x,9)},${reel(p.y,9)}))`));
+    const refs = (ids: number[]) => ids.map(id => "#" + id).join(",");
+    const poly = e(`IFCPOLYLINE((${refs([...points,points[0]!])}))`);
+    const representations = [e(`IFCSHAPEREPRESENTATION(#${contexte},'FootPrint','Curve2D',(#${poly}))`)];
+    if (pos.trous.length) {
+      const bornes = [pos.exterieur,...pos.trous].map((boucle,i) => {
+        const pts = boucle.map(p => e(`IFCCARTESIANPOINT((${reel(p.x,9)},${reel(p.y,9)},0.))`));
+        const anneau = e(`IFCPOLYLOOP((${refs(pts)}))`);
+        return e(`${i ? "IFCFACEBOUND" : "IFCFACEOUTERBOUND"}(#${anneau},.T.)`);
+      });
+      const face = e(`IFCFACE((${refs(bornes)}))`);
+      const ensemble = e(`IFCCONNECTEDFACESET((#${face}))`);
+      const surface = e(`IFCFACEBASEDSURFACEMODEL((#${ensemble}))`);
+      representations.push(e(`IFCSHAPEREPRESENTATION(#${contexte},'Body','SurfaceModel',(#${surface}))`));
+    }
+    return "#" + e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${refs(representations)}))`);
+  }
+
   const locaux = locauxTries(m);
   const parStructure = new Map<number, number[]>();
   const espaces = new Map<Id, { readonly entite: number; readonly z0: number }>();
+  const reservesLocaux = new Set([...gidsBaies, ...l.flatMap(ligne => /^#\d+=IFC\w+\('([\w$]{22})'/.exec(ligne)?.[1] ?? [])]);
+  for (const s of [batiment, ...etage.values()]) reservesLocaux.add(guidIfc(`locaux|${s}`));
   for (const lc of locaux) {
     const mesure = mesurerLocal(m, lc);
     const nv = mesure.niveau ? niveaux.find((x) => x.id === mesure.niveau!.id) : undefined;
+    if (lc.ifc && !nv) continue;
     const pl = e(`IFCLOCALPLACEMENT(#${nv ? placementEtage.get(nv.id) : placementBat},#${axes})`);
-    const sp = ifc2x3
-      ? e(`IFCSPACE('${guidIfc(`local|${lc.id}`)}',${hist},${chaineIfc(lc.numero)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},$,${chaineIfc(lc.nom)},.ELEMENT.,.INTERNAL.,$)`)
-      : e(`IFCSPACE('${guidIfc(`local|${lc.id}`)}',${hist},${chaineIfc(lc.numero)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},$,${chaineIfc(lc.nom)},.ELEMENT.,.NOTDEFINED.,$)`);
+    let gid = lc.ifc?.globalId ?? guidIfc(`local|${lc.id}`);
+    if (reservesLocaux.has(gid)) {
+      renouveles++;
+      for (let k = 0; reservesLocaux.has(gid); k++) gid = guidIfc(`local|${lc.id}|${k}`);
+    }
+    reservesLocaux.add(gid);
+    const valeur = (v: string | null) => v === null ? "$" : chaineIfc(v);
+    const nom = lc.ifc && lc.nom === (lc.ifc.longName ?? "").trim() ? lc.ifc.longName : lc.nom;
+    const name = lc.ifc ? lc.ifc.name : lc.numero;
+    const sol = solLocalIfc(m,lc);
+    const forme = sol ? representationSol(sol.pos) : "$";
+    const sp = e(`IFCSPACE('${gid}',${hist},${valeur(name)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},${forme},${valeur(nom)},.ELEMENT.,${ifc2x3 ? ".INTERNAL." : ".NOTDEFINED."},$)`);
+    if (lc.ifc && sol) {
+      const lier = (jeu: number, cle: string) =>
+        e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(cle+"|relation|"+lc.id)}',${hist},$,$,(#${sp}),#${jeu})`);
+      if (lc.ifc.aireNette !== null) {
+        const q = e(`IFCQUANTITYAREA('NetFloorArea',$,$,${reel(lc.ifc.aireNette,9)}${ifc2x3 ? "" : ",$"})`);
+        lier(e(`IFCELEMENTQUANTITY('${guidIfc("net|"+lc.id)}',${hist},'${ifc2x3 ? "BaseQuantities" : "Qto_SpaceBaseQuantities"}',$,$,(#${q}))`),"net");
+      }
+      if (lc.ifc.aireDeclaree !== null) {
+        const p = e(`IFCPROPERTYSINGLEVALUE('AireDeclaree',$,IFCAREAMEASURE(${reel(lc.ifc.aireDeclaree,9)}),$)`);
+        lier(e(`IFCPROPERTYSET('${guidIfc("declare|"+lc.id)}',${hist},'Fadi_Piece',$,(#${p}))`),"declare");
+      }
+    }
     const s = nv ? etage.get(nv.id)! : batiment;
     parStructure.set(s, [...(parStructure.get(s) ?? []), sp]);
     espaces.set(lc.id, { entite: sp, z0: nv ? nv.altitude : 0 });
-    globalIds.push(guidIfc(`local|${lc.id}`));
+    espacesEmis?.set(lc.id, gid);
+    globalIds.push(gid);
   }
   globalIds.push(...gidsBaies);
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
@@ -1781,7 +1831,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     ...(pertesBaies.length ? { pertesBaies } : {}), ...(liensBaies ? { liensBaies } : {}),
     ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(escaliersReemis ? { escaliersReemis } : {}),
     ...(fouleesIncompletes.length ? { fouleesIncompletes } : {}),
-    contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: locaux.length,
+    contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: espaces.size,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
@@ -1890,7 +1940,7 @@ export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projecti
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
 export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly empechementSite?: EmpechementSiteIfc } & Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): ConstatIfc[] {
   const r: ConstatIfc[] = [];
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
+  const maillages = maillagesIfc(m).filter((x) => x.triangles.length > 0);
   if (maillages.length === 0) return [{ cle: "vide", niveau: "bloquant" }];
   const pbPlanche = m.annotations?.reglages?.pointDeBase;
   const pb = pbPlanche ?? o.pointDeBaseSite?.point;
@@ -1992,7 +2042,7 @@ export function classesAExporter(m: Modele): {
   let importes = 0;
   const ecrits = new Set<Id>();
   const porteurs: { id: Id; nom: string }[] = [];
-  for (const mesh of maillagesPlanche(m)) {
+  for (const mesh of maillagesIfc(m)) {
     if (mesh.triangles.length === 0) continue;
     ecrits.add(mesh.id);
     if (mesh.id !== "racine") porteurs.push({ id: mesh.id, nom: mesh.nom });
