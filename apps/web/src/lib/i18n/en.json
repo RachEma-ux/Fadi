@@ -19479,7 +19479,7 @@
 "Déclarés, jamais dessinés": "Declared, never drawn",
 "Non évalué : {0}": "Not evaluated: {0}",
 "projet retenu non lu": "retained project not read",
-"aucun niveau à l’altitude de départ de la rampe (tolérance 1 cm)": "no level at the ramp's starting elevation (1 cm tolerance)",
+"aucun niveau à baies de façade à l’altitude de départ de la rampe (tolérance 1 cm)": "no level with façade openings at the ramp's starting elevation (1 cm tolerance)",
 "contrôle de la rampe absent de ce rapport": "ramp check missing from this report",
 "déclaration de la rampe incomplète": "incomplete ramp declaration",
 "accès au sous-sol non déclaré": "basement access not declared",

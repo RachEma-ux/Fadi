@@ -141,17 +141,34 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     // Chaque élément garde ses clés et ses valeurs telles que la source les écrit (nombres et listes compris).
     retenu.elements.forEach((e, i) => {
       const { type, ...reste } = e;
-      expect(lue.nonRepresentes[i]).toEqual({ rubrique: "element", type, champs: Object.entries(reste).map(([cle, valeur]) => ({ cle, valeur })) });
+      expect(lue.nonRepresentes[i]).toEqual({ rubrique: "element", type, champs: Object.entries(reste).map(([cle, valeur]) => ({ cle, valeur })), nonLus: 0 });
     });
-    expect(lue.nonRepresentes.at(-2)).toEqual({ rubrique: "socle", type: "socle", champs: [{ cle: "texte", valeur: retenu.socle }] });
-    expect(lue.nonRepresentes.at(-1)).toEqual({ rubrique: "couronnement", type: "couronnement", champs: Object.entries(retenu.couronnement).map(([cle, valeur]) => ({ cle, valeur })) });
+    expect(lue.nonRepresentes.at(-2)).toEqual({ rubrique: "socle", type: "socle", champs: [{ cle: "texte", valeur: retenu.socle }], nonLus: 0 });
+    expect(lue.nonRepresentes.at(-1)).toEqual({ rubrique: "couronnement", type: "couronnement", champs: Object.entries(retenu.couronnement).map(([cle, valeur]) => ({ cle, valeur })), nonLus: 0 });
     // Source changée : le rapport suit le fichier, sans texte de repli ; une valeur illisible n'est pas gardée.
     const autre = lireFacadeRetenueP118({ ...retenu, proposition: "autre", elements: [{ type: "essai", matiere: "verre", vide: "", objet: { a: 1 } }, { hauteur: 2 }], socle: "", couronnement: undefined })!;
     expect(autre).toMatchObject({ proposition: "autre", nonRepresentes: [
-      { rubrique: "element", type: "essai", champs: [{ cle: "matiere", valeur: "verre" }] },
-      { rubrique: "element", type: null, champs: [{ cle: "hauteur", valeur: 2 }] },
+      { rubrique: "element", type: "essai", champs: [{ cle: "matiere", valeur: "verre" }], nonLus: 2 },
+      { rubrique: "element", type: null, champs: [{ cle: "hauteur", valeur: 2 }], nonLus: 0 },
+      // socle "" : rubrique déclarée mais vide, comptée ; couronnement absent : rien.
+      { rubrique: "socle", type: "socle", champs: [], nonLus: 1 },
     ] });
-    expect(autre.nonRepresentes).toHaveLength(2);
+    // Toute donnée écartée à la lecture est comptée, cas par cas ; aucune entrée n'est retirée de la liste.
+    const cas = (elements: unknown, extra: Record<string, unknown> = {}) => lireFacadeRetenueP118({ ...retenu, elements, socle: undefined, couronnement: undefined, ...extra })!.nonRepresentes;
+    expect(cas([{ type: "essai", ajoure: true }])).toEqual([{ rubrique: "element", type: "essai", champs: [], nonLus: 1 }]);
+    expect(cas([{ type: "essai", fixation: { vis: 4 } }])[0]!.nonLus).toBe(1);
+    expect(cas([{ type: "essai", vide: null, blanc: "  ", infini: Number.POSITIVE_INFINITY }])[0]!.nonLus).toBe(3);
+    expect(cas([{ type: "essai", facades: ["N", { x: 1 }, true] }])).toEqual([{ rubrique: "element", type: "essai", champs: [{ cle: "facades", valeur: ["N"] }], nonLus: 2 }]);
+    expect(cas([{ type: "essai", facades: [] }])[0]!.nonLus).toBe(1);
+    expect(cas([{ type: 3, h: 1 }])).toEqual([{ rubrique: "element", type: null, champs: [{ cle: "h", valeur: 1 }], nonLus: 1 }]);
+    expect(cas([{ ajoure: true }])).toEqual([{ rubrique: "element", type: null, champs: [], nonLus: 1 }]);
+    expect(cas([{ type: "essai" }, "texte", 5, null])).toEqual([
+      { rubrique: "element", type: "essai", champs: [], nonLus: 0 },
+      { rubrique: "element", type: null, champs: [], nonLus: 1 }, { rubrique: "element", type: null, champs: [], nonLus: 1 }, { rubrique: "element", type: null, champs: [], nonLus: 1 },
+    ]);
+    expect(cas({ type: "seul" })).toEqual([{ rubrique: "element", type: null, champs: [], nonLus: 1 }]);
+    expect(cas([], { couronnement: true })).toEqual([{ rubrique: "couronnement", type: "couronnement", champs: [], nonLus: 1 }]);
+    expect(cas([], { couronnement: { principe: { texte: "x" } } })).toEqual([{ rubrique: "couronnement", type: "couronnement", champs: [], nonLus: 1 }]);
     // Sans proposition ou sans statut : non lue.
     expect(lireFacadeRetenueP118({ ...retenu, statut: "" })).toBeNull();
     expect(lireFacadeRetenueP118({ ...retenu, proposition: undefined })).toBeNull();

@@ -90,7 +90,7 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   resumeReferences: "{0} références",
   nonEvalueMotif: "Non évalué : {0}",
   sourceNonLue: "projet retenu non lu",
-  motifRampeAutreNiveau: "aucun niveau à l’altitude de départ de la rampe (tolérance 1 cm)",
+  motifRampeAutreNiveau: "aucun niveau à baies de façade à l’altitude de départ de la rampe (tolérance 1 cm)",
   motifRampeAbsentDuRapport: "contrôle de la rampe absent de ce rapport",
   motifRampeInconnu: "déclaration de la rampe incomplète",
 } as const;

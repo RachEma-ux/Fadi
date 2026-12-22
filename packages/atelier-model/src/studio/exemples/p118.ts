@@ -115,36 +115,59 @@ export type ValeurSourceP118 = string | number | (string | number)[];
 export interface ElementNonRepresenteP118 {
   /** `element` : une entrée de `elements` ; `socle`, `couronnement` : les rubriques de même nom. */
   rubrique: "element" | "socle" | "couronnement";
-  /** Type écrit par la source (`type`), ou le nom de la rubrique ; null si l'élément n'en déclare pas. */
+  /** Type écrit par la source (`type`), ou le nom de la rubrique ; null si l'élément n'en déclare pas de lisible. */
   type: string | null;
-  /** Autres clés, dans l'ordre de la source ; `texte` pour une rubrique écrite comme un seul texte. */
+  /** Autres clés lisibles, dans l'ordre de la source ; `texte` pour une rubrique écrite comme un seul texte. */
   champs: { cle: string; valeur: ValeurSourceP118 }[];
+  /**
+   * Données de la source écartées à la lecture (champ booléen, objet, nul ou texte vide, partie illisible d'une liste,
+   * type illisible, entrée qui n'est pas un objet) : comptées ici, jamais perdues en silence ni montrées brutes.
+   */
+  nonLus: number;
 }
 const RUBRIQUES_NON_REPRESENTEES = ["socle", "couronnement"] as const;
-/** Valeur de la source gardée telle quelle si elle est lisible (texte non vide, nombre fini, liste de ceux-là). */
-function valeurSource(v: unknown): ValeurSourceP118 | null {
-  if (typeof v === "string") return v.trim() ? v : null;
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+/** Valeur de la source gardée telle quelle si elle est lisible (texte non vide, nombre fini, liste de ceux-là) ; `ecartes` : parties écartées. */
+function valeurSource(v: unknown): { valeur: ValeurSourceP118 | null; ecartes: number } {
+  if (typeof v === "string") return v.trim() ? { valeur: v, ecartes: 0 } : { valeur: null, ecartes: 1 };
+  if (typeof v === "number") return Number.isFinite(v) ? { valeur: v, ecartes: 0 } : { valeur: null, ecartes: 1 };
   if (Array.isArray(v)) {
     const l = v.filter((x): x is string | number => (typeof x === "string" && x.trim() !== "") || (typeof x === "number" && Number.isFinite(x)));
-    return l.length ? l : null;
+    const ecartes = v.length - l.length;
+    return l.length ? { valeur: l, ecartes } : { valeur: null, ecartes: Math.max(ecartes, 1) };
   }
-  return null;
+  return { valeur: null, ecartes: 1 };
 }
-/** Clés et valeurs lisibles d'un objet de la source, dans son ordre ; `sauf` : clés lues ailleurs. */
-function champsSource(o: Brut, sauf: readonly string[] = []): ElementNonRepresenteP118["champs"] {
-  return Object.entries(o).filter(([k]) => !sauf.includes(k)).flatMap(([cle, v]) => { const valeur = valeurSource(v); return valeur === null ? [] : [{ cle, valeur }]; });
+/** Clés et valeurs lisibles d'un objet de la source, dans son ordre, et le nombre de données écartées ; `sauf` : clés lues ailleurs. */
+function champsSource(o: Brut, sauf: readonly string[] = []): Pick<ElementNonRepresenteP118, "champs" | "nonLus"> {
+  const champs: ElementNonRepresenteP118["champs"] = [];
+  let nonLus = 0;
+  for (const [cle, v] of Object.entries(o)) {
+    if (sauf.includes(cle)) continue;
+    const { valeur, ecartes } = valeurSource(v);
+    nonLus += ecartes;
+    if (valeur !== null) champs.push({ cle, valeur });
+  }
+  return { champs, nonLus };
 }
 /** Lit le projet retenu versé ; null si la proposition ou le statut manque (le rapport dit alors « non évalué »). */
 export function lireFacadeRetenueP118(brut: unknown): FacadeRetenueP118 | null {
   if (!estObjet(brut)) return null;
   const proposition = chaine(brut["proposition"]), statut = chaine(brut["statut"]);
   if (!proposition || !statut) return null;
-  const nonRepresentes: ElementNonRepresenteP118[] = liste(brut, "elements").map((e) => ({ rubrique: "element", type: chaine(e["type"]), champs: champsSource(e, ["type"]) }));
+  // `elements` qui n'est pas une liste : une entrée illisible (comptée), jamais lue comme un élément.
+  const elements = Array.isArray(brut["elements"]) ? (brut["elements"] as unknown[]) : brut["elements"] === undefined ? [] : [null];
+  // Une entrée illisible reste un élément non représenté (compté), jamais retirée de la liste.
+  const nonRepresentes: ElementNonRepresenteP118[] = elements.map((e): ElementNonRepresenteP118 => {
+    if (!estObjet(e)) return { rubrique: "element", type: null, champs: [], nonLus: 1 };
+    const type = chaine(e["type"]);
+    const lus = champsSource(e, ["type"]);
+    return { rubrique: "element", type, champs: lus.champs, nonLus: lus.nonLus + (e["type"] !== undefined && type === null ? 1 : 0) };
+  });
   for (const r of RUBRIQUES_NON_REPRESENTEES) {
     const v = brut[r];
-    const champs = estObjet(v) ? champsSource(v) : ((t) => (t === null ? [] : [{ cle: "texte", valeur: t }]))(valeurSource(v));
-    if (champs.length) nonRepresentes.push({ rubrique: r, type: r, champs });
+    if (v === undefined) continue;
+    const lus = estObjet(v) ? champsSource(v) : ((x) => ({ champs: x.valeur === null ? [] : [{ cle: "texte", valeur: x.valeur }], nonLus: x.ecartes }))(valeurSource(v));
+    nonRepresentes.push({ rubrique: r, type: r, ...lus });
   }
   return { proposition, revision: nombre(brut["revision"]), statut, nonRepresentes };
 }

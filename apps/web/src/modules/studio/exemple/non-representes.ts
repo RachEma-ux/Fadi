@@ -33,6 +33,7 @@ export const TEXTES_NON_REPRESENTES = {
     resumeTexte: "Texte de la source",
     nonAffichee: "{0} donnée de la source non affichée",
     nonAffichees: "{0} données de la source non affichées",
+    aucuneDonnee: "Aucune donnée dans la source",
   },
   en: {
     types: { parement: "Cladding", bandeau: "Band", claustra: "Screen", fins: "Fins", socle: "Plinth", couronnement: "Crown" } as Record<string, string>,
@@ -58,6 +59,7 @@ export const TEXTES_NON_REPRESENTES = {
     resumeTexte: "Text of the source",
     nonAffichee: "{0} source datum not shown",
     nonAffichees: "{0} source data not shown",
+    aucuneDonnee: "No data in the source",
   },
 } as const;
 
@@ -74,6 +76,8 @@ export interface ElementAffiche {
   nonAffichees: number;
 }
 
+/** Libellé propre à une clé de la source ; jamais une propriété héritée (« toString »…). */
+const propre = (table: Record<string, string>, cle: string): string | undefined => (Object.hasOwn(table, cle) ? table[cle] : undefined);
 const remplir = (modele: string, ...v: string[]) => modele.replace(/\{(\d)\}/g, (_, i: string) => v[Number(i)] ?? "");
 const COULEUR = /^#[0-9a-f]{6}$/i;
 const MESURES = ["hauteur", "saillie", "profondeur", "epaisseur", "pas"] as const;
@@ -90,7 +94,8 @@ export function elementAffiche(e: ElementNonRepresenteP118, langue: LangueRappor
   const champs = new Map<string, ValeurSourceP118>(e.champs.map((c) => [c.cle, c.valeur]));
   const lignes: LigneElement[] = [];
   const textes: ElementAffiche["textes"] = [];
-  let nonAffichees = 0;
+  // Données écartées dès la lecture de la source (champ illisible, partie de liste, type, entrée non objet).
+  let nonAffichees = e.nonLus ?? 0;
   const lus = new Set<string>();
   const num = (cle: string) => { const v = champs.get(cle); return typeof v === "number" ? v : null; };
 
@@ -98,7 +103,7 @@ export function elementAffiche(e: ElementNonRepresenteP118, langue: LangueRappor
   const f = champs.get("facades");
   if (f !== undefined) {
     lus.add("facades");
-    const noms = Array.isArray(f) ? f.map((x) => (typeof x === "string" ? T.facades[x] : undefined)) : [];
+    const noms = Array.isArray(f) ? f.map((x) => (typeof x === "string" ? propre(T.facades, x) : undefined)) : [];
     if (noms.length && noms.every((x): x is string => x !== undefined)) {
       facades = liste(noms, T.et);
       lignes.push({ cle: "facades", libelle: T.libelles.facades!, valeur: facades });
@@ -127,7 +132,7 @@ export function elementAffiche(e: ElementNonRepresenteP118, langue: LangueRappor
     const v = champs.get(cle);
     if (typeof v !== "string") continue;
     lus.add(cle);
-    const t = T.valeurs[v];
+    const t = propre(T.valeurs, v);
     if (t === undefined) { nonAffichees += 1; continue; }
     lignes.push({ cle, libelle: T.libelles[cle]!, valeur: t });
     if (cle === "motif" || (cle === "finition" && aspect === null)) aspect = t;
@@ -154,10 +159,11 @@ export function elementAffiche(e: ElementNonRepresenteP118, langue: LangueRappor
     else nonAffichees += 1;
   }
   for (const c of e.champs) if (!lus.has(c.cle)) nonAffichees += 1;
-  const titre = (e.type !== null ? T.types[e.type] : undefined) ?? T.typeInconnu;
-  if (e.type !== null && T.types[e.type] === undefined) nonAffichees += 1;
+  const typeConnu = e.type !== null ? propre(T.types, e.type) : undefined;
+  const titre = typeConnu ?? T.typeInconnu;
+  if (e.type !== null && typeConnu === undefined) nonAffichees += 1;
   const parties = [facades, cotes, aspect].filter((x): x is string => x !== null).slice(0, 2);
-  const resume = parties.length ? parties.join(" · ") : textes.length ? T.resumeTexte : lignes[0]?.valeur ?? texteNonAffichees(nonAffichees, langue);
+  const resume = parties.length ? parties.join(" · ") : textes.length ? T.resumeTexte : lignes[0]?.valeur ?? (nonAffichees > 0 ? texteNonAffichees(nonAffichees, langue) : T.aucuneDonnee);
   return { titre, resume, lignes, textes, nonAffichees };
 }
 

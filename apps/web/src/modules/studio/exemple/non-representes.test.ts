@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { elementAffiche, texteNonAffichees } from "./non-representes";
 
 const element = (type: string | null, champs: Record<string, string | number | (string | number)[]>) =>
-  ({ rubrique: "element" as const, type, champs: Object.entries(champs).map(([cle, valeur]) => ({ cle, valeur })) });
+  ({ rubrique: "element" as const, type, champs: Object.entries(champs).map(([cle, valeur]) => ({ cle, valeur })), nonLus: 0 });
 
 describe("Façade P.118 : éléments non représentés mis en phrases d'écran", () => {
   it("libellés d'écran pour les champs connus, nombres dans la langue, unité écrite", () => {
@@ -35,9 +35,25 @@ describe("Façade P.118 : éléments non représentés mis en phrases d'écran",
   });
 
   it("longs textes de la source gardés dans leur langue, dans la section", () => {
-    const c = elementAffiche({ rubrique: "couronnement", type: "couronnement", champs: [{ cle: "principe", valeur: "Un seul plan jusqu'à +17,50." }, { cle: "acrotere_couleur", valeur: "#c3c7ca" }] }, "en");
+    const c = elementAffiche({ rubrique: "couronnement", type: "couronnement", champs: [{ cle: "principe", valeur: "Un seul plan jusqu'à +17,50." }, { cle: "acrotere_couleur", valeur: "#c3c7ca" }], nonLus: 0 }, "en");
     expect(c).toMatchObject({ titre: "Crown", resume: "Text of the source", nonAffichees: 0 });
     expect(c.textes).toEqual([{ cle: "principe", libelle: "Principle written in the source", texte: "Un seul plan jusqu'à +17,50." }]);
     expect(c.lignes).toEqual([{ cle: "acrotere_couleur", libelle: "Parapet colour", valeur: "#C3C7CA", couleur: "#c3c7ca" }]);
+  });
+
+  it("données écartées à la lecture : ajoutées au compte, jamais « 0 donnée non affichée »", () => {
+    const seulBooleen = elementAffiche({ ...element("essai", {}), nonLus: 1 }, "fr");
+    expect(seulBooleen).toMatchObject({ titre: "Élément de façade", nonAffichees: 2, resume: "2 données de la source non affichées" });
+    const lu = elementAffiche({ ...element("parement", { facades: ["N"] }), nonLus: 1 }, "fr");
+    expect(lu).toMatchObject({ resume: "nord", nonAffichees: 1 });
+    expect(elementAffiche({ rubrique: "element", type: null, champs: [], nonLus: 1 }, "fr")).toMatchObject({ titre: "Élément de façade", nonAffichees: 1, resume: "1 donnée de la source non affichée" });
+    expect(elementAffiche(element("parement", {}), "fr")).toMatchObject({ nonAffichees: 0, resume: "Aucune donnée dans la source" });
+  });
+
+  it("une clé héritée n'est jamais lue comme un libellé (« toString », « constructor »)", () => {
+    const a = elementAffiche(element("toString", { finition: "toString", texture: "constructor", facades: ["hasOwnProperty"] }), "fr");
+    expect(a.titre).toBe("Élément de façade");
+    expect(a.nonAffichees).toBe(4);
+    expect(JSON.stringify(a)).not.toMatch(/function|native code|toString|constructor|hasOwnProperty/);
   });
 });

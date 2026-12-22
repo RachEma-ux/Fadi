@@ -111,8 +111,8 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
         { rubrique: "element" as const, type: "parement", champs: [
           { cle: "facades", valeur: ["N", "E", "S", "O"] }, { cle: "de_z", valeur: 6.4 }, { cle: "a_z", valeur: 16.6 }, { cle: "couleur", valeur: "#C3C7CA" },
           { cle: "finition", valeur: "metal" }, { cle: "texture", valeur: "joints_horizontaux" },
-        ] },
-        { rubrique: "socle" as const, type: "socle", champs: [{ cle: "texte", valeur: "Boîte de verre de 6,40 m." }] },
+        ], nonLus: 0 },
+        { rubrique: "socle" as const, type: "socle", champs: [{ cle: "texte", valeur: "Boîte de verre de 6,40 m." }], nonLus: 0 },
       ],
     };
     const r1 = { ...facade, roles: [], rampe: { etat: "autre-niveau" as const, rampeId: "RAMPE", niveauDepart: 0 }, conflitsRampe: null, prochesFosse: null, croisements: [
@@ -175,7 +175,7 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     const motifs: [unknown, string][] = [
       [{ etat: "non-evalue", motif: "acces-sous-sol-absent" }, "accès au sous-sol non déclaré"],
       [{ etat: "non-evalue", motif: "tremie-absente" }, "trémie de la rampe absente"],
-      [{ etat: "autre-niveau", rampeId: "RAMPE", niveauDepart: 1 }, "aucun niveau à l’altitude de départ de la rampe (tolérance 1 cm)"],
+      [{ etat: "autre-niveau", rampeId: "RAMPE", niveauDepart: 1 }, "aucun niveau à baies de façade à l’altitude de départ de la rampe (tolérance 1 cm)"],
       [undefined, "contrôle de la rampe absent de ce rapport"],
     ];
     for (const [etat, motif] of motifs) {

@@ -5,8 +5,9 @@ Extrait limité aux passages qui motivent la reprise des murs, poteaux et baies 
 quel : **estimé, non vérifié**. Les autres sections de la note (données de parcelle, parti
 architectural, types de baies, esquisse initiale, propositions non retenues, planches) ne sont
 pas reprises ici. Dépôt public : le nom de la personne qui a retenu le projet est remplacé par
-« le maître d’ouvrage », et les renvois aux fichiers de planches sont retirés ; rien d'autre
-n'est changé dans les passages cités.
+« le maître d’ouvrage », les renvois aux fichiers de planches sont retirés, et le résultat du
+contrôle de cohérence de l'expert (section 9, entrée) est reformulé pour ne pas se lire comme une
+vérification ; rien d'autre n'est changé dans les passages cités.
 
 ## Section 2 : correction de 1 cm de l'emprise
 
