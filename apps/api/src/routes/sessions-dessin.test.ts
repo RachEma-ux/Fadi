@@ -69,7 +69,7 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
     const reglages = { ...REGLAGES_DEFAUT, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN", parcelle: "PARCELLE-TEMOIN" }, emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" }, donneesExtensions: { tierce: { note: "EXTENSION-TEMOIN" } } };
     const modele = json(modifierAnnotations(d.base, (a) => { a.reglages = reglages; }).modele);
-    const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Réserve", modele, requestId: "req-reserve" });
+    const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Réserve", modele, requestId: "req-reserve", position: "emplacement" });
     expect(o.status).toBe(201);
     const id = o.body.session.id as string, s = `${adresse}/${id}`;
     await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
@@ -91,8 +91,36 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     }
   });
 
+  it("refus par défaut : hôte muet ou d'une ancienne version, aucune position n'est enregistrée ni rendue, même posée ensuite", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const pointDeBase = { e: 2611111.5, n: 1222222.5, systeme: "EPSG:26191", rotation: 0 }, emplacement = { latitude: 33.61234, longitude: -7.76543, nord: 0 };
+    const reglages = { ...REGLAGES_DEFAUT, ficheProjet: { maitreOuvrage: "Client visible" }, pointDeBase, emplacement };
+    const modele = json(modifierAnnotations(d.base, (a) => { a.reglages = reglages; }).modele);
+    const secrets = ["2611111", "1222222", "33.61234", "7.76543"];
+    for (const [cle, annonce] of [["muet", { position: null }], ["ancien", {}]] as const) {
+      const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: cle, modele, requestId: `req-${cle}`, ...annonce });
+      expect(o.status).toBe(201);
+      const id = o.body.session.id as string, s = `${adresse}/${id}`;
+      await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
+      const op = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta: { annotations: { reglages: { ...reglages, ficheProjet: { maitreOuvrage: "Client visible 2" } } } }, libelle: "Fiche", requestId: `op-${cle}` });
+      expect(op.status).toBe(201);
+      const enBase = await pool.query("SELECT s.position, s.modele_base, o.delta FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_operations o ON o.session_id = s.id WHERE s.id = $1", [id]);
+      const vu = await d.editeur.client.get(s);
+      expect(vu.body.position).toBeNull();
+      const tout = JSON.stringify([enBase.rows, op.body, vu.body]);
+      expect(tout).toContain("Client visible 2");
+      for (const x of secrets) expect(tout).not.toContain(x);
+      const invite = await d.editeur.client.post(`${s}/operations`).send({ baseSeq: 1, delta: { annotations: { reglages: { ...REGLAGES_DEFAUT, pointDeBase } } }, libelle: "Position", requestId: `invite-${cle}` });
+      expect([invite.status, invite.body.error]).toEqual([403, "position_hote"]);
+    }
+    expect((await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Autre", modele, requestId: "req-autre", position: "ailleurs" })).status).toBe(422);
+  });
+
   it("un invité ne déclare, ne modifie ni ne retire le point de base ou l'Emplacement ; l'hôte, si", async () => {
-    const d = await decor(), s = `/projects/${d.projet}/sessions-dessin/${d.session}`;
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const ouverte = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Position", modele: d.base, requestId: "req-position", position: "les-deux" });
+    expect(ouverte.status).toBe(201);
+    const s = `${adresse}/${ouverte.body.session.id as string}`;
     await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
     let n = 0;
     const envoyer = (c: typeof d.hote.client, baseSeq: number, r: object) => c.post(`${s}/operations`).send({ baseSeq, delta: { annotations: { reglages: { ...REGLAGES_DEFAUT, ...r } } }, libelle: "Position", requestId: `position-${n++}` });

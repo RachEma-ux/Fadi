@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -78,12 +78,6 @@ export function systemeVerticalFige(avant: Modele, apres: Modele): { readonly mo
   if (!point || (point.systemeVertical ?? "") === fige) return { modele: apres, ecarte: false };
   const { systemeVertical: _ecarte, ...reste } = point;
   return { ecarte: true, modele: modifierAnnotations(apres, (a) => { a.reglages = { ...a.reglages!, pointDeBase: { ...reste, ...(fige ? { systemeVertical: fige } : {}) } }; }).modele };
-}
-
-/** Ce que le dessin partagé dit de la position du terrain, à annoncer à l'hôte avant d'ouvrir ; `null` = rien. */
-export function positionPartagee(m: Modele): "point" | "emplacement" | "les-deux" | null {
-  const r = m.annotations?.reglages;
-  return r?.pointDeBase ? (r.emplacement ? "les-deux" : "point") : r?.emplacement ? "emplacement" : null;
 }
 
 /** Session où l'on est (état d'interface de la Planche). */
@@ -239,11 +233,13 @@ export class ApiSessionsDessin {
   }
 
   ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele) }) });
+    // L'annonce que l'hôte a sous les yeux part avec le dessin : sans elle, le serveur ne garde aucune position.
+    const position = positionPartagee(c.modele);
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }) });
   }
 
   lire(projet: string, id: string, depuis?: number) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; moi?: string; modeleBase?: unknown; zero?: unknown; operations: OperationSession[]; reservations?: unknown }>(
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; moi?: string; modeleBase?: unknown; zero?: unknown; position?: unknown; operations: OperationSession[]; reservations?: unknown }>(
       this.appel, `${adresseSession(projet, id)}${depuis !== undefined ? `?depuis=${depuis}` : ""}`);
   }
 
@@ -321,6 +317,8 @@ export class SuiviSession {
     base: Modele,
     operations: readonly OperationSession[],
     private readonly rappels: RappelsSuivi,
+    /** Position annoncée à l'ouverture ; `null` = non partagée, même posée depuis. */
+    readonly position: PositionAnnoncee,
   ) {
     this.modeles = [base];
     this.ajouter(operations);
@@ -342,7 +340,7 @@ export class SuiviSession {
   operer(libelle: string, avant: Modele, apres: Modele): void {
     if (this.arrete || avant === apres) return;
     // Seul le dessin transmis voyage : ce qui est réservé à l'hôte ne part pas (le serveur le retire aussi).
-    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: modelePartage(avant), apres: modelePartage(apres) } });
+    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: modelePartage(avant, this.position), apres: modelePartage(apres, this.position) } });
     this.rappels.etat();
     void this.vider();
   }
@@ -369,8 +367,8 @@ export class SuiviSession {
 
   /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
   async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string;resultatScript?:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
-    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,modelePartage(avant)))return false;
-    const delta=differencePlanche(modelePartage(avant),modelePartage(apres));if(!delta)return false;
+    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,modelePartage(avant,this.position)))return false;
+    const delta=differencePlanche(modelePartage(avant,this.position),modelePartage(apres,this.position));if(!delta)return false;
     this.enRoute=true;
     try{
       const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});

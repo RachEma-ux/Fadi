@@ -74,6 +74,8 @@ export interface GeoreferencementIfc {
   readonly n: number;
   /** Altitude de l'origine ; `null` = absente du fichier, jamais 0. */
   readonly h: number | null;
+  /** Altitude écrite dans le fichier mais non évaluée : ni MapUnit, ni projet en mètres, son unité est inconnue. */
+  readonly hSansUnite?: number;
   /** Direction de l'axe x du projet dans le système projeté (abscisse, ordonnée). */
   readonly xAbscisse: number;
   readonly xOrdonnee: number;
@@ -492,6 +494,8 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
   };
   const qualite = jeu(JEU_GEOREF);
   const statuts = { statutAltitude: statutLu(texteDe(qualite?.get("statutaltitude"))), statutNord: statutLu(texteDe(qualite?.get("statutnord"))) };
+  const hauteurLue = (h: number | null, carte: number | null) =>
+    h !== null && carte === null && echelle !== 1 ? { h: null, hSansUnite: h } : { h: h === null ? null : h * (carte ?? 1) };
   const [est, nord] = [nombreDe(conv?.args[2]), nombreDe(conv?.args[3])];
   if (conv && est !== null && nord !== null) {
     const crs = get(refDe(conv.args[1]));
@@ -504,7 +508,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
       systeme: texteDe(crs?.args[0]) ?? "",
       e: est * (carte ?? 1),
       n: nord * (carte ?? 1),
-      h: haut === null || (carte === null && echelle !== 1) ? null : haut * (carte ?? 1),
+      ...hauteurLue(haut, carte),
       xAbscisse: nombreDe(conv.args[5]) ?? 1,
       xOrdonnee: nombreDe(conv.args[6]) ?? 0,
       echelle: (nombreDe(conv.args[7]) ?? 1) * (carte === null ? 1 : carte / echelle),
@@ -519,7 +523,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
         systeme: texteDe(crs?.get("name")) ?? "",
         e: nombreDe(mc.get("eastings"))!,
         n: nombreDe(mc.get("northings"))!,
-        h: nombreDe(mc.get("orthogonalheight")),
+        ...hauteurLue(nombreDe(mc.get("orthogonalheight")), /^met(re|er)s?$/i.test(texteDe(crs?.get("mapunit")) ?? "") ? 1 : null),
         xAbscisse: nombreDe(mc.get("xaxisabscissa")) ?? 1,
         xOrdonnee: nombreDe(mc.get("xaxisordinate")) ?? 0,
         echelle: nombreDe(mc.get("scale")) ?? 1,
@@ -1121,7 +1125,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const val = (nom: string, type: string, v: string) => e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(nom)},$,${type}(${v}),$)`);
     const mc = [val("Eastings", "IFCLENGTHMEASURE", reel(georef.e)), val("Northings", "IFCLENGTHMEASURE", reel(georef.n)), val("OrthogonalHeight", "IFCLENGTHMEASURE", reel(hauteur!)), val("XAxisAbscissa", "IFCREAL", reel(georef.xAbscisse, 12)), val("XAxisOrdinate", "IFCREAL", reel(georef.xOrdonnee, 12)), val("Scale", "IFCREAL", reel(georef.echelle, 12))];
     const jmc = e(`IFCPROPERTYSET('${guidIfc("pset-mapconversion")}',${hist},'ePset_MapConversion',$,(${mc.map((x) => `#${x}`).join(",")}))`);
-    const crs = [val("Name", "IFCLABEL", chaineIfc(georef.systeme)), val("VerticalDatum", "IFCIDENTIFIER", chaineIfc(georef.systemeVertical)), ...(depuisSite === null ? [] : [val("Description", "IFCTEXT", chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`))])];
+    const crs = [val("Name", "IFCLABEL", chaineIfc(georef.systeme)), val("VerticalDatum", "IFCIDENTIFIER", chaineIfc(georef.systemeVertical)), val("MapUnit", "IFCIDENTIFIER", chaineIfc("METRE")), ...(depuisSite === null ? [] : [val("Description", "IFCTEXT", chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`))])];
     const jcrs = e(`IFCPROPERTYSET('${guidIfc("pset-projectedcrs")}',${hist},'ePset_ProjectedCRS',$,(${crs.map((x) => `#${x}`).join(",")}))`);
     e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-mapconversion")}',${hist},$,$,(#${site}),#${jmc})`);
     e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-projectedcrs")}',${hist},$,$,(#${site}),#${jcrs})`);

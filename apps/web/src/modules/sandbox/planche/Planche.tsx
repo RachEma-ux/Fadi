@@ -1034,14 +1034,14 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { avecPositionDe,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { avecPositionDe,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,lirePositionAnnoncee,positionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, positionPartagee, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -12991,6 +12991,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         resultat = { ...resultat, modele: reprise.modele };
         const h = texteHauteurIfc(l.georef, SEPARATEUR_DECIMAL);
         if (reprise.zero || reprise.ecarte) note += ` ${t(reprise.zero ? "planche.ifc.import.zero-repris" : "planche.ifc.import.zero-garde", { h })}`;
+        else if (l.georef.hSansUnite !== undefined) note += ` ${t("planche.ifc.import.zero-a-declarer", { h })}`;
       }
       return { modele: resultat.modele, message: note };
     });
@@ -16235,7 +16236,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
   const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[]) => {
     // Adresse, parcelle, lieu et données qui situent le terrain ne passent pas par la session : elles restent d'ici.
-    const modele = rendreReserve(transmis, histRef.current.present.modele);
+    const modele = rendreReserve(transmis, histRef.current.present.modele, suiviSessionRef.current?.position ?? null);
     const moi = sessionUiRef.current?.moi;
     for (const o of nouvelles) {
       if (o.auteurId === moi) continue;
@@ -16402,7 +16403,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (x.genre === "refus" && x.code === "reservee") void relireReservations();
       },
       etat: () => {},
-    });
+    }, lirePositionAnnoncee(r.valeur.position));
     // ±0,00 de l'hôte, le même pour tous : inscrit sur la copie de l'invité, puis figé pendant la session.
     const zero = lireZeroSession(r.valeur.zero);
     if (nouvellePlanche) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined);

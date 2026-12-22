@@ -4,7 +4,7 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, v3, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -37,10 +37,10 @@ function serveur(base: Modele) {
   };
 }
 
-function suivi(base: Modele, s: ReturnType<typeof serveur>) {
+function suivi(base: Modele, s: ReturnType<typeof serveur>, position: PositionAnnoncee = null) {
   const dessins: Modele[] = [];
   const refus: string[] = [];
-  const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], { dessin: (m) => dessins.push(m), refus: (r) => refus.push(r.genre === "refus" ? r.code : r.genre), etat: () => {} });
+  const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], { dessin: (m) => dessins.push(m), refus: (r) => refus.push(r.genre === "refus" ? r.code : r.genre), etat: () => {} }, position);
   return { sv, dessins, refus };
 }
 const attendre = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 1)); };
@@ -147,7 +147,7 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(corps[0]).toContain("Client");
     expect(corps[0]).not.toContain("ADRESSE");
 
-    const base = json(modelePartage(avant)), s = serveur(base), { sv, refus } = suivi(base, s);
+    const base = json(modelePartage(avant, null)), s = serveur(base), { sv, refus } = suivi(base, s);
     sv.operer("Adresse", avant, fiche(avant, "Client", "ADRESSE-2")); // rien à transmettre : aucune opération
     sv.operer("Fiche", avant, fiche(avant, "Autre", "ADRESSE-2"));
     await attendre(() => sv.enAttente === 0 && s.ops.length > 0);
@@ -155,6 +155,24 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(s.ops.map((o) => o.libelle)).toEqual(["Fiche"]);
     expect(JSON.stringify(s.ops)).toContain("Autre");
     expect(JSON.stringify(s.ops)).not.toContain("ADRESSE");
+  });
+
+  it("hôte muet : l'ouverture dit « position non partagée », et une position posée ensuite ne part pas ; annoncée, elle part", async () => {
+    const poser = (m: Modele, e: number) => modifierAnnotations(m, (a) => { a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), pointDeBase: { e, n: 2, systeme: "EPSG:26191", rotation: 0 } }; }).modele;
+    const corps: { position: unknown }[] = [];
+    const ouverture = new ApiSessionsDessin(async (_a, init) => { corps.push(JSON.parse(String(init?.body)) as { position: unknown }); return new Response("{}", { status: 201 }); });
+    const vide = modifierAnnotations(modeleVide(), (a) => { a.reglages = REGLAGES_DEFAUT; }).modele, pose = poser(vide, 432109.5);
+    for (const modele of [vide, pose]) await ouverture.ouvrir("p1", { plancheId: "a", nom: "A", modele, requestId: "r", zero: zeroAEnvoyer(null, null) });
+    expect(corps.map((c) => c.position)).toEqual([null, "point"]);
+    expect(JSON.stringify(corps[1])).toContain("432109.5");
+    for (const [position, attendu] of [[null, []], ["point", ["Position"]]] as const) {
+      const base = json(vide), s = serveur(base), { sv } = suivi(base, s, position);
+      sv.operer("Position", vide, pose);
+      sv.operer("Rectangle", pose, rectangle(pose, 0));
+      await attendre(() => sv.enAttente === 0 && s.ops.some((o) => o.libelle === "Rectangle"));
+      expect(s.ops.map((o) => o.libelle)).toEqual([...attendu, "Rectangle"]);
+      expect(JSON.stringify(s.ops).includes("432109.5")).toBe(position !== null);
+    }
   });
 
   it("un compte pas encore connu n'est pas pris pour l'hôte", () => {

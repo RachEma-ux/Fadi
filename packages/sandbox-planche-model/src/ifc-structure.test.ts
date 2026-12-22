@@ -160,10 +160,25 @@ END-ISO-10303-21;
     expect(mm).toMatchObject({ e: 300000, h: 57.3 });
     expect(mm.echelle).toBeCloseTo(0.999625, 9);
     // Sans MapUnit dans un projet en millimètres, l'unité de l'altitude est inconnue : non évaluée. En mètres, elle est sûre.
-    expect(lire(".MILLI.", "$", "57300.", "0.999625")).toMatchObject({ e: 300000, h: null, echelle: 0.999625 });
+    expect(lire(".MILLI.", "$", "57300.", "0.999625")).toMatchObject({ e: 300000, h: null, hSansUnite: 57300, echelle: 0.999625 });
+    for (const l of [lire("$", "#7", "$", "$"), lire("$", "$", "57.3", "$"), lire(".MILLI.", "#7", "57.3", "$")]) expect(l).not.toHaveProperty("hSansUnite");
     expect(lire("$", "$", "57.3", "0.999625")).toMatchObject({ h: 57.3, echelle: 0.999625 });
     // Une conversion d'unités n'est pas prise pour un facteur de projection.
     expect(pointDeBaseDepuisIfc(lire(".MILLI.", "$", "0.", "0.001"))).not.toHaveProperty("echelle");
+  });
+
+  it.each(["IFC4", "IFC2X3"] as const)("export %s : l'unité de la carte est toujours écrite, en mètres", (schema) => {
+    const m = modele(), x = exporterIfcStructure(m, { schema, georef: true, nom: "Essai", maintenant: DATE, reference: 432.15 });
+    expect(x.georef).not.toBeNull();
+    if (schema === "IFC4") {
+      const crs = x.contenu.split("\n").find((l) => l.includes("=IFCPROJECTEDCRS("))!, unite = /,(#\d+)\);\s*$/.exec(crs)?.[1];
+      expect(x.contenu.split("\n").find((l) => l.startsWith(`${unite}=`))).toContain("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)");
+    } else expect(x.contenu).toContain("IFCPROPERTYSINGLEVALUE('MapUnit',$,IFCIDENTIFIER('METRE'),$)");
+    // Le même fichier dans un projet en millimètres : MapUnit écrit, l'altitude reste sûre ; retiré, elle n'est plus évaluée.
+    const mm = x.contenu.replace(/IFCUNITASSIGNMENT\(\((#\d+)/, "IFCUNITASSIGNMENT((#999999").replace("ENDSEC;\nEND-ISO", "#999999=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);\nENDSEC;\nEND-ISO");
+    expect(lireIfcStructure(mm).georef!.h).toBeCloseTo(432.15, 9);
+    const sans = schema === "IFC4" ? mm.replace(/(=IFCPROJECTEDCRS\(.*,)#\d+\);/, "$1$);") : mm.replace("'METRE'", "''");
+    expect(lireIfcStructure(sans).georef).toMatchObject({ h: null, hSansUnite: 432.15 });
   });
 
   it("sans niveau de référence : pas de géoréférencement, constat ; relecture qui détecte un écart", () => {

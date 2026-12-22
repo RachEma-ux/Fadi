@@ -34,6 +34,8 @@ describe("IFC-GEO : ±0,00 du projet repris d'un fichier", () => {
     const sans = reprendreZeroIfc(importe, fichier({ h: null }), vide, false);
     expect([sans.zero, vertical(sans.modele), sans.ecarte]).toEqual([null, undefined, false]);
     expect(texteHauteurIfc(fichier({ h: null }), ",")).not.toMatch(/0,00 m/);
+    expect(texteHauteurIfc(fichier({ h: null, hSansUnite: 432.15 }), ",")).toMatch(/^non évaluée.*432,15.*MapUnit/);
+    expect(reprendreZeroIfc(importe, fichier({ h: null, hSansUnite: 432.15 }), vide, false).zero).toBeNull();
     expect(texteHauteurIfc(fichier(), ",")).toContain("NGM");
   });
 });

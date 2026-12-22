@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { modeleVide, modifierAnnotations, qualiteChoisie, REGLAGES_DEFAUT, type Modele } from "@parcours/sandbox-planche-model";
+import { modeleVide, positionPartagee, modifierAnnotations, qualiteChoisie, REGLAGES_DEFAUT, type Modele } from "@parcours/sandbox-planche-model";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, retablir, type EtatZero } from "./historique";
 import { t } from "../messages";
-import { cleZeroSession, lireZeroSession, positionPartagee, systemeVerticalFige } from "./session-dessin";
+import { cleZeroSession, lireZeroSession, systemeVerticalFige } from "./session-dessin";
 import { EtiquetteVise, SectionZeroProjet } from "./panneaux-l5";
 
 const zero = (altitudeRef: number | null, systemeVertical = "", statut: "declaree" | "estimee" | null = null): EtatZero =>

@@ -45,7 +45,7 @@ export async function georefDuSite(e: Emplacement | null, nordEvalue: boolean, s
 const texteHauteur = (h: number, vertical: string, statut: StatutValeur | null, separateur: "," | "."): string =>
   `${texteAltitudeZero(h, separateur)} (${vertical || t("planche.l5.zero.sans-systeme")}, ${t(`planche.statut-valeur.altitude.${statut ?? "non-precise"}`)})`;
 export const texteHauteurIfc = (g: GeoreferencementIfc, separateur: "," | "."): string =>
-  g.h === null ? t("planche.l5.zero.non-declare") : texteHauteur(g.h, g.systemeVertical.trim(), g.statutAltitude, separateur);
+  g.h === null ? (g.hSansUnite === undefined ? t("planche.l5.zero.non-declare") : t("planche.ifc.import.h-sans-unite", { valeur: String(g.hSansUnite).replace(".", separateur) })) : texteHauteur(g.h, g.systemeVertical.trim(), g.statutAltitude, separateur);
 
 /**
  * Point de base posé par un import : son système vertical qualifie l'altitude du fichier, pas une autre. Le ±0,00 du projet

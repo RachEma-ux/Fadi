@@ -24,9 +24,9 @@ export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"que
     [d.compte,d.planche,d.jeton]);
   const b=q.rows[0];if(!b||!r.courante())return {ok:false,motif:"indisponible"};
   const source=lireModelePlanche(b.modele);
-  // En session, le dessin transmis n'a pas ce que l'hôte garde pour lui (adresse, parcelle…) : il est comparé sans, et la
+  // En session, le dessin transmis n'a pas ce que l'hôte garde pour lui (adresse, parcelle, position non annoncée…) : il est comparé sans, et la
   // proposition s'applique à la Planche enregistrée de l'hôte, celle dont l'empreinte a été examinée.
-  if(!source||(modele&&empreintePlanche(modelePartage(modele))!==empreintePlanche(modelePartage(source)))||(d.incarnation!==undefined&&b.incarnation!==d.incarnation)||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base)return {ok:false,motif:"perimee"};
+  if(!source||(modele&&empreintePlanche(modelePartage(modele,null))!==empreintePlanche(modelePartage(source,null)))||(d.incarnation!==undefined&&b.incarnation!==d.incarnation)||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base)return {ok:false,motif:"perimee"};
   const a=simulerPropositionAgent(source,b.version,d.demande);
   if(!a.ok)return {ok:false,motif:a.raison==="portee"?"portee":"perimee"};
   if(d.demande.script!==undefined){

@@ -7,7 +7,8 @@
  * donner ou retirer le droit de dessiner, retirer, arrêter la session (hôte) ; quitter (invité).
  */
 import { t } from "../messages";
-import type { EtatCanal, FicheSessionDessin, MembreProjet, ParticipantDessin, ProjetDessin, ReservationVue, positionPartagee } from "./session-dessin";
+import type { EtatCanal, FicheSessionDessin, MembreProjet, ParticipantDessin, ProjetDessin, ReservationVue } from "./session-dessin";
+import type { PositionAnnoncee } from "@parcours/sandbox-planche-model";
 
 export interface SessionInvitee {
   readonly projet: ProjetDessin;
@@ -17,7 +18,7 @@ export interface SessionInvitee {
 export type EtatPanneauSession =
   | { readonly genre: "chargement" }
   | { readonly genre: "inactif" }
-  | { readonly genre: "hors-session"; readonly projets: readonly ProjetDessin[]; readonly invitations: readonly SessionInvitee[]; readonly position?: ReturnType<typeof positionPartagee> }
+  | { readonly genre: "hors-session"; readonly projets: readonly ProjetDessin[]; readonly invitations: readonly SessionInvitee[]; readonly position?: PositionAnnoncee }
   | {
       readonly genre: "en-session";
       readonly projet: ProjetDessin;

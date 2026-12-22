@@ -309,6 +309,39 @@ await hote.appel("POST", `${urlReserve}/operations`, { baseSeq: 0, delta: { anno
 const vuReserve = await lea.appel("GET", urlReserve), texteReserve = JSON.stringify(vuReserve.body);
 check("serveur : adresse, parcelle, lieu et données d'extension ne sont jamais rendus à une invitée", vuReserve.status === 200 && vuReserve.body.operations.length === 1 && texteReserve.includes("Client visible") && !texteReserve.includes("-TEMOIN"), `${adresseReserve.status} ${vuReserve.status} ${(texteReserve.match(/[A-Z]+-TEMOIN/g) ?? []).join(" ")}`);
 
+// Hôte d'une version antérieure : il n'annonce rien. Position, fond calé et emprise du site ne sont ni gardés ni rendus.
+const situe = await hote.page.evaluate(() => {
+  const m = structuredClone(window.fadiPlanche.modele()), id = Object.keys(m.racine.occurrences)[0];
+  m.racine.occurrences[id].donnees = { "contexte-site": { emprise: [-7.76543, 33.61234, -7.76, 33.62] } };
+  m.annotations.reglages = { ...m.annotations.reglages, ficheProjet: { maitreOuvrage: "Client visible" }, pointDeBase: { e: 2611111.5, n: 1222222.5, systeme: "EPSG:2056", rotation: 0 } };
+  m.annotations.fonds = { j9001: { id: "j9001", nom: "ortho", image: "data:image/png;base64,iVBORw0KGgo=", largeurPx: 10, hauteurPx: 10, altitude: 0, pose: { echelle: 0.1, rotation: 0, x: 0, y: 0 }, cale: true, verrouille: false, opacite: 1, methode: "paires", longueur: null, points: [], geo: { fichier: "ortho.jgw", systeme: "EPSG:2056", coefficients: [0.1, 0, 0, -0.1, 2611111.5, 1222222.5] } } };
+  return m;
+});
+const traces = ["2611111.5", "1222222.5", "33.61234", "-7.76543", "ortho.jgw"];
+for (const [quoi, annonceEnvoyee, attendues] of [["sans annonce", {}, []], ["point de base annoncé", { position: "point" }, ["2611111.5", "1222222.5", "ortho.jgw"]]]) {
+  const cle = attendues.length ? "annonce" : "ancien";
+  const o = await hote.appel("POST", adresseSessions, { plancheId: "recette-situe", nom: cle, modele: situe, requestId: `recette-situe-${cle}`, ...annonceEnvoyee });
+  const url = `${adresseSessions}/${o.body?.session?.id}`;
+  await hote.appel("POST", `${url}/participants`, { userId: optionLea });
+  const vu = await lea.appel("GET", url), texte = JSON.stringify(vu.body);
+  const lues = traces.filter((x) => texte.includes(x));
+  check(`serveur, hôte ${quoi} : ${attendues.length ? "le point de base et le fond calé partent, pas l'emprise du site" : "rien ne situe le terrain chez l'invitée"}`, o.status === 201 && vu.status === 200 && texte.includes("Client visible") && lues.join() === attendues.join(), `${o.status} ${JSON.stringify(o.body).slice(0, 120)} ${vu.status} ${lues.join(" ")}`);
+}
+
+// Session ouverte sans annonce : un point de base posé ensuite par l'hôte reste chez lui.
+await ouvrirEmplacement(hote);
+for (const [c, v] of [["e", "2 600 120"], ["n", "1 199 870"], ["systeme", "EPSG:2056"], ["rotation", "0"]]) await champ(c).fill(v);
+await champ("rotation").press("Enter");
+await hote.page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme === "EPSG:2056");
+const avantDalle = await dalles(lea);
+await hote.page.locator("[data-planche-panneau-icone='niveaux']").click();
+await hote.page.keyboard.press("Escape");
+await dalle(hote, -5, 1, 2, 2);
+await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length > n, avantDalle, { timeout: 15000 }).catch(() => {});
+const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.e ?? null);
+const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
+check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs) {

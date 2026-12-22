@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
+import type { Fond } from "./fonds.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
-import { avecPositionDe, deltaPartage, memePositionPartagee, modelePartage, rendreReserve } from "./partage-session.js";
+import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, rendreReserve } from "./partage-session.js";
 import { v3 } from "./vecteur.js";
 
 const PRIVES = ["12 rue Témoin", "PARCELLE-118", "LIEU-TEMOIN", "33.6543", "NOTE-TIERCE", "ADRESSE-OBJET", "432109.5"];
@@ -13,61 +14,104 @@ const donner = (m: Modele, donnees: DonneesExtensions): Modele => ({ ...m, racin
 function dessinHote(): Modele {
   const m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(3, 0, 0), v3(0, 2, 0)).modele;
   const g = grouper(m, [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]).modele;
-  return reglages(donner(g, { releve: { origine: { easting: 432109.5 }, couleur: "bleu" }, tierce: { fiche: { Adresse: "ADRESSE-OBJET" } } }), {
+  return reglages(donner(g, { bois: { origine: { easting: 432109.5 }, couleur: "bleu" }, tierce: { fiche: { Adresse: "ADRESSE-OBJET" } } }), {
     ficheProjet: { maitreOuvrage: "Client", adresse: "12 rue Témoin", parcelle: "PARCELLE-118" },
     emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" },
-    donneesExtensions: { "planche-c5-essai": { reglage: 3, vue: { latitude: 33.6543 } }, tierce: { note: "NOTE-TIERCE" } },
+    donneesExtensions: { "planche-c5-revue": { reglage: 3, vue: { latitude: 33.6543 } }, tierce: { note: "NOTE-TIERCE" } },
   });
 }
 const fuites = (v: unknown) => { const s = typeof v === "string" ? v : JSON.stringify(v); return PRIVES.filter((x) => s.includes(x)); };
 
 describe("ce qu'une session de dessin transmet aux invités", () => {
   it("retire l'adresse, la parcelle, le lieu et les données d'extension qui situent ; le reste passe", () => {
-    const m = dessinHote(), p = modelePartage(m);
+    const m = dessinHote(), p = modelePartage(m, "emplacement");
     expect(fuites(m)).toEqual(PRIVES);
     expect(fuites(p)).toEqual([]);
     const r = p.annotations!.reglages!;
     expect(r.ficheProjet).toEqual({ maitreOuvrage: "Client" });
     expect(r.emplacement).toEqual({ latitude: 1, longitude: 2, nord: 0 }); // annoncé à l'hôte avant l'ouverture
-    expect(r.donneesExtensions).toEqual({ "planche-c5-essai": { reglage: 3 } });
-    expect(Object.values(p.racine.occurrences)[0]!.donnees).toEqual({ releve: { couleur: "bleu" } });
+    expect(r.donneesExtensions).toEqual({ "planche-c5-revue": { reglage: 3 } });
+    expect(Object.values(p.racine.occurrences)[0]!.donnees).toEqual({ bois: { couleur: "bleu" } });
     expect(p.racine.faces).toBe(m.racine.faces);
-    expect(modelePartage(p)).toBe(p); // rien à retirer : le même dessin, donc aucune différence inventée
-    expect(modelePartage(modeleVide()).annotations?.reglages).toBeUndefined();
+    expect(modelePartage(p, "emplacement")).toBe(p); // rien à retirer : le même dessin, donc aucune différence inventée
+    expect(modelePartage(modeleVide(), null).annotations?.reglages).toBeUndefined();
   });
 
   it("repère de terrain ou imbrication profonde : retenus", () => {
     let profond: unknown = { x: 1 };
     for (let i = 0; i < 40; i++) profond = { x: profond };
-    const p = modelePartage(reglages(modeleVide(), { donneesExtensions: { "planche-c3-a": { a: { repere: "geographic", x: 1 }, b: profond, c: [{ "co-ordonnées": 1 }, { Coordonnées: [1, 2] }], d: 4 } } }));
-    expect(p.annotations!.reglages!.donneesExtensions).toEqual({ "planche-c3-a": { d: 4 } });
+    const p = modelePartage(reglages(modeleVide(), { donneesExtensions: { "planche-c3-dossier": { a: { repere: "geographic", x: 1 }, b: profond, c: [{ "co-ordonnées": 1 }, { Coordonnées: [1, 2] }], d: 4 } } }), "les-deux");
+    expect(p.annotations!.reglages!.donneesExtensions).toEqual({ "planche-c3-dossier": { d: 4 } });
   });
 
   it("une opération suit la même règle, et mène au même dessin", () => {
     const vide = modeleVide(), m = dessinHote(), d = differencePlanche(vide, m)!;
     expect(fuites(d)).toEqual(PRIVES);
-    const p = deltaPartage(d);
+    const p = deltaPartage(d, "emplacement");
     expect(fuites(p)).toEqual([]);
-    expect(differencePlanche(appliquerDeltaPlanche(vide, p), modelePartage(m))).toBeNull();
+    expect(differencePlanche(appliquerDeltaPlanche(vide, p), modelePartage(m, "emplacement"))).toBeNull();
     const retrait = differencePlanche(m, vide)!;
-    expect(differencePlanche(appliquerDeltaPlanche(modelePartage(m), deltaPartage(retrait)), modelePartage(vide))).toBeNull();
+    expect(differencePlanche(appliquerDeltaPlanche(modelePartage(m, "emplacement"), deltaPartage(retrait, "emplacement")), modelePartage(vide, "emplacement"))).toBeNull();
+  });
+
+  it("refus par défaut : hôte muet, rien ne situe le terrain, ni maintenant ni plus tard ; l'hôte garde tout", () => {
+    const geo = { fichier: "ortho-2611111.jgw", systeme: "EPSG:2056", coefficients: [0.1, 0, 0, -0.1, 2611111.5, 1222222.5] };
+    const fond = (id: string, plus: object) => ({ id, nom: id, image: "data:image/png;base64,AAAA", largeurPx: 1, hauteurPx: 1, altitude: 0, pose: {}, cale: true, verrouille: false, opacite: 1, methode: "points", longueur: null, points: [], ...plus }) as unknown as Fond;
+    const nu = donner(dessinHote(), { "contexte-site": { emprise: [-7.77, 33.61, -7.76, 33.62], attribution: "OSM" }, "terrain-site": { bbox: [1, 2] }, bois: { format: "caisson/1", emprise: [-7.77, 33.61] }, inconnue: { note: "NOTE-NOUVELLE" } });
+    const { emplacement: _e, ...r } = nu.annotations!.reglages!;
+    const m = { ...nu, annotations: { ...nu.annotations!, reglages: { ...r, reglageFutur: "REGLAGE-FUTUR" }, fonds: { f1: fond("f1", { geo }), f2: fond("f2", {}) }, sectionFuture: { x: "SECTION-FUTURE" } } } as unknown as Modele;
+    const annonce = positionPartagee(m);
+    expect(annonce).toBeNull();
+    const cachees = [...PRIVES, "2611111", "1222222", "33.61", "NOTE-NOUVELLE", "REGLAGE-FUTUR", "SECTION-FUTURE"];
+    const vues = (v: unknown) => cachees.filter((x) => JSON.stringify(v).includes(x));
+    const p = modelePartage(m, annonce);
+    expect(vues(p)).toEqual([]);
+    expect(Object.keys(p.annotations!.fonds!)).toEqual(["f2"]);
+    expect(Object.values(p.racine.occurrences)[0]!.donnees).toEqual({ bois: { format: "caisson/1" } });
+    expect(vues(deltaPartage(differencePlanche(modeleVide(), m)!, annonce))).toEqual([]);
+    // Posés pendant la session : l'annonce n'a pas changé, ils ne partent pas non plus.
+    const pdb = { e: 2611111.5, n: 1222222.5, systeme: "EPSG:2056", rotation: 0 };
+    const pose = reglages(m, { pointDeBase: pdb, emplacement: { latitude: 33.61, longitude: 2, nord: 0 } });
+    expect(vues(modelePartage(pose, annonce))).toEqual([]);
+    const d = differencePlanche(m, pose)!;
+    expect(vues(deltaPartage(d, annonce))).toEqual([]);
+    expect([null, "point", "emplacement", "les-deux"].map((x) => poseHorsAnnonce(d, lirePositionAnnoncee(x)))).toEqual([true, true, true, false]);
+    // Fond calé pendant la session : il quitte le dessin transmis, pas celui de l'hôte.
+    const cale = { ...pose, annotations: { ...pose.annotations!, fonds: { ...pose.annotations!.fonds, f2: fond("f2", { geo }) } } };
+    expect(Object.keys(appliquerDeltaPlanche(p, deltaPartage(differencePlanche(m, cale)!, annonce)).annotations!.fonds ?? {})).toEqual([]);
+    expect(rendreReserve(modelePartage(cale, annonce), cale, annonce)).toEqual(cale);
+    // Des réglages retirés par un invité ne font rien perdre à l'hôte.
+    const { reglages: _r, ...sans } = modelePartage(cale, annonce).annotations!;
+    const rendu = rendreReserve({ ...modelePartage(cale, annonce), annotations: sans }, cale, annonce).annotations!.reglages!;
+    expect(rendu.pointDeBase).toEqual(pdb);
+    expect(rendu.ficheProjet).toEqual({ adresse: "12 rue Témoin", parcelle: "PARCELLE-118" });
+  });
+
+  it("position annoncée : le point de base emporte les fonds calés, l'Emplacement emporte le contexte du site ; une annonce inconnue vaut refus", () => {
+    const m = reglages(donner(dessinHote(), { "contexte-site": { emprise: [1, 2, 3, 4] }, "limite-cadastrale": { base: 1 } }), { pointDeBase: { e: 1, n: 2, systeme: "EPSG:26191", rotation: 0 } });
+    const avecFond = { ...m, annotations: { ...m.annotations!, fonds: { f1: { id: "f1", geo: { systeme: "EPSG:26191" } } as unknown as Fond } } };
+    const vu = (x: unknown) => { const p = modelePartage(avecFond, lirePositionAnnoncee(x)), r = p.annotations!.reglages!; return [!!r.pointDeBase, !!r.emplacement, Object.keys(p.annotations!.fonds!).length, Object.keys(Object.values(p.racine.occurrences)[0]!.donnees ?? {})]; };
+    expect(vu("les-deux")).toEqual([true, true, 1, ["contexte-site"]]);
+    expect(vu("point")).toEqual([true, false, 1, []]);
+    expect(vu("emplacement")).toEqual([false, true, 0, ["contexte-site"]]);
+    for (const x of [null, undefined, "autre", true, {}]) expect(vu(x)).toEqual([false, false, 0, []]);
   });
 
   it("l'hôte retrouve ses valeurs sur le dessin rendu par la session ; un objet retiré le reste", () => {
-    const m = dessinHote(), p = modelePartage(m);
-    expect(differencePlanche(rendreReserve(p, m), m)).toBeNull();
-    const change = reglages(p, { ficheProjet: { maitreOuvrage: "Autre client" } }), r = rendreReserve(change, m).annotations!.reglages!;
+    const m = dessinHote(), p = modelePartage(m, "emplacement");
+    expect(differencePlanche(rendreReserve(p, m, "emplacement"), m)).toBeNull();
+    const change = reglages(p, { ficheProjet: { maitreOuvrage: "Autre client" } }), r = rendreReserve(change, m, "emplacement").annotations!.reglages!;
     expect(r.ficheProjet).toEqual({ maitreOuvrage: "Autre client", adresse: "12 rue Témoin", parcelle: "PARCELLE-118" });
     const vide = { ...p, racine: modeleVide().racine };
-    expect(rendreReserve(vide, m).racine).toBe(vide.racine);
+    expect(rendreReserve(vide, m, "emplacement").racine).toBe(vide.racine);
     const invite = modeleVide();
-    expect(rendreReserve(p, invite)).toBe(p); // un invité n'a rien à rendre
+    expect(rendreReserve(p, invite, "emplacement")).toBe(p); // un invité n'a rien à rendre
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
     const pdb = { e: 1, n: 2, systeme: "EPSG:26191", rotation: 0 };
     const m = reglages(dessinHote(), { pointDeBase: pdb });
-    expect(memePositionPartagee(m, modelePartage(m))).toBe(true);
+    expect(memePositionPartagee(m, modelePartage(m, "les-deux"))).toBe(true);
     const { pointDeBase: _p, ...sans } = m.annotations!.reglages!;
     const { emplacement: _e, ...sansLieu } = m.annotations!.reglages!;
     for (const r of [sans, sansLieu, { ...sans, pointDeBase: { ...pdb, e: 3 } }, { ...sans, pointDeBase: pdb, emplacement: { latitude: 1, longitude: 2, nord: 5 } }]) {
@@ -86,7 +130,7 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     const { emplacement: _e, ...r } = dessinHote().annotations!.reglages!;
     const hote = dessinHote(), m = { ...hote, annotations: { ...hote.annotations!, reglages: r } };
     // Le dessin tel qu'il arrive (JSON du serveur) ; le ±0,00 est transmis avec son système, le site ne l'est pas.
-    const recu = JSON.parse(JSON.stringify(modelePartage(m))) as Modele;
+    const recu = JSON.parse(JSON.stringify(modelePartage(m, null))) as Modele;
     const options = { schema, georef: true, nom: "Copie de session", maintenant: new Date("2026-12-22T08:00:00Z"), reference: 42.84, qualiteReference: { systemeVertical: "EGM2008", statut: "estimee" } } as const;
     const x = exporterIfcStructure(recu, options);
     expect(x.contenu).not.toMatch(/IFCMAPCONVERSION|IFCPROJECTEDCRS|IFCGEOGRAPHICCRS|ePSet_MapConversion|IFCPOSTALADDRESS/i);

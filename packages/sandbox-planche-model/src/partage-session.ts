@@ -1,25 +1,79 @@
-import type { ReglagesPlanche } from "./annotations.js";
-import { serialisationStable, type DeltaPlanche } from "./delta.js";
+import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
+import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
+import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
 /**
- * Ce qu'une session de dessin transmet aux invités (arbitrage du 22 décembre 2026). Le point de base et l'Emplacement
- * sont annoncés à l'hôte avant l'ouverture ; tout ce qui situe le terrain **sans être annoncé** est réservé à l'hôte :
- * adresse et parcelle de la fiche du projet, lieu de l'Emplacement, données d'extension qui portent une position.
+ * Ce qu'une session de dessin transmet aux invités (arbitrages du 22 décembre 2026) : **refus par défaut**.
+ *
+ * - Le point de base et l'Emplacement ne partent que s'ils ont été annoncés à l'hôte à l'ouverture (`PositionAnnoncee`,
+ *   gardée avec la session). Une annonce absente (rien à annoncer, hôte d'une version antérieure, session ouverte avant
+ *   cette règle) vaut « position non partagée » : même posés pendant la session, ils restent chez l'hôte. Les fonds calés
+ *   sur des coordonnées suivent le point de base ; le terrain et le contexte du site suivent l'Emplacement.
+ * - Pour le reste, seuls partent les champs **déclarés ici sans position**. Un champ, une donnée d'extension ou une
+ *   section que cette version ne connaît pas reste chez l'hôte, adresse, parcelle et lieu compris.
  *
  * Même règle des deux côtés : le navigateur ne l'envoie pas, le serveur le retire de ce qu'il reçoit et de ce qu'il
- * rend. L'hôte garde ses valeurs (`rendreReserve`), l'invité ne les a jamais. Pur, sans rien inventer.
+ * rend. L'hôte garde ses valeurs (`rendreReserve`), l'invité ne les a jamais. Limite : un texte libre (note, nom, titre
+ * de feuille) et la géométrie dessinée partent tels quels. Pur, sans rien inventer.
  */
 
-/** Données d'extension propres à Fadi, de forme connue ; celles d'une extension tierce ne sont pas vérifiables. */
-const EXTENSION_FADI = /^planche-c\d/;
-/** Noms de champ qui situent un terrain, sans casse, accent ni séparateur. */
-const CHAMPS_POSITION = new Set([
-  "lat", "latitude", "lon", "lng", "long", "longitude", "latlng", "lnglat", "gps", "geolocalisation", "geolocation", "coordonnees", "coordinates",
-  "easting", "northing", "eastings", "northings", "crs", "epsg", "srid", "pointdebase", "emplacement",
-  "adresse", "address", "parcelle", "parcel", "cadastre", "lieu", "commune", "titrefoncier",
+export const POSITIONS_ANNONCEES = ["point", "emplacement", "les-deux"] as const;
+/** Ce que l'hôte a vu annoncé avant d'ouvrir la session ; `null` = position non partagée. */
+export type PositionAnnoncee = (typeof POSITIONS_ANNONCEES)[number] | null;
+/** Annonce reçue ; absente ou illisible = position non partagée. */
+export const lirePositionAnnoncee = (v: unknown): PositionAnnoncee => POSITIONS_ANNONCEES.find((x) => x === v) ?? null;
+const avecPoint = (p: PositionAnnoncee) => p === "point" || p === "les-deux";
+const avecEmplacement = (p: PositionAnnoncee) => p === "emplacement" || p === "les-deux";
+
+/** Position déjà dans le dessin, à annoncer à l'hôte avant d'ouvrir ; `null` = rien. */
+export function positionPartagee(m: Modele): PositionAnnoncee {
+  const r = m.annotations?.reglages;
+  return r?.pointDeBase ? (r.emplacement ? "les-deux" : "point") : r?.emplacement ? "emplacement" : null;
+}
+
+/** Sections d'annotations sans position ; `fonds` et `reglages` sont filtrés à part. Une section nouvelle se déclare ici. */
+const SECTIONS: Readonly<Record<keyof Annotations, true>> = {
+  guides: true, cotes: true, textes: true, plansDeCoupe: true, materiaux: true, balises: true, repere: true, reperes: true,
+  correspondances: true, scenes: true, reglages: true, extrusions: true, pieces: true, niveaux: true, locaux: true, murs: true,
+  dalles: true, toitures: true, escaliers: true, escaliersV2: true, gardeCorps: true, rampes: true, menuiseriesGenerees: true,
+  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
+  imagesVariation: true, textures: true, references: true, circuits: true, appareils: true, cables: true, enveloppe: true,
+  planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
+  schemasParametriques: true, classementMetre: true,
+};
+type ReglageFiltre = "pointDeBase" | "emplacement" | "ficheProjet" | "donneesExtensions";
+/** Réglages sans position ; les quatre autres sont filtrés à part. */
+const REGLAGES: Readonly<Record<Exclude<keyof ReglagesPlanche, ReglageFiltre>, true>> = {
+  accrochageLongueur: true, accrochageAngle: true, extremitesTexte: true, alignerTexte: true, extremitesCote: true, alignerCote: true,
+  formatCote: true, styleCote: true, stylesCote: true, uniteSaisie: true, parametres: true, ressautMax: true, controle: true,
+  reglesPieces: true, balisesReservees: true, gabarit: true, revision: true, dossiersScenes: true, echellesAgence: true,
+  plumesAgence: true, calquesAgence: true,
+};
+const FICHE: ReadonlySet<ChampFiche> = new Set<ChampFiche>(["projet", "numero", "maitreOuvrage", "auteur"]);
+
+/** Données de Fadi posées sur les objets et les composants (fabrication, bois, coupes, IFC lu, outils livrés avec la Planche). */
+const DONNEES_OBJET = new Set([
+  "bois", "bois-percages", "fabrication", "ifc", "f10-faces-coupe", "f10-grille-niveaux", "controles", "coordination-structure",
+  "escaliers", "parois", "plans", "releve-exactitude", "securite-accessibilite", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
 ]);
+/** Données qui situent le terrain, de même portée que l'Emplacement : elles partent avec lui. */
+const DONNEES_EMPLACEMENT = new Set(["contexte-site", "terrain-site", "c2-d7-diagramme-solaire"]);
+/** Données de Fadi rangées dans le projet. */
+const DONNEES_PROJET = new Set([
+  "planche-c3-programme", "planche-c3-surfaces", "planche-c3-dossier", "planche-c3-decisions", "planche-c3-accessibilite",
+  "planche-c5-revue", "planche-c5-coordination", "planche-c5-visites",
+]);
+
+/** Deuxième contrôle, dans les données déclarées : noms de champ qui situent un terrain, sans casse, accent ni séparateur. */
+const CHAMPS_POSITION = new Set(["lat", "lon", "lng", "long", "latlng", "lnglat", "gps", "crs", "srid", "npa", "lieu", "commune", "localite", "emprise", "bbox"]);
+const PARTIES_POSITION = [
+  "latitude", "longitude", "geolocali", "geolocati", "coordonnee", "coordinate", "easting", "northing", "epsg", "egrid", "wgs84",
+  "pointdebase", "emplacement", "adresse", "address", "parcel", "cadastr", "codepostal", "postalcode", "titrefoncier",
+];
 const nomChamp = (k: string) => k.normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toLowerCase();
+const situeNom = (k: string) => { const n = nomChamp(k); return CHAMPS_POSITION.has(n) || PARTIES_POSITION.some((x) => n.includes(x)); };
 const REPERES_TERRAIN = new Set(["geographic", "cadastral"]);
 
 function situe(v: unknown, profondeur = 0): boolean {
@@ -27,15 +81,16 @@ function situe(v: unknown, profondeur = 0): boolean {
   // Données plus profondes que ce que l'on sait lire : réservées plutôt que transmises sans contrôle.
   if (profondeur > 32) return true;
   if (Array.isArray(v)) return v.some((x) => situe(x, profondeur + 1));
-  return Object.entries(v).some(([k, x]) => CHAMPS_POSITION.has(nomChamp(k)) || (typeof x === "string" && REPERES_TERRAIN.has(x)) || situe(x, profondeur + 1));
+  return Object.entries(v).some(([k, x]) => situeNom(k) || (typeof x === "string" && REPERES_TERRAIN.has(x)) || situe(x, profondeur + 1));
 }
 
 /** Sépare des données d'extension : ce qui part (`partage`) et ce qui reste chez l'hôte (`reserve`), clé par clé. */
-function separer(d: DonneesExtensions | undefined, projet: boolean): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
+function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
+  const declarees = projet ? DONNEES_PROJET : DONNEES_OBJET;
   for (const [extension, entrees] of Object.entries(d ?? {})) for (const [cle, valeur] of Object.entries(entrees)) {
-    const retenue = (projet && !EXTENSION_FADI.test(extension)) || situe({ [cle]: valeur });
-    ((retenue ? reserve : partage)[extension] ??= {})[cle] = valeur;
+    const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));
+    ((part ? partage : reserve)[extension] ??= {})[cle] = valeur;
   }
   return { ...(Object.keys(partage).length ? { partage } : {}), ...(Object.keys(reserve).length ? { reserve } : {}) };
 }
@@ -43,8 +98,8 @@ const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensi
   Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => [x, { ...partage?.[x], ...reserve[x] }]));
 
 type Porteur = { readonly donnees?: DonneesExtensions };
-const alleger = <T extends Porteur>(x: T): T => {
-  const s = separer(x.donnees, false);
+const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T): T => {
+  const s = separer(x.donnees, false, p);
   if (!s.reserve) return x;
   const { donnees: _d, ...reste } = x;
   return { ...reste, ...(s.partage ? { donnees: s.partage } : {}) } as T;
@@ -54,49 +109,76 @@ const table = <T>(t: Readonly<Record<Id, T>>, f: (x: T) => T): Readonly<Record<I
   const r = Object.fromEntries(Object.entries(t).map(([id, x]) => { const y = f(x); change ||= y !== x; return [id, y]; }));
   return change ? r : t;
 };
-const contextePartage = (c: Contexte): Contexte => {
-  const occurrences = table(c.occurrences, alleger<Occurrence>);
+const contextePartage = (c: Contexte, p: PositionAnnoncee): Contexte => {
+  const occurrences = table<Occurrence>(c.occurrences, alleger(p));
   return occurrences === c.occurrences ? c : { ...c, occurrences };
 };
-const definitionPartagee = (d: Definition): Definition => {
-  const a = alleger(d), contenu = contextePartage(a.contenu);
+const definitionPartagee = (p: PositionAnnoncee) => (d: Definition): Definition => {
+  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p);
   return contenu === a.contenu ? a : { ...a, contenu };
 };
+/** Entrées gardées d'un objet ; le même objet si tout passe. */
+const garder = <T extends object>(o: T, passe: (cle: string, valeur: unknown) => boolean): T => {
+  const e = Object.entries(o), g = e.filter(([k, v]) => passe(k, v));
+  return g.length === e.length ? o : (Object.fromEntries(g) as T);
+};
+/** Fond calé sur des coordonnées (système, coefficients, fichier de calage) : il situe le terrain comme le point de base. */
+const fondRetenu = (f: Fond | null, p: PositionAnnoncee): f is Fond => f !== null && f.geo !== undefined && !avecPoint(p);
 
-function reglagesPartages(r: ReglagesPlanche): ReglagesPlanche {
-  const s = separer(r.donneesExtensions, true);
-  if (r.ficheProjet?.adresse === undefined && r.ficheProjet?.parcelle === undefined && r.emplacement?.lieu === undefined && !s.reserve) return r;
-  const { ficheProjet, emplacement, donneesExtensions: _d, ...reste } = r;
-  const { adresse: _a, parcelle: _p, ...fiche } = ficheProjet ?? {};
+function reglagesPartages(r: ReglagesPlanche, p: PositionAnnoncee): ReglagesPlanche {
+  const passe = garder(r, (k) => Object.hasOwn(REGLAGES, k) || k === "ficheProjet" || k === "donneesExtensions" || (k === "pointDeBase" && avecPoint(p)) || (k === "emplacement" && avecEmplacement(p)));
+  const s = separer(r.donneesExtensions, true, p);
+  const fiche: FicheProjet | undefined = r.ficheProjet && garder(r.ficheProjet, (k) => FICHE.has(k as ChampFiche));
+  const lieuRetenu = passe.emplacement?.lieu !== undefined;
+  if (fiche === r.ficheProjet && !lieuRetenu && !s.reserve) return passe;
+  const { ficheProjet: _f, emplacement, donneesExtensions: _d, ...reste } = passe;
   const { lieu: _l, ...lieu } = emplacement ?? { lieu: "" };
-  return { ...reste, ...(ficheProjet && Object.keys(fiche).length ? { ficheProjet: fiche } : {}),
+  return { ...reste, ...(fiche && Object.keys(fiche).length ? { ficheProjet: fiche } : {}),
     ...(emplacement ? { emplacement: lieu as typeof emplacement } : {}), ...(s.partage ? { donneesExtensions: s.partage } : {}) };
 }
 
 /** Dessin transmis à la session : le modèle sans ce qui est réservé à l'hôte (le même objet s'il n'y a rien à retirer). */
-export function modelePartage(m: Modele): Modele {
-  const racine = contextePartage(m.racine), definitions = table(m.definitions, definitionPartagee);
-  const reglages = m.annotations?.reglages, partages = reglages && reglagesPartages(reglages);
-  if (racine === m.racine && definitions === m.definitions && partages === reglages) return m;
-  return { ...m, racine, definitions, ...(m.annotations && partages ? { annotations: { ...m.annotations, reglages: partages } } : {}) };
+export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
+  const racine = contextePartage(m.racine, p), definitions = table(m.definitions, definitionPartagee(p));
+  let annotations = m.annotations && garder(m.annotations, (k) => Object.hasOwn(SECTIONS, k));
+  if (annotations?.fonds) {
+    const fonds = garder(annotations.fonds, (_k, f) => !fondRetenu(f as Fond, p));
+    if (fonds !== annotations.fonds) annotations = { ...annotations, fonds };
+  }
+  if (annotations?.reglages) {
+    const reglages = reglagesPartages(annotations.reglages, p);
+    if (reglages !== annotations.reglages) annotations = { ...annotations, reglages };
+  }
+  if (racine === m.racine && definitions === m.definitions && annotations === m.annotations) return m;
+  return { ...m, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
 
 /** Même règle sur une opération : appliquée au dessin transmis, elle rend un dessin transmis. */
-export function deltaPartage(d: DeltaPlanche): DeltaPlanche {
-  const occurrences = d.racine?.occurrences, reglages = d.annotations?.reglages;
+export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche {
+  const occurrences = d.racine?.occurrences;
   const ou = <T>(f: (x: T) => T) => (x: T | null) => (x === null ? x : f(x));
+  let annotations: DeltaAnnotations | undefined = d.annotations && garder(d.annotations, (k) => Object.hasOwn(SECTIONS, k));
+  // Un fond que l'hôte cale pendant la session quitte le dessin transmis.
+  if (annotations?.fonds) annotations = { ...annotations, fonds: table(annotations.fonds, (f) => (fondRetenu(f, p) ? null : f)) };
+  if (annotations?.reglages) annotations = { ...annotations, reglages: reglagesPartages(annotations.reglages, p) };
   return {
     ...d,
-    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou(alleger<Occurrence>)) } } : {}),
-    ...(d.definitions ? { definitions: table(d.definitions, ou(definitionPartagee)) } : {}),
-    ...(reglages ? { annotations: { ...d.annotations, reglages: reglagesPartages(reglages) } } : {}),
+    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>(alleger(p))) } } : {}),
+    ...(d.definitions ? { definitions: table(d.definitions, ou(definitionPartagee(p))) } : {}),
+    ...(annotations ? { annotations } : {}),
   };
 }
 
+/** L'opération pose-t-elle une position que l'annonce ne couvre pas ? Refusée à un invité, retenue chez l'hôte. */
+export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
+  const r = d.annotations?.reglages;
+  return (r?.pointDeBase !== undefined && !avecPoint(p)) || (r?.emplacement !== undefined && !avecEmplacement(p));
+}
+
 /** Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. */
-export function rendreReserve(recu: Modele, local: Modele): Modele {
+export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
   const rendre = <T extends Porteur>(x: T, y: T | undefined): T => {
-    const s = y && separer(y.donnees, false);
+    const s = y && separer(y.donnees, false, p);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;
   };
   const contexte = (c: Contexte, l: Contexte | undefined): Contexte => {
@@ -110,19 +192,31 @@ export function rendreReserve(recu: Modele, local: Modele): Modele {
   });
   const lr = local.annotations?.reglages, r = recu.annotations?.reglages;
   let reglages = r;
-  if (lr && r) {
-    const { adresse, parcelle } = lr.ficheProjet ?? {}, lieu = lr.emplacement?.lieu, s = separer(lr.donneesExtensions, true);
-    if (adresse || parcelle) reglages = { ...reglages!, ficheProjet: { ...r.ficheProjet, ...(adresse ? { adresse } : {}), ...(parcelle ? { parcelle } : {}) } };
-    if (lieu && r.emplacement) reglages = { ...reglages!, emplacement: { ...r.emplacement, lieu } };
-    if (s.reserve) reglages = { ...reglages!, donneesExtensions: joindre(r.donneesExtensions, s.reserve) };
+  if (lr) {
+    const transmis = reglagesPartages(lr, p);
+    // Des réglages retirés par la session ne font pas perdre à l'hôte ce qu'il n'avait pas transmis.
+    const base: ReglagesPlanche = r ?? REGLAGES_DEFAUT;
+    const { adresse, parcelle } = lr.ficheProjet ?? {}, lieu = lr.emplacement?.lieu, s = separer(lr.donneesExtensions, true, p);
+    const gardes = Object.fromEntries(Object.entries(lr).filter(([k]) => k !== "ficheProjet" && k !== "donneesExtensions" && !Object.hasOwn(transmis, k)));
+    const suite: ReglagesPlanche = { ...base, ...gardes,
+      ...(adresse || parcelle ? { ficheProjet: { ...base.ficheProjet, ...(adresse ? { adresse } : {}), ...(parcelle ? { parcelle } : {}) } } : {}),
+      ...(lieu && transmis.emplacement && base.emplacement ? { emplacement: { ...base.emplacement, lieu } } : {}),
+      ...(s.reserve ? { donneesExtensions: joindre(base.donneesExtensions, s.reserve) } : {}) };
+    if (serialisationStable(suite) !== serialisationStable(base)) reglages = suite;
   }
-  if (racine === recu.racine && definitions === recu.definitions && reglages === r) return recu;
-  return { ...recu, racine, definitions, ...(recu.annotations && reglages ? { annotations: { ...recu.annotations, reglages } } : {}) };
+  const fondsGardes = Object.entries(local.annotations?.fonds ?? {}).filter(([, f]) => fondRetenu(f, p));
+  const sections = Object.entries(local.annotations ?? {}).filter(([k]) => !Object.hasOwn(SECTIONS, k));
+  if (racine === recu.racine && definitions === recu.definitions && reglages === r && !fondsGardes.length && !sections.length) return recu;
+  const vides = { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {} };
+  const annotations: Annotations | undefined = recu.annotations || reglages || fondsGardes.length || sections.length
+    ? { ...(recu.annotations ?? vides), ...Object.fromEntries(sections), ...(reglages ? { reglages } : {}), ...(fondsGardes.length ? { fonds: { ...recu.annotations?.fonds, ...Object.fromEntries(fondsGardes) } } : {}) }
+    : undefined;
+  return { ...recu, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
 
 /** Le point de base et l'Emplacement transmis sont-ils les mêmes ? Seul l'hôte d'une session les change. */
 export function memePositionPartagee(a: Modele, b: Modele): boolean {
-  const cle = (m: Modele) => { const r = m.annotations?.reglages, { pointDeBase, emplacement } = r ? reglagesPartages(r) : {} as Partial<ReglagesPlanche>; return serialisationStable({ pointDeBase: pointDeBase ?? null, emplacement: emplacement ?? null }); };
+  const cle = (m: Modele) => { const r = m.annotations?.reglages, { lieu: _l, ...e } = r?.emplacement ?? { lieu: "" }; return serialisationStable({ pointDeBase: r?.pointDeBase ?? null, emplacement: r?.emplacement ? e : null }); };
   return cle(a) === cle(b);
 }
 
