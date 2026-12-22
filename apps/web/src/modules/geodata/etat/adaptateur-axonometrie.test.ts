@@ -199,3 +199,66 @@ it("écarte les sommets isolés et réindexe les triangles conservés", () => {
     expect(Array.from(m.indices)).toEqual([0, 1, 2]);
   }
 });
+
+it("reconnaît le résultat WKB local L02 vérifié et ses surfaces planimétriques en E, N, Z", () => {
+  const temoinL02 = temoin();
+  const repereL02: GeometrieCoucheDiagramme["repere"] = {
+    id: "laea-zone", origine: [0, 0, 0], axes: ["E", "N", "Z"], unite: "m",
+    transformation: { id: "laea-wgs84-zone", version: "1" },
+  };
+  const sources: SourceDiagramme[] = temoinL02.definition.sources.map(source => ({
+    ...source, spatial: { ...source.spatial, repereLocal: repereL02, vertical: { etat: "sans objet" } },
+  }));
+  const provisoire: DefinitionDiagramme = {
+    ...temoinL02.definition, sources, decoupage: { mode: "zone", tolerance: 1, unite: "m" },
+    demande: { ...temoinL02.definition.demande, methode: { id: "gde-intersection-laea", version: "2" } },
+  };
+  const reference = {
+    id: "resultat-l02", version: "1", empreinte: empreinte("wkb-local"),
+    empreinteEntrees: empreinte(entreesCanoniquesDiagramme(provisoire)), artefacts: [],
+  };
+  const definition: DefinitionDiagramme = { ...provisoire, resultats: [reference] };
+  const contexte: ContexteDiagramme = { ...temoinL02.contexte, demande: definition.demande, resultats: [reference],
+    couches: temoinL02.contexte.couches.map((c, i) => ({ ...c, source: sources[i]! })) };
+  const { id, version, empreinte: empreinteResultat } = reference;
+  const couches: GeometrieCoucheDiagramme[] = temoinL02.geometries.couches.map(c => ({
+    ...c, repere: repereL02, elevation: { mode: "planimetrique" },
+    resultatLocal: { id, version, empreinte: empreinteResultat },
+    objets: c.objets.map(o => ({ ...o, positions: [0, 0, 1, 0, 0, 1] })),
+  }));
+  const geometries = { ...temoinL02.geometries, couches };
+  const lu = preparerAxonometrie(definition, contexte, geometries);
+  expect(lu.etat).toBe("disponible");
+  if (lu.etat === "disponible") {
+    expect(lu.repere).toEqual(repereL02);
+    expect(lu.calques.map(c => c.elevation)).toEqual([{ mode: "planimetrique" }, { mode: "planimetrique" }]);
+  }
+  const { resultatLocal: _resultat, ...sansPreuve } = couches[0]!;
+  for (const premiere of [
+    sansPreuve,
+    { ...couches[0]!, resultatLocal: { id, version, empreinte: empreinte("autre-resultat") } },
+    { ...couches[0]!, elevation: { mode: "vertical", reference: vertical } as const },
+    { ...couches[0]!, repere: { ...repereL02, axes: ["N", "E", "Z"] as [string, string, string] } },
+  ]) {
+    expect(preparerAxonometrie(definition, contexte, { ...geometries, couches: [premiere, couches[1]!] }).etat).toBe("indisponible");
+  }
+  const avecArtefact = { ...reference, artefacts: [{ id: "artefact-temoin", version: "1", empreinte: empreinte("artefact") }] };
+  for (const resultats of [[avecArtefact], [reference, { ...reference, id: "autre-resultat" }]]) {
+    expect(preparerAxonometrie({ ...definition, resultats }, { ...contexte, resultats }, geometries).etat).toBe("indisponible");
+  }
+  const autreDemande = { ...definition.demande, methode: temoinL02.definition.demande.methode };
+  const autreRef = { ...reference, empreinteEntrees: empreinte(entreesCanoniquesDiagramme({ ...definition, demande: autreDemande })) };
+  expect(preparerAxonometrie({ ...definition, demande: autreDemande, resultats: [autreRef] },
+    { ...contexte, demande: autreDemande, resultats: [autreRef] }, geometries).etat).toBe("indisponible");
+});
+
+it("refuse une lecture incomplète et un calque vide à côté d'un calque valide", () => {
+  const { definition, contexte, geometries } = temoin();
+  const [a, b] = geometries.couches;
+  const sansTransformation = { ...a!.repere, transformation: undefined } as unknown as GeometrieCoucheDiagramme["repere"];
+  for (const invalide of [
+    { ...geometries, couches: undefined } as unknown as LectureGeometrieDiagramme,
+    { ...geometries, couches: [{ ...a!, repere: sansTransformation }, b!] },
+    { ...geometries, couches: [{ ...a!, objets: [] }, b!] },
+  ]) expect(preparerAxonometrie(definition, contexte, invalide).etat).toBe("indisponible");
+});

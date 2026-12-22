@@ -93,6 +93,14 @@ export const ICONES_INTERFACE = {
   etageEnHauteur: "arrows-move-vertical",
   etageRemettre: "rotate-2",
   ouvrirHaut: "chevron-up",
+  // T12-6 : contexte du site depuis un jeu de contexte GeoData (bascule, lecture, état des couches).
+  contexteCoteLibre: "ruler-measure",
+  contexteJeu: "stack-2",
+  contexteLireJeu: "file-import",
+  contexteRelireJeu: "refresh",
+  couchePrete: "circle-check",
+  coucheDepassement: "alert-triangle",
+  coucheNonEvaluee: "circle-dashed",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

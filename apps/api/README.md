@@ -92,9 +92,41 @@ Voir [le contrat et les limites DB-1/2](src/testing/README.md).
   jamais interprétés, toujours servies en pièce jointe (`attachment`,
   `nosniff`, `application/octet-stream` sauf images / audio / vidéo / PDF /
   texte) ; archives de projet : 32 Mo à l'import (`ARCHIVE_IMPORT_LIMIT`).
-  Les clés MapTiler des utilisateurs ne transitent jamais par l'API : les
-  appels au service se font depuis le navigateur, seuls les résultats
-  contrôlés sont enregistrés, datés et sourcés.
+  Clés des fournisseurs de cartes (T11) : les clés gérées par l'admin
+  (page `/admin/cartes`, API `/admin/fournisseurs-carte`) sont scellées au
+  serveur (`secret-box` v2, liées à leur ligne) et ne sont jamais rendues en
+  clair par l'administration. Deux natures, selon le mode du fournisseur :
+  la clé serveur (`cle-api`, mode `relais`) ne sert qu'au relais
+  `/geodata/api/fonds-relais` et ne quitte jamais le serveur ; le jeton
+  navigateur (`jeton-navigateur`, mode `cle-derivee`) n'est accepté qu'avec
+  la confirmation, à la pose, qu'il est restreint à l'origine de Fadi chez le
+  fournisseur. Cette confirmation est l'attestation de l'admin et le seul
+  contrôle d'origine fait par Fadi : le serveur ne peut pas vérifier la
+  restriction, que seul le fournisseur (MapTiler) applique. Les tuiles amont
+  ne sont lues que sur la liste fermée des hôtes exacts du fournisseur
+  (`HOTES_FOURNISSEURS`, seul `api.maptiler.com` aujourd'hui), avec une
+  échéance totale et un corps refusé coupé ; les modèles d'adresse saisis
+  doivent suivre l'une des formes admises pour ce fournisseur
+  (`MODELES_FOURNISSEURS` : `maps/{style}/…/{z}/{x}/{y}` ou
+  `tiles/{tileset}/{z}/{x}/{y}`, image seulement, `?key={cle}`).
+  Le jeton navigateur sort par deux chemins seulement, tous deux réservés à
+  un compte GeoData actif (espace ouvert ou rôle GeoData) :
+  - `GET /geodata/api/espace?usage=fond` : les adresses de tuiles des fonds
+    à jeton n'y figurent que si l'usage `fond` est déclaré et que le compte
+    était déjà actif avant cette requête (l'espace que ce GET crée au premier
+    accès ne compte pas) ; sinon ces fonds sont omis, rien n'est remis ;
+  - `GET /geodata/api/cle-maptiler?usage=` (usages validés : `fond`,
+    `altimetrie`, `parcelle` ; `no-store`), gardé ensuite en mémoire de la
+    page, jamais dans son stockage.
+  Chaque remise est inscrite à `geodata_journal` (action
+  `fournisseur_carte.jeton_remis`) avec l'usage, jamais la valeur ; sont
+  aussi inscrits les refus de `/cle-maptiler` pour usage invalide ou compte
+  non éligible. L'absence de jeton fourni (404 `non_fournie`) n'est pas
+  journalisée.
+  Les clés personnelles des utilisateurs restent dans le navigateur, en
+  repli, et ne transitent jamais par l'API. Les appels au service se font
+  depuis le navigateur ; seuls les résultats contrôlés sont enregistrés,
+  datés et sourcés.
 - **`trust proxy` n'est pas activé** : si l'API est déployée derrière un
   reverse proxy, `express-rate-limit` verra l'IP du proxy pour toutes les
   requêtes (débit partagé) tant que `app.set("trust proxy", ...)` n'est pas

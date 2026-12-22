@@ -1,0 +1,7 @@
+/* Maquette « Contraintes dures » validée le 22.12.2026. */
+.analyse-sites .as-contrainte-resultats {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}

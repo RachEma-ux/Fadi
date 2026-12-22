@@ -34,7 +34,7 @@ function tuileDejaConnue(req: Request, res: Response, couche: Record<string, unk
 /** Description publique d'une version (fiche obligatoire, concept § 7.2) ; jamais de chemin de fichier interne. */
 export const COLONNES_VERSION = `v.id AS version_id, v.libelle, v.empreinte, v.url_source, v.recupere_le, v.periode, v.licence, v.attribution, v.droits,
   v.crs_source, v.precision_donnees, v.transformations, v.controles, v.synthetique, v.etat, v.publiee_le, v.motif_retrait, (v.espace_id IS NOT NULL) AS privee,
-  v.qualification, v.qualification_motif, v.qualification_decision,
+  v.qualification, v.qualification_motif, v.qualification_decision, v.emprise_couverte_base,
   s.id AS source_id, s.titre AS source_titre, s.producteur, s.theme, s.couverture, s.description AS source_description`;
 
 /**
@@ -51,6 +51,8 @@ export function lireVersion(r: Record<string, unknown>) {
     transformations: r["transformations"], controles: r["controles"], synthetique: r["synthetique"], etat: r["etat"], publieeLe: r["publiee_le"],
     motifRetrait: r["motif_retrait"], privee: r["privee"],
     qualification: lireQualification(r["qualification"], r["qualification_motif"], r["qualification_decision"]),
+    // Null : emprise couverte non déclarée, couverture non évaluée.
+    empriseCouverte: typeof r["emprise_couverte_base"] === "string" ? { base: r["emprise_couverte_base"] } : null,
     source: { id: r["source_id"], titre: r["source_titre"], producteur: r["producteur"], theme: r["theme"], couverture: r["couverture"], description: r["source_description"] },
   };
 }
@@ -426,13 +428,13 @@ const cacheCategories = new Map<string, { code: string; nom: string | null; rang
 /** Borne des paires de voisins lues : au-delà (objets superposés en masse), couleurs attribuées sans voisinage. */
 const PAIRES_MAX = 50_000;
 /** Rangs de couleur d'une couche déjà jugée consultable par l'appelant (aussi lus par l'export GDE-L05). */
-export async function categoriesDeCouche(coucheId: string) {
+export async function categoriesDeCouche(coucheId: string, db?: Executeur) {
   let categories = cacheCategories.get(coucheId);
   if (!categories) {
-    const objets = await requete<{ code: string; nom: string | null }>(`SELECT o.code, o.nom FROM geodata_objets o WHERE o.couche_id = $1 ORDER BY o.code LIMIT $2`, [coucheId, OBJETS_PAR_COUCHE]);
+    const objets = await requete<{ code: string; nom: string | null }>(`SELECT o.code, o.nom FROM geodata_objets o WHERE o.couche_id = $1 ORDER BY o.code LIMIT $2`, [coucheId, OBJETS_PAR_COUCHE], db);
     const paires = await requete<{ a: string; b: string }>(
       `SELECT a.code AS a, b.code AS b FROM geodata_objets a JOIN geodata_objets b ON b.couche_id = a.couche_id AND a.code < b.code AND a.geom && b.geom AND ST_Intersects(a.geom, b.geom)
-        WHERE a.couche_id = $1 LIMIT $2`, [coucheId, PAIRES_MAX + 1]);
+        WHERE a.couche_id = $1 LIMIT $2`, [coucheId, PAIRES_MAX + 1], db);
     // Mémoire bornée : un graphe trop dense n'est pas construit, les couleurs suivent alors l'ordre des noms.
     const rangs = attribuerCategories(objets, paires.length > PAIRES_MAX ? [] : paires.map((p) => [p.a, p.b] as const));
     categories = objets.map((o) => ({ code: o.code, nom: o.nom, rang: rangs.get(o.code) ?? 0 }));

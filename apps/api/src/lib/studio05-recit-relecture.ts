@@ -17,7 +17,9 @@
  * Une carte indisponible refuse la publication : rien n'est cité sans avoir été relu, rien n'est retiré en silence.
  */
 import type { CarteRecit } from "@parcours/domain-model";
-import { lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
+import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
 import { espacePersonnel, requete, transaction, type Executeur } from "./geodata/acces.js";
 import { referenceDe, type MotifRelecture } from "./geodata/reference-diagramme.js";
 import { relireReference, transactionDiagramme, type Portee } from "../routes/geodata/diagrammes.js";
@@ -126,17 +128,68 @@ export async function confirmerRecit05(ex: Executeur, auteur: string, etude: str
     if (!espace) motif = r.genre === "situation" ? "zone_absente" : r.genre === "diagramme" ? "absent" : "resultat_non_enregistre";
     else if (r.genre === "situation") motif = await motifZone(ex, espace.id, r.zone, true);
     else if (r.genre === "resultat") motif = await confirmerResultat(ex, espace.id, ligneDe(lignes, r), r);
-    else {
-      const ref = r.diagramme;
-      const [d] = await requete<{ etat: string; definition: unknown }>(`SELECT etat, definition FROM geodata_diagrammes
-        WHERE espace_id = $1 AND auteur_id = $2 AND id = $3 AND revision = $4 FOR SHARE`, [espace.id, auteur, ref.id, ref.revision], ex);
-      const lue = d ? referenceDe(d.definition, ref.id, ref.revision) : null;
-      motif = !d ? "absent" : d.etat !== "publie" ? "non_publie" : !lue ? "preuve_alteree"
-        : lue.empreinte !== ref.empreinte ? "empreinte_divergente"
-        : lue.zone.id !== ref.zone.id || lue.zone.revision !== ref.zone.revision ? "zone_divergente"
-        : await motifZone(ex, espace.id, ref.zone, true) === null ? null : "actualisation_requise";
-    }
+    else motif = await motifDiagrammeConfirme(ex, espace.id, auteur, r.diagramme, true);
     if (motif) refus.push({ carte: carte.id, genre: r.genre, motif });
   }
   return refus;
 }
+
+type ReferenceDiagrammeCitee = Extract<CarteRecit["reference"], { genre: "diagramme" }>["diagramme"];
+
+/**
+ * Vérification légère d'un diagramme cité, sans calcul : révision publiée de l'auteur, même empreinte, même zone, et
+ * zone toujours à cette révision. `verrou` pose un verrou partagé (transaction d'écriture seulement).
+ */
+async function motifDiagrammeConfirme(ex: Executeur, espaceId: string, auteur: string, ref: ReferenceDiagrammeCitee, verrou: boolean):
+  Promise<MotifRecitIndisponible | null> {
+  const [d] = await requete<{ etat: string; definition: unknown }>(`SELECT etat, definition FROM geodata_diagrammes
+    WHERE espace_id = $1 AND auteur_id = $2 AND id = $3 AND revision = $4${verrou ? " FOR SHARE" : ""}`, [espaceId, auteur, ref.id, ref.revision], ex);
+  const lue = d ? referenceDe(d.definition, ref.id, ref.revision) : null;
+  return !d ? "absent" : d.etat !== "publie" ? "non_publie" : !lue ? "preuve_alteree"
+    : lue.empreinte !== ref.empreinte ? "empreinte_divergente"
+    : lue.zone.id !== ref.zone.id || lue.zone.revision !== ref.zone.revision ? "zone_divergente"
+    : await motifZone(ex, espaceId, ref.zone, verrou) !== null ? "actualisation_requise"
+    : await couchesDiagrammeLisibles(ex, espaceId, d.definition) ? null : "indisponible";
+}
+
+/**
+ * Couches du diagramme (visibles ou masquées), par simple lecture sans calcul ni verrou : même version qu'au gel,
+ * version publiée, consultable par l'espace (commune autorisée et qualifiée, ou privée de l'espace), hors registre
+ * des prix, provenance et licence renseignées, et droits du plan (consultation, stockage, tuiles) toujours accordés.
+ * Même règle que la relecture complète de GeoData (`preuves`), sans la preuve ni la feuille, qui demandent un calcul.
+ */
+async function couchesDiagrammeLisibles(ex: Executeur, espaceId: string, definition: unknown): Promise<boolean> {
+  const carte = lireDefinitionDiagramme(definition)?.presentation.carte;
+  if (!carte) return false;
+  if (carte.couches.length === 0) return true;
+  const lignes = await requete<{ id: string; version_id: string; proprietes_exposees: string[] | null; type_geometrie: string;
+    droits: unknown; attribution: string | null; licence: string | null; indicateurs: string[] }>(`
+    SELECT c.id, c.version_id, c.proprietes_exposees, c.type_geometrie, v.droits, v.attribution, v.licence,
+           ARRAY(SELECT i.id FROM geodata_indicateurs i WHERE i.couche_id = c.id) AS indicateurs
+      FROM geodata_couches c JOIN geodata_versions v ON c.version_id = v.id JOIN geodata_sources s ON s.id = v.source_id
+     WHERE c.id = ANY($2::text[]) AND v.etat = 'publiee'
+       AND (v.espace_id = $1 OR (v.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
+         AND ($3::boolean OR v.qualification = 'qualifiee')))
+       AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE s.espace_id IS NULL AND p.fiche_geodata = s.cle)`,
+  [espaceId, carte.couches.map((k) => k.coucheId), sourcesProvisoiresAdmises()], ex);
+  return carte.couches.every((k) => {
+    const r = lignes.find((l) => l.id === k.coucheId && l.version_id === k.versionId);
+    return !!r && !!r.attribution?.trim() && !!r.licence?.trim() && droitsCouchePlan(k, r) !== null;
+  });
+}
+
+/**
+ * GDE-L12c (QA-28) : les diagrammes cités par une publication figée se relisent-ils encore pour son auteur ?
+ * Vérification légère, sans verrou ni calcul, à chaque lecture du contenu K5 et du Portfolio. Une publication sans
+ * diagramme cité est lisible sans requête.
+ */
+export async function diagrammesCitesLisibles(ex: Executeur, auteur: string, cartes: readonly CarteRecit[]): Promise<boolean> {
+  const diagrammes = cartes.flatMap((c) => c.reference.genre === "diagramme" ? [c.reference.diagramme] : []);
+  if (diagrammes.length === 0) return true;
+  const [espace] = await requete<{ id: string }>(
+    "SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel'", [auteur], ex);
+  if (!espace) return false;
+  for (const ref of diagrammes) if (await motifDiagrammeConfirme(ex, espace.id, auteur, ref, false) !== null) return false;
+  return true;
+}
+

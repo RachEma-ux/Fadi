@@ -7,7 +7,7 @@
 import { Router } from "express";
 import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
+import { espacePersonnel, fondsConfigures, geodataActive, journal, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
@@ -15,6 +15,7 @@ import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
 import { champsRouter } from "./champs.js";
+import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
 import { disponibiliteRouter } from "./disponibilite.js";
@@ -25,9 +26,16 @@ import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { objetsEmpriseRouter } from "./objets-emprise.js";
+import { jeuxContexteRouter } from "./jeux-contexte.js";
 import { osmEmpriseRouter } from "./osm-emprise.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
+import { fondsRelaisRouter } from "./fonds-relais.js";
+import { cleMaptilerRouter } from "./cle-maptiler.js";
+import { db } from "../../db/client.js";
+import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
+import { fondsServeurEtRemises } from "../../lib/fournisseurs-carte/fonds.js";
+import { ACTION_REMISE, jetonPermisPourEspace } from "./cle-maptiler.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { ratioSpatialRouter } from "./ratio-spatial.js";
@@ -37,6 +45,7 @@ import { sourceRetenuesRouter } from "./source-retenues.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
+import { mobiliteRouter } from "./mobilite.js";
 
 export const geodataRouter = Router();
 
@@ -51,16 +60,30 @@ geodataRouter.use((_req, res, next) => {
 
 /** Espace personnel (créé au premier accès), rôles, capacités et fonds disponibles. */
 geodataRouter.get("/espace", async (req, res) => {
+  // Revue de A (P1), arbitrage du coordinateur : un jeton navigateur n'est placé dans une adresse de tuiles qu'aux
+  // conditions de `/cle-maptiler` — compte GeoData actif AVANT cette requête (l'espace créé par ce GET ne compte pas)
+  // et usage `fond` déclaré (`?usage=fond`) ; sinon les fonds à jeton sont omis, rien n'est remis ni journalisé.
+  const jetonPermis = await jetonPermisPourEspace(req.user!.id, req.query["usage"]);
   const espace = await espacePersonnel(req.user!.id);
   const roles = await rolesDe(req.user!.id);
+  // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif. Un jeton
+  // navigateur placé dans une adresse de tuiles est une remise, journalisée sans la valeur (revue de A, P1).
+  const serveur = await fondsServeurEtRemises(db, { relaisPermis: sortieRefusee("fond-relais") === null, jetonPermis });
+  for (const f of serveur.remises) await journal(req.user!.id, ACTION_REMISE, f, "succes", { usage: "fond" });
   res.json({
     espace: { id: espace.id, type: espace.type, creeLe: espace.cree_le },
     roles, capacites: [...capacitesDe(roles)].sort(),
-    fonds: fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+    fonds: [
+      ...fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+      ...serveur.fonds,
+    ],
     geocodage: { externe: false, message: "Recherche locale des unités et coordonnées « lon … lat … » ; aucun géocodeur externe n'est configuré." },
   });
 });
 
+// Relais de tuiles des fournisseurs administrés (T11-3) : aucune clé au navigateur.
+geodataRouter.use(fondsRelaisRouter);
+geodataRouter.use(cleMaptilerRouter);
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
@@ -73,6 +96,7 @@ geodataRouter.use(disponibiliteRouter);
 geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
+geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
@@ -89,6 +113,7 @@ geodataRouter.use(exportsDiagrammeRouter);
 geodataRouter.use(fondDiagrammeRouter);
 // Objets exacts d'une couche dans une emprise (F09.9, contexte de la Planche) : lecture seule, consultation + export.
 geodataRouter.use(objetsEmpriseRouter);
+geodataRouter.use(jeuxContexteRouter);
 // GEO-OSM : voirie et bâti OpenStreetMap lus à l'emprise, par mailles fixes (fournisseur Overpass réglé).
 geodataRouter.use(osmEmpriseRouter);
 geodataRouter.use(diagrammesRouter);
@@ -103,4 +128,6 @@ geodataRouter.use(exportsRouter);
 geodataRouter.use(prixRouter);
 // Terrain haute résolution (plan v1.0, TER-04) : /terrain/… — catalogue, point, profil, statistiques, tuiles, courbes, exports.
 geodataRouter.use(terrainRouter);
+// Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
+geodataRouter.use(mobiliteRouter);
 geodataRouter.use(adminRouter);

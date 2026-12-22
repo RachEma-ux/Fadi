@@ -25,8 +25,8 @@ studio05ResultatsRouter.use((_req, res, next) => {
 studio05ResultatsRouter.use(requireAuth);
 
 const revisionPositive = z.int().positive().max(2147483647);
-const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(revisionPositive);
-const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
+export const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(revisionPositive);
+export const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 const texteAffichage = z.string().trim().min(1).max(80);
 const demandeEnregistrement = z.strictObject({
   requeteId: z.uuid(),
@@ -66,7 +66,7 @@ interface RevisionDuCompte { tete: number; configuration: unknown }
  * La révision demandée de l'étude du compte, avec la révision courante. L'étude est verrouillée en partage :
  * un enregistrement concurrent de l'étude fait échouer la transaction (40001), rejouée une fois.
  */
-async function etudeDuCompte(ex: Executeur, id: string, utilisateur: string, revision: number): Promise<RevisionDuCompte | null> {
+export async function etudeDuCompte(ex: Executeur, id: string, utilisateur: string, revision: number): Promise<RevisionDuCompte | null> {
   const [ligne] = await requete<RevisionDuCompte>(`
     SELECT e.revision AS tete, v.configuration FROM studio05_etudes e
       JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = $3
@@ -75,11 +75,35 @@ async function etudeDuCompte(ex: Executeur, id: string, utilisateur: string, rev
   return ligne ?? null;
 }
 
+/** Périmètres d'une révision d'étude, tels qu'enregistrés ; vide si elle n'a pas de contexte de site. */
+export function perimetresRetenus(configuration: unknown): { role?: unknown; geometrie?: { id?: unknown; revision?: unknown } }[] {
+  const perimetres = (configuration as { contexteSite?: { perimetres?: unknown } } | null)?.contexteSite?.perimetres;
+  return Array.isArray(perimetres) ? perimetres.filter(p => typeof p === "object" && p !== null) : [];
+}
+
 /** Zones retenues par la révision (zone d'étude, contexte, comparaison) ; la parcelle juridique n'est pas une zone. */
 function zoneRetenue(configuration: unknown, zone: { id: string; revision: number }): boolean {
-  const perimetres = (configuration as { contexteSite?: { perimetres?: unknown } } | null)?.contexteSite?.perimetres;
-  return Array.isArray(perimetres) && perimetres.some((p: { role?: unknown; geometrie?: { id?: unknown; revision?: unknown } }) =>
-    p?.role !== "parcelle-juridique" && p?.geometrie?.id === zone.id && p.geometrie.revision === String(zone.revision));
+  return perimetresRetenus(configuration).some(p =>
+    p.role !== "parcelle-juridique" && p.geometrie?.id === zone.id && p.geometrie.revision === String(zone.revision));
+}
+
+/**
+ * Deux envois concurrents (double clic, nouvel essai) : en REPEATABLE READ, le second INSERT lève 40001 sur la
+ * ligne en conflit. Un seul nouvel essai suffit : il voit la ligne et rend le même résultat (revue L15, P2-1).
+ * Le code SQL peut être masqué par la couche d'accès (la garde DB-3 rend toute erreur sous un code neutre) : le
+ * nouvel essai est aussi tenté quand la requête a été enregistrée entre-temps par l'envoi concurrent, et seulement alors.
+ */
+export async function avecNouvelEssai<T>(enregistrer: () => Promise<T>, etude: string, requeteId: string): Promise<T> {
+  try {
+    return await enregistrer();
+  } catch (e) {
+    if ((e as { code?: unknown })?.code !== SERIALISATION_IMPOSSIBLE) {
+      const [concurrent] = await requete(
+        "SELECT 1 FROM studio05_resultats WHERE etude_id = $1 AND requete_id = $2", [etude, requeteId]).catch(() => []);
+      if (!concurrent) throw e;
+    }
+    return enregistrer();
+  }
 }
 
 type Enregistrement =
@@ -154,22 +178,7 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
       [representation.representation.id, resultat.resultat.id, JSON.stringify(representation)]);
     return { statut: 201, ligne: { resultat, representation } };
   }, "ecriture-repetable");
-  // Deux envois concurrents (double clic, nouvel essai) : en REPEATABLE READ, le second INSERT lève 40001 sur la
-  // ligne en conflit. Un seul nouvel essai suffit : il voit la ligne et rend le même résultat (revue L15, P2-1).
-  // Le code SQL peut être masqué par le pool de test (la garde DB-3 rend toute erreur sous un code neutre) : le
-  // nouvel essai est aussi tenté quand la requête a été enregistrée entre-temps par l'envoi concurrent, et seulement alors.
-  let sortie: Enregistrement;
-  try {
-    sortie = await enregistrer();
-  } catch (e) {
-    if ((e as { code?: unknown })?.code !== SERIALISATION_IMPOSSIBLE) {
-      const [concurrent] = await requete(
-        "SELECT 1 FROM studio05_resultats WHERE etude_id = $1 AND requete_id = $2", [id, requeteId]).catch(() => []);
-      if (!concurrent) throw e;
-    }
-    sortie = await enregistrer();
-  }
-
+  const sortie = await avecNouvelEssai(enregistrer, id, requeteId);
   if (sortie.statut === 404) return introuvable(res);
   if ("ligne" in sortie) {
     return void res.status(sortie.statut).json({ resultat: sortie.ligne.resultat, representation: sortie.ligne.representation });

@@ -365,17 +365,44 @@ async function souris() {
   await c.close();
 }
 
-async function doigt() {
-  const { c, page, erreurs } = await ouvrir(390, true);
-  const l = "390 px";
+/** Rangée du bas : boutons, listes et champ côte à côte, entiers dans la rangée. */
+const rangeeLibre = (page) => page.locator(".planche-saisie").evaluate((p) => {
+  const r = [...p.querySelectorAll("button, select, input")].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0).sort((a, b) => a.left - b.left);
+  const cadre = p.getBoundingClientRect();
+  return r.length >= 8 && r.every((x, i) => x.left >= cadre.left - 1 && x.right <= cadre.right + 1 && (i === 0 || x.left >= r[i - 1].right - 1));
+});
+/** La triade d'orientation ne touche aucun des deux ronds bleus. */
+const triadeLibre = (page) => page.evaluate(() => {
+  const t = document.querySelector("[data-planche-triade]").getBoundingClientRect();
+  return t.width > 0 && [...document.querySelectorAll("[data-etage-poignee]")].every((e) => { const r = e.getBoundingClientRect(); return r.right <= t.left || r.left >= t.right || r.bottom <= t.top || r.top >= t.bottom; });
+});
+async function doigt(largeur) {
+  const { c, page, erreurs } = await ouvrir(largeur, true);
+  const l = `${largeur} px`;
   await charger(page);
+  const zones = await page.locator(".planche-choix-icone select").evaluateAll((l) => l.map((e) => {
+    const r = e.closest(".planche-choix-icone").getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    let n = 0;
+    for (let y = Math.round(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y) === e) n++;
+    return n;
+  }));
+  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 44), zones.join(", "));
+  check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
+  check(`${l} : rangée du bas sans chevauchement`, await rangeeLibre(page));
+  const [langue, peripherique] = [page.locator(".planche-saisie").getByRole("combobox", { name: "Langue de l'interface" }), page.locator(".planche-saisie").getByRole("combobox", { name: "Périphérique de navigation" })];
+  check(`${l} : globe et souris gardent leur nom et leur valeur pour un lecteur d'écran`, (await langue.locator("option:checked").innerText()) === "Français" && (await peripherique.locator("option:checked").innerText()) === "Souris");
+  const ctrl = page.locator("[data-planche-mod=Ctrl]");
+  const [fond, voisin] = await Promise.all([ctrl, page.locator("[data-planche-mod=Alt]")].map((e) => e.evaluate((x) => getComputedStyle(x).backgroundColor)));
+  await ctrl.tap();
+  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && (await ctrl.evaluate((x) => { const c = getComputedStyle(x); return `${c.backgroundColor} ${c.webkitTapHighlightColor}`; })) === `${fond} rgba(0, 0, 0, 0)`);
   const avant = await lire(page);
   const [vues, etages] = [page.locator("[data-planche-vues]"), page.locator("[data-planche-etages]")];
   await etages.scrollIntoViewIfNeeded();
   check(`${l} : « Vues » et « Étages » entiers et libres dans la colonne`, (await libre(vues)) && (await libre(etages)));
   const icones = await page.locator(".planche-colonne svg[data-picto]").evaluateAll((x) => x.map((e) => e.getAttribute("data-picto")));
   check(`${l} : aucune icône en double dans la colonne`, new Set(icones).size === icones.length, icones.join(" "));
-  await page.screenshot({ path: `${out}/2-colonne-390.png` });
+  await page.screenshot({ path: `${out}/2-colonne-${largeur}.png` });
   await vues.tap();
   await page.locator("[data-planche-vues-entree=eclater-axonometrie]").tap();
   const pastilles = page.locator("[data-etage-pastille]");
@@ -404,11 +431,49 @@ async function doigt() {
   const v = await valeurs(page);
   check(`${l} : l'étage suit le doigt`, Math.hypot(v[0], v[1]) > 0.5 && v[2] === 0, v.join(";"));
   check(`${l} : après le geste, les poignées restent libres`, (await libre(plat)) && (await libre(page.locator("[data-etage-poignee=hauteur]"))));
-  await page.screenshot({ path: `${out}/3-deplace-390.png` });
+  await page.screenshot({ path: `${out}/3-deplace-${largeur}.png` });
+  check(`${l} : vue éclatée, rangée du bas sans chevauchement et triade libre`, (await rangeeLibre(page)) && (await triadeLibre(page)));
+  // Étage tiré jusque dans le coin haut droit, là où est la triade : les ronds passent dessous.
+  const b2 = await plat.boundingBox();
+  const vue = await page.locator("[data-planche-vue]").boundingBox();
+  await toucher("touchStart", b2.x + 24, b2.y + 24);
+  for (let i = 1; i <= 8; i++) await toucher("touchMove", b2.x + 24 + ((vue.x + vue.width - 30 - b2.x - 24) * i) / 8, b2.y + 24 + ((vue.y + 40 - b2.y - 24) * i) / 8);
+  // Le doigt s'arrête avant de se lever : après un geste lancé, le navigateur ignore l'appui suivant.
+  await page.waitForTimeout(200);
+  await toucher("touchEnd");
+  await posee(page);
+  check(`${l} : étage tiré dans le coin de la triade, les ronds restent à côté et sous le doigt`, (await triadeLibre(page)) && (await libre(plat)) && (await libre(page.locator("[data-etage-poignee=hauteur]"))));
   await page.locator("[data-etages-rassembler]").tap();
   await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
   check(`${l} : « Rassembler » remet tout, outils et colonne reviennent, modèle identique`, (await page.locator(".planche-outils").first().isVisible()) && (await page.locator(".planche-colonne").isVisible()) && (await lire(page)) === avant);
   check(`${l} : aucune erreur de page`, erreurs.length === 0, erreurs.join(" | "));
+  await c.close();
+}
+
+/** Le local du dernier étage se lit vu de dessus : son libellé s'efface pendant le déplacement, puis revient. */
+async function libelles(largeur) {
+  const { c, page, erreurs } = await ouvrir(largeur, true);
+  const l = `${largeur} px`;
+  await charger(page);
+  const visibles = () => page.locator(".planche-etiquette-local").evaluateAll((x) => x.filter((e) => e.getClientRects().length > 0).length);
+  /** Un libellé se lit, une fois les étiquettes jugées sur le dessin affiché. */
+  const lisibles = () => page.waitForFunction(() => document.querySelector('[data-planche-etiquettes="a-jour"]') !== null
+    && [...document.querySelectorAll(".planche-etiquette-local")].some((e) => e.getClientRects().length > 0), null, { timeout: 5000 }).then(() => true, () => false);
+  await page.locator("[data-planche-vues]").tap();
+  await page.locator("[data-planche-vues-entree=eclater-axonometrie]").tap();
+  await page.locator("[data-etage-pastille]").first().waitFor();
+  await page.locator("[data-planche-panneau-icone=scenes]").click();
+  await page.locator("[data-planche-vue-standard=dessus]").click();
+  await page.locator("[data-planche-panneau=scenes] .canevas-fermer").first().click();
+  check(`${l} : vue éclatée de dessus, un libellé de local se lit`, await lisibles());
+  await page.locator("[data-etage-pastille]").first().tap();
+  await page.locator("[data-etage-poignee=plat]").waitFor();
+  await posee(page);
+  check(`${l} : un étage pris, les libellés de locaux s'effacent`, (await visibles()) === 0);
+  await page.locator("[data-etages-rassembler]").tap();
+  await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
+  check(`${l} : étages rassemblés, les libellés de locaux reviennent`, await lisibles());
+  check(`${l} : libellés, aucune erreur de page`, erreurs.length === 0, erreurs.join(" | "));
   await c.close();
 }
 
@@ -417,7 +482,9 @@ try {
   await ouverture(1280);
   await ouverture(390);
   await souris();
-  await doigt();
+  await doigt(390);
+  await doigt(360);
+  await libelles(390);
 } finally {
   await browser.close();
 }

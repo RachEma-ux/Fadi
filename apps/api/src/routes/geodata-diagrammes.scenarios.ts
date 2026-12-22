@@ -14,7 +14,8 @@ import {
 } from "@parcours/geodata-model";
 import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
-import { ReferenceDiagrammeEtudeSchema } from "@parcours/domain-model";
+import { ReferenceDiagrammeEtudeSchema, type CarteRecit } from "@parcours/domain-model";
+import { diagrammesCitesLisibles } from "../lib/studio05-recit-relecture.js";
 import { diagrammesRouter, MAX_PUBLIES } from "./geodata/diagrammes.js";
 import { empreinteDiagramme } from "../lib/geodata/reference-diagramme.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
@@ -599,5 +600,31 @@ export const scenariosDiagrammes: Scenario[] = [
     const bornee = await appel(`/publies?zoneId=${zoneId}`);
     assert.equal(bornee.suite, true);
     assert.deepEqual([bornee.publies.length, bornee.indisponibles], [0, { nombre: MAX_PUBLIES, motif: "preuve_alteree" }]);
+  }) },
+  { nom: "GDE-L12c : diagramme cité par une publication Studio 05, revérifié pour son auteur sans calcul (QA-28)", executer: pool => contexte(pool, async (appel, { auteur, zoneId, saisie, versionId }) => {
+    const brouillon = await appel("", saisie);
+    assert.equal(brouillon.status, 200, JSON.stringify(brouillon));
+    assert.equal((await appel(`/${brouillon.id}/publier`, { attendue: 1 })).status, 200);
+    const ref = ReferenceDiagrammeEtudeSchema.parse((await appel(`/publies?zoneId=${zoneId}`)).publies[0].reference);
+    const carte = (reference: unknown) => ({ format: "studio05-recit/2", id: "c-" + randomUUID(), titre: "", legende: "",
+      mode: "Territorial / SIG", vue: "Plan 2D", reference }) as CarteRecit;
+    const cite = (r: typeof ref) => [carte({ genre: "diagramme", diagramme: r })];
+    const lisible = (cartes: CarteRecit[], compte = auteur) => diagrammesCitesLisibles(pool, compte, cartes);
+    assert.equal(await lisible(cite(ref)), true);
+    // Sans diagramme cité : lisible sans requête, même pour un compte sans espace GeoData.
+    assert.equal(await lisible([carte({ genre: "situation", zone: { id: zoneId, revision: 1 } })], randomUUID()), true);
+    // Autre auteur, autre empreinte, autre révision de zone, révision absente : plus lisible.
+    assert.equal(await lisible(cite(ref), randomUUID()), false);
+    assert.equal(await lisible(cite({ ...ref, empreinte: "0".repeat(64) })), false);
+    assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 2 } })), false);
+    assert.equal(await lisible(cite({ ...ref, revision: 9 })), false);
+    // La zone change : plus lisible ; elle revient : lisible de nouveau.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), false);
+    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), true);
+    // La version de la couche est retirée : la source n'est plus lisible, sans calcul.
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
+    assert.equal(await lisible(cite(ref)), false);
   }) },
 ];

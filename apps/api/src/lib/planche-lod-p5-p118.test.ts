@@ -71,9 +71,9 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
     const options = { schema, maintenant: new Date(horodatage), georef: false, reference: null, nom: "P118" };
     const stock = exporterIfcStructure(m, options);
     expect(stock.renouveles).toBe(0);
-    expect(stock.objets).toBe(1420);
-    // (LOD-V) 58 444 + 740 : les trous relus de cinq dalles (144 triangles chacune) et de l'acrotère (20).
-    expect(stock.triangles).toBe(59184);
+    expect(stock.objets).toBe(1421);
+    // (LOD-V) 58 456 + 740 : les trous relus de cinq dalles (144 triangles chacune) et de l'acrotère (20).
+    expect(stock.triangles).toBe(59196);
     const entites = [...lireStep(stock.contenu).entites.values()];
     const contenances = entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
     const preuve = capturerToituresIfc(m, options, entree, sources);

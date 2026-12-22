@@ -816,8 +816,8 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-echanges.mjs 2>&1 | tee -a e2e.log
-      # IP-1b. E2E_DEFAUT reprend automatiquement cet appel.
-      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
+      # IP-1b et IP-2. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, mise à jour, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
           set -o pipefail
@@ -957,6 +957,13 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # T12 : jeux de contexte de bout en bout sur la vraie API (base jetable) : préparer, dépasser, filtrer, enregistrer dans
+      # GeoData, importer dans Studio 05, enregistrer l'étude, recharger, relire. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData T12 — jeux de contexte, de GeoData à Studio 05 (apps/web/e2e/geodata-jeux-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
@@ -1038,6 +1045,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L11 — export GLB du diagramme depuis les surfaces L02, FR 1 280 et EN 390 px (apps/web/e2e/gde-glb.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/gde-glb.mjs 2>&1 | tee -a e2e.log
       # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
       # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
       - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
@@ -1053,6 +1065,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
+      # GDE-L13a et L13b (jalon J6) : recette transversale du diagramme sur P.118, lots L01 à L11 ; ce qui ne peut être
+      # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
+      # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
+      - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
@@ -1132,6 +1152,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/comptes node apps/web/e2e/comptes-admin.mjs 2>&1 | tee -a e2e.log
+      # T11 : clé MapTiler de la plateforme, de l'administration à l'outil Parcelle, sur l'API et la base réelles ; MapTiler
+      # est joué dans le navigateur, avec des clés factices. Deux onglets : la clé d'un compte ne sert jamais sous un autre.
+      - name: Recette T11 — clé fournie, outil Parcelle et changement de compte entre onglets, 1 280 et 390 px (apps/web/e2e/parcelle-cle-fournie.mjs)
+        if: ${{ matrix.shard == 'organisations' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/parcelle-cle node apps/web/e2e/parcelle-cle-fournie.mjs 2>&1 | tee -a e2e.log
       # Organisations-participation, phase 3 bis (OP-D13 a) : journal d'activité consultable par audience — administration,
       # Mon historique, historique du projet réservé aux responsables ; axe-core bureau et téléphone, passe anglaise.
       - name: Recette du journal d'activité et de l'historique — audiences, axe-core bureau et téléphone, anglais (apps/web/e2e/journal-activite.mjs)
@@ -1650,6 +1677,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2528,6 +2560,41 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12b « Diagramme publié dans Présenter › Vues » — étude enregistrée et sa zone, révisions publiées de la zone seules proposées, rendu D6 en lecture seule après relecture, sections pliées, retrait et brouillon identique octet pour octet, vue courante du Récit, motif d'indisponibilité sans image, aucun calcul ni écriture GeoData, FR 1280 et EN 390 tactile (apps/web/e2e/studio-gde.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-gde.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12d « Adresse directe d'un diagramme publié » — lien ouvert sur la révision relue, retour à l'étude, lecteur sans droit, zone changée depuis la publication, diagramme absent, base jetable, 1 280 et 390 px tactile (apps/web/e2e/geodata-diagramme-adresse.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-adresse node apps/web/e2e/geodata-diagramme-adresse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Champs environnementaux » (ASP-L09) — révision exacte, preuve E0 à E3, zéro et NoData en français et en anglais
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-environnement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Eau et risques, Règles et contraintes » (ASP-L10) — zone retenue, une lecture par action, contrainte dure déclarée, scénario source, liste vide non probante, refus 400, 404, 409 et 422, réponse tardive, en français et en anglais (apps/web/e2e/studio05-contraintes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-contraintes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Trajectoires solaires et exposition » (ASP-L07 / J2) — saisie libre au cas de référence, heure répétée refusée, site retenu en lecture seule, nord non renseigné non évalué, révision modifiée sans calcul, durée et irradiation non évaluées, aucune écriture, 1 280 px et 390 px (apps/web/e2e/studio05-soleil.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Mobilité et services » (ASP-L08 / J3) — catalogue lu en entier et filtré (qualifié, daté, non synthétique), distance directe, temps sur réseau en mode PMR sans chemin puis en marche, départ au site retenu, offre avec champ non documenté, capacité et isochrones non évaluées, droit de calcul refusé, seule écriture la route mobilité, 1 280 px et 390 px (apps/web/e2e/studio05-mobilite.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-mobilite.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Scénarios de site » (ASP-L11 / J4) — section pliée par défaut, segment Sandbox rattaché à la révision enregistrée, Dessin sans segment pris en charge non évalué, conflit de révision sans second reçu, brouillon modifié refusé, aucune requête de projet ni de planche, 1 280 px et 390 px (apps/web/e2e/studio05-scenarios.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

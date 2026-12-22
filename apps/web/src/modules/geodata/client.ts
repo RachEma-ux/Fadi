@@ -7,7 +7,10 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
-import type { FormatExportDiagramme } from "@parcours/geodata-model";
+import {
+  entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
+  type LectureAxonometrie, type LectureAxonometrieTransmise, type RefusGeometrieDiagramme,
+} from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -449,7 +452,8 @@ export const api = {
   /** Unités du pays courant contenant un point, de la plus élémentaire à la plus globale (clics sur carte vierge, D-GD-34). */
   unitesAuPoint: (pays: string, lon: number, lat: number) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`),
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
-  espace: () => appeler<EspaceRecu>("/espace"),
+  // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
+  espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
   catalogue: async (q = "", version?: string) => {
@@ -710,14 +714,97 @@ export interface ExportDiagrammeRecu {
   sources: { coucheId: string; titre: string; licence: string; attribution: string }[];
   fichier: string | null; nomFichier: string | null; expireLe: string;
 }
+export type ExportDiagrammeGlbRecu = Omit<ExportDiagrammeRecu, "format" | "calque"> & {
+  format: "glb"; calque: null; espacementM: number;
+};
 export const apiExportsDiagramme = {
   /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
   demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
     envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+  demanderGlb: (id: string, revision: number, espacementM: number) =>
+    envoyer<ExportDiagrammeGlbRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", { format: "glb", espacementM }),
   /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
   fichier: (chemin: string) => appelerFichier(chemin),
 };
+
+/** Lecture de la géométrie d'une seule révision, après ouverture de son aperçu. */
+export type LectureAxonometrieRecue =
+  | { etat: "disponible"; lecture: LectureAxonometrie }
+  | { etat: "indisponible"; refus: readonly RefusGeometrieDiagramme[] };
+
+export async function lireAxonometrieDiagramme(id: string, revision: number, signal: AbortSignal): Promise<LectureAxonometrieRecue> {
+  const lecture = await appeler<LectureAxonometrieTransmise>(`/diagrammes/${encodeURIComponent(id)}/${revision}/axonometrie`, { signal });
+  if (lecture?.etat === "indisponible") return { etat: "indisponible", refus: Array.isArray(lecture.refus) ? lecture.refus : [] };
+  if (lecture?.etat !== "disponible") return { etat: "indisponible", refus: [] };
+  const { contexte, geometries, empreinteEntrees } = lecture;
+  const definition = lireDefinitionDiagramme(lecture.definition);
+  if (!definition || definition.id !== id || definition.revision !== revision || !contexte?.demande?.zone ||
+      !Array.isArray(contexte.couches) || contexte.couches.some(c => !c?.source) || !Array.isArray(geometries?.couches) ||
+      typeof empreinteEntrees !== "string" || !/^[0-9a-f]{64}$/.test(empreinteEntrees)) return { etat: "indisponible", refus: [] };
+  const entree = entreesCanoniquesDiagramme(definition);
+  return { etat: "disponible", lecture: {
+    definition, geometries, contexte: { ...contexte, empreinteEntrees: valeur => valeur === entree ? empreinteEntrees : "" },
+  } };
+}
 export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
   selection?: import("@parcours/geodata-model").SelectionCatalogue) {
   return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
 }
+
+/** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
+export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {
+  id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;
+  /** « site-supprime » : le site dont venait le centre a été supprimé ; le jeu doit être recentré. */
+  motifCentre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
+  couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
+};
+export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
+/** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
+export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
+
+export interface EtatJeuContexteRecu {
+  id: string; revision: number; emprise: [number, number, number, number] | null;
+  couches: { coucheId: string; versionId: string; etat: import("@parcours/geodata-model").EtatCoucheJeu }[];
+  resume: { pretes: number; depassement: number; nonEvaluees: number };
+}
+/** T12 : saisie d'un jeu envoyée à l'API (validée par le modèle, puis par le serveur). */
+export type CorpsJeuContexte = import("@parcours/geodata-model").JeuContexte;
+export const apiContexte = {
+  /**
+   * Entrées brutes du catalogue, couches OpenStreetMap lues à l'emprise comprises : le modèle (`coucheCandidate`) décide
+   * seul lesquelles peuvent entrer dans un jeu.
+   */
+  entrees: async (): Promise<unknown[]> => {
+    const entrees: unknown[] = [];
+    let suivant: number | null = 0;
+    do {
+      const page: { couches: unknown[]; suivant?: number | null } = await appeler(`/catalogue${suivant ? `?debut=${suivant}` : ""}`);
+      entrees.push(...page.couches);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return entrees;
+  },
+  /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
+  compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
+    if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
+    return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
+  },
+  /** `utilisations` (nombre de jeux par gabarit, absent = aucun) n'est rendu qu'à l'administrateur GeoData. */
+  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean; utilisations?: Record<string, number> }>("/contexte/gabarits"),
+  creerGabarit: (corps: import("@parcours/geodata-model").GabaritContexteSaisi) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>("/contexte/gabarits", "POST", corps),
+  /** Saisie complète, révision attendue (409 sinon) ; `etat` archive ou réactive. */
+  enregistrerGabarit: (id: string, corps: import("@parcours/geodata-model").GabaritContexteSaisi & { revisionAttendue: number; etat?: "actif" | "archive" }) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>(`/contexte/gabarits/${encodeURIComponent(id)}`, "PUT", corps),
+  jeux: () => appeler<{ jeux: ResumeJeuContexteRecu[] }>("/contexte/jeux"),
+  jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
+  etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
+  creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+    envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
+  supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
+};

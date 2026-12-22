@@ -8,6 +8,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { estRoleGeoData, lireDroits, lireQualification, qualificationAdmise, verifierUsage, type Capacite } from "@parcours/geodata-model";
 import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
+import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
@@ -29,6 +30,9 @@ adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version")
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
+  const demande = lireDemandePublication(req.body);
+  if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
+  const { emprise } = demande;
   const id = String(req.params["id"]);
   const acteur = req.user!.id;
   const resultat = await transaction(async (c) => {
@@ -56,14 +60,20 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
       return { genre: "refusee", motifs } as const;
     }
 
+    const invalide = emprise && await motifEmpriseInvalide(emprise, c);
+    if (invalide) return { genre: "emprise_invalide", motif: invalide } as const;
+
     // Le contrôle et la publication relisent la version préparée sous le même verrou.
-    await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now() WHERE id = $1 AND etat = 'preparation'`, [id, acteur], c);
-    await journal(acteur, "version.publiee", id, "succes", {}, c);
+    await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
+        emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
+      WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
+    await journal(acteur, "version.publiee", id, "succes", emprise ? { empriseCouverte: emprise.base } : {}, c);
     return { genre: "publiee" } as const;
   });
   if (resultat.genre === "absente") return introuvable(res);
   if (resultat.genre === "hors_preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: resultat.etat });
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
+  if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
   res.json({ id, etat: "publiee" });
 });
 

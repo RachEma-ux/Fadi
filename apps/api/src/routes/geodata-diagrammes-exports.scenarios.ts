@@ -1,5 +1,5 @@
 /**
- * T04 (GDE-L05) : exports SVG, PDF et DXF d'une révision enregistrée. API réelle sur un port local éphémère, identité
+ * T04 (GDE-L05/L11) : exports d'une révision enregistrée. API réelle sur un port local éphémère, identité
  * injectée à la frontière d'authentification ; témoins synthétiques étiquetés. Suite DB-3 geodata-diagrammes-exports.test.ts.
  */
 import assert from "node:assert/strict";
@@ -62,6 +62,21 @@ async function exporter(pool: Pool) {
     assert.equal((await appel(chemin, { format: "png" })).status, 400);
     assert.equal((await appel(chemin, { format: "svg", calque: "inconnu" })).status, 400);
     assert.equal((await appel(chemin, { format: "svg" }, true)).status, 409);
+
+    for (const corps of [{ format: "glb" }, { format: "glb", espacementM: -1 }, { format: "glb", espacementM: 0, calque: null },
+      { format: "glb", espacementM: 0, geometries: [] }, { format: "svg", espacementM: 0 }])
+      assert.equal((await appel(chemin, corps, true)).status, 400);
+
+    // Une révision sans géométrie qualifiée obtient un verdict persistant sans remise.
+    const glb = await appel(chemin, { format: "glb", espacementM: 1.25 });
+    assert.equal(glb.status, 201, JSON.stringify(glb));
+    assert.equal(glb.etat, "refuse");
+    assert.equal(glb.fichier, null);
+    assert.equal(glb.espacementM, 1.25);
+    assert.deepEqual(glb.refus, [{ coucheId: null, titre: saisie.nom, motif: MOTIFS_EXPORT.geometrie }]);
+    const ticket = await pool.query("SELECT format, calque, espacement_m, etat, empreinte FROM geodata_exports_diagramme WHERE id = $1", [glb.id]);
+    assert.deepEqual(ticket.rows, [{ format: "glb", calque: null, espacement_m: 1.25, etat: "refuse", empreinte: null }]);
+    assert.equal((await appel(`/diagrammes/exports/${glb.id}/fichier`)).status, 404);
 
     // SVG autorisé : un groupe par calque dans l'ordre, provenance, mention du fond, aucune image ; remise identique.
     const svg = await appel(chemin, { format: "svg" });
@@ -173,7 +188,7 @@ async function exporter(pool: Pool) {
     assert.equal(perime.actualisationVolontaire, true);
     const { rows } = await pool.query(`SELECT etat, count(*)::int AS n FROM geodata_exports_diagramme
       WHERE diagramme_id = ANY($1::text[]) GROUP BY etat ORDER BY etat`, [[d.id, d2.id]]);
-    assert.deepEqual(rows, [{ etat: "autorise", n: 5 }, { etat: "refuse", n: 1 }]);
+    assert.deepEqual(rows, [{ etat: "autorise", n: 5 }, { etat: "refuse", n: 2 }]);
   } finally {
     serveur.close();
     // Révisions et exports partent en cascade avec les comptes témoins.

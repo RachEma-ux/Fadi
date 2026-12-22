@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build de production de l'API : serveur ESM `dist/server.js`, ses lecteurs à part (IFC, STEP, nuages, contenus de projet).
+ * Build de production de l'API : serveur ESM `dist/server.js`, ses lecteurs à part (IFC, STEP, nuages, contenus de projet) et la triangulation GeoData.
  *
  * Pourquoi un bundle et non `tsc` seul : `@parcours/domain-model` expose ses
  * sources TypeScript (`exports: "./src/index.ts"`), ce que `tsx`, Vite et
@@ -21,11 +21,12 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 // P2-1 (D-177) : `occt-wasm` reste externe — son chargeur localise `occt-wasm.wasm` (binaire LGPL, remplaçable) à
 // côté de lui dans node_modules ; intégré au bundle, il le chercherait à côté de dist/server.js.
-const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((name) => !name.startsWith("@parcours/")), "occt-wasm"];
+// earcut (GDE-L11) est intégré au bundle du serveur et de son travailleur : l'image de production n'en dépend pas.
+const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((name) => !name.startsWith("@parcours/") && name !== "earcut"), "occt-wasm"];
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",

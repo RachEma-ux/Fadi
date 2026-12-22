@@ -83,6 +83,12 @@ describe("sorties réseau (SU-3) : garde de confidentialité", () => {
     expect(decisionSortie("fond-fournisseur", true)).toEqual({ autorisee: true });
     expect(SORTIES_RESEAU.find((s) => s.id === "fond-fournisseur")).toMatchObject({ par: "navigateur", parametre: "vue-affichee", gardee: false });
   });
+
+  it("T11-3 : le relais de tuiles par le serveur est gardé comme toute lecture du serveur", () => {
+    expect(decisionSortie("fond-relais", true)).toMatchObject({ autorisee: false });
+    expect(decisionSortie("fond-relais", false)).toEqual({ autorisee: true });
+    expect(SORTIES_RESEAU.find((s) => s.id === "fond-relais")).toMatchObject({ par: "serveur", parametre: "vue-affichee", gardee: true });
+  });
 });
 
 const KML = `<?xml version="1.0" encoding="UTF-8"?>

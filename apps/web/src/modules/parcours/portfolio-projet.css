@@ -169,3 +169,50 @@
     width: 100%;
   }
 }
+
+/* GDE-L12c : diagrammes GeoData cités par une publication Studio 05, section pliée par défaut. */
+.portfolio-projet .portfolio-diagrammes {
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+
+.portfolio-projet .portfolio-diagrammes > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.portfolio-projet .portfolio-diagrammes > summary svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.portfolio-projet .portfolio-diagrammes > summary span {
+  opacity: 0.75;
+}
+
+.portfolio-projet .portfolio-diagrammes p {
+  margin: 4px 0 0;
+}
+
+/* GDE-L12d : adresse directe du diagramme publié dans GeoData. */
+.portfolio-projet .portfolio-lien-diagramme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-inline-start: 8px;
+  color: #1e5a55;
+  font-weight: 650;
+}
+
+.portfolio-projet .portfolio-lien-diagramme svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}

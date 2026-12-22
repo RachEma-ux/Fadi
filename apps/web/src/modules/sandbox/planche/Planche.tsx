@@ -1414,6 +1414,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   etagesEclatesRef.current = etagesEclates;
   const eclatementRef = useRef(eclatement);
   eclatementRef.current = eclatement;
+  /** Traduction courante, lue par la vue 3D sans la recréer. */
+  const traduireRef = useRef(t);
+  traduireRef.current = t;
   /** Téléphone : bouton « Vues » de la colonne dont la liste est ouverte. */
   const [vuesTelephone, setVuesTelephone] = useState<HTMLElement | null>(null);
   const [etagesNonEvalues, setEtagesNonEvalues] = useState<"niveaux" | "objets" | "hauteur" | null>(null);
@@ -4254,6 +4257,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         prendreEtage: (pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null }),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
+        margesLibres: () => {
+          const { cadre } = margesOuverture(racineRef.current);
+          return { gauche: cadre.gauche, droite: cadre.droite };
+        },
+        texteNiveaux: (n, haut, bas, ouvert) => ({ texte: traduireRef.current("planche.niveaux.pile", { nombre: String(n) }), nom: traduireRef.current(ouvert ? "planche.niveaux.pile.fermer" : "planche.niveaux.pile.ouvrir", { nombre: String(n), haut, bas }) }),
         tactile: () => setTactile(true),
         // Outils de caméra temporaires (§4.34) : Zoom fenêtre rend l'outil précédent, Positionner la caméra enchaîne
         // sur Regarder autour (l'outil précédent reste celui d'avant Positionner).
@@ -6059,7 +6067,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
   const messageErreurTerrain = (e: unknown): string => {
-    if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : `planche.terrain.erreur.${e.code}`);
+    // Un 409 (conflit, T12-6) n'arrive pas des services de terrain : lu comme avant, erreur du serveur.
+    if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : e.code === "conflit" ? "planche.terrain.erreur.serveur" : `planche.terrain.erreur.${e.code}`);
     return t("planche.terrain.erreur.serveur");
   };
   /** Un MNS couvre-t-il le centre de l'emprise ? (pour dire « aucun MNT ici ; MNS disponible », recette F09). */
@@ -12843,19 +12852,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Aide « ? » : barre d'état (ordinateur) ou rangée de saisie du volet (téléphone). */
   const aideBouton = <button type="button" className="lien" onClick={() => setPanneau(panneau === "instructeur" ? null : "instructeur")} title={t("bas.aide")} aria-label={t("bas.aide")}><Pictogramme picto={pictoPanneau("instructeur")} /></button>;
-  /** Langue et périphérique : barre d'état (ordinateur) ou barre du haut (téléphone). */
-  const choix = (
-    <>
-      <ChoixLangue className="canevas-langue" />
-      <ChoixPeripherique ui={ui} />
-    </>
-  );
   /**
-   * Ordinateur : langue et périphérique en icônes (globe, souris) à gauche de la barre d'état, comme SketchUp ; la liste
-   * native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
+   * Langue et périphérique en icônes (globe, souris), à gauche de la barre d'état (ordinateur) ou de la rangée de saisie
+   * (téléphone) ; la liste native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
    */
   const canevasBas = (
     <span className="canevas-bas">
+      {etroit && aideBouton}
       <span className="planche-choix-icone" title={t("bas.langue")} data-planche-choix="langue">
         <IconeSandbox nom="langue" />
         <ChoixLangue className="canevas-langue" />
@@ -21879,7 +21882,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <div className="planche-saisie">
-      {etroit && <span className="canevas-bas">{aideBouton}{choix}</span>}
+      {etroit && canevasBas}
       <div ref={modificateursRef} onKeyDown={naviguerModificateurs} className="planche-modificateurs" role="toolbar" aria-label={t("planche.modificateurs")} data-planche-modificateurs>
         <button
           type="button"

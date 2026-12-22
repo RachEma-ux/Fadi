@@ -45,3 +45,21 @@ export const MESSAGES_ECLATEMENT = {
   saisieInvalide: "Saisissez un espacement positif ou nul.",
   horsCapacite: "Cet espacement dépasse la capacité de rendu de l’aperçu.",
 } as const;
+
+export const MESSAGES_EXPORT_GLB = {
+  commande: "Exporter en GLB",
+  menu: "Commandes du diagramme",
+  echanges: "Échanges",
+  revision: "Révision",
+  presentation: MESSAGES_ECLATEMENT.presentation,
+  axonometrie: MESSAGES_AXONOMETRIE.axonometrie,
+  eclate: "Éclaté",
+  espacement: MESSAGES_ECLATEMENT.espacement,
+  attributions: "Attributions",
+  verifier: "Vérification des droits et attributions",
+  telecharger: "Télécharger le GLB",
+  indisponible: MESSAGES_AXONOMETRIE.refus["geometrie-indisponible"],
+  enregistrer: "Enregistrez le diagramme avant de l'exporter.",
+  ouvrirAxonometrie: "Ouvrez l’axonométrie avant d’exporter.",
+  ferme: "Fermer",
+} as const;

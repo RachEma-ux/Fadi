@@ -1,0 +1,35 @@
+.analyse-sites .as-mobilite-saisie {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0 0 .75rem;
+}
+
+.analyse-sites .as-mobilite-saisie label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-mobilite-saisie input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.analyse-sites .as-mobilite .as-mobilite-resultat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .5rem .75rem;
+}
+
+.analyse-sites .as-mobilite .as-mobilite-resultat dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-mobilite li {
+  overflow-wrap: anywhere;
+}
