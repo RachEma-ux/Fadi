@@ -52,11 +52,9 @@ try {
     await ecarterBarreActions(page);
     await inscrireDansLaPage(page, `anglais-a-${l.nom}-${Date.now()}@example.com`, "planche-pass-123", BASE);
     await page.waitForURL(/\/(projets|accueil)/);
-    const r = await page.request.post(`${BASE}/examples/p118-exemple-complet/import`);
-    const pid = (await r.json()).id;
-    await page.goto(`${BASE}/projets/${pid}?module=atelier`);
-    await page.locator("[data-mode-planche]").click();
-    await page.waitForSelector("[data-planche-vue] canvas", { timeout: 30000 });
+    // Planche du module Sandbox (celle qui porte le catalogue des outils), pas l'ancienne Planche de l'Atelier.
+    await page.goto(`${BASE}/sandbox`);
+    await page.waitForSelector("[data-sandbox-page] [data-sandbox-planche] [data-planche-vue] canvas", { timeout: 30000 });
     await page.waitForFunction(() => !!window.fadiPlanche, null, { timeout: 30000 });
     for (const id of OUTILS) {
       const bouton = page.locator(`[data-planche-outil="${id}"]`).first();
@@ -73,7 +71,7 @@ try {
       await panneau.waitFor({ timeout: 5000 });
       const instr = await coupes(page, '[data-planche-panneau="instructeur"]');
       check(`${l.nom} px · ${id} : Instructeur entier`, instr.length === 0, instr.join(" | "));
-      const francais = await panneau.evaluate((p) => (p.textContent ?? "").match(/\b(maintenu|Cliquez|Sélectionnez|aucune|après)\b/g) ?? []);
+      const francais = await panneau.evaluate((p) => (p.textContent ?? "").match(/\b(maintenu|Flèche|Cliquez|Sélectionnez|aucune|après)\b/g) ?? []);
       check(`${l.nom} px · ${id} : Instructeur sans français`, francais.length === 0, francais.join(", "));
       await page.screenshot({ path: `${OUT}/${l.nom}-${id}.png` });
       await page.locator('[data-planche-panneau-icone="instructeur"]').click();

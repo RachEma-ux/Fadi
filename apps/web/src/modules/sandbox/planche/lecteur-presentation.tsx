@@ -10,7 +10,7 @@
 import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
@@ -468,9 +468,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
-          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} data-planche-lecteur-etiquette={e.numero}>
+          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
             <b>{e.niveau ? t("planche.lecteur.etiquette.local", { niveau: e.niveau, numero: e.numero }) : t("planche.lecteur.etiquette.local-sans-niveau", { numero: e.numero })}</b>
-            {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: deux(e.surface) })}
+            {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: nombreEcran(deux(e.surface)) })}
           </div>
         ))}
       </div>

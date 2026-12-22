@@ -121,7 +121,7 @@ export function PanneauVariantes({
           {variantes.map((v) => (
             <tr key={v.id} className={v.id === active ? "est-choisi" : undefined} data-planche-variante-ligne={v.id}>
               <td>
-                <input type="radio" name="planche-variante" checked={v.id === active} disabled={lecture} onChange={() => onChoisir(v.id)} aria-label={v.nom} data-planche-variante-radio={v.id} />
+                <input type="radio" name="planche-variante" checked={v.id === active} disabled={lecture} onChange={() => onChoisir(v.id)} aria-label={v.nom} translate="no" data-planche-variante-radio={v.id} />
               </td>
               <td translate="no">
                 {edition?.id === v.id ? (

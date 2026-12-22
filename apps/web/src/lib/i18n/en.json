@@ -20648,7 +20648,7 @@
 "Dimension cible impossible : la sélection est plate.": "Target dimension impossible: the selection is flat.",
 "Cette poignée met {0} axe(s) à l'échelle : saisissez {1} dimension(s).": "This handle scales {0} axis(es): type {1} dimension(s).",
 "Dimension cible impossible : la sélection est plate dans cet axe.": "Target dimension impossible: the selection is flat along this axis.",
-"Après coup, saisissez un facteur unique (par exemple « 1,5 »).": "Afterwards, type a single factor (for example “1,5”).",
+"Après coup, saisissez un facteur unique (par exemple « 1,5 »).": "Afterwards, type a single factor (for example “1.5”).",
 "Cliquez d'abord sur une poignée.": "First click a handle.",
 "Rotation et copie": "Rotate and copy",
 "Saisissez d'abord l'angle, puis le réseau.": "Type the angle first, then the array.",
@@ -20722,5 +20722,18 @@
 "aucune balise choisie": "no tag chosen",
 "balise choisie dans le panneau Tags": "tag chosen in the Tags panel",
 "action immédiate": "immediate action",
-"après une mesure point à point": "after a point-to-point measurement"
+"après une mesure point à point": "after a point-to-point measurement",
+"Sur une arête : surface des deux côtés.": "On an edge: surface on both sides.",
+"Sur une arête : le long de l'arête, pour l'allonger.": "On an edge: along the edge, to extend it.",
+"Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation.": "After the 1st click: branch locked on the blue axis projected into the rotation plane.",
+"Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation.": "After the 1st click: branch locked on the red axis projected into the rotation plane.",
+"Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation.": "After the 1st click: branch locked on the green axis projected into the rotation plane.",
+"Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj.": "Before the 1st click: keeps the protractor plane as it is, released with Shift.",
+"Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.": "Click-click, no dragging. A single selected object shows 24 rotation grips on its box (4 per face); clicking one rotates the object around the normal of its face (Fadi choice). After a move, the selection stays active and the field keeps the entry. After a copy, “x3”, “3x” or “/3” creates an array; retyping a distance re-spaces the whole array; the selection is then cleared. An array is undone in a single step; in stamp mode, each copy is a separate step.",
+"Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée.": "Axes option: context / object — planes along the own axes of a single group or component, through the centre of its oriented box.",
+"Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (choix Fadi).": "Back to step 1, the selection is kept. The angle snaps to the axes. Without a prior selection, clicking a face selects only that face (connected geometry is stretched). Dragging from the centre defines any rotation axis (Fadi choice).",
+"poignée de rotation d'un objet sélectionné (choix Fadi)": "rotation grip of a selected object (Fadi choice)",
+"Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut.": "Overlap option: Refused (default; a loop that self-intersects or crosses another is refused and named) / Allowed (loops inserted as they are). Fadi refuses by default.",
+"{0} segments, écart de facettage ≈ {1} mm.": "{0} segments, faceting deviation ≈ {1} mm.",
+"{0} segment, écart de facettage ≈ {1} mm.": "{0} segment, faceting deviation ≈ {1} mm."
 }

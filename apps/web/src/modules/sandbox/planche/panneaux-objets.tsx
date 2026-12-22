@@ -445,7 +445,7 @@ export function TypeDesMurs({ modele, murs, separateur, lecture, actions }: { mo
               <span>{t("planche.types-murs.nouveau-type")}</span>
               <select value={cible.id} disabled={lecture} onChange={(e) => setChoix(e.target.value)} data-planche-remplacer-type-choix>
                 {types.map((x) => (
-                  <option key={x.id} value={x.id}>{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
+                  <option key={x.id} value={x.id} translate="no">{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
                 ))}
               </select>
             </label>

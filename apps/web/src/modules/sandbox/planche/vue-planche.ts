@@ -3124,6 +3124,8 @@ export class VuePlanche {
     el.title = titre;
     el.setAttribute("role", "button");
     el.setAttribute("aria-label", titre);
+    // Titre déjà dans la langue de l'écran, avec le nom saisi de la vue : jamais retraduit.
+    el.setAttribute("translate", "no");
     this.etiquettesDom.append(el);
     const entree: { el: HTMLDivElement; point: Vec3 } = { el, point };
     this.stationsVol.push(entree);

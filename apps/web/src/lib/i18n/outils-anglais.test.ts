@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { OUTILS } from "@parcours/sandbox-planche-model";
 import dico from "./en.json";
 import { Traducteur } from "./traduire";
+import { afficherRaccourci } from "../../modules/sandbox/planche/outils-planche";
 
 const t = new Traducteur(dico as Record<string, string>);
 const MODELE = join(__dirname, "..", "..", "..", "..", "..", "packages", "sandbox-planche-model", "src");
@@ -50,7 +51,7 @@ const MORCEAUX = new Set([
   "{0} (extrémité : début)", "{0} (extrémité : fin)", "l'échelle (%)", "l'angle (°)", "le décalage (m)", "effiler selon", "tordre autour du",
   "cisailler le long du", "rouge (X)", "vert (Y)", "bleu (Z)", "le plan moyen", "le plan de la face désignée", "le plan horizontal",
   "point fixe cliqué", "point fixe en bas", "{0} Les volumes resteront modifiables.", "{0} (longueur {1} m, échelle {2}, torsion {3}°).",
-  "{0} — {1} segment{2}, écart de facettage ≈ {3} mm.", "{0} Section : {1} ; {2} arête{3}.", " Tapez « 5x » pour répéter le guide, « /5 » pour diviser.",
+"{0} Section : {1} ; {2} arête{3}.", " Tapez « 5x » pour répéter le guide, « /5 » pour diviser.",
   " Survolez un objet pour ses dimensions hors-tout, une arête pour sa longueur ; un clic garde la mesure, Échap l'efface.",
   "Direction imposée : {0}.", "{0} (corrigé)", "Same length as edge",
   // Erreurs de programmation (catalogue incohérent), jamais montrées à la personne.
@@ -92,6 +93,22 @@ describe("Planche en anglais, lot A : outils", () => {
     expect(textes.length).toBeGreaterThan(150);
     const manquants = [...new Set(textes.filter(({ fr }) => !MORCEAUX.has(fr) && !traduit(fr)).map(({ f, fr }) => `${f} : ${fr}`))];
     expect(manquants).toEqual([]);
+  });
+  it("chaque touche d'un modificateur s'affiche en anglais (« Flèche droite » devient « Right arrow »)", () => {
+    const touches = new Set(OUTILS.flatMap((o) => o.modificateurs.map((m) => m.touche)));
+    expect(touches.size).toBeGreaterThan(5);
+    const francais = [...touches].filter((k) => /Flèche|Maj|Espace|haut|bas|gauche|droite/.test(afficherRaccourci(k, "en")));
+    expect(francais).toEqual([]);
+    expect(afficherRaccourci("Flèche droite", "en")).toBe("Right arrow");
+    expect(afficherRaccourci("Flèche droite", "fr")).toBe("Flèche droite");
+  });
+  it("aucun numéro de lot ni « écart Fadi » dans les textes d'outils montrés, dans les deux langues", () => {
+    const fautes = textesOutils().flatMap(({ fr }) => [fr, t.traduire(fr)]).filter((x) => /\(lot L\d+|lot L\d+\)|écart Fadi|Fadi deviation/.test(x));
+    expect(fautes).toEqual([]);
+  });
+  it("Révolution : l'écart de facettage se traduit au singulier et au pluriel", () => {
+    expect(t.traduire("24 segments, écart de facettage ≈ 1,25 mm.")).toBe("24 segments, faceting deviation ≈ 1.25 mm.");
+    expect(t.traduire("1 segment, écart de facettage ≈ 1,25 mm.")).toBe("1 segment, faceting deviation ≈ 1.25 mm.");
   });
   it("les phrases assemblées se traduisent entières", () => {
     expect(t.traduire("Déformer : tordre autour du bleu (Z), point fixe cliqué ; glissez la poignée ou tapez l'angle (°). Entrée : appliquer.")).toMatch(/^Deform: twist around/);

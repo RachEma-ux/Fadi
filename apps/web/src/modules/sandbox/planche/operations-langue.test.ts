@@ -1,12 +1,15 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CATALOGUE, t, type CleMessage } from "../messages";
-import { afficherOperation, convertirCatalogue, operationEnregistree } from "./operations-langue";
+import { afficherOperation, convertirCatalogue, nomOperation, operationEnregistree } from "./operations-langue";
 
+/** Nom passé à `operer(…)` ou à `enregistrer(…)` dans les fichiers de la Planche, tel qu'écrit dans le code. */
+const argumentsOperations: { fichier: string; texte: string }[] = [];
 /** Clés du catalogue écrites en clair dans le nom passé à `operer(…)` ou à `enregistrer(…)` des fichiers de la Planche. */
 function clesOperations(): Set<CleMessage> {
   const dossier = new URL("./", import.meta.url);
   const cles = new Set<CleMessage>();
+  argumentsOperations.length = 0;
   for (const f of readdirSync(dossier).filter((x) => /\.tsx?$/.test(x) && !x.includes(".test."))) {
     const s = readFileSync(new URL(f, dossier), "utf8");
     for (const m of s.matchAll(/\b(operer|enregistrer|enregistrerZero)\(/g)) {
@@ -19,6 +22,7 @@ function clesOperations(): Set<CleMessage> {
         else if (")]}".includes(c)) { if (prof === 0) { if (arg === rang) texte = s.slice(debut, i); break; } prof--; }
         else if (c === "," && prof === 0) { if (arg === rang) { texte = s.slice(debut, i); break; } arg++; debut = i + 1; }
       }
+      argumentsOperations.push({ fichier: f, texte: texte.trim() });
       for (const k of texte.matchAll(/["'`](planche\.[\w.-]+)["'`]/g)) if (k[1]! in CATALOGUE.fr) cles.add(k[1] as CleMessage);
     }
   }
@@ -49,6 +53,27 @@ describe("noms d'opération : enregistrés en français, affichés dans la langu
     }
     expect(fautes).toEqual([]);
     expect(variantes).toBeLessThanOrEqual(6);
+  });
+  it("un nom pris par sa clé s'enregistre sous le français de cette clé, même quand deux clés partagent l'anglais", () => {
+    const fautes: string[] = [];
+    for (const cle of clesOperations()) {
+      const params: Record<string, string> = {};
+      for (const p of CATALOGUE.fr[cle].matchAll(/\{(\w+)\}/g)) params[p[1]!] = `«\u00a0Valeur ${p[1]}\u00a0» 12,5`;
+      const fr = operationEnregistree(nomOperation(cle, params), "en");
+      if (fr !== t(cle, params, "fr")) fautes.push(`${cle} : ${fr}`);
+    }
+    expect(fautes).toEqual([]);
+    // Relecture de l'anglais réuni : « Cut », « Material », « Dimension », « Detach link », « Dimension style ».
+    for (const [cle, fr] of [["planche.niveaux.colonne.coupe", "Coupe"], ["planche.info.materiau", "Matériau"], ["planche.info.cote", "Cote"], ["planche.lien.detacher", "Détacher le lien"], ["planche.infomodele.style-cote.appliquer-court", "Style des cotes"]] as const) {
+      expect(operationEnregistree(nomOperation(cle), "en")).toBe(fr);
+    }
+  });
+  it("aucun nom d'opération écrit en dur : une clé passe par nomOperation, jamais par le texte affiché", () => {
+    clesOperations();
+    expect(argumentsOperations.length).toBeGreaterThan(150);
+    const fautes = argumentsOperations.filter(({ texte }) =>
+      /^["'`]/.test(texte) || /LANGUE_INTERFACE|langue\s*===/.test(texte) || /(^|[^\w.])t\(\s*["'`]planche\./.test(texte) || /["'`][A-ZÀ-Ý][a-zà-ÿ’']+ [a-zà-ÿ’']+/.test(texte));
+    expect(fautes.map(({ fichier, texte }) => `${fichier} : ${texte.slice(0, 80)}`)).toEqual([]);
   });
   it("exemples : paramètres et libellé imbriqué", () => {
     expect(operationEnregistree(t("planche.scene.rappel", { nom: "Façade" }, "en"), "en")).toBe(t("planche.scene.rappel", { nom: "Façade" }, "fr"));

@@ -1423,8 +1423,8 @@ export const OUTILS: readonly Outil[] = [
     modificateurs: [
       m("Ctrl", "bascule", "Crée une nouvelle face de départ (arête conservée à l'ancien niveau).", "observe"),
       m("Alt", "bascule", "Mode étirement : étire les faces voisines au lieu d'en créer.", "instructor"),
-      m("Alt", "bascule", "Sur une arête : surface des deux côtés (écart Fadi).", "fadi"),
-      m("Flèche bas", "bascule", "Sur une arête : le long de l'arête, pour l'allonger (écart Fadi).", "fadi"),
+      m("Alt", "bascule", "Sur une arête : surface des deux côtés.", "fadi"),
+      m("Flèche bas", "bascule", "Sur une arête : le long de l'arête, pour l'allonger.", "fadi"),
     ],
     inferences: ["extremite"],
     apresFin:
@@ -1501,7 +1501,7 @@ export const OUTILS: readonly Outil[] = [
         "Angle",
         "Angle",
         "angle",
-        { condition: "poignée de rotation d'un objet sélectionné (choix Fadi, lot L18)" },
+        { condition: "poignée de rotation d'un objet sélectionné (choix Fadi)" },
       ),
     ],
     modificateurs: [
@@ -1515,7 +1515,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     inferences: ["extremite", "milieu", "contraint-ligne"],
     apresFin:
-      "Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (lot L18, choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.",
+      "Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.",
     offre: "gratuite",
     sourceReference: `${R_MODIF} § 2`,
     statutReleve: "observe",
@@ -1572,14 +1572,14 @@ export const OUTILS: readonly Outil[] = [
       m("Flèche droite", "bascule", "Avant le 1er clic : plan de rotation verrouillé sur le rouge.", "instructor"),
       m("Flèche haut", "bascule", "Avant le 1er clic : plan de rotation verrouillé sur le bleu.", "instructor"),
       m("Flèche bas", "bascule", "Avant le 1er clic : plan parallèle ; après : parallèle/perpendiculaire.", "instructor"),
-      m("Maj", "maintenu", "Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj (lot L18).", "fadi"),
-      m("Flèche gauche", "bascule", "Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation (lot L18).", "fadi"),
-      m("Flèche droite", "bascule", "Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation (lot L18).", "fadi"),
-      m("Flèche haut", "bascule", "Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation (lot L18).", "fadi"),
+      m("Maj", "maintenu", "Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj.", "fadi"),
+      m("Flèche gauche", "bascule", "Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation.", "fadi"),
+      m("Flèche droite", "bascule", "Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation.", "fadi"),
+      m("Flèche haut", "bascule", "Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation.", "fadi"),
     ],
     inferences: ["origine", "axe-rouge", "axe-vert", "plan-libre"],
     apresFin:
-      "Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (lot L18, choix Fadi).",
+      "Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (choix Fadi).",
     offre: "gratuite",
     sourceReference: `${R_MODIF} § 3`,
     statutReleve: "observe",
@@ -1675,7 +1675,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut (lot L18).", "fadi"),
+      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut.", "fadi"),
     ],
     inferences: [],
     apresFin:
@@ -1744,7 +1744,7 @@ export const OUTILS: readonly Outil[] = [
       m("Flèche gauche", null, "Retourne selon le plan vert.", "non-verifie"),
       m("Flèche droite", null, "Retourne selon le plan rouge.", "non-verifie"),
       m("Flèche haut", null, "Retourne selon le plan bleu.", "non-verifie"),
-      m("Alt", "bascule", "Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée (lot L18).", "fadi"),
+      m("Alt", "bascule", "Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée.", "fadi"),
     ],
     inferences: [],
     apresFin: "Trois plans semi-transparents (rouge, vert, bleu) passent par le centre de la sélection ; clic = miroir en place.",

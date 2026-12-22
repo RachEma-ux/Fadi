@@ -46,8 +46,14 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * et c'est le contrôle `nombres-interface.test.ts` qui garantit qu'aucun nombre à l'anglaise n'arrive ici.
  */
 const ANGLAIS_SUR = /^\d{1,3}(?:,\d{3})+\.\d+$|^\d{1,3}(?:,\d{3}){2,}$/;
-const decimales = (s: string) => s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2")))
+const decimalesBrutes = (s: string) => s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2")))
   .replace(/(?<![\p{L}\d.,])(\d{1,3})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}])/gu, (_x, tete: string, groupes: string) => tete + groupes.replace(/[\u202f\u00a0]/g, ","));
+/**
+ * Nom saisi entre guillemets typographiques (« », “ ”, ‘ ’) : ses chiffres restent tels quels (une balise « 12,5 » ne
+ * devient pas « 12.5 »). Les guillemets droits n'en sont pas : ils marquent aussi les pouces (« 12" »).
+ */
+const NOM_CITE = /(«[^«»]*»|“[^“”]*”|‘[^‘’]*’)/;
+const decimales = (s: string) => (NOM_CITE.test(s) ? s.split(NOM_CITE).map((p, i) => (i % 2 ? p : decimalesBrutes(p))).join("") : decimalesBrutes(s));
 
 /** Espaces ramenés à une espace ordinaire, sauf l'espace fine ou insécable entre deux chiffres (séparateur de milliers). */
 const normaliser = (s: string) => s.replace(/\s+/g, (w: string, i: number, tout: string) =>
@@ -156,11 +162,15 @@ export class Traducteur {
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
 
-  /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
-  traduire(texte: string): string {
+  /**
+   * Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. `catalogueAnglais` :
+   * le texte est affiché sous la racine de la Planche (`ZONE_CATALOGUE_ANGLAIS`), où un texte déjà écrit par son
+   * catalogue anglais reste tel quel ; ailleurs, la même liste ne joue pas (« Location » reste « Rental » dans GeoData).
+   */
+  traduire(texte: string, catalogueAnglais = false): string {
     if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;
     // Avant le cache : un catalogue anglais peut être déclaré après une première lecture du même texte.
-    if (this.anglais.size && this.anglais.has(texte.trim())) return decimales(texte);
+    if (catalogueAnglais && this.anglais.size && this.anglais.has(texte.trim())) return decimales(texte);
     const c = this.cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;

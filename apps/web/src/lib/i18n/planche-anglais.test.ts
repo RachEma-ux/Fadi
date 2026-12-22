@@ -192,14 +192,17 @@ describe("Planche en anglais, avis P3 : le catalogue anglais ne repasse pas par 
     expect(sans.traduire("Close")).toBe("Closed"); // le dictionnaire lit « Close » comme français
     const anglais = new Set(Object.values(CATALOGUE.en).filter((x) => !/\{\w+\}/.test(x)).map((x) => x.trim()));
     const avec = new Traducteur(dico, anglais);
-    for (const x of ["Close", "Location", "Surface", "New Planche"]) expect(avec.traduire(x), x).toBe(x);
-    expect(avec.traduire(CATALOGUE.en["planche.metre-classe.fermer"])).toBe("Close");
-    expect(avec.traduire(CATALOGUE.en["planche.reserves.erreur.description"])).toBe("Description: 2,000 characters at most.");
+    for (const x of ["Close", "Location", "Surface", "New Planche"]) expect(avec.traduire(x, true), x).toBe(x);
+    expect(avec.traduire(CATALOGUE.en["planche.metre-classe.fermer"], true)).toBe("Close");
+    expect(avec.traduire(CATALOGUE.en["planche.reserves.erreur.description"], true)).toBe("Description: 2,000 characters at most.");
     // Tout le catalogue : aucun mot changé, seuls les milliers en espace fine deviennent des virgules.
-    const changes = [...anglais].filter((x) => avec.traduire(x) !== x.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, "$1,"));
+    const changes = [...anglais].filter((x) => avec.traduire(x, true) !== x.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, "$1,"));
     expect(changes).toEqual([]);
     // Un texte français hors catalogue se traduit toujours.
-    expect(avec.traduire("Déplacer")).toBe("Move");
+    expect(avec.traduire("Déplacer", true)).toBe("Move");
+    // Hors de la Planche (GeoData, Programmation…), la liste ne joue pas : même anglais avant et après son chargement.
+    for (const x of ["Location", "Surface", "Sort", "Modification", "Points", "Provenance", "Organisation", "Close"]) expect(avec.traduire(x), x).toBe(sans.traduire(x));
+    expect(avec.traduire("Location")).toBe("Rental");
   });
   it("le catalogue de la Planche se déclare en anglais seulement", () => {
     const src = readFileSync(new URL("../../modules/sandbox/messages.ts", import.meta.url), "utf8");

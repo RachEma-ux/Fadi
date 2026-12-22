@@ -10,6 +10,9 @@
  * - `afficherOperation` : un nom français du catalogue (modèle compris, paramètres compris) s'affiche dans la langue de
  *   l'écran ; sinon, le dictionnaire de l'interface (`traduireAffichage`). Un nom déjà enregistré en anglais dans un
  *   historique existant n'est pas réécrit : il s'affiche tel quel.
+ * - `nomOperation` : un nom pris par sa clé du catalogue s'enregistre directement en français, sans repasser par l'anglais
+ *   affiché ; deux clés partagent parfois le même anglais (« Cut » est « Coupe » et « Coupé »), le texte anglais seul ne
+ *   dit pas laquelle. Toute opération nommée par le catalogue passe par lui.
  */
 import { traduireAffichage } from "../../../lib/i18n";
 import { CATALOGUE, LANGUE_INTERFACE, t, type CleMessage, type Langue } from "../messages";
@@ -73,9 +76,20 @@ export function convertirCatalogue(texte: string, de: Langue, vers: Langue): str
   return null;
 }
 
+/** Nom d'opération connu par sa clé, déjà en français. */
+export class NomOperation {
+  constructor(readonly francais: string) {}
+  toString(): string {
+    return this.francais;
+  }
+}
+/** Nom d'opération du catalogue, enregistré par sa clé (le texte français, quelle que soit la langue de l'écran). */
+export const nomOperation = (cle: CleMessage, params: Record<string, string> = {}): NomOperation => new NomOperation(t(cle, params, "fr"));
+
 const enregistrees = new Map<string, string>();
 /** Nom d'opération à enregistrer : toujours en français. */
-export function operationEnregistree(nom: string, langue: Langue = LANGUE_INTERFACE): string {
+export function operationEnregistree(nom: string | NomOperation, langue: Langue = LANGUE_INTERFACE): string {
+  if (nom instanceof NomOperation) return nom.francais;
   if (langue === "fr" || !nom) return nom;
   let fr = enregistrees.get(nom);
   if (fr === undefined) enregistrees.set(nom, (fr = convertirCatalogue(nom, langue, "fr") ?? nom));
@@ -88,5 +102,5 @@ export function afficherOperation(nom: string, langue: Langue = LANGUE_INTERFACE
   if (langue === "fr" || !nom) return nom;
   let en = affichees.get(nom);
   if (en === undefined) affichees.set(nom, (en = convertirCatalogue(nom, "fr", langue)));
-  return en ?? traduireAffichage(nom, langue);
+  return en ?? traduireAffichage(nom, langue, true);
 }

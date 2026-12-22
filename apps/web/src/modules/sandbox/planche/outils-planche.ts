@@ -126,6 +126,16 @@ export function nomOutil(o: Pick<Outil, "libelle" | "libelleSketchUp">, langue: 
   return langue === "en" ? o.libelleSketchUp : o.libelle;
 }
 
+/** Noms français des touches (notation canonique) et leur nom anglais. */
+const TOUCHES_EN: Readonly<Record<string, string>> = {
+  Maj: "Shift",
+  Espace: "Space",
+  "Flèche haut": "Up arrow",
+  "Flèche bas": "Down arrow",
+  "Flèche gauche": "Left arrow",
+  "Flèche droite": "Right arrow",
+};
+
 /** Raccourci affiché dans la langue de l'interface : notation canonique française (`Maj+L`), en anglais `Shift+L`. */
 export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE): string {
   if (langue !== "en") return r;
@@ -134,7 +144,7 @@ export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE):
     .map((t) =>
       t
         .split("+")
-        .map((x) => (x === "Maj" ? "Shift" : x === "Espace" ? "Space" : x))
+        .map((x) => TOUCHES_EN[x] ?? x)
         .join("+"),
     )
     .join(", ");
