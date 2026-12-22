@@ -1308,7 +1308,7 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 function maillagesIfc(m: Modele) {
-  const supports = new Set(locauxTries(m).flatMap(l => l.ifc?.support && solLocalIfc(m,l) ? [l.ifc.support.occurrence] : []));
+  const supports = new Set(locauxTries(m).flatMap(l => l.ifc?.support && solLocalIfc(m,l) && mesurerLocal(m,l).niveau ? [l.ifc.support.occurrence] : []));
   return maillagesPlanche(m).filter(x => !supports.has(x.id));
 }
 

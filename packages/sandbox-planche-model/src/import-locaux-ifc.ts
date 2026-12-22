@@ -5,7 +5,7 @@ import { sha256Hex } from "./empreinte.js";
 import { creerGroupeDepuisFaces, modifierAnnotations, positionsFace, newell, type Modele } from "./geometrie-libre.js";
 import { dependDeDefinitionRepetee, type FichierStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe, type ArgStep, type EntiteIfcStep as Entite } from "./ifc-step.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, texteIfcDe,
-  type ChoixImportIfc, type ExportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
+  type ChoixImportIfc, type ExportIfcStructure, type LectureIfcStructure, type ResultatImportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import { creerLecteurQualificationIfc, coordonneeIfcPlanche as arrondir, type ResultatAgregationEtageIfc } from "./lecture-qualification-ifc.js";
 import { empreinteSolIfc, solLocalIfc, locauxTries, mesurerLocal, NOM_LOCAL_MAX, NUMERO_LOCAL_MAX } from "./locaux.js";
 import { TOL, v3, type Vec3 } from "./vecteur.js";
@@ -332,8 +332,14 @@ function agregations(texte: string) {
   return (referenceStep: number) => lecteur.lireAgregationEtage({ referenceStep });
 }
 
-export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc, fichier: string) {
-  const texte = texteIfcDe(donnees);
+/** Fichier déjà lu : octets reçus (leur empreinte est la provenance des locaux), texte et lecture, vides percés compris. */
+export interface FichierIfcLu {
+  readonly octets: Uint8Array;
+  readonly texte: string;
+  readonly lecture: LectureIfcStructure;
+}
+function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc, fichier: string, lu?: Omit<FichierIfcLu, "octets">) {
+  const texte = lu?.texte ?? texteIfcDe(donnees);
   const step = lireStep(texte);
   const { entites, definitionsRepetees } = step;
   // Seul le lecteur STEP décide des doublons. Une définition exclue peut
@@ -349,7 +355,7 @@ export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, c
     const id = texteDe(e.args[0]);
     if (e.type === "IFCBUILDINGSTOREY" && guid(id)) references.set(id,e.id);
   }
-  const stock = importerIfcStructure(m, lireIfcStructure(texte), choix, fichier, (globalId, id) => {
+  const stock = importerIfcStructure(m, lu?.lecture ?? lireIfcStructure(texte), choix, fichier, (globalId, id) => {
     const ref = references.get(globalId);
     if (ref !== undefined) niveaux.set(ref + "|" + globalId, id);
   });
@@ -404,9 +410,48 @@ export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, c
   });
   modele = { ...modele, definitions: { ...stock.modele.definitions, ...modele.definitions },
     racine: { ...modele.racine, occurrences: { ...stock.modele.racine.occurrences, ...modele.racine.occurrences } } };
-  const empreinte = empreinteModele(modele);
+  return { ...stock, modele, lignes, refusDefinitions, source };
+}
+
+export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc, fichier: string) {
+  const r = importer(m, donnees, choix, fichier);
+  const { lignes, refusDefinitions, source } = r, empreinte = empreinteModele(r.modele);
   const releve = sha256Hex(texteCanonique({ empreinte, source, lignes, ...(refusDefinitions.length ? { refusDefinitions } : {}) }));
-  return { ...stock, modele, lignes, refusDefinitions, empreinte, source, releve };
+  return { ...r, empreinte, releve };
+}
+
+/** Sort de chaque local d'un fichier reçu : ce qu'il faut dire avant et après l'import. */
+export interface BilanLocauxIfc {
+  readonly crees: number;
+  readonly dejaImportes: number;
+  /** Contours dont des sommets confondus à la précision du fichier ont été réunis. */
+  readonly nettoyes: readonly string[];
+  readonly refuses: readonly { readonly nom: string; readonly motif: string }[];
+  /** Numéros STEP écrits plusieurs fois : écartés sans savoir ce qu'ils décrivent, un local peut manquer. */
+  readonly definitionsRepetees: number;
+}
+function bilan({ lignes, refusDefinitions }: Pick<ReturnType<typeof importer>, "lignes" | "refusDefinitions">): BilanLocauxIfc {
+  const nom = (l: (typeof lignes)[number]) => [l.name, l.longName].map(x => x?.trim()).filter((x,i,t) => x && t.indexOf(x) === i).join(" ") || "#" + l.reference;
+  return { crees: lignes.filter(l => l.localId !== null).length, dejaImportes: lignes.filter(l => l.refus === "deja-importe").length,
+    nettoyes: lignes.filter(l => l.nettoye).map(nom), definitionsRepetees: refusDefinitions.length,
+    refuses: lignes.filter(l => l.refus !== null && l.refus !== "deja-importe").map(l => ({ nom: nom(l), motif: l.refus!.split(" ")[0]! })) };
+}
+/**
+ * Import d'un fichier déjà lu, locaux compris. Un fichier dont les locaux ne se laissent pas qualifier (fin manquante) garde
+ * ses objets : `locaux` vaut `null`, à dire.
+ */
+export function importerIfcLu(m: Modele, lu: FichierIfcLu, choix: ChoixImportIfc, fichier: string): ResultatImportIfcStructure & { readonly locaux: BilanLocauxIfc | null } {
+  try {
+    const r = importer(m, lu.octets, choix, fichier, lu);
+    return { ...r, locaux: bilan(r) };
+  } catch (e) {
+    if (!(e instanceof Refus)) throw e;
+    return { ...importerIfcStructure(m, lu.lecture, choix, fichier), locaux: null };
+  }
+}
+/** Le même bilan avant d'importer, sans poser les objets ; `null` : locaux non lus. */
+export function apercuLocauxIfc(m: Modele, lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc): BilanLocauxIfc | null {
+  return importerIfcLu(m, { octets: new Uint8Array(), texte: lu.texte, lecture: { ...lu.lecture, objets: [] } }, choix, "").locaux;
 }
 
 export function exporterLocauxIfc(modele: Modele, resultat: ReturnType<typeof importerIfcAvecLocaux>,

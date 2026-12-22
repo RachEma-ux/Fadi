@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { ajouterRectangle, ajouterNiveau, v3, exporterIfcStructure, lireStep, texteDe, type SourceLocalIfc, guidIfc, modeleVide, lireModelePlanche, locauxTries, mesurerLocal, creerLocal, modifierLocal,
-  importerIfcAvecLocaux, exporterLocauxIfc, SCHEMAS_IFC, estLocal, lireSaisieLocal } from "./index.js";
+  appliquer, appliquerDeltaPlanche, composer, deltaPartage, differencePlanche, echelle, effacerEntites, miroir, modelePartage, rendreReserve, rotation, transformer, translation, type Modele,
+  importerIfcAvecLocaux, importerIfcLu, apercuLocauxIfc, lireIfcStructure, exporterLocauxIfc, SCHEMAS_IFC, estLocal, lireSaisieLocal } from "./index.js";
 
 const g = guidIfc("espace");
 const choix = { niveaux: true, trame: false, georef: false };
@@ -241,26 +242,86 @@ it("refuse au rechargement le doublon de GlobalId, avant toute réutilisation du
   expect(motifs).toEqual(["globalid-local-ifc-duplique"]);
 });
 
-it("invalide un support déplacé ou déformé", () => {
-  const { modele } = importer();
-  const local = locauxTries(modele)[0]!;
-  const s = local.ifc!.support!;
-  for (const deplacer of [true,false]) {
-    const copie = JSON.parse(JSON.stringify(modele));
-    const c = copie.definitions[s.definition].contenu;
-    if (deplacer) copie.racine.occurrences[s.occurrence].transformation[12] = 1;
-    else c.sommets[c.faces[local.face].exterieur[0]].position.x += 1;
-    expect(mesurerLocal(copie,local).surface).toBeNull();
-    expect(lireModelePlanche(copie)).toBeNull();
-    expect(exporterIfcStructure(copie,options).contenu).not.toContain("=IFCSPACE(");
+/** Enregistrée puis relue : la Planche s'ouvre, et le local se mesure pareil. */
+const relue = (m: Modele): Modele => {
+  const texte = JSON.stringify(m), lu = lireModelePlanche(JSON.parse(texte));
+  expect(lu).not.toBeNull();
+  expect(JSON.stringify(lu)).toBe(texte);
+  return lu!;
+};
+it("un sol importé déplacé ou tourné garde sa surface, avant et après rechargement", () => {
+  const { modele } = importer(), local = locauxTries(modele)[0]!, s = local.ifc!.support!;
+  const quart = rotation(v3(0,0,0),v3(0,0,1),Math.PI/2);
+  for (const [cas, matrice, niveau] of [["déplacé",translation(v3(12.3456789,-7.1,0)),true],["tourné",rotation(v3(1,1,0),v3(0,0,1),0.7),true],
+    ["les deux",composer(translation(v3(5,5,0)),quart),true],["monté hors étage",translation(v3(0,0,1)),false]] as const) {
+    const m = relue(transformer(modele,[s.occurrence],matrice).modele), mesure = mesurerLocal(m,locauxTries(m)[0]!);
+    expect(mesure, cas).toMatchObject({ etat: "ferme", surface: 8, hauteur: 2.75 });
+    expect(mesure.niveau?.id ?? null, cas).toBe(niveau ? local.ifc!.niveauId : null);
+    const attendu = appliquer(matrice,v3(1,2,3));
+    expect(mesure.centre!.x, cas).toBeCloseTo(attendu.x,6);
+    expect(mesure.centre!.y, cas).toBeCloseTo(attendu.y,6);
+    // Réexporté à sa nouvelle place ; sans étage, le sol reste un objet : rien ne disparaît.
+    const sortie = exporterIfcStructure(m,options);
+    expect(sortie.contenu.includes("=IFCSPACE("), cas).toBe(niveau);
+    expect(sortie.objets, cas).toBe(niveau ? 0 : 1);
   }
+});
+it("un sol importé dont la forme change passe « non évalué » avec son motif, et la Planche reste lisible", () => {
+  const { modele } = importer(), local = locauxTries(modele)[0]!, s = local.ifc!.support!;
+  const deforme = JSON.parse(JSON.stringify(modele));
+  const c = deforme.definitions[s.definition].contenu;
+  c.sommets[c.faces[local.face].exterieur[0]].position.x -= 1;
+  for (const [cas, m, etat] of [
+    ["déformé",deforme,"contour-modifie"],
+    ["agrandi",transformer(modele,[s.occurrence],echelle(v3(0,0,0),v3(2,1,1))).modele,"contour-modifie"],
+    ["miroir",transformer(modele,[s.occurrence],miroir(v3(0,0,0),v3(1,0,0))).modele,"contour-modifie"],
+    ["incliné",transformer(modele,[s.occurrence],rotation(v3(0,0,3),v3(1,0,0),0.3)).modele,"non-horizontal"],
+    ["effacé",effacerEntites(modele,[s.occurrence]).modele,"contour-ouvert"],
+  ] as const) {
+    const lu = relue(m as Modele);
+    expect(mesurerLocal(lu,locauxTries(lu)[0]!), cas).toMatchObject({ etat, surface: null, niveau: null });
+    expect(exporterIfcStructure(lu,options).contenu, cas).not.toContain("=IFCSPACE(");
+  }
+});
+it("session : l'invité mesure le local sans rien qui dise d'où vient son sol ; l'hôte garde tout", () => {
+  const { modele } = importer(source.replace("'A',$,$,#9","'12 rue Témoin',$,$,#9"));
+  const local = locauxTries(modele)[0]!, s = local.ifc!.support!;
+  const partage = modelePartage(modele,null), vu = locauxTries(partage)[0]!;
+  expect(Object.keys(vu.ifc!.support!).sort()).toEqual(["definition","empreinte","occurrence"]);
+  expect(vu.ifc).toMatchObject({ coteSource: null, coteImportee: null, name: null, longName: null, numero: null, code: null, aireNette: 7.9 });
+  expect(JSON.stringify(partage)).not.toContain("12 rue Témoin");
+  expect(mesurerLocal(relue(partage),vu)).toMatchObject({ etat: "ferme", surface: 8 });
+  expect(modelePartage(partage,null)).toBe(partage);
+  // L'opération d'import suit la même règle et mène au même dessin.
+  const delta = deltaPartage(differencePlanche(modeleVide(),modele)!,null);
+  expect(JSON.stringify(delta)).not.toContain("12 rue Témoin");
+  expect(differencePlanche(appliquerDeltaPlanche(modeleVide(),delta),partage)).toBeNull();
+  // L'invité renomme le local et déplace le sol : l'hôte reçoit les deux et garde sa provenance.
+  const renomme = modifierLocal(partage,vu.id,{ numero: vu.numero, nom: "Atelier" });
+  if (!renomme.ok) throw new Error(renomme.erreur);
+  const change = transformer(renomme.modele,[s.occurrence],translation(v3(3,0,0))).modele;
+  const rendu = rendreReserve(change,modele,null), chezHote = locauxTries(rendu)[0]!;
+  expect(chezHote.nom).toBe("Atelier");
+  expect(chezHote.ifc).toEqual(local.ifc);
+  expect(mesurerLocal(rendu,chezHote)).toMatchObject({ etat: "ferme", surface: 8 });
+  // Déformé : l'empreinte de l'ancienne forme ne part plus, l'invité lit « non évalué » lui aussi.
+  const deforme = JSON.parse(JSON.stringify(modele));
+  deforme.definitions[s.definition].contenu.sommets[deforme.definitions[s.definition].contenu.faces[local.face].exterieur[0]].position.x -= 1;
+  const p2 = modelePartage(deforme,null);
+  expect(locauxTries(p2)[0]!.ifc!.support).toEqual({ occurrence: s.occurrence, definition: s.definition });
+  expect(mesurerLocal(p2,locauxTries(p2)[0]!)).toMatchObject({ etat: "contour-modifie", surface: null });
+});
+it("un fichier importé deux fois ne double aucun local", () => {
+  const r = importer(), bis = importerIfcAvecLocaux(r.modele,new TextEncoder().encode(source),choix,"essai.ifc");
+  expect(bis.lignes.map(l => l.refus)).toEqual(["deja-importe"]);
+  expect(locauxTries(bis.modele)).toHaveLength(1);
 });
 
 it("ne retire que les répétitions exactes consécutives", () => {
   const texte = source.replace("#17,#18,#19,#16","#17,#17,#18,#19,#16,#16");
   const r = importer(texte);
   expect(r.lignes[0]?.surface).toBe(8);
-  expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes[0]).toHaveLength(7);
+  expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes![0]).toHaveLength(7);
   // Le fichier déclare une précision plus fine que l'écart : les deux sommets sont voulus, le contour reste refusé.
   expect(importer(texte.replace("#17,#17","#17,#41").replace("#40=","#41=IFCCARTESIANPOINT((2.,0.000000001));\n#40=").replace("1.E-5","1.E-10"))
     .lignes[0]?.refus).toMatch(/^sommets-sous-tolerance .*distance 1e-9 m$/);
@@ -274,7 +335,7 @@ it("réunit deux sommets voisins sous la tolérance du fichier, et le dit", () =
     const r = importer(double(y,precision));
     expect(r.lignes[0], `${y} ${precision}`).toMatchObject({ refus: null, nettoye: true, surface: 8 });
     // Les sommets du fichier restent gardés tels quels dans la provenance.
-    expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes[0]).toHaveLength(6);
+    expect(locauxTries(r.modele)[0]!.ifc!.support!.brutes![0]).toHaveLength(6);
   }
   expect(importer().lignes[0]).toMatchObject({ refus: null, nettoye: false });
   // Sans Precision, la tolérance est 1e-6 m ; une Precision d'un mètre ne fait disparaître aucun vrai sommet.
@@ -440,4 +501,32 @@ it.each(SCHEMAS_IFC)("R3 %s · les deux numéros concurrents restent réservés 
       expect(locauxTries(r.modele)).toHaveLength(0);
     }
   }
+});
+
+it("annonce avant l'import le sort des locaux, puis importe d'après la lecture déjà faite", () => {
+  const lire = (texte: string) => ({ octets: new TextEncoder().encode(texte), texte, lecture: lireIfcStructure(texte) });
+  const autre = (id: number, nom: string, points: string) => `#${id}=IFCSPACE('${guidIfc(nom)}',$,'${nom}',$,$,#9,#${id + 1},'Local ${nom}',.ELEMENT.,.SPACE.,$);
+#${id + 1}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${id + 2}));
+#${id + 2}=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#${id + 3}));
+#${id + 3}=IFCPOLYLINE((${points}));
+#${id + 4}=IFCRELAGGREGATES('${guidIfc(`rel ${nom}`)}',$,$,$,#5,(#${id}));
+`;
+  const trois = lire(source.replace("ENDSEC;\nEND-ISO", `#60=IFCCARTESIANPOINT((2.,0.000001));
+${autre(50, "N1", "#16,#17,#60,#18,#19,#16")}${autre(70, "X1", "#16,#17,#16,#17,#16")}ENDSEC;
+END-ISO`));
+  const vide = modeleVide();
+  const bilan = { crees: 2, dejaImportes: 0, nettoyes: ["N1 Local N1"], refuses: [{ nom: "X1 Local X1", motif: "sommet-repete" }], definitionsRepetees: 0 };
+  expect(apercuLocauxIfc(vide, trois, choix)).toEqual(bilan);
+  const r = importerIfcLu(vide, trois, choix, "trois.ifc");
+  expect(r.locaux).toEqual(bilan);
+  // La provenance porte l'empreinte des octets reçus, comme l'import qui lit lui-même le fichier.
+  const direct = importerIfcAvecLocaux(vide, trois.octets, choix, "trois.ifc");
+  expect(r.modele).toEqual(direct.modele);
+  // Second import : déjà importés, donc ni créés, ni comptés comme refusés.
+  expect(apercuLocauxIfc(r.modele, trois, choix)).toEqual({ ...bilan, crees: 0, dejaImportes: 2, nettoyes: [] });
+  // Sans les niveaux : refusés, avec l'étage pour motif.
+  expect(apercuLocauxIfc(vide, trois, { ...choix, niveaux: false })?.refuses.map((x) => x.motif)).toEqual(["niveau-non-cree", "niveau-non-cree", "niveau-non-cree"]);
+  // Fin du fichier manquante : les objets s'importent, les locaux ne sont pas évalués.
+  const coupe = lire(source.replace("ENDSEC;\nEND-ISO-10303-21;", "ENDSEC;"));
+  expect(importerIfcLu(vide, coupe, choix, "coupe.ifc")).toMatchObject({ locaux: null, niveaux: 1 });
 });

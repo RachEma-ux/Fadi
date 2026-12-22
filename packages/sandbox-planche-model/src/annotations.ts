@@ -456,9 +456,10 @@ export interface SourceLocalIfc {
   readonly support?: {
     readonly occurrence: Id;
     readonly definition: Id;
-    readonly fichier: string;
-    readonly empreinte: string;
-    readonly brutes: readonly (readonly Vec3[])[];
+    /** Ces trois preuves restent chez l'hôte d'une session (`partage-session.ts`), sauf l'empreinte d'un sol inchangé. */
+    readonly fichier?: string;
+    readonly empreinte?: string;
+    readonly brutes?: readonly (readonly Vec3[])[];
   };
   readonly classe: "IFCSPACE";
   readonly reference: number;
@@ -467,7 +468,7 @@ export interface SourceLocalIfc {
   readonly referenceEtage: number;
   readonly referenceRelation: number;
   readonly coteSource: number | null;
-  readonly coteImportee: number;
+  readonly coteImportee: number | null;
   readonly niveauId: Id;
   readonly name: string | null;
   readonly longName: string | null;

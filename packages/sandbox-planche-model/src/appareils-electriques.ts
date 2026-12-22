@@ -17,7 +17,7 @@
  */
 import type { Local, Mur } from "./annotations.js";
 import { type Id, type Modele, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { baseDesBaies, decalages, empreinteMur, longueurAxe, mursDuModele } from "./murs.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type AppareilElectrique, type ElementAppareil, type GenreAppareil, GENRES_APPAREIL, TEXTE_CIRCUIT_MAX, assurerBaliseElectricite, estAppareilElectrique } from "./reseaux-electriques.js";
@@ -349,7 +349,8 @@ export function apercuTrame(m: Modele, s: SaisieTrame): ApercuTrame | ErreurAppa
   const plafond = mes.altitude + H;
   const z = plafond - s.retombee;
   if (z <= mes.altitude + EPS) return "retombee";
-  const pos = positionsFace(m.racine, m.racine.faces[l.face]!);
+  const pos = solDuLocal(m, l);
+  if (!pos) return "local";
   const xs = pos.exterieur.map((p) => p.x);
   const ys = pos.exterieur.map((p) => p.y);
   const lx = rangee(Math.min(...xs), Math.max(...xs), r, s.calage, r.genre === "nombre" ? r.nx : 0);

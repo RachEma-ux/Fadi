@@ -18,7 +18,7 @@ import { estPointDeBase } from "./point-de-base.js";
 import { estComposantDynamique } from "./composants-dynamiques.js";
 import { type RepereEnregistre, repereEnregistreValide } from "./reperes.js";
 import { estNiveau } from "./niveaux.js";
-import { estLocal, solLocalIfc } from "./locaux.js";
+import { estLocal } from "./locaux.js";
 import { estMetadonneesCalepinage } from "./calepinage.js";
 import { estMur } from "./murs.js";
 import { estDalle, type Dalle } from "./dalles.js";
@@ -505,8 +505,9 @@ export function lireModelePlanche(brut: unknown, motif?: (raison: string) => voi
     }
     ids.add(globalId);
     if (support) {
-      if (supports.has(support.occurrence) || !solLocalIfc(modele,local)) {
-        motif?.("support-local-ifc-invalide");
+      // Un sol déformé ou retiré se dit sur le local (`mesurerLocal`) : la Planche reste lisible.
+      if (supports.has(support.occurrence)) {
+        motif?.("support-local-ifc-partage");
         return null;
       }
       supports.add(support.occurrence);

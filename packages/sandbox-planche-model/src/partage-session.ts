@@ -1,9 +1,10 @@
 import { ranger } from "./cles-reservees.js";
-import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
+import { REGLAGES_DEFAUT, type Annotations, type Local, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import { fichesPerimees, TABLES_OUVRAGES } from "./fiches-ouvrages.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
+import { solLocalIfc } from "./locaux.js";
 import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
@@ -292,6 +293,22 @@ function reglagesPartages(r: ReglagesPlanche, p: PositionAnnoncee): ReglagesPlan
     ...(emplacement ? { emplacement: lieu as typeof emplacement } : {}), ...(s.partage ? { donneesExtensions: s.partage } : {}) };
 }
 
+/**
+ * Local lu dans un fichier IFC : l'invité reçoit de quoi le mesurer. Les libellés du fichier, la cote qu'il donnait, son
+ * empreinte et ses points d'origine restent chez l'hôte : ils diraient d'où vient le sol, ou où il était avant d'être
+ * déplacé. L'empreinte de la forme part tant qu'elle est celle du sol transmis ; sans elle, le local est « non évalué »
+ * des deux côtés.
+ */
+function localPartage(l: Local, m: Modele | null): Local {
+  if (!l.ifc) return l;
+  const { support } = l.ifc, ifc = l.ifc, mesure = (v: number | null, max: number) => (v !== null && v <= max ? v : null);
+  const partage: Local = { ...l, ifc: { classe: ifc.classe, reference: ifc.reference, globalId: ifc.globalId, etageGlobalId: ifc.etageGlobalId, referenceEtage: ifc.referenceEtage,
+    referenceRelation: ifc.referenceRelation, niveauId: ifc.niveauId, coteSource: null, coteImportee: null, name: null, longName: null, code: null, numero: null,
+    aireDeclaree: mesure(ifc.aireDeclaree, MESURE_MAX), aireNette: mesure(ifc.aireNette, MESURE_MAX), hauteur: mesure(ifc.hauteur, LONGUEUR_MAX),
+    ...(support ? { support: { occurrence: support.occurrence, definition: support.definition, ...(support.empreinte && (!m || solLocalIfc(m, l)) ? { empreinte: support.empreinte } : {}) } } : {}) } };
+  return serialisationStable(partage) === serialisationStable(l) ? l : partage;
+}
+
 /** Dessin transmis à la session : le modèle sans ce qui est réservé à l'hôte (le même objet s'il n'y a rien à retirer). */
 export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
   const racine = contextePartage(m.racine, p), definitions = table(m.definitions, definitionPartagee(p));
@@ -310,6 +327,10 @@ export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
     for (const [t, ids] of perimees) suite[t] = garder(annotations[t]!, (id) => !ids.has(id));
     annotations = suite as unknown as Annotations;
   }
+  if (annotations?.locaux) {
+    const locaux = table(annotations.locaux, (l) => localPartage(l, m));
+    if (locaux !== annotations.locaux) annotations = { ...annotations, locaux };
+  }
   if (racine === m.racine && definitions === m.definitions && annotations === m.annotations) return m;
   return { ...m, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
@@ -321,6 +342,7 @@ export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche
   let annotations: DeltaAnnotations | undefined = d.annotations && garder(d.annotations, (k) => Object.hasOwn(SECTIONS, k));
   // Un fond que l'hôte cale pendant la session quitte le dessin transmis.
   if (annotations?.fonds) annotations = { ...annotations, fonds: table(annotations.fonds, (f) => (fondRetenu(f, p) ? null : f)) };
+  if (annotations?.locaux) annotations = { ...annotations, locaux: table(annotations.locaux, (l) => l && localPartage(l, null)) };
   if (annotations?.reglages) annotations = { ...annotations, reglages: reglagesPartages(annotations.reglages, p) };
   return {
     ...d,
@@ -396,12 +418,15 @@ export function rendreReserve(recuSeul: Modele, local: Modele, p: PositionAnnonc
       ...(s.reserve ? { donneesExtensions: joindre(base.donneesExtensions, s.reserve) } : {}) };
     if (serialisationStable(suite) !== serialisationStable(base)) reglages = suite;
   }
+  // La provenance d'un local importé ne se modifie pas en session : celle de l'hôte est rendue entière.
+  const ll = local.annotations?.locaux, rl = recu.annotations?.locaux;
+  const locauxRendus = ll && rl && table(rl, (l) => { const h = ll[l.id]?.ifc; return h && l.ifc && h.globalId === l.ifc.globalId && serialisationStable(h) !== serialisationStable(l.ifc) ? { ...l, ifc: h } : l; });
   const fondsGardes = Object.entries(local.annotations?.fonds ?? {}).filter(([, f]) => fondRetenu(f, p));
   const sections = Object.entries(local.annotations ?? {}).filter(([k]) => !Object.hasOwn(SECTIONS, k));
-  if (racine === recu.racine && definitions === recu.definitions && reglages === r && !fondsGardes.length && !sections.length) return recu;
+  if (racine === recu.racine && definitions === recu.definitions && reglages === r && locauxRendus === rl && !fondsGardes.length && !sections.length) return recu;
   const vides = { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {} };
   const annotations: Annotations | undefined = recu.annotations || reglages || fondsGardes.length || sections.length
-    ? { ...(recu.annotations ?? vides), ...Object.fromEntries(sections), ...(reglages ? { reglages } : {}), ...(fondsGardes.length ? { fonds: { ...recu.annotations?.fonds, ...Object.fromEntries(fondsGardes) } } : {}) }
+    ? { ...(recu.annotations ?? vides), ...Object.fromEntries(sections), ...(locauxRendus ? { locaux: locauxRendus } : {}), ...(reglages ? { reglages } : {}), ...(fondsGardes.length ? { fonds: { ...recu.annotations?.fonds, ...Object.fromEntries(fondsGardes) } } : {}) }
     : undefined;
   return { ...recu, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
