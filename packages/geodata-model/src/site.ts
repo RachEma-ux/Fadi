@@ -37,12 +37,13 @@ export function provenanceDe(v: VersionLue): Provenance {
 
 /** Motifs d'une rubrique non évaluée : les 7 motifs d'absence lus en base, et ceux de la lecture de site (liste fermée). */
 export type MotifNonEvalue = MotifAbsence
-  | "aucune-unite" | "hors-emprise" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible"
+  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible"
   | "lecture-impossible" | "source-a-qualifier" | "sans-unite" | "aucune-couche-raster";
 
 const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, string>> = {
   "aucune-unite": "Aucune unité du découpage en base à cet endroit",
-  "hors-emprise": "Non évaluée (hors emprise ou cellule sans donnée)",
+  "hors-emprise": "Non évaluée (hors emprise)",
+  "sans-donnee": "Non évaluée (cellule sans donnée)",
   "couche-inaccessible": "Couche inaccessible",
   "aucune-couche-services": "Non évalué : aucune couche de points affichée sur la carte",
   "aucune-source-prix": "Aucune source de prix publiée pour ce lieu",
@@ -79,12 +80,15 @@ export interface ServiceLu { readonly coucheId: string; readonly titre: string; 
 export interface EditionLue { readonly versionId: string; readonly libelle: string; readonly editeur: string; readonly periode: string | null; readonly perimetre?: { readonly code: string; readonly nom: string } }
 /**
  * I3 / I6 : valeur d'une couche de grille affichée (population carroyée, altitude indicative…) au point. `valeur` null :
- * hors emprise ou cellule sans donnée (« non évaluée », jamais zéro). Grandeur et unité viennent de la base.
+ * « non évaluée », jamais zéro, avec son motif : hors de l'emprise de la grille, ou cellule sans donnée dans l'emprise.
+ * Grandeur et unité viennent de la base.
  */
 export interface ValeurGrilleLue {
   readonly coucheId: string; readonly titre: string; readonly grandeur: string; readonly unite: string | null;
-  readonly valeur: number | null; readonly classe: string | null; readonly motif: "hors-emprise" | null;
+  readonly valeur: number | null; readonly classe: string | null; readonly motif: MotifGrille | null;
 }
+/** Motif d'une grille sans valeur au point. */
+export type MotifGrille = "hors-emprise" | "sans-donnee";
 export interface AltitudeLue { readonly altitude: number; readonly produit: string; readonly titreSource: string }
 
 export interface LectureSite {
@@ -126,7 +130,9 @@ export function assemblerLectureSite(e: {
   services: Reponse<readonly ({ coucheId: string; accessible: false; titre?: string } | { coucheId: string; accessible: true; titre: string; nombre: number; plusProche: { nom: string; distanceM: number } | null; version: VersionLue })[]>;
   prix: Reponse<readonly (EditionLue & { attribution: string; licence: string })[]>;
   /** Valeurs au point des couches de grille affichées ; `[]` ou null : aucune couche de grille affichée. */
-  grilles?: Reponse<readonly ({ coucheId: string; accessible: false; titre?: string } | { coucheId: string; accessible: true; titre: string; grandeur: string; unite: string | null; valeur: number | null; classe: string | null; version: VersionLue })[]>;
+  grilles?: Reponse<readonly ({ coucheId: string; accessible: false; titre?: string } | { coucheId: string; accessible: true; titre: string; grandeur: string; unite: string | null; valeur: number | null;
+    /** Motif rendu par le serveur quand `valeur` est null ; absent : « sans-donnee » (jamais une absence de couverture affirmée). */
+    motif?: MotifGrille | null; classe: string | null; version: VersionLue })[]>;
   terrain: Reponse<{ disponible: true; altitude: number; produit: string; source: { versionId: string; titre: string; attribution: string; licence: string; date: string | null } } | { disponible: false; motif: string }>;
 }): LectureSite {
   const lacunesDe = (cs: readonly { coucheId: string; accessible: boolean; titre?: string }[]): { lacunes?: readonly Lacune[] } => {
@@ -169,9 +175,11 @@ export function assemblerLectureSite(e: {
   else {
     const lues = g.valeur.flatMap((c) => (c.accessible ? [c] : []));
     const provenance = lues.map((c) => provenanceDe(c.version));
+    const motif = (c: (typeof lues)[number]): MotifGrille | null => (c.valeur !== null ? null : c.motif ?? "sans-donnee");
+    // Aucune valeur : « hors emprise » seulement si chaque grille l'est ; une cellule sans donnée l'emporte.
     grilles = !g.valeur.length ? nonEvaluee("aucune-couche-raster") : !lues.length ? nonEvaluee("couche-inaccessible")
-      : lues.every((c) => c.valeur === null) ? nonEvaluee("hors-emprise", null, provenance)
-      : { etat: "evaluee", nature: "source", provenance, ...lacunesDe(g.valeur), valeur: lues.map((c) => ({ coucheId: c.coucheId, titre: c.titre, grandeur: c.grandeur, unite: c.unite, valeur: c.valeur, classe: c.classe, motif: c.valeur === null ? "hors-emprise" as const : null })) };
+      : lues.every((c) => c.valeur === null) ? nonEvaluee(lues.every((c) => motif(c) === "hors-emprise") ? "hors-emprise" : "sans-donnee", null, provenance)
+      : { etat: "evaluee", nature: "source", provenance, ...lacunesDe(g.valeur), valeur: lues.map((c) => ({ coucheId: c.coucheId, titre: c.titre, grandeur: c.grandeur, unite: c.unite, valeur: c.valeur, classe: c.classe, motif: motif(c) })) };
   }
   return { entree: e.entree, lueLe: e.maintenant.toISOString(), unites, indicateurs, services, prix, grilles, terrain, parcelle: nonEvaluee("source-a-qualifier") };
 }

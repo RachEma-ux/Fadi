@@ -23,11 +23,13 @@ const remplie: LectureSite = {
     { titre: "Indicateur A", unite: null, periode: null, valeur: { valeur: 12, motifAbsence: null } },
     { titre: "Indicateur B", unite: null, periode: null, valeur: { valeur: null, motifAbsence: "non-collectee" } },
   ] as never),
-  services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 1250, plusProche: null, couvertureDeclaree: null }], [{ coucheId: "p2", titre: null, motif: "couche-inaccessible" }]),
+  services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 1000, plusProche: null, couvertureDeclaree: null },
+    { coucheId: "p3", titre: "Points fictifs 3", nombre: 250, plusProche: null, couvertureDeclaree: null }], [{ coucheId: "p2", titre: null, motif: "couche-inaccessible" }]),
   prix: ev([{ versionId: "e1", libelle: "Édition fictive", editeur: "Éditeur fictif", periode: null }]),
   grilles: ev([
     { coucheId: "g1", titre: "Grille fictive", grandeur: "g", unite: null, valeur: 3, classe: null, motif: null },
     { coucheId: "g2", titre: "Grille fictive 2", grandeur: "g", unite: null, valeur: null, classe: null, motif: "hors-emprise" },
+    { coucheId: "g3", titre: "Grille fictive 3", grandeur: "g", unite: null, valeur: null, classe: null, motif: "sans-donnee" },
   ]),
   terrain: ev({ altitude: 1234.56, produit: "MNT", titreSource: "Terrain fictif" }),
 };
@@ -37,7 +39,7 @@ const anglais = (fr: string) => tr.traduire(fr);
 
 describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées", () => {
   it("une rubrique non évaluée se lit « Non évalué : motif », motif en minuscule, Territoires et Altitude compris", () => {
-    const r = resumesSite(vide, 500);
+    const r = resumesSite(vide);
     for (const cle of Object.keys(r) as (keyof typeof r)[]) {
       expect(r[cle].ton).toBe("non-evaluee");
       expect(texte(r[cle]), cle).toMatch(/^Non évalué : \p{Ll}/u);
@@ -50,27 +52,32 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
   });
 
   it("une rubrique évaluée dit sa valeur clé ou son compte, accordé, nombres à la française", () => {
-    const r = resumesSite(remplie, 500);
+    const r = resumesSite(remplie);
     expect(r.unites.parties).toEqual([{ texte: "Commune fictive", traduire: false }, { texte: " · 2 territoires", traduire: true }]);
-    expect(texte(r.indicateurs)).toBe("2 indicateurs · 1 valeur absente");
-    expect(texte(r.services)).toBe("1\u202f250 équipements dans 500 m · Lecture partielle");
+    // Indicateurs : du territoire le plus fin, nommé (donnée, hors traduction).
+    expect(r.indicateurs.parties).toEqual([{ texte: "Commune fictive", traduire: false }, { texte: " · 2 indicateurs · 1 valeur absente", traduire: true }]);
+    // Points additionnés couche par couche : le résumé dit combien de couches, sans parler d'équipements distincts.
+    expect(texte(r.services)).toBe("1\u202f250 points lus dans 2 couches · Lecture partielle");
     expect(texte(r.prix)).toBe("1 édition publiée");
-    expect(texte(r.grilles)).toBe("2 grilles · 1 hors emprise");
-    expect(texte(r.terrain)).toBe("Altitude 1\u202f234,6 m");
+    // Hors emprise et cellule sans donnée : deux motifs, deux comptes.
+    expect(texte(r.grilles)).toBe("3 grilles · 1 hors emprise · 1 sans donnée");
+    // Le titre dit « Altitude » : le résumé ne le répète pas.
+    expect(texte(r.terrain)).toBe("1\u202f234,6 m");
     expect(resumeEnsemble(remplie)).toBe("6 rubriques évaluées sur 7");
     expect(compter(1, "territoire", "territoires")).toBe("1 territoire");
     expect(compter(0 + 3, "territoire", "territoires")).toBe("3 territoires");
   });
 
   it("tout passe en anglais par le traducteur, nombres compris", () => {
-    const r = resumesSite(remplie, 500);
-    expect(anglais(texte(resumesSite(vide, 500).unites))).toBe("Not evaluated: no unit of the territorial division in the database at this location");
+    const r = resumesSite(remplie);
+    expect(anglais(texte(resumesSite(vide).unites))).toBe("Not evaluated: no unit of the territorial division in the database at this location");
     expect(anglais("2 territoires")).toBe("2 territories");
-    expect(anglais(texte(r.indicateurs))).toBe("2 indicators · 1 missing value");
-    expect(anglais(texte(r.services))).toBe("1,250 facilities within 500 m · Partial reading");
+    expect(anglais(r.indicateurs.parties[1]!.texte)).toBe(" · 2 indicators · 1 missing value");
+    expect(anglais(texte(r.services))).toBe("1,250 points read in 2 layers · Partial reading");
     expect(anglais(texte(r.prix))).toBe("1 published edition");
-    expect(anglais(texte(r.grilles))).toBe("2 grids · 1 outside coverage");
-    expect(anglais(texte(r.terrain))).toBe("Elevation 1,234.6 m");
+    expect(anglais(texte(r.grilles))).toBe("3 grids · 1 outside coverage · 1 without data");
+    expect(anglais(texte(r.terrain))).toBe("1,234.6 m");
+    expect(anglais("Coordonnées saisies")).toBe("Entered coordinates");
     expect(anglais(resumeEnsemble(remplie))).toBe("6 sections evaluated out of 7");
     expect(anglais(resumeEnsemble(vide))).toBe("No section evaluated out of 7");
     expect(anglais("Équipements à 500 m")).toBe("Facilities within 500 m");
@@ -80,7 +87,7 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
   });
 
   it("tous les motifs prennent la même forme, et chacun a sa traduction", () => {
-    const motifs = ["aucune-unite", "hors-emprise", "couche-inaccessible", "aucune-couche-services", "aucune-source-prix", "terrain-indisponible",
+    const motifs = ["aucune-unite", "hors-emprise", "sans-donnee", "couche-inaccessible", "aucune-couche-services", "aucune-source-prix", "terrain-indisponible",
       "lecture-impossible", "source-a-qualifier", "sans-unite", "aucune-couche-raster", "non-publiee", "indisponible", "secret-statistique",
       "hors-couverture", "non-appariee", "non-comparable", "sans-objet"] as const;
     for (const m of motifs) {
@@ -88,8 +95,32 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
       expect(fr, m).toMatch(/^Non évalué : \p{Ll}/u);
       expect(anglais(fr), m).toMatch(/^Not evaluated: \p{Ll}/u);
     }
-    expect(resumeNonEvalue("hors-emprise")).toBe("Non évalué : hors emprise ou cellule sans donnée");
+    expect(resumeNonEvalue("hors-emprise")).toBe("Non évalué : hors emprise");
+    expect(resumeNonEvalue("sans-donnee")).toBe("Non évalué : cellule sans donnée");
     expect(resumeNonEvalue("non-evaluee")).toBe("Non évalué");
+  });
+
+  it("aucun point lu : jamais une absence affirmée, la couverture n'est pas évaluée (FR et EN)", () => {
+    const zero = resumesSite({ ...remplie, services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 0, plusProche: null, couvertureDeclaree: null }]) }).services;
+    expect(texte(zero)).toBe("0 point lu · Couverture non évaluée");
+    expect(texte(zero)).not.toMatch(/Aucun/);
+    expect(anglais(texte(zero))).toBe("0 point read · Coverage not evaluated");
+    const un = resumesSite({ ...remplie, services: ev([{ coucheId: "p1", titre: "Points fictifs", nombre: 1, plusProche: null, couvertureDeclaree: null }]) }).services;
+    expect(texte(un)).toBe("1 point lu dans 1 couche");
+    expect(anglais(texte(un))).toBe("1 point read in 1 layer");
+  });
+
+  it("une source provisoire se voit section pliée, rubrique évaluée ou non", () => {
+    const prov = { versionId: "v9", qualification: { etat: "provisoire" } } as unknown as Provenance;
+    const evaluee = resumesSite({ ...remplie, prix: { ...(remplie.prix as Extract<LectureSite["prix"], { etat: "evaluee" }>), provenance: [prov] } }).prix;
+    expect(evaluee.parties).toEqual([{ texte: "1 édition publiée", traduire: true }, { texte: " · ", traduire: false }, { texte: "Source provisoire", traduire: true, alerte: true }]);
+    expect(evaluee.parties.filter((p) => p.traduire).map((p) => anglais(p.texte))).toEqual(["1 published edition", "Provisional source"]);
+    const nonEvaluee = resumesSite({ ...remplie, grilles: { etat: "non-evaluee", motif: "sans-donnee", detail: null, provenance: [prov] } }).grilles;
+    expect(texte(nonEvaluee)).toBe("Non évalué : cellule sans donnée · Source provisoire");
+    expect(anglais("Source provisoire")).toBe("Provisional source");
+    expect(texte(resumesSite(remplie).prix)).not.toContain("provisoire");
+    const html = renderToStaticMarkup(createElement(PliSite, { id: "prix", titre: "Prix publiés", resume: evaluee, ouvert: false, basculer: () => undefined, children: null }));
+    expect(html).toContain('<span class="gd-badge gd-badge-alerte" data-gd-pli-alerte="true">Source provisoire</span>');
   });
 
   it("une erreur de saisie passe dans le résumé, en ton « erreur »", () => {
@@ -104,7 +135,7 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
 
 describe("GeoData · PliSite", () => {
   const rendu = (ouvert: boolean) => renderToStaticMarkup(createElement(PliSite, {
-    id: "terrain", titre: "Altitude", resume: resumesSite(vide, 500).terrain, ouvert, basculer: () => undefined,
+    id: "terrain", titre: "Altitude", resume: resumesSite(vide).terrain, ouvert, basculer: () => undefined,
     attributs: { "data-gd-site-rubrique": "terrain" }, children: createElement("p", null, "Corps de recette"),
   }));
   it("bouton avec aria-expanded et aria-controls, chevron Tabler ; corps gardé monté et caché quand plié", () => {

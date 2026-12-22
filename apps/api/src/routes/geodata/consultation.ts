@@ -6,7 +6,7 @@
 import { Router, type Request, type Response } from "express";
 import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
-import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
+import { decompresser, motifAuPoint, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
@@ -347,7 +347,10 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
   res.send(tuileRaster(g.grille, g.description, z, x, y) ?? pngTransparent());
 });
 
-/** Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »). */
+/**
+ * Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »), avec son
+ * motif (champ additif) : « hors-emprise » ou « sans-donnee ».
+ */
 consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   const lon = Number(req.query["lon"]);
   const lat = Number(req.query["lat"]);
@@ -359,7 +362,7 @@ consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   const v = valeurAuPoint(g.grille, lon, lat);
   const classe = v !== null && g.description.classes ? g.description.classes.find((c) => c.valeur === v) ?? null : null;
   // Version lue (P8, champ additif) : la valeur au point se rattache à sa version publiée, comme la fiche.
-  res.json({ lon, lat, valeur: v, classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
+  res.json({ lon, lat, valeur: v, motif: motifAuPoint(g.grille, lon, lat), classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
 });
 
 /** Table paginée des objets d'une couche (sans géométrie), filtre et tri sur liste autorisée. */

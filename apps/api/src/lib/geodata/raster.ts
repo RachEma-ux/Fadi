@@ -60,6 +60,16 @@ export function valeurAuPoint(g: GrilleRaster, lon: number, lat: number): number
   return !Number.isFinite(v) || (g.nodata !== null && v === g.nodata) ? null : v;
 }
 
+/**
+ * Pourquoi la grille n'a pas de valeur au point : hors de son emprise, ou cellule sans donnée (nodata) dans l'emprise.
+ * `null` : une valeur est lue. Deux motifs distincts : une cellule sans donnée n'est jamais dite « hors emprise ».
+ */
+export function motifAuPoint(g: GrilleRaster, lon: number, lat: number): "hors-emprise" | "sans-donnee" | null {
+  const [ouest, sud, est, nord] = g.emprise;
+  if (lon < ouest || lon >= est || lat <= sud || lat > nord) return "hors-emprise";
+  return valeurAuPoint(g, lon, lat) === null ? "sans-donnee" : null;
+}
+
 const TAILLE = 256;
 
 /** PNG RGBA minimal (filtre « aucun », deflate) : aucune bibliothèque d'image. */

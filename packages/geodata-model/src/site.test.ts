@@ -39,11 +39,17 @@ describe("lecture de site (P12, donnees-1 TA-D5)", () => {
     expect(assemblerLectureSite(base).grilles).toMatchObject({ etat: "non-evaluee", motif: "aucune-couche-raster" });
     expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [] } }).grilles).toMatchObject({ motif: "aucune-couche-raster" });
     expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [{ coucheId: "r", accessible: false }] } }).grilles).toMatchObject({ motif: "couche-inaccessible" });
-    const g = (coucheId: string, valeur: number | null) => ({ coucheId, accessible: true as const, titre: coucheId, grandeur: "population", unite: "hab.", valeur, classe: null, version });
-    expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r", null)] } }).grilles).toMatchObject({ etat: "non-evaluee", motif: "hors-emprise", provenance: [{ versionId: "v1" }] });
-    const l = assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r1", 0), g("r2", null)] } });
-    // Une cellule à 0 est une valeur lue ; une cellule hors emprise reste « non évaluée » à côté d'elle.
-    expect(l.grilles).toMatchObject({ etat: "evaluee", nature: "source", valeur: [{ coucheId: "r1", valeur: 0, motif: null }, { coucheId: "r2", valeur: null, motif: "hors-emprise" }] });
+    const g = (coucheId: string, valeur: number | null, motif?: "hors-emprise" | "sans-donnee") => ({ coucheId, accessible: true as const, titre: coucheId, grandeur: "population", unite: "hab.", valeur, ...(motif ? { motif } : {}), classe: null, version });
+    expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r", null, "hors-emprise")] } }).grilles).toMatchObject({ etat: "non-evaluee", motif: "hors-emprise", provenance: [{ versionId: "v1" }] });
+    // Cellule sans donnée dans l'emprise : son propre motif, jamais « hors emprise » ; sans motif rendu, pas d'absence de couverture affirmée.
+    expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r", null, "sans-donnee")] } }).grilles).toMatchObject({ etat: "non-evaluee", motif: "sans-donnee" });
+    expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r", null)] } }).grilles).toMatchObject({ etat: "non-evaluee", motif: "sans-donnee" });
+    expect(assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r1", null, "hors-emprise"), g("r2", null, "sans-donnee")] } }).grilles).toMatchObject({ motif: "sans-donnee" });
+    const l = assemblerLectureSite({ ...base, grilles: { ok: true, valeur: [g("r1", 0), g("r2", null, "hors-emprise"), g("r3", null, "sans-donnee")] } });
+    // Une cellule à 0 est une valeur lue ; une grille hors emprise et une cellule sans donnée restent « non évaluées », chacune avec son motif.
+    expect(l.grilles).toMatchObject({ etat: "evaluee", nature: "source", valeur: [{ coucheId: "r1", valeur: 0, motif: null }, { coucheId: "r2", valeur: null, motif: "hors-emprise" }, { coucheId: "r3", valeur: null, motif: "sans-donnee" }] });
+    expect(libelleNonEvalue("hors-emprise")).toBe("Non évaluée (hors emprise)");
+    expect(libelleNonEvalue("sans-donnee")).toBe("Non évaluée (cellule sans donnée)");
     expect(assemblerLectureSite({ ...base, grilles: { ok: false, erreur: "Délai dépassé" } }).grilles).toMatchObject({ motif: "lecture-impossible", detail: "Délai dépassé" });
     expect(libelleNonEvalue("aucune-couche-raster")).toBe("Non évalué : aucune couche de grille affichée sur la carte");
   });

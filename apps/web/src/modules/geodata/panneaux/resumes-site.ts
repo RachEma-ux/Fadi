@@ -7,7 +7,8 @@
  */
 import { formatNombre, libelleNonEvalue, type LectureSite, type MotifNonEvalue, type Rubrique } from "@parcours/geodata-model";
 
-export interface PartieResume { readonly texte: string; readonly traduire: boolean }
+/** `alerte` : partie montrée en badge d'alerte (« Source provisoire »), lisible section pliée. */
+export interface PartieResume { readonly texte: string; readonly traduire: boolean; readonly alerte?: boolean }
 export interface ResumeSite { readonly parties: readonly PartieResume[]; readonly ton: "evaluee" | "non-evaluee" | "erreur" }
 
 const SEP = " · ";
@@ -37,41 +38,58 @@ export function regrouper(parties: readonly PartieResume[]): PartieResume[] {
   const out: PartieResume[] = [];
   for (const p of parties) {
     const der = out.at(-1);
-    if (der && der.traduire && p.traduire) out[out.length - 1] = t(der.texte + p.texte);
+    if (der && der.traduire && p.traduire && !der.alerte && !p.alerte) out[out.length - 1] = t(der.texte + p.texte);
     else out.push(p);
   }
   return out;
 }
 
+/**
+ * Une source provisoire se voit aussi section pliée : badge d'alerte en fin de résumé. Le séparateur reste à part (non
+ * fusionné) : le traducteur ne lit pas une partie qui finit par « · ».
+ */
+const provisoire = (r: Rubrique<unknown>): PartieResume[] =>
+  r.provenance.some((p) => p.qualification?.etat === "provisoire") ? [donnee(SEP), { texte: "Source provisoire", traduire: true, alerte: true }] : [];
+
 function resume<T>(r: Rubrique<T>, evaluee: (v: T) => PartieResume[]): ResumeSite {
-  if (r.etat === "non-evaluee") return { parties: [t(resumeNonEvalue(r.motif))], ton: "non-evaluee" };
+  if (r.etat === "non-evaluee") return { parties: regrouper([t(resumeNonEvalue(r.motif)), ...provisoire(r)]), ton: "non-evaluee" };
   const parties = evaluee(r.valeur);
   if (r.lacunes?.length) parties.push(t(SEP), t("Lecture partielle"));
-  return { parties: regrouper(parties), ton: "evaluee" };
+  return { parties: regrouper([...parties, ...provisoire(r)]), ton: "evaluee" };
 }
 
 export type CleRubrique = "unites" | "indicateurs" | "services" | "prix" | "grilles" | "terrain" | "parcelle";
 
-/** Résumé de chaque rubrique d'une lecture de site. `rayonM` : rayon des équipements, tel qu'affiché. */
-export function resumesSite(l: LectureSite, rayonM: number): Record<CleRubrique, ResumeSite> {
+/** Résumé de chaque rubrique d'une lecture de site (le rayon des équipements est dans le titre de la rubrique). */
+export function resumesSite(l: LectureSite): Record<CleRubrique, ResumeSite> {
+  // Territoire le plus fin (premier des unités) : celui dont les indicateurs sont lus.
+  const fin = l.unites.etat === "evaluee" ? l.unites.valeur[0] : undefined;
   return {
     // Unités triées de la plus fine à la plus globale : la plus fine nomme le lieu.
     unites: resume(l.unites, (us) => us.length === 1 ? [donnee(us[0]!.nom)]
       : [donnee(us[0]!.nom), t(SEP), t(compter(us.length, "territoire", "territoires"))]),
     indicateurs: resume(l.indicateurs, (is) => {
       const absentes = is.filter((i) => i.valeur.valeur === null).length;
-      return [t(compter(is.length, "indicateur", "indicateurs")), ...(absentes ? [t(SEP), t(compter(absentes, "valeur absente", "valeurs absentes"))] : [])];
+      return [...(fin ? [donnee(fin.nom), t(SEP)] : []), t(compter(is.length, "indicateur", "indicateurs")),
+        ...(absentes ? [t(SEP), t(compter(absentes, "valeur absente", "valeurs absentes"))] : [])];
     }),
+    // Points lus, additionnés couche par couche : un même lieu présent dans deux couches compte deux fois, d'où « dans
+    // N couches ». Aucun point lu n'est pas une absence : la couverture du rayon par la couche n'est pas évaluée.
     services: resume(l.services, (ss) => {
       const n = ss.reduce((s, x) => s + x.nombre, 0);
-      return [t(n === 0 ? `Aucun équipement dans ${nombre(rayonM)} m` : `${compter(n, "équipement", "équipements")} dans ${nombre(rayonM)} m`)];
+      return [t(n === 0 ? `${compter(0, "point lu", "points lus")}${SEP}Couverture non évaluée`
+        : `${compter(n, "point lu", "points lus")} dans ${compter(ss.length, "couche", "couches")}`)];
     }),
     prix: resume(l.prix, (es) => [t(compter(es.length, "édition publiée", "éditions publiées"))]),
     grilles: resume(l.grilles, (gs) => {
-      const hors = gs.filter((g) => g.valeur === null).length;
-      return [t(compter(gs.length, "grille", "grilles")), ...(hors ? [t(SEP), t(`${nombre(hors)} hors emprise`)] : [])];
+      // Deux motifs distincts : hors de l'emprise de la grille, ou cellule sans donnée dans l'emprise.
+      const hors = gs.filter((g) => g.valeur === null && g.motif === "hors-emprise").length;
+      const vides = gs.filter((g) => g.valeur === null && g.motif !== "hors-emprise").length;
+      return [t(compter(gs.length, "grille", "grilles")), ...(hors ? [t(SEP), t(`${nombre(hors)} hors emprise`)] : []),
+        ...(vides ? [t(SEP), t(`${nombre(vides)} sans donnée`)] : [])];
     }),
-    terrain: resume(l.terrain, (a) => [t(`Altitude ${formatNombre(a.altitude, 1)} m`)]),
+    // Le titre dit déjà « Altitude » : le résumé ne donne que la valeur.
+    terrain: resume(l.terrain, (a) => [t(`${formatNombre(a.altitude, 1)} m`)]),
     parcelle: resume(l.parcelle, () => []),
   };
 }
