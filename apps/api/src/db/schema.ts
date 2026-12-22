@@ -187,6 +187,8 @@ export const mailOutbox = adminSchema.table("mail_outbox", {
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  // B5-b (migration 0102) : jeton de la prise en cours ; seule l'instance qui le détient écrit l'issue.
+  bailJeton: text("bail_jeton"),
 });
 
 import type { SiteContextDeclaration } from "@parcours/domain-model";
@@ -1849,6 +1851,11 @@ export const studioJobs = pgTable("studio_jobs", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  // B5-b (migration 0101) : prises, fin du bail et jeton de la prise en cours (modèle des exports du terrain, 0040).
+  tentatives: integer("tentatives").notNull().default(0),
+  bailExpireLe: timestamp("bail_expire_le", { withTimezone: true }),
+  bailJeton: text("bail_jeton"),
+  requestId: text("request_id"),
 }, (t) => [index("studio_jobs_study_idx").on(t.studyId, t.createdAt)]);
 export const studioRevisionEvents = pgTable("studio_revision_events", {
   eventId: text("event_id").primaryKey(),

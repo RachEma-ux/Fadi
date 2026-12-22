@@ -36,3 +36,12 @@ describe("BD-4.7 — file de courriels : envoi hors transaction", () => {
     await expect(traiterFile(ops, 2)).resolves.toBe(2);
   });
 });
+
+describe("B5-b — file de courriels : tentatives comptées à la prise", () => {
+  it("un message pris MAX_ATTEMPTS fois sans issue est abandonné ; en deçà, il est pris", async () => {
+    const { decisionPrise, MAX_ATTEMPTS } = await import("./outbox.js");
+    expect(MAX_ATTEMPTS).toBe(3);
+    expect([0, 1, 2].map(decisionPrise)).toEqual(["prendre", "prendre", "prendre"]);
+    expect([3, 4].map(decisionPrise)).toEqual(["abandonner", "abandonner"]);
+  });
+});
