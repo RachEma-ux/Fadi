@@ -209,7 +209,7 @@ try {
     // Conduits de fluides : lus à leur section et à leur altitude saisies ; incomplets, la hauteur n'est pas donnée.
     await importer(true);
     if (!await panneau.locator("[data-section-pliable='hauteurs-releve'][open]").count()) await deplier("hauteurs-releve");
-    assert.match(await lu("101"),langue==="fr"?/2[,.]10 m gaine 3/:/2[,.]10 m duct 3/);
+    assert.match(await lu("101"),langue==="fr"?/2[,.]10 m Gaine 3/:/2[,.]10 m Duct 3/);
     assert.match(await lu("102"),langue==="fr"?/Non évalué : conduit de fluide sans section, altitude ou pente · EU-1/:/Not evaluated: fluid pipe or duct without section, altitude or slope · EU-1/);
     await ligne("101").locator("button").click();
     await capture("fluides");

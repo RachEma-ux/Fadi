@@ -41,7 +41,7 @@ function Sous({ligne}:{ligne:MesureLocal}) {
   const nom = ligne.plusBasse.nom;
   const dessus = ligne.plusBasse.etat==="evaluee" && ligne.plusBasse.auSol && ` · ${t("planche.c3.hauteurs.au-dessus")}`;
   if (!nom) return <>{nature}{dessus}</>;
-  // Conduit de fluide sans repère : son numéro d'usage suit la nature (« gaine 3 »).
+  // Conduit de fluide sans repère : son numéro d'usage suit la nature (« Gaine 3 »).
   if (/^\d+$/.test(nom)) return <>{nature} <span translate="no">{nom}</span>{dessus}</>;
   const dit = sansAccents(nom).split(/[^a-z0-9]+/).includes(sansAccents(nature));
   return <>{!dit && `${nature} · `}<span translate="no">{nom}</span>{dessus}</>;
