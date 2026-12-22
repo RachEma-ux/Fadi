@@ -259,4 +259,21 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     await pool.query("DELETE FROM users WHERE id = $1", [u.id]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].n).toBe(0);
   });
+  it("T12-4 · écran des gabarits : l'administrateur voit les archivés et le nombre de jeux, un autre compte non (403 en écriture)", async () => {
+    const admin = await compte("gab-admin@example.com");
+    const [u] = (await pool.query("SELECT id FROM users WHERE lower(email) = 'gab-admin@example.com'")).rows;
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [u.id]);
+    const autre = await compte("gab-autre@example.com");
+    const g = await admin.post("/geodata/api/contexte/gabarits").send({ nom: "Voirie", couches: [{ propriete: "highway", geometrie: "ligne", plafond: 500 }], coteDefautM: 600, coteMaxM: 1000 });
+    expect(g.status).toBe(201);
+    expect((await autre.post(JEUX).send({ ...jeu("vue"), gabaritId: g.body.id })).status).toBe(201);
+    expect((await admin.put(`/geodata/api/contexte/gabarits/${g.body.id}`).send({ ...g.body, etat: "archive", revisionAttendue: 1 })).status).toBe(200);
+    const vuAdmin = (await admin.get("/geodata/api/contexte/gabarits")).body;
+    expect(vuAdmin).toMatchObject({ administrateur: true, utilisations: { [g.body.id]: 1 } });
+    expect(vuAdmin.gabarits.map((x: { etat: string }) => x.etat)).toEqual(["archive"]);
+    const vuAutre = (await autre.get("/geodata/api/contexte/gabarits")).body;
+    expect(vuAutre).toEqual({ gabarits: [], administrateur: false });
+    expect((await autre.post("/geodata/api/contexte/gabarits").send({ nom: "X", couches: [{ propriete: "highway", geometrie: "ligne", plafond: 1 }], coteDefautM: 1, coteMaxM: 1 })).status).toBe(403);
+    expect((await autre.put(`/geodata/api/contexte/gabarits/${g.body.id}`).send({ ...g.body, etat: "actif", revisionAttendue: 2 })).status).toBe(403);
+  });
 });

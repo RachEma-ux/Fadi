@@ -3,7 +3,7 @@
  * un gabarit de l'administrateur GeoData le préremplit. Logique et validation dans le modèle (`jeu-contexte.ts`).
  *
  *   GET    /couches/:id/objets-emprise/compte?version&bbox[&propriete&valeurs]  → compte arrêté à la limite plus un
- *   GET    /contexte/gabarits                      → gabarits actifs (tous, archivés compris, pour l'administrateur)
+ *   GET    /contexte/gabarits                      → gabarits actifs ; à l'administrateur seul, archivés compris et nombre de jeux par gabarit
  *   POST   /contexte/gabarits                      → créer (capacité gerer-gabarits-contexte)
  *   PUT    /contexte/gabarits/:id                  → enregistrer à révision attendue (409), archiver ou réactiver
  *   GET    /contexte/jeux                          → jeux de l'espace personnel
@@ -123,7 +123,12 @@ jeuxContexteRouter.get("/contexte/gabarits", async (req, res) => {
   const admin = (await capacites(req.user!.id)).has("gerer-gabarits-contexte");
   const lignes = await requete<LigneGabarit>(
     `SELECT ${COLONNES_GABARIT} FROM geodata_gabarits_contexte WHERE ($1 OR etat = 'actif') ORDER BY etat, lower(nom), id`, [admin]);
-  res.json({ gabarits: lignes.map(versGabarit), administrateur: admin });
+  if (!admin) return void res.json({ gabarits: lignes.map(versGabarit), administrateur: false });
+  // Écran de l'administrateur (T12-4) : nombre de jeux qui désignent chaque gabarit, tous espaces confondus — un compte,
+  // jamais un jeu ni un espace ; un gabarit sans jeu est absent (lu « aucun jeu »).
+  const usages = await requete<{ gabarit_id: string; n: string }>(
+    "SELECT gabarit_id, count(*) AS n FROM geodata_jeux_contexte WHERE gabarit_id IS NOT NULL GROUP BY gabarit_id");
+  res.json({ gabarits: lignes.map(versGabarit), administrateur: true, utilisations: Object.fromEntries(usages.map((u) => [u.gabarit_id, Number(u.n)])) });
 });
 
 jeuxContexteRouter.post("/contexte/gabarits", exiger, async (req, res) => {

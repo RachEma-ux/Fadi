@@ -757,7 +757,8 @@ export const apiContexte = {
     if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
     return appeler<import("@parcours/geodata-model").CompteObjets>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
   },
-  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean }>("/contexte/gabarits"),
+  /** `utilisations` (nombre de jeux par gabarit, absent = aucun) n'est rendu qu'à l'administrateur GeoData. */
+  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean; utilisations?: Record<string, number> }>("/contexte/gabarits"),
   creerGabarit: (corps: import("@parcours/geodata-model").GabaritContexteSaisi) =>
     envoyer<import("@parcours/geodata-model").GabaritContexte>("/contexte/gabarits", "POST", corps),
   /** Saisie complète, révision attendue (409 sinon) ; `etat` archive ou réactive. */

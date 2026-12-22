@@ -177,6 +177,13 @@ describe("T12-2 · demandes refusées avant toute lecture", () => {
       expect(query.mock.calls.some(([sql]) => String(sql).includes("geodata_journal"))).toBe(true);
     }
   });
+  it("T12-4 · gabarits lus sans la capacité : actifs seulement, ni archivés ni nombre de jeux", async () => {
+    const r = await envoyer("GET", "/contexte/gabarits");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ gabarits: [], administrateur: false });
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("GROUP BY gabarit_id"))).toBe(false);
+    expect(query.mock.calls.find(([sql]) => String(sql).includes("FROM geodata_gabarits_contexte"))?.[1]).toEqual([false]);
+  });
 });
 
 describe("T12-2 · gabarit revalidé sous verrou", () => {
