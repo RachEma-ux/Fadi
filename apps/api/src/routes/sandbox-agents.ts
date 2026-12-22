@@ -10,7 +10,7 @@
  *   POST /jetons/:id/revoquer   → { id, revoque: true } ; jeton d'un autre compte ou inconnu → 404 ;
  *   GET  /journal               → { evenements: [...] } (200 derniers, du plus récent au plus ancien).
  */
-import { decisionC5, deciderC5 } from "../lib/planche-c3-c5-decisions.js";
+import { decisionC5, deciderC5, refuserResteC5 } from "../lib/planche-c3-c5-decisions.js";
 import express, { Router, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -116,8 +116,20 @@ sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
   const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
   const d=z.object({empreinte:z.string().regex(/^[0-9a-f]{64}$/)}).strict().safeParse(req.body);
   if(!IDENTIFIANT_PLANCHE.test(planche)||!id.success||!d.success)return void res.status(400).json({error:"invalid_input"});
-  if((await pool.query("SELECT 1 FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[req.user!.id,planche,id.data])).rows.length)
-    return void res.status(409).json({error:"indisponible"});
+  // Une proposition déjà décidée en partie : seul son reste est retiré, périmé ou non.
+  if((await pool.query("SELECT 1 FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[req.user!.id,planche,id.data])).rows.length){
+    const c=await connexionAcceptation.ouvrir();
+    let fait=false;
+    try{
+      await c.query("BEGIN");
+      fait=await refuserResteC5(c,req.user!.id,planche,id.data,d.data.empreinte);
+      await c.query("COMMIT");
+    }catch(e){await c.query("ROLLBACK").catch(()=>undefined);throw e;}
+    finally{c.release();}
+    if(!fait)return void res.status(409).json({error:"indisponible"});
+    propositionsAgents.cloreFraction(req.user!.id,planche,id.data,d.data.empreinte);
+    return void res.json({ok:true});
+  }
   const r=refuserPropositionAgent(req.user!.id,planche,id.data,d.data.empreinte);
   if(r==="absente")return void res.status(404).json({error:"not_found"});
   if(r==="indeterminee")return void res.status(409).json({error:"indeterminee"});
@@ -235,7 +247,16 @@ sandboxAgentsRouter.get("/propositions/:planche/journal",async(req,res)=>{
   const r=await pool.query<{id:string;empreinte:string;demande:unknown;cree_le:Date}>(
     "SELECT id,empreinte,demande,cree_le FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 ORDER BY cree_le DESC,id LIMIT 50",
     [req.user!.id,planche]);
-  res.json({propositions:r.rows.map(x=>({...x,acteur:"agent",date:x.cree_le.toISOString()}))});
+  // Une proposition décidée en partie n'est pas « acceptée » : ses décisions, elles, se retrouvent ici.
+  const parties=await pool.query<{id:string;empreinte:string;demande:unknown;cree_le:Date;acceptes:number;refuses:number}>(
+    `SELECT f.id,f.empreinte,f.demande,max(d.cree_le) AS cree_le,
+       (count(a.indice) FILTER (WHERE d.choix='accepter'))::int AS acceptes,(count(a.indice) FILTER (WHERE d.choix='refuser'))::int AS refuses
+     FROM sandbox_agents_fractionnements f JOIN sandbox_agents_decisions d ON d.proposition=f.id
+       JOIN sandbox_agents_actions_decidees a ON a.proposition=d.proposition AND a.decision=d.decision
+     WHERE f.proprietaire_id=$1 AND f.planche_id=$2 GROUP BY f.id ORDER BY max(d.cree_le) DESC,f.id LIMIT 50`,[req.user!.id,planche]);
+  const entrees=[...r.rows,...parties.rows.map(({acceptes,refuses,...x})=>({...x,partielle:{acceptes,refuses}}))]
+    .sort((a,b)=>b.cree_le.getTime()-a.cree_le.getTime()).slice(0,50);
+  res.json({propositions:entrees.map(x=>({...x,acteur:"agent",date:x.cree_le.toISOString()}))});
 });
 
 sandboxAgentsRouter.post("/propositions/:planche/:id/rejouer",async(req,res)=>{

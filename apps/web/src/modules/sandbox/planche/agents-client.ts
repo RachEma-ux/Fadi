@@ -17,6 +17,8 @@ export type ReponseVueAgent= {readonly type:"refus"}
 export type VerdictC5="attente"|"appliquee"|"refusee"|"partielle";
 export type ChoixC5 = { choix:"accepter"|"refuser"; indice:number; decision:string; relire?:true; surVerdict?:(v:VerdictC5)=>void };
 export interface PropositionAgentLue {
+  /** Preuve des parties séparables, faite une fois par le serveur. */
+  readonly preuve?:"en-cours"|"separable"|"indivisible"|"trop-longue";
   readonly ensembles?: readonly {indice:number;elements:readonly string[]}[];
   readonly version?:number;
   readonly incarnation?:string;
@@ -28,6 +30,8 @@ export interface PropositionAgentLue {
 }
 export interface JournalPropositionAgent {
   readonly id:string;readonly empreinte:string;readonly demande:DemandePropositionAgent;readonly acteur:"agent";readonly date:string;
+  /** Décidée en partie : nombre d'ensembles acceptés et refusés. */
+  readonly partielle?:{readonly acceptes:number;readonly refuses:number};
 }
 export interface PropositionAgentAppliquee {
   readonly id:string;readonly version:number;readonly nom:string;readonly modifieLe:string;readonly incarnation?:string;readonly modele:Modele;readonly libelle:string;

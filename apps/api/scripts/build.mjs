@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build de production de l'API : serveur ESM `dist/server.js` et ses travailleurs (STEP, triangulation GeoData, contenus de projet).
+ * Build de production de l'API : serveur ESM `dist/server.js` et ses travailleurs (STEP, triangulation GeoData, contenus de projet, propositions d'agent).
  *
  * Pourquoi un bundle et non `tsc` seul : `@parcours/domain-model` expose ses
  * sources TypeScript (`exports: "./src/index.ts"`), ce que `tsx`, Vite et
@@ -26,7 +26,7 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts"), "agents-preuve.worker": join(root, "src/lib/agents-preuve/preuve-isolee.worker.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",

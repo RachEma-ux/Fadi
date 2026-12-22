@@ -4,6 +4,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
 import { compterObjets,libelleObjet } from "./libelle-objet";
 import { SectionPliable } from "./section-pliable";
+import "./planche-c3-consultation.css";
 import { apiAgentsPlanche,RefusAgents,type ChoixC5,type VerdictC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
 type Refus="indeterminee"|"perimee"|"portee"|"indisponible";
@@ -24,6 +25,10 @@ export interface PropsPropositionsAgents {
 const NOMMES=3;
 const nombre=(cle:"hypotheses"|"historique",n:number)=>
   n===1?t(`planche.agents.proposition.${cle}.une`):t(`planche.agents.proposition.${cle}.nombre`,{n:String(n)});
+/** « 2 ensembles acceptés, 1 refusé » : les deux comptes, même nuls. */
+const resumePartielle=(x:NonNullable<JournalPropositionAgent["partielle"]>)=>
+  t(x.acceptes>1?"planche.agents.proposition.partie.acceptes":"planche.agents.proposition.partie.accepte",{n:String(x.acceptes)})+", "+
+  t(x.refuses>1?"planche.agents.proposition.partie.refuses":"planche.agents.proposition.partie.refuse",{n:String(x.refuses)});
 export function PanneauPropositionsAgents({planche,verifier,surbrillance,selectionDisponible,designer,appliquer,rejouer,reconcilier,revisionExterne}:PropsPropositionsAgents){
   // Chaque proposition garde sa propre intention de lecture, même si la liste
   // actualisée ne la renvoie plus ou si une autre décision reste sans accusé.
@@ -37,7 +42,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   ];
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
-  type Avis=Refus|"appliquee"|"conservee"|"refusee"|"rejeu"|"absente";
+  type Avis=Refus|"resteRefuse"|"appliquee"|"conservee"|"refusee"|"rejeu"|"absente";
   // Une relecture lente ne réserve que la proposition qui porte la décision.
   const enCours=useRef(new Set<string>());
   const [attentes,setAttentes]=useState<ReadonlySet<string>>(()=>new Set());
@@ -171,13 +176,13 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     finally{terminer(p.id);}
   };
   const decider=async(oui:boolean)=>{
-    if(!p||p.fractionnee||(oui&&raison)||!commencer(p.id))return;
+    if(!p||(oui&&(raison||p.fractionnee))||!commencer(p.id))return;
     try{
       if(oui){
         const refus=await appliquer(p);setAvis(refus??"appliquee");
         if(!refus)setChoisie(id=>id===p.id?null:id);
       }else{
-        await apiAgentsPlanche.refuserProposition(planche,p);setAvis("refusee");setChoisie(id=>id===p.id?null:id);
+        await apiAgentsPlanche.refuserProposition(planche,p);setAvis(p.fractionnee?"resteRefuse":"refusee");setChoisie(id=>id===p.id?null:id);
       }
     }catch(e){setAvis(e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible");}
     finally{terminer(p.id);}
@@ -195,11 +200,11 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
           <Pictogramme picto={entreeOutil("intersection").pictogramme}/>{visible?"Masquer la couche proposée":"Afficher la couche proposée"}
         </button>
         <label>Ensemble indépendant<select disabled={!disponible||occupe} value={element?selection:""} onChange={e=>selectionner(e.target.value)}>
-          <option value="">{p.ensembles?.length?"Choisir…":"Aucun ensemble vérifié"}</option>
+          <option value="">{p.ensembles?.length?"Choisir…":p.preuve==="en-cours"?"Vérification en cours…":"Aucun ensemble vérifié"}</option>
           {p.ensembles?.map(e=><option key={e.indice} value={e.indice} translate="no">{t("planche.agents.proposition.ensemble",{n:String(e.indice+1),objets:enumerer(e.elements)})}</option>)}
         </select></label>
         <p>Une opération indivisible reste entière. Si le dessin a changé, vérifiez de nouveau la proposition avant toute décision.</p>
-        {!p.ensembles?.length&&<p>Décision partielle non disponible côté serveur</p>}
+        {!raison&&!p.indeterminee&&!p.ensembles?.length&&<p role="status" data-c5-preuve={p.preuve??"indivisible"}>{t(`planche.agents.proposition.preuve.${p.preuve==="en-cours"||p.preuve==="trop-longue"?p.preuve:"indivisible"}`)}</p>}
         <button type="button" disabled={!disponible||!element||occupe} onClick={()=>void partiel("accepter")}>Accepter la sélection vérifiée</button>
         <button type="button" disabled={!disponible||!element||occupe} onClick={()=>void partiel("refuser")}>Refuser la sélection</button>
       </section>
@@ -227,7 +232,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
         ?"Issue indéterminée. Le résultat de cette décision est indisponible. Vous pouvez le relire sans renvoyer la décision."
         :t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
-      {!p.indeterminee&&<button type="button" disabled={occupe||p.fractionnee} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>}
+      {!p.indeterminee&&<button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t(p.fractionnee?"planche.agents.proposition.refuserReste":"planche.agents.proposition.refuser")}</button>}
       {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{reprise?"Relire la décision":t("planche.agents.proposition.reconcilier")}</button>:
       <button type="button" disabled={occupe||!!raison||p.fractionnee} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
@@ -244,14 +249,14 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
       {journal.map(x=>{
         const retour=avisJournal.get(x.id);
         return <div key={x.id} data-planche-journal-entree={x.id}><SectionPliable nom={`journal-${x.id}`}
-          titre={<span translate="no">{x.demande.proposition.nom}</span>} resume={t("planche.agents.proposition.auteur")}>
+          titre={<span translate="no">{x.demande.proposition.nom}</span>} resume={x.partielle?resumePartielle(x.partielle):t("planche.agents.proposition.auteur")}>
         <p translate="no">{x.demande.demande}</p>
         <SectionPliable nom={`references-${x.id}`} titre={t("planche.agents.proposition.references")} resume={t("planche.agents.proposition.references.resume")}>
           <p>{t("planche.agents.proposition.empreinte")} : <code translate="no">{x.empreinte}</code></p>
           <p>{t("planche.agents.proposition.contenu")}</p>
           <pre translate="no">{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>
         </SectionPliable>
-        <button type="button" disabled={attentes.has(x.id)||retour==="attente"} onClick={()=>void rejouerEntree(x)}>{t("planche.agents.proposition.rejouer")}</button>
+        {!x.partielle&&<button type="button" disabled={attentes.has(x.id)||retour==="attente"} onClick={()=>void rejouerEntree(x)}>{t("planche.agents.proposition.rejouer")}</button>}
         {retour&&retour!=="attente"&&<p role="status" data-planche-agent-rejeu-avis={x.id}>{t(`planche.agents.proposition.etat.${retour}`)}</p>}
       </SectionPliable></div>;})}
     </SectionPliable></div>}

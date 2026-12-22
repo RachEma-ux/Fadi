@@ -95,6 +95,15 @@ await dalle(hote, 0, 0, 6, 4);
 await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1);
 // ±0,00 déclaré avant la session : il y sera en lecture seule (il n'est pas transmis aux participants).
 const referenceZero = (q) => q.page.locator("[data-planche-niveaux-reference]");
+// Relecture E-27 : le dernier trait n'est pas encore sur le serveur quand on ouvre la session (envoi coupé, puis lent).
+let envoi = "coupe";
+const planches = "**/sandbox/planches/*";
+await hote.page.route(planches, async (route) => {
+  if (route.request().method() !== "PUT") return route.continue();
+  if (envoi === "coupe") return route.abort();
+  await new Promise((r) => setTimeout(r, 2500));
+  return route.continue();
+});
 await hote.page.locator("[data-planche-panneau-icone='niveaux']").click();
 await referenceZero(hote).fill("42,84");
 await referenceZero(hote).press("Enter");
@@ -104,7 +113,14 @@ check("commande Maj+B, M : panneau « Session de dessin »", (await hote.page.ev
 await hote.page.locator("[data-planche-session='hors-session']").waitFor();
 await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
 await hote.page.locator("[data-planche-session-ouvrir]").click();
+const refusSession = hote.page.locator("[data-planche-session] [role='alert']");
+await refusSession.waitFor();
+check("envoi coupé : le vrai motif, pas « la Planche a changé »", (await refusSession.innerText()).includes("Serveur injoignable"), await refusSession.innerText());
+envoi = "lent";
+await hote.page.locator("[data-planche-session-ouvrir]").click();
 await hote.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+check("envoi lent : la session attend l'enregistrement, puis s'ouvre", true);
+await hote.page.unroute(planches);
 check("session ouverte : bandeau de présence connecté", true);
 await hote.page.waitForFunction((email) => [...document.querySelectorAll("[data-planche-session-membre] option")].some((o) => o.textContent.startsWith(email)), lea.email);
 const optionLea = await hote.page.locator("[data-planche-session-membre] option", { hasText: lea.email }).getAttribute("value");
