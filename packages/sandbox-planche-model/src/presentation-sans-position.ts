@@ -152,7 +152,8 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     if (etiquette) for (const k of ["numero", "nom", "niveau"]) texte("local", etiquette[k]);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
-      ...garder(n, [nombres(n["matrix"]).length === 16 ? "matrix" : "translation", "camera"]),
+      ...garder(n, ["camera"]),
+      ...(nombres(n["matrix"]).length === 16 ? { matrix: nombres(n["matrix"]) } : n["translation"] ? { translation: nombres(n["translation"]) } : {}),
       ...(typeof n["mesh"] === "number" ? { mesh: maillage(n["mesh"]) } : {}),
       ...(etiquette ? { extras: { fadi: { etiquette } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
     };
@@ -182,13 +183,14 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans } } }],
     nodes: noeuds,
     ...(maillages.length ? { meshes: maillages, accessors: accesseurs, bufferViews: vues } : {}),
-    ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: garder(objet(m["pbrMetallicRoughness"]), ["baseColorFactor", "metallicFactor", "roughnessFactor"]) })) } : {}),
+    ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: matiere(objet(m["pbrMetallicRoughness"])) })) } : {}),
     ...(j["cameras"] ? { cameras: liste(j["cameras"]).map((c) => garder(c, ["type", "perspective"])) } : {}),
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
     ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),
   };
   return { ok: true, scene: { json, bin }, objets };
 }
+const matiere = (m: Json): Json => ({ ...garder(m, ["metallicFactor", "roughnessFactor"]), ...(m["baseColorFactor"] ? { baseColorFactor: nombres(m["baseColorFactor"]) } : {}) });
 const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Le son montré : son flux audio seul (`sonSansMetadonnees`) ; `null` si son format ne se nettoie pas de façon sûre. */

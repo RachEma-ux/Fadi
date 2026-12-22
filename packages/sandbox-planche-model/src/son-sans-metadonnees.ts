@@ -21,6 +21,9 @@ function joindre(morceaux: readonly Uint8Array[]): Uint8Array {
   return o;
 }
 
+/** Fin commune des identifiants de sous-format WAV (PCM et flottant). */
+const SOUS_FORMAT = Uint8Array.of(0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
+
 function wav(o: Uint8Array): Uint8Array | null {
   if (o.length < 12 || ascii(o, 0, 4) !== "RIFF" || ascii(o, 8, 4) !== "WAVE") return null;
   const v = vue(o), gardes = new Map<string, Uint8Array>();
@@ -37,7 +40,7 @@ function wav(o: Uint8Array): Uint8Array | null {
   if (!fmt || !data || fmt.length < 16 || fmt.length > 40 || (fact && fact.length !== 4)) return null;
   // PCM entier, flottant, ou l'un des deux déclaré par son sous-format : seuls formats sans bloc propre au codeur.
   const code = (b: Uint8Array) => vue(b).getUint16(0, true);
-  const format = code(fmt) === 0xfffe && fmt.length === 40 ? code(fmt.subarray(24)) : code(fmt);
+  const etendu = code(fmt) === 0xfffe && fmt.length === 40, format = etendu ? code(fmt.subarray(24)) : code(fmt);
   if (format !== 1 && format !== 3) return null;
   const bloc = (nom: string, c: Uint8Array) => {
     const b = new Uint8Array(8 + c.length + (c.length % 2));
@@ -46,7 +49,9 @@ function wav(o: Uint8Array): Uint8Array | null {
     b.set(c, 8);
     return b;
   };
-  const corps = joindre([bloc("fmt ", fmt.length === 40 ? fmt : fmt.subarray(0, 16)), ...(fact ? [bloc("fact", fact)] : []), bloc("data", data)]);
+  // L'extension est récrite depuis ses trois valeurs (bits utiles, haut-parleurs, sous-format) : aucun autre octet ne passe.
+  const description = etendu ? joindre([fmt.subarray(0, 16), Uint8Array.of(22, 0), fmt.subarray(18, 26), SOUS_FORMAT]) : fmt.subarray(0, 16);
+  const corps = joindre([bloc("fmt ", description), ...(fact ? [bloc("fact", fact)] : []), bloc("data", data)]);
   const tete = o.slice(0, 12);
   vue(tete).setUint32(4, 4 + corps.length, true);
   return joindre([tete, corps]);
@@ -70,7 +75,22 @@ function trame(o: Uint8Array, i: number): Trame | null {
   return { taille, suite: `${version}|${f}|${mono}`, information: ["Xing", "Info"].includes(ascii(o, apres, 4)) || ascii(o, i + 36, 4) === "VBRI" };
 }
 
-function mp3(o: Uint8Array): Uint8Array | null {
+const ETIQUETTES = ["TAG", "APETAGEX", "LYRICSBEGIN", "ID3", "3DI"];
+/** Fin de l'audio : les étiquettes de fin qui donnent leur taille (ID3v1, APE, Lyrics3, ID3v2 à pied) sont ôtées d'abord. */
+function finAudio(o: Uint8Array): number {
+  for (let fin = o.length; ; ) {
+    let retrait = 0;
+    if (fin >= 128 && ascii(o, fin - 128, 3) === "TAG") retrait = 128;
+    else if (fin >= 32 && ascii(o, fin - 32, 8) === "APETAGEX") retrait = vue(o).getUint32(fin - 20, true) + (vue(o).getUint32(fin - 12, true) >>> 31 ? 32 : 0);
+    else if (fin >= 15 && ascii(o, fin - 9, 9) === "LYRICS200") retrait = 15 + (Number(ascii(o, fin - 15, 6)) || 0);
+    else if (fin >= 10 && ascii(o, fin - 10, 3) === "3DI") retrait = 20 + o.subarray(fin - 4, fin).reduce((n, x) => n * 128 + (x & 127), 0);
+    if (retrait === 0) return fin;
+    fin = Math.max(0, fin - retrait);
+  }
+}
+
+function mp3(source: Uint8Array): Uint8Array | null {
+  const o = source.subarray(0, finAudio(source));
   let i = 0;
   while (i + 10 <= o.length && ascii(o, i, 3) === "ID3") {
     const t = o.subarray(i + 6, i + 10);
@@ -80,15 +100,26 @@ function mp3(o: Uint8Array): Uint8Array | null {
   while (i < o.length && o[i] === 0) i += 1;
   const trames: Uint8Array[] = [];
   let suite: string | null = null;
-  for (let t = trame(o, i); t && (suite === null || t.suite === suite); t = trame(o, i)) {
+  const suivante = (k: number) => {
+    const t = trame(o, k);
+    return t && (suite === null || t.suite === suite) ? t : null;
+  };
+  for (let t = suivante(i); t; t = suivante(i)) {
     suite = t.suite;
-    if (!t.information) trames.push(o.subarray(i, i + t.taille));
+    const octets = o.subarray(i, i + t.taille);
+    // Une trame que rien ne suit peut être coupée et déborder sur une étiquette : elle est alors retirée, jamais copiée.
+    if (!suivante(i + t.taille) && ETIQUETTES.some((e) => ascii(o, i, t.taille + e.length - 1).includes(e))) return finir();
+    if (!t.information) trames.push(octets);
     i += t.taille;
   }
-  // Après la dernière trame : rien, une trame coupée, ou une étiquette connue. Toute autre suite est un flux non reconnu.
+  // Après la dernière trame : rien, une trame coupée (fût-ce dans son en-tête), ou une étiquette connue. Toute autre suite est un flux non reconnu.
   const reste = o.subarray(i);
-  const connu = reste.every((x) => x === 0) || ["TAG", "APE", "LYR", "ID3"].includes(ascii(reste, 0, 3)) || (reste[0] === 0xff && (reste[1]! & 0xe0) === 0xe0 && reste.length < 1500);
-  return trames.length >= 3 && connu ? joindre(trames) : null;
+  const coupee = reste.length < 4 || (reste.length < 1500 && reste[0] === 0xff && (reste[1]! & 0xe0) === 0xe0);
+  return coupee || reste.every((x) => x === 0) || ETIQUETTES.some((e) => ascii(reste, 0, 3 + e.length).includes(e)) ? finir() : null;
+
+  function finir() {
+    return trames.length >= 3 ? joindre(trames) : null;
+  }
 }
 
 const CRC_OGG = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -172,6 +203,8 @@ function ogg(o: Uint8Array): Uint8Array | null {
 
   const audio = lu.pages.slice(n);
   if (!audio.length || audio[0]!.drapeaux & 1) return null;
+  // Rien après la page qui clôt le flux, ni un second paquet de commentaires.
+  if (audio.slice(0, -1).some((p) => p.drapeaux & 4) || audio.some((p) => ["OpusTags", "OpusHead"].includes(ascii(p.corps, 0, 8)))) return null;
   if (vorbis) {
     // Un paquet Vorbis dont le premier bit est à 1 n'est pas de l'audio.
     let suite = false;

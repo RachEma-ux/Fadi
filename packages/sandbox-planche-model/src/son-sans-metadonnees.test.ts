@@ -67,6 +67,33 @@ describe("son sans métadonnées", () => {
     expect(net).toEqual(riff(bloc("fmt ", FMT), bloc("data", son)));
   });
 
+  it("MP3 : une dernière trame coupée est retirée, et l'étiquette qui la suit ne part jamais avec le son", () => {
+    const trames = sonSansMetadonnees("audio/mpeg", octets(MP3))!;
+    // Dernier en-tête de trame : le même que le premier, au remplissage près.
+    let derniere = trames.length - 4;
+    while (!(trames[derniere] === 0xff && trames[derniere + 1] === trames[1] && trames[derniere + 3] === trames[3])) derniere -= 1;
+    const id3v1 = coller(mot("TAG"), mot("LIEU+33.7654".padEnd(125, "\0")));
+    const valeur = mot("LIEU+33.7654".padEnd(40, " ")), champ = coller(u32(valeur.length), u32(0), mot("Title\0"), valeur);
+    const bord = (tete: number) => coller(mot("APETAGEX"), u32(2000), u32(champ.length + 32), u32(1), u32(tete), new Uint8Array(8));
+    const ape = coller(bord(0xa0000000), champ, bord(0x80000000)), apeSansTete = coller(champ, bord(0));
+    const id3v2 = coller(mot("ID3"), new Uint8Array([4, 0, 0, 0, 0, 2, 0]), mot("LIEU+33.7654".padEnd(256, "\0")));
+    const entieres = trames.subarray(0, derniere);
+    for (const fin of [id3v1, ape, apeSansTete, id3v2, coller(ape, id3v1), coller(apeSansTete, id3v1), coller(id3v2, id3v1)]) {
+      expect(sonSansMetadonnees("audio/mpeg", coller(trames, fin))).toEqual(trames);
+      for (let coupe = derniere + 1; coupe < trames.length; coupe += 1) {
+        expect(sonSansMetadonnees("audio/mpeg", coller(trames.subarray(0, coupe), fin))).toEqual(entieres);
+      }
+    }
+  });
+
+  it("WAV étendu : l'extension est récrite, aucun octet libre ne passe", () => {
+    const son = new Uint8Array([1, 2, 3, 4]), base = FMT.subarray(2, 16), etendu = (suite: Uint8Array) => coller(new Uint8Array([0xfe, 0xff]), base, suite);
+    const net = sonSansMetadonnees("audio/wav", riff(bloc("fmt ", etendu(coller(new Uint8Array([99, 9, 16, 0, 4, 0, 0, 0, 1, 0]), mot("LIEU+33.765400")))), bloc("data", son)));
+    expect(texte(net)).not.toContain("LIEU");
+    expect(net!.length).toBe(12 + 48 + 12);
+    expect(texte(sonSansMetadonnees("audio/wav", riff(bloc("fmt ", coller(FMT, mot("LIEU+33.7654".padEnd(24)))), bloc("data", son))))).not.toContain("LIEU");
+  });
+
   it("ce qui n'est pas reconnu de bout en bout n'est pas nettoyé", () => {
     expect(sonSansMetadonnees("audio/ogg", coller(octets(VORBIS), mot("LIEU")))).toBeNull();
     expect(sonSansMetadonnees("audio/ogg", coller(octets(VORBIS), octets(OPUS)))).toBeNull();
