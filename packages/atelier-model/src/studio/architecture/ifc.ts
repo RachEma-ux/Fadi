@@ -1,3 +1,4 @@
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import { ref, refs, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte } from "../exporteurs/ifc-step.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { lateraux } from "./geometrie.js";
@@ -94,7 +95,9 @@ function structureIfc(e: StudioStructuralElement, c: IfcContexte, p: IfcOutilsPr
     res.poutres++;
   } else {
     placement = c.placed(0, 0, e.base);
-    item = c.arbitrarySolid(e.contour, e.thickness, undefined, e.holes);
+    // Vides mitoyens (IP-1b) : écrits réunis quand la surface nette est un contour simple ; le compte « Voids » reste déclaré.
+    const nette = e.holes?.length ? surfaceNetteDalle(e.contour, e.holes) : null;
+    item = nette?.reunis && !nette.motif ? c.arbitrarySolid(nette.anneaux[0]!, e.thickness, undefined, nette.anneaux.slice(1)) : c.arbitrarySolid(e.contour, e.thickness, undefined, e.holes);
     entite = "IFCSLAB"; pset = "Fadi_StudioSlab";
     // Épaisseur de représentation (LOD-S2) : écrite comme telle, jamais comme épaisseur ; aucun volume n'en est dérivé.
     const epaisseur = e.statutEpaisseur === "representation"

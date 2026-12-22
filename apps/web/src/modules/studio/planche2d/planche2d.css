@@ -45,6 +45,7 @@
 .studio-tools a.studio-lien-bouton[aria-disabled]{opacity:.48;cursor:not-allowed}
 /* Gestionnaire « Outils » et palette de commandes. */
 .studio-dialogue-fond{position:fixed;inset:0;background:#0d262c66;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;z-index:50;box-sizing:border-box}
+.studio-dialogue:focus{outline:none}
 .studio-dialogue{background:#fff;border-radius:14px;box-shadow:0 20px 50px #0d262c40;width:min(760px,100%);max-height:88vh;overflow:auto;padding:18px 20px;box-sizing:border-box;color:var(--studio-ink)}
 .studio-dialogue.studio-palette{width:min(560px,100%)}
 .studio-dialogue-tete{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}

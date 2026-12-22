@@ -19,6 +19,8 @@ import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, ty
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
+import type { OrigineIfc } from "./origine-ifc.js";
+import { scellerImportIfc } from "./preuve-ouvrage.js";
 import type { LectureStepFabricant } from "./formats-3d.js";
 import { add, cross, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
 
@@ -164,6 +166,8 @@ export interface DonneesIfc {
   readonly globalId: string | null;
   readonly classe: string;
   readonly etage: string | null;
+  /** Classe et contenants lus dans le fichier ; absent pour un import antérieur au 22 décembre 2026. */
+  readonly origine?: OrigineIfc;
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** (F16, lot 2) Type IFC de chaque valeur lue ; absent pour un import antérieur (valeurs réécrites en texte). */
   readonly types?: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -218,7 +222,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     }
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}) };
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}) };
     const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });
@@ -263,8 +267,9 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     occurrence = g.occurrence;
     courant = modifierAnnotations(courant, (a, id) => {
       const k = id("i");
-      a.correspondances[k] = { id: k, format: "ifc", fichier, metresParUnite: lu.echelle };
+      a.correspondances[k] = { id: k, format: "ifc", fichier, metresParUnite: lu.echelle, origines: true };
     }).modele;
+    courant = scellerImportIfc(m, courant);
   }
   const rapport: RapportEchange = {
     sens: "import",

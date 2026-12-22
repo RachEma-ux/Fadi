@@ -1,0 +1,40 @@
+# Importer la Planche dans Studio (cartes 01 à 04)
+
+Demande du maître d'ouvrage du 22 décembre 2026 : les données de la carte 00 Planche s'importent dans les cartes 01 à 04 de Studio. Les quatre cartes lisent le même document de variante : une seule conversion les sert.
+
+## IP-1b — Import
+
+Conversion au serveur (`apps/api/src/lib/planche-vers-studio.ts`), par le propriétaire de la Planche seulement. Le bilan range chaque objet dans « Repris », « Converti » ou « Ne passe pas », avec son motif. Rien n'est inventé.
+
+### Ce qui ne quitte jamais la Planche
+
+- L'Emplacement, le point de base, le terrain, la limite, le voisinage, les gabarits et les surfaces libres.
+- Tout objet qui porte une donnée absente de la liste blanche.
+- Les objets venus d'un fichier IFC, sauf si leur origine est prouvée. L'import IFC enregistre la classe et les contenants lus dans le fichier (`donnees.ifc.origine`). L'objet passe si sa classe est un ouvrage connu et si tous ses contenants mènent à un bâtiment. Ni le nom ni une classe choisie à la main ne changent cette décision.
+- `IfcSite`, `IfcGeographicElement`, les classes géotechniques et d'infrastructure, `IfcBuilding`, `IfcSpace`, `IfcCivilElement` et `IfcBuildingElementProxy` : ce dernier sert souvent à ranger le terrain.
+
+### Dessin qui a contenu un site : seul le bâtiment prouvé part d'office
+
+Suivre l'origine objet par objet ne couvre pas toutes les commandes. Une règle générale la complète :
+
+- Le dessin garde la mémoire d'avoir contenu un site (`aContenuSite`, clé `origine-objets` / `site-importe` des données du projet) : objet du site, objet IFC dont l'origine ne mène pas à un bâtiment, ancien import IFC. Elle se pose à chaque sortie qui change un dessin : l'historique de l'écran (`suivreSiteHistorique`, dans `poserHistorique`), l'annulation en session à plusieurs, la copie vers un autre dessin, l'extraction en Planche liée et la proposition d'agent, à l'écran comme au serveur (`simulerPropositionAgent`). `site-importe.test.ts` liste ces sorties et échoue si une nouvelle apparaît. La mémoire survit à l'effacement, à l'annulation, à l'enregistrement et au fichier `.planche`.
+- Dans un tel dessin, une seule fonction décide à la sortie, pour tous les genres de commandes (`trier`, `GENRES_COMMANDES`). Part d'office ce qui est prouvé (`preuve-ouvrage.ts`) : une fiche d'ouvrage de la Planche (mur et ses baies, dalle, toiture, escalier, garde-corps, rampe, menuiserie, sol et plinthe), une classe d'ouvrage posée par la personne, ou la donnée de bâtiment lue dans le fichier IFC tant que les faces de l'objet sont celles que l'import a posées. L'origine reçue d'un voisin d'éclatement ou de groupe n'est pas une preuve ; le nom non plus. Un groupe a besoin de la preuve de chacun de ses objets. Un niveau part avec un ouvrage qui s'en sert.
+- Tout le reste, volumes, locaux, scènes, niveaux inutilisés et tout genre futur, est compté et décoché : « Copier aussi N éléments sans classe » (« volumes » s'il n'y a que des volumes), avec leurs noms. Non cochés, ils sont comptés dans « Ne passe pas ». Un genre de commande non déclaré fait échouer un essai.
+- Un dessin sans site importé ne change pas.
+
+### Limites connues
+
+- Un terrain importé puis entièrement effacé avant cette version, sans import IFC, n'a laissé aucune mémoire.
+- Un onglet resté ouvert sur une version antérieure de Fadi peut effacer un terrain sans poser la mémoire : le serveur enregistre le dessin tel qu'il le reçoit.
+- Un terrain venu d'un fichier de maillage (OBJ, STL, glTF) n'est pas reconnu comme un site : ces fichiers ne disent pas ce qu'ils contiennent.
+- Une classe d'ouvrage donnée à la main à un volume tiré du terrain le fait passer : c'est la décision de la personne. De même pour une dalle dessinée sur le contour de la limite, ou des faces ajoutées dans un objet déjà classé.
+- Une forme dessinée puis groupée seule parmi les faces d'un terrain éclaté peut être comptée comme objet du site.
+- Un import IFC fait avant le 22 décembre 2026 n'a pas d'origine enregistrée : ses objets restent dans la Planche, listés avec le conseil de réimporter le fichier IFC. Un groupe dessiné avant cet ancien import et sans trace d'IFC reste aussi, car rien ne le distingue d'un objet importé sans identifiant lisible ; les ouvrages de la Planche (murs, dalles, toitures, escaliers) et ce qui est dessiné ensuite passent.
+- L'origine suit l'objet dans la Planche (`origine-objets.ts`) : un terrain importé ou posé depuis le site, éclaté, regroupé, coupé puis collé, ou rangé ailleurs, reste reconnu et ne passe pas. Un volume calculé à partir de lui (union, soustraction, intersection, scission, coque, écrêtage, composant remplacé) ne garde aucune origine : il relève de la règle suivante. Un mur importé d'un bâtiment, éclaté puis regroupé, passe dans un dessin sans site ; il est à vérifier dans les autres. Seule une forme redessinée à la main ne porte aucune trace : elle est copiée, et l'interface le dit avant l'import. Une forme éclatée avant cette version, depuis un terrain posé par le site, n'en porte pas non plus.
+- Un ouvrage trop lourd pour être enregistré retient la ligne « Source » avec lui : l'étude ne se dit pas importée tant qu'il manque.
+- Enregistrement : les commandes partent en lots de 500 et de 240 000 octets au plus, sous les 256 Ko que l'API lit. Après un refus en cours d'envoi, « Enregistrer » reprend à la suite, sans doublon ; la ligne « Source » part en dernier. Une forme refusée par Studio reste dans la Planche et le bilan donne son nom.
+- Vides de dalle : les vides qui se touchent par un côté sont réunis au volume exact. Une dalle de la Planche dont deux vides se touchent par un seul coin devient une forme. Une dalle dessinée à la main dans Studio avec deux vides en contact ponctuel garde un volume exact, mais son maillage n'est pas étanche au sens strict en ce point et son IFC garde deux vides en contact ponctuel (limite acceptée par le coordinateur le 22 décembre 2026).
+
+### Preuves
+
+`apps/api/src/lib/planche-vers-studio.test.ts` (objets fictifs, fichiers IFC lus par les deux vrais imports), `apps/api/src/routes/planches-studio-base-simulee.test.ts` (les deux routes, sans PostgreSQL), `apps/web/src/modules/sandbox/planche/site-importe.test.ts` (vrai moteur de solides, annulation, liste des sorties), `packages/sandbox-planche-model/src/agents-propositions.test.ts` (proposition d'agent), recette `apps/web/e2e/studio-import-planche.mjs`.
