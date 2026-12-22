@@ -54,7 +54,7 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
             </tr></thead>
             <tbody>
               {dalles.map((x) => (
-                <tr key={x.id} data-studio-dalle={x.id}>
+                <tr key={`${x.niveau}·${x.id}`} data-studio-dalle={x.id}>
                   <td translate="no">{x.niveau}</td><td><code translate="no">{x.id}</code></td><td>{x.sommets}</td><td>{x.vides.length}</td>
                   <td>{AIRE.format(x.aireContour)}</td><td data-studio-dalle-aire-nette>{AIRE.format(x.aireNette)}</td>
                 </tr>

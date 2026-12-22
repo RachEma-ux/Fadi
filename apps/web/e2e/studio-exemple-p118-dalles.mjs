@@ -13,6 +13,7 @@
  *
  * BASE_URL=http://localhost:3001 OUT=/chemin node apps/web/e2e/studio-exemple-p118-dalles.mjs
  */
+import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
@@ -49,7 +50,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => erreurs.push(e.message));
-  await inscrireDansLaPage(page, `studio-dalles-p118-${Date.now()}@example.com`, "studio-dalles-ci-123", BASE);
+  await inscrireDansLaPage(page, `studio-dalles-p118-${Date.now()}@example.com`, `Dalles-${randomUUID()}`, BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
     const r = await page.request[method](`${BASE}${path}`, data === undefined ? { timeout: 120000 } : { data, timeout: 120000 });
@@ -175,15 +176,25 @@ try {
     // Vue cadrée sur tout le niveau (Cadrer, Maj+Z, raccourci existant) pour que les vides soient dans le champ.
     await p.locator('[aria-label="Planche de dessin 2D"]').first().focus().catch(() => undefined);
     await p.keyboard.press("Shift+Z");
-    await p.waitForTimeout(600);
+    // Cadrage fini : la dalle entière est dans la planche.
+    await p.waitForFunction((id) => {
+      const svg = document.querySelector('[aria-label="Planche de dessin 2D"]'), dalle = svg?.querySelector(`[data-studio-architecture="${id}"]`);
+      if (!svg || !dalle) return false;
+      const a = svg.getBoundingClientRect(), b = dalle.getBoundingClientRect();
+      return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom;
+    }, rdcAtt.id);
     await capture(p, `lod-s2-plan-perce-${largeur}`);
     if (largeur === 1280 && OUT) {
       // Vue rapprochée d'une trémie du RDC : molette sur le centre du premier vide, puis découpe autour de lui.
       const vide = dalle2d.locator("[data-studio-dalle-vide]").first();
       const b0 = await vide.boundingBox();
       await p.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
-      for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(150); }
-      await p.waitForTimeout(400);
+      const cadre = () => p.locator('[aria-label="Planche de dessin 2D"]').first().getAttribute("viewBox");
+      for (let i = 0; i < 6; i++) {
+        const avant = await cadre();
+        await p.mouse.wheel(0, -240);
+        await p.waitForFunction((v) => document.querySelector('[aria-label="Planche de dessin 2D"]')?.getAttribute("viewBox") !== v, avant);
+      }
       const b = await vide.boundingBox(), vp = p.viewportSize();
       const marge = Math.max(b.width, b.height) * 0.6;
       const x = Math.max(0, b.x - marge), y = Math.max(0, b.y - marge);
