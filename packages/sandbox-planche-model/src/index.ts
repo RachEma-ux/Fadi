@@ -39,6 +39,8 @@ export * from "./point-de-base.js";
 export * from "./georef-site.js";
 export * from "./altitude-zero.js";
 export * from "./locaux.js";
+export * from "./hauteur-libre.js";
+export * from "./planche-c3-sommets.js";
 export * from "./recherche-locaux.js";
 export * from "./graphe-visite.js";
 export * from "./parcours-visite.js";

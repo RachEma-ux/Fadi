@@ -1068,7 +1068,7 @@ import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type Systeme
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
-import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
+import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, positionExportable, revoquerLien, type LienConsultation } from "./consultations-client";
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
@@ -10652,6 +10652,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
     ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
     [hist.present.modele, indexPlanches.courante, contourC24]);
+  // Point le plus bas d'un local gardé dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
+  const garderMarqueHauteurRef = useRef(false);
+  const modeleMarqueRef = useRef(hist.present.modele);
+  useEffect(() => {
+    const change = modeleMarqueRef.current !== hist.present.modele;
+    modeleMarqueRef.current = hist.present.modele;
+    if (!garderMarqueHauteurRef.current || (panneau === null && !change)) return;
+    garderMarqueHauteurRef.current = false;
+    if (panneau !== "locaux") vueRef.current?.poserMarqueHauteur(null);
+  }, [panneau, hist.present.modele]);
   const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
   useEffect(() => {
     const vue = vueRef.current;
@@ -19958,7 +19968,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 cible={emplacement && !nordSuppose(emplacement.nord) ? { origine:emplacement, zero:zeroTerrain(), systemeVertical:systemeVerticalTerrain ?? "" } : null}
                 choix={choixPlanche} ouvrir={ouvrirChoixPlanche} inserer={insererC3} erreur={erreurReference}
                 choisir={executerTerrain} appliquer={(avant, apres, titre) =>
-                  operer(titre, m => m === avant ? { modele: apres, message: titre } : null)} />
+                  operer(titre, m => m === avant ? { modele: apres, message: titre } : null)}
+                exporter={sessionUi && sessionUi.moi !== sessionUi.session.hoteId ? undefined : async (csv, nom) => {
+                  if (!(await positionExportable(indexPlanches.courante))) return false;
+                  telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom);
+                  return true;
+                }} />
             )}
             {panneau === "terrain-site" && !commandeC3 && (
               <PanneauTerrain
@@ -20763,7 +20778,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <ProgrammeC3 key={indexPlanches.courante} commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(programmeC3 === "hauteurs-libres" ? "planche.locaux.hauteurs-libres" : "planche.locaux.fiche-programme");
                 if (!readOnly) operer(message, () => ({ modele, message }));
-              }} />
+              }}
+                exporter={(csv, nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)}
+                montrer={(marque, cadrer) => {
+                  if (!marque && garderMarqueHauteurRef.current) return;
+                  vueRef.current?.poserMarqueHauteur(marque);
+                  if (!marque || !cadrer) return;
+                  // Au téléphone le panneau couvre la vue : il se ferme, la marque reste jusqu'au prochain panneau ou changement.
+                  if (window.innerWidth < 600) {
+                    garderMarqueHauteurRef.current = true;
+                    setPanneau(null);
+                  }
+                  const { x, y, z } = marque.point;
+                  const r = 1.5;
+                  vueRef.current?.cadrer({ min: { x: x - r, y: y - r, z: z - r }, max: { x: x + r, y: y + r, z: z + r } }, margesVue(racineRef.current));
+                  setMessage(marque.titre);
+                  rafraichir();
+                }} />
             )}
             {panneau === "locaux" && surfacesC3 !== null && (
               <SurfacesC3 key={indexPlanches.courante} plancheId={indexPlanches.courante} onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
