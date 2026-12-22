@@ -21,6 +21,7 @@ d'inventé, commandes inversibles, repères explicites).
 | --- | --- |
 | `cahier-planche.md` | Cahier des charges : décisions, compatibilité avec les règles Fadi, anatomie de l'écran, spécification outil par outil, conventions, panneaux, menus, plan par lots, lacunes du relevé, décisions ouvertes. |
 | `fiches/PL-NN-MM.md` | Fiches de capacité (gabarit `docs/atelier/fiches/_gabarit.md`). Lot 1 : PL-01-01 géométrie libre, PL-01-02 champ Mesures, PL-01-03 inférences, PL-01-04 catalogue des outils. Lot 2 : PL-02-01 sélection et lasso, PL-02-02 gomme, PL-02-03 ligne et main levée, PL-02-04 rectangles, PL-02-05 cercle et polygone, PL-02-06 arcs et secteur, PL-02-07 interface du mode Planche. Lot 3 : PL-03-01 pousser/tirer, PL-03-02 déplacer, PL-03-03 faire pivoter, PL-03-04 échelle, PL-03-05 décalage, PL-03-06 suivez-moi, PL-03-07 retourner et diviser. |
+| `extensions-limites.md` | Limites de temps d'une extension (délai de travail et plafond), à lire par qui en écrit une. |
 | `lots/lot-N.md` | Comptes rendus de lot (numérotation propre à la Planche). |
 | `reference/` | Relevés en direct de SketchUp pour le Web (06/10/2026) et référence documentaire sourcée — **source de comportement, non modifiée** ; un nouveau relevé s'ajoute en nouveau fichier. |
 

@@ -1,0 +1,35 @@
+# Extensions de la Planche : limites de temps
+
+À lire par qui écrit une extension. Deux limites s'appliquent à chaque appel. Elles sont fixées dans
+`BORNES_EXTENSION` (`packages/sandbox-planche-model/src/protocole-extensions.ts`) et tenues par l'hôte
+(`apps/web/src/modules/sandbox/planche/hote-extensions.ts`).
+
+| Appel | Délai de travail | Plafond en temps réel |
+| --- | --- | --- |
+| Événement (`modele.change`, `selection.change`, minuterie…) | 1 s | 10 s |
+| Geste d'un outil | 1 s | 10 s |
+| Commande, action d'un panneau | 5 s | 50 s |
+
+## Délai de travail
+
+Il ne compte que le temps de l'extension. Ne comptent pas : le temps que la Planche passe à servir une demande, une
+fenêtre ouverte (saisie, fichier), le chargement du module de géométrie, un schéma en cours, ni le temps où la Planche
+est occupée à dessiner. Une extension qui a répondu à temps n'est donc pas arrêtée parce que l'appareil est lent.
+
+## Plafond
+
+Il compte le temps réel depuis le début de l'appel, y compris les demandes servies par la Planche. Seules les attentes
+qui ne viennent pas de l'extension en sont retirées : fenêtre ouverte, chargement du module de géométrie, schéma en
+cours. Au-delà, la demande suivante arrête l'extension.
+
+## À l'arrêt
+
+L'espace isolé est fermé et l'opération en cours est abandonnée. L'utilisateur lit laquelle des deux limites est
+dépassée : l'extension n'a pas répondu dans son délai, ou elle occupait encore la Planche au plafond. Elle redémarre à
+neuf à l'appel suivant : ses variables sont perdues.
+
+## Conseils
+
+- Attendre la réponse d'une demande avant d'envoyer la suivante ; jamais de rafale.
+- Lire le modèle une fois par appel et garder le résultat, au lieu de le relire objet par objet.
+- Dans une réaction, mettre à jour le panneau et rien de plus ; un long calcul se lance par une commande.
