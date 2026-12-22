@@ -10490,6 +10490,9 @@
     grid-column: 1 / -1;
     font-weight: 600;
   }
+  .sandbox-planche .planche-table-blocs .planche-murs-scan-etat {
+    grid-column: 1 / -1;
+  }
   .sandbox-planche .planche-table-blocs td[data-libelle]::before {
     display: block;
     color: var(--atelier-doux);

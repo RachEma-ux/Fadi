@@ -238,6 +238,13 @@ try {
     const corps = n.closest(".canevas-panneau-corps"), cadre = corps.getBoundingClientRect(), carte = n.closest("[data-planche-murs-scan]");
     return corps.scrollWidth <= corps.clientWidth + 1 && carte.scrollWidth <= carte.clientWidth + 1 && [...n.querySelectorAll("td")].every((c) => c.getBoundingClientRect().right <= cadre.right + 1);
   }));
+  check("390 : l'état occupe sa ligne entière, dans les deux langues", await propositions.evaluate((n) => [...n.querySelectorAll("tbody tr")].every((l) => {
+    const etat = l.querySelector(".planche-murs-scan-etat"), avant = etat.textContent, une = etat.clientHeight;
+    etat.textContent = "accepted";
+    const tient = etat.clientHeight === une && une < 2 * parseFloat(getComputedStyle(etat).lineHeight);
+    etat.textContent = avant;
+    return tient;
+  })));
   await page.screenshot({ path: `${OUT}/propositions-390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await appliquer.click();
