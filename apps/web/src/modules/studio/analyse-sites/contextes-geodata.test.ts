@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 import { ATTRIBUTION_OSM, COUCHES_OSM_EMPRISE } from "@parcours/geodata-model";
 import { Traducteur } from "../../../lib/i18n/traduire";
 import en from "../../../lib/i18n/en.json";
-import { CarteJeu, IMPORT_DE_SESSION } from "./ContextesGeoData";
+import { CarteJeu, CarteRetenue, IMPORT_DE_SESSION } from "./ContextesGeoData";
+import type { ContexteGeoDataStudio05 } from "@parcours/domain-model";
 import * as ops from "./contextes-geodata";
 
 const NB = "\u202f";
@@ -98,7 +99,7 @@ describe("T12-5 · carte de jeu", () => {
       titre: V.titre, source: V.titre, licence: "ODbL", attribution: ATTRIBUTION_OSM, plafond: 5, objets: [{ code: "w1", geometrie: {} }] }] })!;
     const h = carte({ ouvert: true, etat: { etat: "prete", valeur: etat }, importe }).replace(/&#x27;/g, "'");
     expect(h).toContain(IMPORT_DE_SESSION);
-    expect(IMPORT_DE_SESSION).toMatch(/^Importé pour cette session, non enregistré dans l'étude/);
+    expect(IMPORT_DE_SESSION).toMatch(/^Objets importés pour cette session seulement\. L'étude retient la référence du jeu .*jamais les objets/);
     expect(h).toContain(`${V.titre} · 1 objet importé · source de la version : ${V.titre} · licence de la version : ODbL`);
     expect(h).toContain('data-tabler-icon="info-circle"');
     expect(carte({ ouvert: true, etat: { etat: "prete", valeur: etat } })).not.toContain(IMPORT_DE_SESSION);
@@ -131,6 +132,91 @@ describe("T12-5 · textes de l'écran traduits en anglais (traduire.ts sur en.js
       "Import impossible pour le moment : rien n'a été importé.", "Jeu de contexte « Voirie »",
     ];
     const restes = textes.filter((s) => { const r = t.traduire(s); return r === s || /[éèàùôê]|\b(de|le|la|les|du|des|une?|sur|couches?|objets?|prêtes?|refusées?|plafond|importée?s?)\b/.test(r.replace(/Bâti cadastral|Voirie P\.118|Voirie|Cadastre/g, "")); });
+    expect(restes.map((s) => `${s} ⇒ ${t.traduire(s)}`)).toEqual([]);
+  });
+});
+
+const ref: ContexteGeoDataStudio05 = {
+  format: "studio05.contexte-geodata/1", jeuId: "01941f2a-7c00-7abc-8def-0123456789ab", revision: 3, nom: "Voirie et bâti · P.118",
+  couches: [{ coucheId: V.id, versionId: V.versionId, objets: 1284 }, { coucheId: "bati-cadastre", versionId: "v7", objets: 312 }], importeLe: "2026-12-22T06:00:00.000Z",
+};
+
+describe("T12-5b · jeux retenus par l'étude", () => {
+  it("la référence retenue après un import ne garde aucun objet ; même jeu remplacé ; 10 jeux au plus", () => {
+    const i = ops.lireImport({ jeu: { id: ref.jeuId, revision: 3, nom: ref.nom }, lueLe: ref.importeLe, couches: [
+      { coucheId: V.id, versionId: V.versionId, plafond: 5, objets: [{ code: "w1", geometrie: { type: "Point", coordinates: [6.6, 46.5] } }] }] })!;
+    const r = ops.referenceDeImport(i);
+    expect(r).toEqual({ ...ref, couches: [{ coucheId: V.id, versionId: V.versionId, objets: 1 }] });
+    expect(JSON.stringify(r)).not.toMatch(/geometrie|coordinates|w1/);
+    expect(ops.retenir([ref], r)).toEqual([r]);
+    const neuf = Array.from({ length: 10 }, (_, k) => ({ ...ref, jeuId: `01941f2a-7c00-7abc-8def-0123456789${String(k).padStart(2, "0")}` }));
+    expect(ops.retenir(neuf, r)).toBeNull();
+    expect(ops.retenir(neuf, neuf[4]!)).toHaveLength(10);
+  });
+  it("au retour : inaccessible (sans nom ni identifiant), révision changée, couche plus prête, à jour", () => {
+    const inaccessible = ops.etatRetenu(ref, null);
+    expect(inaccessible).toEqual({ cas: "inaccessible" });
+    expect(ops.titreRetenu(ref, inaccessible)).toBe("Jeu de contexte non accessible");
+    expect(ops.texteRetenu(ref, inaccessible)).not.toContain(ref.jeuId);
+    // Nom retiré par le serveur (jeu d'un autre compte) : inaccessible même si l'état était lisible.
+    expect(ops.etatRetenu({ ...ref, nom: undefined }, etat)).toEqual({ cas: "inaccessible" });
+    expect(ops.etatRetenu(ref, { ...etat, revision: 5 })).toEqual({ cas: "revision", actuelle: 5 });
+    expect(ops.texteRetenu(ref, { cas: "revision", actuelle: 5 })).toBe("Le jeu a changé dans GeoData (révision 3 retenue le 22.12.2026, maintenant 5) : relisez-le à la révision actuelle.");
+    const plusPrete = ops.etatRetenu({ ...ref, couches: [...ref.couches, { coucheId: "voirie-p118", versionId: "v2", objets: 10 }] }, etat);
+    expect(plusPrete).toEqual({ cas: "couches", lignes: [ops.ligneCouche(etat.couches[2]!)] });
+    expect(ops.etatRetenu({ ...ref, couches: [{ coucheId: "x", versionId: "v", objets: 1 }] }, etat)).toEqual({ cas: "couches", lignes: ["x · retirée du jeu"] });
+    expect(ops.etatRetenu(ref, etat)).toEqual({ cas: "a-jour" });
+    expect(ops.texteRetenu(ref, { cas: "a-jour" })).toBe("À jour : révision 3 retenue le 22.12.2026, 2 couches.");
+  });
+  it("passer à la révision actuelle : couches retenues encore présentes et prêtes seulement", () => {
+    expect(ops.couchesRevisionActuelle({ ...ref, couches: [...ref.couches, { coucheId: "voirie-p118", versionId: "v2", objets: 1 }] }, etat).map((c) => c.coucheId))
+      .toEqual([V.id, "bati-cadastre"]);
+  });
+});
+
+const retenue = (p: Partial<Parameters<typeof CarteRetenue>[0]> = {}) => renderToStaticMarkup(createElement("ul", null, createElement(CarteRetenue, {
+  reference: ref, lecture: { etat: "prete", valeur: etat }, enCours: false, annonce: null, importe: null, relire: () => {}, passer: () => {}, retirer: () => {}, ...p,
+}))).replace(/&#x27;/g, "'");
+const boutons = (h: string) => [...h.matchAll(/<button type="button"( disabled="")?><svg[^>]*data-tabler-icon="([a-z-]+)"/g)].map((m) => `${m[2]}${m[1] ? " (désactivé)" : ""}`);
+
+describe("T12-5b · carte d'un jeu retenu", () => {
+  it("à jour : relire les objets, retirer ; pas de changement de révision proposé", () => {
+    const h = retenue();
+    expect(h).toContain("Voirie et bâti · P.118");
+    expect(boutons(h)).toEqual(["file-search", "trash"]);
+  });
+  it("révision changée : « Passer à la révision actuelle » à côté de « Relire les objets », geste explicite seulement", () => {
+    const h = retenue({ lecture: { etat: "prete", valeur: { ...etat, revision: 5 } } });
+    expect(boutons(h)).toEqual(["file-search (désactivé)", "arrow-forward-up", "trash"]);
+    expect(h).toContain("Passer à la révision actuelle");
+  });
+  it("jeu non accessible : ni nom ni identifiant affichés", () => {
+    for (const h of [retenue({ lecture: { etat: "prete", valeur: null } }), retenue({ reference: { ...ref, nom: undefined } })]) {
+      expect(h).toContain("Jeu de contexte non accessible");
+      expect(h).not.toContain("Voirie et bâti");
+      expect(h).not.toContain(ref.jeuId);
+      expect(boutons(h)).toEqual(["file-search (désactivé)", "trash"]);
+    }
+  });
+  it("relecture impossible (réseau) : dite comme telle, jamais « supprimé »", () => {
+    const h = retenue({ lecture: { etat: "erreur" } });
+    expect(h).toContain("Relecture du jeu impossible pour le moment.");
+    expect(h).not.toContain("n'existe plus");
+  });
+});
+
+describe("T12-5b · textes traduits en anglais", () => {
+  it("aucun texte produit ne reste en français", () => {
+    const t = new Traducteur(en as Record<string, string>);
+    const textes = [
+      "Jeu de contexte non accessible", ops.texteRetenu(ref, { cas: "inaccessible" }), ops.texteRetenu(ref, { cas: "revision", actuelle: 5 }),
+      ops.texteRetenu(ref, { cas: "couches", lignes: [] }), ops.texteRetenu(ref, { cas: "a-jour" }), ops.texteRetenu({ ...ref, couches: [ref.couches[0]!] }, { cas: "a-jour" }),
+      "x · retirée du jeu", "Relire les objets", "Passer à la révision actuelle", "Retirer de l'étude", "Retenus dans l'étude", "Objets relus",
+      "Relecture du jeu dans GeoData…", "Relecture du jeu impossible pour le moment.",
+      "Aucune couche retenue n'est prête à la révision actuelle : rien n'a été importé.",
+      "Import terminé : 2 couches, 12 objets, avec leur provenance. Référence non retenue : l'étude garde 10 jeux au plus.",
+    ];
+    const restes = textes.filter((s) => { const r = t.traduire(s); return r === s || /[éèàùôê]|\b(de|le|la|les|du|des|une?|sur|couches?|objets?|prêtes?|jeu|étude|révision)\b/.test(r); });
     expect(restes.map((s) => `${s} ⇒ ${t.traduire(s)}`)).toEqual([]);
   });
 });

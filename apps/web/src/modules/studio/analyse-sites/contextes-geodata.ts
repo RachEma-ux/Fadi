@@ -5,6 +5,7 @@
  * Un compte inconnu est « Non évalué », jamais zéro ; une couche en dépassement ou non évaluée n'est jamais importée.
  */
 import { ATTRIBUTION_OSM, coucheOsmDeId, LIMITES_LECTURE_EMPRISE, type EtatCoucheJeu } from "@parcours/geodata-model";
+import { CONTEXTES_GEODATA_MAX_STUDIO05, FORMAT_CONTEXTE_GEODATA_STUDIO05, type ContexteGeoDataStudio05 } from "@parcours/domain-model";
 
 /** Chemins de l'API GeoData lus par Studio 05 (client API partagé). */
 export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
@@ -183,4 +184,58 @@ export function texteRefusImport(code: string, coucheIds: readonly string[], e: 
   if (code === "revision_conflict") return "Le jeu a été modifié dans GeoData depuis son ouverture : rien n'a été importé, le jeu est relu.";
   const noms = coucheIds.map((id) => titreCouche(e?.couches.find((c) => c.coucheId === id) ?? { titre: null }));
   return `${noms.length === 1 ? `La couche « ${noms[0]} » n'est plus prête` : "Des couches ne sont plus prêtes"} : rien n'a été importé. États recomptés.`;
+}
+
+// ——— T12-5b : jeux retenus par l'étude (références seulement) ———
+
+/** Référence retenue après un import réussi : identifiant, révision, couches et nombre d'objets, date ; jamais les objets. */
+export function referenceDeImport(i: ImportJeu): ContexteGeoDataStudio05 {
+  return {
+    format: FORMAT_CONTEXTE_GEODATA_STUDIO05, jeuId: i.jeu.id, revision: i.jeu.revision, nom: i.jeu.nom,
+    couches: i.couches.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId, objets: c.objets.length })), importeLe: i.lueLe,
+  };
+}
+
+/** Liste retenue après un import : la référence du même jeu est remplacée ; au-delà de 10 jeux, `null` (rien n'est retenu). */
+export function retenir(liste: readonly ContexteGeoDataStudio05[], r: ContexteGeoDataStudio05): ContexteGeoDataStudio05[] | null {
+  const i = liste.findIndex((x) => x.jeuId === r.jeuId);
+  if (i >= 0) return liste.map((x, k) => (k === i ? r : x));
+  return liste.length >= CONTEXTES_GEODATA_MAX_STUDIO05 ? null : [...liste, r];
+}
+
+/** État d'un jeu retenu, relu au retour : inaccessible, révision changée, couche qui n'est plus prête, ou à jour. */
+export type EtatRetenu =
+  | { readonly cas: "inaccessible" }
+  | { readonly cas: "revision"; readonly actuelle: number }
+  | { readonly cas: "couches"; readonly lignes: readonly string[] }
+  | { readonly cas: "a-jour" };
+
+/** `e` = état relu (`null` si le jeu est absent ou illisible pour ce compte : 404, réponse illisible). */
+export function etatRetenu(r: ContexteGeoDataStudio05, e: EtatJeu | null): EtatRetenu {
+  if (!e || r.nom === undefined) return { cas: "inaccessible" };
+  if (e.revision !== r.revision) return { cas: "revision", actuelle: e.revision };
+  const lignes = r.couches.flatMap((c) => {
+    const k = e.couches.find((x) => x.coucheId === c.coucheId && x.versionId === c.versionId);
+    if (!k) return [`${c.coucheId} · retirée du jeu`];
+    return k.etat.etat === "prete" ? [] : [ligneCouche(k)];
+  });
+  return lignes.length ? { cas: "couches", lignes } : { cas: "a-jour" };
+}
+
+/** Titre d'un jeu retenu : son nom pour le propriétaire du jeu ; sinon ni nom ni identifiant. */
+export const titreRetenu = (r: ContexteGeoDataStudio05, e: EtatRetenu): string =>
+  e.cas === "inaccessible" || r.nom === undefined ? "Jeu de contexte non accessible" : r.nom;
+
+/** Mise en mots de l'état d'un jeu retenu. */
+export function texteRetenu(r: ContexteGeoDataStudio05, e: EtatRetenu): string {
+  const date = r.importeLe.slice(0, 10).split("-").reverse().join(".");
+  if (e.cas === "inaccessible") return "Ce jeu n'existe plus dans GeoData ou n'est pas lisible avec votre compte.";
+  if (e.cas === "revision") return `Le jeu a changé dans GeoData (révision ${r.revision} retenue le ${date}, maintenant ${e.actuelle}) : relisez-le à la révision actuelle.`;
+  if (e.cas === "couches") return `Révision ${r.revision} retenue le ${date} : une couche n'est plus prête.`;
+  return `À jour : révision ${r.revision} retenue le ${date}, ${pluriel(r.couches.length, "1 couche", "{0} couches")}.`;
+}
+
+/** Couches à demander pour passer à la révision actuelle : les couches retenues encore présentes et prêtes. */
+export function couchesRevisionActuelle(r: ContexteGeoDataStudio05, e: EtatJeu): CoucheEtat[] {
+  return e.couches.filter((k) => k.etat.etat === "prete" && r.couches.some((c) => c.coucheId === k.coucheId && c.versionId === k.versionId));
 }

@@ -1,21 +1,24 @@
 /**
  * T12-5 · Studio 05, onglet Données → « Contextes GeoData ». Les jeux préparés dans GeoData sont pliés par défaut ;
  * chaque ouverture recompte l'état des couches sur le serveur. « Importer » demande les seules couches prêtes : le serveur
- * les recompte, et refuse tout (409) si une seule ne l'est plus, avec l'état courant. L'import reste dans la mémoire de
- * l'onglet, avec la provenance de chaque couche. Client API partagé seulement ; aucun import du module GeoData.
+ * les recompte, et refuse tout (409) si une seule ne l'est plus, avec l'état courant. Les objets restent dans la mémoire
+ * de l'onglet, avec leur provenance ; l'étude ne retient que la référence du jeu (T12-5b), relue à chaque retour.
+ * Client API partagé seulement ; aucun import du module GeoData.
  */
 import { useEffect, useRef, useState } from "react";
+import type { ContexteGeoDataStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import {
-  API_JEUX_CONTEXTE, couchesPretes, ligneCouche, lireEtatJeu, lireImport, lireJeux, provenance, sommaireJeu, texteAttribution, texteImporter,
-  texteRefusImport, type EtatJeu, type ImportJeu, type JeuListe,
+  API_JEUX_CONTEXTE, couchesPretes, couchesRevisionActuelle, etatRetenu, ligneCouche, lireEtatJeu, lireImport, lireJeux, provenance,
+  referenceDeImport, retenir, sommaireJeu, texteAttribution, texteImporter, texteRefusImport, texteRetenu, titreRetenu,
+  type CoucheEtat, type EtatJeu, type ImportJeu, type JeuListe,
 } from "./contextes-geodata";
 
 type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
 
-/** Avertissement de l'import (coordinateur, 22.12.2026) : l'import n'est pas encore retenu par l'étude (plan T12-5b). */
-export const IMPORT_DE_SESSION = "Importé pour cette session, non enregistré dans l'étude : il disparaît au rechargement de la page.";
+/** Avertissement de l'import (coordinateur, 22.12.2026) : les objets ne sont pas enregistrés ; seule la référence l'est (T12-5b). */
+export const IMPORT_DE_SESSION = "Objets importés pour cette session seulement. L'étude retient la référence du jeu (révision, couches, date), jamais les objets : enregistrez l'étude pour la garder, puis relisez les objets à votre retour.";
 
 const ICONES_ETAT = { prete: "check", depassement: "alert-triangle", "non-evaluee": "circle-dashed" } as const;
 
@@ -81,15 +84,60 @@ export function CarteJeu({ jeu, etat, ouvert, enCours, annonce, importe, bascule
   );
 }
 
-export function ContextesGeoData() {
+/** Lecture de l'état d'un jeu retenu : `null` = jeu absent ou illisible pour ce compte. */
+type LectureRetenu = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: EtatJeu | null };
+
+/** Un jeu retenu par l'étude, relu au retour. Rendu pur, testé sans DOM. */
+export function CarteRetenue({ reference, lecture, enCours, annonce, importe, relire, passer, retirer }: {
+  reference: ContexteGeoDataStudio05;
+  lecture: LectureRetenu;
+  enCours: boolean;
+  annonce: string | null;
+  importe: ImportJeu | null;
+  relire: () => void;
+  passer: () => void;
+  retirer: () => void;
+}) {
+  const e = lecture.etat === "prete" ? etatRetenu(reference, lecture.valeur) : null;
+  return (
+    <li className="as-contexte-retenu" data-cas={e?.cas ?? "chargement"}>
+      <strong translate="no">{e ? titreRetenu(reference, e) : reference.nom ?? "Jeu de contexte non accessible"}</strong>{" "}
+      {e ? <span>{texteRetenu(reference, e)}</span> : lecture.etat === "erreur"
+        ? <span role="alert">Relecture du jeu impossible pour le moment.</span> : <span role="status">Relecture du jeu dans GeoData…</span>}
+      {e?.cas === "couches" && <ul>{e.lignes.map((l) => <li key={l}><IconeAnalyse nom="alert-triangle" taille={18} />{l}</li>)}</ul>}
+      <p>
+        <button type="button" disabled={e?.cas !== "a-jour" || enCours} onClick={relire}><IconeAnalyse nom="file-search" taille={18} />Relire les objets</button>{" "}
+        {e?.cas === "revision" && (
+          <><button type="button" disabled={enCours} onClick={passer}><IconeAnalyse nom="arrow-forward-up" taille={18} />Passer à la révision actuelle</button>{" "}</>
+        )}
+        <button type="button" disabled={enCours} onClick={retirer}><IconeAnalyse nom="trash" taille={18} />Retirer de l'étude</button>
+      </p>
+      <p role="status" aria-live="polite">{annonce ?? ""}</p>
+      {importe && (
+        <ul aria-label="Objets relus">
+          {importe.couches.map((c) => <li key={c.coucheId}>{provenance(c)}{c.attribution && <> · <span translate="no">{c.attribution}</span></>}</li>)}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+export function ContextesGeoData({ retenus, modifierRetenus }: {
+  /** Jeux retenus par le brouillon de l'étude (références seulement). */
+  retenus: readonly ContexteGeoDataStudio05[];
+  modifierRetenus: (liste: ContexteGeoDataStudio05[]) => void;
+}) {
   const [liste, definirListe] = useState<Lecture<JeuListe[]>>({ etat: "chargement" });
   const [essai, definirEssai] = useState(0);
   const [ouverts, definirOuverts] = useState<ReadonlySet<string>>(new Set());
   const [etats, definirEtats] = useState<Readonly<Record<string, Lecture<EtatJeu>>>>({});
   const [annonces, definirAnnonces] = useState<Readonly<Record<string, string>>>({});
   const [imports, definirImports] = useState<Readonly<Record<string, ImportJeu>>>({});
+  const [lecturesRetenus, definirLecturesRetenus] = useState<Readonly<Record<string, LectureRetenu>>>({});
   const [enCours, definirEnCours] = useState<string | null>(null);
   const controleurs = useRef(new Map<string, AbortController>());
+  const retenusCourants = useRef(retenus);
+  retenusCourants.current = retenus;
 
   useEffect(() => {
     const c = new AbortController();
@@ -103,13 +151,30 @@ export function ContextesGeoData() {
 
   useEffect(() => () => { for (const c of controleurs.current.values()) c.abort(); }, []);
 
+  const lireEtat = (id: string, signal: AbortSignal) =>
+    apiRequest<unknown>(`${API_JEUX_CONTEXTE}/${encodeURIComponent(id)}/etat`, { cache: "no-store", signal }).then(lireEtatJeu);
+
+  /** Au retour, chaque jeu retenu est relu une fois (état seulement, aucun objet sans geste). */
+  const clesRetenus = retenus.map((r) => `${r.jeuId}@${r.revision}`).join(",");
+  useEffect(() => {
+    const c = new AbortController();
+    for (const r of retenusCourants.current) {
+      definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: { etat: "chargement" } }));
+      void lireEtat(r.jeuId, c.signal).then((e) => {
+        if (!c.signal.aborted) definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: { etat: "prete", valeur: e } }));
+      }).catch((err: unknown) => {
+        if (!c.signal.aborted) definirLecturesRetenus((a) => ({ ...a, [r.jeuId]: err instanceof ApiError && err.status === 404 ? { etat: "prete", valeur: null } : { etat: "erreur" } }));
+      });
+    }
+    return () => c.abort();
+  }, [clesRetenus]);
+
   const recompter = (id: string) => {
     controleurs.current.get(id)?.abort();
     const c = new AbortController();
     controleurs.current.set(id, c);
     definirEtats((avant) => ({ ...avant, [id]: { etat: "chargement" } }));
-    void apiRequest<unknown>(`${API_JEUX_CONTEXTE}/${encodeURIComponent(id)}/etat`, { cache: "no-store", signal: c.signal }).then((r) => {
-      const e = lireEtatJeu(r);
+    void lireEtat(id, c.signal).then((e) => {
       if (!c.signal.aborted) definirEtats((avant) => ({ ...avant, [id]: e ? { etat: "prete", valeur: e } : { etat: "erreur" } }));
     }).catch(() => { if (!c.signal.aborted) definirEtats((avant) => ({ ...avant, [id]: { etat: "erreur" } })); });
   };
@@ -124,42 +189,87 @@ export function ContextesGeoData() {
     else controleurs.current.get(id)?.abort();
   };
 
-  const importer = (j: JeuListe) => {
-    const e = etats[j.id];
-    if (e?.etat !== "prete") return;
-    const pretes = couchesPretes(e.valeur);
-    if (pretes.length === 0) return;
-    definirEnCours(j.id);
-    definirAnnonces((a) => ({ ...a, [j.id]: "Import en cours : le serveur recompte chaque couche…" }));
-    void apiRequest<unknown>(`${API_JEUX_CONTEXTE}/${encodeURIComponent(j.id)}/import`, {
+  const annoncer = (id: string, t: string) => definirAnnonces((a) => ({ ...a, [id]: t }));
+
+  /**
+   * Import à une révision et pour des couches données : réussi, la référence est retenue dans le brouillon ; refusé
+   * (409), rien n'est importé ni retenu, l'état recompté est montré.
+   */
+  const lancerImport = (jeuId: string, revision: number, couches: readonly Pick<CoucheEtat, "coucheId" | "versionId">[]) => {
+    definirEnCours(jeuId);
+    annoncer(jeuId, "Import en cours : le serveur recompte chaque couche…");
+    void apiRequest<unknown>(`${API_JEUX_CONTEXTE}/${encodeURIComponent(jeuId)}/import`, {
       method: "POST", cache: "no-store",
-      body: JSON.stringify({ revisionAttendue: e.valeur.revision, couches: pretes.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId })) }),
+      body: JSON.stringify({ revisionAttendue: revision, couches: couches.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId })) }),
     }).then((r) => {
       const lu = lireImport(r);
       if (!lu) throw new Error("import illisible");
-      definirImports((a) => ({ ...a, [j.id]: lu }));
+      definirImports((a) => ({ ...a, [jeuId]: lu }));
       const n = lu.couches.reduce((s, c) => s + c.objets.length, 0);
-      definirAnnonces((a) => ({ ...a, [j.id]: `Import terminé : ${lu.couches.length === 1 ? "1 couche" : `${lu.couches.length} couches`}, ${n === 1 ? "1 objet" : `${n} objets`}, avec leur provenance.` }));
+      const nouvelle = retenir(retenusCourants.current, referenceDeImport(lu));
+      if (nouvelle) modifierRetenus(nouvelle);
+      annoncer(jeuId, `Import terminé : ${lu.couches.length === 1 ? "1 couche" : `${lu.couches.length} couches`}, ${n === 1 ? "1 objet" : `${n} objets`}, avec leur provenance.`
+        + (nouvelle ? "" : " Référence non retenue : l'étude garde 10 jeux au plus."));
+      definirLecturesRetenus((a) => ({ ...a, [jeuId]: { etat: "prete", valeur: { revision: lu.jeu.revision, couches: lu.couches.map((c) => ({
+        coucheId: c.coucheId, versionId: c.versionId, titre: c.titre,
+        etat: { etat: "prete", disponibles: c.objets.length, retenus: c.objets.length, plafond: c.plafond } })) } } }));
     }).catch((err: unknown) => {
       if (err instanceof ApiError && err.status === 409) {
         const corps = (err.body ?? {}) as Record<string, unknown>;
         const courant = lireEtatJeu(corps);
         const ids = Array.isArray(corps["coucheIds"]) ? corps["coucheIds"].filter((x): x is string => typeof x === "string") : [];
-        definirAnnonces((a) => ({ ...a, [j.id]: texteRefusImport(err.code, ids, courant) }));
-        if (courant) definirEtats((avant) => ({ ...avant, [j.id]: { etat: "prete", valeur: courant } }));
-        else recompter(j.id);
+        annoncer(jeuId, texteRefusImport(err.code, ids, courant));
+        if (courant) definirEtats((avant) => ({ ...avant, [jeuId]: { etat: "prete", valeur: courant } }));
+        else recompter(jeuId);
         if (err.code === "revision_conflict") definirEssai((n) => n + 1);
         return;
       }
-      definirAnnonces((a) => ({ ...a, [j.id]: err instanceof ApiError && err.status === 404 ? "Ce jeu n'existe plus dans GeoData : rien n'a été importé."
-        : "Import impossible pour le moment : rien n'a été importé." }));
+      annoncer(jeuId, err instanceof ApiError && err.status === 404 ? "Ce jeu n'existe plus dans GeoData : rien n'a été importé."
+        : "Import impossible pour le moment : rien n'a été importé.");
     }).finally(() => definirEnCours(null));
+  };
+
+  const importer = (j: JeuListe) => {
+    const e = etats[j.id];
+    if (e?.etat !== "prete") return;
+    const pretes = couchesPretes(e.valeur);
+    if (pretes.length) lancerImport(j.id, e.valeur.revision, pretes);
+  };
+
+  /** Révision changée : geste explicite, jamais automatique ; couches retenues encore présentes et prêtes. */
+  const passer = (r: ContexteGeoDataStudio05) => {
+    definirEnCours(r.jeuId);
+    void lireEtat(r.jeuId, new AbortController().signal).then((e) => {
+      const couches = e ? couchesRevisionActuelle(r, e) : [];
+      if (!e || couches.length === 0) {
+        definirEnCours(null);
+        annoncer(r.jeuId, "Aucune couche retenue n'est prête à la révision actuelle : rien n'a été importé.");
+        return;
+      }
+      lancerImport(r.jeuId, e.revision, couches);
+    }).catch(() => {
+      definirEnCours(null);
+      annoncer(r.jeuId, "Import impossible pour le moment : rien n'a été importé.");
+    });
   };
 
   return (
     <section aria-labelledby="as-contextes-geodata" className="as-contextes-geodata">
       <h2 id="as-contextes-geodata"><IconeAnalyse nom="file-import" taille={22} /> Contextes GeoData</h2>
       <p>Jeux de contexte préparés dans GeoData (onglet Cartes). Seules les couches prêtes sont importées, avec leur provenance.</p>
+      {retenus.length > 0 && (
+        <section aria-labelledby="as-contextes-retenus">
+          <h3 id="as-contextes-retenus">Retenus dans l'étude</h3>
+          <ul className="as-contexte-couches">
+            {retenus.map((r) => (
+              <CarteRetenue key={r.jeuId} reference={r} lecture={lecturesRetenus[r.jeuId] ?? { etat: "chargement" }} enCours={enCours === r.jeuId}
+                annonce={annonces[r.jeuId] ?? null} importe={imports[r.jeuId] ?? null}
+                relire={() => lancerImport(r.jeuId, r.revision, r.couches)} passer={() => passer(r)}
+                retirer={() => modifierRetenus(retenus.filter((x) => x.jeuId !== r.jeuId))} />
+            ))}
+          </ul>
+        </section>
+      )}
       {liste.etat === "chargement" && <p role="status">Chargement…</p>}
       {liste.etat === "erreur" && (
         <p><span role="alert">Jeux de contexte illisibles.</span>{" "}

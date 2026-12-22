@@ -42,5 +42,11 @@ it("T12-5 · Contextes GeoData : client API partagé et modèle pur seulement, j
     expect(s).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
     expect(s).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/studio05\/api/);
   }
-  expect([...ops.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["@parcours/geodata-model"]);
+  expect([...ops.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["@parcours/geodata-model", "@parcours/domain-model"]);
+});
+
+it("T12-5b · les jeux de contexte retenus ne partent jamais dans un fichier exporté du brouillon", () => {
+  const ecran = lire("./AnalyseSites.tsx");
+  expect(ecran).toContain("const { contexteSite: _contexte, contextesGeoData: _jeux, ...documentLocal } = brouillon;");
+  expect(ecran).toContain("const brouillon: BrouillonEtude = avecContextesGeoData({");
 });

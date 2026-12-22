@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
+  avecContextesGeoData,
   selectionDuContexteStudio05,
+  type ContexteGeoDataStudio05,
   type ContexteSiteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
@@ -116,6 +118,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
+  const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>([]);
   const [contexte, setContexte] = useState<{
     selection: SelectionContexteStudio05 | null;
     lu: ContexteSiteStudio05 | null;
@@ -140,7 +143,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
-  const brouillon: BrouillonEtude = {
+  const brouillon: BrouillonEtude = avecContextesGeoData({
     ...reprise,
     schema: "studio05-brouillon/1",
     cadre,
@@ -156,7 +159,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
     famille: familleChoisie,
     globe,
     referenceSite,
-  };
+  }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
   const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
@@ -186,7 +189,8 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
 
   function exporterBrouillon() {
     const liees = new Set([...liaisons.sources, ...(versionLiee?.sources ?? [])].map(source => source.id));
-    const { contexteSite: _contexte, ...documentLocal } = brouillon;
+    // T12-5b : les jeux de contexte GeoData retenus sont privés à leur propriétaire : jamais dans un fichier exporté.
+    const { contexteSite: _contexte, contextesGeoData: _jeux, ...documentLocal } = brouillon;
     exporter("studio-05-brouillon.json", {
       ...documentLocal,
       references: brouillon.references.filter(reference => !liees.has(reference.id)),
@@ -241,6 +245,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
     setFamille(c.famille);
     setGlobe(c.globe);
     setReferenceSite(c.referenceSite);
+    setJeuxRetenus(c.contextesGeoData ?? []);
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
     setPoids(c.poids);
@@ -462,7 +467,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
         {onglet === "donnees" && (
           <>
             <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
-            <ContextesGeoData />
+            <ContextesGeoData retenus={jeuxRetenus} modifierRetenus={setJeuxRetenus} />
           </>
         )}
         {onglet === "analyser" && (
