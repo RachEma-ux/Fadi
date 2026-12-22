@@ -199,10 +199,10 @@ try {
     && (await page.locator("[data-studio-exemple-p118]").getAttribute("aria-busy")) === "false");
   const rapportUi = page.locator("[data-studio-exemple-rapport]");
   check("rapport des absents replié par défaut, 6 niveaux", !(await rapportUi.evaluate((d) => d.open)) && (await rapportUi.locator("[data-studio-exemple-niveau]").count()) === 6);
-  await rapportUi.locator("summary").click();
+  await rapportUi.locator(":scope > summary").click();
   const bilanPoteaux = rapportUi.locator("[data-studio-poteaux-source]");
   check("rapport P.118 : bilan des poteaux visible, sans changer le rapport des autres familles", await bilanPoteaux.isVisible()
-    && (await rapportUi.locator("summary").textContent())?.trim() === "Rapport de conversion"
+    && (await rapportUi.locator(":scope > summary").textContent())?.trim() === "Rapport de conversion"
     && await rapportUi.getByText("stairs", { exact: true }).first().isVisible());
   const lireBilan = async (champ) => (await bilanPoteaux.locator(`[data-studio-poteaux-${champ}]`).textContent())?.trim();
   check("bilan visible : 120 poteaux, 120 sections non évaluées, 120 hauteurs déclarées, 0 refus",
