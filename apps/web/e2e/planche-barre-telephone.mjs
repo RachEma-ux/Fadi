@@ -247,6 +247,8 @@ async function verifierActionPliee(page, racine, la, langue, prendre) {
   await tracer([[-1, -1], [0, -1], [0, -0.5], [-0.5, -0.5], [-0.5, 0], [-1, 0], [-1, -1]]);
   await racine.locator("[data-planche-toiture-apercu=refus]").waitFor();
   assert.match(await statut.innerText(), langue === "fr" ? /contour convexe/ : /convex/, `${la} : refus lisible, barre pliée`);
+  assert.equal(await racine.locator(".planche-options-nom").innerText(), langue === "fr" ? "Toiture" : "Roof", `${la} : nom de l'outil dans la langue de l'écran`);
+  assert.ok(!(await racine.locator("[data-planche-options-resume]").innerText()).includes(langue === "fr" ? "Toiture" : "Roof"), `${la} : le résumé ne répète pas le nom`);
   assert.equal(await valider.isVisible(), false, `${la} : rien à valider sur un refus`);
   if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-toiture-refus-${langue}.png` });
   await tracer([[-1, -1], [0, -1], [0, 0], [-1, 0], [-1, -1]]);

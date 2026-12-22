@@ -12119,7 +12119,7 @@
 "Supprimer le mur et ses ouvertures": "Delete the wall and its openings",
 "Architecture": "Architecture",
 "Menu Architecture": "Architecture menu",
-"Baie": "Bay",
+"Baie": "Opening",
 "Début de l’axe placé. Cliquez la fin de l’axe du mur. Échap pour annuler.": "Axis start placed. Click the end of the wall axis. Esc to cancel.",
 "Mur : cliquez le début puis la fin de l’axe ; épaisseur, hauteur, base et justification se saisissent dans le panneau Architecture.": "Wall: click the start then the end of the axis; thickness, height, base and justification are entered in the Architecture panel.",
 "Ouverture : cliquez sur un mur ; l’ouverture est centrée sur le point désigné, avec les dimensions saisies dans le panneau Architecture.": "Opening: click on a wall; the opening is centred on the picked point, with the dimensions entered in the Architecture panel.",

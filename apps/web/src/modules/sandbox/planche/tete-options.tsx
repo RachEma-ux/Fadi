@@ -104,7 +104,7 @@ export function TeteOptions({ outil, nom, picto, raccourci, manque = false, mesu
   if (!pliable)
     return (
       <Balise ref={ref} className="planche-options-tete planche-mur-nom" title={bulle} hidden={seulementPliable}>
-        {dessin && <Pictogramme picto={dessin} />} <span translate="no">{titre}</span>
+        {dessin && <Pictogramme picto={dessin} />} <span>{titre}</span>
       </Balise>
     );
   const basculer = () => {
@@ -115,7 +115,7 @@ export function TeteOptions({ outil, nom, picto, raccourci, manque = false, mesu
     <Balise ref={ref} className="planche-options-tete planche-mur-nom est-pliable">
       <button type="button" aria-expanded={ouverte} title={bulle} onClick={basculer} data-planche-options-plier>
         {dessin && <Pictogramme picto={dessin} />}
-        <span className="planche-options-nom" translate="no">{titre}</span>
+        <span className="planche-options-nom">{titre}</span>
         <span className="planche-options-resume" data-planche-options-resume>
           {resume.manque && <span className="planche-options-manque"><IconeSandbox nom="constatAttention" /> {t("planche.options.manque")}</span>}
           {!ouverte && resume.elements.map((e, i) => <Fragment key={i}> · <span {...(e.nom ? { translate: "no" as const } : {})}>{e.texte}</span></Fragment>)}
