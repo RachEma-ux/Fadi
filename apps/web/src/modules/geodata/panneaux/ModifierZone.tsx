@@ -3,7 +3,7 @@
  * `PUT /zones/:id` (révision attendue). Une zone modifiée ailleurs est refusée en 409 : rien n'est écrasé, la liste est
  * relue et la personne voit la révision courante.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type ZoneRecue } from "../client";
 
 export function ModifierZone({ zone, onModifiee }: { zone: ZoneRecue; onModifiee: () => void }) {
@@ -12,9 +12,12 @@ export function ModifierZone({ zone, onModifiee }: { zone: ZoneRecue; onModifiee
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [fait, setFait] = useState(false);
+  // Les champs repartent de la zone relue à chaque nouvelle révision (jamais à l'ouverture de la section : l'événement
+  // « toggle » arrive après coup et effacerait une saisie déjà commencée).
+  useEffect(() => { setNom(zone.nom); setTexte(zone.texte ?? ""); }, [zone.revision, zone.nom, zone.texte]);
   const inchange = nom.trim() === zone.nom && texte === (zone.texte ?? "");
   return (
-    <details className="gd-formulaire gd-modifier-zone" data-gd-modifier-zone={zone.id} onToggle={() => { setNom(zone.nom); setTexte(zone.texte ?? ""); setErreur(null); setFait(false); }}>
+    <details className="gd-formulaire gd-modifier-zone" data-gd-modifier-zone={zone.id}>
       <summary>Modifier le nom ou le texte <span className="gd-discret">{`· révision ${zone.revision}`}</span></summary>
       <form onSubmit={async (e) => {
         e.preventDefault();

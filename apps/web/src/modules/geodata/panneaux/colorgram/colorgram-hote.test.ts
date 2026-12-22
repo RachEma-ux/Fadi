@@ -164,4 +164,24 @@ describe("Colorgram CG-B — écriture du brouillon (anti-rebond, révision, con
     await sy.vider();
     expect(ecrire).not.toHaveBeenCalled();
   });
+
+  it("B2 · terminer : attend l'écriture déjà partie, puis plus rien n'est écrit (avant la suppression du brouillon)", async () => {
+    const m = minuteur();
+    let liberer: () => void = () => undefined;
+    const ecrire = vi.fn((_c: string, _r: number | null, s: SessionColorgram) => new Promise<BrouillonColorgramRecu>((ok) => { liberer = () => ok(brouillon(s, 1)); }));
+    const sy = new SynchroBrouillon("gdcarte_1", null, ecrire, { ecrit: vi.fn(), conflit: vi.fn(), erreur: vi.fn() }, 800, m.temps);
+    sy.programmer(s1);
+    const partie = sy.vider();
+    sy.programmer(s1);
+    let termine = false;
+    const fin = sy.terminer().then(() => { termine = true; });
+    await Promise.resolve();
+    expect(termine).toBe(false);
+    liberer();
+    await Promise.all([partie, fin]);
+    expect(termine).toBe(true);
+    expect(ecrire).toHaveBeenCalledTimes(1);
+    await sy.vider();
+    expect(ecrire).toHaveBeenCalledTimes(1);
+  });
 });

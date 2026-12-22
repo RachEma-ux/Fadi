@@ -46,6 +46,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const [favoris, setFavoris] = useState<string[]>([]);
   const synchro = useRef<SynchroBrouillon | null>(null);
   const chargee = useRef<string | null>(null);
+  /** Carte dont le brouillon vient d'être supprimé : il n'est pas recréé avant la prochaine modification. */
+  const supprime = useRef<string | null>(null);
   const catalogueLu = useRef(false);
   // B2 : brouillons du compte (une ligne par carte), lus à la demande ; suppression en deux temps dans le panneau.
   const [brouillons, setBrouillons] = useState<{ etat: "repos" | "chargement" | "charges" | "erreur"; liste: ResumeBrouillonColorgram[]; limite: number | null }>({ etat: "repos", liste: [], limite: null });
@@ -109,7 +111,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
       if ((e as { statut?: number }).statut === 404) {
         synchro.current = new SynchroBrouillon(cle, null, ecrire, rappels);
         // Session reprise d'une carte locale avec des modifications : elle devient le premier brouillon de la carte.
-        if (sessionRef.current.mapId === cle && sessionRef.current.history.length > 1) synchro.current.programmer(sessionRef.current);
+        // Sauf juste après « Supprimer le brouillon » : il ne revient qu'à la prochaine modification.
+        if (supprime.current !== cle && sessionRef.current.mapId === cle && sessionRef.current.history.length > 1) synchro.current.programmer(sessionRef.current);
       }
       else { chargee.current = null; setNotice({ texte: `${MESSAGES.brouillonIndisponible} ${messageErreur(e)}`, erreur: true }); }
     });
@@ -118,6 +121,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   }, [ouvert, cle, setSession, relirePalettes, relecture]);
 
   const changer = useCallback((s: SessionColorgram, immediat = false) => {
+    supprime.current = null;
     setSession(s);
     const sy = synchro.current;
     if (!sy) return Promise.resolve();
@@ -137,7 +141,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
    */
   const supprimerBrouillon = useCallback(async (carteId: string) => {
     if (carteId === cle) {
-      const s = synchro.current; synchro.current = null; s?.arreter();
+      supprime.current = cle;
+      const s = synchro.current; synchro.current = null; await s?.terminer();
     }
     try { await apiColorgram.supprimerBrouillon(carteId); }
     catch (e) { if ((e as { statut?: number }).statut !== 404) throw new ErreurColorgram(messageErreur(e)); }

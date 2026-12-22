@@ -198,6 +198,12 @@ export class SynchroBrouillon {
     if (recreer) await this.vider();
   }
 
+  /** Arrête la synchronisation et attend la fin d'une écriture déjà partie (avant une suppression du brouillon). */
+  async terminer(): Promise<void> {
+    this.arreter();
+    while (this.enCours) await this.enCours;
+  }
+
   arreter(): void {
     this.arretee = true;
     if (this.minuteur !== null) this.temps.clearTimeout(this.minuteur);
