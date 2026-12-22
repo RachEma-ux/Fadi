@@ -11167,6 +11167,7 @@
 "Revenir à l’accueil de Studio": "Back to the Studio home",
 "Outils de la Console": "Console tools",
 "Ouvrez un outil de Studio, sans projet : rien n’est lu ni enregistré tant que vous ne choisissez pas « Enregistrer dans un projet ».": "Open a Studio tool without a project: nothing is read or saved unless you choose “Save to a project”.",
+"Saisissez le décalage de la cote.": "Enter the dimension offset.",
 "Hors projet : modifications non enregistrées": "No project: unsaved changes",
 "Enregistrer dans un projet": "Save to a project",
 "Crée une nouvelle étude dans le projet choisi avec ce que vous avez dessiné. Aucune étude existante n’est modifiée ; la Console n’est pas liée à ce projet.": "Creates a new study in the chosen project with what you drew. No existing study is changed; the Console is not linked to that project.",

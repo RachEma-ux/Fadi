@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import en from "../../../../lib/i18n/en.json";
 import { aideChamp, champsFormulaire, champsManquants, sensPartage, soumettre, SOMMETS_INITIAUX, VALEURS_INITIALES, valeursObjet, valeursPourOutil, type Valeurs } from "./formulaire";
 import type { StudioToolId } from "../raccourcis";
+import { commandeCote } from "./trace";
 
 const OUTILS: [StudioToolId, string[]][] = [
   ["studio.dessin.rectangle", ["X", "Y", "Largeur", "Hauteur"]],
@@ -42,6 +43,12 @@ describe("Dessin 2D ouvert vide", () => {
     expect(manque("studio.dessin.symetrie")).toEqual(["Axe : X du second point", "Axe : Y du second point"]);
     expect(manque("studio.dessin.cercle")).toEqual([]);
     expect(manque("studio.dessin.cote", sensPartage("studio.dessin.ligne", null))).toEqual([]);
+  });
+  it("un décalage de cote vidé manque, au formulaire comme au pointeur : il ne redevient pas 0,5", () => {
+    const vide = { ...VALEURS_INITIALES, x: 0, y: 0, a: 4, b: 0, offset: Number.NaN };
+    expect(champsManquants("studio.dessin.cote", null, vide, "", "")).toEqual(["Décalage"]);
+    const c = { nouvelId: () => "n", layerId: null, decalageCote: Number.NaN } as never;
+    expect(commandeCote(c, { point: { x: 0, y: 0 }, accroche: null }, { point: { x: 4, y: 0 }, accroche: null })).toEqual({ type: "erreur", message: "Saisissez le décalage de la cote." });
   });
   it("les dimensions reprises d'un rectangle sélectionné servent à le modifier, pas à tracer une ligne", () => {
     const o = { id: "r", type: "rectangle", layerId: "c", origin: { x: 1, y: 1 }, width: 2, height: 1 } as never;
