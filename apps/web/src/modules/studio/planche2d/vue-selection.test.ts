@@ -43,10 +43,10 @@ describe("vue : zoom, panoramique, pincement", () => {
   });
 
   it("écran → planche (xMidYMid meet) ; panoramique : le point saisi suit le pointeur", () => {
-    expect(ecranVersPlanche(c, ecran, { x: 100, y: 50 })).toEqual({ x: 0, y: 0 });
-    expect(ecranVersPlanche(c, ecran, { x: 900, y: 650 })).toEqual({ x: 20, y: 15 });
+    expect(ecranVersPlanche(c, ecran, { x: 100, y: 50 })).toEqual({ x: 0, y: 15 });
+    expect(ecranVersPlanche(c, ecran, { x: 900, y: 650 })).toEqual({ x: 20, y: 0 });
     // Écran plus large que la vue : bandes latérales.
-    expect(ecranVersPlanche(c, { left: 0, top: 0, width: 1000, height: 600 }, { x: 100, y: 0 })).toEqual({ x: 0, y: 0 });
+    expect(ecranVersPlanche(c, { left: 0, top: 0, width: 1000, height: 600 }, { x: 100, y: 0 })).toEqual({ x: 0, y: 15 });
     const depart = ecranVersPlanche(c, ecran, { x: 300, y: 200 });
     const courant = ecranVersPlanche(c, ecran, { x: 340, y: 180 });
     const g = glisserVue(c, depart, courant);

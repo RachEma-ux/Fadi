@@ -93,7 +93,7 @@ async function enregistrer(page) {
 }
 /** Point du repère de la planche → écran (la planche est ramenée dans la fenêtre au besoin). */
 const versEcran = (page, x, y) => page.getByRole("group", { name: "Planche de dessin 2D", exact: true }).evaluate((svg, w) => {
-  const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM());
+  const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY());
   const s = ecran();
   if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
   const t = ecran();

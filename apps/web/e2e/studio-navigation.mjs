@@ -360,7 +360,7 @@ try {
   const cliquer = async (x, y) => {
     // Le point visé est ramené dans la fenêtre avant le clic (la planche peut dépasser la hauteur de l'écran).
     const p = await planche.evaluate((svg, w) => {
-      const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM());
+      const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY());
       const s = ecran();
       if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
       const t = ecran();
@@ -476,8 +476,8 @@ try {
   // Commandes en attente (barre d'état) : « (n commande(s) » reconstitué depuis le nombre exact affiché.
   const portee = async () => `(${await page.locator("[data-studio-annuler-portee]").getAttribute("data-studio-en-attente-nombre")} commande(s) en attente)`;
   const vueBox = async () => (await planche.getAttribute("viewBox")).split(" ").map(Number);
-  const ecranDe = (x, y) => planche.evaluate((svg, w) => { const t = new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM()); return { x: t.x, y: t.y }; }, { x, y });
-  const sousEcran = (p) => planche.evaluate((svg, q) => { const t = new DOMPoint(q.x, q.y).matrixTransform(svg.getScreenCTM().inverse()); return { x: t.x, y: t.y }; }, p);
+  const ecranDe = (x, y) => planche.evaluate((svg, w) => { const t = new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY()); return { x: t.x, y: t.y }; }, { x, y });
+  const sousEcran = (p) => planche.evaluate((svg, q) => { const t = new DOMPoint(q.x, q.y).matrixTransform(svg.getScreenCTM().flipY().inverse()); return { x: t.x, y: t.y }; }, p);
   const vueChangee = (avant) => page.waitForFunction((v) => document.querySelector('[aria-label="Planche de dessin 2D"]')?.getAttribute("viewBox") !== v, avant.join(" "));
   await page.evaluate(() => document.activeElement?.blur());
   const vb0 = await vueBox();
@@ -1245,7 +1245,7 @@ try {
     await page.locator('svg [data-studio-objet="acc-l2"]').waitFor({ state: "attached" });
     const net = (v) => Math.round(v * 1e9) / 1e9;
     const ecran = (x, y) => planche.evaluate((svg, w) => {
-      const versEcran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM());
+      const versEcran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY());
       const s = versEcran();
       if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
       const t = versEcran();
@@ -1391,7 +1391,7 @@ try {
   // Aperçu au pointeur : point de base, survol de la destination → les copies apparaissent sans rien appliquer.
   const nObjets = (await tousIds()).length;
   await cliquer(40, 0);
-  const survolEcran = await planche.evaluate((svg) => { const p = new DOMPoint(40, 6).matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y }; });
+  const survolEcran = await planche.evaluate((svg) => { const p = new DOMPoint(40, 6).matrixTransform(svg.getScreenCTM().flipY()); return { x: p.x, y: p.y }; });
   await page.mouse.move(survolEcran.x, survolEcran.y);
   await page.waitForFunction((n) => document.querySelectorAll("svg [data-studio-objet]").length === n, nObjets + 4);
   await page.keyboard.press("Escape");
@@ -1480,7 +1480,7 @@ try {
   const ecran = await page.evaluate(() => {
     const svg = document.querySelector('[aria-label="Planche de dessin 2D"]');
     const q = svg.createSVGPoint(); q.x = 3; q.y = -30;
-    const r = q.matrixTransform(svg.getScreenCTM());
+    const r = q.matrixTransform(svg.getScreenCTM().flipY());
     return { x: r.x, y: r.y };
   });
   await page.mouse.click(ecran.x, ecran.y);

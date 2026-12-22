@@ -5,6 +5,7 @@
  */
 import { dessinerCoteAngulaire, studioSvgPath, studioTextRotationDegrees, type StudioAngularDimension, type StudioAnnotation, type StudioText } from "@parcours/atelier-model";
 import { NOMBRES } from "../../../../lib/i18n";
+import { aLEndroit } from "../geometrie-2d";
 import { proprietesNom } from "../../noms-objets";
 import type { PropsElement } from "./formes";
 import "./annotations.css";
@@ -39,8 +40,8 @@ export function CoteAngulaire({ d, ...p }: PropsElement & { d: StudioAngularDime
       <path className="studio-cote-angulaire-arc" d={studioSvgPath(g.arc, false, nano)} />
       {g.extensions.map(([a, b], i) => <line key={i} className="studio-cote-angulaire-attache" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}
       {g.value === null
-        ? <text x={g.text.x} y={g.text.y} transform={`rotate(${g.angle} ${g.text.x} ${g.text.y})`} data-studio-cote-texte>à résoudre</text>
-        : <text x={g.text.x} y={g.text.y} transform={`rotate(${g.angle} ${g.text.x} ${g.text.y})`} data-studio-cote-texte {...SANS_TRADUCTION}>{g.label}</text>}
+        ? <text x={g.text.x} y={g.text.y} transform={aLEndroit(g.text, g.angle)} data-studio-cote-texte>à résoudre</text>
+        : <text x={g.text.x} y={g.text.y} transform={aLEndroit(g.text, g.angle)} data-studio-cote-texte {...SANS_TRADUCTION}>{g.label}</text>}
     </g>
   );
 }
@@ -50,7 +51,7 @@ export function TexteAnnotation({ t, ...p }: PropsElement & { t: StudioText }) {
   return (
     <g {...proprietes(p, t.id)} {...proprietesNom(p.noms, t.id)} className={`studio-texte${p.choisie ? " selected" : ""}${p.selectionnable ? "" : " verrouille"}`}
       data-studio-type={t.type} data-studio-calque={t.layerId ?? "default"} data-studio-texte={t.id}>
-      <text x={t.position.x} y={t.position.y} fontSize={t.height} textAnchor={ANCRE[t.justification]} transform={deg ? `rotate(${deg} ${t.position.x} ${t.position.y})` : undefined}
+      <text x={t.position.x} y={t.position.y} fontSize={t.height} textAnchor={ANCRE[t.justification]} transform={aLEndroit(t.position, deg)}
         {...SANS_TRADUCTION} data-studio-texte-contenu>{t.content}</text>
     </g>
   );

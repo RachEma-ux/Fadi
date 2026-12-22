@@ -202,7 +202,7 @@ try {
     const s = document.querySelector('svg[aria-label="Planche de dessin 2D"]');
     const l = s.querySelector("[data-studio-type=line] line");
     const q = s.createSVGPoint(); q.x = (l.x1.baseVal.value + l.x2.baseVal.value) / 2; q.y = (l.y1.baseVal.value + l.y2.baseVal.value) / 2;
-    const r = q.matrixTransform(s.getScreenCTM());
+    const r = q.matrixTransform(s.getScreenCTM().flipY());
     return { x: r.x, y: r.y };
   });
   const designes = () => planche.locator('[aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-objet") ?? e.getAttribute("data-studio-graphisme")));
@@ -225,7 +225,7 @@ try {
   // Mêmes coordonnées : chaque sommet de ligne de la planche (point SVG → écran par la CTM) tombe sur de l'encre du canevas.
   const encre = await page.evaluate(() => {
     const s = document.querySelector('svg[aria-label="Planche de dessin 2D"]'), k = document.querySelector("[data-studio-planche-canvas]");
-    const ctx = k.getContext("2d"), m = s.getScreenCTM(), rk = k.getBoundingClientRect(), dpr = k.width / rk.width;
+    const ctx = k.getContext("2d"), m = s.getScreenCTM().flipY(), rk = k.getBoundingClientRect(), dpr = k.width / rk.width;
     const pts = [...s.querySelectorAll("[data-studio-type=line] line")].slice(0, 40).map((l) => { const p = s.createSVGPoint(); p.x = (l.x1.baseVal.value + l.x2.baseVal.value) / 2; p.y = (l.y1.baseVal.value + l.y2.baseVal.value) / 2; return p.matrixTransform(m); });
     let touches = 0;
     for (const p of pts) {

@@ -7,7 +7,7 @@
  */
 import type { StudioPoint, StudioShape } from "@parcours/atelier-model";
 import { libelleRepere, type PointRepere, type Repere } from "../accrochage";
-import type { Cadre } from "../geometrie-2d";
+import { aLEndroit, type Cadre } from "../geometrie-2d";
 import type { StudioToolId } from "../raccourcis";
 import { rectangleEntre } from "../selection";
 import type { PointPose, RectangleSelection } from "../Dessin2D";
@@ -24,7 +24,7 @@ export interface PropsApercu {
   sommetsPoses: readonly StudioPoint[];
 }
 
-/** Symbole du repère, centré sur le point, de demi-taille `s` (mètres). */
+/** Symbole du repère (y vers le bas), centré sur le point, de demi-taille `s` (mètres). */
 function Symbole({ genre, p, s }: { genre: Repere["genre"]; p: StudioPoint; s: number }) {
   const { x, y } = p;
   switch (genre) {
@@ -56,8 +56,10 @@ function RepereAccrochage({ repere, cadre, r, ambiguite }: { repere: Repere; cad
       data-studio-accroche={repere.ancre ? `${repere.ancre.objectId}:${repere.ancre.anchor}` : undefined} data-studio-accroche-objets={repere.objets.join(" ") || undefined}
       data-studio-accroche-ambigu={ambiguite ? `${ambiguite.k + 1}/${ambiguite.n}` : undefined}>
       {guide && <line className="studio-guide" x1={guide.de.x} y1={guide.de.y} x2={guide.vers.x} y2={guide.vers.y} />}
-      <Symbole genre={repere.genre} p={p} s={s} />
-      <text x={p.x + s * 1.6} y={p.y - s * 1.6} fontSize={r * 2.6}>{libelleRepere(repere)}{ambiguite ? ` (${ambiguite.k + 1}/${ambiguite.n})` : ""}</text>
+      <g transform={aLEndroit(p)}>
+        <Symbole genre={repere.genre} p={p} s={s} />
+        <text x={p.x + s * 1.6} y={p.y - s * 1.6} fontSize={r * 2.6}>{libelleRepere(repere)}{ambiguite ? ` (${ambiguite.k + 1}/${ambiguite.n})` : ""}</text>
+      </g>
     </g>
   );
 }

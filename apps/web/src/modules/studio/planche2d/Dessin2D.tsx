@@ -14,7 +14,7 @@
 import { useCallback, useMemo, useRef, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import type { StudioDocument, StudioPoint, StudioShape } from "@parcours/atelier-model";
 import { estSelectionnable, estVisible } from "./calques";
-import { viewBox, type Cadre, type PointAccroche } from "./geometrie-2d";
+import { REPERE_DOCUMENT, viewBox, type Cadre, type PointAccroche } from "./geometrie-2d";
 import type { StudioToolId } from "./raccourcis";
 import type { ModeRectangle } from "./selection";
 import { nomsObjets } from "../noms-objets";
@@ -86,28 +86,30 @@ export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, sur
       onPointerMove={surSurvol} onPointerDown={surPointeurBas} onPointerUp={surPointeurHaut} onPointerCancel={surPointeurHaut} onClickCapture={surClicCapture} onClick={surPlanche}
       onAuxClick={(e) => e.preventDefault()}>
       <defs><pattern id="studio-grid" width={pas} height={pas} patternUnits="userSpaceOnUse"><path d={`M ${pas} 0 L 0 0 0 ${pas}`} fill="none" stroke="#dbe5eb" strokeWidth={pas * 0.025} /></pattern></defs>
-      <rect x={cadre.x} y={cadre.y} width={cadre.w} height={cadre.h} fill="url(#studio-grid)" data-studio-grille={pas} />
-      {architecture && <Architecture2D doc={doc} noms={noms} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
-      {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre} sansNoms={locauxSuperposes(doc)}
-        proprietes={(o) => ({ noms, choisie: selection.has(o.id), selectionnable: estSelectionnable(doc, o.layerId), surSelection, versPlanche: clicsVersPlanche(o) })} />}
-      {doc.objects.filter((o) => visible(o.layerId) && !estLocal(o)).map((o) => (
-        <Forme key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />
-      ))}
-      {(doc.dimensions ?? []).filter((d) => visible(d.layerId)).map((d) => (
-        <Cote key={d.id} d={d} noms={noms} choisie={selection.has(d.id)} selectionnable={estSelectionnable(doc, d.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(d)} />
-      ))}
-      {(doc.annotations ?? []).filter((a) => visible(a.layerId)).map((a) => (
-        <Annotation key={a.id} a={a} noms={noms} choisie={selection.has(a.id)} selectionnable={estSelectionnable(doc, a.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(a)} />
-      ))}
-      {(doc.graphismes ?? []).filter((g) => visible(g.layerId)).map((g) => (
-        <Graphisme key={g.id} g={g} noms={noms} choisie={selection.has(g.id)} selectionnable={estSelectionnable(doc, g.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(g)} />
-      ))}
-      {insertionsPosees(doc).filter((p) => visible(p.layerId)).map((p) => (
-        <Insertion key={p.id} p={p} noms={noms} nom={doc.blocs?.find((b) => b.id === p.insertion.bloc)?.nom ?? p.insertion.bloc} choisie={selection.has(p.id)} selectionnable={estSelectionnable(doc, p.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(p)} />
-      ))}
-      <MarquesContraintes doc={doc} taille={Math.max(cadre.w, cadre.h) / 60} />
-      <Apercu cadre={cadre} outil={outil} trace={trace} survol={survol} rectangle={rectangle} apercuForme={apercuForme} sommetsPoses={sommetsPoses} />
-      {superposition}
+      <g transform={REPERE_DOCUMENT}>
+        <rect x={cadre.x} y={cadre.y} width={cadre.w} height={cadre.h} fill="url(#studio-grid)" data-studio-grille={pas} />
+        {architecture && <Architecture2D doc={doc} noms={noms} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
+        {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre} sansNoms={locauxSuperposes(doc)}
+          proprietes={(o) => ({ noms, choisie: selection.has(o.id), selectionnable: estSelectionnable(doc, o.layerId), surSelection, versPlanche: clicsVersPlanche(o) })} />}
+        {doc.objects.filter((o) => visible(o.layerId) && !estLocal(o)).map((o) => (
+          <Forme key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />
+        ))}
+        {(doc.dimensions ?? []).filter((d) => visible(d.layerId)).map((d) => (
+          <Cote key={d.id} d={d} noms={noms} choisie={selection.has(d.id)} selectionnable={estSelectionnable(doc, d.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(d)} />
+        ))}
+        {(doc.annotations ?? []).filter((a) => visible(a.layerId)).map((a) => (
+          <Annotation key={a.id} a={a} noms={noms} choisie={selection.has(a.id)} selectionnable={estSelectionnable(doc, a.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(a)} />
+        ))}
+        {(doc.graphismes ?? []).filter((g) => visible(g.layerId)).map((g) => (
+          <Graphisme key={g.id} g={g} noms={noms} choisie={selection.has(g.id)} selectionnable={estSelectionnable(doc, g.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(g)} />
+        ))}
+        {insertionsPosees(doc).filter((p) => visible(p.layerId)).map((p) => (
+          <Insertion key={p.id} p={p} noms={noms} nom={doc.blocs?.find((b) => b.id === p.insertion.bloc)?.nom ?? p.insertion.bloc} choisie={selection.has(p.id)} selectionnable={estSelectionnable(doc, p.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(p)} />
+        ))}
+        <MarquesContraintes doc={doc} taille={Math.max(cadre.w, cadre.h) / 60} />
+        <Apercu cadre={cadre} outil={outil} trace={trace} survol={survol} rectangle={rectangle} apercuForme={apercuForme} sommetsPoses={sommetsPoses} />
+        {superposition}
+      </g>
     </svg>
     {moteur === "canvas" && <PlancheCanvas doc={doc} cadre={cadre} svgRef={interne} />}
   </>);

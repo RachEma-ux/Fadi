@@ -165,10 +165,9 @@ export interface Contexte2D {
 
 /**
  * Cadre d'affichage : la viewBox posée dans `largeur` × `hauteur` pixels (préservation des proportions, centrée, comme
- * SVG). `sy` = −1 : axe y retourné (planche 2D, dont l'écran descend avec y du document alors que le SVG exporté le
- * retourne) ; les angles des arcs et la rotation des textes suivent la réflexion.
+ * SVG).
  */
-export interface Cadre2D { echelle: number; ox: number; oy: number; sy?: 1 | -1 }
+export interface Cadre2D { echelle: number; ox: number; oy: number }
 export function cadreViewBox(vb: readonly [number, number, number, number], largeur: number, hauteur: number): Cadre2D {
   const echelle = Math.min(largeur / vb[2], hauteur / vb[3]);
   return { echelle, ox: (largeur - vb[2] * echelle) / 2 - vb[0] * echelle, oy: (hauteur - vb[3] * echelle) / 2 - vb[1] * echelle };
@@ -183,8 +182,8 @@ const ALIGN = { start: "left", middle: "center", end: "right" } as const;
  * l'échelle). `cadre` : cadre imposé (planche : sa vue courante), sinon celui de la viewBox dans `largeur` × `hauteur`.
  */
 export function dessinerCanvas(ctx: Contexte2D, scene: SceneSvg, largeur: number, hauteur: number, cadre?: Cadre2D): void {
-  const { echelle: s, ox, oy, sy = 1 } = cadre ?? cadreViewBox(scene.viewBox, largeur, hauteur);
-  const X = (x: number) => ox + x * s, Y = (y: number) => oy + sy * y * s;
+  const { echelle: s, ox, oy } = cadre ?? cadreViewBox(scene.viewBox, largeur, hauteur);
+  const X = (x: number) => ox + x * s, Y = (y: number) => oy + y * s;
   ctx.lineWidth = 1;
   ctx.strokeStyle = "#000";
   ctx.fillStyle = "#000";
@@ -205,7 +204,7 @@ export function dessinerCanvas(ctx: Contexte2D, scene: SceneSvg, largeur: number
           else if (c.c === "L") { ctx.lineTo(X(c.x), Y(c.y)); cx = c.x; cy = c.y; }
           else if (c.c === "A") {
             const a = arcCentre(cx, cy, c.r, c.grand, c.sens, c.x, c.y);
-            if (a) ctx.arc(X(a.cx), Y(a.cy), a.r * s, sy * a.debut, sy * a.fin, sy < 0 ? a.positif : !a.positif); else ctx.lineTo(X(c.x), Y(c.y));
+            if (a) ctx.arc(X(a.cx), Y(a.cy), a.r * s, a.debut, a.fin, !a.positif); else ctx.lineTo(X(c.x), Y(c.y));
             cx = c.x; cy = c.y;
           } else if (c.c === "C") { ctx.bezierCurveTo(X(c.x1), Y(c.y1), X(c.x2), Y(c.y2), X(c.x), Y(c.y)); cx = c.x; cy = c.y; }
           else ctx.closePath();
@@ -216,7 +215,7 @@ export function dessinerCanvas(ctx: Contexte2D, scene: SceneSvg, largeur: number
       case "texte":
         ctx.save();
         ctx.translate(X(p.x), Y(p.y));
-        if (p.rotation) ctx.rotate((sy * p.rotation * Math.PI) / 180);
+        if (p.rotation) ctx.rotate((p.rotation * Math.PI) / 180);
         ctx.font = `${p.taille * s}px sans-serif`;
         ctx.textAlign = ALIGN[p.ancre];
         ctx.fillText(p.contenu, 0, 0);
@@ -313,8 +312,7 @@ export function traitsSvg(scene: SceneSvg): Trait[] {
  * rotation lues de la transformation courante).
  */
 export function traitsCanvas(appels: readonly Appel[], cadre: Cadre2D): Trait[] {
-  const sy = cadre.sy ?? 1;
-  const ux = (x: number) => (x - cadre.ox) / cadre.echelle, uy = (y: number) => (sy * (y - cadre.oy)) / cadre.echelle;
+  const ux = (x: number) => (x - cadre.ox) / cadre.echelle, uy = (y: number) => (y - cadre.oy) / cadre.echelle;
   const out: Trait[] = [];
   let x = 0, y = 0, x0 = 0, y0 = 0, ouvert = false;
   const ANCRE: Record<string, string> = { left: "start", center: "middle", right: "end" };
@@ -335,8 +333,7 @@ export function traitsCanvas(appels: readonly Appel[], cadre: Cadre2D): Trait[] 
         const sx = cx + r * Math.cos(d), sya = cy + r * Math.sin(d);
         // Le contexte relie le point courant au départ de l'arc ; un départ confondu n'ajoute rien.
         if (ouvert && Math.hypot(sx - x, sya - y) > 1e-9 * Math.max(1, r)) out.push(segment(ux(x), uy(y), ux(sx), uy(sya), a.alpha));
-        // Réflexion (sy = −1) : angles opposés et sens inversé, ramenés dans le repère de l'utilisateur SVG.
-        out.push(sy < 0 ? arcPositif(ux(cx), uy(cy), r / cadre.echelle, -d, -f, anti !== 0, complet, a.alpha) : arcPositif(ux(cx), uy(cy), r / cadre.echelle, d, f, anti === 0, complet, a.alpha));
+        out.push(arcPositif(ux(cx), uy(cy), r / cadre.echelle, d, f, anti === 0, complet, a.alpha));
         x = cx + r * Math.cos(f); y = cy + r * Math.sin(f);
         if (!ouvert) { x0 = sx; y0 = sya; ouvert = true; }
         break;
@@ -345,7 +342,7 @@ export function traitsCanvas(appels: readonly Appel[], cadre: Cadre2D): Trait[] 
       case "fillText": {
         const [m0, m1, , , e, f] = a.m;
         const taille = Number(/^([\d.e+-]+)px/.exec(a.font ?? "")?.[1] ?? Number.NaN) / cadre.echelle;
-        const rot = (sy * Math.atan2(m1, m0) * 180) / Math.PI;
+        const rot = (Math.atan2(m1, m0) * 180) / Math.PI;
         out.push({ a: a.alpha, t: "texte", x: ux(e + m0 * a.args[0]!), y: uy(f + m1 * a.args[0]!), taille, rotation: Math.abs(rot) < 1e-12 ? 0 : rot, ancre: ANCRE[a.align ?? "left"] ?? "start", contenu: a.texte ?? "" });
         break;
       }

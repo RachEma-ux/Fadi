@@ -16,7 +16,7 @@ import {
 } from "../accrochage";
 import { estVisible } from "../calques";
 import type { PointPose, RectangleSelection } from "../Dessin2D";
-import { CADRE_INITIAL, type Cadre } from "../geometrie-2d";
+import { CADRE_INITIAL, matriceDocument, type Cadre } from "../geometrie-2d";
 import { pointPose } from "../accrochage/point-pose";
 import type { IdCommandeEditeur, StudioToolId } from "../raccourcis";
 import { ajouter, designationAuPoint, designationSuivante, modeRectangle, selectionParRectangle } from "../selection";
@@ -111,11 +111,11 @@ export function useGestesPlanche(o: OptionsGestes) {
   // ——— Point posé, accrochage ———
   /** Tolérance d'accrochage dans le repère du document (mètres). */
   function tolerance(): number {
-    const matrix = sheet.current?.getScreenCTM();
+    const matrix = matriceDocument(sheet.current);
     return matrix ? ACCROCHE_PX / Math.max(Math.abs(matrix.a), 1e-9) : 0;
   }
   function brut(e: { clientX: number; clientY: number }): StudioPoint | null {
-    const matrix = sheet.current?.getScreenCTM(); if (!matrix) return null;
+    const matrix = matriceDocument(sheet.current); if (!matrix) return null;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     return { x: p.x, y: p.y };
   }
@@ -133,7 +133,7 @@ export function useGestesPlanche(o: OptionsGestes) {
    */
   function pose(e: { clientX: number; clientY: number; shiftKey?: boolean }, exclure?: ReadonlySet<string>): PointRepere | null {
     const { drawing } = o;
-    const matrix = sheet.current?.getScreenCTM(); if (!matrix || !drawing || !index) return null;
+    const matrix = matriceDocument(sheet.current); if (!matrix || !drawing || !index) return null;
     const raw = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     const tol = ACCROCHE_PX / Math.max(Math.abs(matrix.a), 1e-9);
     const r = mesurerAccrochage(drawing.objects.length, () => resoudreTrace(index, { curseur: { x: raw.x, y: raw.y }, tolerance: tol, base, vue: vueVisible(matrix), exclure, verrouAngle, pasLongueur: o.accrocheGrille ? pas : 0.01 },

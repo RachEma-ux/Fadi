@@ -5,7 +5,7 @@
  *
  * Il trace la scène du document telle que l'export SVG la décrit (`exportStudioSvg`, lue en primitives par
  * `lirePrimitivesSvg`, la même scène que TEST-025) sur un canevas posé au-dessus de la planche SVG, au cadre de la vue
- * courante (axe y retourné : `sy = −1`). La planche SVG reste l'interface : désignation, accrochage, aperçu et
+ * courante. La planche SVG reste l'interface : désignation, accrochage, aperçu et
  * accessibilité (éléments et textes dans le document) ne dépendent pas du moteur ; seuls ses traits deviennent
  * transparents. Pur : ni React ni DOM (le contexte est injecté).
  */
@@ -22,12 +22,12 @@ export function scenePlanche(doc: StudioDocument): SceneSvg {
 }
 
 /**
- * Cadre Canvas de la vue de la planche : même placement que la `viewBox` SVG (proportions préservées, centrée), axe y
- * retourné (l'export écrit y SVG = −y du document ; la planche affiche y du document vers le bas).
+ * Cadre Canvas de la vue de la planche : même placement que la `viewBox` SVG (proportions préservées, centrée). L'export
+ * et la planche écrivent tous deux y SVG = −y du document.
  */
 export function cadrePlanche(c: Cadre, largeur: number, hauteur: number): Cadre2D {
   const echelle = Math.min(largeur / c.w, hauteur / c.h);
-  return { echelle, ox: (largeur - c.w * echelle) / 2 - c.x * echelle, oy: (hauteur - c.h * echelle) / 2 - c.y * echelle, sy: -1 };
+  return { echelle, ox: (largeur - c.w * echelle) / 2 - c.x * echelle, oy: (hauteur - c.h * echelle) / 2 + (c.y + c.h) * echelle };
 }
 
 /** Trace la scène dans le cadre de la vue (fond transparent : la planche SVG reste visible dessous). */

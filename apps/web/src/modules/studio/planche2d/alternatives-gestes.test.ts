@@ -133,7 +133,7 @@ describe("TR-EX-036 — chaque geste a une alternative au clavier ou par saisie 
       }
     }
     const c = { x: 0, y: 0, w: 20, h: 10 };
-    expect(TOUCHES_PANORAMIQUE.map((t) => panoramiqueClavier(c, t))).toEqual([{ ...c, x: -2 }, { ...c, x: 2 }, { ...c, y: -1 }, { ...c, y: 1 }]);
+    expect(TOUCHES_PANORAMIQUE.map((t) => panoramiqueClavier(c, t))).toEqual([{ ...c, x: -2 }, { ...c, x: 2 }, { ...c, y: 1 }, { ...c, y: -1 }]);
     expect(panoramiqueClavier(c, "ArrowRight", true)).toEqual({ ...c, x: 10 });
     expect(panoramiqueClavier(c, "a")).toBeNull();
   });
