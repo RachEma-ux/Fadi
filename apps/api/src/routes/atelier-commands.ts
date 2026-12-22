@@ -33,14 +33,14 @@ import { db } from "../db/client.js";
 import { atelierCommands, projects, users, type JournalKind } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, creerModeleVide, tailleModeleMo } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
+import { poidsLectureIfc, poidsLectureStep, refusEtudeLourde } from "../lib/lectures-poids.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
@@ -310,6 +310,12 @@ class ClientParti extends Error {}
 const LECTURE_LOURDE_MO = 40;
 const LIMITE_STEP = 64 * 1024 * 1024;
 
+/** Refuse un import que l'étude ne peut plus recevoir, avant de la charger. */
+async function controlerEtude(projectId: string, importMo: number): Promise<void> {
+  const message = refusEtudeLourde(await tailleModeleMo(db, projectId), importMo);
+  if (message) throw new EchecLot({ status: 413, revision: -1, reponse: { erreur: "etude-trop-lourde", message } });
+}
+
 /** Un import en cours : le projet admis, le fichier reçu, et la lecture à son tour. */
 interface ImportRecu {
   readonly project: AccessibleProject;
@@ -419,6 +425,7 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
     };
     const poser = async (essai: number): Promise<{ rapport: unknown; lots: number; revision: number } | null> => {
       const revision = (await db.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
+      await controlerEtude(project.id, poidsLectureIfc(lecture));
       const etat = (await chargerModele(db, project.id))?.etat ?? modeleVide();
       const { lots, rapport } = await parEtapes(etapesImportIfc(etat, lecture, { source }), undefined, verifier);
       if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
@@ -497,6 +504,7 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
     if (!(await toujoursAdmis(req, res, recu))) return;
     const nombre = lu.lecture.length;
     const nom = source.replace(/\.(step|stp)$/i, "");
+    await controlerEtude(project.id, poidsLectureStep(lu.lecture, octets.length));
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
       // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
       const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, lu.lecture[i]!); return e; };

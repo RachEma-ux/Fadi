@@ -5,7 +5,7 @@
  * complet à l'import. Le modèle en mémoire est l'état sur lequel les réducteurs purs s'exécutent ; la base n'est
  * jamais modifiée par une route hors du service de commandes (R9).
  */
-import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, inArray, getTableColumns, sql, type SQL } from "drizzle-orm";
 import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Probleme, Reference, Relation } from "@parcours/atelier-model";
 import { differentiel, modeleVide } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
@@ -182,4 +182,11 @@ export async function persisterDifferentiel(tx: Tx, projectId: string, avant: Mo
 export async function creerModeleVide(tx: Tx, projectId: string, nativeId: string): Promise<ModeleCharge> {
   await tx.insert(atelierSite).values({ projectId, parcelle: null, emprise: null, hypotheses: [], sources: [], structure: null, proprietes: {}, nativeId, updatedAt: new Date() }).onConflictDoNothing();
   return { etat: modeleVide(), nativeId };
+}
+
+/** Taille (Mo) des objets et des composants enregistrés d'un projet, telle que l'API la lit. */
+export async function tailleModeleMo(q: Querier, projectId: string): Promise<number> {
+  const octets = async (t: typeof atelierObjets | typeof atelierDefinitions, somme: SQL) => Number((await q.select({ n: sql<string>`coalesce(sum(${somme}), 0)` }).from(t).where(eq(t.projectId, projectId)))[0]?.n ?? 0);
+  const objets = await octets(atelierObjets, sql`octet_length(${atelierObjets.params}::text) + octet_length(${atelierObjets.proprietes}::text)`);
+  return (objets + (await octets(atelierDefinitions, sql`octet_length(${atelierDefinitions.params}::text)`))) / 1e6;
 }

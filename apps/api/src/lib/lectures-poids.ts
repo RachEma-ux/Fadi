@@ -39,3 +39,13 @@ export function poidsLectureIfc(l: LectureIfc): number {
 /** Le même poids pour les solides d'un fichier STEP : son texte suit chaque pose, sa géométrie est déjà calculée. */
 export const poidsLectureStep = (solides: readonly { readonly maillage: { readonly indices: { readonly length: number } } }[], octets: number): number =>
   (octets * OCTETS.caractere + (solides.reduce((n, s) => n + s.maillage.indices.length, 0) / 3) * OCTETS.triangle) / 1e6;
+
+/** Mémoire (Mo) que l'API accorde à une étude et à l'import qui s'y ajoute ; une étude chargée prend quatre fois sa taille stockée. */
+const ETUDE_MAX_MO = 500, CHARGEE = 4;
+/**
+ * Refus d'un import trop lourd pour l'étude qui le reçoit, ou `null`. Il ne porte que sur l'ajout : une étude déjà plus
+ * lourde s'ouvre et s'enregistre comme avant.
+ */
+export const refusEtudeLourde = (stockeMo: number, importMo: number): string | null =>
+  stockeMo * CHARGEE + importMo <= ETUDE_MAX_MO ? null
+    : `Ce projet contient déjà ${Math.round(stockeMo)} Mo de données : cet import serait trop lourd pour s'y ajouter. Rien n'a été posé, le projet reste modifiable. Importez un fichier plus léger, supprimez des objets importés devenus inutiles, ou posez ce fichier dans un nouveau projet.`;
