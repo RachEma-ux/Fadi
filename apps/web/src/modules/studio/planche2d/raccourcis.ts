@@ -16,7 +16,7 @@ export type IdCommandeEditeur =
   | "accrochage-milieu" | "accrochage-centre" | "accrochage-quadrant" | "accrochage-intersection"
   | "accrochage-perpendiculaire" | "accrochage-tangente" | "accrochage-parallele" | "accrochage-proche" | "accrochage-cible-suivante"
   | "reperage-orthogonal" | "reperage-polaire" | "pas-polaire"
-  | "importer-dxf" | "importer-ifc" | "modeles-externes" | "exporter-svg" | "exporter-dxf" | "exporter-ifc" | "feuille" | "dossier"
+  | "importer-dxf" | "importer-ifc" | "importer-planche" | "modeles-externes" | "exporter-svg" | "exporter-dxf" | "exporter-ifc" | "feuille" | "dossier"
   | "exporter-obj" | "exporter-stl" | "exporter-step" | "exporter-gltf" | "exporter-blender"
   | "exporter-png" | "echanges"
   | "illustration" | "agents"
@@ -33,7 +33,7 @@ export type IconeCommande =
   | "studio-snap-midpoint" | "studio-snap-center" | "studio-snap-quadrant" | "studio-snap-intersection"
   | "studio-snap-perpendicular" | "studio-snap-tangent" | "studio-snap-parallel" | "studio-snap-nearest" | "studio-snap-next"
   | "studio-track-ortho" | "studio-track-polar" | "studio-track-polar-step"
-  | "studio-import-dxf" | "studio-import-ifc" | "studio-external-models" | "studio-export-svg" | "studio-export-dxf" | "studio-export-ifc" | "studio-sheet" | "studio-dossier"
+  | "studio-import-dxf" | "studio-import-ifc" | "studio-import-planche" | "studio-external-models" | "studio-export-svg" | "studio-export-dxf" | "studio-export-ifc" | "studio-sheet" | "studio-dossier"
   | "studio-export-obj" | "studio-export-stl" | "studio-export-step" | "studio-export-gltf" | "studio-export-blender"
   | "studio-export-png" | "studio-exchanges"
   | "studio-illustration" | "studio-agents"
@@ -119,6 +119,9 @@ export const COMMANDES_EDITEUR: readonly CommandeEditeur[] = Object.freeze([
   { id: "importer-ifc", libelleFR: "Importer IFC", raccourci: "Shift+F9", iconeSymbolique: "studio-import-ifc", groupe: "import", ecrit: true },
   // Modèles externes (lot F3, TR-EX-066) : réception, comparaison, acceptation ou refus ; Maj+F2 (F2 est « Mettre à jour la
   // scène »), libre et non réservé. Lecture admise (un lecteur consulte la liste et le journal).
+  // Copie d'une Planche du compte (IP-1b) : Inser, la touche qui insère ; la série Ctrl+Maj+F1 à F12 est entièrement prise.
+  // Libre et non réservée ; sans effet dans un champ de saisie, comme toute commande sans `dansUnChamp`.
+  { id: "importer-planche", libelleFR: "Importer depuis la Planche", raccourci: "Insert", iconeSymbolique: "studio-import-planche", groupe: "import", ecrit: true },
   { id: "modeles-externes", libelleFR: "Modèles externes", raccourci: "Shift+F2", iconeSymbolique: "studio-external-models", groupe: "import", ecrit: false },
   { id: "exporter-svg", libelleFR: "Exporter SVG", raccourci: "Shift+V", iconeSymbolique: "studio-export-svg", groupe: "export", ecrit: false, telechargement: "svg" },
   { id: "exporter-dxf", libelleFR: "Exporter DXF", raccourci: "Shift+X", iconeSymbolique: "studio-export-dxf", groupe: "export", ecrit: false, telechargement: "dxf" },
@@ -274,7 +277,7 @@ export function actifDansUnChamp(c: string | null): boolean {
 
 /** Libellé affiché d'un raccourci (Maj, Suppr, Espace, Échap), traduit ensuite par le dictionnaire anglais. */
 export function libelleRaccourci(r: string): string {
-  return r.split("+").map((p) => ({ Shift: "Maj", Delete: "Suppr", Space: "Espace", Escape: "Échap", Enter: "Entrée ↵" })[p] ?? p).join("+");
+  return r.split("+").map((p) => ({ Shift: "Maj", Delete: "Suppr", Insert: "Inser", Space: "Espace", Escape: "Échap", Enter: "Entrée ↵" })[p] ?? p).join("+");
 }
 
 /** Valeur `aria-keyshortcuts` (WAI-ARIA : Control, Shift, Delete, Space, Escape). */

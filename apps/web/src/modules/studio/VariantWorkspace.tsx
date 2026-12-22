@@ -68,6 +68,8 @@ import { CATALOGUE, type EntreeCatalogue } from "./planche2d/catalogue";
 import { raisonEntree, type EtatDroit } from "./variante/droits";
 import { Dessin2D, type PointPose } from "./planche2d/Dessin2D";
 import { cadrer, emprise } from "./planche2d/geometrie-2d";
+import { SourcePlanche } from "./import/DialogueImportPlanche";
+import { niveauDAccueil, NOM_PLANCHE_VIDE, sourcesPlanche } from "./import/planche-client";
 import { PanneauCalques } from "./planche2d/PanneauCalques";
 import { COMMANDES_EDITEUR, OUTILS_BATIMENT, OUTILS_MODES, OUTILS_VOLUME_LIBRE, OUTILS_TRACE, type CibleRaccourci, type CommandeEditeur, type IdCommandeEditeur, type StudioToolEntry, type StudioToolId } from "./planche2d/raccourcis";
 import { basculer, commandesDeplacement, elements, estForme, selectionValide, toutSelectionnable, type Element2D } from "./planche2d/selection";
@@ -271,6 +273,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const [panneauxOuverts, setPanneauxOuverts] = useState(true);
   // Vue par niveau (lot W3-B) : la planche et la vue 3D montrent les objets d'un niveau ; les commandes visent le document entier.
   const [vueNiveau, setVueNiveau] = useState<ChoixVueNiveau>(null);
+  // Niveau choisi par l'import d'une Planche pour rendre le plan lisible : la vue 3D garde alors tous les niveaux.
+  const [niveauDuPlanSeul, setNiveauDuPlanSeul] = useState(false);
   const [masquerLibres, setMasquerLibres] = useState(false);
   const ecran = useRef<HTMLDivElement>(null);
   // Architecture (A.4) : paramètres saisis des outils Mur / Ouverture et objet architectural sélectionné (2D ou 3D).
@@ -531,6 +535,25 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       return true;
     } catch (e) { setError(messageRefus(e)); return false; }
   }
+  /** Copie d'une Planche : plan cadré sur un seul niveau, sinon ils se superposent. Rend la phrase qui le dit. */
+  function montrerPlanche(doc: StudioDocument): string {
+    const niveau = niveauDAccueil(doc);
+    if (niveau !== null) { setVueNiveau(niveau); setNiveauDuPlanSeul(true); }
+    poserCadre(cadrer(emprise(niveau === null ? doc : studioVueNiveau(doc, niveau), (l) => estVisible(doc, l))));
+    return niveau === null ? "" : `Le plan montre un seul niveau : « ${doc.niveaux?.find((n) => n.id === niveau)?.nom ?? ""} » ; l’outil Niveau permet d’en changer.`;
+  }
+  function montrerImportPlanche(cs: StudioCommand[], nom: string) {
+    if (!brouillon) return;
+    const suite = montrerPlanche(documentBrouillon(appliquerBrouillon(brouillon, cs)));
+    setInfo(`Planche « ${nom.trim() || NOM_PLANCHE_VIDE} » ajoutée au brouillon. Enregistrez pour l’envoyer au serveur.${suite ? ` ${suite}` : ""}`);
+  }
+  // Même vue à l'ouverture d'une variante qui porte une copie de Planche, une fois par ouverture.
+  const plancheMontree = useRef(false);
+  useEffect(() => {
+    if (loading || !drawing || plancheMontree.current) return;
+    plancheMontree.current = true;
+    if (sourcesPlanche(drawing).length) setInfo(montrerPlanche(drawing));
+  }, [loading, !!drawing]);
   const layerId = () => layerIdPour(actif?.id ?? STUDIO_DEFAULT_LAYER_ID);
   const creation = (): ContexteCreation => ({
     nouvelId: () => crypto.randomUUID(), layerId: layerId(), decalageCote: values.offset, rayonAngulaire: values.ra,
@@ -764,6 +787,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       case "agents": return setDialogue("agents");
       case "importer-dxf": return setDialogue("import-dxf");
       case "importer-ifc": return setDialogue("import-ifc");
+      case "importer-planche": return setDialogue("import-planche");
       case "modeles-externes": return setDialogue("modeles-externes");
       case "feuille": return setDialogue("feuille");
       case "dossier": return setDialogue("dossier");
@@ -916,7 +940,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         moteur={moteur2d.moteur} />
       {moteur2d.verdict && <p className="studio-moteur-planche" role="status" data-studio-moteur-etat={moteur2d.moteur}>{texteMoteurPlanche(moteur2d)}</p>}
     </div>}
-    {vue3d && <div className="studio-canevas-3d" data-studio-vue-niveau-active={choixNiveau ?? ""}><Vue3D doc={docVue ?? drawing} outil={tool} modifiable={writable} navigation={navigation3d} coupe={coupe3d} selection={solide3d} layerId={actif?.id ?? STUDIO_DEFAULT_LAYER_ID}
+    {vue3d && <div className="studio-canevas-3d" data-studio-vue-niveau-active={(niveauDuPlanSeul ? null : choixNiveau) ?? ""}><Vue3D doc={(niveauDuPlanSeul ? drawing : docVue) ?? drawing} outil={tool} modifiable={writable} navigation={navigation3d} coupe={coupe3d} selection={solide3d} layerId={actif?.id ?? STUDIO_DEFAULT_LAYER_ID}
       surSelection={setSolide3d} surCommandes={apply} selectionArchitecture={panneauArchi} surSelectionArchitecture={(id) => (id ? choisirArchitecture(id, false) : setSelectionArchi(null))}
       demande={demande3d} surDemandeTraitee={() => setDemande3d(null)} surNavigation={setNavigation3d} remplir
       cameraPartagee={enDirect && tr.suit && !presenteEnDirect ? cameraPartagee : cameraAnnotation} surCameraLocale={partagerCamera}
@@ -949,7 +973,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
             architecture={<><PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
               contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
-                surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={setVueNiveau} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
+                surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
               values={values} surValeur={(k, v) => setValues(x => ({ ...x, [k]: v }))} modeArc={modeArc} surModeArc={m => { setModeArc(m); cancelTrace(); }}
               sommetsTexte={sommetsTexte} surSommets={setSommetsTexte} fermee={fermee} surFermee={setFermee} surSoumettre={numeric} texte={texteSaisi} surTexte={setTexteSaisi} />}
@@ -991,6 +1015,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   return <section className="studio-workspace" ref={shell} aria-label="Studio" data-studio-variante={autonome ? undefined : variantId} data-studio-console-outil={autonome ? "" : undefined} data-studio-revision-vue={historical ? revisionId : undefined}
     data-studio-domaine-affiche={domaineActif} data-studio-affichage={affichage} data-studio-telephone={telephone ? "" : undefined}>
     <TitreEspace context={context} />
+    {drawing && <SourcePlanche doc={drawing} />}
     <div className="studio-ecran" ref={ecran} style={hauteur ? { height: hauteur } : undefined}>
       {/* Barre de l'espace, persistante en haut quel que soit le domaine (téléphone compris) : domaines, planches, phase,
           actions de l'espace et commentaires. */}
@@ -1035,6 +1060,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     <DialoguesStudio dialogue={dialogue} surFermer={() => setDialogue(null)} disponible={entreeDisponible} raison={raisonDe} surExecuter={executerEntree} drawing={drawing} modifiable={writable}
       surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${r.rapport.entites.total} objet(s) natif(s), ${r.rapport.nonNatifsTotal} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
+      surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
       ecritureServeur={!historical && context.canWrite}
       revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
       cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, ...revisionAffichee }, utilisateur: user })}

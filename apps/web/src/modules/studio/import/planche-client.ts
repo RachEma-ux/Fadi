@@ -1,0 +1,116 @@
+/**
+ * Client de l'import de la Planche (lot IP-1b, routes `/studio/api/planches`) et libellés du bilan. Studio ne connaît
+ * pas le modèle de la Planche : le serveur convertit et rend des commandes Studio ordinaires, avec le compte de ce qui
+ * est repris, converti ou laissé. Pur hors des deux lectures réseau.
+ */
+import type { StudioCommand, StudioDocument, StudioSourceExterne } from "@parcours/atelier-model";
+import { apiRequest } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
+
+export interface PlancheDuCompte { id: string; nom: string; version: number; enregistreeLe: string; niveaux: number; vide: boolean }
+export interface LigneBilan { code: string; nombre: number; ecart?: number }
+export interface BilanImport { repris: LigneBilan[]; converti: LigneBilan[]; absent: LigneBilan[] }
+interface Entete { planche: Pick<PlancheDuCompte, "id" | "nom" | "version" | "enregistreeLe">; convertisseur: string }
+export type MotifRefusPlanche = "vide" | "position" | "limites" | "illisible";
+export type ImportPret = Entete & { statut: "pret"; empreinteSha256: string; commandes: StudioCommand[]; objets: number; bilan: BilanImport };
+export type ImportPlanche = ImportPret | (Entete & { statut: "refuse"; motif: MotifRefusPlanche });
+
+const RACINE = "/studio/api/planches";
+export const lirePlanches = (): Promise<{ planches: PlancheDuCompte[] }> => apiRequest(RACINE);
+export const lireImportPlanche = (id: string): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`);
+
+export const NOM_PLANCHE_VIDE = "Planche sans titre";
+export const dateCourte = (iso: string): string => new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+
+/** Provenance de la copie : la Planche, sa version et son empreinte ; jamais une position ni un lien permanent. */
+export const sourcePlanche = (r: ImportPret, id: string, recuLe: string): StudioSourceExterne => ({
+  id, type: "source", format: "planche", versionFormat: r.convertisseur, nomFichier: r.planche.nom.trim() || NOM_PLANCHE_VIDE, empreinteSha256: r.empreinteSha256, recuLe,
+  auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null, objets: r.objets,
+  planche: { id: r.planche.id, version: r.planche.version, enregistreeLe: r.planche.enregistreeLe, convertisseur: r.convertisseur },
+});
+export const sourcesPlanche = (doc: Pick<StudioDocument, "sources">): StudioSourceExterne[] => (doc.sources ?? []).filter((s) => s.format === "planche");
+
+/** Niveau montré en plan après l'import : celui qui porte des ouvrages et dont la cote est la plus proche de zéro. */
+export function niveauDAccueil(doc: Pick<StudioDocument, "niveaux" | "architecture">): string | null {
+  const portes = new Set((doc.architecture ?? []).flatMap((x) => ("niveauId" in x && x.niveauId ? [x.niveauId] : [])));
+  return (doc.niveaux ?? []).filter((n) => portes.has(n.id)).sort((a, b) => Math.abs(a.cote) - Math.abs(b.cote) || b.cote - a.cote)[0]?.id ?? null;
+}
+
+export const MESSAGES_REFUS_PLANCHE: Readonly<Record<MotifRefusPlanche, string>> = {
+  vide: "Cette Planche ne contient aucun mur, dalle, forme ni scène.",
+  position: "Cette Planche est dessinée en coordonnées géographiques : sa copie montrerait la position du site aux membres du projet.",
+  limites: "Cette Planche dépasse les limites d’une variante Studio.",
+  illisible: "Le dessin de cette Planche est illisible.",
+};
+
+type Libelle = readonly [un: string, plusieurs: string];
+/** Libellé d'une ligne : `n` est remplacé par le nombre ; un code inconnu reste compté, sous son code. */
+const LIBELLES: Readonly<Record<string, Libelle>> = {
+  niveaux: ["n niveau, avec son nom et son altitude", "n niveaux, avec leur nom et leur altitude"],
+  murs: ["n mur : tracé, épaisseur, hauteur, niveau", "n murs : tracé, épaisseur, hauteur, niveau"],
+  portes: ["n porte : place, largeur, hauteur", "n portes : place, largeur, hauteur"],
+  fenetres: ["n fenêtre : place, largeur, hauteur, allège", "n fenêtres : place, largeur, hauteur, allège"],
+  baies: ["n baie libre : place, largeur, hauteur", "n baies libres : place, largeur, hauteur"],
+  dalles: ["n dalle, avec ses vides", "n dalles, avec leurs vides"],
+  poteaux: ["n poteau", "n poteaux"],
+  couleurs: ["Couleur de n matière", "Couleur de n matières"],
+  scenes: ["n scène : point de vue, cible, champ de vision", "n scènes : point de vue, cible, champ de vision"],
+  "angles-murs": ["n mur d’angle : son bout en biais devient droit, même volume", "n murs d’angle : leur bout en biais devient droit, même volume"],
+  "murs-ecart": ["n mur dont le volume change", "n murs dont le volume change"],
+  "dalles-ecart": ["n dalle dont le volume change", "n dalles dont le volume change"],
+  "poteaux-ecart": ["n poteau dont le volume change", "n poteaux dont le volume change"],
+  "formes-escaliers": ["n volée ou palier d’escalier : forme exacte, sans quantités", "n volées et paliers d’escalier : formes exactes, sans quantités"],
+  "formes-toitures": ["n toiture : forme exacte, sans quantités", "n toitures : formes exactes, sans quantités"],
+  "formes-lineaires": ["n élément linéaire : forme exacte, sans quantités", "n éléments linéaires : formes exactes, sans quantités"],
+  "formes-plaques": ["n panneau : forme exacte, sans quantités", "n panneaux : formes exactes, sans quantités"],
+  "formes-revetements": ["n revêtement : forme exacte, sans quantités", "n revêtements : formes exactes, sans quantités"],
+  "formes-autres": ["n autre forme exacte, sans quantités", "n autres formes exactes, sans quantités"],
+  "couleurs-principales": ["n objet à plusieurs matières : couleur de la plus grande", "n objets à plusieurs matières : couleur de la plus grande"],
+  transparences: ["n transparence rendue par la finition verre, sans sa valeur", "n transparences rendues par la finition verre, sans leur valeur"],
+  locaux: ["n local : contour et nom, sur un calque masqué au départ", "n locaux : contour et nom, sur des calques masqués au départ"],
+  "sens-ouverture": ["Vantaux, sens d’ouverture et repère de n baie", "Vantaux, sens d’ouverture et repère de n baies"],
+  "baies-mur-forme": ["n baie d’un mur importé comme forme", "n baies de murs importés comme formes"],
+  "couches-mur": ["Couches de n mur", "Couches de n murs"],
+  "formes-refusees": ["n forme refusée par Studio", "n formes refusées par Studio"],
+  "objets-masques": ["n objet masqué dans la Planche", "n objets masqués dans la Planche"],
+  "couleurs-refusees": ["Couleur de n objet", "Couleur de n objets"],
+  "noms-matieres": ["Nom de n matière", "Nom de n matières"],
+  "textures-matieres": ["Texture de n matière", "Texture de n matières"],
+  "locaux-ouverts": ["n local sans contour fermé", "n locaux sans contour fermé"],
+  "scenes-refusees": ["n scène refusée par Studio", "n scènes refusées par Studio"],
+  "ombres-scenes": ["Ombres de n scène", "Ombres de n scènes"],
+  "etats-scenes": ["État affiché de n scène", "États affichés de n scènes"],
+  "surfaces-libres": ["n surface libre", "n surfaces libres"],
+  "traits-libres": ["n trait libre", "n traits libres"],
+  annotations: ["n cote, texte ou repère", "n cotes, textes et repères"],
+  "famille:planDeVol": ["Plan de vol", "Plan de vol"],
+  "famille:parcoursVisite": ["Parcours de visite", "Parcours de visite"],
+  "famille:repere": ["Repère du dessin", "Repère du dessin"],
+  emplacement: ["Emplacement du site : jamais copié dans Studio", "Emplacement du site : jamais copié dans Studio"],
+};
+const NOMBRES = (n: number) => n.toLocaleString(LOCALE);
+export function libelleLigne({ code, nombre }: LigneBilan): string {
+  const l = LIBELLES[code];
+  if (!l) return `Autre donnée non reprise (${code}) : ${NOMBRES(nombre)}`;
+  return l[nombre > 1 ? 1 : 0].replace(/\bn\b/, NOMBRES(nombre));
+}
+
+const compter = (l: readonly LigneBilan[], codes: (c: string) => boolean) => l.reduce((t, x) => t + (codes(x.code) ? x.nombre : 0), 0);
+const quantite = (n: number, [un, plusieurs]: Libelle): string[] => (n ? [`${NOMBRES(n)} ${n > 1 ? plusieurs : un}`] : []);
+
+/** Résumés d'une ligne des trois sections, par morceaux courts (chacun se traduit seul). */
+export function resumes({ repris, converti, absent }: BilanImport): { repris: string[]; converti: string[]; absent: string[] } {
+  const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
+  const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
+  const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "emplacement"].includes(x));
+  return {
+    repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
+      ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
+      ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("scenes", ["scène", "scènes"])],
+    converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x.startsWith("formes-"), ["forme en volume sans quantités", "formes en volume sans quantités"]),
+      ...c((x) => x === "locaux", ["local en contour nommé", "locaux en contour nommé"]), ...c((x) => x === "angles-murs", ["mur d’angle à bout droit", "murs d’angle à bout droit"])],
+    absent: [...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+      ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
+  };
+}

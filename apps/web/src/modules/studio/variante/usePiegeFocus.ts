@@ -1,0 +1,69 @@
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { appartientAuDialogue, focalisables, suivantDansLePiege } from "./piege-focus";
+
+/** Piège du focus de la boîte ouverte ; rend le focus à l'élément d'origine à la fermeture. */
+export function usePiegeFocus(dialogue: string | null, surFermer: () => void) {
+  const ouvert = dialogue !== null;
+  const zone = useRef<HTMLDivElement>(null);
+  const origine = useRef<HTMLElement | null>(null);
+  const fermer = useRef(surFermer);
+  fermer.current = surFermer;
+  // L'élément d'origine est relevé au rendu qui ouvre la boîte, avant que celle-ci ne prenne le focus.
+  if (ouvert && !origine.current && typeof document !== "undefined") {
+    const actif = document.activeElement;
+    origine.current = actif instanceof HTMLElement && actif !== document.body ? actif : null;
+    if (!origine.current) origine.current = document.body;
+  }
+  const boite = () => zone.current?.querySelector<HTMLElement>('[role="dialog"]') ?? null;
+  // Clé : l'identité de la boîte. Passer directement d'une boîte à une autre (Outils → palette) donne le focus à la
+  // nouvelle, si son contenu ne l'a pas déjà pris (feuille, import).
+  useEffect(() => {
+    if (!dialogue) return;
+    const b = boite();
+    if (b && !appartientAuDialogue(document.activeElement, b)) (focalisables(b)[0] ?? b).focus();
+  }, [dialogue]);
+  // Écouteurs et retour du focus : liés à l'ouverture seule (l'origine reste celle de la première boîte ouverte).
+  useEffect(() => {
+    if (!ouvert) return;
+    // Un focus pris hors de la boîte y revient, sauf dans un portail qui lui appartient (data-studio-dialogue-portail).
+    const surFocus = (e: FocusEvent) => {
+      const d = boite();
+      if (d && e.target instanceof Element && !appartientAuDialogue(e.target, d)) (focalisables(d)[0] ?? d).focus();
+    };
+    // Échap ferme la boîte même si le focus s'en est perdu (sur le corps de la page).
+    const surTouche = (e: globalThis.KeyboardEvent) => {
+      const d = boite();
+      if (e.key === "Escape" && d && !appartientAuDialogue(document.activeElement, d)) { e.preventDefault(); fermer.current(); }
+    };
+    document.addEventListener("focusin", surFocus);
+    document.addEventListener("keydown", surTouche);
+    const depart = origine.current;
+    return () => {
+      document.removeEventListener("focusin", surFocus);
+      document.removeEventListener("keydown", surTouche);
+      origine.current = null;
+      // Après la fermeture, le focus revient à l'élément d'origine (s'il est encore là et que rien d'autre ne l'a pris).
+      queueMicrotask(() => {
+        const perdu = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+        if (!perdu || !depart || depart === document.body || !depart.isConnected) return;
+        // Origine rangée dans un menu refermé de la barre compacte : le focus revient au bouton « ▾ » de ce menu.
+        const menu = depart.closest<HTMLElement>("[data-studio-menu-liste][hidden]");
+        const bouton = menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null;
+        (bouton ?? depart).focus();
+      });
+    };
+  }, [ouvert]);
+  const tabulation = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") return;
+    const d = zone.current?.querySelector<HTMLElement>('[role="dialog"]');
+    if (!d) return;
+    // Dans un portail de la boîte, Tab suit l'ordre du portail (le navigateur).
+    if (document.activeElement && !d.contains(document.activeElement) && appartientAuDialogue(document.activeElement, d)) return;
+    const liste = focalisables(d);
+    const i = liste.indexOf(document.activeElement as HTMLElement);
+    const k = suivantDansLePiege(liste.length, i, e.shiftKey);
+    if (liste.length === 0) { e.preventDefault(); d.focus(); return; }
+    if (k !== null) { e.preventDefault(); liste[k]!.focus(); }
+  };
+  return { zone, tabulation };
+}

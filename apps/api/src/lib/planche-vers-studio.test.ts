@@ -1,0 +1,77 @@
+/** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
+import { describe, expect, it } from "vitest";
+import { applyStudioCommands, newStudioDocument, type StudioDocument } from "@parcours/atelier-model";
+import {
+  ajouterNiveau, ajouterRectangle, ajouterScenes, creerLocal, modeleVide, poserBaie, poserDalle, poserMurs, v3, type Modele,
+} from "@parcours/sandbox-planche-model";
+import { convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
+
+type Ok<T> = Extract<T, { ok: true }>;
+const oui = <T extends { ok: boolean }>(r: T): Ok<T> => { if (!r.ok) throw new Error(JSON.stringify(r)); return r as Ok<T>; };
+const pret = (r: ConversionPlanche) => { if (r.statut !== "pret") throw new Error(r.motif); return r; };
+const nombre = (l: readonly { code: string; nombre: number }[], code: string) => l.find((x) => x.code === code)?.nombre ?? 0;
+const ouvrir = (r: ConversionPlanche): StudioDocument => applyStudioCommands(newStudioDocument("d"), pret(r).commandes);
+const MUR = { epaisseur: 0.2, hauteur: 3, reference: "axe" } as const;
+
+/** Un angle (deux murs en L), un refend en T, une porte, une fenêtre et une dalle à deux vides. */
+function maison(): Modele {
+  let m = oui(ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 })).modele;
+  const murs = oui(poserMurs(m, [[v3(0, 0, 0), v3(8, 0, 0)], [v3(8, 0, 0), v3(8, 6, 0)], [v3(3, 0, 0), v3(3, 5, 0)]], MUR));
+  m = murs.modele;
+  m = oui(poserBaie(m, murs.ids[0]!, { genre: "porte", distance: 1, largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" })).modele;
+  m = oui(poserBaie(m, murs.ids[1]!, { genre: "fenetre", distance: 2, largeur: 1.2, hauteur: 1.2, allege: 0.9, vantaux: 2, main: "gauche", cote: "gauche" })).modele;
+  const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
+  return oui(poserDalle(m, carre(0, 0, 10), [carre(1, 1, 1), carre(5, 5, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
+}
+
+describe("convertirPlanche", () => {
+  it("reprend niveaux, murs, baies et dalle percée au même volume, angles et raccords en T compris", () => {
+    const r = pret(convertirPlanche(maison(), "pl-a"));
+    const { repris, converti, absent } = r.bilan;
+    expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 3, 1, 1, 1]);
+    expect(converti.filter((l) => l.ecart !== undefined)).toEqual([]);
+    expect(nombre(converti, "angles-murs")).toBe(2);
+    expect(nombre(absent, "sens-ouverture")).toBe(2);
+    const doc = ouvrir(r);
+    expect(doc.niveaux?.map((n) => n.nom)).toEqual(["Rez"]);
+    const dalle = doc.architecture?.find((x) => x.type === "slab");
+    expect(dalle).toMatchObject({ thickness: 0.25, base: -0.25 });
+    expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
+  });
+
+  it("rend les mêmes commandes pour la même Planche, et des identifiants propres à chaque préfixe", () => {
+    const m = maison();
+    expect(convertirPlanche(m, "pl-a")).toEqual(convertirPlanche(m, "pl-a"));
+    const deux = [...pret(convertirPlanche(m, "pl-a")).commandes, ...pret(convertirPlanche(m, "pl-b")).commandes];
+    expect(() => applyStudioCommands(newStudioDocument("d"), deux)).not.toThrow();
+  });
+
+  it("local fermé : contour et nom sur un calque masqué ; scène reprise ; surface libre comptée", () => {
+    const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const avec = oui(creerLocal(a, Object.keys(a.racine.faces)[0]!, { numero: "01", nom: "Séjour" } as never)).modele;
+    const b = ajouterRectangle(avec, v3(10, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const m = ajouterScenes(b, [{ nom: "Entrée", position: v3(5, -5, 2), cible: v3(2, 1, 1), champDeVision: 40, projection: "perspective" }]).modele;
+    const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
+    expect([nombre(r.bilan.converti, "locaux"), nombre(r.bilan.repris, "scenes"), nombre(r.bilan.absent, "surfaces-libres")]).toEqual([1, 1, 1]);
+    expect(doc.objects.map((o) => o.type)).toEqual(["polyline"]);
+    expect(doc.annotations).toMatchObject([{ type: "text", content: "01 Séjour" }]);
+    expect(doc.layers?.filter((l) => l.name.startsWith("Locaux")).map((l) => l.visible)).toEqual([false]);
+    expect(doc.scenes).toHaveLength(1);
+  });
+
+  it("refuse une Planche vide, et un dessin posé en coordonnées géographiques (sa position se lirait dans ses nombres)", () => {
+    expect(convertirPlanche(modeleVide(), "pl-a")).toEqual({ statut: "refuse", motif: "vide" });
+    const loin = oui(poserMurs(modeleVide(), [[v3(312_450, 336_120, 0), v3(312_458, 336_120, 0)]], MUR)).modele;
+    expect(convertirPlanche(loin, "pl-a")).toEqual({ statut: "refuse", motif: "position" });
+  });
+
+  it("compte toute famille qu’il ne connaît pas, et ne recopie jamais l’Emplacement", () => {
+    const m = maison();
+    const secret = { latitude: 33.123456, longitude: -7.654321 };
+    const marque = { ...m, annotations: { ...m.annotations, reglages: { ...m.annotations?.reglages, emplacement: secret }, familleFuture: { a: 1, b: 2 } } } as unknown as Modele;
+    const r = pret(convertirPlanche(marque, "pl-a"));
+    expect(nombre(r.bilan.absent, "famille:familleFuture")).toBe(2);
+    expect(nombre(r.bilan.absent, "emplacement")).toBe(1);
+    expect(JSON.stringify(r)).not.toMatch(/33\.123456|7\.654321|latitude|longitude/);
+  });
+});
