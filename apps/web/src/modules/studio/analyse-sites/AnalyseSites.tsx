@@ -25,7 +25,7 @@ import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe, type M
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
-import { cadrageRepris, cadrageRetrouve, declarerCadrage, memeCadrage, type CadrageDeCote, type FormulaireCadrage } from "../../../lib/cadrage-studio05";
+import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, declarerCadrage, memeCadrage, type CadrageDeCote, type FormulaireCadrage } from "../../../lib/cadrage-studio05";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
@@ -141,10 +141,11 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   retourAnalyseEconomique?: ReactNode;
 }) {
   const { user } = useAuth();
-  return <EtudeAutonome key={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+  return <EtudeAutonome key={user?.id} compte={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
 }
 
-function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
+function EtudeAutonome({ compte, onglet, retourAnalyseEconomique }: {
+  compte: string | undefined;
   onglet: Onglet;
   retourAnalyseEconomique?: ReactNode;
 }) {
@@ -242,7 +243,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   }, [mode, vue]);
   const cadrage = useRef<CadrageDeCote>({ etude: null, formulaire: form, base: form });
   useLayoutEffect(() => { cadrage.current = { etude: idEtude ?? null, formulaire: form, base: formEnregistre }; });
-  useLayoutEffect(() => { cadrageRepris(null); return declarerCadrage(() => cadrage.current); }, []);
+  // Repris d'un fichier : son auteur peut être un autre compte, rien n'en est mis de côté tant que l'étude n'est pas enregistrée ici.
+  const texteImporte = useRef(false);
+  useLayoutEffect(() => { cadrageRepris(null); return declarerCadrage(compte, () => (texteImporte.current ? null : cadrage.current)); }, [compte]);
   const brouillon: BrouillonEtude = avecContextesGeoData({
     ...reprise,
     schema: "studio05-brouillon/1",
@@ -331,6 +334,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   }
 
   function lierEtude(version: VersionLiee, formulaire: FormulaireCadrage, ouverture: boolean): string | null {
+    if (!ouverture) for (const id of new Set([versionLiee?.id ?? null, version.id])) cadrageEnregistre(id);
+    texteImporte.current = false;
     setVersionLiee(version);
     setFormEnregistre(formulaire);
     // Une révision de l'historique se consulte telle quelle : le texte retrouvé attend l'étude courante.
@@ -523,6 +528,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                         <p>Remplacer le brouillon par cette configuration ?</p>
                         <strong>{importation.configuration.cadre.nom}</strong>
                         <button type="button" onClick={() => {
+                          texteImporte.current = true;
                           appliquerImport(importation.configuration);
                           setVersionLiee(null);
                           setClePersistance(cle => cle + 1);

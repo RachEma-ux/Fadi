@@ -46,7 +46,9 @@ export function sessionValid(s: SessionTimes, role: PlatformRole, now: Date): bo
  */
 export function expirationSimple(s: SessionTimes & { mfaPending: boolean }, u: { platformRole: PlatformRole; status: AccountStatus; deletionRequestedAt: Date | null }, now: Date): boolean {
   if (s.revokedAt || s.mfaPending || u.status !== "active" || u.deletionRequestedAt) return false;
-  return !sessionValid(s, u.platformRole, now);
+  // Au-delà de la survie du cookie, plus rien n'attend ce compte sur l'appareil : le serveur ne le dit plus non plus.
+  const plafond = Math.min(s.absoluteExpiresAt?.getTime() ?? s.expiresAt.getTime(), s.createdAt.getTime() + SESSION_LIMITS[u.platformRole].absoluteMs);
+  return !sessionValid(s, u.platformRole, now) && now.getTime() < plafond + SURVIE_COOKIE_MS;
 }
 
 /** Nouvelle échéance glissante après activité (jamais au-delà du plafond absolu). */

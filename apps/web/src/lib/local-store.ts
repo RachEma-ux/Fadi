@@ -423,18 +423,18 @@ export const localStore = {
       if (gardees.length) await d.keyValue.bulkPut(gardees);
     }), undefined, "oublierTout");
   },
-  /** Un second onglet du même compte ajoute ce qu'il tenait en mémoire à ce que le premier a rangé ; rien d'autre n'est touché. */
-  miseDeCoteAjouter: (deCote: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
-    await d.keyValue.bulkPut(deCote(await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray()));
-  }), undefined, "miseDeCoteAjouter"),
-  /** Mises de côté trop anciennes, effacées à l'ouverture de l'application. */
-  miseDeCoteElaguer: (valables: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
+  /** Les mises de côté deviennent ce que `suite` en rend : trop anciennes, ou contenu enregistré depuis, elles partent. */
+  miseDeCoteRemplacer: (suite: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
     const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
-    const gardees = new Set(valables(lignes).map((l) => l.key));
-    await d.keyValue.bulkDelete(lignes.filter((l) => !gardees.has(l.key)).map((l) => l.key));
-  }), undefined, "miseDeCoteElaguer"),
-  /** Retour d'un compte : toutes les mises de côté sont retirées ; celle que `choisir` rend reprend sa place, en une transaction. */
-  miseDeCotePrendre: <C>(choisir: (lignes: KeyValueEntry[]) => { contenu: C; planches: Readonly<Record<string, string>>; lots: readonly LotEntry[]; reunir: ((presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) | null } | null) =>
+    const gardees = suite(lignes);
+    await d.keyValue.bulkDelete(lignes.map((l) => l.key));
+    await d.keyValue.bulkPut(gardees);
+  }), undefined, "miseDeCoteRemplacer"),
+  /**
+   * Retour d'un compte, en une transaction : toutes les mises de côté sont retirées ; dessins et lots de celle que
+   * `choisir` rend reprennent leur place, et `reste` (ce qui n'a pas d'autre place sur l'appareil) attend encore.
+   */
+  miseDeCotePrendre: <C>(choisir: (lignes: KeyValueEntry[]) => { contenu: C; reste: KeyValueEntry; planches: Readonly<Record<string, string>>; lots: readonly LotEntry[]; reunir: ((presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) | null } | null) =>
     safe((d) => d.transaction("rw", d.keyValue, d.lots, async () => {
       const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
       const rendu = choisir(lignes);
@@ -447,6 +447,7 @@ export const localStore = {
       const updatedAt = new Date().toISOString();
       await d.keyValue.bulkPut(Object.entries(posees).map(([key, value]) => ({ key, value, updatedAt })));
       await d.lots.bulkPut([...rendu.lots]);
+      await d.keyValue.put(rendu.reste);
       return rendu.contenu;
     }), null as C | null, "miseDeCotePrendre"),
   /** Lots de l'Atelier de ce compte que le serveur n'a pas acceptés, tous projets ; ceux pas encore écrits sur le disque compris. */

@@ -5,7 +5,8 @@
  * L'expiration est posée dans la base (échéances passées), puis la personne écrit : le 401 du serveur est réel. Aucune
  * attente fixe. Conditions jouées : rien de lisible ni de signalé avant la reconnexion ; retour du compte (champ du
  * Parcours et dessin de la Planche) ; valeur changée ailleurs entre-temps, jamais écrasée ; autre compte ; session
- * révoquée ; déconnexion voulue ; sept jours.
+ * révoquée ; déconnexion voulue, dans cet onglet ou un autre ; sept jours ; projet supprimé entre-temps. L'avis rouvre
+ * chaque contenu, dit jusqu'à quand il est gardé et ne couvre pas la barre du bas.
  *
  * Parcours, Planche et Studio 05 (« Cadrer »).
  *
@@ -68,8 +69,8 @@ const cacheVide = (l) => {
 const deCote = async (page) => ((await appareil(page)).keyValue ?? []).filter((l) => l.key.startsWith(DE_COTE));
 
 const TEXTES = {
-  fr: { champ: "1 champ du Parcours", dessin: "1 dessin de la Planche", autre: /le serveur porte « Écrit ailleurs »/, fermer: "Fermer", cadrage: "1 cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps" },
-  en: { champ: "1 Journey field", dessin: "1 Planche drawing", autre: /the server now holds “Écrit ailleurs”/, fermer: "Close", cadrage: "1 Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime" },
+  fr: { sortir: "Se déconnecter", champ: "1 champ du Parcours", dessin: "Dessin de la Planche", autre: /le serveur porte « Écrit ailleurs »/, fermer: "Fermer", cadrage: "Cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps", jusqua: /Gardé sur cet appareil jusqu’au \d\d\.\d\d\.\d{4}\./, refuse: "n’est plus accessible" },
+  en: { sortir: "Sign out", champ: "1 Journey field", dessin: "Planche drawing", autre: /the server now holds “Écrit ailleurs”/, fermer: "Close", cadrage: "Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime", jusqua: /Kept on this device until \d\d\/\d\d\/\d{4}\./, refuse: "no longer accessible" },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const comptes = [];
@@ -109,6 +110,7 @@ async function passage(largeur, langue) {
   const expirer = (id) => sql.query("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE user_id = $1 AND revoked_at IS NULL", [id]);
   const enConnexion = () => page.waitForURL(/\/connexion/);
   const avis = page.locator("[data-mise-de-cote]");
+  const rouvrir = async () => { await avis.getByRole("button", { name: t.ouvrir, exact: true }).first().click(); };
   const etape = async (titre, faire) => {
     try { await faire(); } catch (e) {
       check(`${nom} · ${titre} : étape complète`, false, String(e?.message ?? e).split("\n").slice(0, 3).join(" "));
@@ -145,15 +147,21 @@ async function passage(largeur, langue) {
     await page.screenshot({ path: `${OUT}/connexion-${largeur}-${langue}.png` });
     await connecter(a);
     await avis.waitFor();
-    check(`${nom} · au retour, l'écran dit ce qui est retrouvé`, (await avis.innerText()).includes(t.champ), (await avis.innerText()).replace(/\n+/g, " | "));
+    await avis.getByText("Projet à retrouver", { exact: true }).waitFor();
+    const dit = (await avis.innerText()).replace(/\s+/g, " ");
+    check(`${nom} · au retour, l'écran dit ce qui est retrouvé et jusqu'à quand`, dit.includes(t.champ) && t.jusqua.test(dit), dit);
+    const barre = page.locator(".fd-barre-bas");
+    const [boite, bas] = [await avis.boundingBox(), (await barre.isVisible()) ? await barre.boundingBox() : null];
+    check(`${nom} · l'avis ne couvre pas la barre du bas`, (largeur >= 700) === (bas === null) && (bas === null || boite.y + boite.height <= bas.y), JSON.stringify([boite, bas]));
     await page.screenshot({ path: `${OUT}/retour-${largeur}-${langue}.png` });
-    check(`${nom} · rien ne reste de côté après le retour`, (await deCote(page)).length === 0);
-    await avis.getByRole("button", { name: t.fermer, exact: true }).click();
-    await naviguer(adresse);
+    await rouvrir();
     await champ.waitFor();
-    check(`${nom} · le champ porte la saisie, pas encore enregistrée`, await devient(() => champ.inputValue(), "Saisie retrouvée") && (await servi()) === "");
+    check(`${nom} · « Ouvrir » mène au champ, qui porte la saisie, pas encore enregistrée`, await devient(() => champ.inputValue(), "Saisie retrouvée") && (await servi()) === "" && await avis.count() === 0);
+    await page.reload();
+    await champ.waitFor();
+    check(`${nom} · rechargée avant l'enregistrement, la page porte encore la saisie`, await devient(() => champ.inputValue(), "Saisie retrouvée") && (await deCote(page)).length === 1);
     await champ.press("Enter");
-    check(`${nom} · la validation l'enregistre`, await devient(servi, "Saisie retrouvée"));
+    check(`${nom} · la validation l'enregistre, plus rien n'attend sur l'appareil`, await devient(servi, "Saisie retrouvée") && await devient(async () => (await deCote(page)).length, 0));
   });
 
   await etape("Valeur changée ailleurs", async () => {
@@ -229,7 +237,7 @@ async function passage(largeur, langue) {
     await connecter(a);
     await avis.waitFor();
     check(`${nom} · Studio 05 : au retour, l'écran dit le cadrage retrouvé`, (await avis.innerText()).includes(t.cadrage), (await avis.innerText()).replace(/\n+/g, " | "));
-    await naviguer(ADRESSE_CADRER);
+    await rouvrir();
     check(`${nom} · Studio 05 : « Cadrer » porte le texte retrouvé`, await devient(() => nomEtude.inputValue(), "Étude à retrouver"));
     await page.screenshot({ path: `${OUT}/cadrer-${largeur}-${langue}.png` });
     // Étude enregistrée, modifiée ensuite, changée ailleurs pendant l'expiration : le texte revient dans cette étude, l'écart est dit.
@@ -255,26 +263,18 @@ async function passage(largeur, langue) {
     const ecrit = await tiers("PUT", `${API_ETUDES}/${id}`, { configuration: { ...lue.configuration, formulaire }, sources: [], requestId: crypto.randomUUID(), expectedRevision: 1 });
     await connecter(a);
     await avis.waitFor();
-    await avis.getByRole("button", { name: t.fermer, exact: true }).click();
     await naviguer(ADRESSE_CADRER);
     await nomEtude.waitFor();
     check(`${nom} · Studio 05 : une autre étude n'en reçoit pas le texte`, (await nomEtude.inputValue()) === "");
-    await ouvrirEtudes();
-    await reglage.selectOption(id);
-    await etudes.getByRole("button", { name: t.ouvrir, exact: true }).first().click();
+    await rouvrir();
     check(`${nom} · Studio 05 : l'étude rouverte porte le texte retrouvé et dit l'écart`, ecrit.status === 200 && await devient(() => nomEtude.inputValue(), "Nom repris")
       && await devient(() => etudes.innerText(), (v) => v?.includes(t.ecart)), String(ecrit.status));
     await page.screenshot({ path: `${OUT}/cadrer-ecart-${largeur}-${langue}.png` });
     await api("DELETE", `${API_ETUDES}/${id}`);
   });
 
-  await etape("Planche", async () => {
-    await page.goto(`${BASE}/sandbox`);
-    await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
-    await page.waitForFunction(() => !!window.fadiPlanche);
-    const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
-    const surServeur = async () => { const r = await api("GET", "/sandbox/planches/brouillon"); return r.status === 200 ? Object.keys(r.body.modele.racine.faces).length : 0; };
-    await expirer(a.id);
+  /** Un rectangle, sur la Planche à l'écran. */
+  const tracer = async () => {
     const cadre = await page.locator("[data-planche-vue] canvas").boundingBox();
     const [x, y] = [cadre.x + cadre.width * 0.4, cadre.y + cadre.height * 0.5];
     await page.locator("[data-planche-vue]").focus();
@@ -283,6 +283,15 @@ async function passage(largeur, langue) {
     await page.mouse.move(x + 40, y + 20, { steps: 4 });
     await page.keyboard.type("2;1");
     await page.keyboard.press("Enter");
+  };
+  await etape("Planche", async () => {
+    await page.goto(`${BASE}/sandbox`);
+    await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => !!window.fadiPlanche);
+    const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+    const surServeur = async () => { const r = await api("GET", "/sandbox/planches/brouillon"); return r.status === 200 ? Object.keys(r.body.modele.racine.faces).length : 0; };
+    await expirer(a.id);
+    await tracer();
     // La Planche ne ferme pas l'écran sur un refus de session : le dessin reste sous les yeux, gardé ici ; la page suivante le constate.
     await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"]').waitFor({ state: "attached" });
     check(`${nom} · Planche : session expirée, le dessin reste à l'écran`, await devient(faces, 1));
@@ -293,10 +302,58 @@ async function passage(largeur, langue) {
     await avis.waitFor();
     check(`${nom} · Planche : au retour, l'écran dit le dessin retrouvé`, (await avis.innerText()).includes(t.dessin), (await avis.innerText()).replace(/\n+/g, " | "));
     check(`${nom} · Planche : le serveur n'a pas encore ce dessin`, (await surServeur()) === 0);
-    await page.goto(`${BASE}/sandbox`);
+    await rouvrir();
     await page.waitForFunction(() => !!window.fadiPlanche);
     check(`${nom} · Planche : rouverte, elle porte le dessin et l'envoie`, await devient(faces, 1) && await devient(surServeur, 1));
     await page.screenshot({ path: `${OUT}/planche-${largeur}-${langue}.png` });
+  });
+
+  await etape("Deux onglets", async () => {
+    // A dessine dans un onglet et se déconnecte aussitôt dans un autre : rien ne survit, B ne voit ni n'envoie rien de A.
+    await page.goto(`${BASE}/parametres`);
+    const second = await ctx.newPage();
+    second.setDefaultTimeout(20_000);
+    second.on("dialog", (d) => void d.accept());
+    await second.goto(`${BASE}/parametres`);
+    const sortir = second.locator("button").filter({ hasText: t.sortir }).filter({ visible: true }).first();
+    await sortir.waitFor();
+    await page.goto(`${BASE}/sandbox`);
+    await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => !!window.fadiPlanche);
+    await tracer();
+    await sortir.click();
+    await enConnexion();
+    await second.waitForURL(/\/connexion/);
+    const restes = async () => ((await appareil(page)).keyValue ?? []).filter((l) => /^(sandbox-|mise-de-cote:)/.test(l.key)).map((l) => l.key);
+    check(`${nom} · deux onglets : après la déconnexion, aucun dessin sur l'appareil`, (await restes()).length === 0, (await restes()).join(", "));
+    const b = await compte(await contexte(), "c");
+    await second.locator('input[type="email"]').fill(b.email);
+    await second.locator('input[type="password"]').fill(b.password);
+    await second.locator('form button[type="submit"]').click();
+    await second.waitForURL((u) => !u.pathname.startsWith("/connexion"));
+    await second.goto(`${BASE}/sandbox`);
+    await second.waitForFunction(() => !!window.fadiPlanche);
+    await second.locator('[data-planche-brouillon][data-sauvegarde="enregistre"]').waitFor({ state: "attached" });
+    const vues = await second.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+    const r = await api("GET", "/sandbox/planches/brouillon");
+    check(`${nom} · deux onglets : B ne voit rien de A et n'en envoie rien`, vues === 0 && Object.keys(r.body?.modele?.racine?.faces ?? {}).length === 0 && await second.locator("[data-mise-de-cote]").count() === 0, `${vues} face, ${r.status}`);
+    await second.close();
+    await api("POST", "/auth/logout");
+    await page.goto(`${BASE}/connexion`);
+    await connecter(a);
+  });
+
+  await etape("Contenu plus accessible", async () => {
+    await ecrireExpire("Projet supprimé entre-temps");
+    const tiers = appel(autre);
+    await tiers("POST", "/auth/login", { email: a.email, password: a.password });
+    await tiers("DELETE", `/projects/${pid}`);
+    await connecter(a);
+    await avis.locator('[data-acces="refuse"]').waitFor();
+    const dit = await avis.innerText();
+    check(`${nom} · contenu plus accessible : la ligne le dit, rien n'est montré ni gardé`, dit.includes(t.refuse) && !/Projet à retrouver|supprimé entre-temps/.test(dit)
+      && await avis.getByRole("button", { name: t.ouvrir, exact: true }).count() === 0 && await devient(async () => (await deCote(page)).length, 0));
+    await page.screenshot({ path: `${OUT}/inaccessible-${largeur}-${langue}.png` });
   });
 
   check(`${nom} · aucune erreur JavaScript`, erreurs.length === 0, erreurs.join(" | "));

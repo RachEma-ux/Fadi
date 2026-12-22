@@ -19,7 +19,7 @@ vi.mock("dexie", () => ({
             bulkDelete: async (ks: string[]) => { for (const k of ks) m.delete(k); },
             clear: async () => { m.clear(); },
             toArray: async () => [...m.values()],
-            where: () => ({ startsWith: (p: string) => ({ toArray: async () => [...m.values()].filter((l) => String(l[cle]).startsWith(p)) }), below: () => ({ primaryKeys: async () => [] }) }),
+            where: () => ({ startsWith: (p: string) => ({ toArray: async () => [...m.values()].filter((l) => String(l[cle]).startsWith(p)) }), equals: (v: unknown) => ({ sortBy: async () => [...m.values()].filter((l) => l["projectId"] === v) }), below: () => ({ primaryKeys: async () => [] }) }),
           };
         };
         Object.assign(this, {
@@ -35,14 +35,15 @@ vi.mock("dexie", () => ({
 }));
 
 import { ApiError } from "./api";
-import { cadrageRetrouve, cadragesNonEnregistres, declarerCadrage } from "./cadrage-studio05";
-import { creerGardeSession, forgetDevice } from "./auth-context";
+import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesNonEnregistres, declarerCadrage } from "./cadrage-studio05";
+import { creerGardeSession, forgetDevice, oublierOnglet } from "./auth-context";
 import { localStore, type LotEntry } from "./local-store";
-import { declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, estExpirationSimple, rendreMiseDeCote, retourMiseDeCote } from "./mise-de-cote";
+import { compteExpire, declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, empreinteCompte, rendreMiseDeCote, retourMiseDeCote } from "./mise-de-cote";
 import { oublierSaisies, saisiePour } from "./saisie-gardee";
-import { enregistrerBrouillon, enregistrerSuiviServeur } from "../modules/sandbox/planche/brouillon";
+import { cleDe, enregistrerBrouillon, enregistrerSuiviServeur, serialiserBrouillon } from "../modules/sandbox/planche/brouillon";
 import { empreinteDessin } from "../modules/sandbox/planche/empreinte-dessin";
 import { chargerIndex, enregistrerIndex, type InfoPlanche } from "../modules/sandbox/planche/registre-planches";
+import { declarerPlancheOuverte } from "../modules/sandbox/planche/mise-de-cote-planches";
 import { modeleVide } from "@parcours/sandbox-planche-model";
 
 const A = "compte-a";
@@ -50,10 +51,10 @@ const quand = "2026-12-22T10:00:00.000Z";
 const info = (id: string, nom: string, plus: Partial<InfoPlanche> = {}): InfoPlanche => ({ id, nom, altitudeRef: null, creeA: quand, modifieA: quand, ...plus });
 const valeurs = () => base.tables["keyValue"]!;
 const deCote = () => [...(base.tables["keyValue"]?.values() ?? [])].filter((l) => String(l["key"]).startsWith("mise-de-cote:"));
-const lot = (projectId: string, etat: LotEntry["etat"], userId = A): LotEntry => ({ id: `${projectId}|${etat}|${userId}`, projectId, requestId: etat, userId, enveloppe: "{}", label: "Mur", etat, detail: null, creeA: quand, ordre: 0 });
+const lot = (projectId: string, etat: LotEntry["etat"], userId = A): LotEntry => ({ id: `${projectId}|${etat}`, projectId, requestId: etat, userId, enveloppe: JSON.stringify({ requestId: etat }), label: "Mur", etat, detail: null, creeA: quand, ordre: 0 });
 let qc: QueryClient;
 const connecter = (id: string) => localStorage.setItem("fadi.lastUser", JSON.stringify({ id, email: "x", displayName: null }));
-const expirer = () => forgetDevice(qc, { expiree: true });
+const expirer = async (compte = A) => forgetDevice(qc, { expiree: await empreinteCompte(compte) });
 
 beforeEach(async () => {
   for (const m of Object.values(base.tables)) m.clear();
@@ -61,7 +62,7 @@ beforeEach(async () => {
   vi.stubGlobal("indexedDB", {});
   vi.stubGlobal("localStorage", { get length() { return s.size; }, key: (i: number) => [...s.keys()][i] ?? null, getItem: (k: string) => s.get(k) ?? null, setItem: (k: string, v: string) => { s.set(k, v); }, removeItem: (k: string) => { s.delete(k); } });
   oublierSaisies();
-  retourMiseDeCote.poser(null);
+  retourMiseDeCote.oublier();
   declarerCollecteurPlanches(() => import("../modules/sandbox/planche/mise-de-cote-planches"));
   qc = new QueryClient();
   connecter(A);
@@ -98,11 +99,11 @@ describe("mise de côté après une expiration simple", () => {
   });
 
   it("2. seulement si le serveur a dit que la session a simplement expiré ; sinon tout s'efface, même ce qui attendait", async () => {
-    expect(estExpirationSimple(new ApiError(401, "authentication_required", null, { error: "authentication_required", expiree: true }))).toBe(true);
-    expect(estExpirationSimple(new ApiError(401, "authentication_required", null, { error: "authentication_required" }))).toBe(false);
-    expect(estExpirationSimple(new ApiError(401, "authentication_required", null, null))).toBe(false);
-    expect(estExpirationSimple(new ApiError(403, "authentication_required", null, { expiree: true }))).toBe(false);
-    expect(estExpirationSimple(new TypeError("réseau"))).toBe(false);
+    expect(compteExpire(new ApiError(401, "authentication_required", null, { error: "authentication_required", expiree: "e" }))).toBe("e");
+    expect(compteExpire(new ApiError(401, "authentication_required", null, { error: "authentication_required" }))).toBeNull();
+    expect(compteExpire(new ApiError(401, "authentication_required", null, null))).toBeNull();
+    expect(compteExpire(new ApiError(403, "authentication_required", null, { expiree: "e" }))).toBeNull();
+    expect(compteExpire(new TypeError("réseau"))).toBeNull();
     await expirer();
     expect(deCote()).toHaveLength(1);
     // Compte suspendu ou session révoquée entre-temps : le serveur ne dit plus « expirée ».
@@ -112,9 +113,38 @@ describe("mise de côté après une expiration simple", () => {
 
   it("2 bis. la garde de session transmet le refus reçu", async () => {
     const purger = vi.fn(async () => undefined);
-    const refus = new ApiError(401, "authentication_required", null, { expiree: true });
+    const refus = new ApiError(401, "authentication_required", null, { expiree: "e" });
     await creerGardeSession({ connecte: () => true, purger })(refus);
     expect(purger).toHaveBeenCalledWith(refus);
+  });
+
+  it("2 ter. l'appareil connaît un autre compte que celui de la session expirée : tout s'efface", async () => {
+    await expirer("compte-b");
+    expect(valeurs().size).toBe(0);
+    await expirer();
+    expect(valeurs().size).toBe(0);
+  });
+
+  it("2 quater. un onglet qui perd son compte sans en connaître la cause oublie tout et n'écrit rien", async () => {
+    const lire = vi.fn(() => null);
+    const retirer = [declarerPlancheOuverte(lire), declarerCadrage(A, lire)];
+    const avant = JSON.stringify([...valeurs()]);
+    oublierOnglet(qc);
+    expect(lire).not.toHaveBeenCalled();
+    expect(JSON.stringify([...valeurs()])).toBe(avant);
+    expect(saisiePour("etape:p-propre:3:surface", "120").etat().saisie).toBe("120");
+    for (const r of retirer) r();
+  });
+
+  it("le dessin à l'écran, pas encore écrit, est mis de côté sans passer par le stockage en clair", async () => {
+    const index = await chargerIndex();
+    const poser = vi.spyOn(localStore, "setValueChecked");
+    const retirer = declarerPlancheOuverte(() => ({ id: "neuf", texte: serialiserBrouillon({ ...modeleVide(), nom: "dernier trait" } as never), index }));
+    await expirer();
+    retirer();
+    expect(poser).not.toHaveBeenCalled();
+    expect(JSON.parse(String(deCote()[0]!["value"])).contenu.planches).toHaveProperty(cleDe("neuf"));
+    poser.mockRestore();
   });
 
   it("3. rien n'est signalé avant la reconnexion ; un autre compte efface sans rien montrer", async () => {
@@ -139,7 +169,12 @@ describe("mise de côté après une expiration simple", () => {
     expect(encoreValables(lignes, depuis - 1)).toHaveLength(0);
     await expirer();
     expect(JSON.parse(String(deCote()[0]!["value"]))).toMatchObject({ misA: new Date(depuis).toISOString() });
-    await localStore.miseDeCoteElaguer((l) => encoreValables(l, depuis + DUREE_MISE_DE_COTE_MS));
+    // Contrôlé aussi au retour du compte : huit jours après, rien n'est rendu ni dit.
+    const rangees = [...valeurs()];
+    await rendreMiseDeCote(A, depuis + DUREE_MISE_DE_COTE_MS);
+    expect([retourMiseDeCote.get(), valeurs().size, saisiePour("etape:p-propre:3:surface", "120").etat().saisie]).toEqual([null, 0, "120"]);
+    for (const [k, l] of rangees) valeurs().set(k, l);
+    await localStore.miseDeCoteRemplacer((l) => encoreValables(l, depuis + DUREE_MISE_DE_COTE_MS));
     expect(deCote()).toHaveLength(0);
   });
 
@@ -147,7 +182,13 @@ describe("mise de côté après une expiration simple", () => {
     await expirer();
     connecter(A);
     await rendreMiseDeCote(A);
-    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 1, cadrages: 0 });
+    expect(retourMiseDeCote.get()!.lignes).toEqual([
+      { cle: "dessin:modifie", genre: "dessin", id: "modifie", nom: "Villa", nombre: 1 },
+      { cle: "dessin:neuf", genre: "dessin", id: "neuf", nom: "Esquisse", nombre: 1 },
+      { cle: "atelier:p-propre", genre: "atelier", id: "p-propre", nom: "", nombre: 1 },
+      { cle: "parcours:p-propre:3", genre: "parcours", id: "p-propre", nom: "", nombre: 1, etape: 3 },
+    ]);
+    expect(Date.parse(retourMiseDeCote.get()!.jusqua) - Date.now()).toBeGreaterThan(DUREE_MISE_DE_COTE_MS - 60_000);
     expect((await chargerIndex()).planches.map((p) => p.nom)).toEqual(["Villa", "Esquisse"]);
     expect(JSON.parse(String(valeurs().get("sandbox-planche-brouillon:serveur")!["value"]))).toMatchObject({ versions: { modifie: 2 } });
     expect([...base.tables["lots"]!.values()].map((l) => l["etat"])).toEqual(["local"]);
@@ -155,7 +196,42 @@ describe("mise de côté après une expiration simple", () => {
     const s = saisiePour("etape:p-propre:3:surface", "150");
     s.recevoir("150");
     expect(s.etat()).toMatchObject({ saisie: "135", autre: { valeur: "150" } });
-    expect(deCote()).toHaveLength(0);
+  });
+
+  /** Ce que l'appareil garde encore pour le compte, dessins et lots rendus exclus. */
+  const rangee = () => (deCote()[0] ? JSON.parse(String(deCote()[0]!["value"])) as { misA: string; contenu: { champs: { cle: string }[]; planches: object; lots: unknown[] }; lignes: { cle: string }[] } : null);
+  const recharger = () => { oublierSaisies(); retourMiseDeCote.oublier(); return rendreMiseDeCote(A); };
+
+  it("5 bis. rouvrir ou fermer l'avis n'efface rien : un rechargement rend encore le texte, jusqu'à son enregistrement", async () => {
+    await expirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    const { misA } = rangee()!;
+    await retourMiseDeCote.dite("dessin:neuf");
+    await recharger();
+    expect(retourMiseDeCote.get()!.lignes.map((l) => l.cle)).toEqual(["dessin:modifie", "atelier:p-propre", "parcours:p-propre:3"]);
+    await retourMiseDeCote.dite(null);
+    await recharger();
+    expect(retourMiseDeCote.get()).toBeNull();
+    const s = saisiePour("etape:p-propre:3:surface", "120");
+    expect(s.etat().saisie).toBe("135");
+    expect(rangee()).toMatchObject({ misA, contenu: { planches: {}, lots: [] }, lignes: [] });
+    await s.soumettre("135", async () => "135");
+    await vi.waitFor(() => expect(deCote()).toHaveLength(0));
+    await recharger();
+    expect(saisiePour("etape:p-propre:3:surface", "140").etat().saisie).toBe("140");
+  });
+
+  it("5 ter. accès retiré entre-temps : le contenu est effacé, sans être montré", async () => {
+    saisiePour("etape:p-propre:4:note", "").taper("à revoir");
+    await expirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    localStore.setOwner(A);
+    for (const l of retourMiseDeCote.get()!.lignes.filter((x) => x.id === "p-propre")) await retourMiseDeCote.effacer(l);
+    expect(saisiePour("etape:p-propre:3:surface", "120").propre()).toBe(true);
+    expect(base.tables["lots"]!.size).toBe(0);
+    expect(rangee()).toMatchObject({ contenu: { champs: [] }, lignes: [{ cle: "dessin:modifie" }, { cle: "dessin:neuf" }] });
   });
 
   it("6. jamais un dessin de session partagée ni un projet dont on n'est pas propriétaire, rôle inconnu compris", async () => {
@@ -176,15 +252,15 @@ describe("mise de côté après une expiration simple", () => {
   it("Studio 05 : seuls les textes du cadrage pas encore enregistré, rendus une fois à la même étude", async () => {
     const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
     const ecrit = { ...vide, nom: "Cour partagée", referenceSite: { longitude: 6.14 } };
-    const retirer = declarerCadrage(() => ({ etude: "12", formulaire: ecrit, base: vide }));
+    const retirer = declarerCadrage(A, () => ({ etude: "12", formulaire: ecrit, base: vide }));
     await expirer();
     retirer();
     const texte = String(deCote()[0]!["value"]);
     expect(texte).toContain("Cour partagée");
     expect(texte).not.toContain("referenceSite");
-    expect(cadragesNonEnregistres()).toEqual([]);
+    expect(cadragesNonEnregistres(A)).toEqual([]);
     await rendreMiseDeCote(A);
-    expect(retourMiseDeCote.get()).toMatchObject({ cadrages: 1 });
+    expect(retourMiseDeCote.get()!.lignes).toContainEqual({ cle: "cadrage:12", genre: "cadrage", id: "12", nom: "Cour partagée", nombre: 1 });
     expect([cadrageRetrouve(null), cadrageRetrouve("12")?.formulaire.nom]).toEqual([null, "Cour partagée"]);
     // Pas encore rouvert, la session expire de nouveau : il attend encore. Session révoquée : effacé.
     connecter(A);
@@ -193,12 +269,34 @@ describe("mise de côté après une expiration simple", () => {
     await rendreMiseDeCote(A);
     connecter(A);
     await forgetDevice(qc);
-    expect([deCote().length, cadragesNonEnregistres().length]).toEqual([0, 0]);
+    expect([deCote().length, cadragesNonEnregistres(A).length]).toEqual([0, 0]);
+  });
+  it("Studio 05 : repris à l'écran, le cadrage survit à un rechargement ; enregistré, il n'attend plus", async () => {
+    const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const retirer = declarerCadrage(A, () => ({ etude: "12", formulaire: { ...vide, nom: "Cour" }, base: vide }));
+    await expirer();
+    retirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    cadrageRepris("12");
+    await recharger();
+    expect(cadrageRetrouve("12")?.formulaire.nom).toBe("Cour");
+    cadrageEnregistre("12");
+    await vi.waitFor(() => expect(rangee()?.contenu).toMatchObject({ cadrages: [] }));
+    await recharger();
+    expect(cadrageRetrouve("12")).toBeNull();
+  });
+  it("Studio 05 : l'étude ouverte sous un autre compte n'est jamais collectée", async () => {
+    const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const retirer = declarerCadrage("compte-b", () => ({ etude: "9", formulaire: { ...vide, nom: "Étude de B" }, base: vide }));
+    await expirer();
+    retirer();
+    expect(String(deCote()[0]!["value"])).not.toContain("Étude de B");
   });
   it("Studio 05 : un cadrage déjà enregistré ne laisse rien", async () => {
     const f = { nom: "Enregistrée", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
-    const retirer = declarerCadrage(() => ({ etude: "12", formulaire: f, base: { ...f } }));
-    expect(cadragesNonEnregistres()).toEqual([]);
+    const retirer = declarerCadrage(A, () => ({ etude: "12", formulaire: f, base: { ...f } }));
+    expect(cadragesNonEnregistres(A)).toEqual([]);
     retirer();
   });
 
@@ -209,7 +307,7 @@ describe("mise de côté après une expiration simple", () => {
     saisiePour("etape:p-propre:4:note", "").taper("à revoir");
     await expirer();
     await rendreMiseDeCote(A);
-    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 2, cadrages: 0 });
+    expect(retourMiseDeCote.get()!.lignes.map((l) => l.cle)).toEqual(["dessin:modifie", "dessin:neuf", "atelier:p-propre", "parcours:p-propre:3", "parcours:p-propre:4"]);
   });
 
   it("saisies en file sur le disque après un rechargement : gardées pour le propriétaire seulement", async () => {
@@ -217,7 +315,7 @@ describe("mise de côté après une expiration simple", () => {
     const vide = new QueryClient();
     const envoi = (projectId: string) => ({ mutationKey: ["step-patch"], state: { variables: { projectId, stepNumber: 5, body: { fields: { hauteur: 9 }, baseline: { hauteur: 8 } } } } });
     await localStore.setValue("fadi-queries-1", JSON.stringify({ clientState: { queries: [{ queryKey: ["project", "p-propre"], state: { data: { id: "p-propre", role: "proprietaire" } } }], mutations: [envoi("p-propre"), envoi("p-partage")] } }));
-    await forgetDevice(vide, { expiree: true });
+    await forgetDevice(vide, { expiree: await empreinteCompte(A) });
     const { contenu } = JSON.parse(String(deCote()[0]!["value"])) as { contenu: { champs: unknown[] } };
     expect(contenu.champs).toEqual([{ projectId: "p-propre", cle: "etape:p-propre:5:hauteur", saisie: "9", base: "8" }]);
   });

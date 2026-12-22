@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   RevisionEtudeSchema,
   type IntentionComparaison,
@@ -9,6 +10,7 @@ import {
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { adresseAnalyse, PARAMETRE_ETUDE } from "./navigation";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
@@ -281,6 +283,18 @@ export function PersistanceEtude({
       setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422) ? M.etudeIndisponible : M.erreurLecture);
     });
   }
+
+  // Adresse qui nomme une étude : elle s'ouvre comme par « Ouvrir », une seule fois.
+  const { search } = useLocation();
+  const naviguer = useNavigate();
+  const aOuvrir = new URLSearchParams(search).get(PARAMETRE_ETUDE);
+  useEffect(() => {
+    if (!visible || !aOuvrir || !panneau.current) return;
+    naviguer(adresseAnalyse("cadrer"), { replace: true });
+    panneau.current.open = true;
+    setSelection(aOuvrir);
+    ouvrir(aOuvrir);
+  }, [visible, aOuvrir]);
 
   function enregistrer(copie: boolean, depuisComparer = false) {
     if (!copie && (conflit || etude?.historique)) return;

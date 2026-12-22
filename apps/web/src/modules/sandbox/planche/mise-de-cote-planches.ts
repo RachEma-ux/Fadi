@@ -8,15 +8,19 @@ import { localStore } from "../../../lib/local-store";
 import { CLE_SERVEUR, cleDe, lireBrouillon, lireSuiviServeur, type SuiviServeur } from "./brouillon";
 import { empreinteDessin } from "./empreinte-dessin";
 import { nomAffiche } from "./menu-planche";
-import { CLE_INDEX, lireIndex, serialiserIndex, type InfoPlanche } from "./registre-planches";
+import { CLE_INDEX, lireIndex, serialiserIndex, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 
 type Lignes = Readonly<Record<string, string>>;
 
-/** Écrit sur le disque le dessin à l'écran (dernier trait compris) ; posé par la Planche ouverte. */
-let ecrireOuverte: (() => Promise<unknown>) | null = null;
-export function declarerPlancheOuverte(ecrire: () => Promise<unknown>): () => void {
-  ecrireOuverte = ecrire;
-  return () => { if (ecrireOuverte === ecrire) ecrireOuverte = null; };
+/**
+ * Dessin à l'écran quand son dernier trait n'est pas encore sur le disque, sinon `null` ; posé par la Planche ouverte. Rendu
+ * en mémoire, jamais écrit ici : une écriture pendant l'oubli de l'appareil survivrait à son compte.
+ */
+export interface DessinOuvert { readonly id: string; readonly texte: string; readonly index: IndexPlanches }
+let lireOuverte: (() => DessinOuvert | null) | null = null;
+export function declarerPlancheOuverte(lire: () => DessinOuvert | null): () => void {
+  lireOuverte = lire;
+  return () => { if (lireOuverte === lire) lireOuverte = null; };
 }
 
 const suiviDe = (s: SuiviServeur, ids: readonly string[]): SuiviServeur => {
@@ -25,15 +29,15 @@ const suiviDe = (s: SuiviServeur, ids: readonly string[]): SuiviServeur => {
 };
 
 export async function collecter(): Promise<{ lignes: Lignes; dessins: number }> {
-  await ecrireOuverte?.();
-  const index = lireIndex(await localStore.getValueChecked(CLE_INDEX));
+  const ouverte = lireOuverte?.() ?? null;
+  const index = ouverte?.index ?? lireIndex(await localStore.getValueChecked(CLE_INDEX));
   if (!index) return { lignes: {}, dessins: 0 };
   const suivi = lireSuiviServeur(await localStore.getValueChecked(CLE_SERVEUR));
   const lignes: Record<string, string> = {};
   const gardees: InfoPlanche[] = [];
   for (const p of index.planches) {
     if (p.session || p.brouillonDe) continue;
-    const texte = await localStore.getValueChecked(cleDe(p.id));
+    const texte = p.id === ouverte?.id ? ouverte.texte : await localStore.getValueChecked(cleDe(p.id));
     const modele = lireBrouillon(texte);
     if (texte === null || modele === null) continue;
     const envoyee = suivi.empreintes?.[p.id];
@@ -47,6 +51,8 @@ export async function collecter(): Promise<{ lignes: Lignes; dessins: number }> 
   lignes[CLE_SERVEUR] = JSON.stringify(suiviDe(suivi, ids));
   return { lignes, dessins: gardees.length };
 }
+
+export const lister = (lignes: Lignes): { id: string; nom: string }[] => (lireIndex(lignes[CLE_INDEX] ?? null)?.planches ?? []).map((p) => ({ id: p.id, nom: nomAffiche(p) }));
 
 /** Les dessins rendus reprennent leur place parmi ceux déjà présents ; à identifiant égal, le dessin rendu l'emporte. */
 export function reunir(presentes: Lignes, rendues: Lignes): Lignes {

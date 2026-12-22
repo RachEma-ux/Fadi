@@ -199,4 +199,11 @@ describe("adresses de Studio", () => {
     expect(lireRouteStudio(chemin, "?etude=e_1")).toEqual({ vue: "analyse-economique", etude: "e_1" });
     for (const q of ["?etude=", "?etude=a&etude=b", "?autre=x", "?etude=a&autre=x"]) expect(lireRouteStudio(chemin, q).vue, q).toBe("inconnue");
   });
+
+  it("analyse de sites : une étude ne se nomme qu'avec l'onglet Cadrer", () => {
+    expect(lireRouteStudio("/studio/analyse-sites", "?onglet=cadrer&etude=12")).toEqual({ vue: "analyse-sites", onglet: "cadrer" });
+    for (const q of ["?etude=12", "?onglet=livrer&etude=12", "?onglet=cadrer&etude=", "?onglet=cadrer&etude=1&etude=2", "?onglet=cadrer&etude=a/b"]) {
+      expect(lireRouteStudio("/studio/analyse-sites", q).vue).toBe("inconnue");
+    }
+  });
 });

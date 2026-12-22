@@ -16,17 +16,18 @@ export interface CadrageDeCote {
 const champs = (f: FormulaireCadrage): FormulaireCadrage => Object.fromEntries(CHAMPS.map((c) => [c, String(f[c] ?? "")])) as Record<(typeof CHAMPS)[number], string>;
 export const memeCadrage = (a: FormulaireCadrage, b: FormulaireCadrage): boolean => CHAMPS.every((c) => a[c] === b[c]);
 
-let ouvert: (() => CadrageDeCote) | null = null;
+let ouvert: { compte: string | undefined; lire: () => CadrageDeCote | null } | null = null;
 const retrouves = new Map<string | null, CadrageDeCote>();
 
-/** L'écran ouvert dit ce qu'il porte ; rend le retrait. */
-export function declarerCadrage(lire: () => CadrageDeCote): () => void {
-  ouvert = lire;
-  return () => { if (ouvert === lire) ouvert = null; };
+/** L'écran ouvert dit de quel compte il est et ce qu'il porte (`null` : rien qui soit de ce compte) ; rend le retrait. */
+export function declarerCadrage(compte: string | undefined, lire: () => CadrageDeCote | null): () => void {
+  const o = { compte, lire };
+  ouvert = o;
+  return () => { if (ouvert === o) ouvert = null; };
 }
 /** Cadrages pas encore enregistrés : ceux rendus et pas encore rouverts, et celui de l'écran. */
-export function cadragesNonEnregistres(): CadrageDeCote[] {
-  const c = ouvert?.();
+export function cadragesNonEnregistres(compte: string): CadrageDeCote[] {
+  const c = ouvert?.compte === compte ? ouvert.lire() : null;
   return [...new Map([...retrouves.values(), ...(c && !memeCadrage(c.formulaire, c.base) ? [c] : [])]
     .map((x) => [x.etude, { etude: x.etude, formulaire: champs(x.formulaire), base: champs(x.base) }])).values()];
 }
@@ -35,3 +36,8 @@ export function rendreCadrages(l: readonly CadrageDeCote[]): void { for (const c
 export const cadrageRetrouve = (etude: string | null): CadrageDeCote | null => retrouves.get(etude) ?? null;
 export function cadrageRepris(etude: string | null): void { retrouves.delete(etude); }
 export function oublierCadrages(): void { retrouves.clear(); }
+
+/** L'étude (`null` : jamais enregistrée) porte maintenant le cadrage de l'écran : ce qui l'attendait sur l'appareil n'a plus lieu d'être. */
+let surEnregistre: (etude: string | null) => void = () => undefined;
+export function ecouterCadrageEnregistre(f: (etude: string | null) => void): void { surEnregistre = f; }
+export function cadrageEnregistre(etude: string | null): void { retrouves.delete(etude); surEnregistre(etude); }

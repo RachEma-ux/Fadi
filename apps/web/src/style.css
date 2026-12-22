@@ -2519,9 +2519,31 @@ button.h7-chip.h7-goto:hover {
 .avis-mise-de-cote p {
   margin: 0;
 }
+/* Au-dessus de la barre du bas (0 quand elle n'est pas affichée). */
+.avis-mise-de-cote {
+  bottom: calc(18px + var(--fd-barre-bas-reelle, 0px));
+}
 .avis-mise-de-cote ul {
-  margin: 4px 0;
-  padding-left: 18px;
+  max-height: 40vh;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.avis-mise-de-cote li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+.avis-mise-de-cote li > span > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.avis-mise-de-cote li button {
+  flex: none;
+  margin: 0;
 }
 .avis-mise-de-cote button {
   margin-top: 8px;

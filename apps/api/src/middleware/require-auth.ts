@@ -7,8 +7,8 @@ declare module "express-serve-static-core" {
     user?: SessionUser | undefined;
     /** Jeton du cookie de session présenté (jamais journalisé ni stocké). */
     sessionToken?: string | undefined;
-    /** Le jeton présenté est celui d'une session qui a simplement expiré (ni révoquée, ni compte fermé ou suspendu). */
-    sessionExpiree?: boolean | undefined;
+    /** Le jeton présenté est celui d'une session qui a simplement expiré (ni révoquée, ni compte fermé ou suspendu) : empreinte de son compte. */
+    sessionExpiree?: string | undefined;
   }
 }
 
@@ -34,10 +34,10 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
 }
 
 /**
- * Corps du 401. `expiree` seulement après une expiration simple : l'appareil met alors de côté, pour ce compte, ce qui
+ * Corps du 401. `expiree` (empreinte du compte) seulement après une expiration simple : l'appareil met alors de côté, pour ce compte, ce qui
  * n'est pas encore envoyé ; sans lui (déconnexion, révocation, compte suspendu ou fermé, session inconnue), il efface tout.
  */
-export const refusSansSession = (req: Pick<Request, "sessionExpiree">) => ({ error: "authentication_required", ...(req.sessionExpiree ? { expiree: true } : {}) });
+export const refusSansSession = (req: Pick<Request, "sessionExpiree">) => ({ error: "authentication_required", ...(req.sessionExpiree ? { expiree: req.sessionExpiree } : {}) });
 
 /**
  * Bloque la requête (401) si personne n'est connecté. C'est la SEULE

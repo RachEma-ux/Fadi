@@ -176,17 +176,22 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
   Exception (22 décembre 2026) : après une expiration **simple**, ce qui n'est pas encore envoyé attend le retour du
   compte sur l'appareil, au lieu d'être effacé (`apps/web/src/lib/mise-de-cote.ts`). Ses six conditions :
   1. seulement ce que le serveur n'a pas encore ; tout le reste s'efface ;
-  2. seulement si le serveur dit que la session a simplement expiré (`expiree` dans son 401). Déconnexion voulue, compte
-     suspendu ou supprimé, accès retiré, session révoquée, ou cause inconnue : tout s'efface, mise de côté comprise ;
+  2. seulement si le serveur dit que la session de ce compte a simplement expiré (`expiree` dans son 401 : empreinte du
+     compte). Déconnexion voulue, compte suspendu ou supprimé, accès retiré, session révoquée, autre compte, ou cause
+     inconnue : tout s'efface, mise de côté comprise. Rien n'est collecté tant que la cause n'est pas connue, et la
+     collecte n'écrit rien : un onglet qui voit son compte changer dans un autre oublie d'abord ;
   3. rangé sous l'identifiant du compte ; rien n'est lisible à l'écran ni signalé avant sa reconnexion ; un autre compte
      qui se connecte l'efface sans rien montrer ;
-  4. sept jours au plus depuis la première mise de côté, puis effacé à l'ouverture suivante ;
-  5. au retour, l'écran dit ce qui a été retrouvé ; l'envoi suit les droits du moment et la gestion de conflit ;
+  4. sept jours au plus depuis la première mise de côté, puis effacé à l'ouverture suivante, et contrôlé au retour ; le
+     serveur ne dit plus « expirée » sept jours après le plafond de la session ;
+  5. au retour, l'écran dit ce qui a été retrouvé, l'ouvre, et dit jusqu'à quand il est gardé ; un texte pas encore
+     enregistré l'est même si l'avis est fermé ou la page rechargée. Accès retiré entre-temps : la ligne le dit, le contenu
+     est effacé sans être montré. L'envoi suit les droits du moment et la gestion de conflit ;
   6. jamais un dessin qui a affiché une session partagée, ni un projet dont le compte n'est pas propriétaire (sa position
      peut être masquée) ; un rôle inconnu vaut non-propriétaire.
 
   Portée : dessins de la Planche, modifications de l'Atelier en attente, champs du Parcours, cadrage d'une étude de
-  Studio 05 (ses cinq textes saisis, jamais son site, ses contextes ni ses références). Jalons, brouillons d'essai,
+  Studio 05 (ses cinq textes saisis, jamais son site, ses contextes ni ses références, ni un texte repris d'un fichier). Jalons, brouillons d'essai,
   commentaires, messages et photos s'effacent comme avant. Les lignes ne sont pas chiffrées : comme le reste du stockage du
   navigateur, qui tient la session de l'appareil peut les lire hors de l'application.
 - BD-7.5 `oublierProjet` supprime le brouillon Planche. (A6)

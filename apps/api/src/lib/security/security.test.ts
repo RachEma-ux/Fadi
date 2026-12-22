@@ -115,6 +115,9 @@ describe("politiques de session et de verrouillage", () => {
     const apres = at(31 * 24 * H);
     expect(expirationSimple(session, compte, apres)).toBe(true);
     expect(expirationSimple(session, compte, at(H))).toBe(false);
+    // Sept jours après le plafond de la session, le serveur ne la reconnaît plus comme simplement expirée.
+    expect(expirationSimple(session, compte, at(37 * 24 * H - 1))).toBe(true);
+    expect(expirationSimple(session, compte, at(37 * 24 * H))).toBe(false);
     expect(expirationSimple({ ...session, revokedAt: at(H) }, compte, apres)).toBe(false);
     expect(expirationSimple({ ...session, mfaPending: true }, compte, apres)).toBe(false);
     expect(expirationSimple(session, { ...compte, status: "suspended" }, apres)).toBe(false);

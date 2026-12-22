@@ -217,11 +217,14 @@ export async function resolveSession(token: string | undefined): Promise<Session
   return toSessionUser(user, session.id, session);
 }
 
-/** Le jeton refusé est-il celui d'une session qui a simplement expiré ? Lu seulement quand `resolveSession` l'a refusé. */
-export async function sessionSimplementExpiree(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
+/**
+ * Compte dont la session a simplement expiré (empreinte de son identifiant, que l'appareil compare au compte qu'il
+ * connaît) ; `undefined` : toute autre fin. Lu seulement quand `resolveSession` a refusé le jeton.
+ */
+export async function sessionSimplementExpiree(token: string | undefined): Promise<string | undefined> {
+  if (!token) return undefined;
   const row = await loadSessionCourte(token);
-  return !!row && expirationSimple(row.session, row.user, new Date());
+  return row && expirationSimple(row.session, row.user, new Date()) ? sha256Hex(row.user.id) : undefined;
 }
 
 /** Session « mot de passe vérifié, code attendu » (5 min) : renvoie le compte si elle est encore valable. */

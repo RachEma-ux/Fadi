@@ -2,18 +2,19 @@
  * Exception à BD-7.4 : après une expiration **simple** de la session, ce qui n'est pas encore envoyé au serveur est mis de
  * côté sur l'appareil, pour ce compte, au lieu d'être effacé. Tout le reste s'efface comme à la déconnexion.
  *
- * 1. Seulement ce que le serveur n'a pas encore. 2. Seulement si le serveur a dit que la session a simplement expiré
- * (`expiree` dans son 401) ; toute autre fin, ou le moindre doute, efface aussi ce qui était de côté. 3. Rangé sous
+ * 1. Seulement ce que le serveur n'a pas encore. 2. Seulement si le serveur a dit que la session **de ce compte** a simplement expiré
+ * (`expiree` dans son 401), et rien n'est collecté avant ; toute autre fin, ou le moindre doute, efface aussi ce qui était de côté. 3. Rangé sous
  * l'identifiant du compte ; rien n'en est lu ni signalé avant que ce compte se reconnecte ; un autre compte l'efface.
  * 4. Sept jours au plus. 5. Au retour, l'écran dit ce qui a été retrouvé (`retourMiseDeCote`) ; l'envoi passe par les
- * chemins habituels (droits du moment, conflit montré, jamais d'écrasement). 6. Jamais un contenu de session partagée, ni
+ * chemins habituels (droits du moment, conflit montré, jamais d'écrasement). Un texte rendu, qui n'a pas d'autre place sur
+ * l'appareil, y attend encore d'être enregistré, dans la même limite ; recharger la page ne le perd pas. 6. Jamais un contenu de session partagée, ni
  * d'un projet dont on n'est pas le propriétaire (sa position peut être masquée) : un rôle inconnu vaut non-propriétaire.
  *
  * Règle écrite : `docs/workstreams/base-donnees/PLAN.md`, BD-7.4.
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, type ParcoursFieldValue } from "./api";
-import { cadragesNonEnregistres, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
+import { cadrageRepris, cadragesNonEnregistres, ecouterCadrageEnregistre, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
 import { localStore, PREFIXE_MISE_DE_COTE, type KeyValueEntry, type LotEntry } from "./local-store";
 import { MUTATION_KEYS, type StepPatchVars } from "./mutations";
 import { QUERY_CACHE_VERSION } from "./query-persister";
@@ -38,19 +39,30 @@ export interface ContenuDeCote {
 const VIDE: ContenuDeCote = { planches: {}, dessins: 0, lots: [], champs: [], cadrages: [] };
 const estVide = (c: ContenuDeCote): boolean => c.dessins === 0 && c.lots.length === 0 && c.champs.length === 0 && c.cadrages.length === 0;
 
-/** Le serveur a-t-il dit que la session a simplement expiré ? */
-export const estExpirationSimple = (err: unknown): boolean =>
-  err instanceof ApiError && err.status === 401 && err.code === "authentication_required" && (err.body as { expiree?: unknown } | null)?.expiree === true;
+/** Le serveur a dit que la session a simplement expiré : empreinte du compte de cette session ; `null` pour toute autre cause. */
+export function compteExpire(err: unknown): string | null {
+  const e = err instanceof ApiError && err.status === 401 && err.code === "authentication_required" ? (err.body as { expiree?: unknown } | null)?.expiree : null;
+  return typeof e === "string" && e !== "" ? e : null;
+}
+/** SHA-256 de l'identifiant, comme le serveur l'écrit ; `null` si le navigateur ne sait pas la calculer : l'appareil est alors effacé. */
+export async function empreinteCompte(compte: string): Promise<string | null> {
+  try {
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compte)))].map((o) => o.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}
 
 /** Dessins de la Planche pas encore envoyés ; déclaré par `main.tsx`, la Planche restant indépendante. */
 export interface CollecteurPlanches {
   collecter(): Promise<{ readonly lignes: Readonly<Record<string, string>>; readonly dessins: number }>;
   /** Réunit les lignes rendues à celles déjà présentes : un dessin rendu l'emporte sur la ligne du même identifiant. */
   reunir(presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>): Readonly<Record<string, string>>;
+  /** Identifiant et nom affiché de chaque dessin de ces lignes. */
+  lister(lignes: Readonly<Record<string, string>>): readonly { readonly id: string; readonly nom: string }[];
 }
 let planches: (() => Promise<CollecteurPlanches>) | null = null;
 export function declarerCollecteurPlanches(charger: () => Promise<CollecteurPlanches>): void { planches = charger; }
-export const reunirPlanches = async (): Promise<CollecteurPlanches["reunir"] | null> => (planches ? (await planches().catch(() => null))?.reunir ?? null : null);
+const collecteurPlanches = async (): Promise<CollecteurPlanches | null> => (planches ? await planches().catch(() => null) : null);
+export const reunirPlanches = async (): Promise<CollecteurPlanches["reunir"] | null> => (await collecteurPlanches())?.reunir ?? null;
 
 interface CachePersiste { clientState?: { queries?: { queryKey?: unknown[]; state?: { data?: unknown } }[]; mutations?: { mutationKey?: unknown[]; state?: { variables?: unknown } }[] } }
 
@@ -73,11 +85,11 @@ function projetsPropres(donnees: readonly { cle: readonly unknown[]; data: unkno
 const texte = (v: ParcoursFieldValue | undefined): string => (v === null || v === undefined ? "" : String(v));
 const cleChamp = (projectId: string, etape: number, champ: string): string => `etape:${projectId}:${etape}:${champ}`;
 
-/** Ce que cet onglet tient en mémoire et ce que le disque garde, du seul compte `compte`, pas encore envoyé. */
+/** À n'appeler qu'une fois la cause connue. N'écrit rien sur l'appareil. Ce que cet onglet tient en mémoire et ce que le disque garde, du seul compte `compte`, pas encore envoyé. */
 export async function collecter(queryClient: QueryClient, compte: string): Promise<ContenuDeCote> {
   const champs = new Map<string, ChampDeCote>();
   // Lu avant toute attente : l'écran peut se fermer pendant la lecture du disque.
-  const cadrages = cadragesNonEnregistres();
+  const cadrages = cadragesNonEnregistres(compte);
   const donnees = queryClient.getQueryCache().getAll().map((q) => ({ cle: q.queryKey, data: q.state.data as unknown }));
   const envois: unknown[] = queryClient.getMutationCache().getAll()
     .filter((m) => m.options.mutationKey?.[0] === MUTATION_KEYS.stepPatch[0] && m.state.status !== "success").map((m) => m.state.variables);
@@ -115,7 +127,23 @@ export async function collecterOuRien(queryClient: QueryClient, compte: string):
   finally { clearTimeout(minuterie); }
 }
 
-interface Rangee { readonly format: string; readonly compte: string; readonly misA: string; readonly contenu: ContenuDeCote }
+/** Une ligne de l'avis : un contenu à rouvrir. */
+export interface LigneRetour {
+  readonly cle: string;
+  readonly genre: "dessin" | "atelier" | "parcours" | "cadrage";
+  /** Dessin, projet ou étude ; `null` : étude jamais enregistrée. */
+  readonly id: string | null;
+  /** Nom saisi par la personne (dessin, étude) ; celui d'un projet vient du serveur, s'il est encore accessible. */
+  readonly nom: string;
+  readonly nombre: number;
+  readonly etape?: number;
+}
+interface Rangee {
+  readonly format: string; readonly compte: string; readonly empreinte: string; readonly misA: string; readonly contenu: ContenuDeCote;
+  /** Déjà rendue à son compte : lignes de l'avis pas encore ouvertes ni fermées. */
+  readonly lignes?: readonly LigneRetour[];
+}
+const enLigne = (r: Rangee): KeyValueEntry => ({ key: PREFIXE_MISE_DE_COTE + r.compte, value: JSON.stringify(r), updatedAt: r.misA });
 function lire(ligne: KeyValueEntry, maintenant: number): Rangee | null {
   try {
     const r = JSON.parse(ligne.value) as Rangee;
@@ -126,14 +154,17 @@ function lire(ligne: KeyValueEntry, maintenant: number): Rangee | null {
   } catch { return null; }
 }
 
-/** Lignes de côté encore dans leur délai (démarrage de l'application, écran de connexion). */
-export const encoreValables = (lignes: readonly KeyValueEntry[], maintenant = Date.now()): KeyValueEntry[] => lignes.filter((l) => lire(l, maintenant) !== null);
+/** Lignes de côté encore dans leur délai (démarrage de l'application) ; `empreinte` : du seul compte dont la session a expiré (écran de connexion). */
+export const encoreValables = (lignes: readonly KeyValueEntry[], maintenant = Date.now(), empreinte?: string): KeyValueEntry[] => lignes.filter((l) => {
+  const r = lire(l, maintenant);
+  return r !== null && (empreinte === undefined || r.empreinte === empreinte);
+});
 
 /**
  * Ce que l'appareil garde après l'oubli : la seule rangée de `compte`. Deux onglets expirent ensemble : le second réunit
  * ce qu'il tient à ce que le premier a rangé ; le délai court depuis la première mise de côté.
  */
-export function ranger(lignes: readonly KeyValueEntry[], compte: string, contenu: ContenuDeCote | null, reunir: CollecteurPlanches["reunir"] | null, maintenant = Date.now()): KeyValueEntry[] {
+export function ranger(lignes: readonly KeyValueEntry[], { compte, empreinte }: { compte: string; empreinte: string }, contenu: ContenuDeCote | null, reunir: CollecteurPlanches["reunir"] | null, maintenant = Date.now()): KeyValueEntry[] {
   if (contenu === null) return [];
   const avant = lignes.map((l) => lire(l, maintenant)).find((r) => r?.compte === compte) ?? null;
   const a = avant?.contenu ?? VIDE;
@@ -147,37 +178,98 @@ export function ranger(lignes: readonly KeyValueEntry[], compte: string, contenu
   };
   if (estVide(total)) return [];
   const misA = avant?.misA ?? new Date(maintenant).toISOString();
-  const rangee: Rangee = { format: FORMAT, compte, misA, contenu: total };
-  return [{ key: PREFIXE_MISE_DE_COTE + compte, value: JSON.stringify(rangee), updatedAt: misA }];
+  const rangee: Rangee = { format: FORMAT, compte, empreinte, misA, contenu: total };
+  return [enLigne(rangee)];
 }
 /** Lignes de la Planche qui ne sont pas un dessin (index et suivi : `registre-planches.ts`, `brouillon.ts`). */
 const HORS_DESSINS = new Set(["sandbox-planches-index", "sandbox-planche-brouillon:serveur"]);
 
-export interface Retrouve { readonly dessins: number; readonly modifications: number; readonly champs: number; readonly cadrages: number }
-let retrouve: Retrouve | null = null;
+/** Champ du Parcours : son projet et son étape, d'après sa clé. */
+const CLE_CHAMP = /^etape:([^:]+):(\d+):./;
+function lignesDe(c: ContenuDeCote, dessins: readonly { id: string; nom: string }[]): LigneRetour[] {
+  const compter = <T>(l: readonly T[], cle: (x: T) => string) => [...l.reduce((m, x) => m.set(cle(x), (m.get(cle(x)) ?? 0) + 1), new Map<string, number>())];
+  return [
+    ...dessins.map(({ id, nom }) => ({ cle: `dessin:${id}`, genre: "dessin" as const, id, nom, nombre: 1 })),
+    ...compter(c.lots, (l) => l.projectId).map(([id, nombre]) => ({ cle: `atelier:${id}`, genre: "atelier" as const, id, nom: "", nombre })),
+    ...compter(c.champs, (x) => CLE_CHAMP.exec(x.cle)?.slice(1, 3).join(":") ?? "").filter(([k]) => k !== "").map(([k, nombre]) => {
+      const [id, etape] = k.split(":") as [string, string];
+      return { cle: `parcours:${k}`, genre: "parcours" as const, id, nom: "", nombre, etape: Number(etape) };
+    }),
+    ...c.cadrages.map((x) => ({ cle: `cadrage:${x.etude ?? ""}`, genre: "cadrage" as const, id: x.etude, nom: x.formulaire.nom, nombre: 1 })),
+  ];
+}
+
+export interface Retour { readonly lignes: readonly LigneRetour[]; /** Date ISO après laquelle plus rien n'attend. */ readonly jusqua: string }
+let retour: Retour | null = null;
+/** Compte dont la rangée est tenue à jour ; `null` : aucune, ou appareil oublié. */
+let tenue: string | null = null;
+let suivis: (() => void)[] = [];
 const ecouteurs = new Set<() => void>();
-/** Ce que le retour du compte a rendu, à dire à l'écran jusqu'à ce que la personne ferme l'avis. */
+const poser = (r: Retour | null): void => { retour = r && r.lignes.length ? r : null; for (const f of [...ecouteurs]) f(); };
+
+/** Change la rangée du compte connecté ; vide, elle quitte l'appareil. */
+async function modifier(f: (r: Rangee) => Rangee): Promise<void> {
+  const compte = tenue;
+  if (compte === null) return;
+  await localStore.miseDeCoteRemplacer((lignes) => lignes.flatMap((l) => {
+    const r = lire(l, Date.now());
+    if (r?.compte !== compte) return r ? [l] : [];
+    const n = f(r);
+    return estVide(n.contenu) && !n.lignes?.length ? [] : [enLigne(n)];
+  }));
+}
+const sansContenu = (r: Rangee, champ: (cle: string) => boolean, cadrage: (etude: string | null) => boolean): Rangee =>
+  ({ ...r, contenu: { ...r.contenu, champs: r.contenu.champs.filter((c) => !champ(c.cle)), cadrages: r.contenu.cadrages.filter((c) => !cadrage(c.etude)) } });
+ecouterCadrageEnregistre((etude) => { void modifier((r) => sansContenu(r, () => false, (e) => e === etude)); });
+
+/** Ce que le retour du compte a rendu, à dire à l'écran jusqu'à ce que la personne l'ouvre ou ferme l'avis. */
 export const retourMiseDeCote = {
-  get: (): Retrouve | null => retrouve,
+  get: (): Retour | null => retour,
   subscribe: (f: () => void): (() => void) => { ecouteurs.add(f); return () => { ecouteurs.delete(f); }; },
-  poser: (r: Retrouve | null): void => { retrouve = r; for (const f of [...ecouteurs]) f(); },
+  /** Appareil oublié : plus rien n'est tenu ni dit. */
+  oublier: (): void => { tenue = null; for (const f of suivis) f(); suivis = []; poser(null); },
+  /** Lignes ouvertes, ou avis fermé (`null` : toutes) : elles ne sont plus dites ; leur contenu attend toujours. */
+  dite: async (cle: string | null): Promise<void> => {
+    const reste = <L extends { cle: string }>(l: readonly L[]) => (cle === null ? [] : l.filter((x) => x.cle !== cle));
+    if (retour) poser({ ...retour, lignes: reste(retour.lignes) });
+    await modifier((r) => ({ ...r, lignes: reste(r.lignes ?? []) }));
+  },
+  /** Le serveur ne donne plus accès à ce contenu : il est effacé de l'appareil, sans avoir été montré. */
+  effacer: async (l: LigneRetour): Promise<void> => {
+    const champ = (cle: string) => l.genre === "parcours" && CLE_CHAMP.exec(cle)?.[1] === l.id;
+    if (l.genre === "cadrage") cadrageRepris(l.id);
+    if (l.genre === "atelier" && l.id) for (const lot of await localStore.lots(l.id)) await localStore.removeLot(l.id, lot.requestId);
+    for (const s of saisiesNonEnvoyees()) if (champ(s.cle)) saisiePour(s.cle, s.base).abandonnerTexte();
+    await modifier((r) => ({ ...sansContenu(r, champ, (e) => l.genre === "cadrage" && e === l.id), lignes: (r.lignes ?? []).filter((x) => x.cle !== l.cle) }));
+  },
 };
 
 /**
- * `compte` vient de se connecter : ce qui était de côté pour lui reprend sa place, comme s'il n'avait pas quitté l'écran ;
- * tout ce qui était de côté pour un autre compte, ou trop ancien, est effacé sans rien montrer.
+ * `compte` vient de se connecter, ou revient sur la page : ce qui était de côté pour lui reprend sa place, comme s'il
+ * n'avait pas quitté l'écran ; tout ce qui était de côté pour un autre compte, ou trop ancien, est effacé sans rien montrer.
+ * Les textes (Parcours, Studio 05) attendent encore sur l'appareil que le serveur les ait.
  */
 export async function rendreMiseDeCote(compte: string, maintenant = Date.now()): Promise<void> {
-  const reunir = await reunirPlanches();
-  const contenu = await localStore.miseDeCotePrendre((lignes) => {
+  const c = await collecteurPlanches();
+  retourMiseDeCote.oublier();
+  const rendue = await localStore.miseDeCotePrendre((lignes) => {
     const r = lignes.map((l) => lire(l, maintenant)).find((x) => x?.compte === compte);
-    return r ? { contenu: r.contenu, planches: r.contenu.planches, lots: r.contenu.lots, reunir } : null;
+    if (!r) return null;
+    const suite: Rangee = { ...r, lignes: r.lignes ?? lignesDe(r.contenu, c?.lister(r.contenu.planches) ?? []), contenu: { ...VIDE, champs: r.contenu.champs, cadrages: r.contenu.cadrages } };
+    return { contenu: suite, reste: enLigne(suite), planches: r.contenu.planches, lots: r.contenu.lots, reunir: c?.reunir ?? null };
   });
-  if (!contenu) return;
-  for (const c of contenu.champs) {
-    const s = saisiePour(c.cle, c.base);
-    if (s.propre()) s.taper(c.saisie);
+  if (!rendue) return;
+  tenue = compte;
+  for (const { cle, base, saisie } of rendue.contenu.champs) {
+    const s = saisiePour(cle, base);
+    if (s.propre()) s.taper(saisie);
+    const retirer = s.abonner(() => {
+      if (!s.propre()) return;
+      retirer();
+      void modifier((r) => sansContenu(r, (k) => k === cle, () => false));
+    });
+    suivis.push(retirer);
   }
-  rendreCadrages(contenu.cadrages);
-  retourMiseDeCote.poser({ dessins: contenu.dessins, modifications: contenu.lots.length, champs: contenu.champs.length, cadrages: contenu.cadrages.length });
+  rendreCadrages(rendue.contenu.cadrages);
+  poser({ lignes: rendue.lignes ?? [], jusqua: new Date(Date.parse(rendue.misA) + DUREE_MISE_DE_COTE_MS).toISOString() });
 }

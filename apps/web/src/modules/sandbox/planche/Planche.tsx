@@ -4639,13 +4639,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Session expirée (BD-7.4) : le dernier trait, pas encore écrit, compte parmi ce qui n'est pas envoyé.
   useEffect(() => {
     if (!brouillonCharge || readOnly) return;
-    return declarerPlancheOuverte(async () => {
+    return declarerPlancheOuverte(() => {
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
-      if (!changementEnAttente(annonceSauvegardeRef.current, modele, true)) return;
+      if (!changementEnAttente(annonceSauvegardeRef.current, modele, true)) return null;
       sauvegarde.invalider();
       const id = indexRef.current.courante;
-      await enregistrerBrouillon(modele, id);
-      await enregistrerIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
+      return { id, texte: serialiserBrouillon(modele), index: avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }) };
     });
   }, [brouillonCharge, readOnly, sauvegarde]);
   // Lot 7 : première ouverture après la mise en service, puis chaque ouverture — les Planches de ce navigateur jamais
