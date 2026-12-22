@@ -1,6 +1,6 @@
 -- Trace des projets d'une Planche (22 décembre 2026). `projets_contenus` dit où une Planche est rattachée aujourd'hui ;
--- son auteur la détache en effaçant la ligne. Cette table garde chaque projet auquel elle l'a été, et les emplacements
--- qu'elle portait depuis : le droit d'export est relu sur chacun, pour elle et pour toute Planche du même lieu.
+-- son auteur la détache en effaçant la ligne. Cette table garde chaque projet auquel elle l'a été, ou dont elle a partagé
+-- le site (`tracerProjets`, écrit par l'API), et les emplacements qu'elle portait depuis : le droit d'export est relu sur chacun, pour elle et pour toute Planche du même lieu.
 -- `projet_id` n'est pas une clé étrangère : un projet supprimé reste dans la trace. `propre_supprime` dit alors que le compte
 -- en était le propriétaire : son propre projet ne lui retient plus rien, celui d'un autre retient toujours.
 -- `lieu` : longitude, latitude, est, nord et système déclarés, sans aucun texte de lieu ; objet vide si rien n'est déclaré.

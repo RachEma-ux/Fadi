@@ -227,7 +227,7 @@ function chiffre(c: string): string {
 /** Même texte, ses nombres écrits d'une seule façon : chiffres, tirets, blancs, signes invisibles, exposants, zéros de tête. */
 export function normaliserNombres(t: string): string {
   return t.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/(?![0-9])\p{Nd}/gu, chiffre).replace(/٫/g, ".").replace(/٬/g, "")
-    .replace(/[\p{Pd}−]/gu, "-").replace(/\s+/g, " ")
+    .replace(/(?<![\d.,])(\d{1,3})[‚·⸱،ʻˌ](?=\d)/g, "$1.").replace(/[\p{Pd}−]/gu, "-").replace(/\s+/g, " ")
     .replace(/(?<![\w.,])(\d{1,12}(?:[.,]\d{1,20})?)e([+-]?\d{1,2})(?!\w)/gi, (tout, m: string, e: string) => {
       const n = Number(`${m.replace(",", ".")}e${e}`);
       return Number.isFinite(n) && n < 1e9 && n > 1e-6 ? n.toFixed(20).slice(0, 24).replace(/\.?0+$/, "") : tout;
@@ -241,8 +241,8 @@ export function texteSitue(t: string): boolean {
   return COORDONNEES.some((r) => r.test(serre) || (net !== serre && r.test(net)));
 }
 
-/** Deux nombres à virgule qui se suivent, quoi qu'il y ait entre eux, sauf un autre nombre. */
-const COUPLE_ECRIT = /(?<![\d.,])(?=(\d{1,3}[.,]\d+)\D{1,24}(\d{1,3}[.,]\d+)(?!\d))/g;
+/** Deux nombres à virgule proches dans un texte, quoi qu'il y ait entre eux. */
+const COUPLE_ECRIT = /(?<![\d.,])(?=(\d{1,3}[.,]\d+)(?!\d)([^]{1,60}))/g, SUIVANTS = /(?<!\d|\d[.,])\d{1,3}[.,]\d+(?!\d)/g;
 const PRES = 0.02;
 /**
  * Ce texte porte-t-il, même écrit court, le couple de degrés de l'un de ces points (longitude, latitude), dans un ordre ou
@@ -253,8 +253,8 @@ export function coupleEcritPresDe(t: string, points: readonly (readonly [number,
   const nombre = (x: string): readonly [number, number] => [Number(x.replace(",", ".")), Math.max(PRES, 1.001 * 10 ** -(x.length - 1 - x.search(/[.,]/)))];
   const pres = ([n, marge]: readonly [number, number], axe: number) => Math.abs(n - Math.abs(axe)) < marge;
   return [...normaliserNombres(t).matchAll(COUPLE_ECRIT)].some((m) => {
-    const a = nombre(m[1]!), b = nombre(m[2]!);
-    return points.some(([x, y]) => (pres(a, x) && pres(b, y)) || (pres(a, y) && pres(b, x)));
+    const a = nombre(m[1]!);
+    return points.some(([x, y]) => (pres(a, x) || pres(a, y)) && (m[2]!.match(SUIVANTS) ?? []).map(nombre).some((b) => (pres(a, x) && pres(b, y)) || (pres(a, y) && pres(b, x))));
   });
 }
 

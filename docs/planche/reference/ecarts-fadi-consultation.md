@@ -14,7 +14,8 @@ Planche, en lecture seule, ouvrable sans compte (téléphone d'abord). Le dessin
   scènes ; il n'envoie en plus que ce qui est coché.
 - La position (emplacement, nord, point de base, terrain, parcelle, coordonnées écrites) demande une Planche enregistrée avec
   cet emplacement, rattachée à un projet (ou située sur le site d'un projet), et le droit d'export sur chacun de ces projets,
-  y compris ceux dont la Planche, ou une autre du même compte au même lieu, a été détachée depuis. Un projet supprimé par une
+  y compris ceux dont la Planche, ou une autre du même compte au même lieu, a été détachée depuis,
+  et ceux dont elle a partagé le site. Un projet supprimé par une
   autre personne compte toujours ; le propre projet supprimé de l'auteur ne compte plus.
   Le serveur contrôle ce droit à la création et à chaque lecture ; le panneau dit ce qui manque, sans nommer le projet.
   L'étude d'ombres dépend d'elle.

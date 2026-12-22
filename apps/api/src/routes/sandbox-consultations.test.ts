@@ -143,6 +143,16 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(await lire(dernier)).toEqual(["TEMOIN-LIEU"]);
     const traces = (await pool.query<{ propre_supprime: boolean; lieu: object }>("SELECT propre_supprime, lieu FROM planches_projets_traces WHERE projet_id = $1", [passe])).rows;
     expect(traces).toEqual([{ propre_supprime: true, lieu: { longitude: 2.345678, latitude: 1.234567 } }]);
+    // Planche située sur le site d'un projet, jamais rattachée : le projet est gardé dès l'enregistrement.
+    const site = { ...situe, annotations: { ...situe.annotations!, reglages: { ...situe.annotations!.reglages!, emplacement: { ...lieu, latitude: 11.5, longitude: 12.5 } } } } as Modele;
+    const auSite = figerDossierConsultation(site, { revision: "r1", rubriques: [], position: true, planche: "p4" })!;
+    const prete = (await a.post("/projects").send({ code: "P.904", name: "Prêté" })).body.id as string;
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: 11.5, longitude: 12.5 } }), prete]);
+    await a.put("/sandbox/planches/p4").send({ nom: "Au site", modele: site, versionBase: 0, operations: [] });
+    expect((await pool.query("SELECT 1 FROM planches_projets_traces WHERE planche_id = 'p4' AND projet_id = $1", [prete])).rowCount).toBe(1);
+    await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [lui, prete]);
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-site', $1, $2, 'planche', 'p4')", [sien, moi]);
+    expect(await refus(auSite)).toEqual({ statut: 403, motif: "export" });
     // Coordonnées écrites : refus à l'auteur, avec l'objet en cause et sans ses nombres.
     const ecrit = await a.post("/sandbox/consultations").send({ nom: "X = 111111,11 Y = 222222,22", modele: dessin(), mesure: true, echeance: null });
     expect({ statut: ecrit.status, corps: ecrit.body }).toMatchObject({ statut: 422, corps: { error: "position", motif: "texte-coordonnees", objets: [{ genre: "planche" }] } });

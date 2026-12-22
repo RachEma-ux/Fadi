@@ -260,7 +260,7 @@ export const projetsOuverts = (compte: string, cites: readonly string[]): Promis
 
 /** Au-delà de cette distance (m), deux points projetés ne désignent pas le même site. */
 const MEME_SITE = 2_000;
-interface Lieu { readonly degres: readonly Origine[]; readonly projetes: readonly Origine[] }
+export interface Lieu { readonly degres: readonly Origine[]; readonly projetes: readonly Origine[] }
 async function lieuDe(points: readonly PointDuProjet[]): Promise<Lieu> {
   const projetes = points.filter((q) => q.crs !== EN_DEGRES);
   return { degres: [...points.filter((q) => q.crs === EN_DEGRES).map((q) => q.point), ...await degresDe(projetes)], projetes: projetes.map((q) => q.point) };
@@ -287,18 +287,31 @@ export async function projetsAuSite(compte: string, points: readonly PointDuProj
 }
 
 interface Trace extends QueryResultRow { planche: string; projet: string; lieu: { longitude?: number; latitude?: number; e?: number; n?: number; systeme?: string } }
+const lireTraces = async (compte: string): Promise<Trace[]> => (await pool.query<Trace>("SELECT planche_id AS planche, projet_id AS projet, lieu FROM planches_projets_traces WHERE proprietaire_id = $1 AND NOT propre_supprime", [compte])).rows;
+const lieuTrace = ({ longitude, latitude, e, n, systeme }: Trace["lieu"]): Promise<Lieu> => lieuDe([
+  ...(estNombre(longitude) && estNombre(latitude) ? [{ crs: EN_DEGRES, point: [longitude, latitude] as const }] : []),
+  ...(estNombre(e) && estNombre(n) ? [{ crs: systeme, point: [e, n] as const }] : []),
+]);
 /** Projets auxquels ce compte a un jour rattaché cette Planche, ou une autre du même lieu : une copie suit la première. Ses propres projets supprimés n'y sont plus. */
 export async function projetsTraces(compte: string, planche: string, points: readonly PointDuProjet[]): Promise<string[]> {
-  const r = await pool.query<Trace>("SELECT planche_id AS planche, projet_id AS projet, lieu FROM planches_projets_traces WHERE proprietaire_id = $1 AND NOT propre_supprime", [compte]);
   const lieu = await lieuDe(points), projets = new Set<string>();
-  for (const { planche: p, projet, lieu: { longitude, latitude, e, n, systeme } } of r.rows) {
-    if (projets.has(projet)) continue;
-    if (p === planche || memeSite(lieu, await lieuDe([
-      ...(estNombre(longitude) && estNombre(latitude) ? [{ crs: EN_DEGRES, point: [longitude, latitude] as const }] : []),
-      ...(estNombre(e) && estNombre(n) ? [{ crs: systeme, point: [e, n] as const }] : []),
-    ]))) projets.add(projet);
-  }
+  for (const t of await lireTraces(compte)) if (!projets.has(t.projet) && (t.planche === planche || memeSite(lieu, await lieuTrace(t.lieu)))) projets.add(t.projet);
   return [...projets];
+}
+/** Lieux des Planches de ce compte liées à un projet dont il ne voit pas ou plus la position. */
+export async function lieuxRetenus(compte: string): Promise<Lieu[]> {
+  const traces = await lireTraces(compte), ouverts = await projetsOuverts(compte, [...new Set(traces.map((t) => t.projet))]);
+  const lieux = new Map(traces.filter((t) => !ouverts.has(t.projet)).map((t) => [JSON.stringify(t.lieu), t.lieu]));
+  return (await Promise.all([...lieux.values()].map(lieuTrace))).filter((l) => l.degres.length + l.projetes.length > 0);
+}
+/** Un point projeté dont le système n'est pas reconnu ne se compare à aucun autre. */
+export const comparable = async (points: readonly PointDuProjet[]): Promise<boolean> => (await lieuDe(points)).degres.length === points.length;
+/** Garde les projets vus pour cette Planche et ce dessin : ceux de son site comme ceux où elle est rattachée. */
+export async function tracerProjets(compte: string, planche: string, dessin: Modele, projets: readonly string[], client: Pick<typeof pool, "query"> = pool): Promise<void> {
+  if (!projets.length) return;
+  const { emplacement, pointDeBase } = dessin.annotations?.reglages ?? {};
+  await client.query("INSERT INTO planches_projets_traces (proprietaire_id, planche_id, projet_id, lieu) SELECT $1, $2, p, planche_lieu($4::jsonb) FROM unnest($3::text[]) p ON CONFLICT DO NOTHING",
+    [compte, planche, [...projets], JSON.stringify({ annotations: { reglages: { emplacement, pointDeBase } } })]);
 }
 /** Projets que ce compte possédait et qu'il a supprimés : ils ne lui retiennent plus rien. */
 export async function projetsSupprimesPar(compte: string, projets: readonly string[]): Promise<ReadonlySet<string>> {

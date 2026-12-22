@@ -38,6 +38,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "POST /sandbox/consultations": "Planche du compte ; ses projets décident seulement si sa position peut être incluse, aucun n'est nommé",
+  "PUT /sandbox/planches/:id": "les projets du site ne servent qu'à la trace des Planches ; aucun n'est nommé",
   "GET /presentation/api/:jeton": "copie d'une présentation, sans la position pour un autre compte que son auteur ; aucun projet n'est nommé",
   "GET /consultation/api/:jeton": "copie d'une Planche ; ses projets décident seulement si sa position est servie, aucun n'est nommé",
   "GET /consultation/api/:jeton/textures/:empreinte": "image d'une matière de la copie servie, sans son nom de fichier",
@@ -120,6 +121,7 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
     ["SELECT q.id FROM d JOIN projects* q ON true", 1], ["SELECT x.projet_code AS c FROM (SELECT p.code AS projet_code FROM projects p) x", 1],
     ["WITH w(i, c) AS (SELECT p.id, p.code AS projet_code FROM projects p) SELECT w.c FROM w", 1], ["UPDATE projects SET status = 'x' WHERE id = $1 RETURNING code", 1], ["DELETE FROM projects WHERE id = $1 RETURNING name", 1],
     ["SELECT q.code FROM U&\"proj\\0065cts\" q", 1], ["SELECT p.site_observations FROM projects p", 1], ["UPDATE projects SET status = 'x' WHERE id = $1", 0],
+    ["SELECT e.id, name FROM e JOIN projects pr ON pr.id = e.p", 1], ["SELECT E'\\'' UNION SELECT code FROM projects q --'", 1],
   ])("lecture SQL %s : %i lecture nue", (sql, nues) => { expect(identitesSql(sql).length > 0).toBe(nues > 0); });
 
   it("un aperçu et son application demandent le même droit", () => {

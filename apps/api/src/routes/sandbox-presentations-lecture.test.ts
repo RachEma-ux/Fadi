@@ -38,7 +38,7 @@ describe("présentation ouverte par un autre compte", () => {
 
   it("sans droit relevé à la création, le contrôle commun refuse ; l'auteur relit sa présentation telle quelle", async () => {
     expect(await positionAccordee("auteur", null)).toBe(false);
-    expect(await positionAccordee("auteur", { planche: "p", projets: [], points: [] })).toBe(false);
+    expect(await positionAccordee("auteur", { planche: "p", projets: [], dessin: {} as never })).toBe(false);
     expect(montreLeLieu((await lire("auteur")).body.publication)).toBe(true);
     expect(accord).not.toHaveBeenCalled();
   });

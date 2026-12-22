@@ -37,15 +37,16 @@ const FORMES_PERMISES = [
   /\bUPDATE projects SET\b(?!.*\bRETURNING\b)/gi, /\bINSERT INTO projects ?\((?!.*\bRETURNING\b)/gi, /\bDELETE FROM projects WHERE\b(?!.*\bRETURNING\b)/gi,
 ];
 /** La garde de position : elle lit le point déclaré du projet pour le masquer, et ses champs déclarés ne sont pas une requête. */
-const GARDE_ELLE_MEME: readonly (readonly [string, RegExp])[] = [["/lib/position-projet.ts", /^p\.site_observations \(/], ["/lib/position-formes.ts", /^projects \(forme/]];
+const GARDE_ELLE_MEME: readonly (readonly [string, RegExp])[] = [["/lib/position-projet.ts", /^p\.site_observations \(/], ["/lib/position-formes.ts", /^(?:projects \(forme|code ou name)/]];
 /** Écarts à la liste de ce qui est permis : la table sous une autre forme, une autre colonne, un nom convenu relu sous un autre nom. */
 function horsListe(sql: string): string[] {
-  const ecarts = /\bU&/i.test(sql) ? ["U& (nom codé)"] : [];
+  const ecarts = /\b(?:U&|E')/i.test(sql) ? ["U& ou E'' (texte codé)"] : [];
   if (!/\bprojects\b/i.test(sql)) return ecarts;
   const alias = new Set([...sql.matchAll(/\b(?:FROM|JOIN) projects (?:AS )?(\w+)/gi)].map((m) => m[1]!.toLowerCase()));
   const reste = FORMES_PERMISES.reduce((t, f) => t.replace(f, " "), sql.replace(/\bpublic\./gi, ""));
   if (/\bprojects\b/i.test(reste)) ecarts.push("projects (forme non permise)");
   if (/\b\w+ ?\([^()]*\) AS (?:(?:NOT )?MATERIALIZED )?\(/i.test(sql)) ecarts.push("WITH (colonnes renommées)");
+  if (/(?<![.\w])(?:code|name)\b(?! ?[(.])/i.test(reste.replace(/\bAS \w+/gi, " "))) ecarts.push("code ou name (sans alias)");
   for (const m of sql.matchAll(/(?<![.\w])(\w+)\.(\w+)(?: AS (\w+))?/gi)) {
     if (!alias.has(m[1]!.toLowerCase()) || COLONNES_PERMISES.test(m[2]!)) continue;
     if (!(m[2]! in ALIAS) || m[3] !== ALIAS[m[2]!]) ecarts.push(`${m[0]} (colonne non permise)`);

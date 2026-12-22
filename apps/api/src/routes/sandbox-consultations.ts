@@ -33,8 +33,8 @@ import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
 import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces } from "../lib/position-projet.js";
-import { positionAccordee, tousOuverts } from "../lib/position-accordee.js";
+import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces, tracerProjets } from "../lib/position-projet.js";
+import { ditUnLieuRetenu, positionAccordee, tousOuverts } from "../lib/position-accordee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
@@ -77,7 +77,7 @@ function jourValide(v: string): boolean {
 const REFUS_POSITION = {
   planche: "Position non incluse : enregistrez d’abord cette Planche avec son emplacement.",
   projet: "Position non incluse : rattachez d’abord cette Planche à un projet dont vous avez le droit d’export.",
-  export: "Position non incluse : il manque le droit d’export sur un projet auquel cette Planche, ou une autre du même lieu, a été rattachée, même s’il a été supprimé par une autre personne.",
+  export: "Position non incluse : il manque le droit d’export sur un projet lié à cette Planche, à une autre du même lieu, ou à un lieu écrit dans le dessin, même s’il a été supprimé par une autre personne.",
 } as const;
 type Accord = { readonly projets: readonly string[] } | { readonly refus: "planche" | "projet" | "export" };
 /**
@@ -97,15 +97,17 @@ async function accordDePosition(compte: string, planche: string | undefined, des
   if (!l || !isDeepStrictEqual([l.emplacement ?? null, l.point ?? null], JSON.parse(JSON.stringify([emplacement ?? null, pointDeBase ?? null])))) return { refus: "planche" };
   const presents = [...l.presents, ...await projetsAuSite(compte, points)];
   if (!presents.length) return { refus: "projet" };
+  // Un projet reconnu par son seul site est gardé comme un projet où la Planche est rattachée.
+  await tracerProjets(compte, planche, dessin, presents);
   const projets = [...new Set([...presents, ...await projetsTraces(compte, planche, points)])];
-  return (await tousOuverts(compte, projets)) ? { projets } : { refus: "export" };
+  return (await tousOuverts(compte, projets)) && !await ditUnLieuRetenu(compte, dessin) ? { projets } : { refus: "export" };
 }
 
 interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
 /** Un lien sans relevé de ses projets ne montre pas la position. */
 function positionServie(l: LigneLien): Promise<boolean> {
   const modele = l.modele as Modele, d = lireDossierConsultation(modele);
-  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, projets: d.projets ?? [], points: pointsDuDessin(modele) } : null);
+  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, projets: d.projets ?? [], dessin: modele } : null);
 }
 
 /** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */

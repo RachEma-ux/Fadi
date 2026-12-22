@@ -130,7 +130,7 @@ describe("ce qu'un lien de consultation envoie", () => {
 
   it.each([
     "2.35 - 1.23", "2.35 – 1.23", "2.35 — 1.23", "2.35 _ 1.23", "2.35 · 1.23", "2.35 :: 1.23", "(2.35)(1.23)", "2.35\u200b\u00a01.23", "002.35, 01.23", "2.35e0, 1.23e0", "23.5e-1 / 123e-2",
-    "٢٫٣٥ , ١٫٢٣", "２．３５，１．２３", "۲.۳۵ / ۱.۲۳", "२.३५, १.२३", "2.35\t1.23",
+    "٢٫٣٥ , ١٫٢٣", "２．３５，１．２３", "۲.۳۵ / ۱.۲۳", "२.३५, १.२३", "2.35\t1.23", "2‚35, 1‚23", "2·35, 1·23", "2،35 / 1،23", "2.35 / 2 / 1.23", "2.35 (1) 1.23", "2.35 (relevé du premier point) 1.23",
   ])("écriture reconnue : %s", (nom) => { expect(copieDeConsultation(M, nom, { accordee: false })).toMatchObject({ ok: false, motif: "texte-coordonnees" }); });
 
   it("un lieu déclaré seulement en coordonnées projetées est reconnu en degrés quand le serveur le calcule", () => {
