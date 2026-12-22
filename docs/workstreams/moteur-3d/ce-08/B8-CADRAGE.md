@@ -1,0 +1,83 @@
+# CE-08, Voie B — B8.0 : cadrage de l'extension progressive du Compute
+
+Relevé sur `main@09e62dce` (20.12.2026). Lot de cadrage, **sans code produit ni migration**. Il prépare B8 (« SIG, BIM,
+visites, publication, économie », taille XL), que le plan d'implémentation place après B7 et ouvre **par module, sur
+autorisation**.
+
+## 1. Objet et limites
+
+- **Prérequis B7 non levé.** B7a (protocole et référence P.118) est sur main (#837). B7b (calcul hors fil P.118) et B7c
+  (mesures après) sont attribués à la voie Codex B (plan visé, #847 7895548733). Aucun module B8 ne passe au code avant
+  l'autorisation du coordinateur, et **aucun gain n'est revendiqué** avant que la mesure B7c ait fixé la méthode.
+- **Rien de nouveau dans l'infrastructure** (concept 3D-ENGINE-ET-COMPUTE-ENGINE) : pas de Redis, de file, de stockage ni
+  d'exécuteur de plus. Côté navigateur, les modules réutilisent `lib/calcul` (hôte de Worker, ordonnanceur, `CleCalcul`,
+  registre des caches B6). Côté serveur, ils réutilisent la file PostgreSQL sous bail (exports #753, B5-b).
+- **Hors périmètre** : `Planche.tsx`, les fichiers des lots ECO en cours (voie D, Studio 06), B7b et B7c.
+- Contenu de la fiche : l'inventaire des Workers (§2, figé par `apps/web/src/lib/calcul/b8-candidats.test.ts`), les
+  candidats par module (§3), l'ordre proposé (§4) et les critères de sortie communs (§5).
+
+## 2. Inventaire des Workers du navigateur
+
+Chaque fichier `*.worker.ts` de `apps/web/src` figure ici : l'essai d'inventaire échoue si un Worker apparaît sans être
+classé. « Protocole commun » signifie que le Worker se branche par `brancher()` (`lib/calcul/protocole-worker.ts`).
+
+| Worker | Module | Protocole commun | Remarque |
+|---|---|---|---|
+| `apps/web/src/lib/contrats-projet/tuilage-k1.worker.ts` | contrats projet | oui | K1 |
+| `apps/web/src/modules/studio/workers/studio.worker.ts` | Studio | oui | traitements Studio (B2) |
+| `apps/web/src/modules/sandbox/planche/reduction-maillage.worker.ts` | Sandbox | oui | pilote B3 |
+| `apps/web/src/modules/sandbox/planche/murs-scan.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
+| `apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
+| `apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts` | Sandbox | non | soleil, B9 |
+| `apps/web/src/modules/sandbox/planche/extension-planche.worker.ts` | Sandbox | non | extensions |
+| `apps/web/src/modules/sandbox/planche/scripts-planche.worker.ts` | Sandbox | non | scripts, isolement propre |
+| `apps/web/src/modules/sandbox/planche/import-planche.worker.ts` | Sandbox (BIM) | non | imports IFC et formats étrangers |
+| `apps/web/src/modules/sandbox/planche/impression-3d.worker.ts` | Sandbox | non | impression 3D |
+| `apps/web/src/modules/sandbox/planche/lire-laz.worker.ts` | Sandbox | non | nuages LAZ |
+| `apps/web/src/modules/studio/exact/noyau-exact.worker.ts` | Studio (BIM) | non | OCCT (B4, OCCT-1/2) |
+| `apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts` | Atelier (BIM) | non | OCCT (B4, OCCT-1/2) |
+| `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | non | génération de documents |
+
+Constat : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'ont aucun Worker.
+
+## 3. Candidats par module
+
+Les durées et les tailles restent **à mesurer** (protocole B7a/B7c) : ce tableau dit où le calcul tourne aujourd'hui, pas
+qu'il est lent.
+
+| Module | Calcul | Où il tourne | Contrat cible | Préalable |
+|---|---|---|---|---|
+| SIG (GeoData) | Image RGBA d'une grille de champ, pixel par pixel (`imageGrille`) | fil principal, `apps/web/src/modules/geodata/champs-ops.ts` | Worker par l'hôte commun, `CleCalcul` (grille + bornes), transfert du tampon | mesure de la grille la plus grande servie |
+| SIG (GeoData) | Rendu de l'image en PNG (`toDataURL`) avant la pose sur la carte | fil principal, `apps/web/src/modules/geodata/carte/moteur-maplibre.ts` | `OffscreenCanvas` dans le même Worker, sinon inchangé | idem |
+| SIG (GeoData) | Classification en quantiles d'un indicateur (`colorationIndicateur`) | fil principal, `apps/web/src/modules/geodata/composition-ops.ts` | Worker, sauf si la mesure montre un coût négligeable | mesure du nombre de codes par indicateur |
+| SIG (serveur) | Dérivés du terrain (GDAL), exports, acquisitions | serveur, `apps/api/src/lib/geodata/terrain/derives.ts`, `apps/api/src/lib/geodata/acquisitions/execution.ts` | déjà en file sous bail (#753, SU-5) : rien à déplacer, qualifier seulement | — |
+| BIM | Imports IFC et formats étrangers | Worker propre, `apps/web/src/modules/sandbox/planche/import-planche.worker.ts` | protocole commun (`brancher`), annulation et résultat tardif comme en B3 | caractérisation de l'import P.118 |
+| BIM | Lecture STEP côté serveur | `worker_threads`, `apps/api/src/lib/sandbox-step.worker.ts` | inchangé (serveur) ; le bornage est à qualifier | — |
+| BIM | Noyaux exacts OCCT | Workers propres Studio et Atelier | déjà prévu par OCCT-1/2 (option B) | OCCT-1/2 |
+| Visites | Graphe de visite (`construireGrapheVisite`) recalculé avec le modèle | fil principal, `apps/web/src/modules/sandbox/planche/visite-immersive.tsx` | Worker seulement si la mesure le justifie ; clé = révision du modèle | mesure sur P.118 |
+| Publication | Émission C5 (lecture du ZIP, préparation de l'émission) dans la requête | requête HTTP, `apps/api/src/lib/planche-c3-c5-emission.ts` | file sous bail (modèle B5-b) si la mesure dépasse le délai d'une requête ; migration **0107** seulement dans ce cas | mesure à la limite d'archive |
+| Publication | Actualité d'une publication Studio calculée à chaque lecture | requête HTTP, `apps/api/src/lib/studio-publications.ts` | clé de calcul (manifeste + têtes) seulement si la mesure le justifie | mesure |
+| Publication | Génération de documents Atelier | Worker propre, `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | protocole commun | — |
+| Économie | Studio 06 (lots ECO) | branche de la voie D, hors main | à cadrer après fusion des lots ECO | fusion ECO-L03 à L09 |
+
+## 4. Ordre proposé
+
+1. **B8.1 SIG (GeoData)**, côté navigateur : champ et classification. Pas de migration. Le module n'a encore aucun
+   Worker, et ces calculs sont purs et déjà isolés du DOM. Accord de principe du coordinateur, à confirmer.
+2. **B8.2 Publication** : l'émission C5 sous bail, si la mesure le justifie (0107), puis la génération de documents sur le
+   protocole commun.
+3. **B8.3 BIM** : l'import Planche sur le protocole commun. OCCT suit son propre lot.
+4. **B8.4 Visites**, après mesure.
+5. **B8.5 Économie**, après la fusion des lots ECO.
+
+Chaque sous-lot attend l'autorisation du coordinateur et la méthode de mesure B7c.
+
+## 5. Critères de sortie communs à chaque sous-lot
+
+- Caractérisation identique avant et après (même résultat, octet pour octet quand le résultat est binaire).
+- Annulation, délai, résultat tardif rejeté, panne du Worker (`interrompu`, puis `indisponible` après trois échecs) : comme
+  en B3 et B3-b.
+- Une `CleCalcul` par demande. Aucun recalcul sur un changement de couleur ou de caméra.
+- Recette dans la CI et dans `E2E_DEFAUT`.
+- Gain publié seulement s'il dépasse la variabilité mesurée en B7a.
+- Checkpoint `docs/workstreams/moteur-3d` (HANDOFF, STATUS, TASKS).
