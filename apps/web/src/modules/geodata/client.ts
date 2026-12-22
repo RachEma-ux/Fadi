@@ -719,3 +719,55 @@ export function lireCatalogueThematique(definition: import("@parcours/geodata-mo
   selection?: import("@parcours/geodata-model").SelectionCatalogue) {
   return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
 }
+
+/** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
+export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {
+  id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;
+  /** « site-supprime » : le site dont venait le centre a été supprimé ; le jeu doit être recentré. */
+  motifCentre: string | null;
+};
+export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
+export interface EtatJeuContexteRecu {
+  id: string; revision: number; emprise: [number, number, number, number] | null;
+  couches: { coucheId: string; versionId: string; etat: import("@parcours/geodata-model").EtatCoucheJeu }[];
+  resume: { pretes: number; depassement: number; nonEvaluees: number };
+}
+/** T12 : saisie d'un jeu envoyée à l'API (validée par le modèle, puis par le serveur). */
+export type CorpsJeuContexte = import("@parcours/geodata-model").JeuContexte;
+export const apiContexte = {
+  /**
+   * Entrées brutes du catalogue, couches OpenStreetMap lues à l'emprise comprises : le modèle (`coucheCandidate`) décide
+   * seul lesquelles peuvent entrer dans un jeu.
+   */
+  entrees: async (): Promise<unknown[]> => {
+    const entrees: unknown[] = [];
+    let suivant: number | null = 0;
+    do {
+      const page: { couches: unknown[]; suivant?: number | null } = await appeler(`/catalogue${suivant ? `?debut=${suivant}` : ""}`);
+      entrees.push(...page.couches);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return entrees;
+  },
+  /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
+  compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
+    if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
+    return appeler<import("@parcours/geodata-model").CompteObjets>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
+  },
+  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean }>("/contexte/gabarits"),
+  creerGabarit: (corps: import("@parcours/geodata-model").GabaritContexteSaisi) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>("/contexte/gabarits", "POST", corps),
+  /** Saisie complète, révision attendue (409 sinon) ; `etat` archive ou réactive. */
+  enregistrerGabarit: (id: string, corps: import("@parcours/geodata-model").GabaritContexteSaisi & { revisionAttendue: number; etat?: "actif" | "archive" }) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>(`/contexte/gabarits/${encodeURIComponent(id)}`, "PUT", corps),
+  jeux: () => appeler<{ jeux: ResumeJeuContexteRecu[] }>("/contexte/jeux"),
+  jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
+  etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
+  creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+    envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
+  supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
+};
