@@ -12,6 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -157,6 +158,7 @@ await page.screenshot({ path: `${OUT}/1-point-de-base.png` });
 await page.locator("[data-planche-vue]").focus();
 await page.keyboard.press("Control+a");
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "niveau");
 const position = page.locator("[data-planche-info-position]");
 await position.waitFor();
 const occ = Object.values((await modele()).racine.occurrences)[0];

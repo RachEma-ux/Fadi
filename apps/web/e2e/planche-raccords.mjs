@@ -13,6 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-raccords";
@@ -129,6 +130,7 @@ await page.screenshot({ path: `${OUT}/3-noeud-signale.png` });
 const c = (await murs()).find((w) => w.id !== a.id && w.id !== premier.id);
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), c.occurrence);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-info-mur-non-resolues]").waitFor();
 check("Info entité : jonction non résolue avec son lieu", ((await info.locator("[data-planche-info-mur-non-resolue='noeud']").textContent()) ?? "").includes("non alignés"));
 await page.locator("[data-planche-panneau='info-entite'] .canevas-fermer").evaluate((b) => b.click());

@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -136,6 +137,7 @@ await page.screenshot({ path: `${OUT}/1-toiture-deux-pans.png` });
 // --- Info entité ----------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "toiture");
 await info.locator("[data-planche-info-toiture-type]").waitFor();
 const faitage = Number(await info.locator("[data-planche-info-toiture-faitage]").getAttribute("data-planche-info-toiture-faitage"));
 const attendu = z0 + 0.3 + 4 * Math.tan((35 * Math.PI) / 180);

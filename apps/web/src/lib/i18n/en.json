@@ -9204,6 +9204,8 @@
 "{0} appartient déjà au groupe « {1} » : l'en retirer d'abord": "{0} already belongs to group “{1}”: remove it first",
 "{0} appartient déjà à la zone {1}": "{0} already belongs to zone {1}",
 "{0} arête(s) ne bordent pas exactement deux faces ({1})": "{0} edge(s) do not border exactly two faces ({1})",
+"{0} arêtes ne bordent pas exactement deux faces": "{0} edges do not border exactly two faces",
+"1 arête ne borde pas exactement deux faces": "1 edge does not border exactly two faces",
 "{0} bornes": "{0} boundary marks",
 "{0} bornes ; {1} m² calculés": "{0} boundary marks; {1} m² computed",
 "{0} bureau(x) avec capacité : tous ≥ 6 m²/poste.": "{0} office(s) with capacity: all ≥ 6 m²/workstation.",
