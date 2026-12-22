@@ -9873,6 +9873,11 @@
   border: 1px solid currentColor;
   border-radius: 50%;
 }
+/* Étiquette passée de l'autre côté de son repère (bord ou colonne de points trop proche) : le repère suit, à droite. */
+.sandbox-planche .planche-lecteur-etiquette.est-a-gauche::before {
+  left: auto;
+  right: -14px;
+}
 .sandbox-planche .planche-lecteur-etiquette b,
 .sandbox-planche .planche-lecteur-numero,
 .sandbox-planche .planche-lecteur-marque,

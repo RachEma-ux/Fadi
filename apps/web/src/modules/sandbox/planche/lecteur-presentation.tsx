@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, reculEcranLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -70,6 +70,8 @@ export interface AmbianceLecteur {
   /** Son de chaque plan, par clé stable du plan (`cleDuPlan`) : adresse data:. */
   readonly sons: Readonly<Record<string, string>>;
 }
+/** Écart (px) entre le repère d'un local et son étiquette, et marge gardée au bord ou à la colonne de points. */
+const MARGE_REPERE = 14;
 const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
 
 /** Ambiance d'une présentation publiée (étape 5) : interrupteurs, soleil et sons figés à la publication. */
@@ -312,7 +314,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           derniere = maintenant;
           const reduit = mediaMouvement.current;
           courante = reduit || courante < 0 ? visee.current : amortir(courante, visee.current, dt);
-          const cam = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
+          const r = el.getBoundingClientRect();
+          // Écran étroit : l'arrivée et la vue d'ensemble reculent pour que tout le volume tienne (plan de vol inchangé).
+          const recul = reculEcranLecteur(s, courante, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR);
+          const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
+          const cam = brute && reculerCamera(brute, recul);
+          if (scene3.fog instanceof THREE.Fog && ecl.brume) {
+            scene3.fog.near = ecl.brume.proche * recul;
+            scene3.fog.far = ecl.brume.lointain * recul;
+          }
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
@@ -341,7 +351,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             setPlan(i);
           }
           if (barre.current) barre.current.style.width = `${(courante * 100).toFixed(2)}%`;
-          const r = el.getBoundingClientRect();
           const div = couche.current?.children;
           if (div) {
             const garde = (q: { y: number }) => c === null || q.y < c;
@@ -355,10 +364,20 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
               const t = (tailles[k] ??= { l: d.offsetWidth, h: d.offsetHeight });
               return [{ d, t, surface: x.e.surface ?? 0, gauche: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height }];
             });
-            const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.surface, entier: x.t, court: x.t })));
-            for (const [k, x] of vues.entries()) {
+            // Une étiquette qui toucherait le bord ou la colonne de points passe de l'autre côté de son repère.
+            const colonne = el.querySelector<HTMLElement>(".planche-lecteur-points")?.getBoundingClientRect();
+            const vuesCotes = vues.map((x) => {
+              const devant = colonne && colonne.width > 0 && x.y + x.t.h / 2 > colonne.top - r.top && x.y - x.t.h / 2 < colonne.bottom - r.top ? colonne.left - r.left : r.width;
+              const aGauche = x.gauche + MARGE_REPERE + x.t.l > devant - MARGE_REPERE && x.gauche - MARGE_REPERE - x.t.l >= MARGE_REPERE;
+              return { ...x, aGauche, ancre: aGauche ? x.gauche - 2 * MARGE_REPERE - x.t.l : x.gauche };
+            });
+            const formes = rangerEtiquettes(vuesCotes.map((x) => ({ x: x.ancre + x.t.l / 2, y: x.y, priorite: x.surface, entier: x.t, court: x.t })));
+            for (const [k, x] of vuesCotes.entries()) {
               if (formes[k] === "aucune") x.d.style.display = "none";
-              else x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+              else {
+                x.d.style.transform = `translate(${x.ancre}px, ${x.y}px) translate(0, -50%)`;
+                x.d.classList.toggle("est-a-gauche", x.aGauche);
+              }
             }
           }
           // Fluidité : mesurée sur les deux premières secondes de la version complète.
