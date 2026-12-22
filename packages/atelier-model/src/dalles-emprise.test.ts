@@ -117,7 +117,7 @@ describe("Réserve DALLES-P118 : écart mur de façade / emprise", () => {
     const jeu = JSON.parse(readFileSync(new URL("../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
     const etat = importerModeleNatif(jeu).modele;
     const r = ecartsMursEmprise(etat);
-    // La source (P118-baies-et-murs.json, 21.12.2026) rentre ces murs de 0,010 m ; le corpus a2bd052a l'applique.
+    // La source (P118-baies-et-murs.json, 21.12.2026) rentre ces murs de 0,010 m ; le corpus versé (p118-native-model.json) l'applique.
     expect(r).toHaveLength(24);
     expect(new Set(r.map((e) => e.murId.replace(/^EX118-[a-z0-9]+-/, "")))).toEqual(new Set(["EXT-0", "EXT-1", "EXT-2", "EXT-3"]));
     for (const e of r) {

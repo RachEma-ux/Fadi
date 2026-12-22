@@ -26,7 +26,8 @@ corpus sont ensuite celles du projet retenu (section 9).
 >   Elle est déplacée de 8,89 à 9,345 m depuis l'angle nord sur le tracé d'origine, soit 9,335 m
 >   et t = 0,482049 sur le tracé corrigé. Elle se trouve donc sous la flèche du plan de masse, à
 >   6 cm près, et dans l'axe de la travée d'étage. Elle mesure 1,80 × 2,95 m, ouvre sur le hall
->   R01 dans la bande de la desserte, et le contrôle de l'expert passe (ALL OK).
+>   R01 dans la bande de la desserte, et le contrôle de cohérence de l'expert ne relève
+>   rien (ce n'est pas une vérification).
 > - **Tableau définitif.** Le tableau des baies contient maintenant la version retenue.
 >
 > Tout reste estimé et non vérifié.

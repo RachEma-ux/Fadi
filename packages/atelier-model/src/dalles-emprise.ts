@@ -94,9 +94,10 @@ function maxSurIntervalle(p: Vec, q: Vec, s0: number, s1: number, emprise: reado
 /**
  * Débord de chaque mur extérieur hors de l'emprise déclarée (réserve DALLES-P118, rendu exact par Façade P.118), dans
  * l'ordre des identifiants. Le corps du mur est
- * le rectangle de ses deux faces (axe, épaisseur, alignement), sans les raccords. Exact pour une emprise concave : les
- * bords du corps sont coupés aux arêtes de l'emprise, et sur chaque morceau hors de l'emprise la plus grande distance
- * au bord est cherchée aux bouts et aux points équidistants de deux arêtes. Un mur dont aucun bord ne sort de
+ * le rectangle de ses deux faces (axe, épaisseur, alignement), sans les raccords. Les bords du corps sont coupés aux
+ * arêtes de l'emprise, et sur chaque morceau hors de l'emprise la plus grande distance au bord est cherchée aux bouts
+ * et aux points équidistants de deux arêtes. Exact pour une emprise convexe (cas de P.118) ; pour une emprise concave,
+ * c'est une estimation, qui peut manquer le point le plus éloigné (poche à goulot, par exemple). Un mur dont aucun bord ne sort de
  * l'emprise mais qui en couvre un angle rentrant est vu par les coupes de ses bords. Signalé, jamais corrigé. Sans
  * emprise, pour un mur courbe ou sans géométrie exploitable : « non évalué », avec le motif. Pur.
  */
