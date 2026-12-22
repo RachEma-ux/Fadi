@@ -17766,10 +17766,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const d = disponibiliteCommandeTravaux(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.travaux.motif.objets"), executer: () => executerTravaux(c.id) };
         }),
-        ...COMMANDES_IFC.map((c) => {
+        // Le contrôle avant export (maillage de tout le dessin) n'est lu qu'au besoin : menu affiché, raccourci, exécution.
+        ...COMMANDES_IFC.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
           const d = disponibiliteCommandeIfc(c.id);
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.ifc.motif.fichier"), executer: () => executerIfc(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.ifc.motif.fichier");
+        }, executer: () => executerIfc(c.id) })),
         ...COMMANDES_FABRICANT.map((c) => {
           const d = disponibiliteCommandeFabricant(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabricant.motif.fichier"), executer: () => executerFabricant(c.id) };
@@ -17923,7 +17924,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           noterRecenteRef.current(`commande:${c.id}`);
         }
       };
-      return { ...c, executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) };
+      // Copie qui garde un motif lu à la demande (commandes IFC) : une décomposition `...c` le calculerait ici.
+      return Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(c)) as typeof c, { executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) });
     });
 
   /**
