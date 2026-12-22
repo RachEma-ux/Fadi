@@ -411,7 +411,7 @@ export const scenariosDiagrammes: Scenario[] = [
       appel(`/couches/${encodeURIComponent(couche)}/objets-emprise?version=${encodeURIComponent(version)}&bbox=${encodeURIComponent(bbox)}`, undefined, autre);
     const lu = await lire(coucheId, versionId, "-0.001,-0.001,0.001,0.001");
     assert.equal(lu.status, 200, JSON.stringify(lu));
-    assert.deepEqual(lu.objets, [{ code: "T03", nom: null, geometrie: { type: "Point", coordinates: [0, 0] } }]);
+    assert.deepEqual(lu.objets, [{ code: "T03", nom: null, geometrie: { type: "Point", coordinates: [0, 0] }, proprietes: {} }]);
     assert.deepEqual([lu.coucheId, lu.versionId, lu.licence, lu.attribution, lu.source], [coucheId, versionId, "T03", "T03", "T03"]);
     // Hors de l'emprise : aucun objet, rien d'inventé.
     assert.deepEqual((await lire(coucheId, versionId, "0.002,0.002,0.003,0.003")).objets, []);
@@ -432,8 +432,18 @@ export const scenariosDiagrammes: Scenario[] = [
     await voirie.publier();
     const ligne = await lire(voirie.couche, voirie.version, "-0.001,-0.001,0.001,0.001");
     assert.equal(ligne.status, 200, JSON.stringify(ligne));
-    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.00012345, 0.0002], [0.0100001, 0.0003]] } }]);
+    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.00012345, 0.0002], [0.0100001, 0.0003]] }, proprietes: {} }]);
     assert.deepEqual([ligne.licence, ligne.attribution], ["ODbL 1.0", "© OpenStreetMap contributors"]);
+    // Bâti : seules les propriétés exposées par la couche sont rendues, telles que la source les écrit (rien converti).
+    const bati = await nouvelle("F09-9-bati", DROITS_IMPORT_PERSONNEL, "polygone");
+    await pool.query(`UPDATE geodata_couches SET proprietes_exposees = '["code","height","building:levels"]'::jsonb WHERE id = $1`, [bati.couche]);
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,proprietes,geom) VALUES ($1,'way/2',
+      '{"height":"12.5","building:levels":"4","building":"yes","addr:street":"Rue témoin"}'::jsonb,
+      ST_GeomFromText('POLYGON((0 0,0.0001 0,0.0001 0.0001,0 0.0001,0 0))',4326))`, [bati.couche]);
+    await bati.publier();
+    const batiLu = await lire(bati.couche, bati.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(batiLu.status, 200, JSON.stringify(batiLu));
+    assert.deepEqual(batiLu.objets.map((o: { proprietes: unknown }) => o.proprietes), [{ height: "12.5", "building:levels": "4" }]);
     // Refus non révélés : autre version, couche inconnue, droit « export » ou « consultation » refusé → même 404.
     const sansExport = await nouvelle("F09-9-sans-export", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
     await sansExport.publier();

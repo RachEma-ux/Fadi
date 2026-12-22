@@ -11,6 +11,10 @@
  * autre version ou sans ces droits rend la même réponse 404 : son existence n'est pas révélée. Une couche d'une source de
  * prix exige en plus la capacité `prix-exporter` (même garde que l'export de la carte, `exports.ts`), sinon même 404.
  *
+ * Propriétés : seules celles que la couche expose (`proprietes_exposees`, déclarées par sa fiche) sont rendues, et
+ * seulement leurs valeurs scalaires (texte, nombre, booléen) ; aucune n'est convertie ni complétée. Une couche bâtie
+ * OpenStreetMap qui expose `height` et `building:levels` les transmet ainsi telles que la source les écrit.
+ *
  * Rien n'est tronqué en silence : l'emprise est bornée (`COTE_MAX_DEGRES`) et, au-delà de `OBJETS_MAX_EMPRISE` objets,
  * la réponse est 413 sans aucun objet. Une couche matricielle n'a pas d'objet : 422. Aucune écriture.
  */
@@ -34,6 +38,18 @@ const demande = z.strictObject({
   bbox: z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v)))).pipe(
     z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
 });
+
+/** Propriétés exposées d'un objet : clés déclarées par la couche, valeurs scalaires telles quelles. Pur, testé à part. */
+export function proprietesExposees(proprietes: unknown, exposees: unknown): Record<string, string | number | boolean> {
+  const p = typeof proprietes === "object" && proprietes !== null && !Array.isArray(proprietes) ? (proprietes as Record<string, unknown>) : {};
+  const cles = Array.isArray(exposees) ? exposees.filter((k): k is string => typeof k === "string") : [];
+  const r: Record<string, string | number | boolean> = {};
+  for (const k of cles) {
+    const v = Object.prototype.hasOwnProperty.call(p, k) ? p[k] : undefined;
+    if (typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) r[k] = v;
+  }
+  return r;
+}
 
 /** Emprise WGS 84 valide et bornée, sinon `null`. Pur, testé à part. */
 export function lireEmprise(b: readonly [number, number, number, number]): readonly [number, number, number, number] | null {
@@ -60,8 +76,8 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   if (prix?.prix && !capacitesPrixDe(await rolesDe(req.user!.id)).has("prix-exporter")) return introuvable(res);
   if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
   const [ouest, sud, est, nord] = emprise;
-  const objets = await requete<{ code: string; nom: string | null; g: string | null }>(
-    `SELECT code, nom, ST_AsGeoJSON(geom, 7) AS g FROM geodata_objets
+  const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
+    `SELECT code, nom, proprietes, ST_AsGeoJSON(geom, 7) AS g FROM geodata_objets
       WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
         AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
       ORDER BY code LIMIT $6`,
@@ -78,6 +94,7 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
     licence: c["licence"] ?? null,
     attribution: c["attribution"] ?? null,
     emprise,
-    objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown }] : [])),
+    objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown,
+      proprietes: proprietesExposees(o.proprietes, c["proprietes_exposees"]) }] : [])),
   });
 });

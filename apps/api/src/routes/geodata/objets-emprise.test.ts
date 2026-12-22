@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../db/client.js", () => ({ pool: { query: vi.fn(), connect: vi.fn() }, db: {} }));
 
-const { COTE_MAX_DEGRES, lireEmprise, objetsEmpriseRouter } = await import("./objets-emprise.js");
+const { COTE_MAX_DEGRES, lireEmprise, objetsEmpriseRouter, proprietesExposees } = await import("./objets-emprise.js");
 
 let base = "";
 let fermer = () => {};
@@ -44,5 +44,20 @@ describe("F09.9 · emprise de lecture", () => {
       expect(r.status, q).toBe(400);
     }
     expect((await fetch(`${base}/couches/c%201/objets-emprise?version=v&bbox=0,0,0.001,0.001`)).status).toBe(400);
+  });
+});
+
+describe("F09.9 · propriétés exposées", () => {
+  it("ne rend que les clés déclarées par la couche, valeurs scalaires telles quelles", () => {
+    const p = { height: "12.5", "building:levels": "4", building: "yes", source: "survey", vide: null, liste: [1], objet: { a: 1 }, nan: Number.NaN, n: 3, b: true };
+    expect(proprietesExposees(p, ["height", "building:levels", "vide", "liste", "objet", "nan", "n", "b", "absente"]))
+      .toEqual({ height: "12.5", "building:levels": "4", n: 3, b: true });
+  });
+  it("rend un objet vide sans déclaration ou sur des propriétés illisibles", () => {
+    expect(proprietesExposees({ height: "9" }, null)).toEqual({});
+    expect(proprietesExposees({ height: "9" }, [])).toEqual({});
+    expect(proprietesExposees(null, ["height"])).toEqual({});
+    expect(proprietesExposees(["9"], ["0"])).toEqual({});
+    expect(proprietesExposees(Object.create({ height: "9" }), ["height"])).toEqual({});
   });
 });
