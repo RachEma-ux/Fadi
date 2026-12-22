@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 
 // Trois sons de synthèse (0,15 s de la 440 Hz, ffmpeg), avec un titre et un commentaire qui portent la marque « LIEU ».
@@ -86,6 +87,27 @@ describe("son sans métadonnées", () => {
     }
   });
 
+  it("MP3 piégé, tronqué, vide ou trop lourd : la lecture se termine, et refuse ce qu'elle ne sait pas lire", () => {
+    const trames = sonSansMetadonnees("audio/mpeg", octets(MP3))!;
+    const id3v1 = coller(mot("TAG"), new Uint8Array(125)), ape = (taille: number, drapeaux: number) => coller(mot("APETAGEX"), u32(2000), u32(taille), u32(0), u32(drapeaux), new Uint8Array(8));
+    const lyrics = (taille: string) => mot(`${taille}LYRICS200`);
+    // Taille négative : la fin reculait, retrouvait l'étiquette qui la suit, et recommençait sans fin.
+    for (const taille of ["-00143", "-00015", "-99999", "1e0005", " 00000", "+00012", "999999"]) {
+      for (const fin of [coller(lyrics(taille), id3v1), coller(id3v1, lyrics(taille)), lyrics(taille)]) expect(sonSansMetadonnees("audio/mpeg", coller(trames, fin)), taille).toBeNull();
+    }
+    for (const fin of [ape(0, 0), ape(0xffffffff, 0), ape(0xffffffff, 0x80000000)]) expect(sonSansMetadonnees("audio/mpeg", coller(trames, fin, id3v1))).toBeNull();
+    expect(sonSansMetadonnees("audio/mpeg", coller(trames, coller(...Array.from({ length: 12 }, () => id3v1))))).toBeNull();
+    expect(sonSansMetadonnees("audio/mpeg", coller(trames, mot("LYRICSBEGIN"), lyrics("000011"), id3v1))).toEqual(trames);
+    for (const type of ["audio/mpeg", "audio/wav", "audio/ogg"] as const) {
+      expect(sonSansMetadonnees(type, new Uint8Array(0))).toBeNull();
+      expect(sonSansMetadonnees(type, new Uint8Array(TAILLE_SON_MAX + 1))).toBeNull();
+    }
+    // Coupé à chaque octet, un son se lit jusqu'au bout ou se refuse ; il ne sort jamais plus long qu'il n'est entré.
+    for (const [type, son] of [["audio/mpeg", MP3], ["audio/ogg", VORBIS], ["audio/ogg", OPUS]] as const) {
+      const o = octets(son);
+      for (let n = 0; n < o.length; n += 7) expect(sonSansMetadonnees(type, o.subarray(0, n))?.length ?? 0).toBeLessThanOrEqual(n);
+    }
+  });
   it("WAV étendu : l'extension est récrite, aucun octet libre ne passe", () => {
     const son = new Uint8Array([1, 2, 3, 4]), base = FMT.subarray(2, 16), etendu = (suite: Uint8Array) => coller(new Uint8Array([0xfe, 0xff]), base, suite);
     const net = sonSansMetadonnees("audio/wav", riff(bloc("fmt ", etendu(coller(new Uint8Array([99, 9, 16, 0, 4, 0, 0, 0, 1, 0]), mot("LIEU+33.765400")))), bloc("data", son)));

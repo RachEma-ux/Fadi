@@ -7,7 +7,7 @@
  * - MP3 : trames MPEG Layer III qui se suivent ; la trame d'information (Xing, Info, VBRI) part avec les étiquettes.
  * - Ogg : un seul flux Vorbis ou Opus ; le paquet de commentaires est remplacé par un paquet vide.
  */
-import type { TypeSon } from "./presentation.js";
+import { TAILLE_SON_MAX, type TypeSon } from "./presentation.js";
 
 const ascii = (o: Uint8Array, i: number, n: number) => String.fromCharCode(...o.subarray(i, i + n));
 const vue = (o: Uint8Array) => new DataView(o.buffer, o.byteOffset, o.byteLength);
@@ -76,21 +76,35 @@ function trame(o: Uint8Array, i: number): Trame | null {
 }
 
 const ETIQUETTES = ["TAG", "APETAGEX", "LYRICSBEGIN", "ID3", "3DI"];
-/** Fin de l'audio : les étiquettes de fin qui donnent leur taille (ID3v1, APE, Lyrics3, ID3v2 à pied) sont ôtées d'abord. */
-function finAudio(o: Uint8Array): number {
-  for (let fin = o.length; ; ) {
+/** Étiquettes de fin ôtées au plus : un fichier en porte trois ou quatre ; au-delà il est tenu pour piégé. */
+const ETIQUETTES_DE_FIN_MAX = 8;
+/**
+ * Fin de l'audio : les étiquettes de fin qui donnent leur taille (ID3v1, APE, Lyrics3, ID3v2 à pied) sont ôtées d'abord.
+ * Une taille illisible, ou plus longue que le fichier, le fait refuser (`null`) : chaque tour ôte au moins un octet.
+ */
+function finAudio(o: Uint8Array): number | null {
+  let fin = o.length;
+  for (let tour = 0; tour <= ETIQUETTES_DE_FIN_MAX; tour += 1) {
     let retrait = 0;
     if (fin >= 128 && ascii(o, fin - 128, 3) === "TAG") retrait = 128;
     else if (fin >= 32 && ascii(o, fin - 32, 8) === "APETAGEX") retrait = vue(o).getUint32(fin - 20, true) + (vue(o).getUint32(fin - 12, true) >>> 31 ? 32 : 0);
-    else if (fin >= 15 && ascii(o, fin - 9, 9) === "LYRICS200") retrait = 15 + (Number(ascii(o, fin - 15, 6)) || 0);
+    else if (fin >= 15 && ascii(o, fin - 9, 9) === "LYRICS200") {
+      const taille = ascii(o, fin - 15, 6);
+      if (!/^\d{6}$/.test(taille)) return null;
+      retrait = 15 + Number(taille);
+    }
     else if (fin >= 10 && ascii(o, fin - 10, 3) === "3DI") retrait = 20 + o.subarray(fin - 4, fin).reduce((n, x) => n * 128 + (x & 127), 0);
-    if (retrait === 0) return fin;
-    fin = Math.max(0, fin - retrait);
+    else return fin;
+    if (!(retrait > 0 && retrait <= fin)) return null;
+    fin -= retrait;
   }
+  return null;
 }
 
 function mp3(source: Uint8Array): Uint8Array | null {
-  const o = source.subarray(0, finAudio(source));
+  const finUtile = finAudio(source);
+  if (finUtile === null) return null;
+  const o = source.subarray(0, finUtile);
   let i = 0;
   while (i + 10 <= o.length && ascii(o, i, 3) === "ID3") {
     const t = o.subarray(i + 6, i + 10);
@@ -223,5 +237,6 @@ function ogg(o: Uint8Array): Uint8Array | null {
 
 /** Le son sans aucune métadonnée, ou `null` si son format n'est pas reconnu de bout en bout. */
 export function sonSansMetadonnees(type: TypeSon, octets: Uint8Array): Uint8Array | null {
+  if (octets.length > TAILLE_SON_MAX) return null;
   return type === "audio/wav" ? wav(octets) : type === "audio/mpeg" ? mp3(octets) : ogg(octets);
 }

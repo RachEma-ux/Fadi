@@ -190,7 +190,11 @@ const COORDONNEES: readonly RegExp[] = [
   /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/,
 ];
 /** Un texte porte-t-il des coordonnées, un système de repérage ou un lien de carte ? */
-export const texteSitue = (t: string): boolean => COORDONNEES.some((r) => r.test(t));
+export function texteSitue(t: string): boolean {
+  // Une suite de blancs vaut un blanc : sinon le temps de lecture croît avec le cube de sa longueur.
+  const serre = t.replace(/\s+/g, " ");
+  return COORDONNEES.some((r) => r.test(serre));
+}
 
 /** Clés dont le texte est un identifiant ou une image, jamais une phrase de l'auteur. */
 const HORS_TEXTE = new Set(["id", "definition", "a", "b", "courbe", "balise", "materiau", "materiauRecto", "materiauVerso", "empreinte", "image", "couleur"]);
@@ -288,6 +292,15 @@ function pointsLoin(racine: unknown): boolean {
 
 /** Copie montrable d'un modèle rangé, ou le motif du refus. `nom` : nom de la Planche, lu avec les textes. */
 export function copieSansPosition(brut: unknown, nom = ""): CopieSansPosition {
+  try {
+    return copier(brut, nom);
+  } catch (e) {
+    // Imbrication sans fin raisonnable (pile épuisée) : le contenu est refusé, il ne fait pas échouer la page du projet.
+    if (e instanceof RangeError) return { ok: false, motif: "illisible" };
+    throw e;
+  }
+}
+function copier(brut: unknown, nom: string): CopieSansPosition {
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;

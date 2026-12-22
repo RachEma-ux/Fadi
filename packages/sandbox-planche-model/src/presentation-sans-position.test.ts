@@ -51,6 +51,29 @@ describe("présentation publiée, sans position", () => {
     expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign(j, { extensionsUsed: ["AUTRE"] })))).toEqual({ ok: false, motif: "illisible" });
   });
 
+  it("refuse une scène piégée : références démultipliées, chaîne sans fin de nœuds, tailles fausses", () => {
+    type Scene3D = { nodes: { mesh?: number; children?: number[] }[]; scenes: { nodes: number[] }[]; meshes: { primitives: object[] }[]; accessors: object[]; bufferViews: { byteLength: number; extensions?: Record<string, { byteLength: number }> }[] };
+    const piege = (f: (j: Scene3D) => void) => presentationSansPosition(modifier(publiee(), f as unknown as (j: Record<string, never>) => void));
+    const refus = { ok: false, motif: "illisible" };
+    // Le même octet recopié pour chaque accesseur : quelques Mio deviendraient des Gio.
+    expect(piege((j) => {
+      const { primitives } = j.meshes[0]!, prim = primitives[0] as { attributes: { POSITION: number } }, a = j.accessors[prim.attributes.POSITION]!, n = j.accessors.length;
+      for (let k = 0; k < 5_000; k += 1) { j.accessors.push({ ...a }); primitives.push({ ...prim, attributes: { POSITION: n + k } }); }
+    })).toEqual(refus);
+    // Un maillage de 3 000 morceaux posé 3 000 fois.
+    expect(piege((j) => {
+      const { primitives } = j.meshes[0]!, n = j.nodes.length;
+      for (let k = 0; k < 3_000; k += 1) { primitives.push(primitives[0]!); j.nodes.push({ mesh: 0 }); j.scenes[0]!.nodes.push(n + k); }
+    })).toEqual(refus);
+    expect(piege((j) => {
+      const n = j.nodes.length;
+      for (let k = 0; k < 20_000; k += 1) j.nodes.push({ children: [n + k + 1] });
+      j.scenes[0]!.nodes.push(n);
+    })).toEqual(refus);
+    expect(piege((j) => { j.nodes[0]!.children = [0]; j.scenes[0]!.nodes = [0]; })).toEqual(refus);
+    expect(piege((j) => { for (const v of j.bufferViews) { v.byteLength = 1e9; for (const e of Object.values(v.extensions ?? {})) e.byteLength = 1e9; } })).toEqual(refus);
+  }, 5_000);
+
   it("refuse un bâtiment tracé en coordonnées projetées ou en degrés", () => {
     const situe = (o: { x: number; y: number }, cote: number): Modele => ({ ...modeleVide(), racine: ajouterRectangle(modeleVide(), v3(o.x, o.y, 0), v3(cote, 0, 0), v3(0, cote, 0)).modele.racine });
     expect(presentationSansPosition(publiee(situe({ x: 318_765, y: 345_678 }, 10)))).toEqual({ ok: false, motif: "geometrie-projetee" });

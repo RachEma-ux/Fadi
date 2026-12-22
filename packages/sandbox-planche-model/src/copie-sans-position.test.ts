@@ -74,6 +74,19 @@ describe("copie d'une Planche sans position", () => {
     for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
   });
 
+  it("un long blanc dans un texte ne ralentit pas la lecture, et ne cache pas une coordonnée", () => {
+    const blanc = " \t\n".repeat(40_000);
+    for (const t of [`1.23456${blanc}x`, `123456${blanc}x`, `lat${blanc}x`, `12${blanc}x`]) expect(texteSitue(t)).toBe(false);
+    expect(texteSitue(`33.76540${blanc}-7.12340`)).toBe(true);
+    expect(texteSitue(`lat${blanc}33`)).toBe(true);
+  }, 2_000);
+  it("une image coupée ou aux longueurs piégées se refuse", () => {
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    for (const [type, o] of [["jpeg", [0xff, 0xd8]], ["jpeg", [0xff, 0xd8, 0xff, 0xe1, 0, 0, 0, 0]], ["jpeg", [0xff, 0xd8, 0xff, 0xff, 0xff, 0xff, 0xff]], ["jpeg", [0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9]],
+      ["png", png], ["png", [...png, 0xff, 0xff, 0xff, 0xff, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0]], ["png", [...png, 0, 0, 0, 0, 0x74, 0x45, 0x58, 0x74, 0, 0, 0, 0]], ["png", [1]]] as const) {
+      expect(copieSansPosition(avecImage(`data:image/${type};base64,${Buffer.from(o).toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
+    }
+  });
   it("retire les métadonnées des images et refuse celles qu'il ne sait pas lire", () => {
     const jpeg = octets(0xff, 0xd8, 0xff, 0xe1, 0, 12, "GPS-SECRET", 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9, "SUITE-SECRETE");
     const r = copieSansPosition(avecImage(`data:image/jpeg;base64,${jpeg.toString("base64")}`));

@@ -17,7 +17,7 @@
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
 import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue } from "./copie-sans-position.js";
-import type { SonPlan } from "./presentation.js";
+import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { PublicationPresentation } from "./publication-presentation.js";
@@ -39,6 +39,8 @@ function garder(x: Json, champs: readonly string[]): Json {
   return Object.fromEntries(champs.filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
 }
 
+/** Bornes d'une scène lue par le serveur : au-delà, elle est refusée. Une scène de Fadi en reste très loin. */
+const PROFONDEUR_MAX = 200, MESURES_MAX = 2_000_000;
 const MESHOPT = "EXT_meshopt_compression";
 const aligne = (n: number) => Math.ceil(n / 4) * 4;
 const loin = (v: readonly number[]) => v.some((x) => !Number.isFinite(x) || Math.abs(x) > ELOIGNEMENT_MAX);
@@ -75,7 +77,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const noeudGarde = new Map<number, number>(), maillageGarde = new Map<number, number>(), accesseurGarde = new Map<number, number>();
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const objets: ObjetSitue[] = [];
-  let longueur = 0, repli = 0, eloigne = false, lisible = true;
+  let longueur = 0, repli = 0, mesures = 0, eloigne = false, lisible = true;
 
   const accesseur = (i: number): number => {
     const deja = accesseurGarde.get(i);
@@ -84,7 +86,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     const code = v && objet(objet(v["extensions"])[MESHOPT]);
     const lu = code && "byteOffset" in code ? code : v;
     const debut = Number(lu?.["byteOffset"] ?? 0), taille = Number(lu?.["byteLength"]);
-    if (!a || !v || !lu || !(debut >= 0) || !(taille >= 0) || debut + taille > source.bin.byteLength || a["sparse"] !== undefined) {
+    if (!a || !v || !lu || !(debut >= 0) || !(taille >= 0) || debut + taille > source.bin.byteLength || a["sparse"] !== undefined || longueur + taille > 2 * source.bin.byteLength + 4) {
       lisible = false;
       return 0;
     }
@@ -117,6 +119,11 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   /** Boîte du maillage, dans son repère puis dans la scène ; les positions portent toujours leurs bornes (glTF 2.0). */
   const mesurer = (i: number, pose: readonly number[]) => {
     for (const p of liste(maillagesSource[i]?.["primitives"])) {
+      mesures += 1;
+      if (mesures > MESURES_MAX) {
+        lisible = false;
+        return;
+      }
       const a = accesseursSource[objet(p["attributes"])["POSITION"] as number];
       const b = [nombres(a?.["min"]), nombres(a?.["max"])] as const;
       if (b[0].length !== 3 || b[1].length !== 3) {
@@ -139,7 +146,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   };
   const noeud = (i: number, pose: readonly number[], chemin: ReadonlySet<number>): number | null => {
     const n = noeudsSource[i];
-    if (!n || chemin.has(i) || noeudGarde.has(i)) {
+    if (!n || chemin.has(i) || chemin.size > PROFONDEUR_MAX || noeudGarde.has(i)) {
       lisible = false;
       return null;
     }
@@ -195,6 +202,7 @@ const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Le son montré : son flux audio seul (`sonSansMetadonnees`) ; `null` si son format ne se nettoie pas de façon sûre. */
 function sonMontre(s: SonPlan): SonPlan | null {
+  if (s.donnees.length > 1.4 * TAILLE_SON_MAX) return null;
   const net = sonSansMetadonnees(s.type, decoderBase64(s.donnees.slice(s.donnees.indexOf(",") + 1)));
   return net && { ...s, donnees: `data:${s.type};base64,${enBase64(net)}`, taille: net.length };
 }
