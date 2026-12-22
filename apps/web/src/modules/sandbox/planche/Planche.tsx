@@ -846,7 +846,7 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type ResultatCourseSolaire, desaccordVertical, qualiteChoisie, systemeVerticalPlanche } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
+import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
 import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
@@ -6563,6 +6563,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const texteFuseauAbsent = t(fuseauAmbigu ? "planche.f17.fuseau.ambigu" : "planche.f17.fuseau.non-evalue");
   // Heure des Ombres sautée ou répétée au changement d'heure : dite avec son motif, pas comme une source absente.
   const motifMoment = fuseauActif && tableHoraireSolaire ? motifHeureCivile(instantsSolairesCivils(tableHoraireSolaire, options.annee, moisHoraire, jourHoraire, options.heure) ?? [null]) : null;
+  /** Heure sautée ou répétée : l'avis se lit juste sous « Date et heure ». */
+  const avisHeure = poleActif ? null : motifMoment;
   // Une heure de l'étude ou d'une scène qui tombe sur un changement d'heure : dite avec sa date, son heure et son motif.
   const texteHeureNonUnique = (annee: number, e: { mois: number; jour: number; heure: number }): string => {
     const motif = tableHoraireSolaire ? motifHeureCivile(instantsSolairesCivils(tableHoraireSolaire, annee, e.mois, e.jour, e.heure) ?? [null]) : null;
@@ -21453,6 +21455,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "styles" && <PanneauStyles options={options} onOptions={majOptions} />}
             {panneau === "ombres" && (
               <PanneauOmbres
+                avisHeure={avisHeure ? <AvisHoraire motif={avisHeure}>{t(`planche.f17.fuseau.moment.${avisHeure}`)}</AvisHoraire> : null}
+                fuseauAmbigu={fuseauAmbigu}
                 options={options}
                 onOptions={majOptions}
                 latitudeParcelle={emplacementActif ? emplacementActif.latitude : null}
@@ -21463,8 +21467,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <>
-                    {/* Une heure non évaluée ou un changement d'heure ne se plient pas avec leur section. */}
-                    {(poleActif || heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <p className="inspecteur-aide" role="status" data-planche-f17-fuseau={poleActif ? "pole" : fuseauAmbigu ? "ambigu" : motifMoment ?? "non-evalue"}>{poleActif ? t("planche.f17.pole") : motifMoment ? t(`planche.f17.fuseau.moment.${motifMoment}`) : texteFuseauAbsent}</p>}
+                    {/* Un fuseau à préciser, un serveur muet ou un pôle ne se plient pas avec leur section. */}
+                    {!avisHeure && (poleActif || heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <AvisHoraire motif={poleActif ? "pole" : fuseauAmbigu ? "ambigu" : "non-evalue"}>{poleActif ? t("planche.f17.pole") : texteFuseauAbsent}</AvisHoraire>}
                     <SectionPliable nom="course-solaire" titre={t("planche.section.course-solaire")} resultat={courseSolaireCalc ?? undefined}
                       resume={t(!emplacementActif ? "planche.section.position-requise" : courseJournee ? "planche.section.course.avec-date" : "planche.section.course.sans-date")}>
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>

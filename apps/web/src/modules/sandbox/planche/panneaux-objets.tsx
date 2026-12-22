@@ -1828,7 +1828,7 @@ export function PanneauStyles({ options, onOptions }: { options: OptionsAffichag
  * équation du temps) ou heure solaire sans fuseau ; position du soleil par l'algorithme de référence ; commande
  * « Course solaire depuis un point ».
  */
-export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, courseSolaire }: {
+export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, avisHeure = null, fuseauAmbigu = false, courseSolaire }: {
   options: OptionsAffichage;
   onOptions: (o: Partial<OptionsAffichage>) => void;
   latitudeParcelle: number | null;
@@ -1842,6 +1842,9 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
    */
   onNord?: (nord: number) => void;
   courseSolaire?: ReactNode;
+  /** (F17) Heure sautée ou répétée : avertissement placé juste sous « Date et heure ». */
+  avisHeure?: ReactNode;
+  fuseauAmbigu?: boolean;
 }) {
   const h = Math.floor(options.heure);
   const mn = Math.round((options.heure - h) * 60);
@@ -1862,7 +1865,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
     <div className="planche-options" data-planche-ombres data-planche-ombres-heure={nonEvaluee ? "non-evaluee" : s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
-      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} alerte={nonEvaluee} resume={t(nonEvaluee ? "planche.section.date-heure.non-evaluee" : s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
+      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} alerte={nonEvaluee} resume={t(nonEvaluee ? (avisHeure || fuseauAmbigu ? "planche.section.date-heure.a-preciser" : "planche.section.date-heure.non-evaluee") : s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
       <label>
         {t("planche.l5.ombres.date")}
         <input
@@ -1902,6 +1905,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
       </dl>
       <p className="inspecteur-aide">{t("planche.l5.ombres.source")}</p>
       </SectionPliable>
+      {avisHeure}
       {/* La position ne se lit que section ouverte : le résumé ne donne ni latitude, ni nord, ni place du soleil. */}
       <SectionPliable nom="position-nord" titre={t("planche.section.position-nord")} resume={t(latitudeParcelle === null ? "planche.section.position-absente" : "planche.section.position-definie")} alerte={latitudeParcelle === null}>
       <label>

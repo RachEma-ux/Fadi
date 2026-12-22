@@ -29,7 +29,7 @@ export const MESSAGES_SOLEIL = {
   azimutCourt: "azimut",
   controlesNonEvalues: "Non évalué : aucun emplacement renseigné.",
   fuseauNonEvalue: "Fuseau horaire du site non renseigné : non évalué. Saisissez un fuseau IANA.",
-  fuseauAmbigu: "Fuseau à préciser : non évalué. Une abréviation (CST, IST) désigne plusieurs heures et un décalage signé ignore les changements d’heure ; saisissez un fuseau « Région/Ville ».",
+  fuseauAmbigu: "Fuseau à préciser : saisissez « Région/Ville ». Non évalué.",
   azimutPole: "À un pôle, l’azimut du soleil n’est pas défini : non évalué. La hauteur reste calculée.",
   fuseauNonEvalueCourt: "fuseau non évalué",
   instantNonEvalue: "Non évalué : instant invalide ou ambigu.",

@@ -133,7 +133,7 @@ try {
     // Fuseau ambigu ou décalage signé : refusé avec son motif, jamais interprété.
     for (const zone of ["CST", "IST", "+05:30"]) {
       await soleil.getByLabel("Fuseau horaire IANA").fill(zone);
-      await soleil.getByRole("alert").filter({ hasText: /^Fuseau à préciser : non évalué\./ }).waitFor();
+      await soleil.getByRole("alert").filter({ hasText: /^Fuseau à préciser\s: saisissez «\sRégion\/Ville\s»\./ }).waitFor();
       assert.equal(await resume("Course du soleil").textContent(), "Non évalué");
       assert.equal(await soleil.getByRole("table").count(), 0);
     }

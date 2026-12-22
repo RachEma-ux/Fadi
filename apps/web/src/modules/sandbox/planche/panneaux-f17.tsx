@@ -14,6 +14,7 @@
  */
 import { type ChangementHeureCivile, resumerChangementsHeure, classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -31,6 +32,11 @@ export function nomDateF17(mois: number, jour: number): string {
 /** « 21 juin 2026 ». */
 export function nomDateCompleteF17(annee: number, mois: number, jour: number, forme: "long" | "short" = "long"): string {
   return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: forme, year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+}
+
+/** Avertissement du panneau Ombres, toujours visible hors des sections pliées ; `motif` : ce qui empêche l'évaluation. */
+export function AvisHoraire({ motif, children }: { motif: string; children: ReactNode }) {
+  return <p className="planche-f17-avis" role="status" data-planche-f17-fuseau={motif}><IconeSandbox nom="constatAttention" /><span>{children}</span></p>;
 }
 
 /**

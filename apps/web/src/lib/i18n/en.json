@@ -1281,7 +1281,7 @@
 "Aucun calcul qualifié pour cette étude.": "No qualified calculation is available for this study.",
 "Azimut géographique (°)": "Geographic azimuth (°)",
 "Fuseau horaire du site non renseigné : non évalué. Saisissez un fuseau IANA.": "Site time zone not given: not evaluated. Enter an IANA time zone.",
-"Fuseau à préciser : non évalué. Une abréviation (CST, IST) désigne plusieurs heures et un décalage signé ignore les changements d’heure ; saisissez un fuseau « Région/Ville ».": "Time zone to be specified: not evaluated. An abbreviation (CST, IST) stands for several times and a signed offset ignores clock changes; enter a “Region/City” time zone.",
+"Fuseau à préciser : saisissez « Région/Ville ». Non évalué.": "Time zone to be specified: enter “Region/City”. Not evaluated.",
 "À un pôle, l’azimut du soleil n’est pas défini : non évalué. La hauteur reste calculée.": "At a pole, the sun’s azimuth is undefined: not evaluated. The altitude is still computed.",
 "fuseau non évalué": "time zone not evaluated",
 "Non évalué : instant invalide ou ambigu.": "Not evaluated: invalid or ambiguous instant.",

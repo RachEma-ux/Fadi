@@ -110,7 +110,14 @@ for (const [motif, date, mots] of [
   const avis = page.locator(`[data-planche-f17-fuseau="${motif}"]`);
   check(`${date} : le motif reste lisible section pliée`, (await avis.isVisible()) && (await avis.innerText()).includes(mots), await avis.innerText());
   const resume = (await page.locator('details[data-section-pliable="date-heure"]').innerText()).replace(/\s+/g, " ");
-  check(`${date} : le résumé plié le dit`, resume.includes(EN ? "legal, not assessed" : "légale, non évaluée"), resume);
+  check(`${date} : le résumé plié le dit`, resume.endsWith(EN ? "to be specified" : "à préciser"), resume);
+  const place = await avis.evaluate((e) => e.previousElementSibling?.getAttribute("data-section-pliable"));
+  check(`${date} : l'avis suit « Date et heure », avec son icône`, place === "date-heure" && (await avis.locator("svg").count()) === 1, String(place));
+  const ligne = await page.locator('details[data-section-pliable="date-heure"] .planche-section-resume').evaluate((e) => {
+    const [i, s] = [e.querySelector("svg").getBoundingClientRect(), e.querySelector("span").getBoundingClientRect()];
+    return { memeLigne: i.top < s.bottom && s.top < i.bottom, coupe: e.querySelector("span").scrollWidth - e.querySelector("span").clientWidth };
+  });
+  check(`${date} : résumé entier, à côté de son icône`, ligne.memeLigne && ligne.coupe <= 1, JSON.stringify(ligne));
   const deborde = await avis.evaluate((e) => e.scrollWidth - e.clientWidth);
   check(`${date} : l'avis tient dans le panneau`, deborde <= 1, String(deborde));
   await avis.scrollIntoViewIfNeeded();
