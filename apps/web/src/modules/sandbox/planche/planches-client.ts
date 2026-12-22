@@ -66,10 +66,11 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
 
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
-  const corps = { nom, modele, versionBase, operations };
-  const local = lireEnregistrementPlanche(JSON.parse(JSON.stringify(corps)));
+  // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).
+  const texte = JSON.stringify({ nom, modele, versionBase, operations });
+  const local = lireEnregistrementPlanche(JSON.parse(texte));
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
-  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: texte });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
   const b = estObjet(rep) ? rep : {};
