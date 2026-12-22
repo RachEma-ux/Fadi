@@ -37,7 +37,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/sandbox/planche/lire-laz.worker.ts` | Sandbox | non | nuages LAZ |
 | `apps/web/src/modules/studio/exact/noyau-exact.worker.ts` | Studio (BIM) | non | OCCT (B4, OCCT-1/2) |
 | `apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts` | Atelier (BIM) | non | OCCT (B4, OCCT-1/2) |
-| `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | non | génération de documents |
+| `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | oui | génération de documents, B8.2c |
 
 Constat au relevé : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'avaient aucun Worker. B8.1
 a ajouté le premier Worker de GeoData.
@@ -59,7 +59,7 @@ qu'il est lent.
 | Visites | Graphe de visite (`construireGrapheVisite`) recalculé avec le modèle | fil principal, `apps/web/src/modules/sandbox/planche/visite-immersive.tsx` | Worker seulement si la mesure le justifie ; clé = révision du modèle | mesure sur P.118 |
 | Publication | Émission C5 (lecture du ZIP, préparation de l'émission) dans la requête | requête HTTP, `apps/api/src/lib/planche-c3-c5-emission.ts` | file sous bail (modèle B5-b) si la mesure dépasse le délai d'une requête ; migration **0107** seulement dans ce cas | mesure à la limite d'archive |
 | Publication | Actualité d'une publication Studio calculée à chaque lecture | requête HTTP, `apps/api/src/lib/studio-publications.ts` | clé de calcul (manifeste + têtes) seulement si la mesure le justifie | mesure |
-| Publication | Génération de documents Atelier | Worker propre, `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | protocole commun | — |
+| Publication | Génération de documents Atelier | Worker sur l'hôte commun (B8.2c), `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | protocole commun (fait) | — |
 | Économie | Studio 06 (lots ECO) | branche de la voie D, hors main | à cadrer après fusion des lots ECO | fusion ECO-L03 à L09 |
 
 ## 4. Ordre proposé
@@ -138,3 +138,173 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   | Conversion typée | ≈ 25 ms | une fois par pas |
   | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
   | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |
+
+## 7. B8.2c — Publication : génération des documents de l'Atelier sur le protocole commun
+
+Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de migration, `Planche.tsx` non touché.
+
+- **Fait.**
+  - `documents/generation-traitements.ts` :
+    - natures `atelier.documents.vue` et `atelier.documents.feuille`, appelant `genererVue` et `composerFeuille`
+      inchangés ;
+    - validation de la demande et de la réponse (EX-063, niveau 2 : forme des primitives, de l'empreinte, des
+      avertissements, des vues et tableaux placés) ;
+    - aucun transfert : la réponse n'a pas de tampon, et le modèle est copié parce que l'interface continue de le lire.
+  - `generation.worker.ts` : `brancher(self, TRAITEMENTS_GENERATION)`.
+  - `generation-client.ts` :
+    - un hôte commun pour la page, créé à la première demande ;
+    - délai `DELAI_GENERATION_MS` de 30 s : une borne de sûreté reprise de la composition de feuille de Studio, pas
+      une mesure ;
+    - une panne vaut « interrompu », puis « indisponible » après trois échecs ;
+    - un canal pour l'aperçu de vue et un pour la composition de feuille ; la taille d'une vue à placer n'a pas de canal
+      et n'écarte rien ;
+    - une `CleCalcul` par demande : définition et empreinte de ses entrées, révision pour une feuille, empreinte des
+      traits externes, portée `atelier.projet:<id>`. La même clé que le dernier résultat du canal ne recalcule pas.
+  - `Documents.tsx` :
+    - une demande écartée n'est jamais affichée ;
+    - une panne est dite dans l'aperçu (`docs-erreur`, `role="alert"`) ;
+    - la clé d'aperçu porte l'empreinte des traits externes (avant : leur seule présence, des traits relus ne
+      régénéraient pas l'aperçu).
+- **Changement de comportement voulu.** Avec Worker, il n'y a plus de repli silencieux sur le fil principal (règle de
+  B3-b et B8.1, point (a) du visa). Sans Worker module (détecté au départ, B8.2c-R), les mêmes traitements s'exécutent
+  directement.
+- **B8.2d (fait, visé le 21.12.2026).** La comparaison avec une version (`ComparaisonVue`) passe par le même client :
+  - la vue de la version est générée par le Worker des documents sur son propre canal (`atelier.documents.comparaison`),
+    sans jamais écarter l'aperçu courant ;
+  - une vue par version : la clé porte la définition et l'empreinte des entrées de la vue dans le modèle de la version,
+    et la même clé ne recalcule pas ; une autre version remplace la demande en cours ;
+  - le côté courant reprend la vue déjà générée par l'aperçu ; `svgComparaisonVues` (mise en forme de deux vues
+    générées, sans projection) reste sur le fil principal ;
+  - pendant le calcul, « Génération de la vue de la version… » (`role="status"`) ; une panne est dite (`docs-erreur`),
+    rien n'est rejoué.
+  - Preuves : essai B8.2d de `generation-hors-fil.test.ts` (canaux indépendants, même clé sans recalcul, autre version
+    remplacée, vue identique au code pur) ; la recette `atelier-documents-hors-fil.mjs` compare le résultat
+    (traits retirés et ajoutés) à la comparaison directe, avec une version interceptée.
+- **B8.2c-R (fait, relecture du 21.12.2026).**
+  - **Détection au départ** (`lib/calcul/worker-module.ts`, `workerModuleDisponible`) : un essai de construction unique,
+    mémorisé pour la page, dit si le navigateur sait lancer un Worker module. L'essai lit un script vide (adresse `blob:`
+    locale) et arrête aussitôt le Worker. Un navigateur qui ne lit pas l'option `type` ou qui refuse la construction
+    reçoit « non ». Le client de génération fait cet essai une fois ; sur « non », toutes les demandes vont d'emblée à
+    l'exécution directe, aucun Worker n'est construit. Ce n'est pas un repli après panne : sur « oui », une panne reste
+    dite, jamais rejouée sur le fil principal.
+  - **Valeur retenue gelée en développement** : la valeur venue du Worker et retenue par canal est gelée en profondeur
+    (`Object.freeze`, `import.meta.env.DEV`) ; une modification par un appelant échoue au lieu d'altérer le résultat
+    redonné à la même clé. En exécution directe, la valeur peut partager des objets avec le modèle et n'est pas gelée.
+  - **Navigateurs pris en charge pour la génération hors du fil principal** (Worker module) :
+
+    | Navigateur | Version minimale | Sinon |
+    |---|---|---|
+    | Chrome, Edge (Chromium) | 80 | exécution directe |
+    | Safari (macOS, iOS, iPadOS) | 15 | exécution directe |
+    | Firefox | 114 | exécution directe |
+    | Sans Worker (essais Node, environnement restreint) | — | exécution directe |
+
+    Ces seuils sont ceux de la prise en charge publiée des Workers modules ; la détection ne lit jamais la version du
+    navigateur, elle essaie. Le dépôt ne fixe ni `browserslist` ni cible de construction Vite : la cible par défaut de
+    Vite 6 (`modules`, Chrome 87, Edge 88, Firefox 78, Safari 14) charge l'application sur des navigateurs plus anciens
+    que ces seuils ; entre les deux (Firefox 78 à 113, Safari 14), la génération s'exécute directement.
+  - Preuves : `worker-module.test.ts` (type lu, type ignoré, construction refusée, sans Worker) ; essais B8.2c-R de
+    `generation-hors-fil.test.ts` (aucun Worker construit sans Worker module, une seule détection par client, valeur
+    gelée en développement et redonnée telle quelle, rien de gelé hors développement ni en exécution directe).
+- **Preuves.**
+  - Empreintes SHA-256 du résultat et du SVG de trois vues et d'une feuille, figées avant le lot sur le P.118 natif du
+    20.12.2026 : retrouvées à l'identique le 22.12.2026, code du lot posé sur le groupe B et même jeu (4 sur 4). Le jeu
+    du dépôt a changé depuis (dalles, façade) : l'essai figé n'est pas gardé, la comparaison au code pur le remplace.
+  - `generation-hors-fil.test.ts` : le vrai module du Worker tourne dans un faux Worker. Il vérifie :
+    - mêmes vues et même feuille que le code pur ;
+    - même clé sans recalcul ;
+    - une génération remplacée n'est jamais rendue ;
+    - une panne vaut « interrompu », trois fois, puis « indisponible », sans repli ;
+    - une réponse forgée est refusée ;
+    - une demande mal formée vaut une erreur de calcul, le Worker restant sain.
+  - `frontiere-calcul.test.ts` : le module Atelier n'importe ni Studio, ni Sandbox, ni GeoData ; la génération passe par
+    `lib/calcul`.
+  - `b8-candidats` : la ligne passe à « oui ».
+  - Recette autonome `apps/web/e2e/atelier-documents-hors-fil.mjs`. Volet réel, Worker réel dans Chromium, P.118 natif.
+    Elle vérifie :
+    - le SVG est identique au rendu direct ;
+    - la façade remplacée n'est jamais affichée ;
+    - la feuille a la même empreinte ;
+    - un Worker bloqué donne « interrompu », puis « indisponible », sans aperçu calculé sur le fil principal.
+
+    Elle tourne en CI (tranche `complements`) et dans `E2E_DEFAUT`. **Elle n'a pas été jouée par l'auteur**, faute de
+    Chromium sur le poste : c'est à attester par l'intégration.
+- **Constat du banc**, sans gain revendiqué avant la méthode B7c :
+  - script `scripts/bench/atelier-documents-bench.mts`, rapport [`b82c-banc-documents.json`](b82c-banc-documents.json) ;
+  - Node 22, 4 processeurs du conteneur de développement, médiane de 7 passages, P.118 natif.
+
+  | Calcul | Durée médiane (fil principal avant B8.2c) |
+  |---|---|
+  | `genererVue` plan du RDC (3 187 primitives) | ≈ 218 ms |
+  | `genererVue` façade sud | ≈ 995 ms |
+  | `genererVue` coupe | ≈ 912 ms |
+  | `composerFeuille` A3 (plan et façade) | ≈ 1 316 ms |
+  | `structuredClone` du modèle (≈ 2,5 Mo en JSON), copie vers le Worker à chaque demande | ≈ 32 ms |
+  | `structuredClone` d'une vue rendue (retour) | ≈ 1 à 6 ms |
+- **Constat B8.2d-n : `empreinteVue` sur le fil principal** (nit de la relecture de B8.2d), mesuré par le même banc
+  (rapport régénéré sur `7bc32e91`, médiane de 7 passages, P.118 natif) :
+
+  | Vue (objets retenus) | `empreinteVue(modele, params)` |
+  |---|---|
+  | plan du RDC | ≈ 13 ms |
+  | façade sud (1 403 objets) | ≈ 60 à 71 ms |
+  | coupe AA (1 403 objets) | ≈ 59 à 63 ms |
+
+  - Le coût est celui du hachage des entrées (`empreinteDe` sur les objets retenus) : la sélection `objetsVue` prend
+    1 à 4 ms.
+  - `ComparaisonVue` calcule `empreinteVue(modeleVersion, …)` une fois par version et par paramètres (`useMemo`). Le
+    modèle d'une version de P.118 a la taille du modèle courant : la façade et la coupe dépassent le budget d'une image
+    (16 ms).
+  - Le même calcul a lieu sur le modèle courant :
+    - à chaque rendu de `VueDetail`, sans mémorisation (`const empreinte = empreinteVue(etat, p)`) ;
+    - pour chaque vue de la liste du catalogue (`fraicheur(…, empreinteVue(etat, p), …)`).
+    Une façade ouverte coûte donc ≈ 60 ms par rendu, avant toute génération.
+  - **Proposition (non faite, à viser)** :
+    1. *Comparaison* : une version est immuable, donc sa clé peut être `versionId` et sa révision avec les paramètres,
+       sans hacher le modèle. L'empreinte revient avec la vue générée (`VueGeneree.empreinte`), calculée dans le Worker.
+       Plus aucun hachage d'une version sur le fil principal.
+    2. *Modèle courant* : mémoriser `empreinteVue(etat, p)` par `(etat, p)` dans `VueDetail` et dans la liste (même
+       référence d'état, même résultat). Un rendu sans changement du modèle ne recalcule plus. Si le coût d'un
+       changement reste au-delà de 16 ms, le calcul rejoint le Worker des documents (nature
+       `atelier.documents.empreinte`, même hôte, même canal que l'aperçu).
+- **B8.2e (fait, visé le 21.12.2026 sur la proposition B8.2d-n).**
+  - **Vue d'une version** : une version est immuable, donc sa clé (`cleGenerationVersion`) est faite de la version, de
+    sa révision et des paramètres de la vue, sans hacher son modèle. L'empreinte revient avec la vue générée dans le
+    Worker (`VueGeneree.empreinte`).
+  - **Modèle courant** : une nature `atelier.documents.empreinte` calcule dans le même Worker les empreintes de toutes
+    les vues et feuilles du modèle. Elle appelle `empreinteVue` et `empreinteFeuille`, le code pur du serveur, avec
+    les mêmes résultats (essai).
+    - Une demande par modèle (`empreintesDocumentsHorsFil`), mémorisée par référence de modèle et partagée par la
+      liste, le détail d'une vue ou d'une feuille et le placement d'une vue.
+    - Un modèle plus récent écarte le calcul du précédent, qui n'est pas retenu.
+    - Sans Worker module, le même calcul est fait directement, une fois par modèle.
+    - La mémorisation seule ne suffisait pas : un changement coûtait encore ≈ 260 ms. La nature Worker a donc été
+      ajoutée, comme prévu au visa.
+  - **Affichage** :
+    - pendant le calcul, la fraîcheur et l'empreinte précédentes restent affichées (`aria-busy`), et l'aperçu
+      précédent reste marqué « en cours » ;
+    - au premier calcul, la fraîcheur d'un document produit est « en cours d'évaluation » ;
+    - après un échec, elle est « non évaluée » et l'aperçu dit la panne ;
+    - jamais de fraîcheur supposée. Trois libellés nouveaux sont traduits dans `en.json`.
+  - **Banc** (même rapport, section `b82e`, régénéré sur `809ff4d5`, médiane de 7 passages, P.118 natif) :
+
+    | Fil principal | Avant | Après |
+    |---|---|---|
+    | Rendu du mode Documents sans changement (liste de 3 vues et d'une feuille, détail de la façade) | ≈ 261 à 298 ms | aucun calcul |
+    | Changement du modèle | les mêmes ≈ 261 à 298 ms à chaque rendu | copie du modèle vers le Worker ≈ 32 à 38 ms |
+    | Comparaison avec une version (façade) | ≈ 57 à 59 ms | aucun calcul |
+
+    Dans le Worker, hors du fil principal, les empreintes de toutes les définitions prennent ≈ 209 ms par changement.
+    `empreinteFeuille` seule prend ≈ 71 ms.
+  - **Reste au-delà de 16 ms** : la copie du modèle vers le Worker, ≈ 32 ms par demande. Elle a lieu une fois pour les
+    empreintes et une fois par génération. La réduire suppose un modèle tenu dans le Worker et mis à jour par les
+    commandes. C'est un chantier à part, non engagé ici.
+  - Preuves : essais B8.2e de `generation-hors-fil.test.ts` :
+    - mêmes empreintes que le code pur, par le Worker et directement ;
+    - une demande par modèle, partagée ;
+    - un modèle plus récent écarte le précédent, qui n'est pas retenu ;
+    - validation EX-063 ;
+    - clé d'une version sans empreinte du modèle, empreinte rendue par le Worker, même clé sans recalcul.
+
+    La recette `atelier-documents.mjs` attend déjà la fraîcheur par `data-fraicheur`. Elle n'a pas été jouée ici (pas
+    de Chromium).
