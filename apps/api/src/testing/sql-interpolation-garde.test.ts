@@ -60,6 +60,13 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/territoires.ts": 10,
   // F11.6 (#821) : liste fixe de colonnes COLONNES (constante du module) dans RETURNING, aucune valeur interpolée.
   "routes/sandbox-chiffrage.ts": 1,
+  // Catalogue du globe (ASP-L16-1) : fragment constant VERSION_CONSULTABLE (alias et paramètre fixes), aucune valeur interpolée.
+  "routes/analyse-sites-catalogues.ts": 1,
+  // Migration 0136 (contour des zones) : fragment constant `contourDeRevisionSql`, alias et numéros de paramètres écrits dans le code.
+  "lib/geodata/decoupage-gde.ts": 1,
+  "lib/geodata/perimetre-gde.ts": 1,
+  // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
+  "lib/studio05-contexte.ts": 1,
   "testing/guarded-test-pool.ts": 1,
 };
 
