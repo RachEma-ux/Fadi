@@ -294,7 +294,8 @@ try {
   await b.page.locator("[data-planche-vue]").focus();
   await b.page.keyboard.press("Alt+F1");
   const [choix] = await Promise.all([b.page.waitForEvent("filechooser"), b.page.locator("[data-planche-natif-importer]").click()]);
-  const enregistree = b.page.waitForResponse((x) => x.request().method() === "PUT" && x.url().includes("/sandbox/planches/") && x.ok() && (x.request().postData() ?? "").includes("Maison reçue"), { timeout: 45000 });
+  // Le corps de l'envoi part en Blob (illisible ici) : la Planche est relue sur le serveur après chaque envoi accepté.
+  const enregistree = b.page.waitForResponse(async (x) => x.request().method() === "PUT" && x.url().includes("/sandbox/planches/") && x.ok() && (await b.api("get", "/studio/api/planches")).body.planches.some((p) => p.nom === "Maison reçue"), { timeout: 45000 });
   await choix.setFiles({ name: "maison.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fichier)) });
   // La Planche s'enregistre seule : on attend l'envoi accepté par le serveur, pas une durée.
   await enregistree;
