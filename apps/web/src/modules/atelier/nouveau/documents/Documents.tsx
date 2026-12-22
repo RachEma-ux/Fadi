@@ -141,7 +141,19 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
   const niveaux = niveauxOrdonnes(etat);
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
-  const produit = () => window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["documents", projectId] }), 1200);
+  // Un téléchargement ne dit pas quand le fichier est produit : le catalogue est relu, de plus en plus rarement, jusqu'à
+  // ce qu'il porte une production nouvelle (37 s au plus).
+  const produit = () => {
+    const cle = ["documents", projectId];
+    const productions = () => (queryClient.getQueryData<Awaited<ReturnType<typeof api.getDocuments>>>(cle)?.documents ?? []).reduce((n, d) => n + (d.produced?.count ?? 0), 0);
+    const avant = productions();
+    const relire = (delai: number) =>
+      window.setTimeout(async () => {
+        await queryClient.invalidateQueries({ queryKey: cle });
+        if (productions() === avant && delai < 19_200) relire(delai * 2);
+      }, delai);
+    relire(1200);
+  };
 
   // Choix par défaut : la première vue, sinon la première feuille, sinon la synthèse des quantités.
   useEffect(() => {

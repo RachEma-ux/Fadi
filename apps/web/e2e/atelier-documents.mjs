@@ -379,6 +379,17 @@ const pdf2 = await pdf.body();
 check("PDF reproductible : deux productions à la même révision, mêmes octets", Buffer.compare(octets, pdf2) === 0);
 await attendre("feuille affichée « À jour »", page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "a-jour", null, { timeout: 15000 }));
 check("Atelier : la feuille affiche « À jour » après production", (await page.locator('[data-detail="feuille"] [data-fraicheur]').getAttribute("data-fraicheur")) === "a-jour");
+// Un fichier plus long à produire que la première relecture du catalogue : elle reçoit l'état d'avant la production.
+{
+  const catalogue = (u) => u.pathname === `/projects/${pid()}/documents`;
+  const avant = await (await page.request.get(`${BASE}/projects/${pid()}/documents`)).text();
+  let relectures = 0;
+  await page.route(catalogue, (r) => (relectures++ === 0 ? r.fulfill({ status: 200, contentType: "application/json", body: avant }) : r.continue()));
+  await Promise.all([attendre("DXF de la feuille reçu", page.waitForEvent("download", { timeout: 60000 })), page.locator('[data-detail="feuille"] [data-format="dxf"]').click()]);
+  await attendre("production du DXF affichée sans rechargement", page.waitForFunction(() => /À jour · DXF/.test(document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.textContent ?? ""), null, { timeout: 30000 }));
+  await page.unroute(catalogue);
+  check("Atelier : un fichier produit après la première relecture du catalogue est affiché « À jour »", relectures >= 2, `${relectures} relectures`);
+}
 
 // Une commande qui change le dessin : la feuille devient périmée (dessin modifié).
 await allerEnPlan(page);
