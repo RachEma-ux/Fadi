@@ -6,5 +6,5 @@
 export {
   CALQUE_NOMS_LOCAUX_P118, CLES_CONSOMMEES_P118, CONVENTION_HAUTEUR_TEXTE_P118, FAMILLES_P118, ROLE_DALLE_P118, SOURCE_PROPRIETES_P118, VERSION_CONVERSION_P118,
   convertirExempleP118, convertirNiveauP118, lotsDeCommandes,
-  type AbsentConversion, type CodeRefusDalleP118, type CodeRefusPoteauP118, type ComptesConversion, type ConventionConversion, type ConversionExempleP118, type ConversionNiveauP118, type DalleP118, type FamilleP118, type LigneConversion, type NiveauRefuseP118, type CroisementBaieP118, type RapportDallesP118, type RapportFacadeP118, type RapportPoteauxP118, type RefusConversion,
+  type AbsentConversion, type CodeRefusDalleP118, type CodeRefusPoteauP118, type ComptesConversion, type ConventionConversion, type ConversionExempleP118, type ConversionNiveauP118, type DalleP118, type FamilleP118, type LigneConversion, type NiveauRefuseP118, type ConflitRampeP118, type CroisementBaieP118, type RapportDallesP118, type RapportFacadeP118, type RapportPoteauxP118, type RefusConversion,
 } from "./p118.js";

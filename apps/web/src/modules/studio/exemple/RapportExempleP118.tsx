@@ -122,7 +122,14 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   const { source, statut, nonRepresentes } = parNiveau[0]!.facade;
   const motifs = parNiveau.reduce((n, { facade }) => n + facade.roles.length, 0);
   const croisements = parNiveau.flatMap(({ nom, facade }) => facade.croisements.map((c) => ({ nom, ...c })));
-  const resume = `${compte(croisements.length, messages.resumeCroisement, messages.resumeCroisements)} · ${compte(nonRepresentes.length, messages.resumeNonRepresente, messages.resumeNonRepresentes)}`;
+  // Rapport v6 antérieur au contrôle de la rampe : aucun conflit affiché, jamais un zéro inventé.
+  const rampeEvaluee = parNiveau.every(({ facade }) => Array.isArray(facade.conflitsRampe));
+  const conflits = rampeEvaluee ? parNiveau.flatMap(({ nom, facade }) => facade.conflitsRampe.map((c) => ({ nom, ...c }))) : [];
+  const resume = [
+    compte(croisements.length, messages.resumeCroisement, messages.resumeCroisements),
+    ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
+    compte(nonRepresentes.length, messages.resumeNonRepresente, messages.resumeNonRepresentes),
+  ].join(" · ");
   return (
     <details data-studio-facade-source>
       <summary><span>{messages.facade}</span> <span data-studio-facade-resume>{resume}</span></summary>
@@ -141,6 +148,16 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
           ))}
         </ul>
       ) : <p>{messages.aucunCroisement}</p>}
+      <p>{messages.conflitsRampe}</p>
+      {!rampeEvaluee ? <p>{messages.nonEvalue}</p> : conflits.length ? (
+        <ul data-studio-facade-conflits-rampe>
+          {conflits.map((c) => (
+            <li key={`${c.nom}-${c.baieId}`} data-studio-facade-conflit-rampe={c.baieId}>
+              <span translate="no">{c.nom}</span> · <code translate="no">{c.repere ?? c.baieId}</code> <code translate="no">{c.baieId}</code> · {messages.conflitRampeDistance.replace("{0}", metres(c.distanceBord))} <code translate="no">{c.rampeId}</code>
+            </li>
+          ))}
+        </ul>
+      ) : <p>{messages.aucunConflitRampe}</p>}
       <p>{messages.nonRepresentes}</p>
       <ul data-studio-facade-non-representes>
         {nonRepresentes.map((x) => <li key={x}>{x}</li>)}

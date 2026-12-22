@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { convertirExempleP118, NON_REPRESENTES_FACADE_P118, SOURCE_FACADE_P118, STATUT_FACADE_P118, VERSION_CONVERSION_P118 } from "./p118.js";
+import { convertirExempleP118, NON_REPRESENTES_FACADE_P118, SEUIL_RAMPE_P118, SOURCE_FACADE_P118, STATUT_FACADE_P118, VERSION_CONVERSION_P118 } from "./p118.js";
 
 type Pt = [number, number];
 interface Objet { id: string; [k: string]: unknown }
@@ -144,5 +144,34 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     const absents = conversion.niveaux.find((n) => n.niveauId === "rdc")!.rapport.absents.map((a) => a.famille);
     expect(absents).toContain("windows · role");
     expect(absents).toContain("doors · role");
+  });
+
+  it("portes qui ouvriraient sur la trémie de la rampe du sous-sol : signalées à côté des croisements, jamais déplacées, recalculées quand la source change", () => {
+    const conversion = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign });
+    const portes = (fd: unknown) => (fd as { levels: { rdc: { doors: { id: string; hostWallId: string; t: number }[] } } }).levels.rdc.doors;
+    const conflits = (c: typeof conversion) => c.niveaux.flatMap((n) => n.rapport.facade?.conflitsRampe ?? []);
+    // Liste exacte, au seuil de signalement d'un mètre : les deux portes de la façade EXT-1 du RDC, à 35 cm du bord.
+    expect(SEUIL_RAMPE_P118).toBe(1);
+    expect(conflits(conversion).map((c) => `${c.baieId} · ${c.murHoteId} · ${c.rampeId} · ${c.distanceBord}`)).toEqual([
+      "EX118-rdc-doors-11 · EX118-rdc-EXT-1 · EX118-RAMP · 0.354",
+      "EX118-rdc-doors-12 · EX118-rdc-EXT-1 · EX118-RAMP · 0.355",
+    ]);
+    // Les deux portes restent aux valeurs retenues (aucune correction dans ce lot).
+    const rdc = conversion.niveaux.find((n) => n.niveauId === "rdc")!;
+    const t = (id: string) => retenu.ouvertures.find((b) => b.id === id)!.t;
+    for (const id of ["EX118-rdc-doors-11", "EX118-rdc-doors-12"]) {
+      expect(rdc.commandes.some((c) => c.toolId === "studio.architecture.ouverture" && (c.params as { id: string }).id === id)).toBe(true);
+      expect(portes(corpus.domains.floorDesign).find((d) => d.id === id)!.t).toBe(t(id));
+    }
+    // Faciles à changer : une porte déplacée dans la source (t, mur hôte) sort de la liste sans autre modification.
+    const copie = structuredClone(corpus.domains.floorDesign);
+    const porte = portes(copie).find((d) => d.id === "EX118-rdc-doors-12")!;
+    porte.hostWallId = "EX118-rdc-EXT-3";
+    porte.t = 0.6;
+    expect(conflits(convertirExempleP118({ levels: corpus.domains.levels, floorDesign: copie })).map((c) => c.baieId)).toEqual(["EX118-rdc-doors-11"]);
+    // Sans rampe déclarée, aucun conflit et aucun calcul.
+    const sansRampe = structuredClone(corpus.domains.floorDesign) as unknown as { meta: Record<string, unknown> };
+    delete sansRampe.meta["basementAccess"];
+    expect(conflits(convertirExempleP118({ levels: corpus.domains.levels, floorDesign: sansRampe }))).toEqual([]);
   });
 });

@@ -63,6 +63,11 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   croiseeParPoteau: "croisée par le poteau",
   croisementDistance: "{0} du centre de la baie",
   nonRepresentes: "Éléments de façade non représentés",
+  resumeConflitsRampe: "{0} portes sur la rampe",
+  resumeConflitRampe: "{0} porte sur la rampe",
+  conflitsRampe: "Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées)",
+  aucunConflitRampe: "Aucune porte sur la trémie de la rampe.",
+  conflitRampeDistance: "à {0} du bord de la trémie de la rampe",
 } as const;
 
 export const LIBELLES_REFUS_DALLES = {

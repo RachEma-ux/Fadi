@@ -265,6 +265,22 @@ export interface CroisementBaieP118 {
   /** Position du bout (ou du centre du poteau) le long du mur hôte, depuis le centre de la baie (m, signe du sens a → b). */
   distanceCentre: number;
 }
+/**
+ * Porte de façade dont la face tombe à moins de SEUIL_RAMPE_P118 du bord de la trémie de la rampe du sous-sol, au niveau
+ * où la rampe part : elle ouvrirait sur la rampe. Signalée, jamais déplacée (positions lues dans la source, faciles à changer).
+ */
+export interface ConflitRampeP118 {
+  baieId: string;
+  repere: string | null;
+  murHoteId: string;
+  rampeId: string;
+  /** Plus courte distance entre les faces de la porte (largeur × épaisseur du mur hôte) et le bord de la trémie (m). */
+  distanceBord: number;
+}
+/** Seuil de signalement d'une porte proche de la trémie de la rampe (m) : un repère de contrôle, pas une règle. */
+export const SEUIL_RAMPE_P118 = 1;
+/** Rampe du sous-sol telle que l'exemple la déclare (`floorDesign.meta.basementAccess`). */
+interface RampeP118 { id: string; niveauDepart: number; tremie: StudioPoint[] }
 /** Façades d'un niveau dont les baies viennent de la source d'architecture (version 6). */
 export interface RapportFacadeP118 {
   source: string;
@@ -272,6 +288,8 @@ export interface RapportFacadeP118 {
   /** Motifs écrits par la source (champ `role`), baie par baie. */
   roles: { baieId: string; repere: string | null; motif: string }[];
   croisements: CroisementBaieP118[];
+  /** Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées). */
+  conflitsRampe: ConflitRampeP118[];
   /** Éléments de façade du projet retenu non représentés (NON_REPRESENTES_FACADE_P118). */
   nonRepresentes: string[];
 }
@@ -399,7 +417,27 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   return convertirNiveauAvecPoteaux(niveau, identifiantsPoteauxAmbigus([niveau]));
 }
 
-function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string): ConversionNiveauP118 {
+/** Rampe déclarée par l'exemple : identifiant, cote de départ et trémie (`excavationNative`, repère du plan) ; sinon null. */
+function rampeP118(fd: Brut | null): RampeP118 | null {
+  const r = fd && estObjet(fd["meta"]) && estObjet(fd["meta"]["basementAccess"]) ? fd["meta"]["basementAccess"] : null;
+  if (!r) return null;
+  const id = chaine(r["id"]), niveauDepart = nombre(r["startLevelM"]), tremie = sommets(r["excavationNative"], true);
+  return id && niveauDepart !== null && tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : null;
+}
+
+/** Distance entre deux segments du plan (0 s'ils se coupent). */
+function distanceSegments(p: StudioPoint, q: StudioPoint, r: StudioPoint, s: StudioPoint): number {
+  const orient = (a: StudioPoint, b: StudioPoint, c: StudioPoint) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  if (orient(p, q, r) * orient(p, q, s) < 0 && orient(r, s, p) * orient(r, s, q) < 0) return 0;
+  const point = (m: StudioPoint, a: StudioPoint, b: StudioPoint) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+    const t = l > 0 ? Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / l)) : 0;
+    return Math.hypot(m.x - a.x - t * dx, m.y - a.y - t * dy);
+  };
+  return Math.min(point(p, r, s), point(q, r, s), point(r, p, q), point(s, p, q));
+}
+
+function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string, rampe: RampeP118 | null = null): ConversionNiveauP118 {
   if (!estObjet(niveau)) throw new Error("niveau floorDesign attendu");
   // La clé d'inventaire fait foi quand elle est connue ; l'identifiant interne ne sert alors qu'au contrôle.
   const niveauId = niveauAttendu ?? chaine(niveau["id"]);
@@ -524,7 +562,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   const exterieurs = new Set(Array.isArray(niveau["exteriorWallIds"]) ? (niveau["exteriorWallIds"] as unknown[]).filter((x): x is string => typeof x === "string") : []);
   let baiesSource = false;
   const motifsFacade: RapportFacadeP118["roles"] = [];
-  const baiesFacade: { id: string; repere: string | null; hostId: string; centre: number; width: number }[] = [];
+  const baiesFacade: { id: string; famille: "doors" | "windows"; repere: string | null; hostId: string; centre: number; width: number }[] = [];
   for (const [famille, kind, cle] of [["doors", "porte", "portes"], ["windows", "fenetre", "fenetres"]] as const) {
     const bruts = liste(niveau, famille);
     for (const q of bruts) {
@@ -552,7 +590,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
         const motif = chaine(q["role"]);
         if (motif) motifsFacade.push({ baieId: id, repere: chaine(q["mark"]), motif });
       }
-      if (exterieurs.has(hostId)) baiesFacade.push({ id, repere: chaine(q["mark"]), hostId, centre: t * hote.g.longueur, width });
+      if (exterieurs.has(hostId)) baiesFacade.push({ id, famille, repere: chaine(q["mark"]), hostId, centre: t * hote.g.longueur, width });
       commandes.push({ toolId: "studio.architecture.ouverture", params: o });
       comptes[cle]++;
       propriete(id, "Repère", q["mark"]);
@@ -828,7 +866,24 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
       for (const [murId, { mur }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId });
       for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id });
     }
-    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
+    // Portes du niveau de départ de la rampe dont une face tombe près du bord de la trémie : elles ouvriraient sur la rampe.
+    const conflitsRampe: ConflitRampeP118[] = [];
+    if (rampe && elevation === rampe.niveauDepart) {
+      for (const b of baiesFacade.filter((x) => x.famille === "doors")) {
+        const hote = murs.get(b.hostId)!.mur;
+        const [a, z] = hote.axis as [StudioPoint, StudioPoint];
+        const L = Math.hypot(z.x - a.x, z.y - a.y);
+        const ux = (z.x - a.x) / L, uy = (z.y - a.y) / L;
+        const en = (u: number, v: number): StudioPoint => ({ x: a.x + u * ux - v * uy, y: a.y + u * uy + v * ux });
+        const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2;
+        let d = Infinity;
+        for (const v of [hote.thickness / 2, -hote.thickness / 2]) {
+          for (const [i, sommet] of rampe.tremie.entries()) d = Math.min(d, distanceSegments(en(debut, v), en(fin, v), rampe.tremie[(i + rampe.tremie.length - 1) % rampe.tremie.length]!, sommet));
+        }
+        if (d < SEUIL_RAMPE_P118) conflitsRampe.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(d * 1000) / 1000 });
+      }
+    }
+    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, conflitsRampe, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
   }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
@@ -907,13 +962,14 @@ export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: 
   if (!inventaire) throw new Error("floorDesign.levels attendu");
   const annonces = (Array.isArray(domains.levels) ? (domains.levels as unknown[]) : []).map((l, i) => (estObjet(l) ? chaine(l["id"]) : null) ?? `levels[${i}]`);
   const ambigus = identifiantsPoteauxAmbigus(Object.values(inventaire));
+  const rampe = rampeP118(fd);
   const niveaux: ConversionNiveauP118[] = [];
   const niveauxRefuses: NiveauRefuseP118[] = [];
   for (const cle of new Set([...annonces, ...Object.keys(inventaire)])) {
     const niveau = Object.hasOwn(inventaire, cle) ? inventaire[cle] : undefined;
     const motif = Object.hasOwn(inventaire, cle) ? motifNiveauRefuse(cle, niveau) : "niveau annoncé par domains.levels sans plan dans floorDesign.levels";
     if (motif) niveauxRefuses.push(niveauRefuse(cle, niveau, motif));
-    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle));
+    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle, rampe));
   }
   return { version: VERSION_CONVERSION_P118, niveaux, niveauxRefuses };
 }
