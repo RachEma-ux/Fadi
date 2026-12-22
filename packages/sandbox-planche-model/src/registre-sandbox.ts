@@ -490,6 +490,9 @@ const commandes: EntreeSandbox[] = [
   // F09.9 (plan visé le 21.12.2026) : contexte (voirie) lu dans GeoData autour de l'Emplacement. Maj+W, seule lettre
   // retenue parmi les libres de la porte Site (registre des portes `docs/planche/analyses/familles/portes-lettres.md`) ;
   // `map-down`, icône Tabler inutilisée jusqu'ici.
+  // MODES de cette commande (décision du coordinateur, 22 décembre 2026, revue E-27 T12-6) : « Côté libre » (F09.9) et
+  // « Jeu de contexte » (T12-6) sont deux modes de la même commande, choisis dans sa boîte par deux boutons atteignables
+  // au clavier. Un mode n'est pas une commande : aucune entrée de registre, aucun raccourci, aucune entrée de menu propre.
   c("contexte-emplacement", "emplacement", "map-down", "Ctrl+Maj+Espace, Maj+T, Maj+W", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),

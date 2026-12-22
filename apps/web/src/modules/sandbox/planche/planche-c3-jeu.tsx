@@ -21,6 +21,8 @@ interface Props {
 
 const ICONE_ETAT: Readonly<Record<CouchePlanche["etat"], IconeInterface>> = { prete: "couchePrete", depassement: "coucheDepassement", "non-evaluee": "coucheNonEvaluee" };
 const metres = (n: number) => Math.round(n).toLocaleString(LOCALE);
+/** Côté du jeu affiché exact (750,5 m reste 750,5 m). */
+const coteExact = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 6 });
 
 /**
  * T12-6 · contexte du site depuis un jeu de contexte GeoData : bornage, couches et plafonds viennent du jeu ; la Planche
@@ -116,7 +118,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
         <option value="">Choisir</option>
         {jeux.map((j) => <option translate="no" key={j.id} value={j.id}>{j.nom}</option>)}
       </select></label>}
-    {jeu && <div>Bornage du jeu<span data-c3-jeu-cote>{`Carré de ${metres(jeu.coteM)} m`}</span></div>}
+    {jeu && <div>Bornage du jeu<span data-c3-jeu-cote>{`Carré de ${coteExact(jeu.coteM)} m`}</span></div>}
     {changement && <p role="alert" data-c3-jeu-change>{changement}</p>}
     {pose && <button type="button" data-c3-relire-jeu disabled={lecture || etat?.etat === "lecture"} onClick={() => { setJeuId(pose.jeuId); void lireEtat(pose.jeuId); }}>
       <IconeSandbox nom="contexteRelireJeu" />Relire le jeu</button>}

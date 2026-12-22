@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { empriseAutour, modeleVide } from "@parcours/sandbox-planche-model";
 import { ContexteJeu } from "./planche-c3-jeu";
+import { LOCALE } from "../../../lib/i18n";
 import * as ops from "./jeu-contexte-planche";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 
@@ -119,5 +120,16 @@ describe("T12-6 · attribution OSM de la fiche, dans l'état et après un refus 
     expect(rendu({ depart: { jeux: [{ id: "j1", nom: "Îlot", coteM: 1000, revision: 4 }], jeuId: "j1", etat: osm({ attributionOsm: fiche }) } }))
       .toContain(`<p data-c3-jeu-attribution-osm="true" translate="no">${fiche.attribution}</p>`);
     expect(rendu()).not.toContain("data-c3-jeu-attribution-osm");
+  });
+});
+
+describe("T12-6 · un jeu au côté non entier reste listé, côté exact (revue E-27, P2 #884 7940530334)", () => {
+  it("750,5 m : relu, listé et affiché tel quel ; seuls un côté nul, négatif ou non fini sont écartés", () => {
+    const jeux = ops.lireJeuxPlanche({ jeux: [{ id: "a", nom: "Îlot", coteM: 750.5, revision: 2, couches: 1 },
+      { id: "z", nom: "Nul", coteM: 0, revision: 1, couches: 1 }, { id: "n", nom: "Négatif", coteM: -5, revision: 1, couches: 1 }, { id: "i", nom: "Infini", coteM: "750", revision: 1, couches: 1 }] })!;
+    expect(jeux).toEqual([{ id: "a", nom: "Îlot", coteM: 750.5, revision: 2 }]);
+    const html = rendu({ depart: { jeux, jeuId: "a", etat } });
+    expect(html).not.toContain("data-c3-sans-jeu");
+    expect(html).toContain(`Carré de ${(750.5).toLocaleString(LOCALE)} m`);
   });
 });

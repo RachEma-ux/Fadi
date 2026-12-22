@@ -47,11 +47,14 @@ const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const entier = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const role = (v: unknown): v is RolePlanche => ROLES.includes(v as RolePlanche);
 
+/** Côté d'un jeu : tout nombre fini et positif, comme le serveur l'accepte (750,5 m compris), jamais arrondi. */
+const cotePositif = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
 /** Liste des jeux relue ; un jeu mal formé ou sans couche est écarté. */
 export function lireJeuxPlanche(corps: unknown): JeuPlanche[] | null {
   if (!objet(corps) || !Array.isArray(corps["jeux"])) return null;
   return corps["jeux"].flatMap((j): JeuPlanche[] =>
-    objet(j) && typeof j["id"] === "string" && typeof j["nom"] === "string" && entier(j["coteM"]) && entier(j["revision"]) && entier(j["couches"]) && j["couches"] > 0
+    objet(j) && typeof j["id"] === "string" && typeof j["nom"] === "string" && cotePositif(j["coteM"]) && entier(j["revision"]) && entier(j["couches"]) && j["couches"] > 0
       ? [{ id: j["id"], nom: j["nom"], coteM: j["coteM"], revision: j["revision"] }] : []);
 }
 
