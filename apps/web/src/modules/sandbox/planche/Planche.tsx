@@ -12923,7 +12923,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const avisCopiesOuvert = avisCopiesVu !== null;
   // Le bouton pressé disparaît avec l'avis : le clavier revient au dessin, sinon la touche suivante n'irait nulle part.
   const fermerAvisCopies = useCallback(() => {
-    const dansAvis = document.activeElement?.closest("[data-planche-avis-copies]");
+    const dansAvis = hoteRef.current?.ownerDocument.activeElement?.closest("[data-planche-avis-copies]");
     setAvisCopies(null);
     if (dansAvis) hoteRef.current?.focus({ preventScroll: true });
   }, []);

@@ -68,7 +68,9 @@ describe("CSV du métré Studio", () => {
     const neuves = l.filter((x) => !avant.includes(x));
     expect(avant.filter((x) => !l.includes(x))).toEqual([]);
     expect(neuves).toHaveLength(5);
-    expect(neuves[1]).toMatch(/Garde-corps.*GC 2, type déclaré : proposé \(estimé\), estimé, compté à part/);
+    expect(neuves[1]).toMatch(/;GC 2;ouvrage;Garde-corps.*type déclaré : proposé \(estimé\), estimé, compté à part/);
+    // Le nom dans « Objet », l'identifiant dans la dernière colonne, comme pour tout autre objet.
+    expect(toutes(csvQuantites(metre(d), { decimal: "." })).filter((x) => /;GC 2;ouvrage;.*;b$/.test(x))).toHaveLength(1);
     expect(neuves.filter((x) => x.includes("TOTAL DES OUVRAGES"))).toEqual([expect.stringMatching(/Garde-corps.*;2;.*estimé : 1 sur 2/)]);
     expect(neuves[4]).toMatch(/SUPERPOSITION.*;0\.5;.*GC 1 et GC 2 : volume commun, compté deux fois, non corrigé/);
   });

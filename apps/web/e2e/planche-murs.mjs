@@ -205,7 +205,7 @@ await page.keyboard.type("3");
 await page.keyboard.press("Enter");
 await avis.waitFor();
 const dit = (await avis.textContent()) ?? "";
-check("copie posée à une autre hauteur : une forme, comptée et expliquée sur la vue", (await murs()).length === 1 && Object.keys((await modele()).racine.occurrences).length === 2 && dit.includes("Copie sans fiche d'ouvrage") && dit.includes("sans fiche d'ouvrage : 1.") && dit.includes("autre hauteur"), dit);
+check("copie posée à une autre hauteur : une forme, comptée et expliquée sur la vue", (await murs()).length === 1 && Object.keys((await modele()).racine.occurrences).length === 2 && dit.includes("Copie sans fiche d'ouvrage") && dit.includes("sans fiche d'ouvrage\u00a0: 1.") && dit.includes("autre hauteur"), dit);
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/6-copie-sans-fiche-390.png` });

@@ -981,7 +981,7 @@ const FR = {
   "planche.copies.avant": "Rien n'est copié : avec leur fiche d'ouvrage, ces copies rendraient la Planche trop lourde pour s'enregistrer. Copies demandées : {copies}. Copies possibles avec leur fiche : {possibles}.",
   "planche.copies.faite": "Copies posées en simples formes, sans fiche d'ouvrage : la Planche serait trop lourde pour s'enregistrer. Copies faites : {copies}. Copies possibles avec leur fiche : {possibles}.",
   "planche.copies.sans-fiche.titre": "Copie sans fiche d'ouvrage",
-  "planche.copies.sans-fiche": "Copies restées de simples formes, sans fiche d'ouvrage : {nombre}. La Planche ne sait pas les refaire à l'identique, parce que l'original a été retouché à la main, dépend d'un autre ouvrage, ou que la copie est à une autre hauteur, inclinée ou étirée.",
+  "planche.copies.sans-fiche": "Copies restées de simples formes, sans fiche d'ouvrage : {nombre}. La Planche ne sait pas les refaire à l'identique, parce que l'original a été retouché à la main, dépend d'un autre ouvrage, ou que la copie est à une autre hauteur, inclinée ou étirée.",
   "planche.copies.formes": "Copier les formes seules",
   "planche.copies.renoncer": "Ne rien copier",
   "planche.copies.fermer": "Fermer",

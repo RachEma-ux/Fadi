@@ -119,14 +119,14 @@ export function csvQuantites(q: MetreExporte, { decimal, noms = new Map(), locau
   if (q.locaux) lignes.push(ligneTotal("", "", "TOTAL DES LOCAUX", q.locaux.surface, decimal, `${q.locaux.nombre} local(aux), compté(s) à part`));
   // Ouvrages (IP-4a) : après le total général, qui ne les contient pas ; aucun total pour les objets génériques.
   if (q.ouvrages) {
-    const calque = new Map(q.calques.map((c) => [c.calqueId, c])), n = (v: number) => nombreCsv(v, decimal), noms = new Map(q.ouvrages.ouvrages.map((o) => [o.objetId, o.nom]));
-    const rangee = (calqueNom: string, masque: string, objet: string, nature: string, volume: number, remarque: string) => lignes.push([calqueNom, masque, objet, "ouvrage", nature, LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, n(volume), "", n(volume), "", "", "", remarque, "", "", "", ""]);
+    const calque = new Map(q.calques.map((c) => [c.calqueId, c])), n = (v: number) => nombreCsv(v, decimal), nomOuvrage = (o: { objetId: string; nom: string }) => (noms.has(o.objetId) ? nom(o.objetId) : o.nom), nommes = new Map(q.ouvrages.ouvrages.map((o) => [o.objetId, nomOuvrage(o)]));
+    const rangee = (calqueNom: string, masque: string, objet: string, nature: string, volume: number, remarque: string, id = "") => lignes.push([calqueNom, masque, objet, "ouvrage", nature, LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, n(volume), "", n(volume), "", "", "", remarque, "", "", "", "", id]);
     for (const o of q.ouvrages.ouvrages) {
       const c = calque.get(o.calqueId);
-      rangee(c ? nomCalque(c) : o.calqueId, c?.masque ? "oui" : "non", o.objetId, libelleClasse(o.classe), o.volume, [o.nom, codeClasse(o.classe) === null ? "" : `code : ${codeClasse(o.classe)}`, o.origineClasse ? `classe ${CLASSE_LUE}` : "", o.type === null ? "" : `type déclaré : ${o.type}`, o.estime ? "estimé" : "", "compté à part"].filter(Boolean).join(", "));
+      rangee(c ? nomCalque(c) : o.calqueId, c?.masque ? "oui" : "non", nomOuvrage(o), libelleClasse(o.classe), o.volume, [codeClasse(o.classe) === null ? "" : `code : ${codeClasse(o.classe)}`, o.origineClasse ? `classe ${CLASSE_LUE}` : "", o.type === null ? "" : `type déclaré : ${o.type}`, o.estime ? "estimé" : "", "compté à part"].filter(Boolean).join(", "), o.objetId);
     }
     for (const g of q.ouvrages.groupes) if (g.volume !== null) rangee("", "", "TOTAL DES OUVRAGES", libelleClasse(g.classe), g.volume, `${codeClasse(g.classe) === null ? "" : `code : ${codeClasse(g.classe)}, `}compté à part${g.estimes ? `, estimé : ${g.estimes} sur ${g.nombre}` : ""}`);
-    for (const s of q.ouvrages.superpositions) rangee("", "", "SUPERPOSITION", "", s.volume, `${noms.get(s.a)} et ${noms.get(s.b)} : volume commun, compté deux fois, non corrigé`);
+    for (const s of q.ouvrages.superpositions) rangee("", "", "SUPERPOSITION", "", s.volume, `${nommes.get(s.a)} et ${nommes.get(s.b)} : volume commun, compté deux fois, non corrigé`);
     if (q.ouvrages.nonEvaluees) lignes.push(["", "", "SUPERPOSITION", "ouvrage", "", LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, NON_EVALUE, "", NON_EVALUE, "", "", "", `${q.ouvrages.nonEvaluees} paire(s) au-delà du plafond de calcul`, "", "", "", ""]);
   }
   // Ajustements à revoir dont la cible n'existe plus dans cette révision : jamais omis en silence.
@@ -135,9 +135,9 @@ export function csvQuantites(q: MetreExporte, { decimal, noms = new Map(), locau
     const a = l.ajustement;
     const n = (x: number | null) => (x === null ? NON_EVALUE : nombreCsv(x, decimal));
     lignes.push([
-      a.cible.type === "calque" ? a.cible.id : "", "", a.cible.type === "objet" ? a.cible.id : "TOTAL DU CALQUE", "", "", LIBELLE_GRANDEUR[a.grandeur], SYMBOLE_UNITE[a.unite],
+      a.cible.type === "calque" ? a.cible.id : "", "", a.cible.type === "objet" ? nom(a.cible.id) : "TOTAL DU CALQUE", "", "", LIBELLE_GRANDEUR[a.grandeur], SYMBOLE_UNITE[a.unite],
       "", "", "", a.motif, auteurDe(a), a.date, `${a.cible.type === "objet" ? "objet" : "calque"} absent de cette révision`,
-      "", STATUT_CSV.absente, a.revisionId, a.valeur === null ? STATUT_CSV.retour : n(a.valeur),
+      "", STATUT_CSV.absente, a.revisionId, a.valeur === null ? STATUT_CSV.retour : n(a.valeur), a.cible.type === "objet" ? a.cible.id : "",
     ]);
   }
   return BOM + lignes.map((l) => ENTETES_CSV.map((_, i) => celluleCsv(l[i] ?? "")).join(SEPARATEUR_CSV)).join("\r\n") + "\r\n";
