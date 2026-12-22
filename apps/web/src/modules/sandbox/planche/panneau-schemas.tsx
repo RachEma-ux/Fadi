@@ -1,9 +1,25 @@
-import { useEffect,useMemo,useState,type ReactNode } from "react";
-import { compilerSchema,FONCTIONS_SCHEMA,MAX_NOEUDS,SIGNATURES_SCHEMA,type FonctionSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
+import { useEffect,useMemo,useRef,useState,type ReactNode } from "react";
+import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
 import type { IssueSchema } from "./schema-parametrique-execution";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+
+const PICTO_IMPORTER = { source: "tabler", nom: "file-import", teinte: "objets" } as const;
+const PICTO_EXPORTER = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
+/** F18 : lit un fichier de schéma choisi par l'utilisateur. La taille est bornée avant toute lecture ; rien n'est exécuté. */
+export async function lireFichierSchema(fichier:{readonly size:number;text():Promise<string>},ids:readonly string[]):Promise<ImportSchema>{
+  if(fichier.size>MAX_OCTETS_SCHEMA_IMPORT)return {ok:false,raison:"taille"};
+  return lireSchemaImporte(await fichier.text(),ids);
+}
+/** Message lisible d'un import, refusé ou reçu. */
+export function messageImportSchema(r:ImportSchema):string{
+  if(r.ok)return r.renomme?`${t("planche.schemas.importe")} ${t("planche.schemas.importe-renomme",{id:r.schema.id})}`:t("planche.schemas.importe");
+  const motif=r.raison==="taille"?t("planche.schemas.refus.taille",{n:String(MAX_OCTETS_SCHEMA_IMPORT/1024)})
+    :r.raison==="json"?t("planche.schemas.refus.json"):t(`planche.schemas.erreur.${r.raison}`);
+  return t("planche.schemas.refus",{motif})+(!r.ok&&r.noeud?` (${r.noeud})`:"");
+}
 
 export interface ProprietesSchemas {
   readonly schemas:SchemasParametriques;
@@ -48,6 +64,8 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [famille,setFamille]=useState<Famille|FonctionSchema>("parametre");
   const [lien,setLien]=useState<string|null>(null);
   const [apercevoir,setApercevoir]=useState(true);
+  const [importe,setImporte]=useState<ImportSchema|null>(null);
+  const fichierImport=useRef<HTMLInputElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
     const m=window.matchMedia("(max-width: 720px)");
@@ -62,7 +80,14 @@ export function PanneauSchemas(p:ProprietesSchemas){
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);
+  };
+  const importer=async(fichier:File|undefined)=>{
+    if(!fichier||p.lecture)return;
+    const r=await lireFichierSchema(fichier,Object.keys(p.schemas));
+    // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
+    if(r.ok){choisir(r.schema);setApercevoir(false);}
+    setImporte(r);
   };
   const nouveau=(exemple:boolean)=>{
     const s=nouveauSchema(exemple?t("planche.schemas.exemple"):t("planche.schemas.nouveau"),Object.keys(p.schemas));
@@ -127,7 +152,10 @@ export function PanneauSchemas(p:ProprietesSchemas){
       {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id}>{s.nom}</option>)}</select>
       {!mobile&&!p.lecture&&<button type="button" onClick={()=>nouveau(false)}>{t("planche.schemas.nouveau")}</button>}
       {!p.lecture&&<button type="button" onClick={()=>nouveau(true)} data-planche-schema-exemple>{t("planche.schemas.exemple")}</button>}
+      {!p.lecture&&<><button type="button" onClick={()=>fichierImport.current?.click()} data-planche-schema-importer><Pictogramme picto={PICTO_IMPORTER} /> {t("planche.schemas.importer")}</button>
+        <input ref={fichierImport} type="file" accept=".json,application/json" hidden aria-label={t("planche.schemas.importer")} onChange={e=>{const f=e.target.files?.[0];e.target.value="";void importer(f)}}/></>}
     </div>
+    {importe&&<p role={importe.ok?"status":"alert"} data-planche-schema-import={importe.ok?"recu":importe.raison}>{messageImportSchema(importe)}</p>}
     {mobile&&<p className="inspecteur-aide">{t("planche.schemas.formation")}</p>}
     {schema&&<>
       {!mobile&&!p.lecture&&champ(t("planche.schemas.nom"),schema.nom,v=>setSchema({...schema,nom:v.slice(0,60)}))}
@@ -162,7 +190,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
       {erreurs&&<p role="alert" data-planche-schema-erreur={erreurs}>{t(`planche.schemas.erreur.${erreurs}`)}{compile&&!compile.ok&&compile.noeud?` (${compile.noeud})`:""}</p>}
       {compile?.ok&&<details><summary>{t("planche.schemas.code")}</summary><pre data-planche-schema-code>{compile.code}</pre></details>}
       <div className="planche-debit-barre">
-        <button type="button" onClick={exporter} disabled={!compile?.ok}>{t("planche.schemas.exporter")}</button>
+        <button type="button" onClick={exporter} disabled={!compile?.ok} data-planche-schema-exporter><Pictogramme picto={PICTO_EXPORTER} /> {t("planche.schemas.exporter")}</button>
         <button type="button" onClick={()=>setApercevoir(false)} disabled={!apercevoir}>{t("planche.schemas.annuler")}</button>
         <button type="button" onClick={appliquer} disabled={p.lecture||!compile?.ok||p.calcul||!p.pret||!!p.raison} data-planche-schema-appliquer>{t("planche.schemas.appliquer")}</button>
       </div>

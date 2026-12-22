@@ -279,6 +279,7 @@ export * from "./variation-faces.js";
 export * from "./variation-localisee.js";
 export * from "./variation-loi-native.js";
 export * from "./schema-parametrique.js";
+export * from "./schema-parametrique-import.js";
 export * from "./schema-parametrique-planche.js";
 export * from "./schemas-extensions.js";
 
