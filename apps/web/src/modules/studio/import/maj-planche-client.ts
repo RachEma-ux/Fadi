@@ -4,7 +4,7 @@
  * identifiant. Les libellés sont rendus par morceaux courts, que chaque langue traduit seuls. Pur hors des appels réseau.
  */
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
-import { PLANCHE_OCCUPEE } from "./planche-client";
+import { PLANCHE_OCCUPEE, plancheOccupee } from "./planche-client";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { entreGuillemets } from "../ouvrages/ouvrages-ui";
@@ -26,9 +26,10 @@ export interface ApercuMaj {
 }
 const RACINE = "/studio/api/planches";
 const portee = ({ projectId, studyId, variantId }: PorteeVariante): PorteeVariante => ({ projectId, studyId, variantId });
-const poster = <T,>(chemin: string, corps: unknown): Promise<T> => apiRequest(`${RACINE}/${chemin}`, { method: "POST", body: JSON.stringify(corps) });
+const poster = <T,>(chemin: string, corps: unknown, signal?: AbortSignal): Promise<T> => apiRequest(`${RACINE}/${chemin}`, { method: "POST", body: JSON.stringify(corps), ...(signal ? { signal } : {}) });
 export const lirePlanchesAMettreAJour = (p: PorteeVariante): Promise<{ planches: PlancheAMettreAJour[] }> => apiRequest(`${RACINE}/mises-a-jour?${new URLSearchParams({ ...portee(p) })}`);
-export const lireApercuMaj = (p: PorteeVariante, id: string, prendre: readonly string[], aVerifier = false): Promise<ApercuMaj> => poster(`${encodeURIComponent(id)}/mise-a-jour/apercu`, { ...portee(p), prendre, aVerifier });
+export const lireApercuMaj = (p: PorteeVariante, id: string, prendre: readonly string[], aVerifier = false, signal?: AbortSignal): Promise<ApercuMaj> =>
+  poster(`${encodeURIComponent(id)}/mise-a-jour/apercu`, { ...portee(p), prendre, aVerifier }, signal);
 export const appliquerMaj = (p: PorteeVariante, a: ApercuMaj, prendre: readonly string[], requestId: string, aVerifier = false): Promise<unknown> =>
   poster(`${encodeURIComponent(a.planche.id)}/mise-a-jour`, { ...portee(p), prendre, aVerifier, requestId, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte });
 
@@ -99,7 +100,8 @@ export function messageRefusMaj(e: unknown): string {
   if (!(e instanceof ApiError)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
   if (e.status === 403) return "Vous ne pouvez pas modifier cette variante.";
   if (e.status === 404) return "Cette Planche n’est plus sur votre compte.";
-  if (e.status === 429) return PLANCHE_OCCUPEE;
+  if (plancheOccupee(e)) return PLANCHE_OCCUPEE;
+  if (e.status === 429 && e.serverMessage) return e.serverMessage;
   if (e.status === 423) return "Un autre compte modifie ce projet en ce moment.";
   switch ((e.body as { error?: unknown } | null)?.error) {
     case "archived": return "Cette variante est archivée : elle ne se modifie plus.";

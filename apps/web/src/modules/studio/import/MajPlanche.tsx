@@ -16,6 +16,7 @@ import { entreGuillemets, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { ElementsSansClasse } from "./ElementsSansClasse";
 import "./import-dxf.css";
 import "./import-planche.css";
+import { plancheOccupee } from "./planche-client";
 
 export interface MajPlancheProps { portee: PorteeVariante; plancheId: string; brouillonNonEnregistre: boolean; surEcrite: () => void | Promise<void>; surOccupe?: (o: boolean) => void }
 
@@ -31,7 +32,7 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrit
   const [refus, setRefus] = useState("");
   const demande = useRef({ cle: "", id: "" });
   const lecture = useQuery({
-    queryKey: ["studio-planche-maj", portee.variantId, plancheId, aVerifier, ...prendre], queryFn: () => lireApercuMaj(portee, plancheId, prendre, aVerifier), staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
+    queryKey: ["studio-planche-maj", portee.variantId, plancheId, aVerifier, ...prendre], queryFn: ({ signal }) => lireApercuMaj(portee, plancheId, prendre, aVerifier, signal), staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
   });
   const a = lecture.data;
   const pret = !!a && a.canWrite && !brouillonNonEnregistre && !lecture.isFetching && !lecture.isError && !enCours;
@@ -42,7 +43,7 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrit
     const cle = [a.baseRevisionId, a.empreinte, String(aVerifier), ...prendre].join("\u0000");
     if (demande.current.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
     try { await appliquerMaj(portee, a, prendre, demande.current.id, aVerifier); await surEcrite(); }
-    catch (e) { setRefus(messageRefusMaj(e)); setPrendre([]); void lecture.refetch(); }
+    catch (e) { setRefus(messageRefusMaj(e)); if (!plancheOccupee(e)) { setPrendre([]); void lecture.refetch(); } }
     finally { setEnCours(false); surOccupe?.(false); }
   }
   const choisir = (d: StudioDesaccordMaj, planche: boolean) => { setRefus(""); setPrendre((l) => [...l.filter((x) => !d.ids.includes(x)), ...(planche ? d.ids : [])].sort()); };

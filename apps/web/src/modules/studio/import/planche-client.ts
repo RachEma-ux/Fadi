@@ -22,7 +22,9 @@ export const lirePlanches = (): Promise<{ planches: PlancheDuCompte[] }> => apiR
 export const lireImportPlanche = (id: string, signal?: AbortSignal): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`, signal ? { signal } : {});
 /** Une grande Planche attend son tour parmi les fichiers lus par le serveur ; trop d'attente : la demande est à refaire. */
 export const PLANCHE_OCCUPEE = "Le serveur lit déjà d’autres fichiers. Réessayez dans un instant.";
-export const messageLectureImpossible = (e: unknown): string => (e instanceof ApiError && e.status === 429 ? PLANCHE_OCCUPEE : "Cette Planche n’a pas pu être lue.");
+/** Le quota de Studio répond lui aussi 429, avec sa propre phrase. */
+export const plancheOccupee = (e: unknown): boolean => e instanceof ApiError && e.code === "planche_occupee";
+export const messageLectureImpossible = (e: unknown): string => (plancheOccupee(e) ? PLANCHE_OCCUPEE : e instanceof ApiError && e.status === 429 && e.serverMessage ? e.serverMessage : "Cette Planche n’a pas pu être lue.");
 
 export const NOM_PLANCHE_VIDE = "Planche sans titre";
 export const dateCourte = (iso: string): string => new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });

@@ -8,6 +8,7 @@ import { ApiError } from "../../../lib/api";
 import { SourcePlanche } from "./DialogueImportPlanche";
 import { ApercuMajPlanche } from "./MajPlanche";
 import { messageRefusMaj, nommer, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj } from "./maj-planche-client";
+import { messageLectureImpossible, PLANCHE_OCCUPEE } from "./planche-client";
 import { importInterrompu, portePlanche, sourcePlanche, type ImportPret } from "./planche-client";
 
 const objet = (cle: string, type: string, over: Partial<StudioObjetMaj> = {}): StudioObjetMaj => ({ cle, type, nom: null, hote: null, niveau: null, ...over });
@@ -98,6 +99,8 @@ describe("Mettre à jour depuis la Planche", () => {
   it("refus : jamais un code brut, et l'écriture incertaine se rejoue", () => {
     for (const [statut, error] of [[409, "stale_revision"], [409, "copie_introuvable"], [404, "not_found"], [500, "interne"]] as const) expect(messageRefusMaj(new ApiError(statut, error, null, { error }))).not.toContain(error);
     expect(messageRefusMaj(new TypeError("fetch"))).toContain("Réessayez");
+    const quota = new ApiError(429, "quota_exceeded", "Quota atteint.", { error: "quota_exceeded" }), occupee = new ApiError(429, "planche_occupee", null, { error: "planche_occupee" });
+    for (const dire of [messageRefusMaj, messageLectureImpossible]) expect([dire(quota), dire(occupee)]).toEqual(["Quota atteint.", PLANCHE_OCCUPEE]);
   });
 
   it("ligne « Source » : le bouton seulement si la Planche est plus récente", () => {

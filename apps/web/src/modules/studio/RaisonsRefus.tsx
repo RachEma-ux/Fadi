@@ -12,7 +12,7 @@ export interface RefusFormulaire {
   /** Refus d’un contrôle fait à l’écran, avant l’envoi. */
   dire: (champ: string, raison: string) => void;
   effacer: () => void;
-  lie: (champ: string) => { "aria-invalid"?: true; "aria-describedby"?: string };
+  lie: (champ: string) => { "aria-invalid"?: true; "aria-describedby"?: string; "data-studio-invalide"?: true };
   /** `dansEtiquette` : posé dans le `<label>` qui entoure le champ, il ne change pas le nom du champ (description seule). */
   sous: (champ: string, dansEtiquette?: boolean) => ReactNode;
   reste: () => ReactNode;
@@ -33,7 +33,7 @@ export function useRefusFormulaire(prefixe?: RegExp): RefusFormulaire {
     },
     dire(champ, raison) { setRaisons([{ chemin: champ, raison: phrase(raison) }]); },
     effacer() { setRaisons([]); },
-    lie: (champ) => (raisonsDuChamp(raisons, champ).length ? { "aria-invalid": true, "aria-describedby": id(champ) } : {}),
+    lie: (champ) => (raisonsDuChamp(raisons, champ).length ? { "aria-invalid": true, "aria-describedby": id(champ), "data-studio-invalide": true } : {}),
     sous(champ, dansEtiquette) {
       montres.push(champ);
       const siennes = raisonsDuChamp(raisons, champ);
