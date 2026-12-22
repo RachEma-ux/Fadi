@@ -28,6 +28,8 @@ const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
 export function DiagrammeEtude({ zone, composition, lectureAxonometrie, revisionInitiale }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
+  // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
+  useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";

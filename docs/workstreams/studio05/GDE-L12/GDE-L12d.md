@@ -32,6 +32,11 @@ GeoData, un lien par ligne dans la section du Portfolio. Pas de maquette (consig
 - `apps/web/src/modules/geodata/etat/diagramme-adresse.test.ts` : lecture, ouverture, accès, zone changée, messages.
 - `diagramme-etude-client.test.ts` : lien de Vues relu par `lireAdresseVue` ; `portfolio-projet.test.ts` : liens du
   Portfolio, aucune position, ancienne citation sans lien ; `transmission-studio-parcours.test.ts` : identifiants.
-- Recette `studio-gde.mjs` : adresse du lien « Ouvrir dans GeoData » (jouée par « Intégrer »). L'ouverture dans
-  GeoData elle-même n'a pas de parcours navigateur dans ce lot.
+- Recette `studio-gde.mjs` : adresse du lien « Ouvrir dans GeoData ».
+- Recette `geodata-diagramme-adresse.mjs` (complément, API réelle, base jetable, 1 280 et 390 px tactile) : lien
+  ouvert sur la révision relue par sa route, adresse nettoyée, « Retour à l’étude » par l'historique ; lecteur sans
+  droit (message, aucun dialogue, diagramme jamais demandé, « Retour au Portfolio » vers l'accueil) ; zone changée
+  depuis la publication (message, aucune relecture) ; diagramme absent (« Diagramme indisponible. » dans le dialogue).
+  Écrite sans être jouée ici (aucun navigateur sur ce poste) : « Intégrer » la joue.
+- Ouverture robuste : une révision d'adresse reçue après le montage du diagramme ouvre aussi le dialogue.
 - Non joué ici : DB-3 (`analyse-sites-publications.test.ts`, identifiants attendus au Portfolio) et recettes, en CI.

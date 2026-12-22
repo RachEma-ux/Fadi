@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * GDE-L12d · adresse directe vers un diagramme publié de GeoData (Studio 05 › Présenter › Vues, Portfolio).
+ * API réelle et base JETABLE seulement : deux comptes de recette, une zone dessinée, un diagramme publié sans couche.
+ * Vérifie : le lien ouvre le diagramme et sa révision ; le retour ramène à la page d'origine ; un lecteur sans droit
+ * reçoit un message clair et rien ne s'ouvre ; une zone changée depuis la publication est dite, sans substitution ;
+ * un diagramme absent est dit par le dialogue. Aucune donnée réelle : la zone est un carré de recette.
+ *
+ *   FADI_RECETTE_JETABLE=oui BASE_URL=http://localhost:3001 OUT=atelier-captures/geodata-diagramme-adresse \
+ *     node apps/web/e2e/geodata-diagramme-adresse.mjs
+ */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { inscrireAvecContexte } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname) || process.env.FADI_RECETTE_JETABLE !== "oui") {
+  throw new Error("Une API locale de recette jetable est requise (FADI_RECETTE_JETABLE=oui).");
+}
+const OUT = process.env.OUT ? resolve(process.env.OUT) : null;
+if (OUT) mkdirSync(OUT, { recursive: true });
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+// Modèle pur lu par Vite, comme les recettes GDE : composition initiale et adresse du domaine (même fonction que l'UI).
+const vite = await createServer({ root: join(RACINE, "apps/web"), configFile: false, logLevel: "error",
+  server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+const { COMPOSITION_INITIALE } = await vite.ssrLoadModule(join(RACINE, "packages/geodata-model/src/composition.ts"));
+const { adresseDiagrammeGeoData } = await vite.ssrLoadModule(join(RACINE, "packages/domain-model/src/studio-etude.ts"));
+await vite.close();
+
+const T = {
+  acces: "Diagramme indisponible : il n’existe plus, ou vos droits ne permettent pas de le lire.",
+  zone: "Diagramme indisponible : la zone a changé depuis sa publication.",
+  retourEtude: "Retour à l’étude", retourPortfolio: "Retour au Portfolio",
+  ouverte: "Révision ouverte", absent: "Diagramme indisponible.",
+};
+const ORIGINE_ETUDE = "/studio/analyse-sites?onglet=presenter";
+const carre = [[0.1, 0.1], [0.101, 0.1], [0.101, 0.101], [0.1, 0.101], [0.1, 0.1]];
+
+async function compte(browser, nom, viewport) {
+  const contexte = await browser.newContext({ viewport, ...(viewport.width < 500 ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await contexte.newPage();
+  const r = await inscrireAvecContexte(page.request, BASE, { email: `${nom}-${Date.now()}@example.test`, password: "geodata-recette-123" });
+  assert.equal(r.status, 201, `inscription ${nom}`);
+  const lectures = [];
+  page.on("request", (q) => { const u = new URL(q.url()); if (u.pathname.startsWith("/geodata/api/diagrammes")) lectures.push(q.method() + " " + u.pathname); });
+  return { contexte, page, lectures };
+}
+async function api(page, methode, chemin, data) {
+  const r = await page.request.fetch(BASE + "/geodata/api/" + chemin, { method: methode, headers: { origin: BASE }, ...(data ? { data } : {}) });
+  assert.ok(r.ok(), `${methode} ${chemin} : ${r.status()} ${await r.text()}`);
+  return r.json();
+}
+const avis = (page) => page.locator("[data-gd-diagramme-adresse]");
+const dialogue = (page) => page.locator("dialog.gd-diagramme");
+async function capturer(page, nom) {
+  if (OUT) await page.screenshot({ path: join(OUT, nom), mask: [page.locator("canvas, .maplibregl-map, dialog.gd-diagramme svg")] });
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const largeur = viewport.width;
+    // Auteur : une zone, un diagramme publié (sans couche : aucune source requise, aucun calcul).
+    const a = await compte(browser, "l12d-auteur", viewport);
+    const zone = await api(a.page, "POST", "zones", { nature: "zone", nom: "Zone L12d", provenance: "dessin", texte: "",
+      geometrie: { type: "Polygon", coordinates: [carre] } });
+    const brouillon = await api(a.page, "POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "Diagramme L12d",
+      mode: "cercle", carte: { ...COMPOSITION_INITIALE, couches: [] }, traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })) });
+    await api(a.page, "POST", `diagrammes/${brouillon.id}/publier`, { attendue: 1 });
+    const { publies } = await api(a.page, "GET", `diagrammes/publies?zoneId=${zone.id}`);
+    const reference = publies[0].reference;
+    const etude = adresseDiagrammeGeoData(reference, "etude"), portfolio = adresseDiagrammeGeoData(reference, "portfolio");
+    assert.doesNotMatch(etude, /[#&](v|c|carte|i)=/, "aucune position dans l'adresse");
+
+    // 1. Lien ouvert : la révision publiée est relue par sa route et s'ouvre ; l'adresse ne garde pas le diagramme.
+    await a.page.goto(BASE + ORIGINE_ETUDE);
+    await a.page.goto(BASE + etude);
+    await dialogue(a.page).waitFor();
+    await dialogue(a.page).getByText(T.ouverte, { exact: true }).waitFor();
+    assert.ok(a.lectures.includes(`GET /geodata/api/diagrammes/${reference.id}/${reference.revision}`), "révision relue par sa route");
+    assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "ouvrir");
+    await a.page.waitForFunction(() => !/[#&]d=/.test(window.location.hash));
+    await capturer(a.page, `l12d-${largeur}-ouvert.png`);
+
+    // 2. Retour : le dialogue fermé, « Retour à l’étude » ramène à la page d'origine (historique).
+    await a.page.keyboard.press("Escape");
+    await dialogue(a.page).waitFor({ state: "hidden" });
+    const retour = a.page.getByRole("button", { name: T.retourEtude });
+    await (largeur < 500 ? retour.tap() : retour.click());
+    await a.page.waitForURL((u) => u.pathname + u.search === ORIGINE_ETUDE);
+
+    // 3. Droits insuffisants : un autre compte ne lit ni la zone ni le diagramme ; rien ne s'ouvre.
+    const b = await compte(browser, "l12d-lecteur", viewport);
+    await b.page.goto(BASE + portfolio);
+    await avis(b.page).getByText(T.acces, { exact: true }).waitFor();
+    assert.equal(await avis(b.page).getAttribute("data-gd-diagramme-adresse"), "acces");
+    assert.equal(await dialogue(b.page).count(), 0, "aucun dialogue pour un lecteur sans droit");
+    assert.ok(!b.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas demandé sans zone lisible");
+    await capturer(b.page, `l12d-${largeur}-droits.png`);
+    // Sans historique, « Retour au Portfolio » mène à l'accueil.
+    const versPortfolio = b.page.getByRole("button", { name: T.retourPortfolio });
+    await (largeur < 500 ? versPortfolio.tap() : versPortfolio.click());
+    await b.page.waitForURL((u) => u.pathname === "/");
+    await b.contexte.close();
+
+    // 4. Zone changée depuis la publication : dit, aucune autre révision substituée.
+    await api(a.page, "PUT", `zones/${zone.id}`, { revisionAttendue: zone.revision, nom: "Zone L12d modifiée" });
+    a.lectures.length = 0;
+    await a.page.goto(BASE + etude);
+    await a.page.reload();
+    await avis(a.page).getByText(T.zone, { exact: true }).waitFor();
+    assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "zone");
+    assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue quand la zone a changé");
+    assert.ok(!a.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas relu sur une autre zone");
+    await capturer(a.page, `l12d-${largeur}-zone.png`);
+
+    // 5. Diagramme absent, zone lisible à sa révision courante : le dialogue le dit, sans rien dessiner.
+    const absent = adresseDiagrammeGeoData({ id: "absent-l12d", revision: 1, zone: { id: zone.id, revision: zone.revision + 1 } }, "etude");
+    await a.page.goto(BASE + absent);
+    await a.page.reload();
+    await dialogue(a.page).getByText(T.absent, { exact: true }).waitFor();
+    await a.contexte.close();
+
+    console.log(`GDE-L12d ${largeur} : lien ouvert, retour, droits insuffisants, zone changée et diagramme absent vérifiés.`);
+  }
+} finally {
+  await browser.close();
+}
