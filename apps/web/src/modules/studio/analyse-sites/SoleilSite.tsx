@@ -6,7 +6,7 @@ import { versionDe } from "./NomsContexte";
 import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
 import { bornesJournee, dateLocale, etiquettesAzimut, fuseauValide, joursDansAnnee, lectureAnimee, minuteCurseur, minuteSuivante, segmentsCourse } from "./course-affichage";
-import { LANGUE } from "../../../lib/i18n";
+import { LANGUE, LOCALE } from "../../../lib/i18n";
 import "./soleil.css";
 
 type Lecture = { etat: "chargement" } | { etat: "erreur" } | { etat: "revision" } | { etat: "prete"; valeur: SiteOuvert };
@@ -17,7 +17,7 @@ const MINUTE = 60_000;
 export function lectureSite(retenu: SelectionContexteStudio05["site"], valeur: SiteOuvert): Lecture {
   return valeur.id === retenu.id && String(valeur.revision) === retenu.revision ? { etat: "prete", valeur } : { etat: "revision" };
 }
-const format = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const format = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const degres = (v: number) => format.format(v);
 const heureUtc = (t: number) => new Date(t).toISOString().slice(11, 16);
 

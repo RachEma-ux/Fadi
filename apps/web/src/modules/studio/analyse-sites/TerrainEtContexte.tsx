@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { SITE_OBSERVATION_LABELS, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
 import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";
 import { lireZone, rolesZones, surfacesParcelle, type RoleZone, type ZoneGeoData } from "./contexte-terrain";
 import { NomSite, NomZone } from "./NomsContexte";
@@ -24,7 +25,7 @@ const titresZone = {
   comparaison: M.comparaison,
 } as const;
 
-const mesure = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const mesure = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
 
 function aire(valeur: number | null): string {
   return valeur !== null && Number.isFinite(valeur) ? mesure.format(valeur) : M.nonEvalue;

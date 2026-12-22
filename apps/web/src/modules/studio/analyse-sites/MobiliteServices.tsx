@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
 import { DemandeCourante } from "./demande-courante";
@@ -47,7 +48,7 @@ export function coucheEmployable(c: CoucheCatalogue, type: "point" | "ligne", ch
     !!c.version.periode?.trim() && champs.every(k => c.proprietesExposees?.includes(k));
 }
 
-const nombre = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const nombre = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** Valeur rendue par la route : mètres, ou secondes écrites en minutes et secondes. */
 export function texteValeur(valeur: number, unite: "m" | "s"): string {
   if (unite === "m") return `${nombre.format(valeur)} m`;
