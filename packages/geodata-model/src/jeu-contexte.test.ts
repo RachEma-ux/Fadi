@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  CHOIX_JEU_CONTEXTE, METRES_PAR_DEGRE, bornageCarre, centreRendu, coteMaxAuCentre, coucheCandidate, couchesImportables, etatCoucheJeu,
+  LIMITES_LECTURE_EMPRISE, METRES_PAR_DEGRE, bornageCarre, centreRendu, coteMaxAuCentre, coucheCandidate, couchesImportables, etatCoucheJeu,
   gabaritsProposes, lireCompteObjets, preremplirJeu, resumeJeu, validerGabarit, validerJeu, type GabaritContexte,
 } from "./jeu-contexte.js";
 
-const P118 = { longitude: -7.319659, latitude: 33.7082315 };
+const P118 = { repere: "geographic" as const, longitude: -7.319659, latitude: 33.7082315 };
 const gabarit: GabaritContexte = {
   id: "g1", etat: "actif", revision: 1, nom: "Voirie et bâti", description: "", coteDefautM: 1000, coteMaxM: 2000,
   couches: [{ propriete: "highway", geometrie: "ligne", plafond: 5000 }, { propriete: "building", geometrie: "polygone", plafond: 2000 }],
@@ -14,11 +14,13 @@ const entree = (id: string, typeGeometrie: string, proprietesExposees: string[],
   version: { id: `${id}-v1`, qualification: { etat: "qualifiee" }, droits: { consultation: "autorise", export: "autorise" }, attribution: "© source" }, ...plus,
 });
 
-describe("T12-1 · choix et limites", () => {
-  it("les neuf choix sont regroupés, et les limites sont celles de la lecture par emprise (0,02°, 5 000)", () => {
-    expect(Object.keys(CHOIX_JEU_CONTEXTE)).toHaveLength(9);
-    expect(CHOIX_JEU_CONTEXTE.limites).toEqual({ coteMaxDegres: 0.02, objetsMax: 5000 });
-    expect(CHOIX_JEU_CONTEXTE).toMatchObject({ depassement: "refuser", gabaritObligatoire: false, formeBornage: "carre-centre", portee: "espace" });
+describe("T12-1 · choix et limites (comportement)", () => {
+  it("un plafond à la limite du serveur est admis, un objet de plus est refusé ; un jeu libre (sans gabarit) est permis", () => {
+    const couche = { coucheId: "c", versionId: "v", plafond: LIMITES_LECTURE_EMPRISE.objetsMax, filtre: null };
+    const libre = { nom: "libre", gabaritId: null, centre: P118, origineCentre: "vue", coteM: 500, couches: [couche] };
+    expect(validerJeu(libre, null)).toMatchObject({ ok: true });
+    expect(validerJeu({ ...libre, couches: [{ ...couche, plafond: LIMITES_LECTURE_EMPRISE.objetsMax + 1 }] }, null))
+      .toEqual({ ok: false, motifs: ["plafond-au-dela-de-la-limite"] });
   });
 });
 
@@ -42,7 +44,9 @@ describe("T12-1 · bornage carré", () => {
     expect(bornageCarre(P118, max + 2)).toEqual({ ok: false, motif: "cote-au-dela-de-la-limite" });
     expect(bornageCarre(P118, 1500, 1000)).toEqual({ ok: false, motif: "cote-au-dela-du-gabarit" });
     expect(bornageCarre(P118, 0)).toEqual({ ok: false, motif: "cote-invalide" });
-    expect(bornageCarre({ longitude: 200, latitude: 0 }, 100)).toEqual({ ok: false, motif: "centre-invalide" });
+    expect(bornageCarre({ repere: "geographic", longitude: 200, latitude: 0 }, 100)).toEqual({ ok: false, motif: "centre-invalide" });
+    expect(bornageCarre({ repere: "geographic", longitude: 179.9999, latitude: 0 }, 1000)).toEqual({ ok: false, motif: "traverse-antimeridien" });
+    expect(bornageCarre({ repere: "local", longitude: 1, latitude: 1 } as never, 100)).toEqual({ ok: false, motif: "centre-invalide" });
     expect(coteMaxAuCentre(Number.NaN)).toBeNull();
   });
 });
@@ -96,6 +100,9 @@ describe("T12-1 · couches candidates et préremplissage", () => {
     expect(validerJeu({ ...jeu, couches: [couche, { ...couche, plafond: 6000 }] }, gabarit))
       .toEqual({ ok: false, motifs: ["couche-en-double", "plafond-au-dela-de-la-limite"] });
     expect(validerJeu(jeu, null)).toEqual({ ok: false, motifs: ["gabarit-introuvable"] });
+    expect(validerJeu(jeu, { ...gabarit, id: "autre" })).toEqual({ ok: false, motifs: ["gabarit-introuvable"] });
+    expect(validerJeu({ ...jeu, gabaritId: null }, gabarit)).toEqual({ ok: false, motifs: ["gabarit-introuvable"] });
+    expect(validerJeu({ ...jeu, centre: { longitude: 1, latitude: 1 } }, gabarit)).toEqual({ ok: false, motifs: ["saisie-invalide"] });
     expect(validerJeu({ ...jeu, gabaritId: null, coteM: 2100 }, null)).toMatchObject({ ok: false, motifs: ["cote-au-dela-de-la-limite"] });
     expect(validerJeu({ ...jeu, coteM: 2100 }, gabarit)).toMatchObject({ ok: false, motifs: ["cote-au-dela-du-gabarit"] });
   });
@@ -105,21 +112,21 @@ describe("T12-1 · état des couches", () => {
   const compte = (nombre: number, auDela = false) => ({ etat: "compte" as const, nombre, auDela });
 
   it("prête : tout est retenu sous le plafond", () => {
-    expect(etatCoucheJeu({ plafond: 5000, filtre: null }, compte(1284))).toEqual({ etat: "prete", disponibles: 1284, retenus: 1284, plafond: 5000 });
-    expect(etatCoucheJeu({ plafond: 5000, filtre: null }, compte(0))).toMatchObject({ etat: "prete", disponibles: 0 });
+    expect(etatCoucheJeu({ plafond: 5000 }, compte(1284))).toEqual({ etat: "prete", disponibles: 1284, retenus: 1284, plafond: 5000 });
+    expect(etatCoucheJeu({ plafond: 5000 }, compte(0))).toMatchObject({ etat: "prete", disponibles: 0 });
   });
 
   it("dépassement : rien n'est retenu ; relever le plafond n'est proposé que sous la limite du serveur", () => {
-    expect(etatCoucheJeu({ plafond: 5000, filtre: null }, compte(6412)))
+    expect(etatCoucheJeu({ plafond: 5000 }, compte(6412)))
       .toEqual({ etat: "depassement", disponibles: 6412, retenus: 0, plafond: 5000, gestes: ["reduire-cote", "filtrer-classe"] });
-    expect(etatCoucheJeu({ plafond: 2000, filtre: null }, compte(3000)))
+    expect(etatCoucheJeu({ plafond: 2000 }, compte(3000)))
       .toMatchObject({ etat: "depassement", gestes: ["reduire-cote", "filtrer-classe", "relever-plafond"] });
-    expect(etatCoucheJeu({ plafond: 2000, filtre: null }, compte(5000, true)))
+    expect(etatCoucheJeu({ plafond: 2000 }, compte(5000, true)))
       .toMatchObject({ etat: "depassement", disponibles: null, gestes: ["reduire-cote", "filtrer-classe"] });
   });
 
   it("non évaluée : un compte inconnu ou illisible n'est jamais zéro", () => {
-    expect(etatCoucheJeu({ plafond: 5000, filtre: null }, { etat: "non-evalue", motif: "maille-non-lue" }))
+    expect(etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue" }))
       .toEqual({ etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5000, motif: "maille-non-lue" });
     expect(lireCompteObjets({ etat: "compte", nombre: -1, auDela: false })).toEqual({ etat: "non-evalue", motif: "compte-illisible" });
     expect(lireCompteObjets(null)).toEqual({ etat: "non-evalue", motif: "compte-illisible" });
@@ -127,17 +134,20 @@ describe("T12-1 · état des couches", () => {
     expect(lireCompteObjets({ etat: "compte", nombre: 12, auDela: false })).toEqual(compte(12));
   });
 
-  it("résumé d'une ligne et import des seules couches prêtes", () => {
-    const couches = [{ coucheId: "a" }, { coucheId: "b" }, { coucheId: "c" }, { coucheId: "d" }];
-    const etats = [
-      etatCoucheJeu({ plafond: 5000, filtre: null }, compte(1284)),
-      etatCoucheJeu({ plafond: 5000, filtre: null }, compte(6412)),
-      etatCoucheJeu({ plafond: 2000, filtre: null }, { etat: "non-evalue", motif: "maille-non-lue" }),
-      etatCoucheJeu({ plafond: 2000, filtre: null }, compte(312)),
-    ];
-    expect(resumeJeu(etats)).toEqual({ pretes: 2, depassement: 1, nonEvaluees: 1 });
-    expect(couchesImportables(couches, etats).map((c) => c.coucheId)).toEqual(["a", "d"]);
-    expect(couchesImportables(couches, etats.slice(0, 1)).map((c) => c.coucheId)).toEqual(["a"]);
+  it("résumé d'une ligne ; import des seules couches prêtes, associées par identifiant, écarts signalés", () => {
+    const etats = new Map([
+      ["a", etatCoucheJeu({ plafond: 5000 }, compte(1284))],
+      ["b", etatCoucheJeu({ plafond: 5000 }, compte(6412))],
+      ["c", etatCoucheJeu({ plafond: 2000 }, { etat: "non-evalue", motif: "maille-non-lue" })],
+      ["d", etatCoucheJeu({ plafond: 2000 }, compte(312))],
+      ["orpheline", etatCoucheJeu({ plafond: 2000 }, compte(1))],
+    ]);
+    expect(resumeJeu([...etats.values()])).toEqual({ pretes: 3, depassement: 1, nonEvaluees: 1 });
+    const couches = [{ coucheId: "d" }, { coucheId: "a" }, { coucheId: "b" }, { coucheId: "c" }, { coucheId: "sans-etat" }];
+    expect(couchesImportables(couches, etats)).toEqual({
+      importables: [{ coucheId: "d" }, { coucheId: "a" }],
+      ecarts: { sansEtat: ["sans-etat"], sansCouche: ["orpheline"] },
+    });
   });
 });
 

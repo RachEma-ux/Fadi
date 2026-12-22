@@ -24,7 +24,7 @@
  */
 import { Router } from "express";
 import { z } from "zod";
-import { coucheOsmDeId, lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { LIMITES_LECTURE_EMPRISE, MARGE_DEGRES_CONTEXTE, coucheOsmDeId, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
@@ -33,15 +33,16 @@ import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 
 export const objetsEmpriseRouter = Router();
 
-/** Borne des objets d'une lecture (celle du fond de diagramme et de l'export). */
-export const OBJETS_MAX_EMPRISE = 5000;
-/** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier). */
-export const COTE_MAX_DEGRES = 0.02;
+/** Borne des objets d'une lecture (celle du fond de diagramme et de l'export), lue dans le modèle (source unique, T12). */
+export const OBJETS_MAX_EMPRISE = LIMITES_LECTURE_EMPRISE.objetsMax;
+/** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier), lu dans le modèle. */
+export const COTE_MAX_DEGRES = LIMITES_LECTURE_EMPRISE.coteMaxDegres;
 /**
- * Marge d'arrondi sur la borne (1e-6°, environ 0,1 m) : une emprise écrite pile à 0,02° (6.62 à 6.64) donne en flottant
- * 0.020000000000003126 et ne doit pas être refusée ; l'arrondi à sept décimales de la Planche reste dans la marge.
+ * Marge d'arrondi sur la borne (1e-6°, environ 0,1 m), lue dans le modèle : une emprise écrite pile à 0,02° (6.62 à 6.64)
+ * donne en flottant 0.020000000000003126 et ne doit pas être refusée ; l'arrondi à sept décimales de la Planche reste dans
+ * la marge.
  */
-const MARGE_DEGRES = 1e-6;
+const MARGE_DEGRES = MARGE_DEGRES_CONTEXTE;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.strictObject({

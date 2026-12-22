@@ -15,46 +15,37 @@
  */
 import { z } from "zod";
 
-// ——— Choix provisoires du coordinateur (22.12.2026), modifiables par le maître d'ouvrage ———
+// ——— Limites et choix ———
 
 /**
- * Les neuf choix de T12, adoptés provisoirement sur recommandation. Ils sont regroupés ici pour être changés en un seul
- * endroit ; les fonctions ci-dessous les lisent, aucune ne les recopie.
+ * Limites du serveur pour une lecture d'objets par emprise (F09.9) : côté maximal de l'emprise, en degrés sur chaque axe,
+ * et nombre maximal d'objets rendus. **Source unique** : la route `objets-emprise` de l'API les lit ici. Tenue de la
+ * lecture, pas une règle métier ; gardées jusqu'à une mesure (choix 2 de T12).
  */
-export const CHOIX_JEU_CONTEXTE = Object.freeze({
-  /** 1. Nom de l'objet préparé dans GeoData. */
-  nom: "jeu de contexte",
-  /** 2. Limites du serveur : celles de la lecture par emprise (objets-emprise), gardées jusqu'à une mesure. */
-  limites: Object.freeze({ coteMaxDegres: 0.02, objetsMax: 5000 }),
-  /** 3. Couche au-delà de son plafond : refusée, jamais tronquée. */
-  depassement: "refuser" as "refuser",
-  /** 4. Gabarits gérés par le seul administrateur GeoData. */
-  gabaritsPar: Object.freeze(["administrateur"] as const),
-  /** 5. Gabarit facultatif : un jeu libre est permis. */
-  gabaritObligatoire: false,
-  /** 6. Bornage : carré centré, sur l'emplacement du site ou sur la vue. */
-  formeBornage: "carre-centre" as "carre-centre",
-  /** 7. Portée d'un jeu : l'espace personnel du compte. */
-  portee: "espace" as "espace",
-  /** 8. La Planche C3 pourra lire un jeu en plus de son côté libre (dernier lot). */
-  plancheLitUnJeu: true,
-  /** 9. Une seule migration pour les trois tables (numéro donné par le coordinateur). */
-  migrationUnique: true,
-});
+export const LIMITES_LECTURE_EMPRISE = Object.freeze({ coteMaxDegres: 0.02, objetsMax: 5000 });
 
-/** Marge d'arrondi sur la limite de côté (1e-6°, environ 0,1 m), la même que la lecture par emprise. */
+/**
+ * Gabarit facultatif : un jeu libre est permis (choix 5 de T12). Les neuf choix de T12 ont été adoptés provisoirement
+ * par le coordinateur le 22.12.2026, sous délégation de Roch, qui peut les changer :
+ * `docs/workstreams/geodata/T12-DECISION-CHOIX.md`. Seuls ceux que le code lit sont ici.
+ */
+export const GABARIT_OBLIGATOIRE = false;
+
+/** Marge d'arrondi sur la limite de côté (1e-6°, environ 0,1 m), lue aussi par la lecture par emprise. */
 export const MARGE_DEGRES_CONTEXTE = 1e-6;
 /** Mètres par degré de latitude (sphère de rayon moyen 6 371 008,8 m), pour un bornage indicatif en WGS 84. */
 export const METRES_PAR_DEGRE = (Math.PI * 6_371_008.8) / 180;
 
 // ——— Bornage ———
 
+/** Emprise [ouest, sud, est, nord] en WGS 84 (repère `geographic`, degrés), comme `bbox` de la lecture par emprise. */
 export type EmpriseContexte = readonly [number, number, number, number];
-export interface CentreContexte { readonly longitude: number; readonly latitude: number }
+/** Centre du bornage : WGS 84, repère tagué `geographic` (jamais cadastral ni local), longitude puis latitude en degrés. */
+export interface CentreContexte { readonly repere: "geographic"; readonly longitude: number; readonly latitude: number }
 export const ORIGINES_CENTRE = ["site", "vue"] as const;
 export type OrigineCentre = (typeof ORIGINES_CENTRE)[number];
 
-export type MotifBornage = "centre-invalide" | "cote-invalide" | "cote-au-dela-du-gabarit" | "cote-au-dela-de-la-limite";
+export type MotifBornage = "centre-invalide" | "traverse-antimeridien" | "cote-invalide" | "cote-au-dela-du-gabarit" | "cote-au-dela-de-la-limite";
 
 /**
  * Emprise [ouest, sud, est, nord] d'un carré de `coteM` mètres centré sur `centre`, et sa validité contre la limite du
@@ -64,23 +55,23 @@ export type MotifBornage = "centre-invalide" | "cote-invalide" | "cote-au-dela-d
 export function bornageCarre(centre: CentreContexte, coteM: number, coteMaxGabaritM: number | null = null):
   { readonly ok: true; readonly emprise: EmpriseContexte } | { readonly ok: false; readonly motif: MotifBornage } {
   const { longitude: x, latitude: y } = centre;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < -180 || x > 180 || y < -85 || y > 85) return { ok: false, motif: "centre-invalide" };
+  if (centre.repere !== "geographic" || !Number.isFinite(x) || !Number.isFinite(y) || x < -180 || x > 180 || y < -85 || y > 85) return { ok: false, motif: "centre-invalide" };
   if (!Number.isFinite(coteM) || coteM <= 0) return { ok: false, motif: "cote-invalide" };
   if (coteMaxGabaritM !== null && coteM > coteMaxGabaritM) return { ok: false, motif: "cote-au-dela-du-gabarit" };
   const dLat = coteM / METRES_PAR_DEGRE;
   const dLon = dLat / Math.cos((y * Math.PI) / 180);
-  const limite = CHOIX_JEU_CONTEXTE.limites.coteMaxDegres + MARGE_DEGRES_CONTEXTE;
+  const limite = LIMITES_LECTURE_EMPRISE.coteMaxDegres + MARGE_DEGRES_CONTEXTE;
   if (dLat > limite || dLon > limite) return { ok: false, motif: "cote-au-dela-de-la-limite" };
   const arrondi = (v: number) => Math.round(v * 1e7) / 1e7;
   const emprise: EmpriseContexte = [arrondi(x - dLon / 2), arrondi(y - dLat / 2), arrondi(x + dLon / 2), arrondi(y + dLat / 2)];
-  if (emprise[0] < -180 || emprise[2] > 180) return { ok: false, motif: "centre-invalide" };
+  if (emprise[0] < -180 || emprise[2] > 180) return { ok: false, motif: "traverse-antimeridien" };
   return { ok: true, emprise };
 }
 
 /** Plus grand côté (m) permis par la limite du serveur à cette latitude (l'axe est-ouest est le plus contraint). */
 export function coteMaxAuCentre(latitude: number): number | null {
   if (!Number.isFinite(latitude) || latitude < -85 || latitude > 85) return null;
-  return Math.floor(CHOIX_JEU_CONTEXTE.limites.coteMaxDegres * METRES_PAR_DEGRE * Math.cos((latitude * Math.PI) / 180));
+  return Math.floor(LIMITES_LECTURE_EMPRISE.coteMaxDegres * METRES_PAR_DEGRE * Math.cos((latitude * Math.PI) / 180));
 }
 
 // ——— Gabarits ———
@@ -122,9 +113,9 @@ export function validerGabarit(x: unknown):
   if (!lu.success) return { ok: false, motifs: ["saisie-invalide"] };
   const g = lu.data;
   const motifs: MotifGabarit[] = [];
-  if (g.couches.some((c) => c.plafond > CHOIX_JEU_CONTEXTE.limites.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
+  if (g.couches.some((c) => c.plafond > LIMITES_LECTURE_EMPRISE.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
   if (g.coteDefautM > g.coteMaxM) motifs.push("cote-defaut-au-dela-du-maximum");
-  if (g.coteMaxM / METRES_PAR_DEGRE > CHOIX_JEU_CONTEXTE.limites.coteMaxDegres + MARGE_DEGRES_CONTEXTE) motifs.push("cote-au-dela-de-la-limite");
+  if (g.coteMaxM / METRES_PAR_DEGRE > LIMITES_LECTURE_EMPRISE.coteMaxDegres + MARGE_DEGRES_CONTEXTE) motifs.push("cote-au-dela-de-la-limite");
   const cles = g.couches.map((c) => `${c.propriete}|${c.geometrie}`);
   if (new Set(cles).size !== cles.length) motifs.push("critere-en-double");
   return motifs.length ? { ok: false, motifs } : { ok: true, gabarit: g };
@@ -175,7 +166,7 @@ export const schemaCoucheJeu = z.strictObject({
 export const schemaJeuContexte = z.strictObject({
   nom,
   gabaritId: z.string().min(1).max(64).nullable(),
-  centre: z.strictObject({ longitude: z.number(), latitude: z.number() }),
+  centre: z.strictObject({ repere: z.literal("geographic"), longitude: z.number(), latitude: z.number() }),
   origineCentre: z.enum(ORIGINES_CENTRE),
   coteM: z.number().positive(),
   couches: z.array(schemaCoucheJeu).max(20),
@@ -195,13 +186,15 @@ export function validerJeu(x: unknown, gabarit: GabaritContexte | null, nouveau 
   if (!lu.success) return { ok: false, motifs: ["saisie-invalide"] };
   const jeu = lu.data;
   const motifs: MotifJeu[] = [];
-  if (CHOIX_JEU_CONTEXTE.gabaritObligatoire && jeu.gabaritId === null) motifs.push("gabarit-requis");
-  if (jeu.gabaritId !== null && (!gabarit || gabarit.id !== jeu.gabaritId)) motifs.push("gabarit-introuvable");
-  if (gabarit && nouveau && gabarit.etat === "archive") motifs.push("gabarit-archive");
+  if (GABARIT_OBLIGATOIRE && jeu.gabaritId === null) motifs.push("gabarit-requis");
+  // Le gabarit fourni doit être celui que le jeu désigne, et seulement lui.
+  const gabaritDuJeu = gabarit !== null && jeu.gabaritId !== null && gabarit.id === jeu.gabaritId;
+  if ((jeu.gabaritId !== null || gabarit !== null) && !gabaritDuJeu) motifs.push("gabarit-introuvable");
+  if (gabaritDuJeu && nouveau && gabarit.etat === "archive") motifs.push("gabarit-archive");
   const cles = jeu.couches.map((c) => c.coucheId);
   if (new Set(cles).size !== cles.length) motifs.push("couche-en-double");
-  if (jeu.couches.some((c) => c.plafond > CHOIX_JEU_CONTEXTE.limites.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
-  const b = bornageCarre(jeu.centre, jeu.coteM, gabarit && gabarit.id === jeu.gabaritId ? gabarit.coteMaxM : null);
+  if (jeu.couches.some((c) => c.plafond > LIMITES_LECTURE_EMPRISE.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
+  const b = bornageCarre(jeu.centre, jeu.coteM, gabaritDuJeu ? gabarit.coteMaxM : null);
   if (!b.ok) motifs.push(b.motif);
   return motifs.length || !b.ok ? { ok: false, motifs } : { ok: true, jeu, emprise: b.emprise };
 }
@@ -258,12 +251,12 @@ export type EtatCoucheJeu =
  * (aucun retenu, gestes proposés ; « relever le plafond » seulement s'il reste sous la limite du serveur) ; non évaluée si
  * le compte est inconnu. Un compte arrêté à la limite (`auDela`) n'a pas de nombre exact : `disponibles` est `null`.
  */
-export function etatCoucheJeu(couche: Pick<CoucheJeu, "plafond" | "filtre">, compte: CompteObjets): EtatCoucheJeu {
+export function etatCoucheJeu(couche: Pick<CoucheJeu, "plafond">, compte: CompteObjets): EtatCoucheJeu {
   const { plafond } = couche;
   if (compte.etat === "non-evalue") return { etat: "non-evaluee", disponibles: null, retenus: null, plafond, motif: compte.motif };
   if (!compte.auDela && compte.nombre <= plafond) return { etat: "prete", disponibles: compte.nombre, retenus: compte.nombre, plafond };
   const gestes: GesteDepassement[] = ["reduire-cote", "filtrer-classe"];
-  if (plafond < CHOIX_JEU_CONTEXTE.limites.objetsMax && (compte.auDela ? false : compte.nombre <= CHOIX_JEU_CONTEXTE.limites.objetsMax)) gestes.push("relever-plafond");
+  if (plafond < LIMITES_LECTURE_EMPRISE.objetsMax && (compte.auDela ? false : compte.nombre <= LIMITES_LECTURE_EMPRISE.objetsMax)) gestes.push("relever-plafond");
   return { etat: "depassement", disponibles: compte.auDela ? null : compte.nombre, retenus: 0, plafond, gestes };
 }
 
@@ -277,11 +270,17 @@ export function resumeJeu(etats: readonly EtatCoucheJeu[]): { readonly pretes: n
 }
 
 /**
- * Couches importables à l'instant de l'import : seules les prêtes, recomptées par l'appelant juste avant. Une couche
- * passée en dépassement ou devenue non évaluée depuis l'ouverture n'est pas importée (jamais d'import partiel).
+ * Couches importables à l'instant de l'import : seules les prêtes, recomptées par l'appelant juste avant et associées
+ * par identifiant de couche. Une couche passée en dépassement ou devenue non évaluée n'est pas importée (jamais d'import
+ * partiel). Une couche sans état, ou un état sans couche, est rendu dans `ecarts` : rien n'est apparié par position.
  */
-export function couchesImportables<T extends { readonly coucheId: string }>(couches: readonly T[], etats: readonly EtatCoucheJeu[]): T[] {
-  return couches.filter((_, i) => etats[i]?.etat === "prete");
+export function couchesImportables<T extends { readonly coucheId: string }>(couches: readonly T[], etats: ReadonlyMap<string, EtatCoucheJeu>):
+  { readonly importables: T[]; readonly ecarts: { readonly sansEtat: string[]; readonly sansCouche: string[] } } {
+  const ids = new Set(couches.map((c) => c.coucheId));
+  return {
+    importables: couches.filter((c) => etats.get(c.coucheId)?.etat === "prete"),
+    ecarts: { sansEtat: couches.filter((c) => !etats.has(c.coucheId)).map((c) => c.coucheId), sansCouche: [...etats.keys()].filter((id) => !ids.has(id)) },
+  };
 }
 
 // ——— Site privé ———
