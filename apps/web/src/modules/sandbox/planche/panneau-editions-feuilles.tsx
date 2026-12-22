@@ -112,7 +112,7 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
         {gabaritIncomplet && <p role="status">{t("planche.d7.incomplet")}</p>}
         <label>{msg("partage")} <select value={organisation} disabled={occupe} onChange={(e) => { setOrganisation(e.target.value); setConfirmer(false); }}>
           <option value="">{msg("moi")}</option>
-          {organisations.map((o) => <option value={o.id} key={o.id}>{o.nom}</option>)}
+          {organisations.map((o) => <option value={o.id} key={o.id} translate="no">{o.nom}</option>)}
         </select></label>
         {!confirmer ? <button type="button" disabled={!indice.trim() || occupe || gabaritIncomplet} onClick={() => setConfirmer(true)}>{msg("emettre")}</button> :
           <div role="group" aria-label={msg("confirmer")}>

@@ -265,7 +265,7 @@ export function BarreCalepinage({
           <select value="" disabled={lecture || !restantes.length} onKeyDown={arreter} onChange={(e) => e.target.value && onSaisie({ ...saisie, matieres: [...saisie.matieres, e.target.value] })} data-planche-calepinage-ajouter>
             <option value="">{t("planche.calepinage.matiere.ajouter")}</option>
             {restantes.map((m) => (
-              <option key={m.id} value={m.id}>{m.nom}</option>
+              <option key={m.id} value={m.id} translate="no">{m.nom}</option>
             ))}
           </select>
         </label>

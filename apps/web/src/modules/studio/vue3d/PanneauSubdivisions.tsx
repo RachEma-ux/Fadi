@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { studioEmpreinteContenu, studioSubdivisionFermee, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import {
   demandeSolidification, engagementSolidification, etatApresSolidification, etatCourantSolidification, tacheSolidification, type EtatSolidification,
 } from "../exact/solidification-session";
@@ -20,7 +20,7 @@ import { noyauExactStudio, ordonnanceurExact } from "../exact/noyau-studio";
 import type { PoigneeTache } from "../taches/ordonnanceur";
 import { commandeModifierSommet, commandeSubdivision, descriptionSubdivision, valeursSommet, type ResultatSurface, type ValeursSommet } from "./surfaces-ui";
 
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 const LIBELLES_NOYAU: Record<string, string> = { absent: "non chargé", chargement: "chargement en cours", pret: "prêt", echec: "en échec" };
 
 function Champ({ nom, libelle, valeur, surValeur, pas = "any" }: { nom: string; libelle: string; valeur: number; surValeur: (v: number) => void; pas?: string }) {

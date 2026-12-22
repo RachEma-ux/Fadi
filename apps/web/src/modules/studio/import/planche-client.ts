@@ -5,7 +5,7 @@
  */
 import type { StudioCommand, StudioDocument, StudioSourceExterne } from "@parcours/atelier-model";
 import { apiRequest } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 
 export interface PlancheDuCompte { id: string; nom: string; version: number; enregistreeLe: string; niveaux: number; vide: boolean }
 export interface LigneBilan { code: string; nombre: number; ecart?: number; noms?: string[] }
@@ -39,7 +39,7 @@ export function avecElementsCoches(r: ImportPret, coches: boolean): ImportPret {
   return { ...r, commandes: [...r.commandes, ...v.commandes], objets: r.objets + v.objets, bilan: { repris: reunir(b.repris, v.bilan.repris), converti: reunir(b.converti, v.bilan.converti), absent: reunir(b.absent, v.bilan.absent) } };
 }
 export const libelleCopierAussi = (v: Pick<ElementsAVerifier, "nombre" | "volumes">): string => {
-  const n = NOMBRES(v.nombre), pluriel = v.nombre > 1;
+  const n = entier(v.nombre), pluriel = v.nombre > 1;
   return queDesVolumes(v) ? (pluriel ? `Copier aussi ${n} volumes sans classe` : `Copier aussi ${n} volume sans classe`) : pluriel ? `Copier aussi ${n} éléments sans classe` : `Copier aussi ${n} élément sans classe`;
 };
 export const libelleOrigine = (n: number): string => (n > 1 ? "À vérifier : ils peuvent venir du terrain importé." : "À vérifier : il peut venir du terrain importé.");
@@ -141,15 +141,15 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "famille:repere": ["Repère du dessin", "Repère du dessin"],
   emplacement: ["Emplacement du site : jamais copié dans Studio", "Emplacement du site : jamais copié dans Studio"],
 };
-const NOMBRES = (n: number) => n.toLocaleString(LOCALE);
+const entier = (n: number) => n.toLocaleString(NOMBRES);
 export function libelleLigne({ code, nombre }: LigneBilan): string {
   const l = LIBELLES[code];
-  if (!l) return `Autre donnée non reprise (${code}) : ${NOMBRES(nombre)}`;
-  return l[nombre > 1 ? 1 : 0].replace(/\bn\b/, NOMBRES(nombre));
+  if (!l) return `Autre donnée non reprise (${code}) : ${entier(nombre)}`;
+  return l[nombre > 1 ? 1 : 0].replace(/\bn\b/, entier(nombre));
 }
 
 const compter = (l: readonly LigneBilan[], codes: (c: string) => boolean) => l.reduce((t, x) => t + (codes(x.code) ? x.nombre : 0), 0);
-const quantite = (n: number, [un, plusieurs]: Libelle): string[] => (n ? [`${NOMBRES(n)} ${n > 1 ? plusieurs : un}`] : []);
+const quantite = (n: number, [un, plusieurs]: Libelle): string[] => (n ? [`${entier(n)} ${n > 1 ? plusieurs : un}`] : []);
 
 /** Résumés d'une ligne des trois sections, par morceaux courts (chacun se traduit seul). */
 export function resumes({ repris, converti, absent }: BilanImport): { repris: string[]; converti: string[]; absent: string[] } {

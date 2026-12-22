@@ -8,7 +8,7 @@
 import { useState, type FormEvent } from "react";
 import { studioMembresNiveau, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { lireSommets } from "../planche2d/geometrie-2d";
 import type { StudioToolId } from "../planche2d/raccourcis";
 import { degresOrientation } from "../planche2d/architecture/architecture-ui";
@@ -32,7 +32,7 @@ export interface PropsPanneauBatiment {
   surMasquerLibres: (v: boolean) => void;
 }
 
-const m = (v: number) => `${v.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} m`;
+const m = (v: number) => `${v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m`;
 
 function Nombre({ nom, libelle, valeur, surValeur }: { nom: string; libelle: string; valeur: number; surValeur: (v: number) => void }) {
   return <label>{libelle}<input type="number" step="any" required name={nom} value={Number.isFinite(valeur) ? valeur : ""} onChange={(e) => surValeur(e.target.value === "" ? Number.NaN : e.target.valueAsNumber)} data-studio-champ-batiment={nom} /></label>;
@@ -114,7 +114,7 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
               <button type="submit" data-studio-modifier-niveau><Icon name="studio-level" size={18} /> Appliquer</button>
             </fieldset>
           </form> : <>
-            <span>{n.nom}</span> <span translate="no">{m(n.cote)}</span> <span>{accord(membres, "objet")}</span>
+            <span>{n.nom}</span> <span>{m(n.cote)}</span> <span>{accord(membres, "objet")}</span>
             <button type="button" disabled={!modifiable} onClick={() => setEditionNiveau({ id: n.id, nom: n.nom, cote: n.cote })} data-studio-editer-niveau={n.id}><Icon name="studio-architecture-edit" size={16} /> Modifier</button>
             <button type="button" disabled={!modifiable} onClick={() => envoyer({ commandes: commandeSupprimerNiveau(n.id) })} data-studio-supprimer-niveau={n.id}><Icon name="studio-delete" size={16} /> Supprimer</button>
           </>}

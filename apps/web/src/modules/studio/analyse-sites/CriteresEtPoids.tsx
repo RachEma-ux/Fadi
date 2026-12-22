@@ -1,7 +1,7 @@
 import type { RevisionEtude } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { MComparaison } from "./messages";
 import {
   controlerLigne, INTITULE_MAX, ligneVide, lirePoids, METHODE_PART_COUVERTE, totalPoids,
@@ -12,8 +12,8 @@ import { coucheDe, definitionDeCouche, type CoucheMesurable, type LectureSources
 import "./criteres-et-poids.css";
 
 const M = MComparaison.criteres;
-const entier = new Intl.NumberFormat(LOCALE);
-const pourcentage = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
+const entier = new Intl.NumberFormat(NOMBRES);
+const pourcentage = new Intl.NumberFormat(NOMBRES, { style: "percent", maximumFractionDigits: 2 });
 
 export interface EnregistrementEtude {
   message: string | null;

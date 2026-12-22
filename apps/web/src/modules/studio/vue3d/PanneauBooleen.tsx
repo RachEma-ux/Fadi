@@ -10,14 +10,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { studioEmpreinteContenu, type StudioCommand, type StudioDocument, type StudioOperandeExact, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { demandeBooleen, engagement, etatApresIssue, etatCourant, MESSAGES_BOOLEEN, tacheBooleen, type EtatBooleen } from "../exact/booleen-session";
 import { noyauExactStudio, ordonnanceurExact } from "../exact/noyau-studio";
 import { NOTICE_LICENCE_OCCT, VERSION_OCCT_DISTRIBUEE } from "../exact/client-exact";
 import type { PoigneeTache } from "../taches/ordonnanceur";
 import { descriptionSolide } from "./volume-libre";
 
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 const OPERATIONS = [
   { valeur: "union", libelle: "Union (A ∪ B)" },
   { valeur: "difference", libelle: "Différence (A − B)" },

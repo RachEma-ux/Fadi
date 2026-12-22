@@ -7,7 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import type { StudioCompteDifferences, StudioDeplacement } from "@parcours/atelier-model";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { api, ApiError, type StudioRevisionSummary, type StudioVariantSummary } from "../../../lib/api";
 import { cheminComparaisonStudio, cheminEtudeStudio, valeurCoteStudio, type CoteComparaisonStudio } from "../routes-studio";
 import { StudioRefus } from "../studio-ecrans";
@@ -23,7 +23,7 @@ const PROPRIETES: Record<string, string> = {
   geometrie: "géométrie", calque: "calque", extrusion: "extrusion", nom: "nom", visible: "visibilité", verrouille: "verrou", liens: "liens",
 };
 const TYPES: Record<string, string> = { line: "Ligne", rectangle: "Rectangle" };
-const metres = (v: number) => `${v.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} m`;
+const metres = (v: number) => `${v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m`;
 
 export interface PageComparaisonProps { projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
 

@@ -36,6 +36,19 @@ export const LOCALE = LANGUE === "en" ? "en-GB" : "fr-FR";
  */
 export const NOMBRES = "fr-FR";
 
+/**
+ * Nombre déjà formaté au format `NOMBRES` (« 1 234,5 »), écrit dans la langue de l'écran (« 1,234.5 ») : pour un texte
+ * marqué `translate="no"` (il contient un nom saisi), que la traduction de l'affichage ne relit pas.
+ */
+export const nombreEcran = (nombre: string, langue: Langue = LANGUE): string =>
+  langue === "en" ? nombre.replace(/(\d),(\d)/g, "$1.$2").replace(/(\d)[\u202f\u00a0](?=\d{3})/g, "$1,") : nombre;
+
+/**
+ * Nom saisi cité dans un texte composé (`aria-label`, `title`) : entre guillemets de la langue de la page, il n'est jamais
+ * traduit (`estCite`, `traduire.ts`) — une balise nommée « Escalier » ne devient pas « Staircase ».
+ */
+export const citer = (nom: string, langue: Langue = LANGUE): string => (langue === "en" ? `“${nom}”` : `«\u00a0${nom}\u00a0»`);
+
 /** Enregistre la langue choisie et recharge la page pour l'appliquer partout. */
 export function choisirLangue(l: Langue): void {
   if (l === LANGUE) return;
@@ -48,10 +61,25 @@ export function choisirLangue(l: Langue): void {
 }
 
 let anglais: Promise<import("./traduire").Traducteur> | undefined;
+/** Traducteur chargé, pour une traduction immédiate à l'affichage (null tant que le dictionnaire n'est pas lu). */
+let pret: import("./traduire").Traducteur | null = null;
+
+/**
+ * Textes déjà écrits en anglais par un catalogue (Planche : `modules/sandbox/messages.ts`) : la traduction de
+ * l'affichage les laisse tels quels (`Traducteur`, « Close » ne devient pas « Closed »), sous la racine de la Planche
+ * seulement (`ZONE_CATALOGUE_ANGLAIS`) : ailleurs, le même texte se lit en français (« Location » reste « Rental » dans
+ * GeoData, qu'une Planche ait été ouverte ou non). Déclarés au chargement du catalogue, en anglais seulement ; un texte
+ * avec paramètres ne se déclare pas.
+ */
+export const ZONE_CATALOGUE_ANGLAIS = "data-textes-anglais";
+export const TEXTES_ANGLAIS = new Set<string>();
+export function declarerTextesAnglais(textes: Iterable<string>): void {
+  for (const x of textes) if (x.trim()) TEXTES_ANGLAIS.add(x.trim());
+}
 
 function traducteurAnglais(): Promise<import("./traduire").Traducteur> {
   anglais ??= Promise.all([import("./traduire"), import("./en.json")])
-    .then(([{ Traducteur }, { default: dictionnaire }]) => new Traducteur(dictionnaire))
+    .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire, TEXTES_ANGLAIS)))
     // Un chargement manqué n'est pas retenu : la demande suivante réessaie.
     .catch((err: unknown) => { anglais = undefined; throw err; });
   return anglais;
@@ -73,12 +101,30 @@ export async function traduirePanneau(racine: Element, langue: Langue = LANGUE):
 }
 
 /** Traduit un libellé hors du DOM principal, par exemple une réponse envoyée à un panneau isolé. */
-export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE): Promise<string> {
+export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE, catalogueAnglais = false): Promise<string> {
   if (langue !== "en") return texte;
   try {
-    return (await traducteurAnglais()).traduire(texte);
+    return (await traducteurAnglais()).traduire(texte, catalogueAnglais);
   } catch {
     // Une traduction indisponible ne doit pas masquer la réponse d’origine.
     return texte;
   }
 }
+
+/**
+ * Traduit tout de suite un libellé français à afficher (nom d'opération de l'historique, par exemple) ; le libellé
+ * enregistré, lui, ne change pas. Tant que le dictionnaire n'est pas lu, le français s'affiche et la lecture démarre.
+ * Une valeur entre guillemets (nom saisi) reste telle quelle. `catalogueAnglais` : texte de la Planche (voir
+ * `TEXTES_ANGLAIS`).
+ */
+export function traduireAffichage(texte: string, langue: Langue = LANGUE, catalogueAnglais = false): string {
+  if (langue !== "en" || !texte) return texte;
+  if (!pret) {
+    void traduireTexteInterface("", langue);
+    return texte;
+  }
+  return pret.traduire(texte, catalogueAnglais);
+}
+
+// En anglais, le dictionnaire se lit dès le chargement : les libellés traduits à l'affichage le sont du premier coup.
+if (LANGUE === "en" && typeof window !== "undefined") void traduireTexteInterface("");

@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { studioExportProvenance, studioSourceDxfLue, type StudioCommand, type StudioDocument, type StudioDxfResultat, type StudioDxfUnite, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { calculSurFilPrincipal, MESSAGE_REPLI } from "../workers/client-studio";
 import { empreinteDe, revisionDocument } from "../taches/empreinte";
@@ -163,7 +163,7 @@ export function Rapport({ nom, resultat, unite, surUnite, enCours = false }: { n
       data-studio-import-objets={r.entites.total} data-studio-import-non-pris={nonPris} data-studio-import-unite={r.unite.valeur ?? ""}>
       <p>Fichier : <span translate="no">{nom}</span></p>
       {r.unite.origine === "fichier"
-        ? <p data-studio-import-unite-fichier>{`Unité du fichier ($INSUNITS = ${r.unite.code}) : ${r.unite.valeur} · 1 unité = ${metres(r.facteur ?? 0, LOCALE)} m`}</p>
+        ? <p data-studio-import-unite-fichier>{`Unité du fichier ($INSUNITS = ${r.unite.code}) : ${r.unite.valeur} · 1 unité = ${metres(r.facteur ?? 0, NOMBRES)} m`}</p>
         : <p role="status" data-studio-import-unite-inconnue>{r.unite.code === null || r.unite.code === 0 ? "Unité inconnue : le fichier ne déclare pas d’unité ($INSUNITS)." : `Unité inconnue : code $INSUNITS ${r.unite.code} non pris en charge.`} Choisissez l’unité du dessin ; elle n’est jamais devinée.</p>}
       {inconnue && <label>Unité du dessin<select value={unite ?? ""} onChange={(e) => surUnite((e.target.value || null) as StudioDxfUnite | null)} data-studio-import-choix-unite>
         <option value="">Choisir…</option>
@@ -171,11 +171,11 @@ export function Rapport({ nom, resultat, unite, surUnite, enCours = false }: { n
       </select></label>}
       <p data-studio-import-decompte>{`${accord(r.entites.total, "objet")} à ajouter : ${accord(r.entites.lignes, "ligne")}, ${accord(r.entites.rectangles, "rectangle")}, ${accord(r.entites.segments, "segment de polyligne", "segments de polyligne")}.`}</p>
       {r.entites.cercles + r.entites.arcs + r.entites.polylignes > 0 && <p data-studio-import-courbes>Courbes : {accord(r.entites.cercles, "cercle")}, {accord(r.entites.arcs, "arc")}, {accord(r.entites.polylignes, "polyligne")}.</p>}
-      {r.bornes && <p data-studio-import-bornes>{`Étendue : X de ${metres(r.bornes.min.x, LOCALE)} à ${metres(r.bornes.max.x, LOCALE)} m, Y de ${metres(r.bornes.min.y, LOCALE)} à ${metres(r.bornes.max.y, LOCALE)} m (repère local).`}</p>}
+      {r.bornes && <p data-studio-import-bornes>{`Étendue : X de ${metres(r.bornes.min.x, NOMBRES)} à ${metres(r.bornes.max.x, NOMBRES)} m, Y de ${metres(r.bornes.min.y, NOMBRES)} à ${metres(r.bornes.max.y, NOMBRES)} m (repère local).`}</p>}
       {r.nonNatifs !== undefined && r.nonNatifs > 0 && <p data-studio-import-non-natifs={r.nonNatifs}>{`${accord(r.nonNatifs, "entité conservée", "entités conservées")} comme éléments non natifs (non éditables, exclues des métrés).`}</p>}
       <p data-studio-import-reperes={`${r.reperes.source.repere}>${r.reperes.cible.repere}`}>{r.reperes.echelle === null
         ? "Repères : repère général (WCS) du fichier vers le repère local du document (m) ; conversion en attente de l’unité."
-        : `Repères : repère général (WCS) du fichier vers le repère local du document (m) · facteur ${metres(r.reperes.echelle, LOCALE)} · aucune translation ni rotation · Z ignoré.`}</p>
+        : `Repères : repère général (WCS) du fichier vers le repère local du document (m) · facteur ${metres(r.reperes.echelle, NOMBRES)} · aucune translation ni rotation · Z ignoré.`}</p>
       {r.zIgnores > 0 && <p>{accord(r.zIgnores, "entité avec une cote Z non nulle : projetée sur le plan, Z ignoré.", "entités avec une cote Z non nulle : projetées sur le plan, Z ignoré.")}</p>}
       {nonPris === 0
         ? <p data-studio-import-tout-pris>Toutes les entités lues sont prises.</p>
