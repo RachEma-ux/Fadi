@@ -101,6 +101,7 @@ export interface LigneEscalierIfc {
   readonly globalId: string | null;
   /** Classe IFC relue dans l'export, sinon `null`. */
   readonly classe: string | null;
+  /** Corps `Body` porté par l'objet, ou par toutes les volées et tous les paliers qu'il agrège. */
   readonly corps: boolean;
   /** GlobalId de l'étage de contenance unique, sinon `null`. */
   readonly etage: string | null;
@@ -175,10 +176,13 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     const etages = contenus.get(e.id) ?? [];
     const etage = etages.length === 1 ? entites.get(etages[0]!) : undefined;
     const enfants = (agregats.get(e.id) ?? []).map((id) => entites.get(id));
-    const volees = enfants.filter((x) => x?.type === "IFCSTAIRFLIGHT").length;
-    const paliers = enfants.filter((x) => x?.type === "IFCSLAB" && enumDe(x.args[8]) === "LANDING").length;
+    const parties = enfants.filter((x) => x?.type === "IFCSTAIRFLIGHT" || (x?.type === "IFCSLAB" && enumDe(x.args[8]) === "LANDING"));
+    const volees = parties.filter((x) => x?.type === "IFCSTAIRFLIGHT").length;
+    const paliers = parties.length - volees;
+    // Un IfcStair décomposé par la Planche ne porte pas de corps : ses volées et ses paliers le portent, tous.
+    const corpsDesParties = volees > 0 && !enfants.includes(undefined) && parties.every((x) => !!x && corps(x));
     return {
-      etat: "present" as const, classe: e.type, corps: corps(e), landing: e.type === "IFCSLAB" && enumDe(e.args[8]) === "LANDING",
+      etat: "present" as const, classe: e.type, corps: corps(e) || corpsDesParties, landing: e.type === "IFCSLAB" && enumDe(e.args[8]) === "LANDING",
       etage: etage?.type === "IFCBUILDINGSTOREY" ? texteDe(etage.args[0]) : null,
       altitude: etage?.type === "IFCBUILDINGSTOREY" ? nombreDe(etage.args[9]) : null,
       decomposition: volees + paliers > 0 ? { volees, paliers } : null,

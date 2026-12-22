@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ReleveEscaliersP118 } from "./escaliers-p118.js";
+import { poserEscalier } from "./escaliers.js";
+import type { DeclarationEscalier } from "./escaliers-supports.js";
+import { modeleVide } from "./geometrie-libre.js";
+import { lireStep, texteDe } from "./ifc-step.js";
+import { exporterEscalierIfcDecompose, exporterIfcStructure, importerIfcStructure, lireIfcStructure } from "./ifc-structure.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
+import { poserObjetEscalierV2 } from "./objet-escalier-v2.js";
+import { v3 } from "./vecteur.js";
 import { qualifierEscaliersIfc, releverPaliersP118, type DemandeEscaliersIfc } from "./qualification-escaliers-ifc.js";
 
 const G = { esc: "0aaaaaaaaaaaaaaaaaaaaa", vol: "0bbbbbbbbbbbbbbbbbbbbb", pal: "0ccccccccccccccccccccc", etage: "0ddddddddddddddddddddd" };
@@ -104,5 +112,54 @@ describe("LOD-P9 · qualifierEscaliersIfc", () => {
     expect(sans.lignes[0]!.motifs).toContain("globalid-absent");
     const double = step().replace("#21=IFCSTAIRFLIGHT", `#99=IFCSTAIR('${G.esc}',$,'A',$,$,$,#12,$,.NOTDEFINED.);\n#21=IFCSTAIRFLIGHT`);
     expect(qualifierEscaliersIfc(demande(double)).lignes[0]).toMatchObject({ statut: "non évaluée", motifs: expect.arrayContaining(["globalid-ambigu"]) });
+  });
+});
+
+describe("LOD-P9 · cohérence avec les escaliers natifs de la Planche", () => {
+  function ok<T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> {
+    if (!r.ok) throw Error(JSON.stringify(r));
+    return r as Extract<T, { ok: true }>;
+  }
+  const maintenant = new Date("2026-01-01T00:00:00Z");
+  function jeu() {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "Bas", altitude: 1, hauteur: 3 }));
+    const b = ok(ajouterNiveau(a.modele, { nom: "Haut", altitude: 4, hauteur: 3 }));
+    return { m: ok(modifierSolFini(ok(modifierSolFini(b.modele, a.id, .1)).modele, b.id, .1)).modele, depart: a.id, arrivee: b.id };
+  }
+  const relire = (schema: "IFC2X3" | "IFC4", contenu: string, reexport?: string) => {
+    const escaliers = [...lireStep(contenu).entites.values()].filter((e) => e.type === "IFCSTAIR");
+    expect(escaliers).toHaveLength(1);
+    return qualifierEscaliersIfc(demande(contenu, { schema, altitudes: { rdc: 1 }, paliers: [],
+      attendus: [{ sourceId: "V1", globalId: texteDe(escaliers[0]!.args[0])! }], ...(reexport ? { reexport: { contenu: reexport } } : {}) })).lignes[0]!;
+  };
+
+  it.each(["IFC2X3", "IFC4"] as const)("%s : un L décomposé, sans corps propre, est relu par le corps de toutes ses parties", (schema) => {
+    const { m, depart, arrivee } = jeu();
+    const declaration: DeclarationEscalier = { repere: "local-escalier-m",
+      source: { document: "essai", version: "v1", groupe: "A", depart: "B", arrivee: "H",
+        volees: [{ id: "X", revision: "r1", contremarches: 5 }, { id: "Y", revision: "r1", contremarches: 5 }] },
+      volees: [{ id: "bas", source: "X", rangs: [1, 2, 3, 4, 5] }, { id: "haut", source: "Y", rangs: [6, 7, 8, 9] }],
+      supports: [{ id: "appui", role: "appui", cible: { palier: 5 },
+        profilM: [v3(1.2, 0, 0), v3(1.4, 0, 0), v3(1.4, .2, 0), v3(1.2, .2, 0)], extrusionM: v3(0, 0, 1.4) }] };
+    const l = ok(poserObjetEscalierV2(m, { type: "l", sens: "gauche", hauteurM: 3, contremarches: 10, contremarchesAvantPalier: 5,
+      largeurM: 1, gironM: .3, epaisseurM: .1, materiau: "bois", contexte: "interieur" },
+      { depart, arrivee, xM: 7, yM: -4, angleRad: 0 }, 2, undefined, declaration));
+    const { contenu } = ok(exporterEscalierIfcDecompose(l.modele, l.occurrence, { nom: "L", maintenant, schema })).export;
+    expect(relire(schema, contenu)).toMatchObject({ corps: true, decomposition: { volees: 2, paliers: 1 }, statut: "qualifiée", motifs: [] });
+    // Une seule partie sans corps suffit : l'escalier n'est plus qualifié.
+    const palier = [...lireStep(contenu).entites.values()].find((e) => e.type === "IFCSLAB")!;
+    const sansCorps = contenu.replace(new RegExp(`(#${palier.id}\\s*=\\s*IFCSLAB\\((?:[^,]*,){6})[^,]*,`), "$1$,");
+    expect(sansCorps).not.toBe(contenu);
+    expect(relire(schema, sansCorps)).toMatchObject({ corps: false, statut: "non évaluée", motifs: ["corps-absent"] });
+  });
+
+  it.each(["IFC2X3", "IFC4"] as const)("%s : un droit non décomposé garde son corps et son identité au réexport", (schema) => {
+    const { m, depart, arrivee } = jeu();
+    const d = ok(poserEscalier(m, v3(0, 0, 0), v3(4, 0, 0), { depart, arrivee, largeur: 1, contremarches: 16, paillasse: .18 }));
+    const options = { schema, georef: false, reference: null, nom: "Droit", maintenant };
+    const premier = exporterIfcStructure(d.modele, options);
+    const retour = importerIfcStructure(modeleVide(), lireIfcStructure(premier.contenu), { niveaux: true, trame: false, georef: false }, premier.nomFichier);
+    expect(relire(schema, premier.contenu, exporterIfcStructure(retour.modele, options).contenu))
+      .toMatchObject({ corps: true, decomposition: null, conserve: true, statut: "qualifiée", motifs: ["decomposition-absente"] });
   });
 });
