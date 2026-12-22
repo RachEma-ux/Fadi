@@ -376,10 +376,11 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
         centreSite: ligne.sx === null || ligne.sy === null ? null : { longitude: Number(ligne.sx), latitude: Number(ligne.sy) },
       }, site);
       if (!c.ok) throw new RefusJeu(400, [c.motif]);
-      // Lien gardé : centre et centre d'origine restent les valeurs en base (aucune dérive par petits pas).
+      // Le SQL écrit exactement ce que centreDuJeu a décidé : lien gardé → centre d'origine relu en base (aucune dérive par
+      // petits pas) ; recentrage sur le site actif → son centre recalculé, même si c'est le même site dont la géométrie a changé.
       await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, motif_centre = NULL,
-          centre = CASE WHEN $11::uuid IS NOT NULL AND site_id = $11::uuid THEN centre_site ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
-          centre_site = CASE WHEN $11::uuid IS NULL THEN NULL WHEN site_id = $11::uuid THEN centre_site ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
+          centre = ST_SetSRID(ST_MakePoint($6, $7), 4326),
+          centre_site = CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
           origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
         [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);

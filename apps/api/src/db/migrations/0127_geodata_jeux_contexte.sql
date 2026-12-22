@@ -65,7 +65,7 @@ CREATE TABLE geodata_jeux_contexte (
   CONSTRAINT geodata_jeux_contexte_origine_centre_site_id_ck CHECK (centre IS NULL OR origine_centre <> 'site' OR site_id IS NOT NULL),
   -- Lien au site ⇔ centre d'origine du site connu, et centre du jeu égal à ce centre d'origine.
   CONSTRAINT geodata_jeux_contexte_site_id_centre_site_ck CHECK ((site_id IS NULL) = (centre_site IS NULL)),
-  CONSTRAINT geodata_jeux_contexte_centre_centre_site_ck CHECK (centre_site IS NULL OR ST_Equals(centre, centre_site)),
+  CONSTRAINT geodata_jeux_contexte_centre_centre_site_ck CHECK (centre_site IS NULL OR (centre IS NOT NULL AND ST_Equals(centre, centre_site))),
   CONSTRAINT geodata_jeux_contexte_nom_ck CHECK (length(btrim(nom)) BETWEEN 1 AND 120),
   CONSTRAINT geodata_jeux_contexte_origine_centre_ck CHECK (origine_centre IN ('site', 'vue')),
   CONSTRAINT geodata_jeux_contexte_cote_m_ck CHECK (cote_m > 0),

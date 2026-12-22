@@ -20,3 +20,15 @@ cette note, et seuls les choix qu'il lit y figurent comme constantes (`packages/
 Règle d'écriture (révision 1 de T12-2, sans choix de Roch) : un `PUT` accepte le corps tel que le `GET` le rend ; les
 champs de lecture (`id` s'il est celui de l'adresse, `revision`, `sitePrive`, `modifieLe`) sont ignorés, la révision
 attendue reste obligatoire.
+
+Règle R1 du centre et du site (révisions r1e et r1f de T12-2, décision du coordinateur du 22 décembre 2026) :
+- origine « site » : le serveur calcule lui-même le centre du site actif (lu FOR SHARE, avant le jeu) ; un autre centre
+  envoyé est refusé (400 `site-change`) ;
+- le lien au site (`site_id`, `centre_site`) reste tant que le centre envoyé est au centre d'origine du site (10⁻⁷ degré),
+  quelle que soit l'origine envoyée ; il n'est coupé que par un vrai déplacement, mesuré depuis ce centre d'origine ;
+  recentrer sur le site lié dont la géométrie a changé écrit son nouveau centre ;
+- supprimer le site efface le centre des jeux liés (déclencheur de 0127, motif `site-supprime`) ;
+- un centre choisi par l'utilisateur en origine « vue » (même copié du site, ou déplacé de plus de 10⁻⁷ degré) n'est plus
+  lié : il reste dans son jeu après la suppression du site. Conditions tenues et témoignées
+  (`geodata-jeux-contexte.test.ts`) : il n'est rendu qu'à l'espace du compte (404 et liste vide pour un autre compte), il
+  part avec la suppression du compte, et aucun journal ni message de refus ne le contient.

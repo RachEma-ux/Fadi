@@ -206,4 +206,52 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     expect(coupe.status).toBe(200);
     expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBeNull();
   });
+  it("r1f : la géométrie du site lié change puis le jeu est recentré sur ce site : le nouveau centre est écrit", async () => {
+    const a = await compte("jeu-l@example.com");
+    const site = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    expect((await a.put(`${SITES}/${site}`).send({ nom: "Site P", origine: "dessin", geometrie: carre(6.642, 46.529) })).status).toBe(200);
+    const c2 = centreSite(carre(6.642, 46.529) as unknown as GeometrieSite);
+    const r = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), centre: { repere: "geographic", longitude: c2.lon, latitude: c2.lat }, revisionAttendue: 1 });
+    expect(r.status).toBe(200);
+    expect(r.body.centre.longitude).toBeCloseTo(c2.lon, 9);
+    expect(r.body.centre.latitude).toBeCloseTo(c2.lat, 9);
+    const [l] = (await pool.query(`SELECT site_id, ST_X(centre_site) AS x, ST_Equals(centre, centre_site) AS egal FROM geodata_jeux_contexte WHERE id = $1`, [j.body.id])).rows;
+    expect(l.site_id).toBe(site);
+    expect(l.egal).toBe(true);
+    expect(Number(l.x)).toBeCloseTo(c2.lon, 9);
+  });
+
+  it("r1f : PUT « site » avec le centre de A alors que B est actif : le lien à A est gardé, A supprimé efface ce centre", async () => {
+    const a = await compte("jeu-m@example.com");
+    const siteA = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    const siteB = await a.post(SITES).send({ nom: "Site B", origine: "dessin", geometrie: carre(7.1, 46.9) });
+    expect((await a.post(`${SITES}/${siteB.body.id}/activer`)).status).toBe(200);
+    const r = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), nom: "Toujours A", revisionAttendue: 1 });
+    expect(r.status).toBe(200);
+    expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBe(siteA);
+    expect((await a.delete(`${SITES}/${siteA}`)).status).toBe(204);
+    expect((await a.get(`${JEUX}/${j.body.id}`)).body).toMatchObject({ centre: null, motifCentre: "site-supprime" });
+  });
+
+  it("centre choisi en « vue » : rendu à son espace seul, absent des journaux et des refus, parti avec le compte", async () => {
+    const a = await compte("jeu-n@example.com");
+    const b = await compte("jeu-o@example.com");
+    const centre = { repere: "geographic", longitude: 6.6411223, latitude: 46.5233445 };
+    const j = await a.post(JEUX).send({ ...jeu("vue"), centre });
+    expect(j.status).toBe(201);
+    expect((await b.get(`${JEUX}/${j.body.id}`)).status).toBe(404);
+    expect((await b.get(JEUX)).body.jeux).toEqual([]);
+    const refus = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), centre, coteM: 1e9, revisionAttendue: 1 });
+    expect(refus.status).toBe(400);
+    expect(JSON.stringify(refus.body)).not.toMatch(/6\.6411|46\.5233/);
+    expect((await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), centre, revisionAttendue: 1 })).status).toBe(200);
+    const journaux = (await pool.query("SELECT details::text AS d, ressource FROM geodata_journal WHERE action LIKE 'contexte.jeu.%'")).rows;
+    expect(journaux.length).toBeGreaterThan(0);
+    expect(JSON.stringify(journaux)).not.toMatch(/6\.6411|46\.5233/);
+    const [u] = (await pool.query("SELECT id FROM users WHERE lower(email) = 'jeu-n@example.com'")).rows;
+    await pool.query("DELETE FROM users WHERE id = $1", [u.id]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].n).toBe(0);
+  });
 });

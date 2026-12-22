@@ -219,9 +219,14 @@ describe("T12-2 · centre d'un jeu et lien à son site (règle R1)", () => {
     expect(centreDuJeu(loin, lien, null)).toEqual({ ok: true, centre: loin.centre, lien: { siteId: null, centreSite: null } });
     expect(centreDuJeu({ ...loin, origineCentre: "site" }, lien, site)).toEqual({ ok: false, motif: "site-change" });
   });
+  it("recentrage sur le même site dont la géométrie a changé : le nouveau centre et le nouveau centre d'origine sont retenus", () => {
+    const A2 = { id: "A", centre: { longitude: 6.6335, latitude: 46.5205 } };
+    const r = centreDuJeu({ ...jeu, centre: { ...jeu.centre, ...A2.centre } }, lien, A2);
+    expect(r).toEqual({ ok: true, centre: A2.centre, lien: { siteId: "A", centreSite: A2.centre } });
+  });
   it("comparé au centre d'origine et non à la dernière valeur : des petits pas successifs finissent par couper", () => {
     const pas = (lon: number) => ({ ...jeu, origineCentre: "vue" as const, centre: { ...jeu.centre, longitude: lon } });
-    expect(centreDuJeu(pas(6.63250008), lien, null).ok && centreDuJeu(pas(6.63250008), lien, null)).toMatchObject({ lien });
+    expect(centreDuJeu(pas(6.63250008), lien, null)).toEqual({ ok: true, centre: C, lien });
     expect(centreDuJeu(pas(6.63250016), lien, null)).toMatchObject({ lien: { siteId: null } });
   });
 });
