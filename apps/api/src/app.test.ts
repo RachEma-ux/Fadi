@@ -1784,7 +1784,8 @@ describe("Documents — catalogue, productions et actualité", () => {
     expect(html).toMatch(/Décision du cas :<\/b> le stress de CAPEX crée 2.400.000 MAD de besoin additionnel/);
     // Bilan du bâtiment dessiné : KPI du modèle, blocs V8.19 / V8.18 / V8.17, réserves avec les réponses retenues, 6 niveaux lus avec leur plan et leurs fiches, registre des 15 hypothèses.
     expect(html).toContain("BILAN HARMONIE · BÂTIMENT DESSINÉ");
-    expect(html).toContain("<b>673 m²</b>Emprise du modèle");
+    // DALLES-P118 : emprise recalée sur 671,908 m² (façades rentrées de 0,010 m, choix de conception non vérifié).
+    expect(html).toContain("<b>671,91 m²</b>Emprise du modèle");
     expect(html).toContain("<b>74 zones</b>Liées au programme");
     expect(html).toContain("Escalier B, mezzanine et porte X · V8.19");
     expect(html).toContain("Escalier A autour de l’ascenseur · V8.18");

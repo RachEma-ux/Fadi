@@ -1,7 +1,8 @@
 /**
  * LOD-4c : sous-sections des tableaux rendues sur les feuilles.
  * Témoin : une feuille dont aucun tableau n'a de sous-section garde ses sorties PDF et SVG octet pour octet,
- * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33). Il en va de même quand
+ * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33, relevées à nouveau après le
+ * recalage des dalles P.118 sur l'emprise de 671,908 m², DALLES-P118). Il en va de même quand
  * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
 import { createHash } from "node:crypto";
@@ -188,24 +189,24 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
 });
 
 const TEMOIN_OMISE = {
-  svg: "c2939379725edff1c555abac6051eef77bc63e1f1749db4a1ac007c0bcdacdba",
-  pdf: "9bf2e10e1e13bf8834a4c6005552a3045c56c147b2f24590d011bf04517216e3",
-  empreinte: "852391640b5e0310",
-  tableau: "dbacc17ff6b5a54b",
+  svg: "59db94d9ecc80c45c1aa20e512668553c41498da3ae0e66a2d0028fc72a40e29",
+  pdf: "82309521131bda7ca7c937bc40b6c2e60199b90bffe0fb54593cbb0a9c9eeef4",
+  empreinte: "62ae0644319f620f",
+  tableau: "74e04954831176d8",
 };
 const TEMOIN_CARTOUCHE = {
-  svg: "dc20b9d490301ec9e6dc55dbedae38992af693eeb74a7c65d4fc6e7ad86fbffc",
-  pdf: "108ab5438085830664f713887a0d9c16a5645818601ac78cfa52557df3f55814",
-  empreinte: "05126662930c9c39",
+  svg: "95a6c1090904dcecc09b90e74252c1fc81ea0a814d2f03ca054d4c3d3abeeac0",
+  pdf: "d89c6d34c326b27e5dd27dca8a4149fc765f793a71ad7cda8a9ab96896fc1c35",
+  empreinte: "2a6e8d2e9800b4fe",
 };
 const TEMOIN_SANS_TROUS = {
-  svg: "5553c3baeabc5afd7925b6c668d6efc309d33d7a994709403f4f696775fffae2",
-  pdf: "25c1d29d2db5b09fdd381475abb339846b1ab537ff7968e1b8b9fa0252010a9f",
-  empreinte: "b37b7f71f89d0b46",
+  svg: "8850188a30b6f5b01ccf3d6b578d7d78fcdd88862052ce41fe1b806ac1703da5",
+  pdf: "774e0969a166ac9a798bb36239e9fb67102a46a1f82f82bc13a1e2aa348e53c9",
+  empreinte: "01d3c49ad3269b78",
 };
 const TEMOIN_PORTES = {
   svg: "9d5f8d58ef15826458e0faf4a2051a9cdf23c9194cd52edc884703481687c25f",
   pdf: "a42acc20d96a40a2f0032d396aa6155008865adb4b4b712f3f79f5e9f4d3d362",
   empreinte: "a5c2aa53c0e15b37",
 };
-const TEMOIN_RAPPORT = "a360e8777dc18574ce80a9af73ab17c9506dc31b9b470de32775636e025df459";
+const TEMOIN_RAPPORT = "51d03e5b80bbd6d2370549820214897859f6b250757a606a3cb4bcfbf374723a";
