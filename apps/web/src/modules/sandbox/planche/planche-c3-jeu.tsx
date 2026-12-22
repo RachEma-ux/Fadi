@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, cadreDansDessin, contexteSiteDe, ecartAuCentre, emplacementDansEmprise, poserContexteSite, type ContexteLu, type Emplacement, type Modele } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { IconeInterface } from "../pictogrammes/interface";
 import { couchesParRole, etatJeuPlanche, importerJeuPlanche, ligneCouchePlanche, lireEtatJeuPlanche, listerJeuxPlanche, resumeJeuPlanche, roleRetenu, texteJeuChange, texteRole,
@@ -20,9 +19,11 @@ interface Props {
 }
 
 const ICONE_ETAT: Readonly<Record<CouchePlanche["etat"], IconeInterface>> = { prete: "couchePrete", depassement: "coucheDepassement", "non-evaluee": "coucheNonEvaluee" };
-const metres = (n: number) => Math.round(n).toLocaleString(LOCALE);
+// Nombres écrits en français, langue source (D-163) : en anglais, la traduction de l'affichage les convertit (virgule
+// décimale en point). Un format anglais ici serait relu comme français : « 1,000 » deviendrait « 1.000 ».
+const metres = (n: number) => Math.round(n).toLocaleString("fr-FR");
 /** Côté du jeu affiché exact (750,5 m reste 750,5 m). */
-const coteExact = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 6 });
+const coteExact = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 6 });
 
 /**
  * T12-6 · contexte du site depuis un jeu de contexte GeoData : bornage, couches et plafonds viennent du jeu ; la Planche

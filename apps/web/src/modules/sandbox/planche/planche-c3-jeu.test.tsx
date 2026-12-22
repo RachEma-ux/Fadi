@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { empriseAutour, modeleVide } from "@parcours/sandbox-planche-model";
 import { ContexteJeu } from "./planche-c3-jeu";
-import { LOCALE } from "../../../lib/i18n";
 import * as ops from "./jeu-contexte-planche";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 
@@ -130,6 +129,6 @@ describe("T12-6 · un jeu au côté non entier reste listé, côté exact (revue
     expect(jeux).toEqual([{ id: "a", nom: "Îlot", coteM: 750.5, revision: 2 }]);
     const html = rendu({ depart: { jeux, jeuId: "a", etat } });
     expect(html).not.toContain("data-c3-sans-jeu");
-    expect(html).toContain(`Carré de ${(750.5).toLocaleString(LOCALE)} m`);
+    expect(html).toContain("Carré de 750,5 m");
   });
 });

@@ -39,3 +39,15 @@ describe("T12-6 · textes de l'écran traduits en anglais (traduire.ts sur en.js
     expect(restes.map((s) => `${s} => ${t.traduire(s)}`)).toEqual([]);
   });
 });
+
+describe("T12-6 · côté du jeu en anglais (capture anglaise du 22.12.2026)", () => {
+  it("le côté est écrit en français, langue source ; en anglais « 1,000 m », jamais relu comme une décimale", () => {
+    const t = new Traducteur(en as Record<string, string>);
+    const cote = (1000).toLocaleString("fr-FR");
+    expect(cote).toBe("1\u202f000");
+    expect(t.traduire(`Carré de ${cote} m`)).toBe("1,000 m square");
+    expect(t.traduire(`Carré de ${(750.5).toLocaleString("fr-FR")} m`)).toBe("750.5 m square");
+    // Le défaut corrigé : un côté formaté en anglais (« 1,000 ») était relu comme décimal français (« 1.000 »).
+    expect(t.traduire(`Carré de ${cote} m`)).not.toContain("1.000");
+  });
+});
