@@ -1,4 +1,5 @@
 import { LANGUE, traduireAffichage, type Langue } from "../../../lib/i18n";
+import { phraseConnue } from "../../sandbox/planche/phrases-planche";
 
 /**
  * Historique de l'Atelier : un lot s'enregistre sous le nom court de sa commande (« Poteau », « Déplacer 3 objets »),
@@ -356,11 +357,14 @@ export function phraseAction(label: string, commandes: readonly unknown[] = [], 
     return langue === "en" ? `${tete}: ${suite}` : `${prefixe[1]} : ${suite}`;
   }
   const types = [...new Set(commandes.map((c) => (c as { type?: unknown } | null)?.type).filter((t): t is string => typeof t === "string"))];
+  // Pas du dessin de la Planche : ses noms d'opération ont leur propre table (« Rectangle », « Grouper »).
+  const planche = types.length > 0 && types.every((t) => t === "planche.operation") ? phraseConnue(label, langue) : null;
+  if (planche) return planche;
   const traduit = traduireAffichage(label, langue);
   const fin = / \([^()]*\)$/.exec(label);
   const nom = fin ? label.slice(0, fin.index) : label;
   const p = phrase(nom, types, langue);
-  if (p === null) return traduit;
+  if (p === null) return (types.length ? null : phraseConnue(label, langue)) ?? traduit;
   if (!fin) return p;
   // Le complément entre parenthèses suit la traduction du nom court, qui le connaît déjà.
   const finTraduite = langue === "en" ? / \([^()]*\)$/.exec(traduit)?.[0] : undefined;

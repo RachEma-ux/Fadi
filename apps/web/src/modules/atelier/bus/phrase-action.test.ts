@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { traduireTexteInterface } from "../../../lib/i18n";
+import { phraseConnue } from "../../sandbox/planche/phrases-planche";
+import { t } from "../nouveau/messages";
 import { phraseAction, phraseJournal, type LigneJournal } from "./phrase-action";
 
 describe("phrase-action : l'historique dit ce qui a été fait", () => {
@@ -30,6 +33,9 @@ describe("phrase-action : l'historique dit ce qui a été fait", () => {
     ["Annotation etat-de-surface", "annotationFabrication.creer", "État de surface posé", "Surface finish placed"],
     ["Pivot Bras / Socle", "liaison.creer", "Liaison créée : Pivot Bras / Socle", "Created: Revolute joint Bras / Socle"],
     ["Pivot : angle 12,5", "liaison.piloter", "Liaison pilotée : Pivot, angle 12,5", "Driven: Revolute joint, angle 12.5"],
+    ["Modifier une toiture", "planche.operation", "Toiture modifiée", "Roof edited"],
+    ["Rectangle", "planche.operation", "Rectangle tracé", "Rectangle drawn"],
+    ["Annulé : Rectangle.", "planche.operation", "Annulé : Rectangle tracé", "Undone: Rectangle drawn"],
     ["d-1 même base que d-2", "pose.ajouter", "d-1 calé sur la base de d-2", "d-1 set to the base of d-2"],
   ])("%s (%s)", (label, type, fr, en) => {
     expect(phraseAction(label, [{ type }], "fr")).toBe(fr);
@@ -40,6 +46,13 @@ describe("phrase-action : l'historique dit ce qui a été fait", () => {
     for (const l of ["Cote modifiée", "Vue supprimée : Plan", "Calque Murs monté", "Script « Murs » v2", "Masquer Murs", "Niveau R+1", ""]) expect(phraseAction(l, [], "fr")).toBe(l);
     expect(phraseAction("Cote ajoutée à la vue Plan", [], "fr")).toBe("Cote ajoutée à la vue Plan");
     expect(phraseAction("Script « Murs » v2", [], "en")).toBe("Script “Murs” v2");
+  });
+
+  it("la Planche de l'Atelier : chaque nom d'opération a sa phrase", () => {
+    const source = readFileSync(new URL("../nouveau/planche/Planche.tsx", import.meta.url), "utf8");
+    const cles = [...source.matchAll(/\b(?:operer\(|enregistrer\(histRef\.current, r\.modele, )t\("([^"]+)"/g)].map((m) => m[1] as Parameters<typeof t>[0]);
+    expect(cles.length).toBeGreaterThan(30);
+    expect(cles.map((k) => t(k)).filter((n) => phraseConnue(n, "fr") === null || phraseConnue(n, "en") === null)).toEqual([]);
   });
 
   it("ne traduit pas un nom saisi", () => {

@@ -6,6 +6,7 @@
  */
 import type { AspectDifference } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
+import { phraseOperation } from "./phrases-operations";
 import type { HistoriqueObjet, LigneHistorique } from "./historique-objet";
 
 const p2 = (n: number) => String(n).padStart(2, "0");
@@ -37,7 +38,7 @@ export function SectionHistoriqueObjet({ nom, historique, chargement, session, c
       <p className="planche-historique-aide">{t("planche.historique.aide", { nom })}</p>
       <ul>
         {lignes.map((l) => {
-          const qui = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : `${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${l.operation}`;
+          const qui = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : `${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${phraseOperation(l.operation)}`;
           const ou = l.source === "seance" ? t("planche.historique.seance") : l.source === "session" ? [session ? t("planche.historique.session", { nom: session }) : null, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(" · ") : l.quand ? dateHistorique(l.quand) : "";
           const couleur = l.source === "session" && l.auteurId ? couleurs.get(l.auteurId) : undefined;
           return (

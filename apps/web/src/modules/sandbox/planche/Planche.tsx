@@ -1093,7 +1093,8 @@ import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE, NOMBRES, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
-import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
+import { nomOperation, type NomOperation } from "./operations-langue";
+import { MODIFIER_COTE, phraseOperation } from "./phrases-operations";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
@@ -2746,7 +2747,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined, undefined, { restaurer: true });
-    setMessage(`${t("planche.annule", { operation: afficherOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.annule", { operation: phraseOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -2765,7 +2766,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined, undefined, { restaurer: true });
-    setMessage(`${t("planche.retabli", { operation: afficherOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.retabli", { operation: phraseOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -4042,7 +4043,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       renommerPlan: (id: string, nom: string) => operer(nomOperation("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
       // Cas 2, lot 1 : texte forcé, style, direction, plage gardée d'une cote ; cote pilotante ; cotes orphelines.
       modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }) =>
-        operer(nomOperation("planche.info.cote"), (m) => ({
+        operer(MODIFIER_COTE, (m) => ({
           modele: modifierAnnotations(m, (a) => {
             const c = a.cotes[id];
             if (!c) return;
@@ -16463,7 +16464,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!id) return;
     const nom = nomObjet(hist.present.modele, id) ?? id;
     const libelle = t("planche.historique.operation", { nom });
-    const etat = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : [`${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${afficherOperation(l.operation)}`, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(", ");
+    const etat = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : [`${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${phraseOperation(l.operation)}`, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(", ");
     retablissementRef.current = sessionUi ? { libelle, objet: id, nom } : null;
     operer(libelle, (m) => {
       const r = retablirObjet(l.etat, m, id);
@@ -16487,7 +16488,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!differencePlanche(histRef.current.present.modele, modele)) return;
     const autres = nouvelles.filter((o) => o.auteurId !== moi);
     const derniere = autres[autres.length - 1] ?? nouvelles[nouvelles.length - 1];
-    // Pas d'historique : enregistré en français, comme toute opération (affiché traduit par `afficherOperation`).
+    // Pas d'historique : enregistré en français, comme toute opération (affiché traduit par `phraseOperation`).
     const libelle = derniere ? t("planche.session.journal", { auteur: derniere.auteur || derniere.auteurId, operation: derniere.libelle }, "fr") : t("planche.session.titre", {}, "fr");
     poserHistorique(enregistrer(histRef.current, modele, libelle, false), { distant: true, sansJournal: true });
     rafraichir();
@@ -16621,7 +16622,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       refus: (x, libelleEnregistre) => {
         if (suiviSessionRef.current !== suivi) return;
         // Le nom d'opération enregistré reste en français ; seul l'affichage suit la langue de l'interface.
-        const libelle = afficherOperation(libelleEnregistre);
+        const libelle = phraseOperation(libelleEnregistre);
         const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
         setMessage(message);
         poserDessinSession(suivi.dessin, []);
@@ -16637,7 +16638,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               const b = suivi.etats[op.seq];
               const c = a && b ? changementObjet(a, b, ret.objet) : null;
               if (c && (c === "ajoute" || c.length > 0)) {
-                setMessage(t("planche.historique.refus", { auteur: op.auteur, nom: ret.nom, operation: afficherOperation(op.libelle), heure: op.creeLe ? dateHistorique(op.creeLe) : "—" }));
+                setMessage(t("planche.historique.refus", { auteur: op.auteur, nom: ret.nom, operation: phraseOperation(op.libelle), heure: op.creeLe ? dateHistorique(op.creeLe) : "—" }));
                 break;
               }
             }
@@ -17098,7 +17099,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const libelle = t(cleSession, { operation: origine }, "fr");
     if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
     abandonnerOperation();
-    setMessage(t(cleSession, { operation: afficherOperation(origine) }));
+    setMessage(t(cleSession, { operation: phraseOperation(origine) }));
     return true;
   };
   // Vue de l'outil : curseur, inférence visée, saisie de Mesures et tracé en cours partent par le canal.
@@ -18135,8 +18136,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     attributs: { "data-planche-commande": c.id },
   }));
   const groupeHistorique: ActionBarre[] = [
-    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: afficherOperation(opAnnuler) }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: annulerIndisponible, attributs: { "data-planche-annuler": "" } },
-    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: afficherOperation(opRetablir) }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: retablirIndisponible, attributs: { "data-planche-retablir": "" } },
+    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: phraseOperation(opAnnuler) }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: annulerIndisponible, attributs: { "data-planche-annuler": "" } },
+    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: phraseOperation(opRetablir) }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: retablirIndisponible, attributs: { "data-planche-retablir": "" } },
     ...actionRepeter,
   ];
   const actionZoom: ActionBarre[] = ((o) =>
