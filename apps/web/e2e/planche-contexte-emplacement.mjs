@@ -86,7 +86,7 @@ try {
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
         if (retenir) await new Promise(r => { liberer = r; });
-        if (nonLu?.couche === "voirie") return route.fulfill({status:409, json:nonLu.corps});
+        if (nonLu?.voirie) return route.fulfill({status:409, json:nonLu.voirie});
         if (rejeter) return route.fulfill({status:400, json:{error:"validation", message:"Emprise trop grande."}});
         if (refuser) return route.fulfill({status:404, json:{error:"not_found", message:"Ressource introuvable."}});
         return route.fulfill({json:{coucheId:"c-voirie",versionId:"v-voirie",titre:"Voirie d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
@@ -94,7 +94,7 @@ try {
       }
       if (path === "/geodata/api/couches/c-bati-q/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
-        if (nonLu?.couche === "bati") return route.fulfill({status:409, json:nonLu.corps});
+        if (nonLu?.bati) return route.fulfill({status:409, json:nonLu.bati});
         return route.fulfill({json:{coucheId:"c-bati-q",versionId:"v-bati-q",titre:"Bâti d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
           licence:"ODbL 1.0",attribution:"© bâti d'essai",emprise:[0,0,0,0],objets:OBJETS_BATI}});
       }
@@ -264,7 +264,7 @@ try {
     rejeter = false;
     const maille = (o, s, motif) => ({ maille: "x", emprise: [o, s, o + 0.01, s + 0.01], motif });
     const zones = panneau.locator("[data-c3-zones-non-lues]");
-    nonLu = { couche: "voirie", corps: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue."), maille(6.62, 46.51, "Quota du jour vers le fournisseur atteint.")] } };
+    nonLu = { voirie: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue."), maille(6.62, 46.51, "Quota du jour vers le fournisseur atteint.")] } };
     await panneau.locator("[data-c3-lire]").click();
     await zones.waitFor();
     assert.equal(await zones.getAttribute("role"), "alert");
@@ -279,14 +279,28 @@ try {
     if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/zones-non-lues-${width}-${langue}.png` });
     await panneau.locator("[data-c3-cote]").fill("150");
     assert.equal(await zones.count(), 0);
-    nonLu = { couche: "bati", corps: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue.")] } };
+    nonLu = { bati: { error: "osm-non-evalue", message: "x", mailles: [maille(6.63, 46.51, "Zone non lue.")] } };
     await panneau.locator("[data-c3-cote]").fill("200");
     await choixBati.selectOption("c-bati-q");
     await panneau.locator("[data-c3-lire]").click();
     await zones.getByText(fr ? "Bâti non évalué : 1 zone à lire dans GeoData." : "Buildings not assessed: 1 zone to read in GeoData.").waitFor();
     assert.equal(await panneau.locator("[data-c3-axes]").count(), 0);
-    // Conflit sans zone lisible : rien n'est inventé, message général.
-    nonLu = { couche: "voirie", corps: { error: "conflit" } };
+    // Voirie et bâti manquent tous les deux : annoncés ensemble, en une seule lecture ; une zone mal formée reste comptée.
+    nonLu = { voirie: { error: "osm-non-evalue", mailles: [maille(6.63, 46.51, "Zone non lue."), { motif: "Zone non lue." }] }, bati: { error: "osm-non-evalue", mailles: [maille(6.62, 46.51, "Quota du jour vers le fournisseur atteint.")] } };
+    await panneau.locator("[data-c3-lire]").click();
+    await zones.getByText(fr ? "Bâti non évalué : 1 zone à lire dans GeoData." : "Buildings not assessed: 1 zone to read in GeoData.").waitFor();
+    assert.deepEqual((await zones.innerText()).split("\n").map(x => x.trim()).filter(Boolean), fr
+      ? ["Voirie non évaluée : 2 zones à lire dans GeoData.", "Zone de l’emplacement", "Zone non lue.", "Position non évaluée", "Zone non lue.", "Bâti non évalué : 1 zone à lire dans GeoData.", "Zone à l’ouest de l’emplacement", "Quota du jour vers le fournisseur atteint."]
+      : ["Streets not assessed: 2 zones to read in GeoData.", "Zone of the location", "Zone not read.", "Position not assessed", "Zone not read.", "Buildings not assessed: 1 zone to read in GeoData.", "Zone west of the location", "Daily quota towards the provider reached."]);
+    assert.ok(await panneau.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if (process.env.CAPTURES) { await zones.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.CAPTURES}/voirie-et-bati-non-lus-${width}-${langue}.png` }); }
+    // Refus sans liste de zones : la couche est dite, aucune zone n'est nommée.
+    nonLu = { voirie: { error: "osm-non-evalue" } };
+    await panneau.locator("[data-c3-lire]").click();
+    await zones.getByText(fr ? "Voirie non évaluée : zones à lire dans GeoData." : "Streets not assessed: zones to read in GeoData.").waitFor();
+    assert.equal(await zones.locator("li").count(), 0);
+    // Autre conflit : rien n'est inventé, message général.
+    nonLu = { voirie: { error: "conflit" } };
     await panneau.locator("[data-c3-lire]").click();
     await panneau.getByRole("alert").filter({ hasText: fr ? "GeoData indisponible." : "GeoData unavailable." }).waitFor();
     assert.equal(await zones.count(), 0);

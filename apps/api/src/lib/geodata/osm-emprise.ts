@@ -226,7 +226,12 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         const enVol = reservees;
         let faites: number;
         try { faites = await o.stockage.requetesDepuis(debutDuJour(t)); } catch (e) { reservees--; throw e; }
-        if (faites + enVol > o.fournisseur.budgetJour) { reservees--; motifs.set(m, MOTIFS_OSM.budget); continue; }
+        if (faites + enVol > o.fournisseur.budgetJour) {
+          reservees--; motifs.set(m, MOTIFS_OSM.budget);
+          // Motif gardé (aucune requête n'est partie) : la Planche, qui ne lit que le cache, le donne aussi.
+          await o.stockage.ecrireNonEvaluee(couche, m, MOTIFS_OSM.budget, t);
+          continue;
+        }
         await prendre();
         let statut: number | null = null;
         let lecture: LectureMaille;

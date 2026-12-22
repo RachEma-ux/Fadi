@@ -102,10 +102,19 @@ describe("GEO-OSM · zones non lues nommées", () => {
     const x = await refus({ error: "osm-non-evalue", mailles: [maille(6.63, 46.52), maille(6.62, 46.51)] });
     expect(zonesNonLues(x, pile)?.map((z) => z.zone)).toEqual(["Zone de l’emplacement", "Zone au sud-ouest de l’emplacement"]);
   });
-  it("aucune zone n'est inventée : autre conflit, réponse illisible, liste vide ou incomplète", async () => {
-    for (const corps of [{ error: "conflit" }, "<html>", { error: "osm-non-evalue" }, { error: "osm-non-evalue", mailles: [] },
-      { error: "osm-non-evalue", mailles: [maille(6.63, 46.51), maille(6.62, 46.51, null)] },
-      { error: "osm-non-evalue", mailles: [{ motif: "Zone non lue.", emprise: [1, 2, 3] }] }]) {
+  it("une zone mal formée ne fait pas perdre les autres : ce qui manque est « non évalué », rien n'est inventé", async () => {
+    const x = await refus({ error: "osm-non-evalue", mailles: [maille(6.63, 46.51), maille(6.62, 46.51, null), { motif: "Zone non lue.", emprise: [1, 2, 3] }, null] });
+    expect(zonesNonLues(x, AUTOUR)).toEqual([
+      { zone: "Zone de l’emplacement", motif: "Zone non lue." },
+      { zone: "Zone à l’ouest de l’emplacement", motif: "Motif non évalué." },
+      { zone: "Position non évaluée", motif: "Zone non lue." },
+      { zone: "Position non évaluée", motif: "Motif non évalué." }]);
+  });
+  it("refus sans liste de zones : aucune zone nommée, mais le refus reste reconnu", async () => {
+    for (const corps of [{ error: "osm-non-evalue" }, { error: "osm-non-evalue", mailles: [] }]) expect(zonesNonLues(await refus(corps), AUTOUR)).toEqual([]);
+  });
+  it("autre conflit ou réponse illisible : message général", async () => {
+    for (const corps of [{ error: "conflit" }, "<html>"]) {
       const x = await refus(corps);
       expect(x).toBeInstanceOf(ErreurTerrainGeoData);
       expect((x as ErreurTerrainGeoData).code).toBe("conflit");

@@ -144,22 +144,21 @@ const cote = (v: number, bas: number, haut: number): 0 | 1 | 2 => (haut <= v ? 0
 const arrondi = (v: number) => Math.round(v * 1e9) / 1e9;
 
 /**
- * Zones nommées par un refus « osm-non-evalue », sinon `null` (autre erreur, réponse illisible ou incomplète : rien n'est
- * inventé). L'emprise demandée est centrée sur l'emplacement ; aucune coordonnée n'est rendue. Pur, testé.
+ * Zones nommées par un refus « osm-non-evalue », sinon `null` (autre erreur). Une zone mal formée ne fait pas perdre les
+ * autres : sa position ou son motif est « non évalué » ; sans liste, le refus reste reconnu et la liste est vide.
+ * L'emprise demandée est centrée sur l'emplacement ; aucune coordonnée n'est rendue. Pur, testé.
  */
 export function zonesNonLues(erreur: unknown, emprise: EmpriseWgs84): readonly ZoneNonLue[] | null {
   const corps = erreur instanceof ErreurTerrainGeoData ? objet(erreur.corps) : {};
-  const mailles = corps["mailles"];
-  if (corps["error"] !== "osm-non-evalue" || !Array.isArray(mailles) || mailles.length === 0) return null;
+  if (corps["error"] !== "osm-non-evalue") return null;
+  const mailles: unknown[] = Array.isArray(corps["mailles"]) ? corps["mailles"] : [];
   const x = arrondi((emprise[0] + emprise[2]) / 2), y = arrondi((emprise[1] + emprise[3]) / 2);
-  const zones: ZoneNonLue[] = [];
-  for (const m of mailles) {
-    const e: unknown = objet(m)["emprise"], motif = texte(objet(m)["motif"]);
-    if (!motif || !Array.isArray(e) || e.length !== 4 || !e.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return null;
+  return mailles.map((m) => {
+    const e: unknown = objet(m)["emprise"], motif = texte(objet(m)["motif"]) ?? "Motif non évalué.";
+    if (!Array.isArray(e) || e.length !== 4 || !e.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return { zone: "Position non évaluée", motif };
     const [ouest, sud, est, nord] = e.map(arrondi) as [number, number, number, number];
-    zones.push({ zone: POSITIONS_ZONE[cote(y, sud, nord)][cote(x, ouest, est)], motif });
-  }
-  return zones;
+    return { zone: POSITIONS_ZONE[cote(y, sud, nord)][cote(x, ouest, est)], motif };
+  });
 }
 
 /** Résumé du bâti lu, accordé en nombre (zéro et un au singulier). Pur, testé. */

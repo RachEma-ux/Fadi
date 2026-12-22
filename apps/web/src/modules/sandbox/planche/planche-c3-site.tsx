@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
@@ -250,6 +250,15 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
   </section>;
 }
 
+/** Couche OpenStreetMap dont des zones de l'emprise n'ont pas été lues dans GeoData. */
+interface CoucheNonLue { readonly couche: "voirie" | "bati"; readonly zones: readonly ZoneNonLue[] }
+
+/** Titre accordé au nombre de zones ; sans liste, le nombre n'est pas dit. */
+function titreNonLu({ couche, zones: { length: n } }: CoucheNonLue): string {
+  if (couche === "voirie") return n > 1 ? `Voirie non évaluée : ${n} zones à lire dans GeoData.` : n === 1 ? "Voirie non évaluée : 1 zone à lire dans GeoData." : "Voirie non évaluée : zones à lire dans GeoData.";
+  return n > 1 ? `Bâti non évalué : ${n} zones à lire dans GeoData.` : n === 1 ? "Bâti non évalué : 1 zone à lire dans GeoData." : "Bâti non évalué : zones à lire dans GeoData.";
+}
+
 /**
  * F09.9 · Charger le contexte depuis l'emplacement. Rectangle autour de l'Emplacement (nord déclaré), couche linéaire
  * choisie parmi celles que GeoData autorise à la consultation et à l'export, provenance affichée avant et après la
@@ -289,8 +298,8 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
   const [releve, setReleve] = useState<{ cle: string; cote: number; couche: string; bati: string; voirie: ContexteLu; batiLu: ContexteLu | null } | null>(null);
   const demande = useRef(0);
   const [etat, setEtat] = useState<null | "lecture" | "refus" | "trop-grand" | "latitude" | "erreur" | "vide" | "pose">(null);
-  // Zones OpenStreetMap non lues nommées par GeoData, pour la couche demandée et pour cette seule emprise.
-  const [nonLues, setNonLues] = useState<{ cle: string; couche: "voirie" | "bati"; zones: readonly ZoneNonLue[] } | null>(null);
+  // Zones OpenStreetMap non lues nommées par GeoData, par couche demandée et pour cette seule emprise.
+  const [nonLues, setNonLues] = useState<{ cle: string; couches: readonly CoucheNonLue[] } | null>(null);
   const titre = t("planche.terrain.commande.contexte-emplacement");
   const cle = emprise?.join(",") ?? "";
   const liste = typeof couches === "object" && couches !== null && couches.emprise === cle ? couches : null;
@@ -314,18 +323,25 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     const n = ++demande.current;
     const pour = { cle, cote: valeur, couche: couche.coucheId, bati: coucheB?.coucheId ?? "" };
     setEtat("lecture"); setReleve(null); setNonLues(null);
-    let lue: "voirie" | "bati" = "voirie";
+    // Un refus « zones non lues » n'arrête pas la lecture : voirie et bâti manquants sont annoncés ensemble.
+    const manquantes: CoucheNonLue[] = [];
+    const lireCouche = async (nom: CoucheNonLue["couche"], c: CoucheContexte): Promise<ContexteLu | null> => {
+      try { return await lireObjetsEmprise(c, emprise); } catch (x) {
+        const zones = zonesNonLues(x, emprise);
+        if (!zones) throw x;
+        manquantes.push({ couche: nom, zones });
+        return null;
+      }
+    };
     try {
-      const voirie = await lireObjetsEmprise(couche, emprise);
-      lue = "bati";
-      const b = coucheB ? await lireObjetsEmprise(coucheB, emprise) : null;
+      const voirie = await lireCouche("voirie", couche);
+      const b = coucheB ? await lireCouche("bati", coucheB) : null;
       if (n !== demande.current) return;
+      if (!voirie || manquantes.length > 0) { setNonLues({ cle, couches: manquantes }); setEtat(null); return; }
       setReleve({ ...pour, voirie, batiLu: b }); setEtat(null);
     }
     catch (x) {
       if (n !== demande.current) return;
-      const zones = zonesNonLues(x, emprise);
-      if (zones) { setNonLues({ cle, couche: lue, zones }); setEtat(null); return; }
       setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur");
     }
   }
@@ -382,11 +398,11 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     {etat === "trop-grand" && <p role="alert">Trop d’objets dans l’emprise : réduisez-la.</p>}
     {etat === "latitude" && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
     {etat === "erreur" && <p role="alert">GeoData indisponible.</p>}
-    {nonLues && nonLues.cle === cle && <div className="planche-c3-zones" role="alert" data-c3-zones-non-lues={nonLues.zones.length}>
-      <p>{nonLues.couche === "voirie"
-        ? (nonLues.zones.length > 1 ? `Voirie non évaluée : ${nonLues.zones.length} zones à lire dans GeoData.` : "Voirie non évaluée : 1 zone à lire dans GeoData.")
-        : (nonLues.zones.length > 1 ? `Bâti non évalué : ${nonLues.zones.length} zones à lire dans GeoData.` : "Bâti non évalué : 1 zone à lire dans GeoData.")}</p>
-      <ul>{nonLues.zones.map((z, i) => <li key={i}><strong>{z.zone}</strong><span>{z.motif}</span></li>)}</ul>
+    {nonLues && nonLues.cle === cle && <div className="planche-c3-zones" role="alert" data-c3-zones-non-lues={nonLues.couches.length}>
+      {nonLues.couches.map((c) => <Fragment key={c.couche}>
+        <p>{titreNonLu(c)}</p>
+        {c.zones.length > 0 && <ul>{c.zones.map((z, i) => <li key={i}><strong>{z.zone}</strong><span>{z.motif}</span></li>)}</ul>}
+      </Fragment>)}
     </div>}
     {lu && axes && <>
       <div>Axes de voirie lus<span data-c3-axes={axes.axes}>{axes.axes}</span></div>
