@@ -65,7 +65,9 @@ export function SourcesC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])
   const lignes=useMemo(()=>sourcesC5(modele),[modele]);
   const [choix,choisir]=useState("");
   const l=choix?lignes[Number(choix)]:null;
-  return <section data-c5-sources>
+  return <>
+    <QuestionsC5 modele={modele} reperer={reperer}/>
+    <section data-c5-sources>
     <h3><Pictogramme picto={entreeOutil("metre").pictogramme}/> Retrouver les objets sources</h3>
     <label>Chiffre du dossier<select value={choix} disabled={!lignes.length} onChange={e=>{choisir(e.target.value);reperer([]);}}>
       <option value="">Aucun chiffre sélectionné</option>
@@ -77,7 +79,7 @@ export function SourcesC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])
     {!l?.ids.length&&<p>Aucun objet source identifié dans cette copie. La localisation reste indisponible.</p>}
     <button disabled={!l?.ids.length} onClick={()=>l&&reperer(l.ids)}>Repérer les objets sources</button>
     <button onClick={()=>reperer([])}>Revenir à la vue initiale</button>
-  </section>;
+  </section></>;
 }
 
 export function surfacesK2C5(brut:unknown,ref:ReferenceModele,droits:DroitsReferencesContrat<ReferenceModele>|null){
@@ -99,5 +101,75 @@ export function SurfacesK2C5({modele,id,echange}:{modele:Modele;id?:string;
     {capture.lignes.map(l=><p key={l.cle}><span translate="no">{l.nom||l.cle}</span> · {valeur(l.faces,"m²")}</p>)}
     <strong>{valeur(capture.total.faces,"m²")}</strong>
     <p>Cette mesure géométrique ne définit aucune surface réglementaire.</p>
+  </section>;
+}
+
+type SourceCopie={id:string;libelle:string;detail:string};
+export function questionsC5(m:Modele){
+  const d=lireDossierConsultation(m);
+  if(!d?.revision.trim()||!d.rubriques.includes("surfaces"))return null;
+  const locaux:SourceCopie[]=[],matieres:SourceCopie[]=[];
+  const faces=new Set<string>(),numeros=new Set<string>(),references=new Set<string>();
+  let incoherent=false,inconnu=false;
+  for(const [id,l] of Object.entries(m.annotations?.locaux??{})){
+    const numero=l.numero.trim();
+    if(l.id!==id||!numero||!l.nom.trim()||faces.has(l.face)||numeros.has(numero)||m.racine.faces[l.face]?.id!==l.face){
+      incoherent=true;
+      continue;
+    }
+    faces.add(l.face);
+    numeros.add(numero);
+    locaux.push({id:l.face,libelle:"Local",detail:[numero,l.nom,l.usage,id].filter(Boolean).join(" · ")});
+  }
+  function affectation(id:string,libelle:string,ref?:string){
+    if(ref===undefined)return;
+    const mat=m.annotations?.materiaux[ref];
+    if(!mat?.nom.trim()||mat.id!==ref){inconnu=true;return;}
+    references.add(ref);
+    matieres.push({id,libelle,detail:mat.nom+" · "+ref});
+  }
+  for(const f of Object.values(m.racine.faces)){
+    affectation(f.id,"Face recto",f.materiauRecto);
+    affectation(f.id,"Face verso",f.materiauVerso);
+  }
+  for(const o of Object.values(m.racine.occurrences)){
+    if(o.materiau!==undefined&&!m.definitions[o.definition])inconnu=true;
+    affectation(o.id,"Occurrence",o.materiau);
+  }
+  const surfaces=(releverSurfaces(m)?.parts??[]).flatMap(p=>{
+    const id=m.annotations?.locaux?.[p.local]?.face;
+    if(!id||!faces.has(id)||!p.source.trim()||p.retenue===null)return [];
+    return [{id,libelle:"Surface retenue",detail:[p.categorie,p.numero,p.nom,p.source,valeur(p.retenue,"m²")].join(" · ")}];
+  });
+  return {revision:d.revision,locaux:incoherent?[]:locaux,surfaces:incoherent?[]:surfaces,
+    matieres:inconnu?[]:matieres,nombre:inconnu?null:references.size,incoherent,inconnu};
+}
+
+function QuestionsC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])=>void}){
+  const q=useMemo(()=>questionsC5(modele),[modele]);
+  const [choix,choisir]=useState<"locaux"|"matieres"|"surfaces">("locaux");
+  if(!q)return null;
+  const lignes=q[choix];
+  const ids=[...new Set(lignes.map(l=>l.id))];
+  const motif=choix==="matieres"?(q.inconnu?"Référence de matière incomplète.":"Aucune matière affectée à la racine."):
+    q.incoherent?"Référence de local absente ou ambiguë.":choix==="locaux"?"Aucun local documenté.":"Aucune surface retenue avec source.";
+  return <section data-c5-questions>
+    <h3><Pictogramme picto={{...entreeOutil("metre").pictogramme,source:"tabler",nom:"eye"}}/>Questions sur la copie</h3>
+    <p>Révision · <span translate="no">{q.revision}</span></p>
+    <label>Question<select style={{minHeight:44}} value={choix} onChange={e=>{
+      choisir(e.target.value as typeof choix);reperer([]);
+    }}>
+      <option value="locaux">Combien de locaux sont décrits ?</option>
+      <option value="surfaces">Quelle surface est retenue ?</option>
+      <option value="matieres">Quelle matière est renseignée ?</option>
+    </select></label>
+    <output aria-live="polite">{!lignes.length?<><span>Non évaluée</span> · <span>{motif}</span></>:
+      choix==="locaux"?<>{lignes.length} <span>{lignes.length===1?"local documenté":"locaux documentés"}</span></>:
+      choix==="matieres"?<>{q.nombre} <span>{q.nombre===1?"matière à la racine":"matières à la racine"}</span></>:
+      <span>Surfaces par convention</span>}</output>
+    {lignes.map(l=><p key={JSON.stringify(l)}><span>{l.libelle}</span> · <span translate="no">{l.detail} · {l.id}</span></p>)}
+    <button disabled={!ids.length||!boiteSourcesC5(modele,ids)} onClick={()=>reperer(ids)}>Repérer les objets sources</button>
+    {choix==="locaux"&&<><p>Nombre de pièces habitables non évalué.</p>
+      <p>Le nombre de locaux décrits ne permet pas de déduire le nombre de pièces habitables.</p></>}
   </section>;
 }

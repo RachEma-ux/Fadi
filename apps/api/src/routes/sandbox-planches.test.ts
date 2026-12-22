@@ -4,6 +4,10 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import {drizzle} from "drizzle-orm/node-postgres";
+import * as schema from "../db/schema.js";
+import {lockProject} from "../lib/step-rows.js";
+import {diffusionC5} from "../lib/planche-c3-c5-diffusion.js";
 import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -83,6 +87,51 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const editor=(await b.get(url).expect(200)).body;
     expect(editor.droits).toMatchObject({deposer:true,verifier:false});
     await b.post(decisions).send(verifier).expect(403,{error:"verification"});
+    // Même une émission historique ne devient pas publiable par le canal nominatif.
+    const suivi=piece+"/diffusion";
+    await request(app).post(suivi).send({...preuves,operation:{action:"suivi"}}).expect(401);
+    const listeAcces=await a.post(suivi).send({...preuves,operation:{action:"suivi"}}).expect(200);
+    expect(listeAcces.body).toMatchObject({publicationValide:false,comptes:[],acces:[]});
+    await a.post(suivi).send({...preuves,operation:{action:"diffuser",comptes:["b"]}}).expect(403);
+    await a.post(suivi).send({...preuves,operation:{action:"suivi",publicationValide:true}}).expect(400);
+    await a.post(suivi).send({...preuves,sha256:"0".repeat(64),operation:{action:"suivi"}}).expect(409);
+
+    // Banc de la fonction sous transaction, publication admissible simulée uniquement ici.
+    const tiers=await compte("c5-tiers@example.com");
+    expect((await partager(a,projet,"c5-tiers@example.com","editeur")).status).toBe(201);
+    const membres=(await pool.query("SELECT user_id FROM project_effective_access WHERE project_id=$1 AND user_id<>$2 ORDER BY user_id",[projet,auteur])).rows;
+    const comptes:string[]=membres.map(m=>m.user_id);
+    expect(comptes).toHaveLength(2);
+    const executer=async(user:string,operation:unknown)=>{
+      const c=await pool.connect();
+      try{
+        return await drizzle(c,{schema}).transaction(async tx=>{
+          await lockProject(tx,projet);
+          return diffusionC5(c,tx,projet,user,{...preuves,id:x.body.id,archive},
+            {publier:user===auteur,exporter:true},true,{...preuves,operation});
+        });
+      }finally{c.release();}
+    };
+    await expect(executer(auteur,{action:"diffuser",comptes:[...comptes,"absent"]})).rejects.toThrow("droits");
+    await expect(executer(auteur,{action:"verifier",comptes})).resolves.toHaveProperty("comptes.length",2);
+    const envois=await Promise.allSettled(comptes.map(()=>executer(auteur,{action:"diffuser",comptes})));
+    expect(envois.filter(e=>e.status==="fulfilled")).toHaveLength(1);
+    const consulter=async(user:string)=>{
+      const r=await executer(user,{action:"suivi"});
+      if(!("acces" in r))throw Error();
+      expect(r.acces).toHaveLength(1);
+      return r.acces[0]!;
+    };
+    const premier=comptes[0]!,second=comptes[1]!;
+    const acces=(await consulter(premier)).id;
+    await expect(executer(second,{action:"lire",acces})).rejects.toThrow("absent");
+    await expect(executer(premier,{action:"lire",acces})).resolves.toEqual(archive);
+    expect((await consulter(premier)).lectures).toBe(1);
+    await expect(executer(second,{action:"revoquer",acces})).rejects.toThrow("droits");
+    await executer(auteur,{action:"revoquer",acces});
+    await expect(executer(premier,{action:"lire",acces})).rejects.toThrow("absent");
+    await expect(executer(second,{action:"lire",acces:(await consulter(second)).id})).resolves.toEqual(archive);
+    await tiers.post(suivi).send({...preuves,operation:{action:"diffuser",comptes}}).expect(403);
     await a.put("/projects/"+projet+"/lock").expect(200);
     expect((await b.get(url).expect(200)).body.droits.deposer).toBe(false);
     await depot(b,demande).expect(403);

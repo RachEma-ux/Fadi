@@ -117,6 +117,18 @@ try{
     assert(await sauver.isDisabled());
     await panneau.locator("summary").click();
     await page.locator(".c3-public summary").click();
+    const questions=page.locator("[data-c5-questions]");
+    await questions.getByText(langue==="fr"?"local documenté":"documented room",{exact:true}).waitFor();
+    assert.match(await questions.innerText(),/rev/);
+    assert.match(await questions.innerText(),/1 · Essai/);
+    assert.match(await questions.innerText(),langue==="fr"?/ne permet pas de déduire/:/does not determine/);
+    assert(await questions.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await questions.locator("button").click();
+    await questions.locator("select").selectOption("surfaces");
+    assert.match(await questions.innerText(),/Convention · 15 m²/);
+    await questions.locator("select").selectOption("matieres");
+    await questions.getByText(langue==="fr"?"Aucune matière affectée":"No material assigned").waitFor();
+    assert(await questions.locator("button").isDisabled());
     const sources=page.locator("[data-c5-sources]");
     const choisir=sources.locator("select");
     await choisir.selectOption({index:3});

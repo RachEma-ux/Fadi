@@ -168,3 +168,5 @@ export { coupeNuage, ErreurNuage, lireLas, lireNuage, lireXyz, MAX_POINTS_ECHANT
 export { champObjet, LIBELLES_CARACTERISTIQUE, LIBELLES_CORDON, SYMBOLES_CARACTERISTIQUE, texteAnnotation, texteCotation, texteEtiquette, tracerAnnotation, type TraceurSymbole } from "./annotations-fabrication.js";
 export { etatPourValeur, premierObstacle, trajectoire, type PasCinematique, type Trajectoire } from "./ontologies/mechanical/cinematique.js";
 export { inertieAssemblage, inertiePiece, type InertieAssemblage, type InertiePiece } from "./ontologies/mechanical/inerties.js";
+export {BCF_PROVENANCE, GUID_BCF, GUID_IFC_BCF, bcfProvenances, bcfProvenanceDe,
+  bcfEcrireProvenances, bcfLireVue, bcfEcrireVue} from "./echanges/bcf-provenance.js";

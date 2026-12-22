@@ -1,0 +1,120 @@
+import {useEffect,useRef,useState} from "react";
+import {entreeCommande} from "@parcours/sandbox-planche-model";
+import {Pictogramme} from "../pictogrammes/Pictogramme";
+import {ApiSessionsDessin,type ProjetDessin} from "./session-dessin";
+import {apiEmissionC5,type PieceC5} from "./planche-c3-c5-emission-client";
+import {LOCALE} from "../../../lib/i18n";
+import {diffusion,type DestinataireC5,type SuiviC5} from "./planche-c3-c5-diffusion-client";
+
+type Telecharger=(blob:Blob,nom:string)=>void;
+const erreur="Accès indisponible. Rechargez les droits et vérifiez l’émission.";
+const quand=(iso:string)=>new Date(iso).toLocaleString(LOCALE,{dateStyle:"short",timeStyle:"short"});
+const libelle=(x:DestinataireC5)=>[x.nom,x.id].filter(Boolean).join(" · ");
+
+export function DiffusionC5({telecharger,demande}:{telecharger:Telecharger;demande:number}){
+  const panneau=useRef<HTMLDetailsElement>(null);
+  const [projets,lister]=useState<readonly ProjetDessin[]>([]);
+  const [projet,ouvrir]=useState("");
+  const [pieces,charger]=useState<PieceC5[]>([]);
+  const [id,choisir]=useState("");
+  const [echec,signaler]=useState(false);
+  const piece=pieces.find(p=>p.id===id);
+  useEffect(()=>{
+    if(!demande||!panneau.current)return;
+    panneau.current.open=true;
+    panneau.current.querySelector("select")?.focus();
+  },[demande]);
+  useEffect(()=>{
+    let actif=true;
+    if(projet){
+      void apiEmissionC5.liste(projet).then(r=>{if(actif)charger(r.pieces);}).catch(()=>{if(actif)signaler(true);});
+    }else{
+      void new ApiSessionsDessin().projets().then(r=>{
+        if(!actif)return;
+        if(r.genre==="ok")lister(r.valeur);else signaler(true);
+      }).catch(()=>{if(actif)signaler(true);});
+    }
+    return ()=>{actif=false;};
+  },[projet]);
+  return <details ref={panneau} data-c5-diffusion className="c3-dossier">
+    <summary data-planche-commande="diffuser-paquet"><Pictogramme picto={entreeCommande("diffuser-paquet").pictogramme}/>Diffuser un paquet</summary>
+    <label>Projet<select value={projet} onChange={e=>{ouvrir(e.target.value);charger([]);choisir("");signaler(false);}}>
+      <option value="">Choisir un projet</option>
+      {projets.map(p=><option key={p.id} value={p.id} translate="no">{p.nom}</option>)}
+    </select></label>
+    <label>Émission figée<select value={id} disabled={!pieces.length} onChange={e=>choisir(e.target.value)}>
+      <option value="">Aucune émission sélectionnée</option>
+      {pieces.map(p=><option key={p.id} value={p.id} translate="no">{p.nom} · {p.indice} · {p.id}</option>)}
+    </select></label>
+    {echec&&<p role="alert">{erreur}</p>}
+    {piece?<Gestion key={projet+"/"+piece.id} projet={projet} p={piece} telecharger={telecharger}/>:
+      <><label>Destinataires nommés<select disabled><option>Choisir une émission au préalable</option></select></label>
+        <p>Diffusion indisponible. La publication et les droits des destinataires restent à vérifier.</p>
+        <button disabled>Vérifier les accès</button><button disabled>Diffuser ce paquet</button></>}
+  </details>;
+}
+
+function Gestion({projet,p,telecharger}:{projet:string;p:PieceC5;telecharger:Telecharger}){
+  const [suivi,mettre]=useState<SuiviC5|null>(null);
+  const [ids,selectionner]=useState<string[]>([]);
+  const [apercu,montrer]=useState<DestinataireC5[]>([]);
+  const [occupe,bloquer]=useState(false);
+  const [echec,signaler]=useState(false);
+  const actif=useRef(false),verrou=useRef(false);
+  async function relire(){
+    const r=await diffusion.suivi(projet,p);
+    if(actif.current){mettre(r);selectionner([]);montrer([]);}
+  }
+  async function agir(fn:()=>Promise<void>){
+    if(verrou.current)return;
+    verrou.current=true;bloquer(true);signaler(false);
+    try{await fn();}
+    catch{if(actif.current){mettre(null);montrer([]);selectionner([]);signaler(true);}}
+    finally{verrou.current=false;if(actif.current)bloquer(false);}
+  }
+  useEffect(()=>{
+    actif.current=true;
+    void agir(relire);
+    return ()=>{actif.current=false;};
+  },[]);
+  const permis=suivi?.gerer&&suivi.publicationValide;
+  return <>
+    <p translate="no">SHA-256 · {p.sha256}</p>
+    {echec&&<p role="alert">{erreur}</p>}
+    <button disabled={occupe} onClick={()=>void agir(relire)}>Actualiser les accès</button>
+    {!suivi?.publicationValide&&<p role="status">Publication non vérifiée. Diffusion bloquée.</p>}
+    {suivi&&!suivi.gerer&&<p>Droits de diffusion indisponibles.</p>}
+    <label>Destinataires nommés<select multiple disabled={!permis||occupe} value={ids} onChange={e=>{
+      selectionner(Array.from(e.currentTarget.selectedOptions,o=>o.value));montrer([]);
+    }}>
+      {suivi?.comptes.map(x=><option key={x.id} value={x.id} translate="no"
+        disabled={suivi.acces.some(a=>a.destinataire===x.id&&!a.revoque)}>{libelle(x)}</option>)}
+    </select></label>
+    <button disabled={!permis||!ids.length||occupe} onClick={()=>void agir(async()=>{
+      const r=await diffusion.verifier(projet,p,ids);if(actif.current)montrer(r);
+    })}>Vérifier les accès</button>
+    {apercu.length>0&&<><p>Lecture et téléchargement autorisés pour cette émission</p>
+      {apercu.map(x=><p key={x.id} translate="no">{libelle(x)}</p>)}</>}
+    <button disabled={!permis||!apercu.length||occupe} onClick={()=>void agir(async()=>{
+      await diffusion.agir(projet,p,{action:"diffuser",comptes:ids});await relire();
+    })}>Diffuser ce paquet</button>
+    <h4>Suivi par destinataire</h4>
+    {suivi&&!suivi.acces.length&&<p>Aucun accès accordé.</p>}
+    {suivi?.acces.map(a=><article key={a.id}>
+      <strong translate="no">{libelle(suivi.comptes.find(x=>x.id===a.destinataire)??{id:a.destinataire,nom:null})}</strong>
+      <p>Accès accordé le <time dateTime={a.date}>{quand(a.date)}</time></p>
+      <p>Demandes de téléchargement autorisées · <span>{a.lectures}</span></p>
+      {a.dernier&&<p>Dernière demande · <time dateTime={a.dernier}>{quand(a.dernier)}</time></p>}
+      {a.revoque?<p>Accès révoqué le <time dateTime={a.revoque}>{quand(a.revoque)}</time></p>:<>
+        {a.mien&&<button disabled={occupe||!suivi.publicationValide} onClick={()=>void agir(async()=>{
+          const blob=await diffusion.lire(projet,p,a.id);
+          if(actif.current){telecharger(blob,p.nom);await relire();}
+        })}>Télécharger le paquet</button>}
+        {suivi.gerer&&<button disabled={occupe} onClick={()=>void agir(async()=>{
+          await diffusion.agir(projet,p,{action:"revoquer",acces:a.id});await relire();
+        })}>Révoquer cet accès</button>}
+      </>}
+    </article>)}
+    <p>La révocation de cet accès ne supprime ni les téléchargements passés ni les autres droits du projet.</p>
+  </>;
+}

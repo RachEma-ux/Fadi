@@ -1,7 +1,7 @@
 import {it,expect} from "vitest";
-import {ajouterRectangle,creerLocal,modeleVide,v3,figerDossierConsultation,metre,saisirSurface,empreintePlanche} from "@parcours/sandbox-planche-model";
+import {ajouterRectangle,grouper,creerLocal,modeleVide,v3,figerDossierConsultation,metre,saisirSurface,empreintePlanche} from "@parcours/sandbox-planche-model";
 import {FORMAT_K2,UNITES_F11_K2,type ReferenceModele} from "./planche-c3-c5-k2";
-import {sourcesC5,surfacesK2C5,boiteSourcesC5} from "./planche-c3-c5-sources";
+import {questionsC5,sourcesC5,surfacesK2C5,boiteSourcesC5} from "./planche-c3-c5-sources";
 import {preparerCopieC5,relireCopieC5,valideC5} from "./planche-c3-c5-copie";
 
 const sol=ajouterRectangle(modeleVide(),v3(0,0,0),v3(5,0,0),v3(0,4,0)).modele;
@@ -59,4 +59,37 @@ it("K2 distingue une capture autorisée vide d’une capture absente",()=>{
   const droits={auteur:()=>ref,destinataire:()=>ref};
   expect(surfacesK2C5(brut,ref,droits)).toMatchObject({lignes:[],total:{faces:0}});
   expect(surfacesK2C5(undefined,ref,droits)).toBeNull();
+});
+
+it("R-013 documente les locaux et les affectations sans confondre matière, face et pièce",()=>{
+  const face=Object.keys(sol.racine.faces)[0]!;
+  const l=creerLocal(sol,face,{numero:"1",nom:"Essai"});
+  if(!l.ok)throw Error();
+  const m=figerDossierConsultation(l.modele,{revision:"autre",rubriques:["surfaces"]})!;
+  const copie={...m,annotations:{...m.annotations!,materiaux:{m1:{id:"m1",nom:"Bois",couleur:"#123456"}}},
+    racine:{...m.racine,faces:{[face]:{...m.racine.faces[face]!,materiauRecto:"m1",materiauVerso:"m1"}}}};
+  const avant=empreintePlanche(copie);
+  const q=questionsC5(copie)!;
+  expect(q.revision).toBe("autre");
+  expect(q.locaux.map(x=>x.id)).toEqual([face]);
+  expect(q.nombre).toBe(1);
+  expect(q.matieres.map(x=>x.libelle)).toEqual(["Face recto","Face verso"]);
+  expect(empreintePlanche(copie)).toBe(avant);
+  expect(questionsC5({...copie,annotations:{...copie.annotations,materiaux:{}}})).toMatchObject({nombre:null,inconnu:true,matieres:[]});
+  const locaux=copie.annotations.locaux!;
+  expect(questionsC5({...copie,annotations:{...copie.annotations,locaux:{...locaux,l2:{...locaux[l.id]!,id:"l2"}}}}))
+    .toMatchObject({incoherent:true,locaux:[]});
+  expect(questionsC5(figerDossierConsultation(l.modele,{revision:"autre",rubriques:["ombres"]})!)).toBeNull();
+  expect(questionsC5(sol)).toBeNull();
+});
+
+it("R-013 rattache la matière de l’occurrence à sa propre identité",()=>{
+  const r=grouper(sol,Object.keys(sol.racine.faces));
+  const id=r.occurrence;
+  const m=figerDossierConsultation(r.modele,{revision:"copie",rubriques:["surfaces"]})!;
+  const copie={...m,annotations:{...m.annotations!,materiaux:{m1:{id:"m1",nom:"Pierre",couleur:"#999999"}}},
+    racine:{...m.racine,occurrences:{[id]:{...m.racine.occurrences[id]!,materiau:"m1"}}}};
+  expect(questionsC5(copie)?.matieres).toEqual([{id,libelle:"Occurrence",detail:"Pierre · m1"}]);
+  expect(boiteSourcesC5(copie,[id])).not.toBeNull();
+  expect(questionsC5({...copie,definitions:{}})?.nombre).toBeNull();
 });

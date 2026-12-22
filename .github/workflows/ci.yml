@@ -2643,6 +2643,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-vignettes-scenes node apps/web/e2e/planche-vignettes-scenes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 5 — diffusion nominative, aperçu et révocation, 1 280 et 390 px (apps/web/e2e/planche-c3-c5-diffusion.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-diffusion node apps/web/e2e/planche-c3-c5-diffusion.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 5 — BCF 2.1, provenance, aperçu et annulation, 1 280 et 390 px (apps/web/e2e/planche-c3-c5-bcf.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-bcf node apps/web/e2e/planche-c3-c5-bcf.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

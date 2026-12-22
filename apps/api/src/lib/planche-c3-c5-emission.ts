@@ -1,3 +1,4 @@
+import {diffusionC5,RefusDiffusion} from "./planche-c3-c5-diffusion.js";
 import { createHash,randomUUID } from "node:crypto";
 import { raw,Router } from "express";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -86,12 +87,12 @@ async function validite(tx:Tx,projet:string,p:Piece,ecriture:boolean){
   }
   return valides;
 }
-async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive",id:string,body:unknown){
-  if(action==="partage"||action==="decision"){
+async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive"|"diffusion",id:string,body:unknown){
+  if(action==="partage"||action==="decision"||action==="diffusion"){
     await lockProject(db,projet);
     await lockAccessRows(db,projet,user);
   }
-  if(action==="decision"){
+  if(action==="decision"||action==="diffusion"){
     if(!z.string().uuid().safeParse(id).success)throw new Refus(404,"absent");
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",["emission:"+id]);
   }
@@ -115,6 +116,12 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
   const p=(await c.query<Piece & {archive:Buffer}>(`SELECT ${colonnes},e.archive FROM sandbox_emissions e
     WHERE e.projet_id=$1 AND e.id=$2`,[projet,id])).rows[0];
   if(!p)throw new Refus(404,"absent");
+  if(action==="diffusion"){
+    const valides=await validite(db,projet,p,true);
+    const publie=ordre.every(etape=>valides[etape]&&p.decisions.some(d=>d.etape===etape&&d.accord));
+    verifierOctets(p);
+    return diffusionC5(c,db,projet,user,p,droits,publie,body);
+  }
   if(action==="archive"){
     if(!droits.exporter)throw new Refus(403,"droits");
     verifierOctets(p);
@@ -160,17 +167,18 @@ emissionsC5.post(route,(req,res,next)=>{
     next();
   });
 });
-for(const action of ["liste","partage","decision","archive"] as const){
-  const chemin=route+(action==="decision"?"/:piece/decisions":action==="archive"?"/:piece/archive":"");
+for(const action of ["liste","partage","decision","archive","diffusion"] as const){
+  const chemin=route+(action==="diffusion"?"/:piece/diffusion":action==="decision"?"/:piece/decisions":action==="archive"?"/:piece/archive":"");
   const methode=action==="liste"||action==="archive"?"get":"post";
   emissionsC5[methode](chemin,async(req,res,next)=>{
     const c=await pool.connect();
     try{
       const resultat=await drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,String(req.params["projet"]),req.user!.id,action,String(req.params["piece"]),req.body));
+      if(action==="diffusion")res.set("Cache-Control","private, no-store");
       if(Buffer.isBuffer(resultat))res.type("application/zip").attachment("emission.zip").send(resultat);
       else res.json(resultat);
     }catch(e){
-      if(e instanceof Refus)res.status(e.status).json({error:e.motif});
+      if(e instanceof Refus||e instanceof RefusDiffusion)res.status(e.status).json({error:e.motif});
       else next(e);
     }finally{c.release();}
   });
