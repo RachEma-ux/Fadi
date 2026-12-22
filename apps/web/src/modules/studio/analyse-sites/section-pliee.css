@@ -35,18 +35,77 @@
 
 .analyse-sites .as-section-titre {
   font-weight: 600;
+  /* Icône d'une section (Projet, Destinataires, Contextes GeoData) : sur la ligne du titre, séparée d'un espace. */
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-section-titre > svg {
+  flex: none;
 }
 
 .analyse-sites .as-section-ligne {
   grid-column: 2;
   opacity: .75;
   font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .analyse-sites .as-section-corps {
   padding: 0 .75rem .75rem;
+}
+
+/* Résumé d'état (règle du 22.12.2026) : jamais coupé, il passe à la ligne. */
+.analyse-sites .as-section-ligne-entiere {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Références techniques : identifiants et empreintes entiers, coupés n'importe où plutôt que de déborder à 390 px. */
+.analyse-sites .as-references-techniques code {
+  overflow-wrap: anywhere;
+}
+
+/* Visa du 22.12.2026 (17 h 12) : « Références techniques » prend la flèche commune des sections pliées. */
+.analyse-sites .as-references-techniques > summary {
+  display: flex;
+  /* Relecture du 22.12.2026 (P3) : cible tactile de 44 px, comme les autres sections. */
+  min-height: 44px;
+  align-items: center;
+  gap: .4rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-references-techniques > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-references-techniques > summary > svg {
+  flex: none;
+  color: var(--acc);
+}
+
+.analyse-sites .as-references-techniques[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+/* Même visa : une carte qui ne tient qu'une section pliée n'ajoute pas son propre cadre (un seul cadre). */
+.analyse-sites :is(article, aside):has(> .as-section-pliee:only-child),
+.as-presenter .as-presenter-carte:has(> .as-section-pliee:only-child) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* Relecture du 22.12.2026 (P3) : la conclusion est un texte saisi, seul résumé coupé, à deux lignes au plus. */
+.analyse-sites [data-livrer-section="conclusion"] > summary > .as-section-ligne {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }

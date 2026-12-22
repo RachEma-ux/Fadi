@@ -65,4 +65,5 @@ export const MOTIFS_MOBILITE: Readonly<Record<string, string>> = {
   "revision-site": "Révision du site modifiée : reprenez le contexte de l’étude.",
   "position-site-non-evaluee": "Position du site non évaluée : départ sur réseau impossible.",
   indisponible: "Source ou service indisponible.",
+  "reponse-illisible": "Réponse du calcul illisible.",
 };

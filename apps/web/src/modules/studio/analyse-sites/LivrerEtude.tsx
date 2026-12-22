@@ -6,15 +6,20 @@
  * les autres Studios sont « Non qualifié » avec leur motif). Aucun raccourci clavier propre : boutons seuls, chacun
  * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
  */
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
-  type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
+  type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
-import { MESSAGES_LIVRER as M } from "./messages";
+import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
+import { ReferencesTechniques } from "./ReferencesTechniques";
+import { SectionPliee } from "./SectionPliee";
+import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
+import { remplir } from "./messages-recit";
+import { erreurProjet, limiteEnAttente, resumeLimites } from "./etats-sections";
 import "./livrer-etude.css";
 
 const API_ETUDES = "/studio05/api/studies";
@@ -24,6 +29,8 @@ interface Etat {
   revisionCourante: number | null;
   publications: PublicationListee[];
   transmissions: Transmission[];
+  /** Ce que la publication de la révision donnerait, lu avant l'envoi ; `null` si l'aperçu n'a pas pu être lu. */
+  apercu: ApercuPublication | null;
 }
 
 type Lecture = { etat: "chargement" | "erreur" } | ({ etat: "pret" } & Etat);
@@ -39,6 +46,14 @@ const BADGES: Record<Transmission["etat"] | "aucune", { classe: string; texte: s
   "non-validee": { classe: "alerte", texte: M.proposee },
   approuvee: { classe: "ok", texte: M.approuvee },
   retiree: { classe: "refus", texte: M.retiree },
+};
+
+/** Résumé de la section Destinataires : l'état de la remise au Parcours, refus compris (règle du 22.12.2026). */
+const RESUME_PARCOURS: Record<Transmission["etat"] | "aucune", string> = {
+  aucune: M.resumeParcoursAucune,
+  "non-validee": M.resumeParcoursProposee,
+  approuvee: M.resumeParcoursApprouvee,
+  retiree: M.resumeParcoursRetiree,
 };
 
 function telecharger(nom: string, contenu: string) {
@@ -63,12 +78,13 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [enCours, setEnCours] = useState(false);
   const [statut, setStatut] = useState("");
   type Zone = "projet" | "publier" | "publications" | "destinataires";
-  const [refus, setRefus] = useState<{ zone: Zone; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
+  const [refus, setRefus] = useState<{ zone: Zone; code?: string; message: string; cartes: CarteRefusee[] } | null>(null);
   const [statutZone, setStatutZone] = useState<Zone>("publier");
   const [vue, setVue] = useState<PublicationLue | null>(null);
   const [impression, setImpression] = useState(false);
   const controleur = useRef<AbortController | null>(null);
   const chemin = etude ? API_ETUDES + "/" + encodeURIComponent(etude.id) : null;
+  const revisionEtude = etude?.revision ?? null;
 
   useEffect(() => {
     if (!chemin) return;
@@ -90,13 +106,23 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal }));
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions });
+        // Aperçu de la publication : un motif connu avant l'envoi. Sa lecture manquée n'empêche rien (le serveur
+        // refuse de toute façon à l'envoi, avec le même motif).
+        let apercu: ApercuPublication | null = null;
+        if (revisionEtude !== null) {
+          try {
+            apercu = lireApercuPublication(await apiRequest<unknown>(chemin + "/apercu-publication/" + revisionEtude, { cache: "no-store", signal: c.signal }));
+          } catch {
+            apercu = null;
+          }
+        }
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, apercu });
       } catch {
         if (!c.signal.aborted) setLecture({ etat: "erreur" });
       }
     })();
     return () => c.abort();
-  }, [chemin, generation]);
+  }, [chemin, revisionEtude, generation]);
 
   // Autre étude : la liste des projets lue pour la précédente est abandonnée.
   useEffect(() => {
@@ -137,7 +163,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
       await action();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setRefus({ zone, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
+      setRefus({ zone, code, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
     } finally {
       setEnCours(false);
     }
@@ -165,7 +191,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     );
   }
 
-  const { rattachement: r, publications, transmissions } = lecture;
+  const { rattachement: r, publications, transmissions, apercu: apercuPublication } = lecture;
+  const motifPublication = apercuPublication && !apercuPublication.publiable ? messageRefus(apercuPublication.motif) : null;
   // Retour d'un geste, affiché dans le panneau où il a été fait.
   const retour = (zone: Zone) => (
     <>
@@ -174,7 +201,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         <div role="alert" className="as-refus">
           <p>{refus.message}</p>
           {refus.cartes.length > 0 && (
-            <ul>{refus.cartes.map((c) => <li key={c.carte}>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></li>)}</ul>
+            <ul>{refus.cartes.map((c) => <li key={c.carte}>
+              {c.phrase ? <>{c.couche && <><strong translate="no">{c.couche}</strong> · </>}<span>{c.phrase}</span></>
+                : <>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></>}
+            </li>)}</ul>
           )}
         </div>
       )}
@@ -189,8 +219,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   return (
     <div className="as-livrer">
       <div className="as-livrer-panneaux">
-        <section className="as-panneau" aria-labelledby="as-livrer-projet">
-          <h2 id="as-livrer-projet"><Icon name="folder" size={18} />{M.projet}</h2>
+        <SectionPliee data-livrer-section="projet" titre={<><Icon name="folder" size={18} />{M.projet}</>} entier
+          ouvrirSi={erreurProjet(refus?.zone, projets.etat) !== null} resume={erreurProjet(refus?.zone, projets.etat) ?? (!r.rattachee ? M.nonRattachee
+            : r.lecture && projetTexte ? <><span>{M.rattachee}</span> · <span translate="no">{projetTexte}</span></>
+            : <><span>{M.rattachee}</span> · <span>{M.projetMasque}</span></>)}>
           {r.rattachee ? (
             <>
               <p>
@@ -231,16 +263,22 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             </>
           )}
           {retour("projet")}
-        </section>
+        </SectionPliee>
 
         <section className="as-panneau" aria-labelledby="as-livrer-publier">
           <h2 id="as-livrer-publier"><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
           <p className="as-aide">{M.publicationFigeeAide}</p>
-          <label>
-            {M.conclusionAuteur}
-            <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
-          </label>
-          <h3>{M.limitesDossier}</h3>
+          {/* La conclusion est un texte saisi : seul résumé qui peut être coupé. */}
+          <SectionPliee data-livrer-section="conclusion" titre={M.conclusion}
+            ouvrirSi={refus?.code === "redaction"}
+            resume={conclusion.trim() ? <span translate="no">{conclusion.trim()}</span> : M.aucuneConclusion}>
+            <label>
+              {M.conclusionAuteur}
+              <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+            </label>
+          </SectionPliee>
+          <SectionPliee data-livrer-section="limites" titre={M.limitesDossier} entier
+            ouvrirSi={refus?.code === "redaction"} resume={resumeLimites(limites.length, limite)}>
           <p className="as-aide">{M.limitesServeur}</p>
           {limites.length > 0 && (
             <ul className="as-limites">
@@ -257,11 +295,12 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             <input value={limite} maxLength={2000} onChange={(e) => setLimite(e.target.value)} />
           </label>
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
+          </SectionPliee>
           <div className="as-livrer-actions">
-            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours} onClick={() => void geste("publier", async () => {
+            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null || limiteEnAttente(limite)} onClick={() => void geste("publier", async () => {
               const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
               if (!corps) {
-                setRefus({ zone: "publier", message: M.refusRedaction, cartes: [] });
+                setRefus({ zone: "publier", code: "redaction", message: M.refusRedaction, cartes: [] });
                 return;
               }
               await apiRequest(chemin + "/publications", { method: "POST", body: JSON.stringify(corps) });
@@ -269,24 +308,35 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               recharger();
             })}>{M.publier}</Bouton>
           </div>
+          {motifPublication && <p className="as-refus" role="status" data-livrer-motif-publication>{motifPublication}</p>}
+          {limiteEnAttente(limite) && <p className="as-refus" role="status" data-livrer-motif-limite="">{M.motifLimiteNonAjoutee}</p>}
+          {apercuPublication?.publiable && apercuPublication.zoneEtude && (
+            <p className="as-aide" data-livrer-zone-etude>
+              <span>{M.apercuZoneEtude}</span> <LigneZoneEtude zone={apercuPublication.zoneEtude} />. <span>{M.apercuZoneEtudeLimite}</span>
+            </p>
+          )}
           {retour("publier")}
         </section>
 
-        <section className="as-panneau" aria-labelledby="as-livrer-publications">
-          <h2 id="as-livrer-publications"><Icon name="file" size={18} />{M.publications}</h2>
+        <SectionPliee data-livrer-section="publications" titre={<><Icon name="file" size={18} />{M.publications}</>} entier
+          ouvrirSi={refus?.zone === "publications"} resume={refus?.zone === "publications" ? M.resumeRefus
+            : cible === null ? M.aucunePublication
+            : remplir(M.publicationResume, String(cible.revision), lecture.revisionCourante === cible.revision ? M.aJour : M.posterieure)}>
           {publications.length === 0 ? <p className="as-aide">{M.aucunePublication}</p> : (
             <ul className="as-publications">
               {publications.map((p) => (
                 <li key={p.id}>
                   <dl>
                     <dt>{M.revision}</dt><dd className="as-mono">{p.revision}</dd>
-                    <dt>{M.empreinte}</dt><dd className="as-mono" title={p.empreinte}>{p.empreinte.slice(0, 4)}…{p.empreinte.slice(-4)}</dd>
                     <dt>{M.publiee}</dt><dd>{new Date(p.publieLe).toLocaleString("fr-CH", { timeZone: "Europe/Zurich" })}</dd>
                     <dt>{M.etat}</dt>
                     <dd>{lecture.revisionCourante === p.revision
                       ? <span className="as-badge ok">{M.aJour}</span>
                       : <span className="as-badge alerte">{M.posterieure}</span>}</dd>
                   </dl>
+                  {/* Règle du 22.12.2026 : l'empreinte, identifiant technique, se lit dans « Références techniques », entière. */}
+                  <ReferencesTechniques titre={M.referencesTechniques} libelle={M.empreinte} data-livrer-publication-empreinte=""
+                    lignes={[{ cle: p.id, texte: p.empreinte }]} />
                   <div className="as-livrer-actions">
                     <Bouton icone="review" disabled={enCours} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
                     <Bouton icone="studio-print" disabled={enCours || impression} onClick={() => void geste("publications", async () => {
@@ -304,10 +354,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           )}
           <p className="as-aide">{M.exportPasRemise}</p>
           {retour("publications")}
-        </section>
+        </SectionPliee>
 
-        <section className="as-panneau" aria-labelledby="as-livrer-destinataires">
-          <h2 id="as-livrer-destinataires"><Icon name="arrow-right" size={18} />{M.destinataires}</h2>
+        <SectionPliee data-livrer-section="destinataires" titre={<><Icon name="arrow-right" size={18} />{M.destinataires}</>} entier
+          ouvrirSi={refus?.zone === "destinataires" || remise?.etat === "retiree"}
+          resume={refus?.zone === "destinataires" ? M.resumeRefus : RESUME_PARCOURS[remise?.etat ?? "aucune"]}>
           <div className="as-destinataire">
             <p><strong>{M.parcours}</strong> <span className={"as-badge " + badge.classe}>{badge.texte}</span></p>
             {!cible ? <p className="as-aide">{M.choisirPublication}</p> : (
@@ -342,7 +393,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             </div>
           ))}
           {retour("destinataires")}
-        </section>
+        </SectionPliee>
 
       </div>
 
@@ -355,22 +406,31 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <h2>{vue.rapport.cadre.nom ? <span translate="no">{vue.rapport.cadre.nom}</span> : M.sansTitre}</h2>
               <p translate="no">{vue.rapport.cadre.question}</p>
               <p translate="no">{[vue.rapport.cadre.territoire, vue.rapport.cadre.phase, vue.rapport.cadre.scenario].filter(Boolean).join(" · ")}</p>
+              {vue.rapport.zoneEtude && <p data-livrer-vue-zone-etude><LigneZoneEtude zone={vue.rapport.zoneEtude} /></p>}
               <h3>{M.sources}</h3>
-              <ul>{vue.rapport.sources.map((s) => (
-                <li key={s.id}>{s.titre && <span translate="no">{s.titre} · </span>}<code>{s.id} / {s.empreinte}</code></li>
-              ))}</ul>
+              {vue.rapport.sources.length === 0 ? <p>{M.aucuneSourceRetenue}</p> : <ul>{vue.rapport.sources.map((s) => (
+                <li key={s.id}>{s.titre ? <span translate="no">{s.titre}</span> : <span>{M.sourceSansTitre}</span>}</li>
+              ))}</ul>}
+              {/* Visa du 22.12.2026 : identifiant et empreinte entière de chaque source citée, dans une section pliée. */}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-livrer-references-sources="" impression={impression}
+                lignes={vue.rapport.sources.map((s) => ({ cle: s.id, texte: `${s.id} / ${s.empreinte}` }))} />
               <h3>{M.recit}</h3>
-              {vue.rapport.recit.length === 0 ? <p>{M.aucune}</p> : (
+              {vue.rapport.recit.length === 0 ? <p>{M.aucun}</p> : (
                 <ol>{vue.rapport.recit.map((c) => <li key={c.id}>
                   <strong>{c.titre ? <span translate="no">{c.titre}</span> : <span data-livrer-titre-defaut="">{titreAffiche(c)}</span>}</strong>
                   {c.legende && <> · <span translate="no">{c.legende}</span></>}
+                  {c.genre === "resultat" && <Mesure mesure={vue.rapport.mesures.find((m) => m.carte === c.id)} />}
                 </li>)}</ol>
               )}
               <h3>{M.limites}</h3>
               <ul>
                 {vue.rapport.obligatoires.map((l) => <li key={l.code}>{l.texte}</li>)}
+                {limitesDesMesures(vue.rapport).map((l) => <li key={"m" + l}>{l}</li>)}
                 {vue.rapport.declarees.map((l, i) => <li key={"d" + i} translate="no">{l}</li>)}
               </ul>
+              {vue.rapport.obligatoires.length + limitesDesMesures(vue.rapport).length + vue.rapport.declarees.length === 0 && <p>{M.aucune}</p>}
+              <ReferencesTechniques titre={P.referencesTechniques} libelle={P.references} data-livrer-references-mesures="" impression={impression}
+                lignes={vue.rapport.mesures.flatMap((m) => m.references.map((texte, i) => ({ cle: m.carte + i, texte })))} />
               <h3>{M.conclusion}</h3>
               {vue.rapport.conclusion ? <p translate="no">{vue.rapport.conclusion}</p> : <p>{M.aucune}</p>}
               <h3>{M.statuts}</h3>
@@ -381,4 +441,23 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
       </div>
     </div>
   );
+}
+
+/** Mesure figée d'une carte « résultat » : valeurs et unités, méthode, date ; ou « Non évalué : motif » (ASP-L16-7). */
+function Mesure({ mesure }: { mesure: MesurePubliee | undefined }) {
+  const absente = mesureNonEvaluee(mesure);
+  return (
+    <dl className="as-mesure-publiee" data-livrer-mesure="">
+      {absente !== null ? <><dt>{P.valeur}</dt><dd>{absente}</dd></>
+        : mesure!.valeurs!.map((v) => <Fragment key={v.libelle}><dt>{v.libelle}</dt><dd>{v.texte}</dd></Fragment>)}
+      {mesure && <><dt>{P.perimetre}</dt><dd>{P.zoneEtude}</dd>
+        <dt>{P.periode}</dt><dd>{mesure.periode === null ? P.periodeNonEvaluee : <span translate="no">{mesure.periode}</span>}</dd>
+        <dt>{P.methode}</dt><dd>{mesure.methode}</dd><dt>{P.date}</dt><dd>{dateMesure(mesure.mesureLe)}</dd></>}
+    </dl>
+  );
+}
+
+/** Zone d'étude à l'écran : libellé traduit, nom saisi jamais traduit, surface écrite à la française. */
+function LigneZoneEtude({ zone }: { zone: ZoneEtudeLue }) {
+  return <><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(zone.nom)}>{zone.nom}</span>, <span>{surfaceZoneEtude(zone)}</span></>;
 }

@@ -174,6 +174,16 @@ export function CarteRetenue({ reference, lecture, enCours, annonce, importe, re
   );
 }
 
+/** Résumé d'une ligne de la section : jeux retenus dans l'étude, puis jeux préparés dans GeoData (aucun nombre inventé). */
+export function resumeContextes(retenus: number, liste: { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: readonly unknown[] }): string {
+  const nb = (n: number) => n.toLocaleString("fr-FR");
+  const retenu = retenus === 0 ? "Aucun jeu retenu dans l'étude" : retenus === 1 ? "1 jeu retenu dans l'étude" : `${nb(retenus)} jeux retenus dans l'étude`;
+  if (liste.etat === "chargement") return `${retenu} · Chargement…`;
+  if (liste.etat === "erreur") return `${retenu} · Jeux de contexte illisibles`;
+  const n = liste.valeur.length;
+  return `${retenu} · ${n === 0 ? "aucun jeu préparé dans GeoData" : n === 1 ? "1 jeu préparé dans GeoData" : `${nb(n)} jeux préparés dans GeoData`}`;
+}
+
 export function ContextesGeoData({ retenus, modifierRetenus }: {
   /** Jeux retenus par le brouillon de l'étude (références seulement). */
   retenus: readonly ContexteGeoDataStudio05[];
@@ -306,7 +316,10 @@ export function ContextesGeoData({ retenus, modifierRetenus }: {
 
   return (
     <section aria-labelledby="as-contextes-geodata" className="as-contextes-geodata">
-      <h2 id="as-contextes-geodata"><IconeAnalyse nom="file-import" taille={22} /> Contextes GeoData</h2>
+      {/* Règle du 22.12.2026 : section pliée par défaut, résumé d'état jamais coupé ; une lecture en échec l'ouvre. */}
+      <SectionPliee data-donnees-section="contextes" entier ouvrirSi={liste.etat === "erreur"}
+        titre={<><IconeAnalyse nom="file-import" taille={22} /><span id="as-contextes-geodata">Contextes GeoData</span></>}
+        resume={resumeContextes(retenus.length, liste)}>
       <p>Jeux de contexte préparés dans GeoData, Cartes thématiques, Données, Mettre à disposition. Seules les couches prêtes sont importées, avec leur provenance.</p>
       {retenus.length > 0 && (
         <section aria-labelledby="as-contextes-retenus">
@@ -333,6 +346,7 @@ export function ContextesGeoData({ retenus, modifierRetenus }: {
           annonce={annonces[j.id] ?? null} importe={imports[j.id] ?? null}
           basculer={(o) => basculer(j.id, o)} importer={() => importer(j)} relire={() => recompter(j.id)} />
       ))}
+      </SectionPliee>
     </section>
   );
 }

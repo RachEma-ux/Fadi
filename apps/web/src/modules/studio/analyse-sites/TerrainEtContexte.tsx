@@ -3,6 +3,7 @@ import { SITE_OBSERVATION_LABELS, type SelectionContexteStudio05 } from "@parcou
 import { apiRequest } from "../../../lib/api";
 import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";
 import { lireZone, rolesZones, surfacesParcelle, type RoleZone, type ZoneGeoData } from "./contexte-terrain";
+import { NomSite, NomZone } from "./NomsContexte";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 import { ProfilTerrain } from "./ProfilTerrain";
@@ -50,12 +51,12 @@ function ResumeContexte({ selectionContexte, contexteIndisponible, modifierConte
         <ul>
           <li>
             <strong>{M.site}</strong>{" "}
-            <code translate="no">{selectionContexte.site.id} / {selectionContexte.site.revision}</code>
+            <NomSite site={selectionContexte.site} />
           </li>
           {selectionContexte.zones.map(({ role, zone }) => (
             <li key={role}>
               <strong id={resumeId + "-" + role}>{titresZone[role]}</strong>{" "}
-              <code translate="no">{zone.id} / {zone.revision}</code>{" "}
+              <NomZone zone={zone} />{" "}
               <button type="button" aria-describedby={resumeId + "-" + role} onClick={() => modifierContexte({
                 ...selectionContexte,
                 zones: selectionContexte.zones.filter(item => item.role !== role),
@@ -136,7 +137,7 @@ function ZonesLecture({ selectionContexte, modifierContexte }: ContexteTerrainPr
             {zone && (
               <>
                 <dl>
-                  <dt>{M.zone}</dt><dd translate="no">{zone.nom} / {zone.id}</dd>
+                  <dt>{M.zone}</dt><dd translate="no">{zone.nom}</dd>
                   <dt>{M.revision}</dt><dd>{zone.revision}</dd>
                   <dt>{M.repere}</dt><dd><code>{zone.crs}</code></dd>
                   <dt>{M.surfaceEllipsoidale}</dt><dd>{aire(zone.aireEllipsoidaleM2)}</dd>

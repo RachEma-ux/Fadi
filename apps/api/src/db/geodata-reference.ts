@@ -69,6 +69,7 @@ import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
+import { chargerCatalogueGlobe, ligneBilanCatalogueGlobe } from "../lib/studio05-catalogues.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 
 /** Sources provisoires admises sur cet environnement (D-GD-54, `GEODATA_SOURCES_PROVISOIRES=oui`). */
@@ -324,6 +325,7 @@ async function archiver() {
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
     await chargerFournisseurs(pool);
+    await catalogueGlobe(pool);
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;
@@ -359,6 +361,15 @@ async function catalogueColorgram(pool: Pool) {
     console.log(ligneBilanCatalogueColorgram(await chargerCatalogueColorgram(pool, dossierFiches())));
   } catch (e) {
     console.error(`Catalogue Colorgram non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** Catalogue du globe de Studio 05 (ASP-L16-1), s'il est livré ; une erreur est signalée sans arrêter la chaîne d'import. */
+async function catalogueGlobe(pool: Pool) {
+  try {
+    console.log(ligneBilanCatalogueGlobe(await chargerCatalogueGlobe(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Catalogue du globe non chargé : ${e instanceof Error ? e.message : e}`);
   }
 }
 

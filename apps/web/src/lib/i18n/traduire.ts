@@ -164,6 +164,11 @@ export class Traducteur {
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
 
+  /** Traduction propre à un contexte (clé « mot [contexte] ») ; null si le dictionnaire n'en donne pas. */
+  enContexte(texte: string, contexte: string): string | null {
+    return this.exact.get(`${texte.trim()} [${contexte}]`) ?? null;
+  }
+
   /**
    * Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. `catalogueAnglais` :
    * le texte est affiché sous la racine de la Planche (`ZONE_CATALOGUE_ANGLAIS`), où un texte déjà écrit par son

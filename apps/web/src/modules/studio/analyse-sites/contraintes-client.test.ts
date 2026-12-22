@@ -59,14 +59,14 @@ describe("lecture des constats documentaires", () => {
 it("ne retient que les couches surfaciques publiées, qualifiées et documentaires, sur toutes les pages", async () => {
   const couche = (id: string, plus: object = {}, version: object = {}) => ({
     id, titre: id, typeGeometrie: "polygone", proprietesExposees: ["studio05_nature"],
-    version: { id: "v-" + id, etat: "publiee", qualification: { etat: "qualifiee" }, ...version }, ...plus,
+    version: { id: "v-" + id, libelle: "Version " + id, etat: "publiee", qualification: { etat: "qualifiee" }, ...version }, ...plus,
   });
   api.mockResolvedValueOnce({ couches: [
     couche("a"), couche("b", { typeGeometrie: "ligne" }), couche("c", { proprietesExposees: [] }),
     couche("d", {}, { etat: "retiree" }), couche("e", {}, { qualification: { etat: "provisoire" } }),
   ], suivant: 200 }).mockResolvedValueOnce({ couches: [couche("f")], suivant: null });
   expect(await lireCouchesDocumentaires(new AbortController().signal)).toEqual([
-    { id: "a", titre: "a", version: "v-a" }, { id: "f", titre: "f", version: "v-f" },
+    { id: "a", titre: "a", version: "v-a", libelle: "Version a" }, { id: "f", titre: "f", version: "v-f", libelle: "Version f" },
   ]);
   expect(api.mock.calls[1]![0]).toBe("/geodata/api/catalogue?debut=200");
 });

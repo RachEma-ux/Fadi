@@ -31,6 +31,7 @@
   font-size: 14px;
   margin: 14px 0 4px;
 }
+.analyse-sites .as-choisir-fichier,
 .analyse-sites .as-livrer button {
   display: inline-flex;
   align-items: center;
@@ -81,6 +82,18 @@
   margin: 0;
 }
 .as-publications dd { margin: 0; }
+.as-mesure-publiee {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 2px 16px;
+  margin: 6px 0 10px;
+}
+.as-mesure-publiee dd { margin: 0; }
+/* À l'étroit, la valeur passe sous son libellé au lieu d'être coupée. */
+@media (max-width: 540px) {
+  .as-mesure-publiee { grid-template-columns: minmax(0, 1fr); }
+  .as-mesure-publiee dd { margin-bottom: 6px; }
+}
 .as-destinataire {
   border-top: 1px solid var(--line);
   padding-top: 10px;

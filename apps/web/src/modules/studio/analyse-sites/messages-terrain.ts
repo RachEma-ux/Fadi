@@ -44,6 +44,7 @@ export const MESSAGES_TERRAIN = {
   repereNonQualifie: "Repère non qualifié.",
   revision: "Révision",
   site: "Site",
+  referencesTechniques: "Références techniques",
   siteIndisponible: "Site indisponible.",
   source: "Source",
   sourcePosition: "Source de la position",

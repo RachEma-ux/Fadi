@@ -1,6 +1,7 @@
 // Parcours J1 dans le shell Studio 05, avec les lectures HTTP de recette.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
@@ -77,8 +78,7 @@ try {
 
   await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=analyser");
   const studio = page.locator(".analyse-sites");
-  const rail = studio.locator("#as-liste-familles");
-  const ouvrir = (nom) => rail.getByRole("button", { name: nom }).click();
+  const ouvrir = async (nom) => (await listeFamilles(studio)).getByRole("button", { name: nom }).click();
   const valeur = (racine, nom) => racine.locator("dt").filter({ hasText: new RegExp("^" + nom + "$") })
     .locator("xpath=following-sibling::dd[1]");
   const siteSelecteur = studio.getByRole("combobox", { name: "Site", exact: true });

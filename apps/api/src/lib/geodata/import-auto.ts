@@ -16,7 +16,8 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export interface EtatImportAuto {
-  etat: "desactive" | "en-cours" | "termine" | "echec";
+  /** « incomplet » : la chaîne est allée au bout, mais au moins un chargement a été refusé ; `message` le nomme. */
+  etat: "desactive" | "en-cours" | "termine" | "incomplet" | "echec";
   debut: string | null;
   fin: string | null;
   /** Bilan lisible : versions préparées, publiées, retirées, fiches déjà présentes ; ou motif de l'échec. */
@@ -54,6 +55,14 @@ export function bilanImport(sortie: string): string {
   return `${archive ? `${archive} ` : ""}${n(/^Version préparée/gm)} version(s) préparée(s), ${n(/^Version \S+ publiée/gm)} publiée(s), ${n(/^Retrait :/gm)} retirée(s), ${n(/^Version déjà présente/gm)} fiche(s) déjà en base.`;
 }
 
+/**
+ * Chargements refusés sans arrêter la chaîne d'import (`geodata-reference.js` les écrit sur la sortie d'erreur : « Catalogue
+ * du globe non chargé : motif »). `nom` va dans l'état public ; `motif`, qui peut citer un fichier, au journal seulement.
+ */
+export function chargementsRefuses(erreurs: string): { nom: string; motif: string }[] {
+  return [...erreurs.matchAll(/^(\S.* non chargée?s?(?: \([^)\n]*\))?|Retrait refusé) : (.*)$/gm)].map(([, nom, motif]) => ({ nom: nom!, motif: motif! }));
+}
+
 export function lancerImportAuto(env: Record<string, string | undefined> = process.env, script = fileURLToPath(new URL("./geodata-reference.js", import.meta.url))): void {
   if (env["GEODATA_ENABLED"] === "false") return;
   if (env["GEODATA_IMPORT_AUTO"]?.trim() === "non") { etat = { etat: "desactive", debut: null, fin: null, message: "GEODATA_IMPORT_AUTO=non : import automatique désactivé." }; return; }
@@ -73,20 +82,30 @@ function executer(script: string, args: string[], env: Record<string, string | u
   etat = { etat: "en-cours", debut, fin: null, message: enCours };
   let sortie = "";
   let erreurs = "";
+  let reste = "";
+  const refus: { nom: string; motif: string }[] = [];
   const enfant = spawn(process.execPath, [script, ...args], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   enfantCourant = enfant;
   enfant.stdout.on("data", (b: Buffer) => { sortie += b.toString(); if (sortie.length > 2_000_000) sortie = sortie.slice(-1_000_000); });
-  enfant.stderr.on("data", (b: Buffer) => { erreurs = (erreurs + b.toString()).slice(-4000); });
+  enfant.stderr.on("data", (b: Buffer) => { 
+    erreurs = (erreurs + b.toString()).slice(-4000);
+    // Les refus sont relevés au fil de l'eau : la fin seule des erreurs est gardée.
+    const lignes = (reste + b.toString()).split("\n");
+    reste = lignes.pop()!.slice(-4000);
+    if (refus.length < 20) refus.push(...chargementsRefuses(lignes.join("\n")));
+  });
   enfant.on("close", (code) => {
     if (enfantCourant === enfant) enfantCourant = null;
     if (etat.etat !== "en-cours") return; // interrompu par l'arrêt de l'API : état déjà consigné
     const fin = new Date().toISOString();
-    const bilan = bilanImport(sortie) + note;
+    refus.push(...chargementsRefuses(reste));
+    const nommes = [...new Set(refus.map((r) => r.nom))];
+    const bilan = bilanImport(sortie) + (nommes.length ? ` Refusé : ${nommes.join(", ")} ; motif au journal du serveur.` : "") + note;
     etat = code === 0
-      ? { etat: "termine", debut, fin, message: bilan }
+      ? { etat: refus.length ? "incomplet" : "termine", debut, fin, message: bilan }
       : { etat: "echec", debut, fin, message: `${bilan} Dernière erreur : ${erreurs.trim().split("\n").filter(Boolean).slice(-2).join(" ").slice(0, 600) || `code ${code}`}` };
     // eslint-disable-next-line no-console
-    console.log(JSON.stringify({ level: code === 0 ? "info" : "error", message: "geodata_import_auto", etat: etat.etat, detail: etat.message }));
+    console.log(JSON.stringify({ level: code === 0 && !refus.length ? "info" : "error", message: "geodata_import_auto", etat: etat.etat, detail: etat.message, ...(refus.length ? { refus: refus.map((r) => `${r.nom} : ${r.motif.slice(0, 300)}`) } : {}) }));
   });
   enfant.on("error", (e) => { etat = { etat: "echec", debut, fin: new Date().toISOString(), message: `Lancement impossible : ${e.message}` }; });
 }

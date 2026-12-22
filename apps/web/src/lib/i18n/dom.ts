@@ -37,7 +37,9 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
     if (ecrits.get(n) === v) return;
     if (n.parentElement && TEXTE_EXCLU.has(n.parentElement.tagName)) return;
     if (exclu(n.parentNode)) return;
-    const tr = t.traduire(v, dansZone(n.parentElement));
+    // Un même mot peut se traduire autrement selon son contexte : la clé « mot [contexte] » passe avant « mot ».
+    const contexte = n.parentElement?.getAttribute("data-contexte");
+    const tr = (contexte && t.enContexte(v, contexte)) || t.traduire(v, dansZone(n.parentElement));
     if (tr !== v) {
       ecrits.set(n, tr);
       n.nodeValue = tr;

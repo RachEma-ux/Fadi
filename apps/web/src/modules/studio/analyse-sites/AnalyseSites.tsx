@@ -12,18 +12,24 @@ import {
   type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
 import { useAuth } from "../../../lib/auth-context";
+import { Icon } from "../../../components/Icon";
 import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
+import { globeInitial } from "./etat-globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
+import { remplir } from "./messages-recit";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useApercuVariantes } from "./apercu-variantes";
 import { useComparaisonRevision } from "./comparaison-client";
-import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe, type MesureRefusee } from "./variantes-client";
+import { refusDeLEtude, type RefusSignales } from "./demande-courante";
+import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
-import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
+import {
+  couleursInitialesPresentation, creerPalettePresentation, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
+} from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
@@ -35,6 +41,8 @@ import { ContextesGeoData } from "./ContextesGeoData";
 import { SoleilSite } from "./SoleilSite";
 import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
+import { ReferencesTechniques } from "./ReferencesTechniques";
+import { SectionPliee } from "./SectionPliee";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
@@ -85,6 +93,11 @@ function exporter(nom: string, objet: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Résumé des références retenues par l'étude, accordé : « Aucune référence retenue » plutôt que « 0 ». */
+function referencesRetenues(n: number): string {
+  return n === 0 ? "Aucune référence retenue" : n === 1 ? "1 référence retenue" : `${n.toLocaleString("fr-FR")} références retenues`;
+}
+
 function SelecteurFamille({
   famille,
   choisir,
@@ -92,45 +105,43 @@ function SelecteurFamille({
   famille: number;
   choisir: (index: number) => void;
 }) {
-  const [famillesOuvertes, setFamillesOuvertes] = useState(false);
-  const boutonFamilles = useRef<HTMLButtonElement>(null);
+  // Règle du 22.12.2026 : la liste des familles est une section pliée par défaut, son résumé dit la famille courante.
+  // Sur écran étroit, choisir une famille la replie (la scène redevient visible) ; Échap la replie aussi.
+  const liste = useRef<HTMLDetailsElement>(null);
   function fermerFamilles() {
-    setFamillesOuvertes(false);
-    if (boutonFamilles.current?.getClientRects().length)
-      boutonFamilles.current.focus();
+    const d = liste.current;
+    if (!d?.open) return;
+    d.open = false;
+    d.querySelector("summary")?.focus();
   }
   return (
     <aside
       className="as-familles"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && famillesOuvertes) fermerFamilles();
+        if (e.key === "Escape") fermerFamilles();
       }}
     >
-      <button
-        ref={boutonFamilles}
-        className="as-familles-bascule"
-        aria-expanded={famillesOuvertes}
-        aria-controls="as-liste-familles"
-        onClick={() => setFamillesOuvertes((v) => !v)}
-      >
-        Familles d’analyse{" "}
-        <span aria-hidden="true">{famillesOuvertes ? "▴" : "▾"}</span>
-      </button>
-      <div id="as-liste-familles" data-ouvert={famillesOuvertes}>
-        <h2>Familles d’analyse</h2>
-        {familles.map((f, i) => (
-          <button
-            key={f}
-            aria-pressed={i === famille}
-            onClick={() => {
-              choisir(i);
-              fermerFamilles();
-            }}
-          >
-            {String(i + 1).padStart(2, "0")} · {f}
-          </button>
-        ))}
-      </div>
+      <details ref={liste} className="as-section-pliee" data-analyser-section="familles">
+        <summary>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">Familles d’analyse</span>
+          <span className="as-section-ligne as-section-ligne-entiere">{String(famille + 1).padStart(2, "0")} · {familles[famille]}</span>
+        </summary>
+        <div id="as-liste-familles" className="as-section-corps">
+          {familles.map((f, i) => (
+            <button
+              key={f}
+              aria-pressed={i === famille}
+              onClick={() => {
+                choisir(i);
+                if (window.matchMedia("(max-width: 850px)").matches) fermerFamilles();
+              }}
+            >
+              {String(i + 1).padStart(2, "0")} · {f}
+            </button>
+          ))}
+        </div>
+      </details>
     </aside>
   );
 }
@@ -164,6 +175,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     lu: ContexteSiteStudio05 | null;
     modifie: boolean;
     indisponible: boolean;
+    /** Noms du site et des zones lus avec l'étude (propriétaire seul), pour l'aperçu ; jamais enregistrés. */
+    noms?: Readonly<Record<string, string>>;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
@@ -173,13 +186,16 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
   const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
   const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
-  const [palette, setPalette] = useState(() => nouvelleSessionPalette(couleursInitialesPresentation, 0));
+  // L16-5.3 : la palette est rattachée à l'étude où elle a été choisie ; une autre étude repart de ses couleurs.
+  const [paletteRetenue, setPaletteRetenue] = useState<PaletteEtude>(() => ({
+    etude: undefined, session: nouvelleSessionPalette(couleursInitialesPresentation, 0),
+  }));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
+  const champImport = useRef<HTMLInputElement>(null);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
-  const etudePalette = useRef<string | undefined>(undefined);
   const idEtude = versionLiee?.id;
   // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
   // une mesure n'est relue que dans l'étude enregistrée qui la porte.
@@ -194,8 +210,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
   const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
   const zoneEtude = useMemo(() => contexte.indisponible ? null : zoneEtudeDe(contexte.selection), [contexte]);
-  const [mesuresRefusees, setMesuresRefusees] = useState<MesureRefusee[]>([]);
-  useEffect(() => { setMesuresRefusees([]); }, [idEtude]);
+  // Refus rattachés à l'étude qui les a rendus : un refus tardif d'une étude quittée ne s'affiche jamais sur l'étude courante.
+  const [refusSignales, setRefusSignales] = useState<RefusSignales | null>(null);
+  useEffect(() => { setRefusSignales(null); }, [idEtude]);
+  const mesuresRefusees = useMemo(() => refusDeLEtude(refusSignales, idEtude), [refusSignales, idEtude]);
   const criteresAEnregistrer = useMemo(() => {
     if (!saisieCriteres || !saisieModifiee(saisieCriteres)) return null;
     const valide = saisieValide(saisieCriteres)
@@ -213,7 +231,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         .some(c => c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
     && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId && refus.contrainteId === contrainteId
       && refus.entrees.variante.id === entrees.variante.id));
-  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
+  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false, revision: null, modifiee: false });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
   // La commande lit la saisie affichée : elle part une fois celle-ci en place.
   const [saisieAEnregistrer, setSaisieAEnregistrer] = useState<SaisieCriteres | null>(null);
@@ -264,11 +282,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
 
-  useEffect(() => {
-    if (idEtude === etudePalette.current) return;
-    etudePalette.current = idEtude;
-    setPalette(nouvelleSessionPalette(couleurs, revision));
-  }, [idEtude, couleurs, revision]);
+  const sessionOuverte = useMemo(() => nouvelleSessionPalette(couleurs, revision),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une session neuve par étude ou révision ouverte, pas à chaque couleur appliquée
+    [idEtude, paletteRetenue]);
+  const palette = paletteDeLEtude(paletteRetenue, idEtude, () => sessionOuverte);
+  const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -332,7 +350,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
   }
 
-  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
+  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
     lectureImport.current++;
     setSaisieCriteres(null);
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
@@ -340,6 +358,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setContexte({
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
+      ...(contexteLu && nomsContexte ? { noms: nomsContexte } : {}),
     });
     // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
     const {
@@ -360,7 +379,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
-    setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
+    // Rattachée au brouillon courant : l'étude liée ensuite (ou le brouillon sans étude) repart de c.couleurs.
+    setPaletteRetenue({ etude: undefined, session: nouvelleSessionPalette(c.couleurs, c.revision) });
     setRecit(c.recit);
     setImportation(null);
   }
@@ -398,9 +418,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         <Link to={adresseAnalyse("cadrer")}>
           {cadre.nom || "Analyse de sites de projets"}
         </Link>
-        <Link to="/studio/console">Console</Link>
+        <Link to="/studio/console" translate="no">Console</Link>
       </header>
-      <nav aria-label="Onglets de l’étude" onKeyDown={event => {
+      <nav aria-label="Onglets de l’étude" onFocus={event => {
+        // Un onglet à demi caché, atteint au clavier, vient en entier. Rien ne bouge sous la souris ni le doigt.
+        if (event.target.matches(":focus-visible")) event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }} onKeyDown={event => {
         if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
         const links = Array.from(event.currentTarget.querySelectorAll("a"));
         const active = links.findIndex(link => link === event.target);
@@ -424,26 +447,34 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             to={adresseAnalyse(id as Onglet)}
           >
             <small>0{i}</small>
-            {label}
+            <span data-contexte="étape">{label}</span>
           </Link>
         ))}
       </nav>
       <div className="as-context">
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
-        <span>Brouillon de session · r{revision}</span>
+        <span data-etat-etude="">
+          {enregistrement.revision === null ? <span>{M.etudeNonEnregistree}</span> : <>
+            <span>{remplir(M.revisionEnregistree, String(enregistrement.revision))}</span>
+            {enregistrement.modifiee && <> · <span>{M.modificationsNonEnregistrees}</span></>}
+          </>}
+        </span>
       </div>
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
-          globe?.catalogue
-            ? <p role="status">{M.globeIndisponible}</p>
-            : <Globe choisir={(territoire) => setForm(f => ({ ...f, territoire }))} />
+          <Globe
+            etat={globe ?? globeInitial}
+            modifier={changement => setGlobe(g => ({ ...(g ?? globeInitial), ...changement }))}
+            choisir={(territoire) => setForm(f => ({ ...f, territoire }))}
+          />
         )}
         {onglet === "cadrer" && (
           <>
             <h1>Une étude, un contexte clair.</h1>
             <div className="as-grid">
-              <section>
-                <h2>Contexte et usages du site</h2>
+              <SectionPliee titre={M.contexteUsages} entier data-cadrer-section="contexte"
+                resume={!referenceSite ? M.resumeSiteAbsent
+                  : siteCouvert(referenceSite, liaisons.sources) ? M.resumeSiteRepris : M.resumeSiteAQualifier}>
                 {referenceSite ? (
                   <>
                     <SiteRepris reference={referenceSite} />
@@ -460,7 +491,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     <p>Géométrie à référencer</p>
                   </article>
                 ))}
-              </section>
+              </SectionPliee>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -470,34 +501,42 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 }}
               >
                 <h2>Cadrage de l’étude</h2>
-                <label>
-                  Importer une configuration
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={async (e) => {
-                      const generation = ++lectureImport.current;
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      setImportation(null);
-                      setErreur("");
-                      if (!file) return;
-                      try {
-                        if (file.size > 2_000_000)
-                          throw Error("Fichier trop volumineux.");
-                        const document = lireImportEtude(JSON.parse(await file.text()));
-                        if (document.type === "site") {
-                          lireBrouillonEtude({ ...brouillon, referenceSite: document.reference });
-                        }
-                        if (generation === lectureImport.current) setImportation(document);
-                      } catch {
-                        if (generation === lectureImport.current) {
-                          setErreur(M.configurationInvalide);
-                        }
+                {/* La question de l'étude est le travail de l'étape : le formulaire reste ouvert ; l'import se plie. */}
+                <SectionPliee titre={M.importerConfiguration} entier data-cadrer-section="import"
+                  ouvrirSi={importation !== null || erreur !== ""}
+                  resume={erreur ? M.resumeImportErreur : importation ? M.resumeImportLu : M.resumeImportAucun}>
+                {/* Le bouton est celui de l'application, traduit : celui du navigateur suit la langue du navigateur. */}
+                <button type="button" className="as-choisir-fichier" onClick={() => champImport.current?.click()}>
+                  <Icon name="upload" size={16} />{M.choisirFichier}
+                </button>
+                <input
+                  ref={champImport}
+                  type="file"
+                  hidden
+                  aria-label={M.importerConfiguration}
+                  accept=".json,application/json"
+                  onChange={async (e) => {
+                    const generation = ++lectureImport.current;
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    setImportation(null);
+                    setErreur("");
+                    if (!file) return;
+                    try {
+                      if (file.size > 2_000_000)
+                        throw Error("Fichier trop volumineux.");
+                      const document = lireImportEtude(JSON.parse(await file.text()));
+                      if (document.type === "site") {
+                        lireBrouillonEtude({ ...brouillon, referenceSite: document.reference });
                       }
-                    }}
-                  />
-                </label>
+                      if (generation === lectureImport.current) setImportation(document);
+                    } catch {
+                      if (generation === lectureImport.current) {
+                        setErreur(M.configurationInvalide);
+                      }
+                    }
+                  }}
+                />
                 {erreur && <p role="alert">{erreur}</p>}
                 {importation && (
                   <article>
@@ -528,6 +567,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     <button type="button" onClick={() => setImportation(null)}>Annuler</button>
                   </article>
                 )}
+                </SectionPliee>
                 <label>
                   Nom de l’étude
                   <input
@@ -641,9 +681,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               )}
             </section>
             <aside>
-              <h2>Paramètres</h2>
-              <p>{liaisons.sources.length} références retenues</p>
-              <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
+              <SectionPliee titre="Paramètres" entier data-analyser-section="parametres" resume={referencesRetenues(liaisons.sources.length)}>
+                <p>{referencesRetenues(liaisons.sources.length)}</p>
+                <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
+              </SectionPliee>
             </aside>
           </div>
         )}
@@ -672,6 +713,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             vue={vue}
             colorgram={(
               <ColorgramEtude
+                key={idEtude ?? ""}
                 couleurs={couleurs}
                 modifierCouleurs={setCouleurs}
                 session={palette}
@@ -734,20 +776,23 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} />}
+              {contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms} />}
               <h3>{M.sourcesRetenues}</h3>
-              <ul aria-label={M.sourcesRetenues}>
+              {sourcesDossier.length === 0 && <p>{M.aucuneSourceRetenue}</p>}
+              {sourcesDossier.length > 0 && <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
                   const declaration = declarationsLiees.get(source.id);
                   return (
                     <li key={source.id}>
-                      {declaration && <span translate="no">{declaration.titre} / </span>}
-                      <code>{source.id} / {source.revision}</code>{" "}
+                      {declaration?.titre ? <span translate="no">{declaration.titre}</span> : <span>{M.sourceSansTitre}</span>}{" "}
                       {declaration?.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
+              {/* Visa du 22.12.2026 : aucun identifiant technique à l'écran hors de cette section pliée. */}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources="" impression={impression !== null}
+                lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
               <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
@@ -769,7 +814,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           confirmerContexte={confirmerContexte}
           criteres={criteresAEnregistrer}
           mesures={mesures}
-          signalerRefus={setMesuresRefusees}
+          signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           commande={commandeEnregistrer}

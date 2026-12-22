@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RevisionEtude } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 import {
+  apresRecherche,
   couplesSite,
   declarationQualifiee,
+  filtrerRegistre,
   qualifierReference,
   retenirReference,
   retirerReference,
@@ -80,11 +82,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
 
   const page = versions.etat === "prete" ? versions.valeur : null;
   const choix = page?.couches.find(couche => couche.id === selection);
-  const requeteDocumentaire = recherche.trim().toLocaleLowerCase();
-  const fiches = registre.etat === "prete"
-    ? registre.valeur.filter(fiche =>
-        (fiche.jeu_ou_service + " " + fiche.producteur).toLocaleLowerCase().includes(requeteDocumentaire))
-    : [];
+  const fiches = registre.etat === "prete" ? filtrerRegistre(registre.valeur, recherche) : [];
   const aQualifier = etat.references.filter(ref => !declarationQualifiee(ref, etat.sources));
 
   const pairesSite = [...new Map(couplesSite(referenceSite).map(source =>
@@ -161,9 +159,11 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
         <label>
           {M.rechercherSource}
           <input type="search" value={recherche} onChange={event => {
-            setRecherche(event.target.value);
-            setDeparts([0]);
-            setSelection("");
+            const suite = apresRecherche(event.target.value);
+            setRecherche(suite.recherche);
+            setDeparts(suite.departs);
+            setSelection(suite.selection);
+            setAncienne(suite.ancienne);
           }} />
         </label>
         <label>
@@ -172,7 +172,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
             <option value="">{M.choisirVersion}</option>
             {page?.couches.map(couche => (
               <option key={couche.id} value={couche.id} translate="no">
-                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle} / {couche.version.id}
+                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle}
               </option>
             ))}
           </select>

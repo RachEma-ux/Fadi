@@ -16,20 +16,26 @@
  * changée et une preuve altérée gardent le motif de la relecture.
  * Une carte indisponible refuse la publication : rien n'est cité sans avoir été relu, rien n'est retiré en silence.
  */
-import type { CarteRecit } from "@parcours/domain-model";
+import type { CarteRecit, ResultatReluSite, RevisionEtude } from "@parcours/domain-model";
 import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
 import { espacePersonnel, requete, transaction, type Executeur } from "./geodata/acces.js";
 import { referenceDe, type MotifRelecture } from "./geodata/reference-diagramme.js";
+import { memeContour } from "./geodata/zone-contour.js";
+import { motifValeursNonPubliables, type MotifValeursNonPubliables, type RetenusRevision05 } from "./studio05-valeurs-publiables.js";
 import { relireReference, transactionDiagramme, type Portee } from "../routes/geodata/diagrammes.js";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import {
   lignesResultats05, relireResultat05, type LigneRelue, type MotifRelectureResultat,
 } from "../routes/analyse-sites-resultats.js";
 
-export type MotifRecitIndisponible = MotifRelecture | "zone_absente" | "zone_divergente" | "resultat_non_enregistre";
-export interface CarteIndisponible { readonly carte: string; readonly genre: CarteRecit["reference"]["genre"]; readonly motif: MotifRecitIndisponible }
+export type MotifRecitIndisponible = MotifRelecture | "zone_absente" | "zone_divergente" | "resultat_non_enregistre" | MotifValeursNonPubliables;
+export interface CarteIndisponible {
+  readonly carte: string; readonly genre: CarteRecit["reference"]["genre"]; readonly motif: MotifRecitIndisponible;
+  /** Titre de la couche mesurée, pour que l'auteur sache laquelle est refusée ; jamais dans le rapport. */
+  readonly couche?: string;
+}
 
 type ReferenceResultat = Extract<CarteRecit["reference"], { genre: "resultat" }>;
 const estResultat = (r: CarteRecit["reference"]): r is ReferenceResultat => r.genre === "resultat";
@@ -103,10 +109,11 @@ async function confirmerResultat(ex: Executeur, espaceId: string, ligne: LigneRe
 
 async function motifZone(ex: Executeur | undefined, espaceId: string, zone: { id: string; revision: number }, verrou: boolean):
   Promise<MotifRecitIndisponible | null> {
-  const [z] = await requete<{ revision: number }>(`SELECT revision FROM geodata_zones WHERE id = $1 AND espace_id = $2
+  const [z] = await requete<{ revision: number; revision_contour: number | null }>(`SELECT revision, revision_contour FROM geodata_zones WHERE id = $1 AND espace_id = $2
     AND nature = 'zone' AND etat = 'active'${verrou ? " FOR SHARE" : ""}`, [zone.id, espaceId], ex);
   if (!z) return "zone_absente";
-  return z.revision === zone.revision ? null : "zone_divergente";
+  // Migration 0136 : seul un changement de contour depuis la révision citée la rend divergente (un renommage, non).
+  return memeContour(z, zone.revision) ? null : "zone_divergente";
 }
 
 /**
@@ -132,6 +139,32 @@ export async function confirmerRecit05(ex: Executeur, auteur: string, etude: str
     if (motif) refus.push({ carte: carte.id, genre: r.genre, motif });
   }
   return refus;
+}
+
+/**
+ * Résultats cités, par identifiant, pour les figer avec le rapport (ASP-L16-7), et cartes dont les valeurs ne se publient
+ * pas. À lire dans la transaction qui fige : `exportPermis` pose un verrou partagé sur la version de la couche, et
+ * `confirmerRecit05` confirme ensuite chaque ligne. Une carte sans ligne est laissée à cette confirmation.
+ */
+export async function resultatsCites05(ex: Executeur, auteur: string, etude: string, cartes: readonly CarteRecit[], retenus: RetenusRevision05,
+  exportPermis: (source: RevisionEtude) => Promise<boolean>): Promise<{ resultats: Map<string, ResultatReluSite>; refus: CarteIndisponible[] }> {
+  const citees = cartes.flatMap((c) => estResultat(c.reference) ? [{ carte: c.id, resultat: c.reference.resultat.id }] : []);
+  const lignes = new Map((await lignesResultats05(ex, etude, auteur, citees.map((c) => c.resultat))).map((l) => [l.id, l]));
+  const couches = new Map((lignes.size === 0 ? [] : await requete<{ id: string; titre: string; version_id: string; periode: string | null }>(`
+    SELECT c.id, c.titre, c.version_id, v.periode FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id
+     WHERE c.id = ANY($1::text[])`, [[...lignes.values()].map((l) => l.couche_id)], ex)).map((c) => [c.id, c]));
+  const resultats = new Map<string, ResultatReluSite>();
+  const refus: CarteIndisponible[] = [];
+  for (const { carte, resultat } of citees) {
+    const ligne = lignes.get(resultat);
+    if (!ligne) continue;
+    const couche = couches.get(ligne.couche_id);
+    const motif = motifValeursNonPubliables(ligne, retenus, await exportPermis({ id: ligne.version_id, revision: ligne.empreinte }));
+    if (motif) refus.push({ carte, genre: "resultat", motif, ...(couche ? { couche: couche.titre } : {}) });
+    const periode = couche?.version_id === ligne.version_id ? couche.periode?.trim() || null : null;
+    resultats.set(resultat, { resultat: ligne.resultat, mesureLe: new Date(ligne.enregistre_le).toISOString(), periode });
+  }
+  return { resultats, refus };
 }
 
 type ReferenceDiagrammeCitee = Extract<CarteRecit["reference"], { genre: "diagramme" }>["diagramme"];
