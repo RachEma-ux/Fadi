@@ -81,7 +81,7 @@ console.log("Version préparée : gdver_1");`);
       lancerImportAuto({}, script);
       const fin = await attendreFin();
       expect(fin.etat).toBe("incomplet");
-      expect(fin.message).toContain("1 version(s) préparée(s)");
+      expect(fin.message).toContain("1 version préparée");
       expect(fin.message).toContain("Refusé : Catalogue du globe non chargé ; motif au journal du serveur.");
       expect(fin.message).not.toContain("autre contenu");
       expect(JSON.parse(String(journal.mock.calls.at(-1)?.[0]))).toMatchObject({
