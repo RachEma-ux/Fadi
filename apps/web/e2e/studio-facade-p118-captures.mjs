@@ -62,7 +62,8 @@ try {
     const proches = facades.flatMap((f) => f.prochesFosse ?? []).map((c) => `${c.baieId} ${c.distanceBord}`).join(", ");
     check("aucune porte sur la trémie de la rampe ; la porte 12 près de la fosse, en information", conflits === "" && proches === "EX118-rdc-doors-12 0.539", `${conflits} | ${proches}`);
     check("10 éléments non représentés lus de la source (8 éléments, socle, couronnement), le premier parement en tête",
-      facades.every((f) => f.nonRepresentes?.length === retenu.elements.length + 2 && f.nonRepresentes.length === 10 && f.nonRepresentes[0].startsWith("parement — ")));
+      facades.every((f) => f.nonRepresentes?.length === retenu.elements.length + 2 && f.nonRepresentes.length === 10
+        && f.nonRepresentes[0].rubrique === "element" && f.nonRepresentes[0].type === "parement" && f.nonRepresentes.at(-1).rubrique === "couronnement"));
   }
   const vRdc = (await api("get", `${studio(pid)}/studies/${sid}/variants`)).body.variants.find((v) => v.name === "RDC");
   const blur = (p) => p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
@@ -135,15 +136,31 @@ try {
       const coupes = await facadeUi.locator(".as-section-ligne").evaluateAll((ls) => ls.filter((l) => l.scrollWidth > l.clientWidth + 1).map((l) => l.textContent));
       check(`${largeur} : résumés pliés entiers, aucun coupé`, coupes.length === 0, coupes.join(" | "));
       for (const s of await sous.all()) await s.locator(":scope > summary").click();
-      const texte = (await facadeUi.locator("[data-studio-facade-croisements] li").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
-      check(`${largeur} : statut de la source tel quel (non traduit), 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, parement en tête`,
+      const texte = (await facadeUi.locator("[data-studio-facade-croisements] li[data-studio-facade-croisement]").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
+      check(`${largeur} : « Statut écrit dans la source » tel quel (non traduit), 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, parement en tête`,
         (await facadeUi.locator('[data-studio-facade-statut] [translate="no"]').textContent())?.trim() === retenu.statut
         && texte.length === 11 && (await facadeUi.locator("[data-studio-facade-croisements] h5").count()) === 4
-        && texte.every((t) => /^(Fenêtre|Porte) \d+ .* croisée par .* · à \d+,\d+ m du centre EX118-/.test(t))
+        && texte.every((t) => /^(Fenêtre|Porte) \d+ .* croisée par .* · à \d+,\d+ m du centre$/.test(t))
         && (await facadeUi.locator("[data-studio-facade-conflit-rampe]").count()) === 0
         && (await facadeUi.locator("[data-studio-facade-proche-fosse]").count()) === 1
         && !texte.some((t) => t.includes(" × "))
-        && ((await facadeUi.locator('[data-studio-facade-non-representes] li[translate="no"]').first().textContent()) ?? "").startsWith("parement — "), texte[0]);
+        && ((await facadeUi.locator('[data-studio-facade-element] .as-section-titre').first().textContent()) ?? "").trim() === "Parement", texte[0]);
+      // Non représentés : une section pliée par élément, libellés d'écran ; aucune clé ni valeur brute de la source,
+      // aucune donnée laissée de côté pour ce projet. Codes du modèle repliés dans « Références du modèle ».
+      const elements = facadeUi.locator("[data-studio-facade-element]");
+      const nonRep = ((await facadeUi.locator("[data-studio-facade-non-representes]").textContent()) ?? "");
+      const bruts = ["de_z", "a_z", "metal_perfore", "travee_toute_hauteur", "joints_", "acrotere_couleur", "lames_"].filter((b) => nonRep.includes(b));
+      check(`${largeur} : 10 éléments non représentés en sections pliées, sans clé brute, aucune donnée non affichée`,
+        (await elements.count()) === 10 && bruts.length === 0 && (await facadeUi.locator("[data-studio-facade-non-affichees]").count()) === 0
+        && (await elements.evaluateAll((ds) => ds.every((d) => !d.querySelector("details").open))), `${await elements.count()} · ${bruts.join(", ")}`);
+      const lignesElements = await elements.locator(".as-section-ligne").evaluateAll((ls) => ls.filter((l) => l.scrollWidth > l.clientWidth + 1).map((l) => l.textContent));
+      check(`${largeur} : résumés des éléments entiers, aucun coupé`, lignesElements.length === 0, lignesElements.join(" | "));
+      const croisTexte = (await facadeUi.locator("[data-studio-facade-croisements] li[data-studio-facade-croisement]").allTextContents()).join(" ");
+      check(`${largeur} : codes du modèle hors du texte courant, dans « Références du modèle » replié`,
+        !croisTexte.includes("EX118-") && (await facadeUi.locator("[data-studio-facade-references]").count()) === 2
+        && (await facadeUi.locator("[data-studio-facade-references] > details").evaluateAll((ds) => ds.every((d) => !d.open))), croisTexte.slice(0, 80));
+      await elements.first().locator("summary").click();
+      await facadeUi.locator('[data-studio-facade-element="socle"] summary').click();
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-detail-${largeur}.png` });
     }

@@ -104,36 +104,47 @@ export interface FacadeRetenueP118 {
   statut: string;
   /**
    * Éléments de façade sans représentation dans studio-document/1 : chaque entrée de `elements`, puis `socle` et
-   * `couronnement`, décrits par leurs propres clés et valeurs (déclarés, jamais dessinés ni approchés).
+   * `couronnement`, avec leurs propres clés et valeurs telles que la source les écrit (déclarés, jamais dessinés ni
+   * approchés). L'écran choisit ses libellés ; rien n'est traduit ni arrondi ici.
    */
-  nonRepresentes: string[];
+  nonRepresentes: ElementNonRepresenteP118[];
+}
+/** Valeur écrite par la source : texte, nombre ou liste de textes et de nombres, telle quelle. */
+export type ValeurSourceP118 = string | number | (string | number)[];
+/** Un élément de façade non représenté, tel que la source l'écrit. */
+export interface ElementNonRepresenteP118 {
+  /** `element` : une entrée de `elements` ; `socle`, `couronnement` : les rubriques de même nom. */
+  rubrique: "element" | "socle" | "couronnement";
+  /** Type écrit par la source (`type`), ou le nom de la rubrique ; null si l'élément n'en déclare pas. */
+  type: string | null;
+  /** Autres clés, dans l'ordre de la source ; `texte` pour une rubrique écrite comme un seul texte. */
+  champs: { cle: string; valeur: ValeurSourceP118 }[];
 }
 const RUBRIQUES_NON_REPRESENTEES = ["socle", "couronnement"] as const;
-/** Valeur de la source écrite telle quelle (liste séparée par des virgules, nombre dans sa notation). */
-function valeurSource(v: unknown): string | null {
-  if (typeof v === "string") return v.trim() || null;
-  if (typeof v === "number" && Number.isFinite(v)) return String(v);
-  if (Array.isArray(v)) { const l = v.map(valeurSource).filter((x): x is string => x !== null); return l.length ? l.join(", ") : null; }
+/** Valeur de la source gardée telle quelle si elle est lisible (texte non vide, nombre fini, liste de ceux-là). */
+function valeurSource(v: unknown): ValeurSourceP118 | null {
+  if (typeof v === "string") return v.trim() ? v : null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (Array.isArray(v)) {
+    const l = v.filter((x): x is string | number => (typeof x === "string" && x.trim() !== "") || (typeof x === "number" && Number.isFinite(x)));
+    return l.length ? l : null;
+  }
   return null;
 }
-/** « clé valeur, clé valeur » pour un objet de la source, dans l'ordre de la source ; `sauf` : clés écrites ailleurs. */
-function descriptionSource(o: Brut, sauf: readonly string[] = []): string {
-  return Object.entries(o).filter(([k]) => !sauf.includes(k)).flatMap(([k, v]) => { const t = valeurSource(v); return t === null ? [] : [`${k} ${t}`]; }).join(", ");
+/** Clés et valeurs lisibles d'un objet de la source, dans son ordre ; `sauf` : clés lues ailleurs. */
+function champsSource(o: Brut, sauf: readonly string[] = []): ElementNonRepresenteP118["champs"] {
+  return Object.entries(o).filter(([k]) => !sauf.includes(k)).flatMap(([cle, v]) => { const valeur = valeurSource(v); return valeur === null ? [] : [{ cle, valeur }]; });
 }
 /** Lit le projet retenu versé ; null si la proposition ou le statut manque (le rapport dit alors « non évalué »). */
 export function lireFacadeRetenueP118(brut: unknown): FacadeRetenueP118 | null {
   if (!estObjet(brut)) return null;
   const proposition = chaine(brut["proposition"]), statut = chaine(brut["statut"]);
   if (!proposition || !statut) return null;
-  const nonRepresentes = liste(brut, "elements").map((e) => {
-    const type = chaine(e["type"]) ?? "élément";
-    const reste = descriptionSource(e, ["type"]);
-    return reste ? `${type} — ${reste}` : type;
-  });
+  const nonRepresentes: ElementNonRepresenteP118[] = liste(brut, "elements").map((e) => ({ rubrique: "element", type: chaine(e["type"]), champs: champsSource(e, ["type"]) }));
   for (const r of RUBRIQUES_NON_REPRESENTEES) {
     const v = brut[r];
-    const texte = estObjet(v) ? descriptionSource(v) : valeurSource(v);
-    if (texte) nonRepresentes.push(`${r} — ${texte}`);
+    const champs = estObjet(v) ? champsSource(v) : ((t) => (t === null ? [] : [{ cle: "texte", valeur: t }]))(valeurSource(v));
+    if (champs.length) nonRepresentes.push({ rubrique: r, type: r, champs });
   }
   return { proposition, revision: nombre(brut["revision"]), statut, nonRepresentes };
 }
@@ -347,7 +358,7 @@ export interface RapportFacadeP118 {
    */
   prochesFosse: ConflitRampeP118[] | null;
   /** Éléments de façade du projet retenu non représentés, lus dans la source ; null si elle n'a pas été lue. */
-  nonRepresentes: string[] | null;
+  nonRepresentes: ElementNonRepresenteP118[] | null;
 }
 
 const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Array.isArray(v);

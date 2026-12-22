@@ -138,16 +138,20 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     expect(lue).toMatchObject({ proposition: retenu.proposition, revision: retenu.revision, statut: retenu.statut });
     // Une entrée par élément de la source, puis le socle et le couronnement : rien n'est écrit dans le convertisseur.
     expect(lue.nonRepresentes).toHaveLength(retenu.elements.length + 2);
+    // Chaque élément garde ses clés et ses valeurs telles que la source les écrit (nombres et listes compris).
     retenu.elements.forEach((e, i) => {
-      const entree = lue.nonRepresentes[i]!;
-      expect(entree.startsWith(`${String(e["type"])} — `), entree).toBe(true);
-      for (const [k, v] of Object.entries(e)) if (k !== "type") expect(entree).toContain(`${k} ${Array.isArray(v) ? v.join(", ") : String(v)}`);
+      const { type, ...reste } = e;
+      expect(lue.nonRepresentes[i]).toEqual({ rubrique: "element", type, champs: Object.entries(reste).map(([cle, valeur]) => ({ cle, valeur })) });
     });
-    expect(lue.nonRepresentes.at(-2)).toBe(`socle — ${retenu.socle}`);
-    expect(lue.nonRepresentes.at(-1)).toBe(`couronnement — ${Object.entries(retenu.couronnement).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-    // Source changée : le rapport suit le fichier, sans texte de repli.
-    const autre = lireFacadeRetenueP118({ ...retenu, proposition: "autre", elements: [{ type: "essai", matiere: "verre" }], socle: "", couronnement: undefined })!;
-    expect(autre).toMatchObject({ proposition: "autre", nonRepresentes: ["essai — matiere verre"] });
+    expect(lue.nonRepresentes.at(-2)).toEqual({ rubrique: "socle", type: "socle", champs: [{ cle: "texte", valeur: retenu.socle }] });
+    expect(lue.nonRepresentes.at(-1)).toEqual({ rubrique: "couronnement", type: "couronnement", champs: Object.entries(retenu.couronnement).map(([cle, valeur]) => ({ cle, valeur })) });
+    // Source changée : le rapport suit le fichier, sans texte de repli ; une valeur illisible n'est pas gardée.
+    const autre = lireFacadeRetenueP118({ ...retenu, proposition: "autre", elements: [{ type: "essai", matiere: "verre", vide: "", objet: { a: 1 } }, { hauteur: 2 }], socle: "", couronnement: undefined })!;
+    expect(autre).toMatchObject({ proposition: "autre", nonRepresentes: [
+      { rubrique: "element", type: "essai", champs: [{ cle: "matiere", valeur: "verre" }] },
+      { rubrique: "element", type: null, champs: [{ cle: "hauteur", valeur: 2 }] },
+    ] });
+    expect(autre.nonRepresentes).toHaveLength(2);
     // Sans proposition ou sans statut : non lue.
     expect(lireFacadeRetenueP118({ ...retenu, statut: "" })).toBeNull();
     expect(lireFacadeRetenueP118({ ...retenu, proposition: undefined })).toBeNull();

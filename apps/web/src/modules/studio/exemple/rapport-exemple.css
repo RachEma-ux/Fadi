@@ -38,3 +38,14 @@
 .rapport-facade-id{display:block;color:#577079;font-size:11px;overflow-wrap:anywhere}
 .rapport-facade-id code{font-size:11px}
 [data-studio-facade-source] .rapport-facade-complet{margin:.1rem 0 .4rem;font-size:13px;color:#577079}
+/* Façade P.118 (r6) : éléments non représentés en sections pliées, couleur en pastille avec son code, longs textes
+   de la source dans la section ; références du modèle repliées à part. */
+[data-studio-facade-source] .rapport-facade-couleur{display:inline-flex;align-items:center;gap:6px}
+[data-studio-facade-source] .rapport-facade-pastille{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none}
+[data-studio-facade-source] .rapport-facade-couleur small{color:#577079;font-size:12px;font-variant-numeric:tabular-nums}
+[data-studio-facade-source] .rapport-facade-texte h6{margin:.5rem 0 .15rem;font-size:12px;color:#577079;font-weight:600}
+[data-studio-facade-source] .rapport-facade-texte p{margin:0;font-size:13px;overflow-wrap:anywhere}
+[data-studio-facade-source] .rapport-facade-non-affichees{margin:.4rem 0 0;font-size:12px;color:#577079}
+[data-studio-facade-source] [data-studio-facade-references]{margin-top:.5rem}
+[data-studio-facade-source] ul.rapport-facade-id{padding-left:0;list-style:none}
+[data-studio-facade-source] .rapport-facade-elements{display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem}

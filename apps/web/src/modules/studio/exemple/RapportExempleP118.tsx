@@ -1,7 +1,8 @@
-import type { CodeRefusDalleP118, CodeRefusPoteauP118, CroisementBaieP118, MotifRampeNonEvalueeP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118, CroisementBaieP118, ElementNonRepresenteP118, MotifRampeNonEvalueeP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 import { SectionPliee } from "../analyse-sites/SectionPliee";
 import type { StudioExempleRapport } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { LANGUE, LOCALE } from "../../../lib/i18n";
+import { elementAffiche, texteNonAffichees } from "./non-representes";
 import { LIBELLES_REFUS_DALLES, LIBELLES_REFUS_POTEAUX, MESSAGES_EXEMPLE_STUDIO as messages, MOTIFS_RAMPE_NON_EVALUEE } from "./messages";
 import "./rapport-exemple.css";
 
@@ -128,10 +129,44 @@ function designationPar({ famille, nom, type }: CroisementBaieP118["par"]): stri
   if (!nom) return type ?? messages.mur;
   return type && !nom.toLowerCase().includes(type.toLowerCase()) && !/^garde-corps/i.test(nom) ? `${type} ${nom}` : nom;
 }
-/** Identifiants techniques en petit, chacun dans son propre code (jamais joints par un signe). */
-const IdentifiantTechnique = ({ ids }: { ids: string[] }) => (
-  <small className="rapport-facade-id">{ids.map((id, i) => <span key={`${i}-${id}`}>{i > 0 && " · "}<code translate="no">{id}</code></span>)}</small>
-);
+/**
+ * Références du modèle (identifiants EX118-…) d'une liste de baies ou de portes : repliées à part, en petit, chacune
+ * dans son propre code ; le texte courant n'en montre aucune.
+ */
+function ReferencesModele({ lignes }: { lignes: { cle: string; designation: string; ids: string[] }[] }) {
+  if (lignes.length === 0) return null;
+  return (
+    <div data-studio-facade-references>
+      <SectionPliee titre={messages.referencesModele} resume={compte(lignes.length, messages.resumeReference, messages.resumeReferences)}>
+        <ul className="rapport-facade-id">
+          {lignes.map((l) => (
+            <li key={l.cle}><span translate="no">{l.designation}</span> : {l.ids.map((id, i) => <span key={`${i}-${id}`}>{i > 0 && " · "}<code translate="no">{id}</code></span>)}</li>
+          ))}
+        </ul>
+      </SectionPliee>
+    </div>
+  );
+}
+
+/** Un élément non représenté : section pliée, libellés d'écran, couleur en pastille, longs textes dans leur langue. */
+function ElementNonRepresente({ element }: { element: ElementNonRepresenteP118 }) {
+  const a = elementAffiche(element, LANGUE);
+  return (
+    <div data-studio-facade-element={element.rubrique}>
+      <SectionPliee titre={<span translate="no">{a.titre}</span>} resume={a.resume}>
+        <dl translate="no">
+          {a.lignes.map((l) => (
+            <div key={l.cle}><dt>{l.libelle}</dt><dd>{l.couleur
+              ? <span className="rapport-facade-couleur"><span className="rapport-facade-pastille" style={{ background: l.couleur }} aria-hidden="true" /><small>{l.valeur}</small></span>
+              : l.valeur}</dd></div>
+          ))}
+        </dl>
+        {a.textes.map((t) => <div key={t.cle} className="rapport-facade-texte"><h6 translate="no">{t.libelle}</h6><p translate="no">{t.texte}</p></div>)}
+        {a.nonAffichees > 0 && <p className="rapport-facade-non-affichees" translate="no" data-studio-facade-non-affichees={a.nonAffichees}>{texteNonAffichees(a.nonAffichees, LANGUE)}</p>}
+      </SectionPliee>
+    </div>
+  );
+}
 
 /**
  * Contrôle de la rampe sur l'étude : évalué s'il a été fait sur au moins un niveau ; sinon le motif (déclaration
@@ -173,42 +208,37 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
     ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
     ...(nonRepresentes ? [compte(nonRepresentes.length, messages.courtNonRepresente, messages.courtNonRepresentes)] : []),
   ].join(" · ");
-  const complet = [
-    compte(croisements, messages.resumeCroisement, messages.resumeCroisements),
-    ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
-    ...(nonRepresentes ? [compte(nonRepresentes.length, messages.resumeNonRepresente, messages.resumeNonRepresentes)] : []),
-  ].join(" · ");
   const Complet = ({ texte }: { texte: string }) => <p className="rapport-facade-complet">{texte}</p>;
   const ligneRampe = (c: (typeof conflits)[number], gabarit: string) => (
-    <><span translate="no">{c.nom}</span> · {designationBaie(c.baieId, c.repere)} · {gabarit.replace("{0}", metres(c.distanceBord))} <IdentifiantTechnique ids={[c.baieId]} /></>
+    <><span translate="no">{c.nom}</span> · {designationBaie(c.baieId, c.repere)} · {gabarit.replace("{0}", metres(c.distanceBord))}</>
   );
+  const reference = (nom: string, baieId: string, repere: string | null, ids: string[]) => ({ cle: `${nom}-${ids.join("-")}`, designation: `${nom} · ${designationBaie(baieId, repere)}`, ids });
   return (
     <div data-studio-facade-source>
       <SectionPliee titre={messages.facade} resume={resume}>
-        <Complet texte={complet} />
         <dl>
           <div><dt>{messages.source}</dt><dd data-studio-facade-origine>{source
             ? <><span translate="no">{source.proposition}</span>{source.revision !== null && <> · {messages.revisionSource.replace("{0}", String(source.revision))}</>}</>
             : messages.nonEvalue}</dd></div>
-          <div><dt>{messages.statut}</dt><dd data-studio-facade-statut>{statut ? <span translate="no">{statut}</span> : messages.nonEvalue}</dd></div>
+          <div><dt>{messages.statutSource}</dt><dd data-studio-facade-statut>{statut ? <span translate="no">{statut}</span> : messages.nonEvalue}</dd></div>
           <div><dt>{messages.motifsEcrits}</dt><dd data-studio-facade-motifs>{motifs}</dd></div>
         </dl>
         <div className="as-sections-pliees">
           <div data-studio-facade-croisements>
             <SectionPliee titre={messages.titreCroisements.replace("{0}", String(croisements))} resume={croisements ? compte(etages.length, messages.courtEtage, messages.courtEtages) : messages.aucunCroisement}>
-              {croisements > 0 && <Complet texte={compte(etages.length, messages.resumeEtage, messages.resumeEtages)} />}
               {etages.map(({ nom, facade }) => (
                 <section key={nom}>
                   <h5 translate="no">{nom}</h5>
                   <ul>
                     {facade.croisements.map((c, i) => (
                       <li key={`${i}-${c.baieId}-${c.par.id}`} data-studio-facade-croisement={c.baieId}>
-                        {designationBaie(c.baieId, c.repere)} {messages.croiseePar.replace("{0}", designationPar(c.par))} · {messages.distanceCentre.replace("{0}", metres(Math.abs(c.distanceCentre)))} <IdentifiantTechnique ids={[c.baieId, c.par.id]} />
+                        {designationBaie(c.baieId, c.repere)} {messages.croiseePar.replace("{0}", designationPar(c.par))} · {messages.distanceCentre.replace("{0}", metres(Math.abs(c.distanceCentre)))}
                       </li>
                     ))}
                   </ul>
                 </section>
               ))}
+              <ReferencesModele lignes={etages.flatMap(({ nom, facade }) => facade.croisements.map((c) => reference(nom, c.baieId, c.repere, [c.baieId, c.par.id])))} />
             </SectionPliee>
           </div>
           <div data-studio-facade-conflits-rampe>
@@ -217,6 +247,7 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
               {!rampeEvaluee ? <p data-studio-facade-rampe-non-evaluee>{messages.nonEvalueMotif.replace("{0}", motifRampe!)}</p> : conflits.length ? (
                 <ul>{conflits.map((c) => <li key={`${c.nom}-${c.baieId}`} data-studio-facade-conflit-rampe={c.baieId}>{ligneRampe(c, messages.conflitRampeDistance)}</li>)}</ul>
               ) : <p>{messages.aucunConflitRampe}</p>}
+              <ReferencesModele lignes={conflits.map((c) => reference(c.nom, c.baieId, c.repere, [c.baieId]))} />
             </SectionPliee>
           </div>
           <div data-studio-facade-proches-fosse>
@@ -225,6 +256,7 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
               {!rampeEvaluee ? <p>{messages.nonEvalueMotif.replace("{0}", motifRampe!)}</p> : proches.length ? (
                 <ul>{proches.map((c) => <li key={`${c.nom}-${c.baieId}`} data-studio-facade-proche-fosse={c.baieId}>{ligneRampe(c, messages.procheFosseDistance)}</li>)}</ul>
               ) : <p>{messages.aucuneProcheFosse}</p>}
+              <ReferencesModele lignes={proches.map((c) => reference(c.nom, c.baieId, c.repere, [c.baieId]))} />
             </SectionPliee>
           </div>
           <div data-studio-facade-non-representes>
@@ -232,7 +264,7 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
               resume={nonRepresentes ? messages.courtNonRepresentesListe : messages.sourceNonLue}>
               <Complet texte={messages.completNonRepresentes} />
               {nonRepresentes
-                ? <ul>{nonRepresentes.map((x, i) => <li key={`${i}-${x}`} translate="no">{x}</li>)}</ul>
+                ? <div className="rapport-facade-elements">{nonRepresentes.map((x, i) => <ElementNonRepresente key={i} element={x} />)}</div>
                 : <p>{messages.nonEvalueMotif.replace("{0}", messages.sourceNonLue)}</p>}
             </SectionPliee>
           </div>
