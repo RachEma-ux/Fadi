@@ -98,6 +98,8 @@ const LOUPE_FACTEUR = 3;
 export const TOLERANCE_TACTILE_PX = 22;
 /** Déplacement minimal (px) pour qu'un appui devienne un glisser. */
 const SEUIL_GLISSER_PX = 4;
+/** Durée d'un appui long du doigt (ms), celle des menus du téléphone. */
+const DELAI_APPUI_LONG_MS = 500;
 /** Double-clic : délai et écart maximaux entre deux clics. */
 const DOUBLE_MS = 400;
 const DOUBLE_PX = 6;
@@ -154,6 +156,8 @@ export interface RappelsVuePlanche {
   hauteurOeil?(): number;
   /** Clic droit (menu contextuel, §5.8) : position écran et rayon de visée. */
   menuContextuel?(p: Point2, rayon: Rayon, tolerance: number): void;
+  /** Au doigt : un appui long immobile peut-il ouvrir le menu contextuel ? Non pendant un tracé ni sur une poignée, où tenir le doigt sert à viser. */
+  appuiLong?(): boolean;
   /** Occurrence en cours d'édition (§5.6) : les objets verrouillés sélectionnés y sont cherchés. */
   dans?(): string | undefined;
   /** Isolement (Objets O-5) : contexte et entités isolés ; rien d'autre n'est rendu ni accroché. */
@@ -675,6 +679,7 @@ export class VuePlanche {
   private presque: Presque | null = null;
   private dernierEcran: Point2 | null = null;
   private pointeurs = new Map<number, Point2>();
+  private minuterieAppui: ReturnType<typeof setTimeout> | undefined;
   private geste: Geste | null = null;
   private dernierClic: { t: number; p: Point2; nombre: 1 | 2 | 3 } | null = null;
   private readonly observateur: ResizeObserver | null;
@@ -1357,6 +1362,7 @@ export class VuePlanche {
   }
 
   detruire(): void {
+    clearTimeout(this.minuterieAppui);
     this.textureImageVariation?.texture.dispose();
     this.textureImageVariation = null;
     window.clearTimeout(this.minuterieResolution);
@@ -4653,6 +4659,7 @@ export class VuePlanche {
     if (this.niveauxOuverts) this.ouvrirNiveaux(false);
     this.canvas.setPointerCapture?.(e.pointerId);
     this.pointeurs.set(e.pointerId, p);
+    clearTimeout(this.minuterieAppui);
     if (this.pointeurs.size === 2) {
       // Deux doigts : navigation ; l'appui d'outil en cours est relâché là où il était, sans clic.
       if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
@@ -4697,6 +4704,7 @@ export class VuePlanche {
     }
     // Au toucher, pas de survol : le point touché est d'abord survolé (inférence), puis appuyé.
     if (e.pointerType === "touch") {
+      this.minuterieAppui = setTimeout(() => this.finAppuiLong(e.pointerId), DELAI_APPUI_LONG_MS);
       this.dernierEcran = p;
       this.emettre("survol", p);
     }
@@ -4704,6 +4712,17 @@ export class VuePlanche {
     this.emettre("appui", p);
     if (e.pointerType === "touch") this.majLoupe(p);
   };
+
+  /** Doigt resté immobile : menu contextuel, comme le bouton droit. L'appui est relâché sans clic, le doigt levé ne choisit rien. */
+  private finAppuiLong(id: number): void {
+    const g = this.geste;
+    if (g?.genre !== "outil" || g.id !== id || g.glisse || this.pointeurs.size !== 1 || !this.rappels.appuiLong?.()) return;
+    this.geste = null;
+    this.dernierClic = null;
+    if (this.loupeEn) this.majLoupe(null);
+    this.emettre("relache", g.dernier);
+    this.rappels.menuContextuel?.(g.depart, this.rayon(g.depart), this.tolerance(g.depart));
+  }
 
   private surMouvement = (e: PointerEvent): void => {
     const p = this.ecran(e);
@@ -4780,6 +4799,7 @@ export class VuePlanche {
   };
 
   private surRelache = (e: PointerEvent): void => {
+    clearTimeout(this.minuterieAppui);
     const p = this.ecran(e);
     this.pointeurs.delete(e.pointerId);
     const g = this.geste;
@@ -4830,6 +4850,7 @@ export class VuePlanche {
   };
 
   private surAnnulation = (e: PointerEvent): void => {
+    clearTimeout(this.minuterieAppui);
     this.pointeurs.delete(e.pointerId);
     if (this.loupeEn) this.majLoupe(null);
     if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
