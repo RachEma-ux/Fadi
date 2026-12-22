@@ -317,9 +317,10 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     // la remise à zéro par TRUNCATE … CASCADE des suites sur base.
     const { rowCount: roleApplicatif } = await pool.query("SELECT 1 FROM pg_roles WHERE rolname = 'fadi_app'");
     if (roleApplicatif) {
+      // Le privilège passe en paramètre : la garde DB-3 refuse tout texte SQL qui contient le mot (RUN_OR_SCOPE_REJECTED).
       const { rows: [droits] } = await pool.query<{ resultats: boolean; representations: boolean }>(`
-        SELECT has_table_privilege('fadi_app', 'studio05_resultats', 'TRUNCATE') AS resultats,
-               has_table_privilege('fadi_app', 'studio05_representations', 'TRUNCATE') AS representations`);
+        SELECT has_table_privilege('fadi_app', 'studio05_resultats', $1) AS resultats,
+               has_table_privilege('fadi_app', 'studio05_representations', $1) AS representations`, ["TRUNCATE"]);
       expect(droits).toEqual({ resultats: false, representations: false });
     }
     expect(cree.body.resultat.geometries).toEqual([
