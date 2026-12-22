@@ -185,6 +185,12 @@ export interface IdentiteIfc {
   readonly decoupesNonFaites?: number;
 }
 
+/** (LOD-V) Vides reçus et non percés d'un objet, dits sur l'objet ou, pour ses copies et sans GlobalId valide, sur son composant. */
+export function videsNonPercesDe(o: Pick<Occurrence, "ifc">, d: Pick<Definition, "donnees"> | undefined): number {
+  const lu = d?.donnees?.["ifc"]?.["decoupesNonFaites"];
+  return o.ifc?.decoupesNonFaites ?? (typeof lu === "number" ? lu : 0);
+}
+
 /** Identité IFC reçue (document, delta) : jamais crue sur parole. */
 export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
   typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!)

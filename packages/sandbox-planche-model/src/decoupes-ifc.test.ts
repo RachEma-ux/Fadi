@@ -1,7 +1,7 @@
 /** (LOD-V) Trous et ouvertures d'un IFC reçu, sans moteur booléen : trous suivis, reste annoncé objet par objet. */
 import { describe, expect, it } from "vitest";
 import { modeleVide } from "./geometrie-libre.js";
-import { trianglesFaceIfc, volumeSigne } from "./decoupes-ifc.js";
+import { BornesLectureIfc, SOMMETS_FACE_IFC, trianglesFaceIfc, volumeSigne } from "./decoupes-ifc.js";
 import { lireIfcComplet } from "./echanges-ifc-lecture.js";
 import { controlerAvantEmissionIfc, importerIfcStructure, lireIfcStructure, rubriqueBim } from "./ifc-structure.js";
 import { metre } from "./metres.js";
@@ -125,5 +125,92 @@ describe("(LOD-V) lecture complète : profils", () => {
     const t = dalle([rect(2, 2, 3, 2)]).replace(",(#200));", ",(#70));\n#70=IFCELLIPSE(#4,1.,0.5);");
     expect(lireIfcComplet(t).decoupesNonFaites).toEqual([{ globalId: GUID(1), classe: "IfcSlab", nom: "Dalle", motif: "contour-illisible", nombre: 1 }]);
     expect(lu(t).decoupesNonFaites).toEqual([{ globalId: GUID(1), classe: "IfcSlab", nom: "Dalle", motif: "contour-illisible", nombre: 1 }]);
+  });
+});
+
+describe("(LOD-V) bornes de lecture", () => {
+  /** Échoue si la lecture dure : une lecture bornée tient bien en dessous. */
+  const vite = <T>(f: () => T): T => {
+    const debut = performance.now(), r = f();
+    expect(performance.now() - debut).toBeLessThan(3000);
+    return r;
+  };
+  /** Mur en parties : chaque partie d'un rang appartient à toutes celles du rang précédent. */
+  const partiesCroisees = (rangs: number, k: number) => {
+    const num = (r: number, i: number) => (r === 0 ? "#30" : `#${1000 + 10 * r + i}`);
+    const lignes: string[] = [];
+    for (let r = 1; r <= rangs; r++) {
+      for (let i = 0; i < k; i++) lignes.push(`${num(r, i)}=IFCBUILDINGELEMENTPART('${GUID(100 + 10 * r + i)}',$,'P',$,$,#9,${r === rangs ? "#22" : "$"},$,$);`);
+      for (let i = 0; i < (r === 1 ? 1 : k); i++) lignes.push(`#${3000 + 10 * r + i}=IFCRELAGGREGATES('${GUID(500 + 10 * r + i)}',$,$,$,${num(r - 1, i)},(${Array.from({ length: k }, (_, j) => num(r, j)).join(",")}));`);
+    }
+    // Le mur n'a pas de corps : ses parties reçoivent son ouverture.
+    return mur("avec-forme").replace("$,$,#9,#22,$,.NOTDEFINED.", "$,$,#9,$,$,.NOTDEFINED.").replace(/\nENDSEC;\nEND-ISO/, `\n${lignes.join("\n")}\nENDSEC;\nEND-ISO`);
+  };
+  it("parties qui appartiennent à plusieurs parents : chaque parent n'est vu qu'une fois, le vide reste annoncé", () => {
+    const texte = partiesCroisees(16, 4);
+    expect(texte.length).toBeLessThan(16_000);
+    const l = vite(() => lu(texte));
+    expect(l.objets.filter((o) => o.decoupesNonFaites)).not.toHaveLength(0);
+    expect(vite(() => lireIfcComplet(texte)).decoupesNonFaites).not.toHaveLength(0);
+  });
+
+  /** Objet répété dont chaque rang reprend k fois le suivant. */
+  const repetes = (rangs: number, k: number, boucle = false) => fichier([
+    polyligne(100, rect(0, 0, 1, 1)), "#20=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#100);", "#21=IFCEXTRUDEDAREASOLID(#20,#4,#10,1.);",
+    "#60=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#3,1.,$);",
+    ...Array.from({ length: rangs }, (_, r) => {
+      const suivant = r === rangs - 1 ? (boucle ? "#400" : "#21") : `#${400 + 10 * (r + 1)}`;
+      return `#${400 + 10 * r}=IFCMAPPEDITEM(#${401 + 10 * r},#60);\n#${401 + 10 * r}=IFCREPRESENTATIONMAP(#4,#${402 + 10 * r});\n#${402 + 10 * r}=IFCSHAPEREPRESENTATION(#5,'Body','MappedRepresentation',(${Array(k).fill(suivant).join(",")}));`;
+    }),
+    forme(22, 400), `#30=IFCSLAB('${GUID(1)}',$,'Dalle',$,$,#9,#22,$,.FLOOR.);`,
+  ].join("\n"));
+  it("objets répétés imbriqués : lus tels quels au premier rang, arrêtés et dits au-delà des bornes", () => {
+    expect(volumeSigne(lu(repetes(2, 3)).objets[0]!)).toBeCloseTo(9, 9);
+    for (const texte of [repetes(8, 12), repetes(2, 8, true)]) {
+      const l = vite(() => lu(texte));
+      expect([l.partiels["IfcSlab"], l.nonLus["IfcSlab"]]).toContain(1);
+      expect(vite(() => lireIfcComplet(texte)).objets[0]!.nonLues).not.toHaveLength(0);
+    }
+  });
+
+  it("une courbe composée qui se contient elle-même n'est pas lue, sans blocage", () => {
+    const texte = dalle([]).replace("#20=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#100);",
+      `#20=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#80);\n#80=IFCCOMPOSITECURVE((${Array(20).fill("#81").join(",")}),.F.);\n#81=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#80);`);
+    const l = vite(() => lu(texte));
+    expect(l.objets.reduce((n, o) => n + o.triangles.length, 0)).toBe(0);
+  });
+
+  it("temps des découpes écoulé : corps plein, avis « limite atteinte », volume non évalué ; le même fichier sans limite est percé", () => {
+    const horloge = () => { let t = 0; return () => (t += 6000); };
+    const texte = dalle([rect(2, 2, 3, 2)]).replace("ENDSEC;\nEND-ISO", `#31=IFCSLAB('${GUID(2)}',$,'Dalle 2',$,$,#9,#22,$,.FLOOR.);\nENDSEC;\nEND-ISO`);
+    const l = lireIfcStructure(texte, { bornes: new BornesLectureIfc(5_000, horloge()) });
+    const refus = l.decoupesNonFaites ?? [];
+    expect(refus.length).toBeGreaterThan(0);
+    expect(new Set(refus.map((x) => x.motif))).toEqual(new Set(["limite-atteinte"]));
+    expect(lireIfcComplet(texte, { bornes: new BornesLectureIfc(0, horloge()) }).decoupesNonFaites[0]!.motif).toBe("limite-atteinte");
+    expect(lu(texte).decoupesNonFaites).toBeUndefined();
+  });
+
+  it("une face au-delà du plafond de sommets n'est pas découpée", () => {
+    expect(SOMMETS_FACE_IFC).toBe(10_000);
+    const n = 10_000, cercle = Array.from({ length: n }, (_, i) => [10 * Math.cos((2 * Math.PI * i) / n), 10 * Math.sin((2 * Math.PI * i) / n), 0]);
+    expect(vite(() => trianglesFaceIfc(cercle, [[[0, 0, 0], [0, 1, 0], [1, 1, 0]]]))).toBeNull();
+  });
+});
+
+describe("(LOD-V) un vide non percé se dit aussi sans identifiant et sur les copies", () => {
+  it("objet sans GlobalId valide : volume non évalué, rubrique et contrôle d'export le nomment", () => {
+    const m = importer(mur("sans-forme").replace(`#30=IFCWALL('${GUID(1)}'`, "#30=IFCWALL('trop court'"));
+    const id = Object.keys(m.racine.occurrences)[0]!;
+    expect(m.racine.occurrences[id]!.ifc).toBeUndefined();
+    expect(metre(m, { portee: "tout" }).lignes[0]!.volume).toBeNull();
+    expect(rubriqueBim(m, id)!.videsNonPerces).toBe(1);
+    expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).some((x) => x.cle === "vides-non-perces")).toBe(true);
+  });
+  it("copie d'un mur non percé, sans son identité IFC : même avis", () => {
+    const m = importer(mur("sans-forme")), id = Object.keys(m.racine.occurrences).find((x) => m.racine.occurrences[x]!.ifc?.decoupesNonFaites)!;
+    const { ifc: _i, ...copie } = m.racine.occurrences[id]!;
+    const r = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, copie: { ...copie, id: "copie" } } } };
+    expect(rubriqueBim(r, "copie")!.videsNonPerces).toBe(1);
   });
 });

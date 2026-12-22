@@ -16,7 +16,7 @@ import type { ChampFiche, FicheProjet } from "./versions-l7.js";
  *   section que cette version ne connaît pas reste chez l'hôte, adresse, parcelle et lieu compris.
  *
  * - Les propriétés IFC, lues dans un fichier ou saisies, portent des noms et des valeurs libres (adresse, coordonnées) :
- *   seules celles de la norme déclarées ici sans position partent (`PROPRIETES_IFC`), les autres sont comptées
+ *   seuls les oui ou non et les mesures d'un ouvrage partent (`proprietePart`), les autres sont comptés
  *   (`proprietesNonPartagees`) et annoncées à l'hôte.
  *
  * Même règle des deux côtés : le navigateur ne l'envoie pas, le serveur le retire de ce qu'il reçoit et de ce qu'il
@@ -91,42 +91,64 @@ function situe(v: unknown, profondeur = 0): boolean {
 
 /** Jeux IFC normalisés d'un ouvrage ; un jeu d'un autre nom (site, bâtiment, logiciel, agence) reste chez l'hôte. */
 const OUVRAGES_IFC = "Wall|Slab|Roof|Door|Window|Column|Beam|Member|Plate|Stair|StairFlight|Ramp|RampFlight|Railing|Covering|CurtainWall|Footing|Pile|Space|OpeningElement|BuildingElementProxy";
-const JEUX_IFC = new RegExp(`^(?:Pset_(?:${OUVRAGES_IFC})Common|Qto_(?:${OUVRAGES_IFC})BaseQuantities|BaseQuantities)$`);
-/** Propriétés et quantités de ces jeux qui décrivent l'ouvrage, jamais le lieu. */
-const PROPRIETES_IFC = new Set([
-  "Reference", "Status", "AcousticRating", "FireRating", "SecurityRating", "DurabilityRating", "HygrothermalRating", "WaterTightnessRating",
-  "MechanicalLoadRating", "WindLoadRating", "Combustible", "SurfaceSpreadOfFlame", "FlammabilityRating", "FragilityRating", "ThermalTransmittance",
-  "IsExternal", "LoadBearing", "ExtendToStructure", "Compartmentation", "PitchAngle", "Slope", "Span", "Roll", "Finish", "TotalThickness",
-  "HandicapAccessible", "FireExit", "SelfClosing", "SmokeStop", "HasDrive", "HasSillExternal", "HasSillInternal", "GlazingAreaFraction",
-  "NumberOfRiser", "NumberOfTreads", "RiserHeight", "TreadLength", "NosingLength", "WalkingLineOffset", "TreadLengthAtOffset", "TreadLengthAtInnerSide",
-  "WaistThickness", "Headroom", "RequiredHeadroom", "RequiredSlope", "HasNonSkidSurface", "Height", "Diameter",
-  "Length", "Width", "Depth", "Perimeter", "Area", "CrossSectionArea", "OuterSurfaceArea", "TotalSurfaceArea", "ProjectedArea",
-  "GrossSurfaceArea", "NetSurfaceArea", "GrossFootprintArea", "NetFootprintArea", "GrossSideArea", "NetSideArea", "GrossArea", "NetArea",
-  "GrossFloorArea", "NetFloorArea", "GrossWallArea", "NetWallArea", "GrossCeilingArea", "NetCeilingArea", "GrossPerimeter", "NetPerimeter",
-  "FinishCeilingHeight", "FinishFloorHeight", "GrossVolume", "NetVolume", "GrossWeight", "NetWeight",
+const JEU_IFC = new RegExp(`^(?:Pset_(${OUVRAGES_IFC})Common|Qto_(${OUVRAGES_IFC})BaseQuantities|BaseQuantities)$`);
+const CLASSE_OUVRAGE = new RegExp(`^Ifc(${OUVRAGES_IFC})(?:StandardCase|ElementedCase)?$`);
+/** Propriétés oui ou non de ces jeux. Un texte libre ne part jamais, quel que soit son nom : il peut porter une adresse. */
+const OUI_NON_IFC = new Set([
+  "Combustible", "IsExternal", "LoadBearing", "ExtendToStructure", "Compartmentation", "HandicapAccessible", "FireExit", "SelfClosing",
+  "SmokeStop", "HasDrive", "HasSillExternal", "HasSillInternal", "HasNonSkidSurface",
 ]);
-const proprietePart = (jeu: string, nom: string) => JEUX_IFC.test(jeu) && PROPRIETES_IFC.has(nom);
+/** Mesures de ces jeux, avec la plus grande valeur admise : au-delà, ce peut être une coordonnée. */
+const LONGUEUR_MAX = 10_000, MESURE_MAX = 100_000;
+const MESURES_IFC = new Map<string, number>([
+  ...["PitchAngle", "Slope", "Span", "Roll", "TotalThickness", "NumberOfRiser", "NumberOfTreads", "RiserHeight", "TreadLength", "NosingLength",
+    "WalkingLineOffset", "TreadLengthAtOffset", "TreadLengthAtInnerSide", "WaistThickness", "Headroom", "RequiredHeadroom", "RequiredSlope", "Height",
+    "Diameter", "Length", "Width", "Depth", "Perimeter", "GrossPerimeter", "NetPerimeter", "FinishCeilingHeight", "FinishFloorHeight",
+    "ThermalTransmittance", "GlazingAreaFraction"].map((x) => [x, LONGUEUR_MAX] as const),
+  ...["Area", "CrossSectionArea", "OuterSurfaceArea", "TotalSurfaceArea", "ProjectedArea", "GrossSurfaceArea", "NetSurfaceArea", "GrossFootprintArea",
+    "NetFootprintArea", "GrossSideArea", "NetSideArea", "GrossArea", "NetArea", "GrossFloorArea", "NetFloorArea", "GrossWallArea", "NetWallArea",
+    "GrossCeilingArea", "NetCeilingArea", "GrossVolume", "NetVolume", "GrossWeight", "NetWeight"].map((x) => [x, MESURE_MAX] as const),
+]);
+/** Une propriété part si son jeu, son nom et sa valeur sont ceux d'un ouvrage de cette classe (`null` : objet dessiné ici). */
+function proprietePart(classe: string | null, jeu: string, nom: string, valeur: unknown): boolean {
+  const j = JEU_IFC.exec(jeu), c = classe === null ? null : CLASSE_OUVRAGE.exec(classe);
+  if (!j || (classe !== null && (!c || (j[1] ?? j[2] ?? c[1]) !== c[1]))) return false;
+  if (OUI_NON_IFC.has(nom)) return typeof valeur === "boolean" || valeur === null || valeur === "vrai" || valeur === "faux" || valeur === "inconnu";
+  const max = MESURES_IFC.get(nom);
+  if (max === undefined) return false;
+  const n = typeof valeur === "string" && /^-?\d+(?:\.\d+)?(?:e-?\d+)?$/i.test(valeur) ? Number(valeur) : valeur;
+  return n === null || (typeof n === "number" && Math.abs(n) <= max);
+}
+/** Classe écrite dans le fichier reçu ; `null` pour un objet dessiné ici. */
+const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null => {
+  const c = d?.donnees?.["ifc"]?.["classe"];
+  return c === undefined ? null : String(c);
+};
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
 const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
 const JEUX_LUS = new Set(["proprietes", "types"]);
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
-function separerJeux(jeux: JeuxLus): { readonly partage: JeuxLus; readonly reserve: JeuxLus } {
+/** `valeurs` : les propriétés elles-mêmes quand `jeux` porte leurs types IFC, qui suivent le même sort. */
+function separerJeux(classe: string | null, jeux: JeuxLus, valeurs: JeuxLus | null): { readonly partage: JeuxLus; readonly reserve: JeuxLus } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
-  for (const [jeu, valeurs] of Object.entries(jeux)) for (const [nom, v] of Object.entries(valeurs)) ((proprietePart(jeu, nom) ? partage : reserve)[jeu] ??= {})[nom] = v;
+  for (const [jeu, entrees] of Object.entries(jeux)) for (const [nom, v] of Object.entries(entrees)) {
+    const part = valeurs ? /^IFC[A-Z0-9]{1,60}$/.test(String(v)) && proprietePart(classe, jeu, nom, valeurs[jeu]?.[nom]) : proprietePart(classe, jeu, nom, v);
+    ((part ? partage : reserve)[jeu] ??= {})[nom] = v;
+  }
   return { partage, reserve };
 }
 /** Jeux saisis sans leurs propriétés réservées ; un jeu qui n'en garde aucune ne part pas. */
-function jeuxPartages(jeux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
+function jeuxPartages(classe: string | null, jeux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
   const r = jeux.flatMap((j) => {
-    const proprietes = j.proprietes.filter((x) => proprietePart(j.nom, x.nom));
-    return proprietes.length === j.proprietes.length && JEUX_IFC.test(j.nom) ? [j] : proprietes.length ? [{ ...j, proprietes }] : [];
+    const proprietes = j.proprietes.filter((x) => proprietePart(classe, j.nom, x.nom, x.valeur));
+    return proprietes.length === j.proprietes.length && JEU_IFC.test(j.nom) ? [j] : proprietes.length ? [{ ...j, proprietes }] : [];
   });
   return r.length === jeux.length && r.every((j, i) => j === jeux[i]) ? jeux : r;
 }
 /** Jeux de l'hôte dans leur ordre, valeurs transmises reprises de la session ; ses propriétés réservées restent. */
-function rendreJeux(recus: readonly JeuProprietesIfc[], locaux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
+function rendreJeux(classe: string | null, recus: readonly JeuProprietesIfc[], locaux: readonly JeuProprietesIfc[]): readonly JeuProprietesIfc[] {
   const reste = new Map(recus.map((j) => [j.nom, j]));
   const r: JeuProprietesIfc[] = [];
   for (const l of locaux) {
@@ -134,13 +156,12 @@ function rendreJeux(recus: readonly JeuProprietesIfc[], locaux: readonly JeuProp
     reste.delete(l.nom);
     const lues = new Map(recu?.proprietes.map((x) => [x.nom, x]));
     const gardees = l.proprietes.flatMap((x) => {
-      if (!proprietePart(l.nom, x.nom)) return [x];
       const y = lues.get(x.nom);
       lues.delete(x.nom);
-      return y ? [y] : [];
+      return y ? [y] : proprietePart(classe, l.nom, x.nom, x.valeur) ? [] : [x];
     });
     const proprietes = [...gardees, ...lues.values()];
-    if (recu || proprietes.length || !JEUX_IFC.test(l.nom)) r.push({ ...(recu ?? l), proprietes });
+    if (recu || proprietes.length || !JEU_IFC.test(l.nom)) r.push({ ...(recu ?? l), proprietes });
   }
   return [...r, ...reste.values()];
 }
@@ -148,7 +169,7 @@ function rendreJeux(recus: readonly JeuProprietesIfc[], locaux: readonly JeuProp
 /** Propriétés IFC que les invités ne reçoivent pas, comptées une fois par composant. */
 export function proprietesNonPartagees(m: Modele): number {
   let n = 0;
-  for (const id of Object.keys(m.definitions)) for (const j of jeuxProprietesDe(m, id)) for (const x of j.proprietes) if (!proprietePart(j.nom, x.nom)) n++;
+  for (const id of Object.keys(m.definitions)) for (const j of jeuxProprietesDe(m, id)) for (const x of j.proprietes) if (!proprietePart(classeLue(m.definitions[id]), j.nom, x.nom, x.valeur)) n++;
   return n;
 }
 
@@ -159,7 +180,8 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
   for (const [extension, entrees] of Object.entries(d ?? {})) for (const [cle, valeur] of Object.entries(entrees)) {
     if (!projet && extension === "ifc") {
       if (JEUX_LUS.has(cle) && estJeuxLus(valeur)) {
-        const s = separerJeux(valeur), retenues = Object.keys(s.reserve).length > 0;
+        const c = entrees["classe"], lues = entrees["proprietes"];
+        const s = separerJeux(c === undefined ? null : String(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         (partage[extension] ??= {})[cle] = retenues ? s.partage : valeur;
         if (retenues) (reserve[extension] ??= {})[cle] = s.reserve;
       } else ((CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve)[extension] ??= {})[cle] = valeur;
@@ -195,7 +217,7 @@ const contextePartage = (c: Contexte, p: PositionAnnoncee): Contexte => {
   return occurrences === c.occurrences ? c : { ...c, occurrences };
 };
 const definitionPartagee = (p: PositionAnnoncee) => (d: Definition): Definition => {
-  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(a.proprietesIfc);
+  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(classeLue(d), a.proprietesIfc);
   return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
 };
 /** Entrées gardées d'un objet ; le même objet si tout passe. */
@@ -271,7 +293,7 @@ export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee):
     const l = local.definitions[d.id], a = rendre(d, l), contenu = contexte(a.contenu, l?.contenu);
     // Un invité qui modifie une propriété pose les jeux sans celles qu'il ne voit pas : l'hôte les garde.
     const locaux = l && a.proprietesIfc ? jeuxProprietesDe(local, d.id) : [];
-    const jeux = locaux.some((j) => j.proprietes.some((x) => !proprietePart(j.nom, x.nom))) ? rendreJeux(a.proprietesIfc!, locaux) : a.proprietesIfc;
+    const jeux = locaux.some((j) => j.proprietes.some((x) => !proprietePart(classeLue(l), j.nom, x.nom, x.valeur))) ? rendreJeux(classeLue(l), a.proprietesIfc!, locaux) : a.proprietesIfc;
     return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
   });
   const lr = local.annotations?.reglages, r = recu.annotations?.reglages;

@@ -13,7 +13,7 @@
  */
 import { appliquer, composer, inverserMatrice, type Matrice4 } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
-import { noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { BornesLectureIfc, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
 
@@ -345,11 +345,12 @@ function ferme(pts: Vec3[]): Vec3[] {
 type Triangle = readonly [Vec3, Vec3, Vec3];
 
 /** Triangles d'un polygone plan (vides compris), transformés par M. */
-function trianglesPolygone(exterieur: readonly Vec3[], bruts: readonly (readonly Vec3[])[], M: Matrice4, sortie: Triangle[], refus: RefusDecoupes): void {
+function trianglesPolygone(exterieur: readonly Vec3[], bruts: readonly (readonly Vec3[])[], M: Matrice4, { triangles: sortie, refus, bornes }: Lu): void {
   if (exterieur.length < 3) return;
   // (LOD-V) Trous que l'on ne sait pas suivre : face pleine, annoncée.
-  const trous = trousSuivis(exterieur, bruts) ? bruts : [];
-  if (trous !== bruts) noterRefus(refus, "contour-illisible", bruts.length);
+  const horsDelai = bruts.length > 0 && bornes.epuise;
+  const trous = !horsDelai && bornes.mesurer(() => trousSuivis(exterieur, bruts)) ? bruts : [];
+  if (trous !== bruts) noterRefus(refus, horsDelai ? "limite-atteinte" : "contour-illisible", bruts.length);
   const ext = exterieur.map((q) => appliquer(M, q));
   const tr = trous.map((b) => b.map((q) => appliquer(M, q)));
   const tous = [...ext, ...tr.flat()];
@@ -365,6 +366,7 @@ const trousSuivis = (exterieur: readonly Vec3[], trous: readonly (readonly Vec3[
   !trous.length || (exterieur.length >= 3 && trous.every((t) => t.length >= 3) && trianglesFaceIfc(triplets(exterieur), trous.map(triplets)) !== null);
 
 interface Lu {
+  readonly bornes: BornesLectureIfc;
   /** (LOD-V) Vides de l'objet non suivis. */
   refus: RefusDecoupes;
   triangles: Triangle[];
@@ -376,6 +378,8 @@ interface Lu {
 /** Un élément de représentation, sous la matrice M (placement de l'objet composé avec un éventuel `IfcMappedItem`). */
 function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur = 0): void {
   const a = item.args;
+  // Un objet répété peut en contenir d'autres : au-delà des bornes, la partie manquante est comptée non lue.
+  if (profondeur > 1 && !lu.bornes.copieAdmise()) return void lu.nonLues.push(classeIfc("IFCMAPPEDITEM"));
   switch (item.type) {
     case "IFCTRIANGULATEDFACESET": {
       const pts = L.listePoints(a[0]);
@@ -402,7 +406,7 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
         if (!f) continue;
         const contour = (v: ValeurStep | undefined) => L.nombres(v).map((k) => pt(k)).filter((p): p is Vec3 => !!p);
         const trous = f.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? (Array.isArray(f.args[1]) ? (f.args[1] as ValeurStep[]) : []).map(contour) : [];
-        trianglesPolygone(contour(f.args[0]), trous, M, lu.triangles, lu.refus);
+        trianglesPolygone(contour(f.args[0]), trous, M, lu);
       }
       lu.lues["faces-polygonales"]++;
       return;
@@ -421,14 +425,15 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
       // Bas (sens inverse), haut, côtés : un solide fermé.
       const bas = [...prof.exterieur].reverse(), haut = prof.exterieur.map((q) => add(q, D));
       const trousBas = prof.trous.map((t) => [...t].reverse()), trousHaut = prof.trous.map((t) => t.map((q) => add(q, D)));
-      const suivis = trousSuivis(bas, trousBas) && trousSuivis(haut, trousHaut);
-      if (!suivis) noterRefus(lu.refus, "contour-illisible", prof.trous.length);
-      trianglesPolygone(bas, suivis ? trousBas : [], P, lu.triangles, lu.refus);
-      trianglesPolygone(haut, suivis ? trousHaut : [], P, lu.triangles, lu.refus);
+      const horsDelai = prof.trous.length > 0 && lu.bornes.epuise;
+      const suivis = !horsDelai && lu.bornes.mesurer(() => trousSuivis(bas, trousBas) && trousSuivis(haut, trousHaut));
+      if (!suivis) noterRefus(lu.refus, horsDelai ? "limite-atteinte" : "contour-illisible", prof.trous.length);
+      trianglesPolygone(bas, suivis ? trousBas : [], P, lu);
+      trianglesPolygone(haut, suivis ? trousHaut : [], P, lu);
       for (const b of [prof.exterieur, ...(suivis ? prof.trous : [])]) {
         for (let i = 0; i < b.length; i++) {
           const p = b[i] as Vec3, q = b[(i + 1) % b.length] as Vec3;
-          trianglesPolygone([p, q, add(q, D), add(p, D)], [], P, lu.triangles, lu.refus);
+          trianglesPolygone([p, q, add(q, D), add(p, D)], [], P, lu);
         }
       }
       // Extrusion descendante : faces remises vers l'extérieur.
@@ -461,7 +466,7 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
             exterieur = pts;
           } else trous.push(pts);
         }
-        trianglesPolygone(exterieur, trous, M, lu.triangles, lu.refus);
+        trianglesPolygone(exterieur, trous, M, lu);
       }
       lu.lues.brep++;
       return;
@@ -475,10 +480,12 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur 
       const origine = inverserMatrice(L.placement(source.args[0]));
       if (!origine) return void lu.nonLues.push(classeIfc(item.type));
       const T = composer(composer(M, transformation(L, cible)), origine);
+      const avant = lu.triangles.length;
       for (const r of Array.isArray(rep.args[3]) ? (rep.args[3] as ValeurStep[]) : []) {
         const it = L.get(r);
         if (it) lireItem(L, it, T, lu, profondeur + 1);
       }
+      if (profondeur === 1) lu.bornes.compterTriangles(lu.triangles.length - avant);
       return;
     }
     default:
@@ -597,7 +604,8 @@ function texteValeur(v: ValeurStep | undefined): string | null {
 }
 
 /** Lecture complète d'un fichier IFC (texte) ; `booleens` : moteur qui perce les ouvertures (LOD-V), annoncées sans lui. */
-export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe } = {}): LectureIfc {
+export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc } = {}): LectureIfc {
+  const bornes = o.bornes ?? new BornesLectureIfc();
   const e = lireEntitesStep(texte);
   const L = new Lecteur(e);
   L.echelle = echelleIfc(e);
@@ -691,7 +699,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   const ref = (v: ValeurStep | undefined): number | null => (v && typeof v === "object" && "ref" in v ? v.ref : null);
   const corpsDe = (x: EntiteStep, forme: EntiteStep): Lu => {
     const M = L.placementLocal(x.args[5]);
-    const lu: Lu = { triangles: [], approche: false, nonLues: [], lues, refus: new Map() };
+    const lu: Lu = { bornes, triangles: [], approche: false, nonLues: [], lues, refus: new Map() };
     const reps = (Array.isArray(forme.args[2]) ? (forme.args[2] as ValeurStep[]) : []).map((r) => L.get(r)).filter((r): r is EntiteStep => !!r);
     // Corps seulement (« Body ») quand il est déclaré : l'axe ou l'emprise ne sont pas des solides.
     const corps = reps.filter((r) => r.args[1] === "Body");
@@ -736,7 +744,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     const lu = corpsDe(x, forme);
     const vides = ouverturesDe(x.id);
     if (lu.triangles.length && vides.propres.length + vides.recues.length) {
-      const r = percerHoteIfc(corpsDeTriangles(lu.triangles), vides, formeDe, o.booleens, lu.refus);
+      const r = percerHoteIfc(corpsDeTriangles(lu.triangles), vides, formeDe, o.booleens, lu.refus, bornes);
       if (r.percees.length) {
         const q = (i: number) => v3(r.corps.positions[3 * i]!, r.corps.positions[3 * i + 1]!, r.corps.positions[3 * i + 2]!);
         lu.triangles = Array.from({ length: r.corps.triangles.length / 3 }, (_, i): Triangle => [q(r.corps.triangles[3 * i]!), q(r.corps.triangles[3 * i + 1]!), q(r.corps.triangles[3 * i + 2]!)]);

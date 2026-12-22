@@ -8,7 +8,7 @@ import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./ve
 
 /** Pourquoi un vide déclaré par le fichier n'a pas été percé. */
 export const MOTIFS_DECOUPE_IFC = [
-  "contour-illisible", "operation-non-calculee", "ouverture-sans-forme", "ouverture-illisible", "corps-non-ferme", "sans-contact", "moteur-absent",
+  "contour-illisible", "operation-non-calculee", "ouverture-sans-forme", "ouverture-illisible", "corps-non-ferme", "sans-contact", "moteur-absent", "limite-atteinte",
 ] as const;
 export type MotifDecoupeIfc = (typeof MOTIFS_DECOUPE_IFC)[number];
 
@@ -23,6 +23,31 @@ export interface MoteurDecoupe {
 export interface CorpsIfc {
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
+}
+
+/** Temps (ms) donné aux découpes d'un fichier ; au-delà, les vides restants sont annoncés « limite atteinte ». */
+export const DUREE_DECOUPES_IFC = 10_000;
+/** Sommets d'une face et de ses trous au-delà desquels elle n'est plus découpée : le calcul croît bien plus vite qu'eux. */
+export const SOMMETS_FACE_IFC = 10_000;
+/** Éléments, puis triangles, qu'un fichier peut produire par des objets répétés placés dans d'autres objets répétés. */
+const COPIES_IMBRIQUEES = { elements: 20_000, triangles: 1_000_000 };
+
+/** Bornes d'une lecture : un petit fichier piégé ne doit pas figer l'onglet, et rien de borné ne passe sans avis. */
+export class BornesLectureIfc {
+  private depense = 0;
+  private elements = 0;
+  private triangles = 0;
+  constructor(private readonly duree = DUREE_DECOUPES_IFC, private readonly horloge: () => number = Date.now) {}
+  /** Temps des découpes écoulé. */
+  get epuise(): boolean { return this.depense >= this.duree; }
+  /** Exécute une découpe et compte son temps. */
+  mesurer<T>(f: () => T): T {
+    const debut = this.horloge();
+    try { return f(); } finally { this.depense += this.horloge() - debut; }
+  }
+  /** Un élément imbriqué de plus ; `false` : la borne est atteinte. */
+  copieAdmise(): boolean { return this.triangles <= COPIES_IMBRIQUEES.triangles && ++this.elements <= COPIES_IMBRIQUEES.elements; }
+  compterTriangles(n: number): void { this.triangles += n; }
 }
 
 /** Écart (m) sous lequel un point rendu par le moteur (simple précision) est ramené sur les plans d'origine. */
@@ -69,6 +94,7 @@ export function trianglesFaceIfc(contour: readonly (readonly number[])[], trous:
     });
     if (convexe && contour.length < 5) return contour.slice(2).flatMap((_, k) => [0, k + 1, k + 2]);
   }
+  if (trous.reduce((s, t) => s + t.length, contour.length) > SOMMETS_FACE_IFC) return null;
   const attendue = len(n) - trous.reduce((s, t) => s + len(aireVecteur(t)), 0);
   if (!(attendue > 0)) return null;
   const v = (p: readonly number[]) => v3(p[0]!, p[1]!, p[2]!);
@@ -124,46 +150,52 @@ export interface OuverturesHote {
   readonly recues: readonly number[];
 }
 
-/** Répartit les ouvertures (hôte, vide) ; un hôte sans corps transmet les siennes à ses parties. */
+/**
+ * Répartit les ouvertures (hôte, vide) ; un hôte sans corps transmet les siennes à ses parties. Chaque partie remonte
+ * vers ses ensembles en ne passant qu'une fois par chacun : ni une boucle ni des parents multiples ne multiplient le travail.
+ */
 export function repartirOuvertures(
   percements: Iterable<readonly [hote: number, vide: number]>,
   parties: ReadonlyMap<number, readonly number[]>,
   aUnCorps: (id: number) => boolean,
 ): (id: number) => OuverturesHote {
-  const propres = new Map<number, Set<number>>(), recues = new Map<number, Set<number>>();
-  const ajouter = (m: Map<number, Set<number>>, hote: number, ids: Iterable<number>) => {
-    const s = m.get(hote) ?? new Set<number>();
-    for (const id of ids) s.add(id);
-    m.set(hote, s);
+  const propres = new Map<number, Set<number>>(), parents = new Map<number, Set<number>>();
+  const ajouter = (m: Map<number, Set<number>>, cle: number, id: number) => {
+    const s = m.get(cle);
+    if (s) s.add(id);
+    else m.set(cle, new Set([id]));
   };
-  for (const [hote, vide] of percements) ajouter(propres, hote, [vide]);
-  const transmettre = (hote: number, ids: ReadonlySet<number>, profondeur: number) => {
-    for (const p of profondeur > 16 ? [] : parties.get(hote) ?? []) {
-      ajouter(recues, p, ids);
-      transmettre(p, ids, profondeur + 1);
+  for (const [hote, vide] of percements) ajouter(propres, hote, vide);
+  if (propres.size) for (const [parent, enfants] of parties) for (const id of enfants) ajouter(parents, id, parent);
+  return (id) => {
+    const siennes = propres.get(id), recues = new Set<number>(), vus = new Set([id]);
+    // `vus` s'allonge pendant le parcours : c'est la file des ensembles à remonter.
+    for (const x of vus) for (const p of parents.get(x) ?? []) {
+      if (vus.has(p)) continue;
+      vus.add(p);
+      if (propres.has(p) && !aUnCorps(p)) for (const v of propres.get(p)!) if (!siennes?.has(v)) recues.add(v);
     }
+    return { propres: [...(siennes ?? [])], recues: [...recues] };
   };
-  for (const [hote, ids] of propres) if (!aUnCorps(hote)) transmettre(hote, ids, 0);
-  return (id) => ({ propres: [...(propres.get(id) ?? [])], recues: [...(recues.get(id) ?? [])].filter((x) => !propres.get(id)?.has(x)) });
 }
 
 /** Forme d'une ouverture : son corps, « déjà percée » (voir `VIDE_DEJA_PERCE`), ou le motif qui empêche de la lire. */
 export type FormeOuverture = CorpsIfc | "deja-percee" | MotifDecoupeIfc;
 
 /** Perce un hôte par ses ouvertures ; rend le corps et les ouvertures percées, et compte les autres dans `refus`. */
-export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme: (id: number) => FormeOuverture, moteur: MoteurDecoupe | undefined, refus: RefusDecoupes): { readonly corps: CorpsIfc; readonly percees: readonly number[]; readonly dejaPercees: readonly number[] } {
+export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme: (id: number) => FormeOuverture, moteur: MoteurDecoupe | undefined, refus: RefusDecoupes, bornes = new BornesLectureIfc()): { readonly corps: CorpsIfc; readonly percees: readonly number[]; readonly dejaPercees: readonly number[] } {
   const percees: number[] = [], dejaPercees: number[] = [];
   let courant = corps;
   for (const [ids, propre] of [[ouvertures.propres, true], [ouvertures.recues, false]] as const) {
     const lisibles: { readonly id: number; readonly corps: CorpsIfc }[] = [];
     for (const id of ids) {
-      const f = forme(id);
+      const f = bornes.epuise ? "limite-atteinte" : forme(id);
       if (f === "deja-percee") dejaPercees.push(id);
       else if (typeof f === "string") noterRefus(refus, f);
       else lisibles.push({ id, corps: f });
     }
     if (!lisibles.length) continue;
-    const r = percerCorpsIfc(courant, lisibles.map((x) => x.corps), moteur);
+    const r = percerCorpsIfc(courant, lisibles.map((x) => x.corps), moteur, bornes);
     courant = r.corps;
     r.motifs.forEach((motif, i) => {
       if (!motif) percees.push(lisibles[i]!.id);
@@ -181,7 +213,7 @@ export interface ResultatPercement {
 }
 
 /** Perce un corps fermé par des vides fermés, un par un ; un vide refusé laisse le corps tel qu'il était avant lui. */
-export function percerCorpsIfc(hote: CorpsIfc, vides: readonly CorpsIfc[], moteur: MoteurDecoupe | undefined): ResultatPercement {
+export function percerCorpsIfc(hote: CorpsIfc, vides: readonly CorpsIfc[], moteur: MoteurDecoupe | undefined, bornes = new BornesLectureIfc()): ResultatPercement {
   if (!moteur) return { corps: hote, motifs: vides.map(() => "moteur-absent") };
   const [x, y, z] = [hote.positions[0] ?? 0, hote.positions[1] ?? 0, hote.positions[2] ?? 0];
   const o = v3(x, y, z);
@@ -192,7 +224,7 @@ export function percerCorpsIfc(hote: CorpsIfc, vides: readonly CorpsIfc[], moteu
   let courant: CorpsIfc = { positions: aplat(h.p), triangles: h.t };
   let volume = volumeSigne(courant), perce = false;
   const plans = [...plansHote], sommets = [...h.p];
-  const motifs = vides.map((brut): MotifDecoupeIfc | null => {
+  const percer = (brut: CorpsIfc): MotifDecoupeIfc | null => {
     const v = pres(brut);
     if (!v.t.length || !estFerme(v.p, v.t)) return "ouverture-illisible";
     const plansVide = plansDe(v.p, v.t);
@@ -217,7 +249,8 @@ export function percerCorpsIfc(hote: CorpsIfc, vides: readonly CorpsIfc[], moteu
     plans.push(...plansVide.filter((q) => !communs.includes(q)));
     sommets.push(...v.p);
     return null;
-  });
+  };
+  const motifs = vides.map((v) => (bornes.epuise ? "limite-atteinte" : bornes.mesurer(() => percer(v))));
   if (!perce) return { corps: hote, motifs };
   // Le moteur travaille en simple précision : chaque point revient sur un sommet d'origine, sinon sur ses plans d'origine.
   const recales = points(courant.positions).map((q) => {

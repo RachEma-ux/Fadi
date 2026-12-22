@@ -109,7 +109,7 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     expect(rendreReserve(p, invite, "emplacement")).toBe(p); // un invité n'a rien à rendre
   });
 
-  describe("propriétés IFC : seules celles de la norme déclarées sans position partent", () => {
+  describe("propriétés IFC : seuls les oui ou non et les mesures de l'ouvrage partent", () => {
     const LUES = { Pset_WallCommon: { IsExternal: "vrai", Commentaire: "SECRET-A" }, Localisation: { Rue: "SECRET-B", X_MN95: "SECRET-C" }, Qto_WallBaseQuantities: { Length: "4" } };
     const TYPES = { Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Commentaire: "IFCLABEL" }, Localisation: { Rue: "IFCLABEL" } };
     const importe = (): Modele => {
@@ -131,6 +131,24 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
       expect(proprietesNonPartagees(p)).toBe(0);
       expect(modelePartage(p, "les-deux")).toBe(p);
       expect(differencePlanche(rendreReserve(p, m, "les-deux"), m)).toBeNull();
+    });
+    /** Un objet d'une classe donnée avec un seul jeu ; ce qu'en reçoit l'invité. */
+    const recu = (classe: string, jeu: string, proprietes: Record<string, unknown>) => {
+      const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!;
+      const h: Modele = { ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { ifc: { classe, proprietes: { [jeu]: proprietes } } } } } };
+      const p = modelePartage(h, null);
+      expect(modelePartage(p, null)).toBe(p);
+      expect(differencePlanche(rendreReserve(p, h, null), h)).toBeNull();
+      return Object.fromEntries(jeuxProprietesDe(p, id).flatMap((j) => j.proprietes.map((x) => [x.nom, x.valeur])));
+    };
+    it("la valeur est contrôlée, pas seulement le nom : ni texte ni grande valeur sous un nom admis", () => {
+      expect(recu("IfcWall", "Pset_WallCommon", { Reference: "TEXTE", Status: "TEXTE", FireRating: "TEXTE", IsExternal: "TEXTE", LoadBearing: "faux", ThermalTransmittance: "TEXTE" })).toEqual({ LoadBearing: "faux" });
+      expect(recu("IfcWall", "Qto_WallBaseQuantities", { Length: "2600000.5", Height: "3", Width: "1e9", GrossVolume: "0x10", NetVolume: "12.5" })).toEqual({ Height: "3", NetVolume: "12.5" });
+    });
+    it("le jeu doit être celui de la classe ; un site ou un bâtiment n'envoie rien", () => {
+      expect(recu("IfcWallStandardCase", "Pset_WallCommon", { IsExternal: "vrai" })).toEqual({ IsExternal: "vrai" });
+      expect(recu("IfcSlab", "Pset_WallCommon", { IsExternal: "vrai" })).toEqual({});
+      for (const c of ["IfcSite", "IfcBuilding", "IfcBuildingStorey"]) expect(recu(c, "BaseQuantities", { Height: "3" })).toEqual({});
     });
     it("l'invité change une propriété transmise : l'hôte la reçoit et garde les siennes", () => {
       const m = importe(), id = Object.keys(m.definitions)[0]!, p = modelePartage(m, null), occ = Object.keys(p.racine.occurrences)[0]!;

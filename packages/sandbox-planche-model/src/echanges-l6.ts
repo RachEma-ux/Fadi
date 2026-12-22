@@ -100,6 +100,7 @@ const MOTIFS_DECOUPE_TEXTE: Readonly<Record<MotifDecoupeIfc, string>> = {
   "corps-non-ferme": "corps de l'objet non fermé",
   "sans-contact": "ouverture hors de l'objet",
   "moteur-absent": "calcul des découpes non chargé",
+  "limite-atteinte": "limite de temps de l'import atteinte",
 };
 
 /** Texte du rapport joint au fichier (document produit : écrit en français, non traduit). */
@@ -293,7 +294,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     fichier,
     date,
     lignes: [
-      ligne("objets", exacts, lu.ouvertures - lu.ouverturesPercees + omisLimite, approches, refuses),
+      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite, approches, refuses),
       ligne("triangulation", lu.lues.triangulation),
       ligne("faces-polygonales", lu.lues["faces-polygonales"]),
       ligne("extrusion", lu.lues.extrusion),
