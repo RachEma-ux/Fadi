@@ -202,6 +202,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   const carteRef = useRef<HTMLElement>(null);
   /** Vrai pendant le clic déclenché par une vraie touche : un clic de script reste refusé. */
   const parTouche = useRef(false);
+  const boutonRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
     setActions(null); setResultat(null); setOccupee(false); setPlansEtat("sans-objet");
@@ -226,6 +227,13 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   }, [paquet, cible.planche, cible.modele, cible.occurrence, cible.revision, cible.lecture, vue, langue]); // eslint-disable-line react-hooks/exhaustive-deps
   const pret = actions !== null;
   useEffect(() => { if (pret && tenirActivation(cible.occurrence)) carteRef.current?.focus(); }, [pret, tenirActivation, cible.occurrence]);
+  // Le bouton utilisé reprend le focus une fois le calcul fini : la tabulation continue de là, pas du début de la carte.
+  useEffect(() => {
+    const bouton = boutonRef.current;
+    if (occupee || !bouton) return;
+    boutonRef.current = null;
+    if (bouton.isConnected && !bouton.disabled && bouton.ownerDocument.activeElement === carteRef.current) bouton.focus({ preventScroll: true });
+  }, [occupee]);
   if (!actions) return null;
   const forme = lireFormeRadiale(cible.modele, cible.occurrence);
   const ne = "Non évalué";
@@ -251,6 +259,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   };
   const commencer = (action: () => Reponse | Promise<Reponse>) => (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!(e.nativeEvent.isTrusted || parTouche.current) || occupee) return;
+    boutonRef.current = parTouche.current ? null : e.currentTarget;
     void agir(action);
     // Le bouton se grise pendant le calcul : sans ce retour, le clavier irait au dessin et Suppr effacerait l'escalier.
     carteRef.current?.focus({ preventScroll: true });

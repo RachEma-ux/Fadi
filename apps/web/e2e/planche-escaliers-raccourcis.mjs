@@ -131,11 +131,21 @@ try {
         for (const [commande, attendu] of [["quantitatifs", "[data-escalier-bim-quantites]"], ["controles", "[data-escalier-bim-controles]"]]) {
           await carte.locator(`[data-commande-bim="${commande}"]`).click();
           await carte.locator(attendu).first().waitFor();
-          assert(await active(carte), `la carte a le clavier après un clic sur ${commande}`);
+          await page.waitForFunction((c) => document.activeElement?.getAttribute("data-commande-bim") === c, commande);
           for (const t of ["Delete", "Backspace", "NumpadSubtract"]) await page.keyboard.press(t);
           assert(await page.evaluate((id) => Boolean(window.fadiPlanche.modele().racine.occurrences[id]), angle.occurrence), "l'escalier est toujours là après un clic puis Suppr");
           assert.equal(await mesures(), mesuresAvant);
         }
+        // Entrée sur un bouton : le focus y revient après le calcul, la tabulation continue de là.
+        await carte.locator('[data-commande-bim="controles"]').focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("data-commande-bim") === "controles");
+        await page.keyboard.press("Tab");
+        assert(await carte.evaluate((e) => {
+          const bouton = e.querySelector('[data-commande-bim="controles"]'), suite = document.activeElement;
+          return Boolean(suite && suite !== bouton && bouton.compareDocumentPosition(suite) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }), "la tabulation continue après le bouton utilisé");
+        await carte.focus();
         await page.keyboard.press("Digit2");
         await carte.locator("[data-escalier-bim-f10]").first().waitFor();
         // C : sans effet tant que la coupe est repliée ou sans plan, puis calcule ; jamais depuis la liste de choix.
