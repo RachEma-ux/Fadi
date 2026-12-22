@@ -1,0 +1,102 @@
+/**
+ * Ce qu'un lien de consultation envoie : le dessin (géométrie, cotes, textes, scènes) et les seules rubriques que l'auteur
+ * a cochées, champ par champ. La position du site n'y est que si l'auteur l'a cochée et si le serveur l'accorde. Une donnée
+ * de la Planche qui n'est pas nommée ici, ou dans `copieSansPosition`, n'est jamais envoyée.
+ *
+ * L'étude d'ombres suit la position : le tracé d'une ombre à une date et une heure dites se calcule depuis elle.
+ */
+import type { Local, Niveau } from "./annotations.js";
+import { copieSansPosition, texteSitue, type CopieSansPosition } from "./copie-sans-position.js";
+import { lireModelePlanche } from "./delta.js";
+import { changerDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
+import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./enveloppe.js";
+import type { Id, Modele } from "./geometrie-libre.js";
+import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
+import { lireSurfaces } from "./planche-c3-surfaces.js";
+import { lireUrbanisme, type RegleUrba, type VarianteUrba } from "./planche-c3-urbanisme.js";
+
+type Ajouts = { readonly locaux?: Record<Id, Local>; readonly niveaux?: Record<Id, Niveau>; readonly enveloppe?: ReglagesEnveloppe };
+interface Rubrique {
+  readonly annotations: Ajouts;
+  /** Entrées de l'extension de la rubrique, dans l'ordre où le modèle les accepte. */
+  readonly donnees: readonly { readonly cle: string; readonly valeur: object }[];
+}
+
+/** Métré : ses entrées, les locaux qu'elles citent et les niveaux qui les situent. */
+function surfacesDe(m: Modele, faces: Readonly<Record<Id, unknown>>): Rubrique {
+  const entrees = lireSurfaces(m) ?? [];
+  const cites = new Set(entrees.flatMap(({ valeur: v }) => (v.genre === "part" ? [v.local] : [])));
+  const locaux: Record<Id, Local> = {};
+  for (const { id, numero, nom, usage, face } of Object.values(m.annotations?.locaux ?? {}))
+    if (cites.has(id) && Object.hasOwn(faces, face)) locaux[id] = { id, numero, nom, face, ...(usage === undefined ? {} : { usage }) };
+  const niveaux: Record<Id, Niveau> = {};
+  for (const { id, nom, altitude, hauteur } of Object.values(m.annotations?.niveaux ?? {})) niveaux[id] = { id, nom, altitude, hauteur };
+  return {
+    annotations: { locaux, ...(Object.keys(locaux).length ? { niveaux } : {}) },
+    donnees: entrees.map(({ cle, valeur: v }) => ({ cle, valeur: v.genre === "part"
+      ? { genre: v.genre, categorie: v.categorie, source: v.source, local: v.local, pourcentage: v.pourcentage }
+      : { genre: v.genre, categorie: v.categorie, source: v.source, document: v.document, surface: v.surface } })),
+  };
+}
+
+const verdicts = (m: Modele) => JSON.stringify(controlerEnveloppe(m).lignes.map(({ id, etat, motif, valeur }) => [id, etat, motif, valeur]));
+const taille = (m: Modele, definitions: readonly Id[]) => [m.racine, ...definitions.map((d) => m.definitions[d]!.contenu)]
+  .reduce((n, c) => n + Object.keys(c.occurrences).length + Object.keys(c.faces).length, 0);
+
+/** Gabarit et capacité : le contrôle de l'enveloppe, les variantes et les règles qu'elles citent. Ni permis, ni proposition. */
+function capaciteDe(m: Modele, nu: Modele): Rubrique {
+  const { objet, controle, regles: hauteurs } = enveloppeDe(m);
+  const enveloppe: ReglagesEnveloppe = { objet, controle, regles: hauteurs.map(({ id, libelle, seuil, source }) => ({ id, libelle, seuil, source })) };
+  // Un objet retiré de la copie peut changer le résultat : il est alors « non évalué », jamais différent de celui de l'auteur.
+  const definitions = Object.keys(nu.definitions);
+  const change = taille(m, definitions) !== taille(nu, definitions)
+    && verdicts(m) !== verdicts({ ...nu, annotations: { ...nu.annotations!, enveloppe } });
+  const { regles, variantes } = lireUrbanisme(m) ?? { regles: new Map<string, RegleUrba>(), variantes: [] };
+  const citees = new Set(variantes.map((v) => v.regle));
+  return {
+    annotations: change || (!objet && !controle && !hauteurs.length) ? {} : { enveloppe },
+    donnees: [
+      ...[...regles].filter(([cle]) => citees.has(cle)).map(([cle, r]) => ({ cle, valeur: { genre: r.genre, grandeur: r.grandeur, unite: r.unite, source: r.source, sens: r.sens, valeur: r.valeur } satisfies RegleUrba })),
+      ...variantes.map((v) => ({ cle: v.cle, valeur: { genre: v.genre, nom: v.nom, grandeur: v.grandeur, unite: v.unite, source: v.source, mesure: v.mesure, regle: v.regle } satisfies VarianteUrba })),
+    ],
+  };
+}
+
+const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof v === "object" && v ? Object.values(v).flatMap(textesDe) : []);
+
+/**
+ * Copie envoyée par un lien, ou le motif du refus. `accordee` : le serveur a contrôlé que l'auteur peut montrer la position.
+ * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture. Refaite sur elle-même, elle ne change pas.
+ */
+export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false }: { readonly accordee: boolean; readonly depot?: boolean }): CopieSansPosition {
+  const m = lireModelePlanche(brut);
+  if (!m) return { ok: false, motif: "illisible" };
+  const dossier = lireDossierConsultation(m);
+  const position = accordee && dossier?.position === true;
+  const rubriques = (dossier?.rubriques ?? []).filter((r) => r !== "ombres" || position);
+  const nu = copieSansPosition(m, nom, { position, ombres: rubriques.includes("ombres"), texturesServies: true });
+  if (!nu.ok) return nu;
+  let copie = nu.modele;
+  const ajouts: readonly (readonly [string, Rubrique])[] = [
+    ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
+    ...(rubriques.includes("capacite") ? [["planche-c3-urbanisme", capaciteDe(m, nu.modele)] as const] : []),
+  ];
+  for (const [extension, { annotations, donnees }] of ajouts) {
+    const situe = position ? undefined : textesDe([annotations, donnees]).find(texteSitue);
+    if (situe !== undefined) return { ok: false, motif: "texte-coordonnees" };
+    copie = { ...copie, annotations: { ...copie.annotations!, ...annotations } };
+    for (const { cle, valeur } of donnees) {
+      const lue = lireValeurDonnee(valeur);
+      const r = lue && changerDonneesExtension(copie, extension, { genre: "projet" }, { cle, valeur: lue });
+      if (!r || !r.ok) return { ok: false, motif: "illisible" };
+      copie = r.valeur?.modele ?? copie;
+    }
+  }
+  if (dossier) {
+    const envoye: DossierConsultation = { revision: dossier.revision, rubriques, ...(position ? { position } : {}), ...(position && depot && dossier.planche ? { planche: dossier.planche } : {}) };
+    const fige = figerDossierConsultation(copie, envoye);
+    if (!fige) return { ok: false, motif: "illisible" };
+    copie = fige;
+  }
+  return { ...nu, modele: copie };
+}

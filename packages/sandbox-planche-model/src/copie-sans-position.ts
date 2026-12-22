@@ -4,7 +4,7 @@
  * La copie est composée de ce qui est permis, champ par champ, jamais du modèle privé de ce qui est interdit : une donnée
  * ajoutée plus tard à la Planche reste donc absente tant qu'elle n'est pas nommée ici. N'y figurent ni Emplacement, ni
  * point de base, ni fonds calés, photos situées, références, variantes, repères, données d'extension ou de métier ; le
- * terrain et la parcelle lus d'une source géographique sont retirés avec leur géométrie, et les images perdent leurs
+ * terrain et la parcelle lus d'une source géographique sont retirés avec leur géométrie, les ombres capturées aussi, et les images perdent leurs
  * métadonnées (un appareil photo y écrit la position).
  *
  * Ce qui reste peut encore dire une position d'une façon que Fadi ne sait pas retirer : un dessin tracé en coordonnées
@@ -20,6 +20,7 @@ import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
+import { NOM_BALISE_OMBRES } from "./ombres-capturees.js";
 import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -79,11 +80,17 @@ const parId = <T extends { readonly id: Id }>(r: Readonly<Record<Id, T>> | undef
 /** Ce qui vient du site dans un dessin : ses objets, et les faces et arêtes nues d'un contexte (`null` : la racine). */
 export interface Situes { readonly objet: (o: Occurrence) => boolean; readonly libre: (d: Definition | null) => boolean }
 const duSite = (origines: readonly OrigineSuivie[]): boolean => origines.some((o) => motifOrigine(o) === "site");
-/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite), ou qui en garde l'origine : éclaté, regroupé, rangé ailleurs. */
+/** Balises des ombres capturées : leur tracé, à une date et une heure dites, se calcule depuis la latitude et le nord du terrain. */
+const balisesOmbres = (m: Modele): ReadonlySet<Id> => new Set(Object.values(m.annotations?.balises ?? {}).filter((b) => b.nom === NOM_BALISE_OMBRES).map((b) => b.id));
+/**
+ * Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite), ou qui en garde l'origine : éclaté, regroupé, rangé
+ * ailleurs ; ombre capturée, tant qu'elle garde sa balise.
+ */
 export function situesDe(m: Modele): Situes {
-  const designes = objetsDuSiteDesignes(m);
+  const designes = objetsDuSiteDesignes(m), ombres = balisesOmbres(m);
   return {
     objet: (o) => {
+      if (o.balise && ombres.has(o.balise)) return true;
       const d = m.definitions[o.definition];
       return [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite" || duSite(originesObjet(o, d, designes));
     },
@@ -131,9 +138,9 @@ const copierTexte = (t: TexteAnnotation): TexteAnnotation => garder(t, CHAMPS_TE
 const copierScene = (s: Scene): Scene => garder(s, ["id", "nom", "position", "cible", "champDeVision", "projection", "ombres", "etat", "echelle", "ordre"]);
 
 /** Une texture dont l'image n'est pas dans le dessin est servie à son seul auteur : la matière garde sa couleur. */
-function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>): Materiau {
+function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>, servies: boolean): Materiau {
   const x = garder(m, ["id", "nom", "couleur", "opacite", "texture", "parametrique", "coloris"]);
-  if (!x.texture || images[`tx-${x.texture.empreinte}`]) return x;
+  if (!x.texture || servies || images[`tx-${x.texture.empreinte}`]) return x;
   return garder(x, ["id", "nom", "couleur", "opacite"]);
 }
 
@@ -313,21 +320,32 @@ function pointsLoin(racine: unknown): boolean {
   return false;
 }
 
+/** Ce qu'une copie garde en plus, sur choix de son auteur ; rien par défaut. */
+export interface ReglesCopie {
+  /** Emplacement, point de base, objets et cotes du terrain, coordonnées écrites : seulement sur l'accord de l'auteur. */
+  readonly position?: boolean;
+  /** Ombres capturées : elles disent la position, donc seulement avec elle. */
+  readonly ombres?: boolean;
+  /** Textures hors du dessin, que le serveur sert aussi à qui lit cette copie. */
+  readonly texturesServies?: boolean;
+}
+
 /** Copie montrable d'un modèle rangé, ou le motif du refus. `nom` : nom de la Planche, lu avec les textes. */
-export function copieSansPosition(brut: unknown, nom = ""): CopieSansPosition {
+export function copieSansPosition(brut: unknown, nom = "", regles: ReglesCopie = {}): CopieSansPosition {
   try {
-    return copier(brut, nom);
+    return copier(brut, nom, regles);
   } catch (e) {
     // Imbrication sans fin raisonnable (pile épuisée) : le contenu est refusé, il ne fait pas échouer la page du projet.
     if (e instanceof RangeError) return { ok: false, motif: "illisible" };
     throw e;
   }
 }
-function copier(brut: unknown, nom: string): CopieSansPosition {
+function copier(brut: unknown, nom: string, { position = false, ombres = false, texturesServies = false }: ReglesCopie): CopieSansPosition {
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;
-  const situes = situesDe(source);
+  const ombre = balisesOmbres(source), sansOmbres = !position || !ombres;
+  const situes: Situes = position ? { objet: (o) => sansOmbres && !!o.balise && ombre.has(o.balise), libre: () => false } : situesDe(source);
   const racine = copierContexte(source.racine, situes, situes.libre(null));
   const definitions = definitionsPosees(racine, source.definitions, situes);
   const matieres = matieresPosees([racine, ...Object.values(definitions).map((d) => d.contenu)]);
@@ -345,21 +363,21 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   const cotesDuTerrain = new Set<Id>(contextes.flatMap((c) => Object.values(c.occurrences).flatMap((o) => cotesDuGroupe(o).ids)));
   const annotations: Partial<AnnotationsMutables> = {
     guides: {},
-    cotes: parId(a?.cotes, (c) => (estCoteDuTerrain(c) || cotesDuTerrain.has(c.id) ? null : copierCote(c))),
+    cotes: parId(a?.cotes, (c) => (position ? { ...copierCote(c), ...garder(c, ["reference"] as unknown as Champs<Cote>) } : estCoteDuTerrain(c) || cotesDuTerrain.has(c.id) ? null : copierCote(c))),
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
-    materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images) : null)),
-    balises: parId(a?.balises, (b) => garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"])),
+    materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images, texturesServies) : null)),
+    balises: parId(a?.balises, (b) => (sansOmbres && ombre.has(b.id) ? null : garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"]))),
     scenes: parId(a?.scenes, copierScene),
     textures: images,
     ...(a?.reglages
-      ? { reglages: garder(a.reglages, ["accrochageLongueur", "accrochageAngle", "extremitesTexte", "alignerTexte", "extremitesCote", "alignerCote", "formatCote", "styleCote", "stylesCote", "uniteSaisie"]) }
+      ? { reglages: garder(a.reglages, ["accrochageLongueur", "accrochageAngle", "extremitesTexte", "alignerTexte", "extremitesCote", "alignerCote", "formatCote", "styleCote", "stylesCote", "uniteSaisie", ...(position ? (["emplacement", "pointDeBase"] as const) : [])]) }
       : {}),
   };
-  const boite = boiteDe(racine, definitions);
+  const boite = position ? null : boiteDe(racine, definitions);
   if (boite && enDegres(boite.min.slice(0, 2), boite.max.slice(0, 2))) return { ok: false, motif: "geometrie-projetee" };
-  if (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations)) return { ok: false, motif: "geometrie-projetee" };
-  const objets = objetsSitues(nom, racine, definitions, annotations);
+  if (!position && (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations))) return { ok: false, motif: "geometrie-projetee" };
+  const objets = position ? [] : objetsSitues(nom, racine, definitions, annotations);
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
   const facesRetirees = [null, ...Object.values(source.definitions).filter((d) => definitions[d.id])]
     .reduce((n, d) => n + (situes.libre(d) ? Object.keys((d?.contenu ?? source.racine).faces).length : 0), 0);

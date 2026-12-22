@@ -1,12 +1,12 @@
 import { parentPort } from "node:worker_threads";
-import { copieSansPosition, FORMAT_PUBLICATION, presentationSansPosition } from "@parcours/sandbox-planche-model";
+import { copieDeConsultation, copieSansPosition, FORMAT_PUBLICATION, presentationSansPosition } from "@parcours/sandbox-planche-model";
 import type { ContenuALire, Demande, Reponse } from "./lecture-isolee.js";
 
 const base64 = (o: Uint8Array) => Buffer.from(o.buffer, o.byteOffset, o.byteLength).toString("base64");
 
 function lire(c: ContenuALire, avecCopie: boolean): Reponse {
-  if (c.genre === "planche") {
-    const copie = copieSansPosition(JSON.parse(c.modele), c.nom);
+  if (c.genre !== "presentation") {
+    const copie = c.genre === "planche" ? copieSansPosition(JSON.parse(c.modele), c.nom) : copieDeConsultation(JSON.parse(c.modele), c.nom, c);
     return copie.ok ? { ok: true, copie: avecCopie ? JSON.stringify(copie.modele) : "", sonsRetires: [], facesRetirees: copie.facesRetirees } : copie;
   }
   const copie = presentationSansPosition(c.publication);

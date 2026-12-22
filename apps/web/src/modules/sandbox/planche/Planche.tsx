@@ -964,7 +964,7 @@ import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
 import { figerDossierConsultation } from "@parcours/sandbox-planche-model";
-import type { ChoixDossier } from "./planche-c3-consultation";
+import { DOSSIER_VIDE, type ChoixDossier } from "./planche-c3-consultation";
 import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
@@ -9414,7 +9414,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * Liens de consultation (cas 4 du catalogue, étape 7d) : copie figée de la Planche, lue sans compte par son lien ;
    * le dessin n'est jamais modifié par le lien. Liste relue à l'ouverture du panneau.
    */
-  const [dossierC3, setDossierC3] = useState<ChoixDossier>({nom:"",rubriques:[]});
+  const [dossierC3, setDossierC3] = useState<ChoixDossier>(DOSSIER_VIDE);
   const [liensConsultation, setLiensConsultation] = useState<readonly LienConsultation[]>([]);
   const [liensCharges, setLiensCharges] = useState(false);
   const [lienChoisiEtat, setLienChoisi] = useState<string | null>(null);
@@ -9427,7 +9427,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Les lectures de A doivent aussi rester périmées après un aller-retour A / B / A.
   const generationLien=useRef(0);
   useLayoutEffect(()=>{
-    setDossierC3({nom:"",rubriques:[]});
+    setDossierC3(DOSSIER_VIDE);
     setEcheanceLien("");
     setMesureLien(true);
     setLienChoisi(null);
@@ -9440,6 +9440,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   },[indexPlanches.courante]);
   const messageErreurLien = (e: unknown): string => {
     const code = e instanceof ErreurConsultation ? e.code : "";
+    if (e instanceof ErreurConsultation && code === "position") return e.motif === "texte-coordonnees"
+      ? t("planche.consultation.erreur.coordonnees", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" }) : t(e.motif === "image-illisible" ? "planche.consultation.erreur.image" : "planche.consultation.erreur.projetee");
+    if (code === "export-requis" || code === "occupe") return t(code === "occupe" ? "planche.consultation.erreur.occupe" : "planche.consultation.erreur.export");
     return t(code === "unauthorized" || (e instanceof ErreurConsultation && e.statut === 401) ? "planche.consultation.erreur.compte" : code === "reseau" ? "planche.consultation.erreur.reseau" : e instanceof ErreurConsultation && e.statut === 413 ? "planche.consultation.erreur.taille" : code === "limite" ? "planche.consultation.erreur.limite" : "planche.consultation.erreur.serveur");
   };
   useEffect(() => {
@@ -9460,7 +9463,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeConsultation(id).disponible) return;
     setPanneau("consultations");
     if (id === "creer-lien") {
-      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
+      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques, ...(dossierC3.position ? { position: true as const, planche: indexPlanches.courante } : {}) });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);

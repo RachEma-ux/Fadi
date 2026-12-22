@@ -9,10 +9,18 @@ Planche, en lecture seule, ouvrable sans compte (téléphone d'abord). Le dessin
 
 - **Partager un lien** (Fichier ▸ Partager un lien, Outils ▾, Ctrl+Alt+7) ouvre le panneau, hors de la colonne.
 - Réglages avant de créer : **Échéance** (date, ou aucune) et **Mesure** (permise ou non).
-- **Créer le lien** (Ctrl+Alt+Maj+9) : le dessin courant est envoyé, relu par le serveur (`lireModelePlanche`), rangé
-  tel quel (`sandbox_consultations`), avec un jeton aléatoire de 24 octets (32 caractères). Dessin de 8 Mo au plus.
+- **Dossier de consultation** : trois rubriques à cocher (surfaces, gabarit et capacité, étude d'ombres) et la case
+  **Inclure la position du site**, décochée au départ. Le lien montre toujours le dessin, ses cotes, ses textes et ses
+  scènes ; il n'envoie en plus que ce qui est coché.
+- La position (emplacement, nord, point de base, terrain, parcelle, coordonnées écrites) demande une Planche enregistrée et
+  le droit d'export sur les projets où elle est rattachée. Le serveur contrôle ce droit à la création et à chaque lecture.
+  L'étude d'ombres dépend d'elle.
+- **Créer le lien** (Ctrl+Alt+Maj+9) : le dessin courant est envoyé, relu par le serveur, réduit à ce qui est coché
+  (`copieDeConsultation`) puis rangé (`sandbox_consultations`), avec un jeton aléatoire de 24 octets (32 caractères). Dessin de 8 Mo au plus.
 - Liste « Version figée / Échéance » : sur le lien choisi, **Copier** (Ctrl+Alt+9, presse-papiers, l'adresse est aussi
   écrite dans le panneau) et **Révoquer** (Ctrl+Alt+8, définitif). Un lien révoqué ou échu est marqué « Révoqué » / « Échu ».
+- Sans la case, un dessin qui dit une position que Fadi ne sait pas retirer (coordonnées écrites, tracé en coordonnées du
+  terrain) ne donne pas de lien : le panneau nomme l'objet en cause.
 - Compte connecté exigé pour créer, lister et révoquer ; chaque compte ne voit que ses liens.
 
 ## § 2 — Page de consultation (sans compte)
@@ -21,6 +29,10 @@ Planche, en lecture seule, ouvrable sans compte (téléphone d'abord). Le dessin
 - Scènes de la Planche en pastilles (« Vue d'ensemble » cadre tout) ; barre **Orbiter / Mesurer / Cadrer**.
 - **Mesurer** (si le lien le permet, sinon grisé) : deux points accrochés (sommets, arêtes, faces) donnent la longueur à
   deux décimales, précédée de « ≈ » quand l'arrondi change la valeur.
+- La copie est refaite à chaque lecture : un lien antérieur suit la même règle. Le dossier ne liste que les rubriques
+  envoyées et dit si la position est incluse. Un contrôle de gabarit qui changerait faute d'un objet retiré n'est pas envoyé :
+  il se lit « Non évaluée ».
+- Les images de matières sont servies sans leurs métadonnées ni leur nom de fichier.
 - Aucune commande d'édition ; seul appel au serveur : `GET /consultation/api/:jeton`.
 - Un lien révoqué, échu (échéance passée, heure suisse) ou inconnu répond « Lien indisponible » — sans dire lequel.
 
