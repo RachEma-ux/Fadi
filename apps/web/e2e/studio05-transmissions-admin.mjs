@@ -15,7 +15,7 @@ const L = {
     masque: "Non lisible par ce compte", soi: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     source: "Une source du rapport n’est plus autorisée à l’export : la transmission ne peut pas être approuvée.",
     transition: "Cette décision ne peut plus passer à cet état.", aucune: "Aucune demande de transmission.", suite: "Afficher plus",
-    approuvee: "Approuvée", refusee: "Refusée ou retirée", proposee: "Proposée le 21.12.2026", conclusionMasquee: "Texte réservé aux comptes qui lisent le projet.",
+    approuvee: "Approuvée", refusee: "Refusée", retiree: "Retirée", incertaine: "Refusée ou retirée", supprime: "Projet supprimé", verifiee: "Empreinte vérifiée", copier: "Copier", copie: "Copié", proposee: "Proposée le 21.12.2026", conclusionMasquee: "Texte réservé aux comptes qui lisent le projet.",
   },
   en: {
     titre: "Studio 05 transmissions", mfa: null,
@@ -24,7 +24,7 @@ const L = {
     masque: "Not readable by this account", soi: "A transmission cannot be decided by the person who proposed it.",
     source: "A report source is no longer authorised for export: the transmission cannot be approved.",
     transition: "This decision can no longer move to this state.", aucune: "No transmission request.", suite: "Show more",
-    approuvee: "Approved", refusee: "Refused or withdrawn", proposee: "Proposed on 21/12/2026", conclusionMasquee: "Text reserved for accounts that can read the project.",
+    approuvee: "Approved", refusee: "Refused", retiree: "Withdrawn", incertaine: "Refused or withdrawn", supprime: "Deleted project", verifiee: "Fingerprint verified", copier: "Copy", copie: "Copied", proposee: "Proposed on 21/12/2026", conclusionMasquee: "Text reserved for accounts that can read the project.",
   },
 };
 
@@ -38,7 +38,7 @@ async function capturer(page, nom) {
 const EMPREINTE = "a".repeat(64);
 const QUESTION = "Le site de recette convient-il au programme ?";
 const MOTIF = "Source à requalifier avant une nouvelle proposition.";
-const PROJET = "projet-recette-1";
+const PROJET = "projet-recette-1", NOM = "Projet de recette";
 const rapport = {
   etudeRevision: 1, projet: PROJET, empreinte: EMPREINTE,
   rapport: {
@@ -49,7 +49,8 @@ const rapport = {
 };
 const decision = (id, plus = {}) => ({
   id: String(id), decision: `s05-${id}`, etat: "non-validee", projet: PROJET, etude: "2", publication: String(id + 10), revision: 1, empreinte: EMPREINTE,
-  creeLe: "2026-12-21T09:30:00Z", decideLe: null, motif: null, etudeArchivee: false, propre: false, rapport: null, references: "lisibles", conclusions: [], ...plus,
+  creeLe: "2026-12-21T09:30:00Z", decideLe: null, motif: null, etudeArchivee: false, propre: false, rapport: null, references: "lisibles", conclusions: [],
+  projetNom: NOM, projetEtat: "present", dejaApprouvee: null, ...plus,
 });
 
 function etatInitial() {
@@ -57,7 +58,7 @@ function etatInitial() {
     mfa: true, concurrente: false,
     decisions: [
       decision(5, { conclusions: [{ id: "conclusion-15", source: {}, empreinte: "c".repeat(64) }] }),
-      decision(4, { rapport }), decision(3, { propre: true }), decision(2, { references: "source_reference_unavailable" }),
+      decision(4, { rapport }), decision(3, { propre: true, projetNom: null, projetEtat: "supprime" }), decision(2, { references: "source_reference_unavailable" }),
       decision(1, { etat: "approuvee", decideLe: "2026-12-21T10:00:00Z" }),
     ],
   };
@@ -97,7 +98,7 @@ async function intercepter(context, appels, etat) {
       if (etat.concurrente) { d.etat = "retiree"; d.motif = "Décision prise ailleurs."; d.decideLe = "2026-12-21T11:00:00Z"; }
       if (d.etat === "retiree" || (d.etat === "approuvee" && corps.etat === "approuvee")) return json({ error: "decision_transition", message: "Refus.", etat: d.etat }, 409);
       if (corps.etat === "approuvee" && d.references !== "lisibles") return json({ error: d.references, message: "Refus." }, 422);
-      Object.assign(d, { etat: corps.etat, motif: corps.motif, decideLe: "2026-12-21T10:00:00Z" });
+      Object.assign(d, { etat: corps.etat, motif: corps.motif, decideLe: "2026-12-21T10:00:00Z", ...(corps.etat === "retiree" ? { dejaApprouvee: d.etat === "approuvee" } : {}) });
       return json({ id: d.id, decision: d.decision, etat: d.etat });
     }
     return json({ ...vue(d), etudes: [], conclusions: d.conclusions, publicationFigee: d.rapport, referencesCourantes: d.references });
@@ -119,9 +120,12 @@ async function verifier(page, appels, etat, langue) {
   await admin.locator('[data-admin-t05-ligne="5"]').waitFor();
   assert.equal(appels.filter((a) => a.pathname === "/studio05/api/decisions").at(-1).search, "?etat=non-validee");
   const detail = (n) => admin.locator(`[data-admin-t05-detail="${n}"]`);
+  const etroit = largeur <= 720;
   const section = (n, nom) => detail(n).locator(`[data-admin-t05-section="${nom}"]`);
   const deplier = async (n, nom) => { if (await section(n, nom).getAttribute("open") === null) await section(n, nom).locator("summary").click(); };
-  const ouvrir = async (n) => { await admin.locator(`[data-admin-t05-ouvrir="${n}"]`).click(); await detail(n).waitFor(); };
+  // Au téléphone, le détail remplace la liste : revenir d'abord à la liste.
+  const revenir = async () => { const b = admin.locator("[data-admin-t05-retour]"); if (etroit && await b.count()) await b.click(); };
+  const ouvrir = async (n) => { await revenir(); await admin.locator(`[data-admin-t05-ouvrir="${n}"]`).click(); await detail(n).waitFor(); };
 
   // Suite de la liste, par le curseur du serveur.
   assert.equal(await admin.locator("[data-admin-t05-ligne]").count(), 3);
@@ -132,8 +136,17 @@ async function verifier(page, appels, etat, langue) {
 
   // Projet non lisible : sections pliées, références montrées, rapport et texte de la conclusion absents.
   await ouvrir(5);
-  assert.equal(await detail(5).locator("details").count(), 4);
-  assert.equal(await detail(5).locator("details[open]").count(), 0, "Toutes les sections sont pliées au départ.");
+  assert.equal(await detail(5).locator("details").count(), 3);
+  assert.equal(await detail(5).locator("details[open]").count(), 0, "Les sections de lecture sont pliées au départ.");
+  assert.ok(await detail(5).locator("[data-admin-t05-approuver]").isVisible(), "La décision en attente reste ouverte.");
+  assert.equal(await admin.locator(".admin-t05-liste").isVisible(), !etroit);
+  if (etroit) {
+    // Toucher une demande amène en haut de son détail ; le retour rend la ligne d'origine.
+    await page.waitForFunction(() => { const r = document.querySelector("[data-admin-t05-retour]").getBoundingClientRect(); return r.top >= 0 && r.top < 300; });
+    await revenir();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-admin-t05-ouvrir") === "5");
+    await ouvrir(5);
+  }
   await detail(5).getByText(T.reference(15), { exact: true }).waitFor();
   await detail(5).getByText(T.masque, { exact: true }).waitFor();
   await detail(5).getByText(T.proposee, { exact: true }).waitFor();
@@ -141,10 +154,17 @@ async function verifier(page, appels, etat, langue) {
   await deplier(5, "conclusion");
   await detail(5).getByText(T.conclusionMasquee, { exact: true }).waitFor();
   await deplier(5, "references");
-  await detail(5).getByText(EMPREINTE, { exact: true }).waitFor();
+  await detail(5).getByText(T.verifiee, { exact: true }).waitFor();
+  await detail(5).getByText(NOM, { exact: true }).waitFor();
+  const copie = section(5, "references").locator("[data-admin-t05-copier]").last();
+  assert.equal(await copie.innerText(), T.copier);
+  await copie.click();
+  await section(5, "references").getByText(T.copie, { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), EMPREINTE);
+  const lu = await admin.innerText();
+  assert.ok(![EMPREINTE, "c".repeat(64), PROJET].some((x) => lu.includes(x)), "Ni empreinte ni identifiant brut à l'écran.");
 
   // Le motif est obligatoire pour refuser : aucune requête sans motif, le champ reçoit le focus.
-  await deplier(5, "decision");
   await detail(5).getByRole("button", { name: T.refuser, exact: true }).click();
   await detail(5).getByText(T.manquant, { exact: true }).waitFor();
   assert.equal(decisions().length, 0);
@@ -169,7 +189,6 @@ async function verifier(page, appels, etat, langue) {
   await ouvrir(4);
   await deplier(4, "rapport");
   await detail(4).getByText(QUESTION, { exact: true }).waitFor();
-  await deplier(4, "decision");
   await capturer(page, `t05-rapport-${langue}-${largeur}`);
   await detail(4).getByRole("button", { name: T.approuver, exact: true }).click();
   await admin.locator('[data-admin-t05-detail="4"][data-etat="approuvee"]').waitFor();
@@ -180,14 +199,14 @@ async function verifier(page, appels, etat, langue) {
   await ouvrir(3);
   await detail(3).locator('[data-admin-t05-blocage="four_eyes"]').waitFor();
   assert.equal(await detail(3).locator("[data-admin-t05-blocage]").innerText(), T.soi);
-  await deplier(3, "decision");
+  await deplier(3, "references");
+  await detail(3).getByText(T.supprime, { exact: true }).waitFor();
   assert.ok(await detail(3).locator("[data-admin-t05-approuver]").isDisabled());
   assert.ok(await detail(3).locator("[data-admin-t05-retirer]").isDisabled());
 
   // Source retirée : approuver est fermé, refuser reste permis.
   await ouvrir(2);
   assert.equal(await detail(2).locator("[data-admin-t05-blocage]").innerText(), T.source);
-  await deplier(2, "decision");
   assert.ok(await detail(2).locator("[data-admin-t05-approuver]").isDisabled());
   assert.ok(await detail(2).locator("[data-admin-t05-retirer]").isEnabled());
 
@@ -197,6 +216,8 @@ async function verifier(page, appels, etat, langue) {
   await detail(2).getByRole("button", { name: T.refuser, exact: true }).click();
   await detail(2).getByText(T.transition, { exact: true }).waitFor();
   await admin.locator('[data-admin-t05-detail="2"][data-etat="retiree"]').waitFor();
+  // Le journal ne dit rien de cette décision : l'écran garde les deux mots.
+  await detail(2).getByText(T.incertaine, { exact: true }).waitFor();
   etat.concurrente = false;
 
   // Retrait d'une transmission approuvée, avec motif.
@@ -211,6 +232,7 @@ async function verifier(page, appels, etat, langue) {
   await detail(1).getByLabel(T.motif, { exact: true }).fill(MOTIF);
   await detail(1).getByRole("button", { name: T.retirer, exact: true }).click();
   await admin.locator('[data-admin-t05-detail="1"][data-etat="retiree"]').waitFor();
+  await detail(1).getByText(T.retiree, { exact: true }).waitFor();
   assert.deepEqual(decisions().at(-1).corps, { etat: "retiree", motif: MOTIF });
   assert.equal(decisions().length, 4);
   await capturer(page, `t05-retiree-${langue}-${largeur}`);
@@ -225,7 +247,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 1280], ["en", 390], ["fr", 3
   const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
     const contexte = await navigateur.newContext({
-      viewport: { width, height: 900 }, deviceScaleFactor: captures ? 2 : 1, locale: langue === "fr" ? "fr-CH" : "en-GB", timezoneId: "Europe/Zurich", serviceWorkers: "block",
+      viewport: { width, height: 900 }, deviceScaleFactor: captures ? 2 : 1, locale: langue === "fr" ? "fr-CH" : "en-GB", timezoneId: "Europe/Zurich", serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"],
       storageState: { cookies: [], origins: [{ origin: base.origin, localStorage: [{ name: "fadi.langue", value: langue }] }] },
     });
     const page = await contexte.newPage();

@@ -9,7 +9,16 @@ export type EtatDecision = "non-validee" | "approuvee" | "retiree";
 export interface LigneDecision {
   readonly id: string; readonly etat: EtatDecision; readonly projet: string; readonly etude: string; readonly publication: string;
   readonly revision: number; readonly creeLe: string;
+  /** Nom du projet ; `null` avec la raison dans `projetEtat`. */
+  readonly projetNom: string | null; readonly projetEtat: EtatProjet;
+  /** Retrait après approbation (`true`), refus (`false`) ; `null` : l'historique ne le dit pas. */
+  readonly dejaApprouvee: boolean | null;
 }
+export type EtatProjet = "present" | "supprime" | "nom-masque" | "inconnu";
+export type EtatAffiche = "non-validee" | "approuvee" | "refusee" | "retiree" | "refusee-ou-retiree";
+/** « Refusée » et « Retirée » partagent un état au serveur : l'historique les distingue, sinon l'écran dit les deux. */
+export const etatAffiche = (d: Pick<LigneDecision, "etat" | "dejaApprouvee">): EtatAffiche => d.etat !== "retiree" ? d.etat
+  : d.dejaApprouvee === null ? "refusee-ou-retiree" : d.dejaApprouvee ? "retiree" : "refusee";
 export type EtatReferences = "lisibles" | "source_reference_unavailable" | "recit_reference_unavailable" | "inconnu";
 export interface DetailDecision extends LigneDecision {
   readonly empreinte: string; readonly decideLe: string | null; readonly motif: string | null;
@@ -28,7 +37,12 @@ const identifiant = (v: unknown): v is string => typeof v === "string" && /^[1-9
 function lireLigne(v: unknown): LigneDecision | null {
   if (!objet(v) || !identifiant(v.id) || !ETATS.includes(v.etat as EtatDecision) || !texte(v.projet) || !identifiant(v.etude)
     || !identifiant(v.publication) || typeof v.revision !== "number" || !Number.isSafeInteger(v.revision) || v.revision < 1 || !texte(v.creeLe)) return null;
-  return { id: v.id, etat: v.etat as EtatDecision, projet: v.projet, etude: v.etude, publication: v.publication, revision: v.revision, creeLe: v.creeLe };
+  const nom = v.projetEtat === "present" && texte(v.projetNom) ? v.projetNom : null;
+  return {
+    id: v.id, etat: v.etat as EtatDecision, projet: v.projet, etude: v.etude, publication: v.publication, revision: v.revision, creeLe: v.creeLe,
+    projetNom: nom, projetEtat: nom !== null ? "present" : v.projetEtat === "supprime" || v.projetEtat === "nom-masque" ? v.projetEtat : "inconnu",
+    dejaApprouvee: typeof v.dejaApprouvee === "boolean" ? v.dejaApprouvee : null,
+  };
 }
 
 export function lireDecisions(v: unknown): { decisions: LigneDecision[]; suite: string | null } | null {

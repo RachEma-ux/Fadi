@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import en from "../../lib/i18n/en.json";
-import { blocageApprobation, corpsDecision, lireDecision, lireDecisions } from "./transmissions-studio05";
+import { blocageApprobation, corpsDecision, etatAffiche, lireDecision, lireDecisions } from "./transmissions-studio05";
 
 const dico = en as Record<string, string>;
 const EMPREINTE = "a".repeat(64);
-const ligne = { id: "4", etat: "non-validee", projet: "projet-recette-1", etude: "2", publication: "3", revision: 1, creeLe: "2026-12-21T09:30:00Z" };
+const ligne = { id: "4", etat: "non-validee", projet: "projet-recette-1", etude: "2", publication: "3", revision: 1, creeLe: "2026-12-21T09:30:00Z", projetNom: "Projet de recette", projetEtat: "present", dejaApprouvee: null };
 const rapport = {
   etudeRevision: 1, projet: "projet-recette-1", empreinte: EMPREINTE,
   rapport: {
@@ -24,6 +24,21 @@ describe("Administration des transmissions Studio 05", () => {
       .toEqual({ decisions: [ligne], suite: "4" });
     expect(lireDecisions({ decisions: [], suite: null })).toEqual({ decisions: [], suite: null });
     expect(lireDecisions({})).toBeNull();
+  });
+  it("distingue un refus d'un retrait seulement si l'historique le dit", () => {
+    const de = (x: object) => etatAffiche(lireDecision({ ...detail, ...x })!);
+    expect(de({})).toBe("non-validee");
+    expect(de({ etat: "retiree", dejaApprouvee: true })).toBe("retiree");
+    expect(de({ etat: "retiree", dejaApprouvee: false })).toBe("refusee");
+    expect(de({ etat: "retiree" })).toBe("refusee-ou-retiree");
+    expect(de({ etat: "retiree", dejaApprouvee: undefined })).toBe("refusee-ou-retiree");
+  });
+  it("dit pourquoi le nom du projet manque, sans montrer l'identifiant", () => {
+    const de = (x: object) => { const d = lireDecision({ ...detail, ...x })!; return [d.projetNom, d.projetEtat]; };
+    expect(de({})).toEqual(["Projet de recette", "present"]);
+    expect(de({ projetNom: null, projetEtat: "supprime" })).toEqual([null, "supprime"]);
+    expect(de({ projetNom: "Essai 12.34567, 23.45678", projetEtat: "nom-masque" })).toEqual([null, "nom-masque"]);
+    expect(de({ projetNom: undefined, projetEtat: undefined })).toEqual([null, "inconnu"]);
   });
   it("garde un rapport et un texte de conclusion absents comme absents", () => {
     const d = lireDecision(detail)!;

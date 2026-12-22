@@ -23,3 +23,17 @@
 .admin-t05-alerte { padding: 8px 12px; border: 1px solid #e6bc87; border-radius: 6px; background: #fff3e5; }
 .admin-t05 .admin-t06-motif textarea { width: 100%; box-sizing: border-box; }
 .admin-t05 .admin-t06-motif textarea[aria-invalid="true"] { border-color: #e6bc87; outline: 1px solid #e6bc87; }
+.admin-t05-entete { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; min-height: 44px; }
+.admin-t05-entete h3 { margin: 0; font-size: 1rem; }
+.admin-t05-valeur { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.admin-t05-copier { display: inline-flex; gap: 8px; align-items: center; }
+.admin-t05-copier small { color: #4f666d; }
+.admin-t05 .admin-t05-retour { display: none; }
+@media (max-width: 720px) {
+  .admin-t05-grille { scroll-margin-top: 72px; }
+  /* Le détail se lit après le geste : la hauteur réservée permet de remonter tout de suite en haut. */
+  .admin-t05-grille[data-detail] { min-height: 100vh; }
+  .admin-t05-grille[data-detail] > .admin-t05-liste { display: none; }
+  .admin-t05 .admin-t05-retour { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .admin-t05-retour svg { transform: rotate(180deg); }
+}
