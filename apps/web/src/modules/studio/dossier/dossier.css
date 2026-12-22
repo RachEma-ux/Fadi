@@ -22,7 +22,7 @@
 .studio-dossier-assemble{border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:10px;display:grid;gap:6px;min-width:0}
 .studio-dossier-ordre{margin:0;padding-left:20px;display:grid;gap:4px}
 .studio-dossier-ordre li{overflow-wrap:anywhere}
-.studio-dossier-ordre li button{margin-left:4px}
+.studio-dossier-ordre li button{margin-left:4px;vertical-align:middle}
 .studio-dossier-editer>button{justify-self:start}
 .studio-dossier-monter svg{transform:rotate(180deg)}
 /* Case ou bouton rond sur la ligne de son texte : la largeur des champs de Studio ne s'y applique pas. */

@@ -4,3 +4,4 @@
 .studio-refus ul{padding-left:18px}
 /* Aussi dans les dialogues, hors de la coquille : chaque panneau pose sa propre bordure. */
 :is(input,select,textarea)[data-studio-invalide]{border-color:#a33d18!important}
+.studio-create>.studio-refus-champ+label{margin-top:14px}
