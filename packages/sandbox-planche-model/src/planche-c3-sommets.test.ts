@@ -16,6 +16,17 @@ it("suit l'ordre écrit dans les en-têtes, jamais un ordre deviné", () => {
   expect(lu("X;Y\n10;20\n18;20\n18;23")[0]).toMatchObject({ e: "10", n: "20" });
   expect(refus("E;N;Z\n10;20;5\n18;20;5\n18;23;5")).toEqual(["colonnes", 1]);
 });
+it("lit les en-têtes courants d'un tableau de bornes : « N° » est un matricule, jamais le Nord", () => {
+  for (const tete of ["N°;E;N", "N° ; X ; Y", "Nº;E (m);N (m)", "N° sommet;Est;Nord", "No;X;Y", "N;E;N", "Borne n°;Coord. X;Coordonnée Y", "NUM;EASTING;NORTHING"])
+    expect(lu(`${tete}\nB1;10;20\nB2;18;20\nB3;18;23`)[0], tete).toEqual({ matricule: "B1", e: "10", n: "20" });
+  expect(lu("N°\tN\tE\n1\t20\t10\n2\t20\t18\n3\t23\t18")[0]).toEqual({ matricule: "1", e: "10", n: "20" });
+  expect(refus("N°;E;N;Z\n1;10;20;5")).toEqual(["colonnes", 1]);
+  expect(refus("N°;E\n1;10\n2;18\n3;23")).toEqual(["nombre", 1]);
+});
+it("refuse une altitude prise pour une coordonnée quand la première colonne est un nombre à décimales", () => {
+  expect(refus("1000,40;2000,20;35,1\n1008,40;2000,20;35,2\n1008,40;2003,20;35,4")).toEqual(["colonnes", 1]);
+  expect(lu("N°;E;N\n1.1;10;20\n1.2;18;20\n1.3;18;23")[0]!.matricule).toBe("1.1");
+});
 it("refuse tout le collage et nomme la ligne en cause", () => {
   expect(refus(" \n")).toEqual(["vide", null]);
   expect(refus("A;1;2\nB;3\nC;x;4")).toEqual(["nombre", 2]);
@@ -34,6 +45,8 @@ it("le CSV exporté se recolle à l'identique et n'écrit jamais une formule", (
   const csv = csvSommets(s, "EPSG:2154", "système non précisé");
   expect(csv).toContain("Matricule;E (EPSG:2154);N (EPSG:2154)\r\nS1;1000,40;2000,20\r\n");
   expect(lu(csv)).toEqual(s);
+  const vides = [{ ...s[0]!, matricule: '"a";b' }, { ...s[1]!, matricule: null }, { ...s[2]!, matricule: "2" }, { matricule: "-4", e: "0", n: "0" }];
+  expect(lu(csvSommets(vides, "EPSG:2154", "système non précisé"))).toEqual(vides);
   expect(csvSommets([{ matricule: "=1+1", e: "-1,5", n: "abc" }], "EPSG:2154", "système non précisé")).toContain("\r\n'=1+1;-1,5;\r\n");
 });
 it("un système inconnu est écrit « non précisé », jamais supposé", () => {
