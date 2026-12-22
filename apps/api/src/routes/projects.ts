@@ -28,6 +28,7 @@ import { documentsRouter } from "./documents.js";
 import { collaborationRouter } from "./collaboration.js";
 import { demandesRouter } from "./demandes.js";
 import { comRouter } from "./com.js";
+import { projetContenusRouter } from "./projet-contenus.js";
 import { membersRouter, ownerEmailOf } from "./members.js";
 import { participantsRouter } from "./participants.js";
 import { reviewsTeamRouter } from "./reviews.js";
@@ -264,6 +265,7 @@ projectsRouter.use("/:projectId/collaboration/demandes", demandesRouter);
 projectsRouter.use("/:projectId/collaboration", collaborationRouter);
 projectsRouter.use("/:projectId/com", comRouter);
 projectsRouter.use("/:projectId/members", membersRouter);
+projectsRouter.use("/:projectId/contenus", projetContenusRouter);
 projectsRouter.use("/:projectId/participants", participantsRouter);
 // Revue externe (phase 4) : préparation, partage et suivi par l'équipe ; le destinataire passe par `/reviews`.
 projectsRouter.use("/:projectId/reviews", reviewsTeamRouter);

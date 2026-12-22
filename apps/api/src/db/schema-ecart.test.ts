@@ -86,6 +86,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_altimetrie",
   "public.sites_fichiers",
   "public.sites_liens",
+  // Contenus du projet (migration 0128) : liens d’un compte vers sa Planche, sa carte ou sa présentation, en SQL brut.
+  "public.projets_contenus",
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",

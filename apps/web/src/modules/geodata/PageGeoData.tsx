@@ -41,7 +41,7 @@ import { empriseValide, siteConfirme } from "./panneaux/source/contexte-territor
 import type { SitePriveRecu, UniteTerritorialeRecue } from "./client";
 import { SyntheseVue, type LigneSynthese } from "./panneaux/SyntheseVue";
 import { PastillesThemes, type PastilleTheme } from "./panneaux/PastillesThemes";
-import { BoutonSites } from "./panneaux/BoutonSites";
+import { BoutonSites, siteDeLAdresse } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
@@ -167,7 +167,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [siteSource, setSiteSource] = useState<SitePriveRecu | null>(null);
   // Premier affichage de la Carte avec un site privé actif (T10) : cadrage unique sur son emprise.
   const [vueInitiale, setVueInitiale] = useState<VueInitiale>("attente");
-  const cadrageInitialFait = useRef(false);
+  // Un site demandé par l'adresse décide de la vue : le site privé actif ne la reprend pas ensuite.
+  const cadrageInitialFait = useRef(siteDeLAdresse() !== null);
   const lectureSite = useRef(0);
   const [siteCadre, setSiteCadre] = useState<SitePriveRecu | null>(null);
   const [apercuPrive, setApercuPrive] = useState(false);
@@ -1670,7 +1671,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {miniCarte && !erreurCarte && <div ref={conteneurMini} className={`gd-mini-carte${panneauOuvert ? " gd-mini-decalee" : ""}`} title="Carte de situation : touchez pour recentrer la carte" aria-label="Carte de situation" role="img" data-gd-mini-carte />}
           {syntheseOuverte && !erreurCarte && <SyntheseVue lignes={lignesSynthese} zoom={composition.camera.zoom} zone={zoneActive?.nom ?? null} decalee={panneauOuvert} haute={miniCarte} onFermer={basculerSynthese} />}
           {!erreurCarte && <PastillesThemes pastilles={pastilles} ouverte={pastillesOuvertes} decalee={panneauOuvert} onBasculer={basculerPastilles} onTheme={basculerThemeCarte}
-            apres={<BoutonSites sitePrive={() => (sitePriveActif ? siteSource : null)} centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => moteur.current?.allerA(c)} onAnnonce={setAnnonce} />} />}
+            apres={<BoutonSites sitePrive={() => (sitePriveActif ? siteSource : null)} centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => moteur.current?.allerA(c)} onAnnonce={setAnnonce} pret={vueInitiale !== "attente" && etatMoteur.cas === "pret"} />} />}
           {sitePriveActif && <div className="gd-puce-site-prive" role="status" title="Aucune requête du serveur vers un fournisseur externe tant que le site reste actif. Les tuiles du fond de carte révèlent la zone affichée." data-gd-puce-site-prive>
             <span>Site privé actif</span>{fond.type !== "neutre" && <span> — fond de carte externe</span>}
           </div>}

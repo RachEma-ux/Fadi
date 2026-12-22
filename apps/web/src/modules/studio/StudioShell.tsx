@@ -117,7 +117,7 @@ export function StudioShell() {
       </nav>
       <StudioErrorBoundary cle={pathname + compte.id}>
         <Suspense fallback={<p role="status">{MESSAGES_ANALYSES.chargementEconomique}</p>}>
-          <AnalyseEconomique key={compte.id} />
+          <AnalyseEconomique key={`${compte.id}|${route.etude ?? ""}`} etudeInitiale={route.etude} />
         </Suspense>
       </StudioErrorBoundary>
     </div>
