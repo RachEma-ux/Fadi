@@ -6047,7 +6047,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
   const messageErreurTerrain = (e: unknown): string => {
-    if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : `planche.terrain.erreur.${e.code}`);
+    // Un 409 (conflit, T12-6) n'arrive pas des services de terrain : lu comme avant, erreur du serveur.
+    if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : e.code === "conflit" ? "planche.terrain.erreur.serveur" : `planche.terrain.erreur.${e.code}`);
     return t("planche.terrain.erreur.serveur");
   };
   /** Un MNS couvre-t-il le centre de l'emprise ? (pour dire « aucun MNT ici ; MNS disponible », recette F09). */

@@ -81,3 +81,22 @@ it("Livrer ne lit la liste des projets que dans le geste « Rattacher à un proj
   // Les autres modules du client Livrer n'appellent pas /projects.
   expect(lire("./livrer-client.ts")).not.toMatch(/["'`]\/projects(?:\/|["'`])/);
 });
+
+it("T12-5 · Contextes GeoData : client API partagé et modèle pur seulement, jamais le module GeoData", () => {
+  const ecran = lire("./ContextesGeoData.tsx");
+  const ops = lire("./contextes-geodata.ts");
+  expect(ecran).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(ops).toContain('export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";');
+  for (const s of [ecran, ops]) {
+    expect(s).not.toMatch(/modules\/geodata|from "\.\.\/\.\.\/geodata/);
+    expect(s).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+    expect(s).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/studio05\/api/);
+  }
+  expect([...ops.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["@parcours/geodata-model", "@parcours/domain-model"]);
+});
+
+it("T12-5b · les jeux de contexte retenus ne partent jamais dans un fichier exporté du brouillon", () => {
+  const ecran = lire("./AnalyseSites.tsx");
+  expect(ecran).toContain("const { contexteSite: _contexte, contextesGeoData: _jeux, ...documentLocal } = brouillon;");
+  expect(ecran).toContain("const brouillon: BrouillonEtude = avecContextesGeoData({");
+});

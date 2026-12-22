@@ -1,4 +1,4 @@
-import { lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
+import { avecContextesGeoData, lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
 import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Qualification } from "@parcours/geodata-model";
 
 export type ReferenceSiteEtude = ReturnType<typeof lireReferenceSiteCompatible>;
@@ -48,6 +48,15 @@ export function configurationTravailEtude(configuration: BrouillonEtude): Brouil
   if (configuration.schema === "studio05-brouillon/1") return configuration;
   const { contexteSite: _contexte, ...reste } = configuration;
   return { ...reste, schema: "studio05-brouillon/1" };
+}
+
+/**
+ * Configuration à enregistrer : la précédente complétée par le brouillon. Les jeux GeoData retenus sont toujours ceux du
+ * brouillon (aucun jeu : clé absente), jamais repris de la précédente : sinon retirer le dernier jeu ne s'enregistre
+ * pas et il revient au rechargement (revue E-27 de T12-5b, P1).
+ */
+export function configurationAEnregistrer(precedente: BrouillonEtude | null, configuration: BrouillonEtude): BrouillonEtude {
+  return avecContextesGeoData({ ...precedente, ...configuration }, configuration.contextesGeoData ?? []);
 }
 
 export type ImportEtude =

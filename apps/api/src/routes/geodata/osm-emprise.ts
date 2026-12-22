@@ -19,7 +19,7 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import {
   blocAnonymise, motifFicheConnecteur, USAGES_OSM_LECTURE, type LectureFicheConnecteur, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm,
-  maillesDeEmprise, objetsDansEmprise, reponseObjetsEmpriseOsm, type CoucheOsm, type EmpriseOsm,
+  MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, objetsDansEmprise, reponseObjetsEmpriseOsm, type CoucheOsm, type EmpriseOsm, type FiltreClasse,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
@@ -92,9 +92,9 @@ export async function entreesCatalogueOsm(espace: string, lire: (espace: string,
  * et la réponse sont celles du modèle (`reponseObjetsEmpriseOsm`) ; 409 nomme les mailles à lire, jamais de liste partielle.
  */
 export async function objetsEmpriseOsm(res: Response, couche: CoucheOsm, version: string, emprise: EmpriseOsm, max: number,
-  stockage: StockageOsm, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<void> {
-  const mailles = maillesDeEmprise(emprise, 16) ?? [];
-  const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant, fiche);
+  stockage: StockageOsm, filtre: FiltreClasse | null = null, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<void> {
+  const mailles = maillesDeEmprise(emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
+  const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant, fiche, filtre);
   res.set("Cache-Control", "no-store");
   if (r.statut !== 200) return erreur(res, r.statut, r.code, r.message, r.extra);
   res.json(r.corps);

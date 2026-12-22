@@ -20,7 +20,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
   "public.geodata_entites_administratives", "public.geodata_espaces", "public.geodata_exports", "public.geodata_fichiers",
   "public.geodata_imports", "public.geodata_indicateurs", "public.geodata_journal", "public.geodata_membres",
-  "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_osm_mailles", "public.geodata_osm_requetes", "public.geodata_pays",
+  "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_osm_mailles", "public.geodata_osm_requetes", "public.geodata_gabarits_contexte", "public.geodata_jeux_contexte", "public.geodata_jeux_contexte_couches", "public.geodata_pays",
   "public.geodata_prix_agregats_publies", "public.geodata_prix_biens", "public.geodata_prix_biens_observations",
   "public.geodata_prix_cellules", "public.geodata_prix_decisions_doublons", "public.geodata_prix_decisions_rattachement",
   "public.geodata_prix_editions", "public.geodata_prix_instantanes", "public.geodata_prix_lots",
@@ -127,6 +127,14 @@ const TABLES_SQL_SEULEMENT = [
   "public.portfolio_projet_versions",
 ];
 
+/**
+ * Colonnes ajoutées par migration à une table propre au SQL, relevées une à une (nullité attendue : `true` = facultative).
+ * T12-7 (0132) : nom d'une couche à l'enregistrement d'un jeu de contexte.
+ */
+const COLONNES_SQL_AJOUTEES: Readonly<Record<string, boolean>> = {
+  "public.geodata_jeux_contexte_couches.titre_enregistre": true,
+};
+
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */
 const TRANSITOIRES = ["public.atelier_store", "public.architectural_objects", "public.levels"];
 
@@ -168,5 +176,13 @@ describe("BD-2.7 — schema.ts face à la base migrée", () => {
       const { rows } = await pool.query<{ k: string }>("SELECT relkind AS k FROM pg_class WHERE oid = to_regclass($1)", [v]);
       expect(rows[0]?.k).toBe("v");
     }
+  });
+
+  it("colonnes ajoutées aux tables propres au SQL : présentes, avec la nullité relevée", async () => {
+    const { rows } = await pool.query<{ k: string; nullable: string }>(
+      "SELECT table_schema || '.' || table_name || '.' || column_name AS k, is_nullable AS nullable FROM information_schema.columns WHERE table_schema IN ('public', 'auth', 'admin')",
+    );
+    const enBase = new Map(rows.map((r) => [r.k, r.nullable === "YES"]));
+    for (const [k, facultative] of Object.entries(COLONNES_SQL_AJOUTEES)) expect(enBase.get(k), k).toBe(facultative);
   });
 });

@@ -25,6 +25,7 @@ import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { objetsEmpriseRouter } from "./objets-emprise.js";
+import { jeuxContexteRouter } from "./jeux-contexte.js";
 import { osmEmpriseRouter } from "./osm-emprise.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
@@ -89,6 +90,7 @@ geodataRouter.use(exportsDiagrammeRouter);
 geodataRouter.use(fondDiagrammeRouter);
 // Objets exacts d'une couche dans une emprise (F09.9, contexte de la Planche) : lecture seule, consultation + export.
 geodataRouter.use(objetsEmpriseRouter);
+geodataRouter.use(jeuxContexteRouter);
 // GEO-OSM : voirie et bâti OpenStreetMap lus à l'emprise, par mailles fixes (fournisseur Overpass réglé).
 geodataRouter.use(osmEmpriseRouter);
 geodataRouter.use(diagrammesRouter);
