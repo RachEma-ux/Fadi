@@ -7,6 +7,8 @@
  *    un compte n'y a jamais qu'une demande : les autres comptes n'attendent pas derrière toutes les siennes.
  * Tout est rendu avec la réponse. Une attente trop longue répond 503, la demande est à refaire.
  */
+import { promisify } from "node:util";
+import { gunzip, type ZlibOptions } from "node:zlib";
 import express, { type Request, type RequestHandler, type Response } from "express";
 import { BORNES_PLANCHE_SERVEUR } from "@parcours/sandbox-planche-model";
 import { DessinOccupe, illisible } from "./dessin-a-part.js";
@@ -24,6 +26,8 @@ export const limiteCorpsPlanche = (dessin: number = BORNES_PLANCHE_SERVEUR.octet
 
 const MESSAGE_COMPTE = "Vos enregistrements précédents ne sont pas finis. Rien n'a été enregistré : réessayez dans un instant.";
 
+const tropLourd = () => Object.assign(new Error("corps trop lourd"), { type: "entity.too.large", status: 413 });
+const decompresser = promisify<Buffer, ZlibOptions, Buffer>(gunzip);
 const leger = express.json({ limit: CORPS_LEGER });
 
 const comptes = new Map<string, (() => void)[]>();
@@ -66,32 +70,49 @@ async function prendreCompte(compte: string, res: Response): Promise<boolean> {
 export function corpsPlanche(limite: (req: Request) => number | Promise<number> = () => limiteCorpsPlanche()): RequestHandler {
   return async (req, res, next) => {
     const annonce = Number(req.headers["content-length"] ?? 0);
-    const connu = !req.headers["content-encoding"] && !req.headers["transfer-encoding"];
-    if (connu && annonce <= CORPS_LEGER) return leger(req, res, next);
+    const codage = req.headers["content-encoding"], connu = !req.headers["transfer-encoding"];
+    if (!codage && connu && annonce <= CORPS_LEGER) return leger(req, res, next);
     const max = await limite(req);
     // Trop lourd dès l'annonce : aucune place prise, rien n'est reçu.
-    if (connu && annonce > max) return next(Object.assign(new Error("corps trop lourd"), { type: "entity.too.large", status: 413 }));
+    if (connu && annonce > max) return next(tropLourd());
+    if (codage && codage !== "gzip") return next(Object.assign(new Error("codage du corps non pris en charge"), { type: "encoding.unsupported", status: 415 }));
     const compte = req.user!.id;
     if (!(await prendreCompte(compte, res))) {
       if (!res.destroyed) res.status(429).set("Retry-After", "5").json({ error: "enregistrement_en_cours", message: MESSAGE_COMPTE });
       return;
     }
     if (res.destroyed) return rendreCompte(compte);
-    // La taille d'un corps compressé n'est connue qu'une fois reçu : il compte pour la plus grande admise.
-    const reserves = connu ? annonce : max;
+    // Un corps dont la taille n'est pas annoncée compte pour la plus grande admise.
+    let reserves = connu ? annonce : max;
     if (octetsEnsemble + reserves > OCTETS_ENSEMBLE) {
       rendreCompte(compte);
       return next(new DessinOccupe());
     }
     octetsEnsemble += reserves;
-    res.once("close", () => { octetsEnsemble -= reserves; rendreCompte(compte); });
+    let rendu = false;
+    res.once("close", () => { rendu = true; octetsEnsemble -= reserves; rendreCompte(compte); });
+    // Le corps compressé est reçu tel quel et compte pour ce qu'il pèse ; il se décompresse ensuite, un à la fois.
+    delete req.headers["content-encoding"];
     const couper = () => { req.destroy(); };
     const trop = setTimeout(couper, RECEPTION_MAX_MS);
     req.setTimeout(SILENCE_MS, couper);
-    express.raw({ type: "application/json", limit: max })(req, res, (err?: unknown) => {
+    express.raw({ type: "application/json", limit: max })(req, res, async (err?: unknown) => {
       clearTimeout(trop);
       req.setTimeout(0);
       if (err || !Buffer.isBuffer(req.body)) return next(err);
+      if (codage) {
+        try {
+          const recu = req.body;
+          const lu = await aTourDeRole("planche-decompression", () => decompresser(recu, { maxOutputLength: max }));
+          if (rendu) return;
+          octetsEnsemble += lu.length - reserves;
+          reserves = lu.length;
+          req.body = lu;
+        } catch (e) {
+          req.body = undefined;
+          return next(e instanceof EtudeOccupee ? new DessinOccupe() : (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE" ? tropLourd() : illisible());
+        }
+      }
       if (req.body.length <= CORPS_LEGER) {
         // Peu de chose une fois décompressé : lu sur place, sans attendre les dessins lourds.
         try {

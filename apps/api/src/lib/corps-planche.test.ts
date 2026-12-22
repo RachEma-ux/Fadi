@@ -20,7 +20,7 @@ beforeAll(async () => {
     if (lourd) ensemble--;
     res.json({ octets: recu.modele.length, lourd });
   });
-  app.use((err: { type?: string }, _q: express.Request, res: express.Response, _n: express.NextFunction) => void res.status(err instanceof DessinOccupe ? 503 : err.type === "entity.too.large" ? 413 : err.type === "entity.parse.failed" ? 400 : 500).end());
+  app.use((err: { type?: string }, _q: express.Request, res: express.Response, _n: express.NextFunction) => void res.status(err instanceof DessinOccupe ? 503 : err.type === "entity.too.large" ? 413 : err.type === "entity.parse.failed" ? 400 : err.type === "encoding.unsupported" ? 415 : 500).end());
   serveur = app.listen(0);
   await new Promise((f) => serveur.once("listening", f));
   adresse = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}/`;
@@ -31,8 +31,8 @@ const corps = (n: number) => JSON.stringify({ modele: "é".repeat(n / 2) });
 const envoyer = (body: string | Buffer, tetes: Record<string, string> = {}) => fetch(adresse, { method: "POST", headers: { "Content-Type": "application/json", ...tetes }, body: body as string });
 
 /** Demande lourde annoncée puis laissée muette : ce que le serveur répond sans avoir rien reçu. */
-const annoncer = (compte: string, octets: number | "inconnu") => {
-  const req = http.request(adresse, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": compte, ...(octets === "inconnu" ? { "Transfer-Encoding": "chunked" } : { "Content-Length": octets }) } });
+const annoncer = (compte: string, octets: number | "inconnu", tetes: Record<string, string> = {}) => {
+  const req = http.request(adresse, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": compte, ...tetes, ...(octets === "inconnu" ? { "Transfer-Encoding": "chunked" } : { "Content-Length": octets }) } });
   req.on("error", () => undefined);
   const statut = new Promise<number>((f) => req.once("response", (r) => { r.resume(); f(r.statusCode!); }));
   req.flushHeaders();
@@ -53,6 +53,8 @@ describe("corps d'une demande qui porte un dessin", () => {
     expect((await envoyer(gzipSync(corps(20 * LIMITE)), gz)).status).toBe(413);
     expect((await envoyer(gzipSync("{"), gz)).status).toBe(400);
     expect((await envoyer(gzipSync("3"), gz)).status).toBe(400);
+    expect((await envoyer("pas du gzip", gz)).status).toBe(400);
+    expect((await envoyer(corps(10), { "Content-Encoding": "br" })).status).toBe(415);
   });
   it("les dessins lourds de plusieurs comptes se traitent un à la fois, un léger n'attend pas", async () => {
     plusHaut = 0;
@@ -73,6 +75,13 @@ describe("corps d'une demande qui porte un dessin", () => {
     for (const m of muettes) m.fermer();
     await pause(50);
     expect((await envoyer(corps(LIMITE - 100), { "x-compte": "b" })).status).toBe(200);
+  });
+  it("un envoi compressé en attente compte pour ce qu'il pèse, pas pour la limite", async () => {
+    const muettes = Array.from({ length: 2 * Math.floor(OCTETS_ENSEMBLE / LIMITE) }, (_, i) => annoncer(`z${i}`, 1_000_000, { "Content-Encoding": "gzip" }));
+    await pause(60);
+    expect((await envoyer(corps(LIMITE - 100), { "x-compte": "z" })).status).toBe(200);
+    for (const m of muettes) m.fermer();
+    await pause(60);
   });
   it("l'ensemble des corps attendus est borné ; une taille inconnue compte pour la plus grande", async () => {
     const places = Math.floor(OCTETS_ENSEMBLE / LIMITE);

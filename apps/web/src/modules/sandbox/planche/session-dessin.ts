@@ -13,6 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
+import { corpsJson } from "./corps-compresse";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
@@ -232,10 +233,10 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [] } };
   }
 
-  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
+  async ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
     // L'annonce que l'hôte a sous les yeux part avec le dessin : sans elle, le serveur ne garde aucune position.
     const position = positionPartagee(c.modele);
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }) });
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", ...(await corpsJson(JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }))) });
   }
 
   lire(projet: string, id: string, depuis?: number) {

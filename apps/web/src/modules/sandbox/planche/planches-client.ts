@@ -5,6 +5,7 @@
  * les règles de ce navigateur (`lireEnregistrementPlanche`, `jugerOperationsDeclarees`) : elles sont d'abord appliquées
  * ici, pour ne pas envoyer ce qu'il refuserait.
  */
+import { corpsJson } from "./corps-compresse";
 import { limiteDessin, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PLANCHES = "/sandbox/planches";
@@ -84,8 +85,8 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   const octets = new Blob([dessin]).size, limite = await limitePour(id, octets);
   const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets, limite };
   if (octets > limite) return tropLourd;
-  const envoi = new Blob([JSON.stringify({ nom, versionBase, operations }).slice(0, -1), ',"modele":', dessin, "}"], { type: "application/json" });
-  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: envoi });
+  const envoi = await corpsJson(JSON.stringify({ nom, versionBase, operations }).slice(0, -1), ',"modele":', dessin, "}");
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", ...envoi });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
   const b = estObjet(rep) ? rep : {};
@@ -150,7 +151,7 @@ export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
 export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
   const octets = new Blob([contenu]).size;
   if (octets > (await limitePour(id, octets))) return "taille";
-  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
+  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", ...(await corpsJson(JSON.stringify({ contenu }))) });
   if (!r) return "attente";
   if (r.status === 200 || r.status === 201) return "range";
   return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";

@@ -191,6 +191,9 @@ try {
   const m = lourd.modele;
   const vide = Object.fromEntries(Object.keys(m.racine).map((k) => [k, {}]));
   m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: "x".repeat(9 * 1024 * 1024) } };
+  const montees = [];
+  const peser = async (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url())) montees.push([r.url(), (await r.allHeaders())["content-encoding"]]); };
+  page.on("requestfinished", peser);
   await ouvrir("Relevé de 9 Mo", JSON.stringify(lourd));
   const neufMo = (await attendreServeur((l) => l.some((x) => x.nom === "Relevé de 9 Mo"), "dessin de 9 Mo")).find((x) => x.nom === "Relevé de 9 Mo");
   const suites = await page.evaluate(async ({ id, attendu }) => {
@@ -202,6 +205,9 @@ try {
     const session = await poster(`/projects/${projet}/sessions-dessin`, { plancheId: id, nom: "Relevé", modele, requestId: "lourd-1" });
     return { identique: modele.definitions.releve.description.length === attendu, lien: lien.status, lu: lu?.modele?.definitions?.releve?.description?.length === attendu, session: session.status };
   }, { id: neufMo.id, attendu: 9 * 1024 * 1024 });
+  page.off("requestfinished", peser);
+  const montee = montees.find(([url]) => url.endsWith(`/${neufMo.id}`));
+  check("dessin de 9 Mo : envoyé compressé", montee?.[1] === "gzip", JSON.stringify(montee));
   check("dessin de 9 Mo : gardé sur le compte et relu en entier, sans bandeau", neufMo.taille > 9 * 1024 * 1024 && suites.identique && (await page.locator("[data-planche-serveur-refus]").count()) === 0, `${(neufMo.taille / 1048576).toFixed(2)} Mo`);
   check("dessin de 9 Mo : lien de consultation ouvert et relu, session de dessin ouverte", suites.lien === 201 && suites.lu && [201, 404].includes(suites.session), JSON.stringify(suites));
   await panneauNatif();
