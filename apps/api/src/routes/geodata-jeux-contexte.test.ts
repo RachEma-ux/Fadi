@@ -11,7 +11,9 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { centreSite, JEUX_CONTEXTE_MAX_PAR_ESPACE, type GeometrieSite } from "@parcours/geodata-model";
+import { bornageCarre, centreSite, COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, type GeometrieSite, type ObjetOsm } from "@parcours/geodata-model";
+import { stockagePg } from "../lib/geodata/osm-emprise-pg.js";
+import { espacePersonnel } from "../lib/geodata/acces.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -275,5 +277,43 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     expect(vuAutre).toEqual({ gabarits: [], administrateur: false });
     expect((await autre.post("/geodata/api/contexte/gabarits").send({ nom: "X", couches: [{ propriete: "highway", geometrie: "ligne", plafond: 1 }], coteDefautM: 1, coteMaxM: 1 })).status).toBe(403);
     expect((await autre.put(`/geodata/api/contexte/gabarits/${g.body.id}`).send({ ...g.body, etat: "actif", revisionAttendue: 2 })).status).toBe(403);
+  });
+
+  it("T12-5 · import par Studio 05 : couche prête lue avec sa provenance ; révision, couche hors jeu, dépassement → rien d'importé", async () => {
+    const a = await compte("import-a@example.com");
+    const c = await a.post(JEUX).send({ ...jeu("vue"), couches: [{ ...voirie, plafond: 2 }] });
+    expect(c.status).toBe(201);
+    const b = bornageCarre({ repere: "geographic", longitude: CS.lon, latitude: CS.lat }, 600);
+    if (!b.ok) throw new Error("bornage");
+    const mailles = maillesDeEmprise(b.emprise, MAILLES_MAX_EMPRISE_OSM)!;
+    const route = (code: string, dx: number): ObjetOsm => ({ code, geometrie: { type: "LineString", coordinates: [[CS.lon + dx, CS.lat], [CS.lon + dx, CS.lat + 0.0005]] }, proprietes: { highway: "residential" } });
+    const ecrire = async (objets: ObjetOsm[]) => {
+      const [u] = (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", ["import-a@example.com"])).rows;
+      const espace = (await espacePersonnel(u!.id)).id;
+      for (const m of mailles) await stockagePg(espace).ecrireLue("voirie", m, { etat: "lue", objets, ecartes: 0, baseOsm: "2026-12-20T00:00:00.000Z" }, new Date(), "a".repeat(64));
+    };
+    await ecrire([route("w1", 0), route("w2", 0.0002)]);
+    const etat = (await a.get(`${JEUX}/${c.body.id}/etat`)).body;
+    expect(etat.couches[0]).toMatchObject({ titre: COUCHES_OSM_EMPRISE.voirie.titre, etat: { etat: "prete", disponibles: 2 } });
+    const demande = { revisionAttendue: 1, couches: [{ coucheId: voirie.coucheId, versionId: voirie.versionId }] };
+    const i = await a.post(`${JEUX}/${c.body.id}/import`).send(demande);
+    expect(i.status).toBe(200);
+    expect(i.body.jeu).toEqual({ id: c.body.id, revision: 1, nom: "Voirie autour du site" });
+    expect(i.body.couches).toHaveLength(1);
+    expect(i.body.couches[0]).toMatchObject({ coucheId: voirie.coucheId, versionId: voirie.versionId, plafond: 2, licence: expect.stringContaining("ODbL") });
+    expect(i.body.couches[0].attribution).toBeTruthy();
+    expect(i.body.couches[0].objets.map((o: { code: string }) => o.code)).toEqual(["w1", "w2"]);
+    // Révision périmée, couche hors jeu, autre compte.
+    expect((await a.post(`${JEUX}/${c.body.id}/import`).send({ ...demande, revisionAttendue: 2 })).status).toBe(409);
+    expect((await a.post(`${JEUX}/${c.body.id}/import`).send({ ...demande, couches: [{ coucheId: "osm-emprise-bati", versionId: "osm-emprise-bati-lecture" }] })).status).toBe(400);
+    const autre = await compte("import-b@example.com");
+    expect((await autre.post(`${JEUX}/${c.body.id}/import`).send(demande)).status).toBe(404);
+    // Un troisième objet : la couche passe en dépassement entre l'ouverture et l'import → 409 avec l'état courant, aucun objet.
+    await ecrire([route("w1", 0), route("w2", 0.0002), route("w3", 0.0004)]);
+    const r = await a.post(`${JEUX}/${c.body.id}/import`).send(demande);
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ error: "etat-change", coucheIds: [voirie.coucheId] });
+    expect(r.body.couches[0].etat).toMatchObject({ etat: "depassement", disponibles: 3, plafond: 2 });
+    expect(JSON.stringify(r.body)).not.toMatch(/LineString|"objets"/);
   });
 });

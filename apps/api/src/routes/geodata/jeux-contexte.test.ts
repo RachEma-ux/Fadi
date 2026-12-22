@@ -16,7 +16,7 @@ const FICHE = ficheOsm();
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { centreDuJeu, compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
+const { centreDuJeu, compterObjets, decisionImport, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -238,5 +238,39 @@ describe("T12-2 · centre d'un jeu et lien à son site (règle R1)", () => {
     const pas = (lon: number) => ({ ...jeu, origineCentre: "vue" as const, centre: { ...jeu.centre, longitude: lon } });
     expect(centreDuJeu(pas(6.63250008), lien, null)).toEqual({ ok: true, centre: C, lien });
     expect(centreDuJeu(pas(6.63250016), lien, null)).toMatchObject({ lien: { siteId: null } });
+  });
+});
+
+describe("T12-5 · import par Studio 05", () => {
+  const k = (coucheId: string) => ({ coucheId, versionId: `${coucheId}-v`, plafond: 10 });
+  const prete = { etat: "prete", disponibles: 3, retenus: 3, plafond: 10 } as const;
+  const depasse = { etat: "depassement", disponibles: 12, retenus: 0, plafond: 10, gestes: ["reduire-cote", "filtrer-classe"] } as const;
+  const non = { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 10, motif: "maille-non-lue" } as const;
+  const couches = [k("a"), k("b"), k("c")];
+  const etats = new Map<string, typeof prete | typeof depasse | typeof non>([["a", prete], ["b", depasse], ["c", non]]);
+  const d = (...ids: string[]) => ids.map((id) => ({ coucheId: id, versionId: `${id}-v` }));
+  it("couches prêtes : rendues dans l'ordre du jeu", () => {
+    expect(decisionImport(d("a"), couches, etats)).toEqual({ ok: true, couches: [k("a")] });
+    expect(decisionImport(d("a"), couches, new Map([["a", prete], ["c", prete]]))).toEqual({ ok: true, couches: [k("a")] });
+    expect(decisionImport(d("c", "a"), couches, new Map([["a", prete], ["c", prete]]))).toEqual({ ok: true, couches: [k("a"), k("c")] });
+  });
+  it("une seule couche qui n'est plus prête : 409, rien n'est importé, la couche est nommée", () => {
+    expect(decisionImport(d("a", "b"), couches, etats)).toEqual({ ok: false, statut: 409, motif: "etat-change", coucheIds: ["b"] });
+    expect(decisionImport(d("c"), couches, etats)).toEqual({ ok: false, statut: 409, motif: "etat-change", coucheIds: ["c"] });
+    expect(decisionImport(d("a"), couches, new Map())).toEqual({ ok: false, statut: 409, motif: "etat-change", coucheIds: ["a"] });
+  });
+  it("couche hors jeu, autre version ou demandée deux fois : 400", () => {
+    expect(decisionImport(d("z"), couches, etats)).toMatchObject({ statut: 400, motif: "couche-hors-jeu" });
+    expect(decisionImport([{ coucheId: "a", versionId: "autre" }], couches, etats)).toMatchObject({ statut: 400, motif: "couche-hors-jeu" });
+    expect(decisionImport(d("a", "a"), couches, etats)).toMatchObject({ statut: 400, motif: "couche-en-double" });
+  });
+  it("demande d'import contrôlée avant toute lecture (400), identifiant illisible = 404", async () => {
+    const id = "01941f2a-7c00-7abc-8def-0123456789ab";
+    for (const corps of [{}, { revisionAttendue: 1 }, { revisionAttendue: 1, couches: [] }, { revisionAttendue: 0, couches: d("a") },
+      { revisionAttendue: 1, couches: d("a"), objets: true }]) {
+      expect((await envoyer("POST", `/contexte/jeux/${id}/import`, corps)).status, JSON.stringify(corps)).toBe(400);
+    }
+    expect((await envoyer("POST", "/contexte/jeux/j1/import", { revisionAttendue: 1, couches: d("a") })).status).toBe(404);
+    expect(query).not.toHaveBeenCalled();
   });
 });

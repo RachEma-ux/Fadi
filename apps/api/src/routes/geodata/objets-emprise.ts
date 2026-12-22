@@ -134,22 +134,34 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   if (!c) return introuvable(res);
   if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
   if (!filtreExpose(filtre, c["proprietes_exposees"])) return erreur(res, 400, "invalid_input", "Propriété de filtre non exposée par la couche.", { champs: ["propriete"] });
-  const sel = selectionEmprise(coucheId.data, emprise, filtre, OBJETS_MAX_EMPRISE);
+  const corps = await objetsPublies(c, coucheId.data, d.data.version, emprise, filtre, OBJETS_MAX_EMPRISE);
+  if (corps === "au-dela") return erreur(res, 413, "volume", `Plus de ${OBJETS_MAX_EMPRISE} objets dans l'emprise : réduisez-la.`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(corps);
+});
+
+/**
+ * Objets d'une couche publiée lisible (`coucheLisibleEmprise`, filtre déjà contrôlé) dans l'emprise, avec la provenance
+ * de la version ; au-delà de `max`, `"au-dela"` et aucun objet. Partagé par la lecture à l'emprise et par l'import d'un
+ * jeu de contexte (T12-5, `max` = plafond de la couche).
+ */
+export async function objetsPublies(c: Record<string, unknown>, coucheId: string, version: string, emprise: readonly [number, number, number, number],
+  filtre: FiltreClasse | null, max: number) {
+  const sel = selectionEmprise(coucheId, emprise, filtre, max);
   const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
     `SELECT code, nom, proprietes, ST_AsGeoJSON(geom, 7) AS g ${sel.depuis} ORDER BY code ${sel.limite}`, sel.valeurs);
-  if (objets.length > OBJETS_MAX_EMPRISE) return erreur(res, 413, "volume", `Plus de ${OBJETS_MAX_EMPRISE} objets dans l'emprise : réduisez-la.`);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json({
-    coucheId: coucheId.data,
-    versionId: d.data.version,
-    titre: c["couche_titre"] ?? null,
-    source: c["source_titre"] ?? null,
-    producteur: c["producteur"] ?? null,
-    libelle: c["libelle"] ?? null,
-    licence: c["licence"] ?? null,
-    attribution: c["attribution"] ?? null,
+  if (objets.length > max) return "au-dela" as const;
+  return {
+    coucheId,
+    versionId: version,
+    titre: (c["couche_titre"] ?? null) as string | null,
+    source: (c["source_titre"] ?? null) as string | null,
+    producteur: (c["producteur"] ?? null) as string | null,
+    libelle: (c["libelle"] ?? null) as string | null,
+    licence: (c["licence"] ?? null) as string | null,
+    attribution: (c["attribution"] ?? null) as string | null,
     emprise,
     objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown,
       proprietes: proprietesExposees(o.proprietes, c["proprietes_exposees"]) }] : [])),
-  });
-});
+  };
+}

@@ -12,6 +12,7 @@
  *   POST   /contexte/jeux                          → créer
  *   PUT    /contexte/jeux/:id                      → enregistrer à révision attendue (409)
  *   DELETE /contexte/jeux/:id                      → supprimer
+ *   POST   /contexte/jeux/:id/import               → Studio 05 : objets des couches prêtes, recomptées (409, jamais partiel)
  *
  * Tenu côté serveur : une couche est lisible seulement si ses objets peuvent sortir de GeoData (`coucheLisibleEmprise`,
  * même 404 que la lecture par emprise) ; un compte ne lit jamais plus que la limite plus un ; une couche OpenStreetMap
@@ -23,15 +24,15 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { z } from "zod";
 import {
   COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
-  resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
-  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte, type LectureFicheConnecteur,
+  couchesImportables, reponseObjetsEmpriseOsm, resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
+  type CompteObjets, type CoucheJeu, type EtatCoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte, type LectureFicheConnecteur,
 } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import { ficheOsm, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
 import { newUuidV7, RE_UUID } from "../../lib/ids.js";
-import { coucheLisibleEmprise, demandeEmprise, filtreExpose, lireEmprise, selectionEmprise } from "./objets-emprise.js";
+import { coucheLisibleEmprise, demandeEmprise, filtreExpose, lireEmprise, objetsPublies, selectionEmprise } from "./objets-emprise.js";
 
 export const jeuxContexteRouter = Router();
 
@@ -310,22 +311,114 @@ jeuxContexteRouter.get("/contexte/jeux/:id", async (req, res) => {
   res.json(rendu(j));
 });
 
+/** Titre d'une couche lisible par ce compte (T12-5, liste de Studio 05) ; `null` sinon : une couche illisible reste anonyme. */
+async function titreLisible(userId: string, coucheId: string, versionId: string): Promise<string | null> {
+  const osm = coucheOsmDeId(coucheId);
+  if (osm) return COUCHES_OSM_EMPRISE[osm].versionId === versionId ? COUCHES_OSM_EMPRISE[osm].titre : null;
+  const c = await coucheLisibleEmprise(userId, coucheId, versionId);
+  return typeof c?.["couche_titre"] === "string" ? c["couche_titre"] : null;
+}
+
+/** Bornage et état de chaque couche d'un jeu lu, recomptés maintenant ; une couche devenue illisible est « non évaluée ». */
+async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) {
+  const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
+  const couches: { coucheId: string; versionId: string; titre: string | null; etat: EtatCoucheJeu }[] = [];
+  for (const c of j.jeu.couches) {
+    const r = b.ok ? await compterObjets(userId, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
+    const compte: CompteObjets = r === null ? { etat: "non-evalue", motif: b.ok ? "couche-non-lisible" : b.motif }
+      : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
+    couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: await titreLisible(userId, c.coucheId, c.versionId), etat: etatCoucheJeu(c, compte) });
+  }
+  return { emprise: j.centre && b.ok ? b.emprise : null, couches, resume: resumeJeu(couches.map((c) => c.etat)) };
+}
+
 /** État de chaque couche, recompté maintenant ; une couche devenue illisible est « non évaluée », jamais révélée. */
 jeuxContexteRouter.get("/contexte/jeux/:id/etat", async (req, res) => {
   const id = identifiantJeu.safeParse(req.params["id"]);
   if (!id.success) return introuvable(res);
   const j = await lireJeu((await espacePersonnel(req.user!.id)).id, id.data, req.user!.id);
   if (!j) return introuvable(res);
-  const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
-  const couches = [];
-  for (const c of j.jeu.couches) {
-    const r = b.ok ? await compterObjets(req.user!.id, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
-    const compte: CompteObjets = r === null ? { etat: "non-evalue", motif: b.ok ? "couche-non-lisible" : b.motif }
-      : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
-    couches.push({ coucheId: c.coucheId, versionId: c.versionId, etat: etatCoucheJeu(c, compte) });
-  }
   res.setHeader("Cache-Control", "private, no-store");
-  res.json({ id: j.id, revision: j.revision, emprise: j.centre && b.ok ? b.emprise : null, couches, resume: resumeJeu(couches.map((c) => c.etat)) });
+  res.json({ id: j.id, revision: j.revision, ...(await etatsDuJeu(req.user!.id, j)) });
+});
+
+// ——— Import par Studio 05 (T12-5) ———
+
+const demandeImport = z.strictObject({
+  revisionAttendue,
+  couches: z.array(z.strictObject({ coucheId: identifiant, versionId: identifiant })).min(1).max(50),
+});
+
+/**
+ * Décision d'import, pure : chaque couche demandée doit appartenir au jeu (sinon 400, même couche demandée deux fois
+ * aussi) et être prête au recompte fait juste avant (sinon 409 : jamais d'import partiel, l'écran reçoit l'état courant).
+ * Rend les couches du jeu à lire, dans l'ordre du jeu.
+ */
+export function decisionImport<T extends { readonly coucheId: string; readonly versionId: string }>(demandees: readonly { coucheId: string; versionId: string }[],
+  couches: readonly T[], etats: ReadonlyMap<string, EtatCoucheJeu>):
+  { ok: true; couches: T[] } | { ok: false; statut: 400; motif: "couche-hors-jeu" | "couche-en-double" } | { ok: false; statut: 409; motif: "etat-change"; coucheIds: string[] } {
+  const cles = demandees.map((d) => `${d.coucheId}@${d.versionId}`);
+  if (new Set(demandees.map((d) => d.coucheId)).size !== demandees.length) return { ok: false, statut: 400, motif: "couche-en-double" };
+  const retenues = couches.filter((c) => cles.includes(`${c.coucheId}@${c.versionId}`));
+  if (retenues.length !== demandees.length) return { ok: false, statut: 400, motif: "couche-hors-jeu" };
+  const { importables } = couchesImportables(retenues, etats);
+  if (importables.length !== retenues.length) {
+    return { ok: false, statut: 409, motif: "etat-change", coucheIds: retenues.filter((c) => !importables.includes(c)).map((c) => c.coucheId) };
+  }
+  return { ok: true, couches: retenues };
+}
+
+/**
+ * Import d'un jeu par Studio 05 : à la révision vue (409 sinon), chaque couche demandée est recomptée maintenant et doit
+ * être prête ; ses objets sont lus au plus à son plafond, avec la provenance de la version. Si une seule couche ne tient
+ * plus (dépassement, non évaluée, plafond franchi entre le compte et la lecture), 409 avec l'état courant et aucun objet :
+ * jamais d'import partiel. Lecture seule ; le journal ne garde ni centre ni emprise.
+ */
+jeuxContexteRouter.post("/contexte/jeux/:id/import", async (req, res) => {
+  const id = identifiantJeu.safeParse(req.params["id"]);
+  if (!id.success) return introuvable(res);
+  const d = demandeImport.safeParse(req.body);
+  if (!d.success) return erreur(res, 400, "invalid_input", "Révision attendue et couches à importer attendues.", { champs: ["revisionAttendue", "couches"] });
+  const userId = req.user!.id;
+  const j = await lireJeu((await espacePersonnel(userId)).id, id.data, userId);
+  if (!j) return introuvable(res);
+  if (j.revision !== d.data.revisionAttendue) {
+    await journal(userId, "contexte.jeu.import.refuse", id.data, "refus", { motif: "revision" });
+    return erreur(res, 409, "revision_conflict", "Le jeu a été modifié dans GeoData depuis son ouverture : rechargez-le avant d'importer.", { revisionCourante: j.revision });
+  }
+  const etat = await etatsDuJeu(userId, j);
+  const conflit = async (coucheIds: readonly string[]) => {
+    await journal(userId, "contexte.jeu.import.refuse", id.data, "refus", { motif: "etat-change", couches: coucheIds.length });
+    return erreur(res, 409, "etat-change", "Une couche n'est plus prête : rien n'est importé. Les états ont été recomptés.",
+      { coucheIds, revision: j.revision, couches: etat.couches, resume: etat.resume });
+  };
+  const decision = decisionImport(d.data.couches, j.jeu.couches, new Map(etat.couches.map((c) => [c.coucheId, c.etat])));
+  if (!decision.ok && decision.statut === 400) return erreur(res, 400, "invalid_input", "Couche à importer absente du jeu, ou demandée deux fois.", { motifs: [decision.motif] });
+  if (!decision.ok) return conflit(decision.coucheIds);
+  if (!etat.emprise) return conflit(decision.couches.map((c) => c.coucheId));
+  const lues: Record<string, unknown>[] = [];
+  let objets = 0;
+  // Cache OSM de l'espace du demandeur seulement (GEO-OSM) ; attribution et licence de la fiche de source.
+  const stockage = decision.couches.some((c) => coucheOsmDeId(c.coucheId)) ? stockagePg((await espacePersonnel(userId)).id) : null;
+  for (const c of decision.couches) {
+    const osm = coucheOsmDeId(c.coucheId);
+    if (osm) {
+      const mailles = maillesDeEmprise(etat.emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
+      const r = reponseObjetsEmpriseOsm(osm, c.versionId, etat.emprise, await stockage!.lire(osm, mailles), c.plafond, new Date(), ficheOsm(), c.filtre);
+      if (r.statut !== 200) return conflit([c.coucheId]);
+      objets += Array.isArray(r.corps["objets"]) ? r.corps["objets"].length : 0;
+      lues.push({ ...r.corps, plafond: c.plafond, filtre: c.filtre });
+      continue;
+    }
+    const lisible = await coucheLisibleEmprise(userId, c.coucheId, c.versionId);
+    const corps = lisible ? await objetsPublies(lisible, c.coucheId, c.versionId, etat.emprise, c.filtre, c.plafond) : "au-dela";
+    if (corps === "au-dela") return conflit([c.coucheId]);
+    objets += corps.objets.length;
+    lues.push({ ...corps, plafond: c.plafond, filtre: c.filtre });
+  }
+  await journal(userId, "contexte.jeu.importe", id.data, "succes", { couches: lues.length, objets });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ jeu: { id: j.id, revision: j.revision, nom: j.jeu.nom }, lueLe: new Date().toISOString(), couches: lues });
 });
 
 jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
