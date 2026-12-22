@@ -808,3 +808,11 @@ export const apiContexte = {
     envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
 };
+
+/** Administration des versions communes (B7-1) : le serveur contrôle le rôle, l'état et le motif de chaque geste. */
+export const apiAdministration = {
+  couches: () => appeler<{ total: number; versions: import("./administration-versions-ops").VersionCoucheRecue[] }>("/admin/versions"),
+  reliefs: () => appeler<{ total: number; reliefs: import("./administration-versions-ops").ReliefRecu[] }>("/terrain/administration/versions"),
+  agirVersion: (famille: "couche" | "relief", id: string, geste: "publier" | "retirer", motif: string) =>
+    envoyer<unknown>(`${famille === "couche" ? "/admin" : "/terrain"}/versions/${encodeURIComponent(id)}/${geste}`, "POST", { motif }),
+};

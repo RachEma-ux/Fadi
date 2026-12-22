@@ -1301,6 +1301,30 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
     expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
   });
+  it("B7-1 : la liste dit combien de cartes utilisent la version, sans nom ni propriétaire ; publication et retrait journalisés avec leur motif", async () => {
+    const pub = await compte("gd-b7-pub@example.com");
+    const autre = await compte("gd-b7-autre@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
+    const ref = await publierReference({ cle: "test-b7", publier: false });
+    const url = `${API}/admin/versions/${ref.versionId}`;
+    expect((await pub.client.post(`${url}/publier`).send({ motif: "x" })).status).toBe(400);
+    expect((await pub.client.post(`${url}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
+    for (const [c, nom] of [[pub, "Carte fictive A"], [autre, "Carte fictive B"]] as const) {
+      expect((await c.client.post(`${API}/cartes`).send({ nom, composition: composition(ref.coucheId, ref.versionId) })).status).toBe(201);
+    }
+    const liste = await pub.client.get(`${API}/admin/versions`);
+    expect(liste.body.total).toBe(1);
+    expect(liste.body.versions[0].utilisation).toEqual({ cartes: 2, diagrammes: 0 });
+    expect(JSON.stringify(liste.body)).not.toMatch(/Carte fictive|gd-b7-autre/);
+    expect((await autre.client.post(`${url}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
+    expect((await pub.client.post(`${url}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
+    expect((await pub.client.post(`${url}/publier`).send({ motif: "Tentative de republication" })).status).toBe(409);
+    const traces = await pool.query("SELECT acteur_id, action, details->>'motif' AS motif FROM geodata_journal WHERE ressource = $1 AND resultat = 'succes' AND action IN ('version.publiee', 'version.retiree') ORDER BY id", [ref.versionId]);
+    expect(traces.rows).toEqual([
+      { acteur_id: pub.id, action: "version.publiee", motif: "Contrôles relus, publication décidée" },
+      { acteur_id: pub.id, action: "version.retiree", motif: "Droits retirés par le producteur" },
+    ]);
+  });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);

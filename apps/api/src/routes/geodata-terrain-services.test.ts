@@ -577,6 +577,28 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(etats).toEqual([{ id: v1, etat: "publie" }, { id: v2, etat: "remplace" }]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE role = 'original'")).rows[0].n).toBe(2);
   });
+  it("B7-1 : liste d'administration, puis retrait définitif et motivé ; rien n'est effacé, rien n'est publié à la place", async () => {
+    const u = await compte("lecteur-b7@example.test");
+    const resp = await compte("resp-b7@example.test", "responsable-publication");
+    const v1 = await jeu("test-b7", A);
+    const v2 = await jeu("test-b7", { ...A, valeur: (c) => 700 + 0.5 * c }, { publier: false });
+    expect((await u.get(`${API}/administration/versions`)).status).toBe(403);
+    expect((await u.post(`${API}/versions/${v1}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
+    const lire = async () => new Map(((await resp.get(`${API}/administration/versions`)).body.reliefs as { id: string; etat: string; remplacera: boolean; motifRetrait: string | null; utilisation: unknown }[]).map((r) => [r.id, r]));
+    const avant = await lire();
+    expect(avant.get(v1)).toMatchObject({ etat: "publie", remplacera: false, utilisation: { cartes: null, diagrammes: 0 } });
+    expect(avant.get(v2)).toMatchObject({ etat: "accepte", remplacera: true });
+    expect((await resp.post(`${API}/versions/${v2}/retirer`).send({ motif: "Version jamais publiée" })).status).toBe(409);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "court" })).status).toBe(400);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
+    const apres = await lire();
+    expect(apres.get(v1)).toMatchObject({ etat: "retire", motifRetrait: "Droits retirés par le producteur" });
+    expect(apres.get(v2)).toMatchObject({ etat: "accepte", remplacera: false });
+    expect((await resp.post(`${API}/versions/${v1}/publier`).send({ motif: "Tentative de republication" })).status).toBe(409);
+    expect(JSON.stringify((await u.get(`${API}/jeux`)).body)).not.toContain(v1);
+    expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE terrain_version_id = $1", [v1])).rows[0].n).toBeGreaterThan(0);
+    expect((await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.retrait' AND ressource = $1", [v1])).rows).toEqual([{ motif: "Droits retirés par le producteur" }]);
+  });
 });
 
 it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {

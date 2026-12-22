@@ -10,6 +10,7 @@ import { capacites, erreur, introuvable, journal, requete, transaction } from ".
 import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
+import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
 export const adminRouter = Router();
@@ -23,14 +24,27 @@ const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: N
   next();
 };
 
+const motifEcrit = (m: unknown): m is string => typeof m === "string" && m.trim().length >= 3 && m.length <= 500;
+
 adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
   const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches
     FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.espace_id IS NULL ORDER BY v.preparee_le DESC LIMIT 200`);
-  res.json({ versions: lignes.map((l) => ({ ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]) })) });
+  const [compte] = await requete("SELECT count(*)::int AS total FROM geodata_versions WHERE espace_id IS NULL");
+  const utilisations = await utilisationsDesVersions(lignes.map((l) => String(l["version_id"])));
+  res.json({
+    total: Number(compte?.["total"] ?? lignes.length),
+    versions: lignes.map((l) => ({
+      ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]), utilisation: utilisations.get(String(l["version_id"])),
+    })),
+  });
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
-  const demande = lireDemandePublication(req.body);
+  // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, facultatif, puis journalisé.
+  const { motif: motifLu, ...declaration } = (req.body ?? {}) as Record<string, unknown>;
+  if (motifLu !== undefined && !motifEcrit(motifLu)) return erreur(res, 400, "invalid_input", "Motif de publication : 3 à 500 caractères.", { champs: ["motif"] });
+  const motifPublication = motifLu === undefined ? {} : { motif: String(motifLu).trim() };
+  const demande = lireDemandePublication(declaration);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
   const { emprise } = demande;
   const id = String(req.params["id"]);
@@ -67,7 +81,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
     await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
         emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
       WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
-    await journal(acteur, "version.publiee", id, "succes", emprise ? { empriseCouverte: emprise.base } : {}, c);
+    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), ...motifPublication }, c);
     return { genre: "publiee" } as const;
   });
   if (resultat.genre === "absente") return introuvable(res);
@@ -79,10 +93,14 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {
   const { motif } = (req.body ?? {}) as Record<string, unknown>;
-  if (typeof motif !== "string" || motif.trim().length < 3 || motif.length > 500) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (3 à 500 caractères).", { champs: ["motif"] });
-  const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif.trim()]);
-  if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes");
+  if (!motifEcrit(motif)) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (3 à 500 caractères).", { champs: ["motif"] });
+  // Le retrait et sa trace vont ensemble : jamais l'un sans l'autre.
+  const retiree = await transaction(async (c) => {
+    const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif.trim()], c);
+    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif: motif.trim() }, c);
+    return lignes.length > 0;
+  });
+  if (!retiree) return introuvable(res);
   res.json({ id: String(req.params["id"]), etat: "retiree" });
 });
 

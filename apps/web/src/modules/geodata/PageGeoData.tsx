@@ -37,6 +37,7 @@ import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { MiseADisposition, type LegendeBornage } from "./panneaux/MiseADisposition";
+import { AdministrationVersions } from "./panneaux/AdministrationVersions";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
 import { SourcePanel, type PresentationCarteSource } from "./panneaux/SourcePanel";
@@ -132,6 +133,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
   // T12-4 : écran « Gabarits de contexte » (administrateur GeoData), ouvert depuis ☰.
   const [gabaritsOuverts, setGabaritsOuverts] = useState(false);
+  // B7-1 : écran « Versions publiées » (responsable de publication), même menu.
+  const [versionsOuvertes, setVersionsOuvertes] = useState(false);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
@@ -1310,6 +1313,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    * existante est affichée désactivée, « bientôt » (aucun comportement inventé).
    */
   const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;
+  const responsablePublication = espace?.capacites.includes("publier-version") ?? false;
   const MENU_CARTES: { cle: string; titre: string; entrees: { cle: string; libelle: string; action?: () => void; desactive?: boolean; volet?: string }[] }[] = [
     { cle: "mes-cartes", titre: "Mes cartes", entrees: [
       { cle: "nouveau", libelle: "Nouveau", action: () => { nouvelleCarte(); setAnnonce("Nouvelle carte."); } },
@@ -1329,8 +1333,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       { cle: "gerer", libelle: "Gérer", action: () => window.location.assign("/parametres#settings-fournisseurs") },
     ] },
     // T12-4 : écran de l'administrateur GeoData (capacité lue du serveur ; le serveur refuse l'écriture aux autres).
-    ...(administrateurGeoData ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
-      { cle: "gabarits", libelle: "Gabarits de contexte", action: () => setGabaritsOuverts(true) },
+    // Chaque compte n'y voit que les écrans de ses rôles.
+    ...(administrateurGeoData || responsablePublication ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
+      ...(administrateurGeoData ? [{ cle: "gabarits", libelle: "Gabarits de contexte", action: () => { setVersionsOuvertes(false); setGabaritsOuverts(true); } }] : []),
+      ...(responsablePublication ? [{ cle: "versions", libelle: "Versions publiées", action: () => { setGabaritsOuverts(false); setVersionsOuvertes(true); } }] : []),
     ] }] : []),
   ];
   const coucheDeTable = coucheTable ? couchesConnues.get(coucheTable) : undefined;
@@ -1665,6 +1671,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       {erreurEspace && <div role="alert" className="gd-bandeau gd-alerte"><p>{erreurEspace}</p></div>}
       <div className="gd-corps">
         {gabaritsOuverts && administrateurGeoData && <GabaritsContexte onFermer={() => setGabaritsOuverts(false)} />}
+        {versionsOuvertes && responsablePublication && <AdministrationVersions onFermer={() => setVersionsOuvertes(false)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
         {ongletPage === "fiche" && (
           <div className="gd-tableau-bord gd-onglet-fiche" data-gd-onglet-fiche>

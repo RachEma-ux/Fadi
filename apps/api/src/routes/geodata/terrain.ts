@@ -12,9 +12,10 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
+import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, reliefsAdministres, retirerVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
@@ -242,6 +243,36 @@ terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => 
   try {
     const r = await publierVersion(c, String(req.params["id"]), req.user!.id, String((req.body as { motif?: unknown } | undefined)?.motif ?? ""));
     res.json({ publiee: req.params["id"], remplacee: r.remplacee });
+  } finally {
+    c.release();
+  }
+}));
+
+/** Refus journalisé si le compte ne porte pas la capacité de publication. */
+async function exigerPublication(req: Request, action: string): Promise<void> {
+  if ((await capacites(req.user!.id)).has("publier-version")) return;
+  await journal(req.user!.id, action, req.params["id"] === undefined ? null : String(req.params["id"]), "refus");
+  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+}
+
+/** Reliefs à publier, publiés, remplacés et retirés (Administration GeoData), avec le nombre de diagrammes qui les lisent. */
+terrainRouter.get("/terrain/administration/versions", service(async (req, res) => {
+  await exigerPublication(req, "terrain.administration.refusee");
+  const { total, reliefs } = await reliefsAdministres(pool);
+  const utilisations = await utilisationsDesVersions(reliefs.map((r) => r.id));
+  res.setHeader("Cache-Control", "private, no-store");
+  // Une carte n'enregistre pas le relief qu'elle lit : seul le nombre de diagrammes est connu, l'autre n'est pas inventé.
+  res.json({ total, reliefs: reliefs.map((r) => ({ ...r, utilisation: { cartes: null, diagrammes: utilisations.get(r.id)?.diagrammes ?? 0 } })) });
+}));
+
+/** Retrait définitif d'une version publiée ou remplacée, motif obligatoire ; rien n'est effacé. */
+terrainRouter.post("/terrain/versions/:id/retirer", service(async (req, res) => {
+  await exigerPublication(req, "terrain.retrait.refuse");
+  const motif = (req.body as { motif?: unknown } | undefined)?.motif;
+  const c = await pool.connect();
+  try {
+    await retirerVersion(c, String(req.params["id"]), req.user!.id, typeof motif === "string" ? motif : "");
+    res.json({ id: req.params["id"], etat: "retire" });
   } finally {
     c.release();
   }

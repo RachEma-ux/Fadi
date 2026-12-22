@@ -777,6 +777,13 @@
 .geodata-page .gd-gabarit-couche{border-bottom:1px dashed var(--gd-ligne);padding-bottom:6px}
 .geodata-page .gd-gabarit-nouveau{margin-top:10px}
 .geodata-page .gd-gabarit-nouveau h3{margin:0 0 6px;font-size:15px}
+/* B7 · écrans d'administration : mêmes blocs que les gabarits, cibles de 44 px, couleurs existantes. */
+.geodata-page .gd-administration button,.geodata-page .gd-administration summary{min-height:44px}
+.geodata-page .gd-administration button{display:inline-flex;align-items:center;gap:6px}
+.geodata-page .gd-administration .gd-jeu-sommaire{align-items:center}
+.geodata-page .gd-administration textarea{width:100%;box-sizing:border-box;min-height:66px;font:inherit}
+.geodata-page .gd-administration-confirmation{display:flex;flex-direction:column;gap:6px;margin-top:8px;border:1px solid var(--gd-ligne);border-radius:8px;padding:10px}
+.geodata-page .gd-administration-confirmation ul{margin:0;padding-left:18px}
 
 /* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
 .geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}
