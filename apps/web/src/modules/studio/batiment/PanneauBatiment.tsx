@@ -8,7 +8,7 @@
 import { useState, type FormEvent } from "react";
 import { studioMembresNiveau, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { lireSommets } from "../planche2d/geometrie-2d";
 import type { StudioToolId } from "../planche2d/raccourcis";
 import { degresOrientation } from "../planche2d/architecture/architecture-ui";
@@ -40,7 +40,7 @@ function Nombre({ nom, libelle, valeur, surValeur }: { nom: string; libelle: str
 function ChoixNiveau({ doc, valeur, surValeur, nom }: { doc: StudioDocument; valeur: string; surValeur: (v: string) => void; nom: string }) {
   return <label>Niveau<select value={valeur} onChange={(e) => surValeur(e.target.value)} data-studio-champ-batiment={nom}>
     <option value="">Aucun niveau (cote absolue)</option>
-    {niveauxDu(doc).map((n) => <option key={n.id} value={n.id}>{`${n.nom} — ${m(n.cote)}`}</option>)}
+    {niveauxDu(doc).map((n) => <option key={n.id} value={n.id} translate="no">{`${n.nom} — ${nombreEcran(m(n.cote))}`}</option>)}
   </select></label>;
 }
 
@@ -88,7 +88,7 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
       <legend><Icon name="studio-level" size={16} /> Vue par niveau</legend>
       <label>Afficher<select value={vueNiveau ?? ""} onChange={(e) => surVueNiveau(e.target.value === "" ? null : e.target.value)} data-studio-vue-niveau="">
         <option value="">Tous les niveaux</option>
-        {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+        {niveaux.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
         <option value={VUE_SANS_NIVEAU}>Objets sans niveau</option>
       </select></label>
       <label><input type="checkbox" checked={masquerLibres} onChange={(e) => surMasquerLibres(e.target.checked)} data-studio-vue-niveau-libres="" /> Masquer la géométrie libre (sans niveau)</label>
@@ -114,7 +114,7 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
               <button type="submit" data-studio-modifier-niveau><Icon name="studio-level" size={18} /> Appliquer</button>
             </fieldset>
           </form> : <>
-            <span>{n.nom}</span> <span>{m(n.cote)}</span> <span>{accord(membres, "objet")}</span>
+            <span translate="no">{n.nom}</span> <span>{m(n.cote)}</span> <span>{accord(membres, "objet")}</span>
             <button type="button" disabled={!modifiable} onClick={() => setEditionNiveau({ id: n.id, nom: n.nom, cote: n.cote })} data-studio-editer-niveau={n.id}><Icon name="studio-architecture-edit" size={16} /> Modifier</button>
             <button type="button" disabled={!modifiable} onClick={() => envoyer({ commandes: commandeSupprimerNiveau(n.id) })} data-studio-supprimer-niveau={n.id}><Icon name="studio-delete" size={16} /> Supprimer</button>
           </>}

@@ -379,7 +379,7 @@ function InlineReport({
                 Niveau
                 <select value={level} onChange={(e) => setLevel(e.target.value)}>
                   {r.floors.map((f) => (
-                    <option key={f.id} value={f.id}>
+                    <option key={f.id} value={f.id} translate="no">
                       {f.name}
                     </option>
                   ))}
@@ -415,7 +415,7 @@ function InlineReport({
                 <select value={roomLevel} onChange={(e) => setRoomLevel(e.target.value)}>
                   <option value="">Tous les niveaux</option>
                   {r.floors.map((f) => (
-                    <option key={f.id} value={f.id}>
+                    <option key={f.id} value={f.id} translate="no">
                       {f.name}
                     </option>
                   ))}

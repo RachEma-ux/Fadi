@@ -166,7 +166,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
                 {q.levels.map((l) => (
                   <tr key={l.id}>
                     <td>
-                      <b>{l.name}</b>
+                      <b translate="no">{l.name}</b>
                     </td>
                     <td>{Number.isFinite(l.elevation as number) ? `${fmt(l.elevation)} m` : "—"}</td>
                     <td>{Number.isFinite(l.height as number) ? `${fmt(l.height)} m` : "—"}</td>
@@ -266,7 +266,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
                 {v.circulation.spaces.map((s, i) => (
                   <tr key={`${s.code}-${s.levels.join("-")}-${i}`}>
                     <td>{s.code}</td>
-                    <td>{s.name}</td>
+                    <td translate="no">{s.name}</td>
                     <td>{s.levels.join(", ")}</td>
                     <td>{m2(s.area, 3)}</td>
                     <td>{s.dimension}</td>

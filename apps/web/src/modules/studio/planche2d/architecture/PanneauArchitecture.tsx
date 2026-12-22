@@ -186,7 +186,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
       </dl>}
       {choisi.type !== "opening" && <label>Niveau de rattachement<select value={choisi.niveauId ?? ""} disabled={!modifiable} onChange={(e) => envoyer(commandeRattacherNiveau(choisi, e.target.value))} data-studio-rattacher-niveau={choisi.id}>
         <option value="">Aucun niveau</option>
-        {[...(doc.niveaux ?? [])].sort((a, b) => a.cote - b.cote).map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+        {[...(doc.niveaux ?? [])].sort((a, b) => a.cote - b.cote).map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
       </select></label>}
       {/* Sans niveau de document, l'objet appartient à sa feuille, à sa cote absolue (exemple P.118 : une feuille par niveau). */}
       {choisi.type !== "opening" && !(doc.niveaux ?? []).length && feuille && <p data-studio-rattachement-feuille="">{"Rattachement : feuille {0}, cote absolue".replace("{0}", feuille)}</p>}
