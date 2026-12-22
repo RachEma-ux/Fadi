@@ -197,6 +197,7 @@ sessionsDessinRouter.post("/:id/participants", route(async (req, res, projectId,
   if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
   const cible = await loadProjectAccess(projectId, corps.data.userId);
   if (!cible || cible.role === "support" || !accessAllows(cible, "comment")) throw new Refus(422, "cible_sans_acces", "Seuls les membres du projet rejoignent une session de dessin.");
+  if (!accessAllows(cible, "export")) throw new Refus(422, "cible_sans_position", "Cette personne ne voit pas la position du terrain, que le dessin porte : accordez-lui l’export pour l’inviter.");
   const ecrit = accessAllows(cible, "write");
   const droit: DroitDessin = corps.data.droit ?? (ecrit ? "dessine" : "lecture");
   if (droit === "dessine" && !ecrit) throw new Refus(422, "lecteur_du_projet", "Cette personne lit le projet : elle suit la session en lecture.");

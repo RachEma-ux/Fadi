@@ -1,0 +1,196 @@
+import type { AddressInfo } from "node:net";
+import express, { Router, type RequestHandler } from "express";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
+import { pool } from "../db/client.js";
+import { FORMES } from "./position-formes.js";
+import { documentSansPosition, NOM_MASQUE, nomSansPosition, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
+
+// Coordonnées fictives.
+const O = [111131.25, 222237.75] as const;
+const cadastral = (x: number, y: number) => ({ x, y, frame: "cadastral", crs: "EPSG:26191", unit: "m" });
+const DECLARES = { champs: new Set("site parcelle origineLocale value sommets cadastral local champs setback rule distance envelope snapshot objets params a b epaisseur niveaux elevation q parcel area geo center points hypothesis observations approachStatus source priority name siteObservations plans addedAt label nom detail events code projects projectLabel aretes proprietes couleur etage valeur".split(" ")), dictionnaires: new Set(["objets", "niveaux", "plans", "projects", "proprietes"]) };
+const sansPosition = (corps: unknown, origines: readonly (readonly [number, number])[]) => filtrer(corps, origines, DECLARES);
+
+describe("réponse sans la position du terrain", () => {
+  const LECTURES = [{ rubrique: "relief", versionId: "v-1", empreinteVersion: "abc" }], MANIFESTE = { format: "studio05.manifeste-lectures/1", lectures: LECTURES };
+  const POINT = [-20.1234567, 30.7654321], ANCIENNE = { format: "geodata.reference-site/1", entree: { point: POINT }, lectures: LECTURES.map((l) => ({ ...l, valeurs: POINT })) };
+  it.each([
+    ["rapport récent, manifeste seul", { ...MANIFESTE, futur: POINT }, MANIFESTE],
+    ["rapport ancien, référence /1", ANCIENNE, MANIFESTE],
+    ["rapport ancien, référence /2 et ses périmètres", { format: "geodata.reference-site/2", lecture: ANCIENNE, perimetres: [POINT] }, MANIFESTE],
+    ["référence d'une forme inconnue", { format: "autre/1", point: POINT }, null],
+    ["sans référence", null, null],
+  ])("publication figée, %s : l'original reste intact et l'empreinte est dite contrôlée", (_cas, referenceSite, attendue) => {
+    const publication = {
+      empreinte: "e", rapport: {
+        cadre: { nom: "Étude", territoire: "Lieu-Fictif" }, referenceSite, contexteSite: { perimetres: [POINT] },
+        recit: [{ texte: "Vu à 30.7654321, -20.1234567" }], conclusion: "Favorable.",
+      },
+    };
+    const avant = structuredClone(publication);
+    expect(publicationSansSite(publication)).toEqual({
+      empreinte: "e", positionRetiree: true, empreinteControlee: true,
+      rapport: { cadre: { nom: "Étude", territoire: POSITION_MASQUEE }, referenceSite: attendue, contexteSite: null, recit: [{ texte: POSITION_MASQUEE }], conclusion: "Favorable." },
+    });
+    expect(publication).toEqual(avant);
+  });
+
+  it("modèle : la parcelle passe en repère local, sa forme et sa surface restent, le bâtiment ne bouge pas", () => {
+    const modele = {
+      site: { parcelle: { crs: "EPSG:26191", origineLocale: cadastral(...O), aire: { value: 1200 }, sommets: [{ id: "B1", cadastral: cadastral(111111.25, 222222.75), local: { x: -20, y: -15 } }], champs: { bounds: { minX: 111111.25 }, commune: "C", setback: { rule: "Lieu", distance: 3, envelope: [[111114.25, 222225.75]] }, snapshot: { crs: "EPSG:26191", points: [{ x: "111111.25", y: "222222.75" }] } } } },
+      objets: { m: { params: { a: { x: 4, y: 5, frame: "local" }, epaisseur: 0.2 } } }, niveaux: { n: { elevation: 3.2 } },
+    };
+    const p = (sansPosition(modele, [O]) as typeof modele).site.parcelle;
+    expect(p.sommets[0]!.cadastral).toMatchObject({ x: -20, y: -15, crs: "repère local" });
+    expect(p.origineLocale).toMatchObject({ x: 0, y: 0 });
+    expect(p.champs).toEqual({ bounds: null, commune: "", setback: { rule: "", distance: 3, envelope: [[-17, -12]] }, snapshot: null });
+    expect(sansPosition({ objets: modele.objets, niveaux: modele.niveaux }, [O])).toEqual({ objets: modele.objets, niveaux: modele.niveaux });
+    expect(JSON.stringify(sansPosition(modele, []))).not.toMatch(/1111|2222|EPSG/);
+  });
+
+  it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {
+    expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
+  });
+
+  it("les clés d'un dictionnaire sont des identifiants ; une propriété nommée par une personne ne dit pas un lieu", () => {
+    expect(sansPosition({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2", Commune: "Lieu", Latitude: "30", SiteAddress: "Lieu" } }, [])).toEqual({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2" } });
+  });
+
+  it("un point projeté ne sort jamais tel quel, qu'il soit dit cadastral, écrit en texte, ou sans origine connue", () => {
+    expect(sansPosition({ q: cadastral(5, 6) }, [])).toEqual({ q: { ...cadastral(0, 0), crs: "repère local" } });
+    expect(sansPosition({ a: { x: 111111.25, y: 222222.75 }, b: [111111.25, 222222.75], q: { x: "111111,25", y: "222222.75" } }, [])).toEqual({ a: { x: null, y: null }, b: null, q: { x: null, y: null } });
+    expect(sansPosition({ q: { x: "111111,25", y: "222222.75" } }, [O])).toEqual({ q: { x: -20, y: -15 } });
+  });
+
+  it("étape 01 et projet : ni point, ni numéro, ni commune, ni source, ni altimétrie ; la réponse le dit", () => {
+    const site = { parcel: { parcelNumber: "F-1", commune: "C", crs: "EPSG:26191", area: 1200, local: [[-20, -15]] }, geo: { center: { lon: -20.1, lat: 30.7 }, points: [], source: "s", hypothesis: true }, observations: { approachStatus: "hypothesis", source: "Lieu", note: "N", priority: "balanced", geographic: { latitude: 30.7 }, elevation: { points: [[-20.1, 30.7, 3]] } } };
+    expect(sansPosition({ site }, [O])).toEqual({ site: { positionMasquee: true, parcel: { parcelNumber: "", commune: "", crs: "repère local", area: 1200, local: [[-20, -15]] }, geo: { center: null, points: null, source: POSITION_MASQUEE, hypothesis: true }, observations: { approachStatus: "hypothesis", source: "", note: "", priority: "balanced", geographic: null, elevation: null } } });
+    expect(sansPosition({ siteObservations: null, name: "Villa" }, [])).toEqual({ siteObservations: null, name: "Villa", positionMasquee: true });
+  });
+
+  it("plan déjà composé : textes, attributs, métadonnées et images suivent la règle, le tracé ne change pas", () => {
+    expect(sansPosition({ plans: { rdc: '<svg><path d="M 30.76543 -20.12345"/><text>Villa 30.76543, -20.12345 · RDC</text><text>12 m²</text></svg>' } }, [])).toEqual({ plans: { rdc: '<svg><path d="M 30.76543 -20.12345"/><text>Nom non montré</text><text>12 m²</text></svg>' } });
+    expect(documentSansPosition('<svg aria-label="Villa 30.76543, -20.12345"><metadata>Lieu</metadata><!-- Lieu --><image href="data:image/jpeg;base64,AAAA"/></svg>')).toBe('<svg aria-label="Nom non montré"><image href="data:,"/></svg>');
+  });
+
+  it("un fichier géographique devient son type et sa date, les autres noms restent ; un texte à coordonnées est masqué", () => {
+    expect(sansPosition([{ name: "Terrain F-1.kml", addedAt: "2026-12-21T23:30:00Z" }, { name: "Notice.pdf", addedAt: "2026-12-21T23:30:00Z" }, { label: "Import de Lot F-1.IFC terminé" }, { nom: "Villa 33.76543, -7.12345" }], [])).toEqual([
+      { name: "Fichier KML du 22.12.2026", addedAt: "2026-12-21T23:30:00Z" }, { name: "Notice.pdf", addedAt: "2026-12-21T23:30:00Z" }, { label: "Fichier IFC terminé" }, { nom: NOM_MASQUE },
+    ]);
+  });
+
+  it("un nom de personne ou de lieu-dit homonyme d'un système de repérage reste ; avec ses valeurs, il est masqué", () => {
+    expect(["Villa Lambert", "Résidence Merchich 2"].map(nomSansPosition)).toEqual(["Villa Lambert", "Résidence Merchich 2"]);
+    expect(["Lambert 318765.43", "altitude 42,84 NGF", "Villa EPSG:26191"].map(nomSansPosition)).toEqual([NOM_MASQUE, NOM_MASQUE, NOM_MASQUE]);
+  });
+
+  it("un texte très long se lit en un instant, et un nom de fichier long part en entier", () => {
+    const long = "a ".repeat(200_000);
+    expect(sansPosition({ detail: long }, [])).toEqual({ detail: long });
+    expect(sansPosition({ detail: `${long}.kml` }, [])).toEqual({ detail: "Fichier KML" });
+  }, 2_000);
+});
+
+describe("réponse qui cite plusieurs projets", () => {
+  it("filtre les seuls projets fermés, et tout nom sans projet identifié", () => {
+    const evenement = (id: string) => ({ detail: "Import de Lot F-1.ifc", project: { id, code: "V", name: "Villa 33.76543, -7.12345" } });
+    expect(sansPositionDesProjets({ events: [evenement("ouvert"), evenement("ferme")], projects: { ferme: { code: "V", name: "Villa_33.76543_-7.12345.json" } }, projectLabel: "V — Villa 33.76543, -7.12345" }, new Set(["ouvert"]), FORMES["history.ts"])).toEqual({
+      events: [evenement("ouvert"), { detail: "Fichier IFC", project: { id: "ferme", code: "V", name: NOM_MASQUE } }],
+      projects: { ferme: { code: "V", name: NOM_MASQUE } }, projectLabel: NOM_MASQUE,
+    });
+  });
+});
+
+it("la route la plus précise l'emporte, sans égard à la casse ni à la barre finale", () => {
+  const base = "/projects/p/studio/studies/s/variants/v/observations";
+  expect(routeDeclaree("GET", `${base}/bcf`)?.document).toBe("refuse");
+  expect(routeDeclaree("HEAD", `${base}/x/pieces/${"a".repeat(64)}/`)?.document).toBe("image");
+  expect(routeDeclaree("GET", "/projects/p/ATELIER/model")?.forme).toBe(FORMES["atelier-commands.ts"]);
+  expect(routeDeclaree("GET", "/projects/p/route-nouvelle")).toBeUndefined();
+});
+
+/** Témoin sur un vrai serveur et de vrais sous-routeurs : `req.path` y est raccourci, comme en production. */
+describe("garde de position", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 12]), Buffer.from("Exif\0\0GPS!"), Buffer.from([0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]), Buffer.from("apres")]);
+  const JPEG_NET = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);
+  const SVG = '<svg><text>12 m²</text></svg>';
+  let voit = false, url = "", serveur: ReturnType<express.Express["listen"]>;
+  const envoyer = (type: string, corps: string | Buffer): RequestHandler => (_req, res) => void res.type(type).setHeader("Content-Disposition", 'attachment; filename="Lot F-1.kml"').send(corps);
+  beforeAll(async () => {
+    const sous = Router({ mergeParams: true }), projet = Router(), app = express();
+    projet.use("/:projectId", positionReservee);
+    const v = "/studies/:s/variants/:v";
+    sous.get(`${v}/export`, (req, res, next) => envoyer(String(req.query["format"]), SVG)(req, res, next));
+    sous.get(`${v}/observations/:o/pieces/:d`, (req, res, next) => envoyer("image/jpeg", req.params["d"] === "photo" ? JPEG : Buffer.from("%PDF"))(req, res, next));
+    projet.use("/:projectId/studio", sous);
+    projet.get("/:projectId/com/pieces/:id", (_req, res) => { res.write("AB"); res.end("C"); });
+    projet.get("/:projectId/documents/surfaces", (req, res) => { if (req.query["droit"]) res.locals["exportAccorde"] = true; res.type("html").send("C"); });
+    projet.get("/:projectId/atelier/model", (_req, res) => void res.json({ modele: { niveaux: {} }, adresse: "Lieu", futur: "C" }));
+    projet.get("/:projectId/steps/2", (_req, res) => void res.status(204).end());
+    const neuve = "/:projectId/route-nouvelle";
+    projet.get(`${neuve}/json`, (_req, res) => void res.json({ nom: "C" }));
+    projet.get(`${neuve}/send`, (_req, res) => void res.send("C"));
+    projet.get(`${neuve}/end`, (_req, res) => void res.end("C"));
+    projet.get(`${neuve}/write`, (_req, res) => { res.write("C"); res.end(); });
+    projet.get(`${neuve}/writeHead`, (_req, res) => { res.writeHead(200, { "X-Lieu": "C", "Content-Disposition": 'attachment; filename="C"' }); res.end("C"); });
+    projet.get(`${neuve}/redirect`, (_req, res) => void res.redirect("https://carte.test/?q=C"));
+    projet.get(`${neuve}/sendFile`, (_req, res) => void res.sendFile(new URL(import.meta.url).pathname));
+    app.use((req, _res, next) => { req.user = { id: "u" } as never; next(); });
+    app.use("/projects", projet);
+    app.use("/reviews", positionReserveeAilleurs, Router().get("/:p/findings/:o/attachments/:d", (_req, res) => void res.type("jpeg").send(JPEG)));
+    serveur = app.listen(0);
+    await new Promise((r) => serveur.once("listening", r));
+    url = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise((r) => serveur.close(r)));
+  beforeEach(() => { vi.mocked(pool.query).mockImplementation((() => Promise.resolve({ rows: [{ voit, origine: null, bornes: [] }] })) as never); });
+  const lire = async (chemin: string, ouvert = false) => {
+    voit = ouvert;
+    const r = await fetch(url + chemin, { redirect: "manual" });
+    return { statut: r.status, entetes: JSON.stringify([...r.headers].filter(([k]) => k !== "date")), octets: Buffer.from(await r.arrayBuffer()) };
+  };
+
+  it("refuse tout envoi d'une route non déclarée : corps, flux, fichier, renvoi, en-têtes", async () => {
+    for (const envoi of ["json", "send", "end", "write", "writeHead", "redirect", "sendFile"]) {
+      const r = await lire(`/projects/p/route-nouvelle/${envoi}`);
+      expect([envoi, r.statut]).toEqual([envoi, 403]);
+      expect(JSON.parse(r.octets.toString()).error).toBe("position_masquee");
+      expect(r.entetes).not.toMatch(/x-lieu|carte\.test|disposition/i);
+    }
+  });
+
+  it("ne sert que les champs déclarés d'une route connue", async () => {
+    expect(JSON.parse((await lire("/projects/p/atelier/model")).octets.toString())).toEqual({ modele: { niveaux: {} }, adresse: null });
+    expect((await lire("/projects/p/steps/2")).statut).toBe(204);
+  });
+
+  it("un document composé passe, sans le nom du fichier déposé ; un format qui ne se relit pas est refusé", async () => {
+    const r = await lire("/projects/p/studio/studies/s/variants/v/export?format=svg");
+    expect([r.statut, r.octets.toString()]).toEqual([200, SVG]);
+    expect(r.entetes).not.toMatch(/F-1/);
+    expect((await lire("/projects/p/studio/studies/s/variants/v/export?format=dxf")).statut).toBe(403);
+    expect((await lire("/projects/p/documents/surfaces")).statut).toBe(403);
+    expect((await lire("/projects/p/documents/surfaces?droit=1")).octets.toString()).toBe("C");
+    expect((await lire("/projects/p/com/pieces/a")).octets.toString()).toBe("ABC");
+  });
+
+  it("une photo déposée part sans ses métadonnées, un autre fichier est refusé", async () => {
+    const pieces = "/projects/p/studio/studies/s/variants/v/observations/o/pieces";
+    expect((await lire(`${pieces}/photo`)).octets).toEqual(JPEG_NET);
+    expect((await lire(`${pieces}/pdf`)).statut).toBe(403);
+    expect((await lire("/reviews/r/findings/o/attachments/d")).octets).toEqual(JPEG_NET);
+  });
+
+  it("le compte qui voit la position reçoit la réponse d'origine, à l'octet et à l'en-tête près", async () => {
+    const memes = ["/route-nouvelle/json", "/route-nouvelle/end", "/route-nouvelle/writeHead", "/route-nouvelle/redirect", "/route-nouvelle/sendFile", "/atelier/model", "/studio/studies/s/variants/v/observations/o/pieces/photo"];
+    const garde = await Promise.all(memes.map((c) => lire(`/projects/p${c}`, true)));
+    expect(garde.map((r) => r.statut)).toEqual([200, 200, 200, 302, 200, 200, 200]);
+    expect(garde[0]!.octets.toString()).toBe('{"nom":"C"}');
+    expect(garde[2]!.entetes).toMatch(/x-lieu.*C/);
+    expect(garde[3]!.entetes).toMatch(/carte\.test/);
+    expect(JSON.parse(garde[5]!.octets.toString())).toEqual({ modele: { niveaux: {} }, adresse: "Lieu", futur: "C" });
+    expect(garde[6]!.octets).toEqual(JPEG);
+    expect(garde[6]!.entetes).toMatch(/F-1\.kml/);
+  });
+});

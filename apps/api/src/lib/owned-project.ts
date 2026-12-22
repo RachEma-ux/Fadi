@@ -214,6 +214,8 @@ export async function projectOr404(req: Request, res: Response, need: ProjectNee
     res.status(refusal.status).json(refusal.body);
     return null;
   }
+  // Lu par la garde de position (`position-projet.ts`) : ce compte peut recevoir ce document tel quel.
+  if (need === "export") res.locals["exportAccorde"] = true;
   return access;
 }
 

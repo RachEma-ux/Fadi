@@ -12,6 +12,7 @@ import { authRouter } from "./routes/auth.js";
 import { projectsRouter } from "./routes/projects.js";
 import { examplesRouter } from "./routes/examples.js";
 import { libraryRouter } from "./routes/library.js";
+import { positionReserveeAilleurs } from "./lib/position-projet.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { comGlobalRouter } from "./routes/com.js";
@@ -101,6 +102,8 @@ export function createApp() {
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
+  // Hors d'un projet aussi, un compte sans droit d'export ne lit pas la position d'un terrain (nom, fichier, libellé).
+  app.use(["/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations", "/projects/history"], positionReserveeAilleurs);
 
   // Les routes d'authentification sont la cible privilégiée du
   // bourrage d'identifiants (credential stuffing) — limite dédiée, plus

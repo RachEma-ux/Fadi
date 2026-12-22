@@ -15,6 +15,7 @@ import type { AnnotationsMutables, Cote, Materiau, Scene, TexteAnnotation } from
 import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
 import { terrainSiteDe } from "./terrain-site.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -123,63 +124,8 @@ export function enBase64(o: Uint8Array): string {
   }
   return morceaux.join("");
 }
-function assembler(parts: readonly Uint8Array[]): Uint8Array {
-  const r = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of parts) {
-    r.set(p, i);
-    i += p.length;
-  }
-  return r;
-}
-
-/** JPEG sans ses segments d'application (EXIF, XMP, IPTC) ni commentaires ; le JFIF et l'Adobe, utiles au rendu, restent. */
-function jpegSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (o[0] !== 0xff || o[1] !== 0xd8) return null;
-  const parts = [o.subarray(0, 2)];
-  let i = 2;
-  while (i + 4 <= o.length) {
-    if (o[i] !== 0xff) return null;
-    const m = o[i + 1]!;
-    if (m === 0xff) {
-      i += 1;
-      continue;
-    }
-    if (m === 0xda) {
-      // Après l'image, tout octet de plus (vignette, seconde image) est laissé.
-      let fin = -1;
-      for (let j = i + 2; j + 1 < o.length; j += 1) if (o[j] === 0xff && o[j + 1] === 0xd9) { fin = j + 2; break; }
-      if (fin < 0) return null;
-      return assembler([...parts, o.subarray(i, fin)]);
-    }
-    const longueur = (o[i + 2]! << 8) | o[i + 3]!;
-    if (longueur < 2 || i + 2 + longueur > o.length) return null;
-    if (!((m >= 0xe1 && m <= 0xed) || m === 0xef || m === 0xfe)) parts.push(o.subarray(i, i + 2 + longueur));
-    i += 2 + longueur;
-  }
-  return null;
-}
-
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Blocs PNG nécessaires au rendu ; les autres (textes, EXIF, date, blocs privés) sont laissés. */
-const BLOCS_PNG = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "pHYs"]);
-function pngSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (!PNG.every((v, k) => o[k] === v)) return null;
-  const parts = [o.subarray(0, 8)];
-  let i = 8;
-  while (i + 12 <= o.length) {
-    const longueur = ((o[i]! << 24) | (o[i + 1]! << 16) | (o[i + 2]! << 8) | o[i + 3]!) >>> 0;
-    const fin = i + 12 + longueur;
-    if (fin > o.length) return null;
-    const type = String.fromCharCode(o[i + 4]!, o[i + 5]!, o[i + 6]!, o[i + 7]!);
-    if (BLOCS_PNG.has(type)) parts.push(o.subarray(i, fin));
-    if (type === "IEND") return assembler(parts);
-    i = fin;
-  }
-  return null;
-}
-
-function imageSansMetadonnees(image: string): string | null {
+/** Image d'un dessin (`data:image/…;base64,`) sans ses métadonnées. */
+export function imageSansMetadonnees(image: string): string | null {
   const virgule = image.indexOf(",");
   const entete = image.slice(0, virgule + 1);
   const o = decoderBase64(image.slice(virgule + 1));
