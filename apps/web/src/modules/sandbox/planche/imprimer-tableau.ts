@@ -1,6 +1,8 @@
 /**
  * Impression d'un tableau exporté (Skrine : débit imprimable) avec le même rendu HTML que les nomenclatures (F11) :
- * fenêtre d'impression dédiée, sans iframe (ARC-10), écrite, imprimée puis refermée, comme les feuilles de la Planche.
+ * fenêtre d'impression dédiée, sans iframe (ARC-10), écrite puis imprimée. Elle se referme à la fin de l'impression
+ * (« afterprint ») et non juste après `print()`, qui rend la main avant la fin sur téléphone ; sans cet évènement, elle
+ * reste ouverte et l'utilisateur la ferme.
  */
 import { tableauHtml, type TableauExport } from "@parcours/sandbox-planche-model";
 
@@ -9,6 +11,7 @@ export interface FenetreImpression {
   focus(): void;
   print(): void;
   close(): void;
+  addEventListener?(type: "afterprint", ecouteur: () => void, options?: { once?: boolean }): void;
 }
 export type OuvrirFenetre = () => FenetreImpression | null;
 const fenetreNavigateur: OuvrirFenetre = () => window.open("", "_blank", "width=1200,height=900");
@@ -21,7 +24,7 @@ export function imprimerTableau(tableau: TableauExport, ouvrir: OuvrirFenetre = 
   fenetre.document.write(tableauHtml(tableau));
   fenetre.document.close();
   fenetre.focus();
+  if (fenetre.addEventListener) fenetre.addEventListener("afterprint", () => fenetre.close(), { once: true });
   fenetre.print();
-  fenetre.close();
   return true;
 }

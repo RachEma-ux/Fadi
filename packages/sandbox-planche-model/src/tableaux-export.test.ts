@@ -37,7 +37,10 @@ describe("tableau exporté en Markdown", () => {
   });
   it("balisage neutralisé : barre, emphase, code, lien, titre et retour à la ligne", () => {
     expect(md).toContain("Pin \\| sapin \\*brut\\* \\`x\\` \\[lien\\](http://a) \\# titre");
-    expect(md).toContain("Chêne \\<b\\>massif\\</b\\> & \"vernis\"");
+    expect(md).toContain("Chêne \\<b\\>massif\\</b\\> &amp; \"vernis\"");
+    // Une entité écrite dans un nom reste du texte.
+    const { total: _total, ...sansTotal } = tableau;
+    expect(tableauMarkdown({ ...sansTotal, lignes: [["&lt;b&gt;", "1", 1, 1]] })).toContain("| &amp;lt;b&amp;gt; | 1 | 1 | 1 |");
     expect(md).toContain("| Total | 1246,75 | 5 | 3 |");
   });
 });

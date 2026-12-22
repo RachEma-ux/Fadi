@@ -25,7 +25,9 @@ const profiles = [profil("Montant", 3.4567), profil("Traverse", null)];
 
 function fenetre() {
   const ecrit: string[] = [];
-  const f: FenetreImpression & { ecrit: string[] } = { ecrit, document: { open: vi.fn(), write: (h: string) => void ecrit.push(h), close: vi.fn() }, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+  let apres: () => void = () => {};
+  const f: FenetreImpression & { ecrit: string[]; fin: () => void } = { ecrit, document: { open: vi.fn(), write: (h: string) => void ecrit.push(h), close: vi.fn() }, focus: vi.fn(), print: vi.fn(), close: vi.fn(),
+    addEventListener: (_type, e) => { apres = e; }, fin: () => apres() };
   return f;
 }
 
@@ -33,7 +35,8 @@ describe("Skrine · débit imprimable", () => {
   it("mêmes lignes et mêmes nombres que le CSV, ligne mise à l'échelle écartée, quantité totale en pied", () => {
     const tableau = tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!;
     const csv = csvDebitPanneaux(modele, lignes).slice(1).trim().split("\r\n").map((l) => l.split(";"));
-    expect(tableau.entetes).toEqual(csv[0]);
+    // Mêmes colonnes que le CSV ; à l'impression, les chants sont nommés en toutes lettres (L1 et l1 se confondaient).
+    expect(tableau.entetes.slice(0, 8)).toEqual(csv[0]!.slice(0, 8));
     // Mêmes nombres que le CSV, écrits avec la virgule en français.
     expect(tableau.lignes.map((l) => l.map((c) => String(c).replace(",", ".")))).toEqual(csv.slice(1));
     expect(tableau.lignes[0]!.slice(3, 6)).toEqual(["19,0", "798,4", "398,0"]);
@@ -42,13 +45,18 @@ describe("Skrine · débit imprimable", () => {
     expect(tableau.total?.[0]).toBe("Total");
     expect(tableau.total?.[tableau.entetes.indexOf("Quantité")]).toBe("3");
     // La pièce mise à l'échelle n'est pas débitée, mais la feuille la compte et la nomme, à côté du total.
-    expect(tableau.total?.[1]).toBe("+ 1 pièce(s) non évaluée(s), voir sous le tableau");
-    expect(tableau.notes).toEqual(["Non débité : 1 ligne(s), 1 pièce(s) mise(s) à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré."]);
+    expect(tableau.total?.[1]).toBe("+ 1 pièce non évaluée, voir sous le tableau");
+    expect(tableau.notes).toEqual(["Non débitée : 1 pièce mise à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré."]);
     const seule = tableauDebitImprimable("panneaux", [], { lignes: [lignes[2]!], nomMatiere })!;
     expect(seule.lignes).toEqual([]);
     expect(seule.notes).toHaveLength(1);
     expect(tableauDebitImprimable("panneaux", [], { lignes: [], nomMatiere })).toBeNull();
     expect(tableauDebitImprimable("panneaux", [], { lignes: [ligne("Dessus", 1)], nomMatiere })!.notes).toEqual([]);
+    // Accord : deux pièces, sans « (s) » ; titres des chants distincts à la lecture.
+    const deux = tableauDebitImprimable("panneaux", [], { lignes: [ligne("Dessus", 1), ligne("Plateau", 2, { miseAEchelle: true })], nomMatiere })!;
+    expect(deux.total?.[1]).toBe("+ 2 pièces non évaluées, voir sous le tableau");
+    expect(deux.notes).toEqual(["Non débitées : 2 pièces mises à l’échelle, cotes de découpe non évaluées : P1 Plateau × 2."]);
+    expect(deux.entetes.slice(8)).toEqual(["Chant longueur 1", "Chant longueur 2", "Chant largeur 1", "Chant largeur 2"]);
   });
   it("impression : HTML commun écrit dans une fenêtre dédiée, imprimée puis refermée, textes échappés", () => {
     const f = fenetre();
@@ -58,8 +66,11 @@ describe("Skrine · débit imprimable", () => {
     expect(html).toContain("Joue &lt;b&gt;");
     expect(html).toContain("Chêne &lt;massif&gt; 2,0");
     expect(html).not.toContain("<td>Plateau");
-    expect(html).toContain("<p>Non débité : 1 ligne(s), 1 pièce(s) mise(s) à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré.</p>");
+    expect(html).toContain("<p>Non débitée : 1 pièce mise à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré.</p>");
     expect(f.print).toHaveBeenCalledOnce();
+    // Refermée à la fin de l'impression seulement (téléphone : print() rend la main avant la fin).
+    expect(f.close).not.toHaveBeenCalled();
+    f.fin();
     expect(f.close).toHaveBeenCalledOnce();
     expect(imprimerTableau(tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!, () => null)).toBe(false);
   });
@@ -69,14 +80,16 @@ describe("Skrine · débit imprimable", () => {
     expect(tableau.entetes).toEqual(csv[0]);
     const point = (c: string | number, i: number) => (i >= 3 ? String(c).replace(/,/g, ".") : String(c));
     expect(tableau.lignes.map((l) => l.map(point))).toEqual(csv.slice(1, -1));
-    expect(tableau.total?.map((c) => String(c).replace(/,/g, "."))).toEqual(csv.at(-1)!.map((c) => c));
+    // Même pied que le CSV ; le nombre de lignes s'accorde (« 2 lignes ») là où le CSV garde « ligne(s) ».
+    expect(tableau.total?.map((c, i) => (i === 1 ? String(c).replace("2 lignes", "2 ligne(s)") : String(c).replace(/,/g, ".")))).toEqual(csv.at(-1)!.map((c) => c));
     expect(tableau.lignes[0]!.slice(3, 5)).toEqual(["1,235", "2,469"]);
     expect(tableauDebitImprimable("profiles", [], { lignes, nomMatiere })).toBeNull();
   });
   it("en anglais : en-têtes, fil et pied dans la langue de l'écran, nombres inchangés", () => {
     expect(t("planche.debit.imprimer.col.quantite", {}, "en")).toBe("Quantity");
     expect(t("planche.debit.imprimer.fil.longueur", {}, "en")).toBe("length");
-    expect(t("planche.debit.imprimer.lignes", { n: "2" }, "en")).toBe("2 line(s)");
+    expect(t("planche.debit.imprimer.lignes", { n: "2" }, "en")).toBe("2 lines");
+    expect(t("planche.debit.imprimer.col.chant-l1", {}, "en")).toBe("Edge, width 1");
   });
   it("bouton Imprimer avec son icône dans la barre des deux onglets, désactivé sans ligne", () => {
     const rendre = (onglet: "profiles" | "panneaux", l: readonly LignePanneau[], p: readonly LigneDebit[] = []) => renderToStaticMarkup(createElement(PanneauDebit, {

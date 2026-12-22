@@ -49,8 +49,11 @@ export function tableauHtml(t: TableauExport): string {
   ].join("\n");
 }
 
-/** Cellule Markdown : barre verticale, balisage et retours à la ligne neutralisés (le texte se lit tel quel). */
-const echapperMarkdown = (v: CelluleExport): string => String(v).replace(/[\r\n]+/g, " ").replace(/([\\`*_[\]<>|~#])/g, "\\$1");
+/**
+ * Cellule Markdown : barre verticale, balisage et retours à la ligne neutralisés (le texte se lit tel quel). « & » devient
+ * « &amp; » : un nom écrit « &lt;b&gt; » s'affiche ainsi, au lieu d'être lu comme une entité.
+ */
+const echapperMarkdown = (v: CelluleExport): string => String(v).replace(/&/g, "&amp;").replace(/[\r\n]+/g, " ").replace(/([\\`*_[\]<>|~#])/g, "\\$1");
 
 /** Tableau Markdown (GFM) : titre, en-têtes, lignes, puis la ligne de total. */
 export function tableauMarkdown(t: TableauExport): string {
