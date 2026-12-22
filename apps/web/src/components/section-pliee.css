@@ -1,0 +1,35 @@
+/* Section pliée : titre et résumé d'une ligne (même forme que celles du Studio 05). */
+.section-pliee > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .15rem .75rem;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-pliee > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-pliee > summary > svg {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.section-pliee[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.section-pliee-titre {
+  font-weight: 600;
+}
+
+.section-pliee-resume {
+  grid-column: 2;
+  opacity: .75;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -565,7 +565,7 @@ export const accountApi = {
   adminRevokeSessions: (id: string) => request<{ revoked: number }>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" }),
   adminDelete: (id: string) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ effacement: "complet" })) }),
   adminClosedAccounts: () => request<ReleveComptesFermes>("/admin/trash/closed"),
-  adminTrash: () => request<{ graceDays: number; items: AdminTrashItem[] }>("/admin/trash"),
+  adminTrash: () => request<{ graceDays: number; closedAccounts: number; items: AdminTrashItem[] }>("/admin/trash"),
   adminRestore: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   adminAnonymize: (id: string, confirmEmail: string) => request<{ anonymized: true; userId: string }>(`/admin/users/${encodeURIComponent(id)}/anonymize`, json({ confirmEmail })),
   adminInvite: (email: string, locale: Langue = LANGUE) => request<InvitationCreated>("/admin/users/invitations", json({ email, locale })),

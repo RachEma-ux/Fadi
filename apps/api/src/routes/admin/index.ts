@@ -318,6 +318,7 @@ adminRouter.get("/trash", async (_req, res) => {
   }
   res.json({
     graceDays: DELETION_GRACE_DAYS,
+    closedAccounts: await db.$count(users, eq(users.status, "closed")),
     items: rows.map((u) => {
       const r = byTarget.get(u.id);
       const kind = deletionRequester(r?.action);
