@@ -3850,7 +3850,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // (IP-4c) Plusieurs objets choisis ensemble : un seul pas, donc une seule annulation.
       classerPlusieursIfc: (ids: readonly string[], classe: string) =>
-        operer(t("planche.ifc.classer-objet-ifc"), (m) => {
+        operer(nomOperation("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetsIfc(m, ids, classe);
           return r.ok ? { modele: r.modele } : null;
         }),
