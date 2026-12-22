@@ -401,7 +401,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         </Link>
         <Link to="/studio/console">Console</Link>
       </header>
-      <nav aria-label="Onglets de l’étude" onKeyDown={event => {
+      <nav aria-label="Onglets de l’étude" onFocus={event => {
+        // Un onglet à demi caché, atteint au clavier, vient en entier. Rien ne bouge sous la souris ni le doigt.
+        if (event.target.matches(":focus-visible")) event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }} onKeyDown={event => {
         if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
         const links = Array.from(event.currentTarget.querySelectorAll("a"));
         const active = links.findIndex(link => link === event.target);
