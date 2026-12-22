@@ -12907,9 +12907,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Aide « ? » : barre d'état (ordinateur) ou rangée de saisie du volet (téléphone). */
   const aideBouton = <button type="button" className="lien" onClick={() => setPanneau(panneau === "instructeur" ? null : "instructeur")} title={t("bas.aide")} aria-label={t("bas.aide")}><Pictogramme picto={pictoPanneau("instructeur")} /></button>;
+  /** Langue et périphérique au téléphone : rubrique « Réglages » du menu ☰ (la rangée de saisie n'a pas la place). */
+  const choix = (
+    <>
+      <ChoixLangue className="canevas-langue" />
+      <ChoixPeripherique ui={ui} />
+    </>
+  );
   /**
-   * Langue et périphérique en icônes (globe, souris), à gauche de la barre d'état (ordinateur) ou de la rangée de saisie
-   * (téléphone) ; la liste native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
+   * Ordinateur : langue et périphérique en icônes (globe, souris), à gauche de la barre d'état ; la liste native reste
+   * dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
    */
   const canevasBas = (
     <span className="canevas-bas">
@@ -18687,7 +18694,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           flottante déplaçable (appui de 2 s), comme avant. L'état d'enregistrement reste annoncé aux lecteurs d'écran ;
           seule une erreur d'enregistrement s'affiche. */}
       <div className="planche-bandeau" role="group" aria-label={t("planche.bandeau")} data-planche-bandeau>
-        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} />
+        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} {...(etroit ? { reglages: choix } : {})} />
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
@@ -21916,7 +21923,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <div className="planche-saisie">
-      {etroit && canevasBas}
+      {etroit && <span className="canevas-bas">{aideBouton}</span>}
       <div ref={modificateursRef} onKeyDown={naviguerModificateurs} className="planche-modificateurs" role="toolbar" aria-label={t("planche.modificateurs")} data-planche-modificateurs>
         <button
           type="button"

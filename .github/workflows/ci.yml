@@ -1792,6 +1792,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette barre d'état au téléphone — saisie sans recouvrement, consigne sur une ligne, Réglages dans le menu, 320 à 430 px, FR et EN ; 761 et 1 280 px inchangés (apps/web/e2e/planche-barre-telephone.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-barre-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
