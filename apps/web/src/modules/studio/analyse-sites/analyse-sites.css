@@ -65,6 +65,10 @@
     10px/1.5 "Geist Mono",
     monospace;
   letter-spacing: 0.12em;
+  color: #aebfb8;
+}
+.analyse-sites .as-paper small {
+  color: var(--muted);
 }
 .as-context {
   padding: 11px 28px;
