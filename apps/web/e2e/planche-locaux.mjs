@@ -152,7 +152,15 @@ const base = await modele();
 /** Le dessin de la recette, sous une toiture débordante à 1 m ; ouvert comme fichier natif. */
 const ouvrirSousToiture = async ({ toitureMasquee, solMasque, niveaux = {} }) => {
   const x = structuredClone(base);
-  x.annotations = { ...x.annotations, niveaux };
+  // Une cote sur le premier bord du sol et un texte à repère posé sur ce sol (lot 2 du 22 décembre 2026).
+  const [s0, s1] = base.racine.faces[face].exterieur;
+  const [p0, p1] = [base.racine.sommets[s0].position, base.racine.sommets[s1].position];
+  x.annotations = {
+    ...x.annotations,
+    niveaux,
+    cotes: { c901: { id: "c901", genre: "lineaire", a: p0, b: p1, sommets: [s0, s1], position: { ...p0, x: p0.x + (centre.x - p0.x) * 0.2, y: p0.y + (centre.y - p0.y) * 0.2 } } },
+    textes: { t901: { id: "t901", genre: "repere", ancre: { x: centre.x, y: centre.y, z: 0 }, entite: face, position: { x: centre.x, y: centre.y, z: 4 }, texte: "Sol fini" } },
+  };
   const r = x.racine;
   const [a, b, c, d] = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([dx, dy], i) => {
     r.sommets[`v90${i}`] = { id: `v90${i}`, position: { x: centre.x + dx, y: centre.y + dy, z: 1 } };
@@ -160,7 +168,10 @@ const ouvrirSousToiture = async ({ toitureMasquee, solMasque, niveaux = {} }) =>
   });
   for (const [i, [p, q]] of [[a, b], [b, c], [c, d], [d, a]].entries()) r.aretes[`e91${i}`] = { id: `e91${i}`, a: p, b: q };
   r.faces.f920 = { id: "f920", exterieur: [a, b, c, d], trous: [], normale: { x: 0, y: 0, z: 1 }, ...(toitureMasquee ? { masquee: true } : {}) };
-  if (solMasque) r.faces[face] = { ...r.faces[face], masquee: true };
+  if (solMasque) {
+    r.faces[face] = { ...r.faces[face], masquee: true };
+    for (const id of Object.keys(base.racine.aretes)) r.aretes[id] = { ...r.aretes[id], masquee: true };
+  }
   x.prochainId = Math.max(x.prochainId, 1000);
   const texte = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: new Date().toISOString(), modele: x });
   const fichier = JSON.stringify({ format: "fadi-planche/1", nom: "Locaux sous toiture (recette)", exporteLe: new Date().toISOString(), empreinte: createHash("sha256").update(texte, "utf8").digest("hex"), modele: texte });
@@ -176,13 +187,19 @@ const ouvrirSousToiture = async ({ toitureMasquee, solMasque, niveaux = {} }) =>
   await page.locator("[data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate((b) => b.click());
 };
 const etiquetteLocal = page.locator(".planche-etiquette-local");
-const attendue = (etat) => etiquetteLocal.waitFor({ state: etat, timeout: 8000 }).then(() => true, () => false);
+const etiquetteCote = page.locator(".planche-etiquette-cote");
+const etiquetteTexte = page.locator(".planche-etiquette-texte");
+const attendue = (etat, etiquette = etiquetteLocal) => etiquette.waitFor({ state: etat, timeout: 8000 }).then(() => true, () => false);
 const choisirSol = (ids) => page.evaluate((x) => window.fadiPlanche.choisir(x), ids);
 await ouvrirSousToiture({ toitureMasquee: true, solMasque: false });
 check("toiture masquée : l'étiquette du local se voit", await attendue("visible"));
+check("toiture masquée : la cote et le texte à repère se voient", (await attendue("visible", etiquetteCote)) && (await attendue("visible", etiquetteTexte)));
 await ouvrirSousToiture({ toitureMasquee: false, solMasque: false });
 check("toiture affichée entre la caméra et le sol : l'étiquette du local est cachée", (await attendue("hidden")) && (await etiquetteLocal.count()) === 1);
+check("sous la toiture : ni cote, ni texte à repère (posé au-dessus, mais lié au sol caché)", (await attendue("hidden", etiquetteCote)) && (await attendue("hidden", etiquetteTexte)) && (await etiquetteCote.count()) === 1);
 await page.screenshot({ path: `${OUT}/3-sous-toiture.png` });
+await choisirSol(["c901", "t901"]);
+check("cote et texte sélectionnés sous la toiture : ils restent lisibles", (await attendue("visible", etiquetteCote)) && (await attendue("visible", etiquetteTexte)));
 await choisirSol([face]);
 check("sol sélectionné sous la toiture : le local choisi garde son étiquette", await attendue("visible"));
 await choisirSol([]);
@@ -208,6 +225,7 @@ await ouvrirSousToiture({ toitureMasquee: true, solMasque: true });
 await choisirSol([face]);
 await page.waitForTimeout(400);
 check("sol du local masqué : pas d'étiquette, même sélectionné", await attendue("hidden"));
+check("sol et bords masqués : leur cote et leur texte ne sont pas affichés", (await etiquetteCote.count()) === 0 && (await etiquetteTexte.count()) === 0);
 
 // Étage isolé : un local d'un autre étage n'a pas d'étiquette, même sélectionné.
 await ouvrirSousToiture({ toitureMasquee: true, solMasque: false, niveaux: { n901: { id: "n901", nom: "RDC", altitude: 0, hauteur: 3 }, n902: { id: "n902", nom: "R+1", altitude: 3, hauteur: 3 } } });
