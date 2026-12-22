@@ -11,8 +11,8 @@
 - [ ] Hors première version : annulation de l'Atelier par auteur (`cibleAnnulation` prend la dernière commande du
       projet) — décision D4 de l'ancien plan, à trancher avant que l'Atelier entre dans une session.
 
-- [ ] Clore une session de dessin sans hôte : une session reste ouverte quand le compte de son hôte est supprimé. Le propriétaire
-      du projet peut la clore (coordinateur, 22.12.2026).
+- [x] Clore une session de dessin sans hôte : une session restait ouverte quand le compte de son hôte est supprimé. Le propriétaire
+      du projet peut la clore (coordinateur, 22.12.2026 ; `docs/planche/reference/ecarts-fadi-a-plusieurs.md`, § 1).
 
 ## En cours
 

@@ -249,7 +249,7 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.sandbox_profils_impression": efface("preferences", (t, c) => `${t}.proprietaire_id = ${c}`),
   "public.sandbox_references_fichiers": efface("planches", (t, c) => `${t}.proprietaire_id = ${c}`),
   // Une session vit dans un projet : les siennes partent avec ses projets, les autres portent aussi le travail d'autrui.
-  "public.sandbox_sessions_dessin": garde("contributions", "hote_id"),
+  "public.sandbox_sessions_dessin": garde("contributions", "hote_id", "close_par"),
   "public.sandbox_sessions_dessin_operations": garde("contributions", "auteur_id"),
   "public.sandbox_sessions_dessin_participants": garde("contributions", "user_id"),
   // Une réservation de la personne partie empêcherait les autres de dessiner.

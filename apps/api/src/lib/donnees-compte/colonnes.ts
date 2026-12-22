@@ -73,7 +73,7 @@ export const COLONNES_RELUES: Readonly<Record<string, string>> = {
   "public.sandbox_emissions_decisions": "accord auteur decide_le emission etape",
   "public.sandbox_feuille_editions": "cree_le feuille_id indice instantane jeton jeton_courant nom ordre organisation_id pdf planche_id proprietaire_id revoque_le sha256 tentative version_planche",
   "public.sandbox_feuille_visas": "auteur_id cree_le decision edition_ordre note",
-  "public.sandbox_sessions_dessin": "close_le cree_le hote_id id modele_base nom planche_id projet_id request_id seq statut",
+  "public.sandbox_sessions_dessin": "close_le close_par cree_le hote_id id modele_base nom planche_id projet_id request_id seq statut",
   "public.sandbox_sessions_dessin_participants": "ajoute_le droit session_id user_id",
   "public.sandbox_sessions_dessin_operations": "annule auteur_id cree_le delta libelle proposition_agent_id request_id seq session_id",
   "public.sandbox_agents_jetons": "cree_le dernier_usage_le empreinte expire_le id nom planche_id proprietaire_id revoque_le",
