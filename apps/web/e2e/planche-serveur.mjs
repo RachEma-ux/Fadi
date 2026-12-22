@@ -198,8 +198,8 @@ try {
   // Les Planches déjà connues peuvent encore finir un envoi : seul celui de la Planche lourde est en cause.
   const connues = new Set((await serveur()).map((x) => x.id));
   const envois = [];
-  const noterEnvoi = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && !connues.has(r.url().split("/").at(-1))) envois.push(r.url()); };
-  page.on("request", noterEnvoi);
+  const noterEnvoiLourd = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && !connues.has(r.url().split("/").at(-1))) envois.push(r.url()); };
+  page.on("request", noterEnvoiLourd);
   const [choixLourd] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
   await choixLourd.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom: "Relevé lourd", empreinte: sha(texteLourd), modele: texteLourd }), "utf8") });
   const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
@@ -233,7 +233,7 @@ try {
   check("page rechargée : le dessin lourd est toujours là, en entier", true, `${facesLourd} faces`);
   const relu = await exporter();
   check("export .planche du dessin lourd : contenu identique, empreinte juste", sha(relu.modele) === relu.empreinte && JSON.stringify(JSON.parse(relu.modele).modele) === JSON.stringify(m), `${Math.round(relu.modele.length / 1048576)} Mo`);
-  page.off("request", noterEnvoi);
+  page.off("request", noterEnvoiLourd);
   // Stockage du navigateur plein : ne plus dire que le dessin y est enregistré.
   await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("plein", "QuotaExceededError"); }; });
   await rectangle(0.45, 0.7);
