@@ -8,6 +8,7 @@
  */
 import { ErreurExacte, MoteurExact, type OperationExacte, type SolideExact } from "@parcours/geometry-exact";
 import type { Commande } from "@parcours/atelier-model";
+import { lireAPart } from "./atelier-lectures.js";
 import { surveillanceStudio } from "./studio-surveillance.js";
 
 let moteur: Promise<MoteurExact> | null = null;
@@ -19,7 +20,33 @@ export function moteurExact(): Promise<MoteurExact> {
 
 export const TYPE_CREER_EXACT = "solideExact.creer";
 
-export interface RefusExact { status: 400 | 409; reponse: Record<string, unknown> }
+/** Solides déjà calculés par le serveur pour un import STEP, repérés par l'opération elle-même (jamais par son contenu). */
+const calcules = new WeakMap<object, SolideExact>();
+export function retenirSolideCalcule(entrees: object, solide: SolideExact): void { calcules.set(entrees, solide); }
+
+/** Lit à part, une fois par fichier, les imports STEP reçus dans une commande. */
+async function calculerImportsStep(operations: readonly unknown[]): Promise<{ readonly statut: number; readonly message: string } | null> {
+  const parFichier = new Map<string, { solide?: unknown }[]>();
+  for (const e of operations) {
+    const o = e as { type?: unknown; step?: unknown; solide?: unknown } | null;
+    if (!o || typeof o !== "object" || o.type !== "import-step" || typeof o.step !== "string" || calcules.has(o)) continue;
+    parFichier.set(o.step, [...(parFichier.get(o.step) ?? []), o]);
+  }
+  for (const [step, demandes] of parFichier) {
+    const r = await lireAPart<"step">({ genre: "step", octets: new TextEncoder().encode(step) });
+    if (r.statut !== 200) return r;
+    for (const o of demandes) {
+      const n = r.lecture.length, rang = o.solide ?? (n === 1 ? 0 : null);
+      if (rang === null) return { statut: 400, message: `${n} solides dans le fichier : importez-les un par un (champ « solide »)` };
+      const s = typeof rang === "number" ? r.lecture[rang] : undefined;
+      if (!s) return { statut: 400, message: `rang ${String(rang)} hors du fichier (${n} solide(s))` };
+      calcules.set(o, s);
+    }
+  }
+  return null;
+}
+
+export interface RefusExact { status: 400 | 409 | 413 | 503; reponse: Record<string, unknown> }
 
 type Brut = Record<string, unknown>;
 
@@ -39,13 +66,16 @@ function entreesDe(c: Commande): unknown {
 export async function revaliderSolidesExacts(commandes: Commande[]): Promise<RefusExact | null> {
   const cibles = commandes.map((c, i) => [c, i] as const).filter(([c]) => c.type === TYPE_CREER_EXACT);
   if (!cibles.length) return null;
-  const M = await moteurExact();
+  const illisible = await calculerImportsStep(cibles.map(([c]) => entreesDe(c)));
+  if (illisible) return { status: illisible.statut as RefusExact["status"], reponse: { erreur: "invalide", message: illisible.message, details: [{ chemin: "commands", message: illisible.message }] } };
+  const importe = (e: unknown) => typeof e === "object" && e !== null && calcules.has(e);
+  const M = cibles.every(([c]) => importe(entreesDe(c))) ? null : await moteurExact();
   for (const [c, i] of cibles) {
     const entrees = entreesDe(c);
     if (!entrees) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: "opération exacte absente : le serveur recalcule toute géométrie exacte" }] } };
     let r: SolideExact;
     try {
-      r = surveillanceStudio.mesurer("exact", TYPE_CREER_EXACT, () => M.executer(entrees as OperationExacte));
+      r = calcules.get(entrees) ?? surveillanceStudio.mesurer("exact", TYPE_CREER_EXACT, () => M!.executer(entrees as OperationExacte));
     } catch (err) {
       if (err instanceof ErreurExacte) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees.${err.chemin}`, message: err.message }] } };
       return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: `noyau exact : ${err instanceof Error ? err.message : String(err)}` }] } };

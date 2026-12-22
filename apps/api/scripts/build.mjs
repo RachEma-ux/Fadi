@@ -25,7 +25,7 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",

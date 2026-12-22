@@ -14,8 +14,8 @@ export const BORNES_IFC_SERVEUR = {
   elementsFichier: 5_000_000,
   /** Éléments contenus les uns dans les autres. */
   profondeur: 500,
-  /** Durée de lecture (ms), relevée entre deux objets. */
-  duree: 60_000,
+  /** Durée de lecture (ms), relevée entre deux objets ; un peu moins que le délai du travailleur, pour un motif précis. */
+  duree: 14_000,
 } as const;
 export type BornesIfcServeur = { readonly [K in keyof typeof BORNES_IFC_SERVEUR]: number };
 
