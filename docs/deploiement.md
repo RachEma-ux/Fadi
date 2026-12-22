@@ -86,9 +86,12 @@ sinon sur « permission denied » (`fadi_app`). Corrigé le 2026-11-02 (chantier
    `docker compose --env-file .env.deploy exec backup fadi-backup db fadi fadi /backups`.
 2. Choisir la sauvegarde : `docker compose --env-file .env.deploy exec backup ls -l /backups`.
 3. **Restaurer dans une base de contrôle** `fadi_restore` :
-   `docker compose --env-file .env.deploy exec backup sh -c 'PGPASSWORD=$PGPASSWORD dropdb -h db -U fadi --if-exists fadi_restore && PGPASSWORD=$PGPASSWORD createdb -h db -U fadi fadi_restore && PGPASSWORD=$PGPASSWORD pg_restore -h db -U fadi -d fadi_restore --no-owner --no-privileges --exit-on-error /backups/fadi-<horodatage>.dump'`
+   `docker compose --env-file .env.deploy exec backup sh -c 'PGPASSWORD=$PGPASSWORD dropdb -h db -U fadi --if-exists fadi_restore && PGPASSWORD=$PGPASSWORD createdb -h db -U fadi fadi_restore && PGPASSWORD=$PGPASSWORD pg_restore -h db -U fadi -d fadi_restore --no-owner --no-privileges --exit-on-error /backups/fadi-<horodatage>.dump && PGPASSWORD=$PGPASSWORD psql -h db -U fadi -d fadi_restore -v ON_ERROR_STOP=1 -c "DELETE FROM schema_migrations WHERE version = \$\$0000\$\$"'`
    (hors Docker : `PGPASSWORD=… sh scripts/restore.sh <hôte> fadi fadi_restore <fichier.dump>` ; le rôle doit pouvoir créer
    l'extension PostGIS, ou l'extension doit déjà exister dans la base cible).
+   La dernière commande est indispensable : la sauvegarde note la base de départ (`0000`) comme déjà appliquée ; sans cet
+   effacement, l'étape 6 ne rejoue pas `init.sql` et s'arrête sur « permission denied for table catalogues ». Ne
+   jamais effacer une autre ligne, ni dans une autre base que celle qui vient d'être restaurée. `scripts/restore.sh` le fait seul.
 4. **Contrôler** la base restaurée : nombre de projets et d'utilisateurs, date de la dernière révision Studio, par exemple
    `psql -h db -U fadi -d fadi_restore -c "SELECT count(*) FROM projects; SELECT max(created_at) FROM studio_revisions;"`.
 5. **Basculer** : arrêter l'application (`docker compose --env-file .env.deploy stop app`), puis renommer les bases depuis

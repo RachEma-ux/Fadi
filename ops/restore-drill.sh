@@ -31,6 +31,9 @@ fi
 psql "$DRILL_ADMIN_URL" -qc "CREATE DATABASE $BASE" >/dev/null
 URL_BASE=$(printf '%s' "$DRILL_ADMIN_URL" | sed -E "s#/[^/?]*(\?|$)#/$BASE\1#")
 pg_restore -d "$URL_BASE" --no-owner --no-privileges --exit-on-error "$DUMP"
+# La base de départ (0000) est notée appliquée dans la sauvegarde : sans cet effacement, init.sql ne serait pas rejoué et
+# les droits D-7 ne reviendraient pas (même geste que scripts/restore.sh, dans la seule base d'exercice).
+psql "$URL_BASE" -v ON_ERROR_STOP=1 -qc "DO \$\$ BEGIN IF to_regclass('public.schema_migrations') IS NOT NULL THEN DELETE FROM public.schema_migrations WHERE version = '0000'; END IF; END \$\$;"
 # Migration du code courant : propriété fadi_owner et droits D-7, base de départ et migrations numérotées.
 if [ -f apps/api/dist/db/migrate.js ] || [ -f apps/api/src/db/migrate.ts ]; then
   DATABASE_MIGRATION_URL="$URL_BASE" npx --yes tsx apps/api/src/db/migrate.ts >/dev/null

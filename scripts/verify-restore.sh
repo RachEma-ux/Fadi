@@ -10,9 +10,13 @@ sh "$(dirname "$0")/backup.sh" "$HOST" "$USER" "$SRC" "$DIR"
 FILE="$(ls "$DIR"/fadi-*.dump | head -1)"
 psql -h "$HOST" -U "$USER" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DST\";" -c "CREATE DATABASE \"$DST\";"
 sh "$(dirname "$0")/restore.sh" "$HOST" "$USER" "$DST" "$FILE"
-# D-7 : la restauration (--no-owner --no-privileges) ne reprend ni propriétaires ni droits ; le schéma idempotent les
-# rétablit (propriété fadi_owner, droits de fadi_app / fadi_retention / fadi_backup), comme au démarrage de l'API.
-psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -q -f "$(dirname "$0")/../apps/api/src/db/init.sql" > /dev/null
+# D-7 : la restauration (--no-owner --no-privileges) ne reprend ni propriétaires ni droits. Ils reviennent par la VRAIE
+# migration (service `migrate`), jamais par init.sql lancé à la main : ce raccourci cachait une base restaurée qui ne
+# redémarrait pas. Mots de passe des rôles non transmis : ceux du serveur ne changent pas.
+RACINE="$(cd "$(dirname "$0")/.." && pwd)"
+(cd "$RACINE" && env -u FADI_APP_DB_PASSWORD -u FADI_MIGRATOR_DB_PASSWORD -u FADI_RETENTION_DB_PASSWORD -u FADI_BACKUP_DB_PASSWORD \
+  DATABASE_MIGRATION_URL="postgresql://$USER:${PGPASSWORD:-}@$HOST:${PGPORT:-5432}/$DST" node --import tsx apps/api/src/db/migrate.ts)
+echo "✓ migration rejouée sur la base restaurée"
 TABLES="users projects project_steps atelier_niveaux atelier_objets atelier_relations atelier_definitions atelier_calques atelier_groupes atelier_references atelier_problemes atelier_site atelier_commands atelier_outbox atelier_versions atelier_variants atelier_publications atelier_locks volumes parcels programme_cases programme_repartitions project_members project_comments produced_documents step_files drawing_exports studio_studies studio_variants studio_revisions studio_comments studio_observations studio_observation_events studio_study_steps studio_publications studio_publication_events studio_tool_preferences studio_requirement_sets studio_requirement_checks studio_quantity_adjustments auth.user_recovery_codes project_support_grants auth.invitations auth.account_tokens admin.audit_log admin.mail_outbox"
 for t in $TABLES; do
   a="$(psql -h "$HOST" -U "$USER" -d "$SRC" -tAc "SELECT count(*) FROM $t")"
