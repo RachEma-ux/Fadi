@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = new URL(process.env.BASE_URL ?? "http://localhost:3001").origin;
@@ -114,12 +115,10 @@ async function attendreEmplacement(page, position) {
 }
 
 async function attendreCadrage(page, position) {
-  await (await page.waitForFunction(({ longitude, latitude }) => {
-    const vue = new URLSearchParams(location.hash.slice(1)).get("v");
-    if (!vue) return false;
-    const [lon, lat, zoom] = vue.split(",").map(Number);
-    return Math.abs(lon - longitude) < 1e-5 && Math.abs(lat - latitude) < 1e-5 && zoom === 17;
-  }, position)).dispose();
+  await (await page.waitForFunction(`(() => {
+    const [lon, lat, zoom] = (${LIRE_CAMERA} ?? "").split(",").map(Number);
+    return Math.abs(lon - ${position.longitude}) < 1e-5 && Math.abs(lat - ${position.latitude}) < 1e-5 && zoom === 17;
+  })()`)).dispose();
 }
 
 async function lireSituation(page, module) {
@@ -127,8 +126,8 @@ async function lireSituation(page, module) {
     return Promise.all(["longitude", "latitude", "lieu"].map(c =>
       page.locator(`[data-planche-lieu-champ="${c}"]`).inputValue()));
   }
-  const vue = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("v");
-  assert.ok(vue, "la caméra GeoData est lisible dans l'adresse");
+  const vue = await cameraGeoData(page);
+  assert.ok(vue, "la caméra GeoData est gardée par la session");
   return { vue, zoom: await page.locator("main.gd-carte").getAttribute("data-gd-zoom") };
 }
 
@@ -260,7 +259,7 @@ async function verifierModule(page, nom, module, langue) {
   await page.locator(module.menu).waitFor();
   if (module === MODULES.GeoData) {
     await page.locator('[data-gd-moteur][data-gd-etat-moteur="pret"]').waitFor();
-    await (await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1)).has("v"))).dispose();
+    await (await page.waitForFunction(LIRE_CAMERA)).dispose();
   }
   const historique = await preparerHistorique(page, module);
   if (module === MODULES.Planche) await verifierPiecesSansLien(page, historique, langue);
