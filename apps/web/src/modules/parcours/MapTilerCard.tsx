@@ -14,9 +14,9 @@ import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView 
 import { adoptStep } from "../../lib/mutations";
 import { accesMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 
-const fmt = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+const fmt = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 export const IDENTITE_NON_VERIFIEE = "Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.";
 const toLonLat = (c: { lon: number; lat: number }): LonLat => [c.lon, c.lat];
 

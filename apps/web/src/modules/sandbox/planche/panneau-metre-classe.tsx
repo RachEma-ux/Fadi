@@ -7,7 +7,9 @@ import {
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { csvMetreClasse } from "./metre-classe-csv";
+import { SectionPliable } from "./section-pliable";
 import "./panneau-metre-classe.css";
+import { NOMBRES } from "../../../lib/i18n";
 
 export interface MarquageMetreClasse {
   readonly chemin: readonly Id[];
@@ -30,8 +32,9 @@ const PIC_REGLES = { source: "tabler", nom: "filter", teinte: "objets" } as cons
 const PIC_COULEURS = { source: "tabler", nom: "palette", teinte: "objets" } as const;
 const PIC_EXPORT = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
 const intituleCategorie = (c: CategorieMetreClasse) => `${c.lot} / ${c.codeOuvrage} / ${c.libelle}`;
-const nombre = (n: number) => t(n === 1 ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
-const formatVue = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 });
+/** Le français met zéro au singulier (« 0 objet »), l'anglais au pluriel (« 0 objects »). */
+const nombre = (n: number) => t(n === 1 || (n === 0 && LANGUE_INTERFACE === "fr") ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
+const formatVue = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
 const grandeur = (q: string | null, u: UniteMetreClasse) => {
   if (q === null) return t("planche.metre-classe.absente");
   const v = Number(q);
@@ -170,8 +173,9 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
     </div>}
     {!resultat.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <>
       {!exportable && <p role="status">{t("planche.metre-classe.vide")}</p>}
-      {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot">
-        <header><h3 translate="no">{l.lot}</h3><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul></header>
+      {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot"><SectionPliable nom={`lot-${l.lot}`} titre={<span translate="no">{l.lot}</span>}
+        resume={l.sousTotaux.map(v => grandeur(v.quantite, v.unite)).join(" · ") || t("planche.metre-classe.sans-objet")}>
+        <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul></header>
         {l.lignes.map(({ categorie, objets, couverture }) => <div key={categorie.id}>
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
@@ -181,12 +185,13 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
           {objets.some(x => x.motif) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.motif ? [x.motif] : []))]
             .map(m => <span key={m} className="planche-metre-classe-motif">{t(`planche.metre-classe.motif.${m}`)}</span>)}</p>}
         </div>)}
-      </section>)}
+      </SectionPliable></section>)}
       <section className="planche-metre-classe-lot">
-        <h3>{t("planche.metre-classe.non-classes")}</h3>
+        <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={nombre(resultat.nonClasses.chemins.length)}>
         <button type="button" className="planche-metre-classe-ligne" aria-pressed={active === NON_CLASSES}
           disabled={!resultat.nonClasses.chemins.length} onClick={() => selectionner(NON_CLASSES)}>{nombre(resultat.nonClasses.chemins.length)}</button>
         <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul>
+        </SectionPliable>
       </section>
       {resultat.geometrieNue && <p className="inspecteur-aide">{t("planche.metre-classe.nue")}</p>}
       {resultat.orphelins.length > 0 && <div>

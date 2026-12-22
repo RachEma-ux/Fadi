@@ -14,13 +14,13 @@ import { WriteFieldset } from "../../components/WriteFieldset";
 import { api, ApiError, type ProgrammeMode, type ProgrammeView } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 import { avisEcart, EcartServeur, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 
-const m2 = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`;
-const m2cents = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
-const pct = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+const m2 = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`;
+const m2cents = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
+const pct = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
 
 /** Champ nombre de la répartition : `onEnvoyer` écrit la valeur, fondée sur celle que l'écran avait lue, et rend celle du serveur. */
 function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, onEnvoyer, onAvis }: {

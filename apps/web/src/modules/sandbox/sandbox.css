@@ -661,6 +661,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Bureau : la consigne et ses touches passent sur une seconde ligne au lieu d'être coupées. */
+@media (min-width: 761px) {
+  .sandbox-planche .planche-etat {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-message {
   color: #8a3a00;
 }
@@ -1312,6 +1322,7 @@
   margin: 0.2rem 0 0;
 }
 .sandbox-planche .planche-creation label {
+  flex-direction: row;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3603,8 +3614,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  border: 1px solid var(--atelier-ligne, #dce5df);
-  border-radius: 7px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 /* Chantier Axes (AX-4) : édition de l'origine du composant, flottante, hors de la grille des panneaux. */
 .sandbox-planche .planche-origine {
@@ -5257,7 +5269,7 @@
 }
 .sandbox-planche .planche-plan-reglages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.45rem 0.9rem;
 }
 .sandbox-planche .planche-plan-champ {
@@ -5374,11 +5386,70 @@
   display: flex;
   align-items: center;
 }
+/* Une ligne amenée à l'écran ne se cache pas sous l'en-tête, qui reste en haut du panneau. */
+.sandbox-planche .planche-panneau {
+  scroll-padding-top: 4.5rem;
+}
+/* L'en-tête d'un panneau ne dépend plus de la feuille de l'Atelier, absente quand la Planche est ouverte directement. */
+.sandbox-planche .planche-panneau > .canevas-panneau-tete {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+  background: var(--flottant-fond, #ffffff);
+}
+.sandbox-planche .planche-panneau > .canevas-panneau-tete h3 {
+  margin: 0;
+}
+.sandbox-planche .planche-panneau > .canevas-panneau-tete .canevas-fermer {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* Libellés et champs des panneaux à gauche : case ou bouton rond devant son texte, curseur et champ sous le leur. */
+.sandbox-planche .planche-panneau .planche-options label {
+  flex-direction: row;
+  justify-content: flex-start;
+  margin: 0;
+}
+.sandbox-planche .planche-panneau .planche-options .planche-f17-heures label {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="checkbox"]),
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="radio"]) {
+  flex-wrap: nowrap;
+  min-height: 44px;
+}
+.sandbox-planche .planche-panneau .planche-options input[type="checkbox"],
+.sandbox-planche .planche-panneau .planche-options input[type="radio"] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-options .barre-groupe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;
   font-size: 0.8rem;
   color: rgba(27, 77, 66, 0.75);
+}
+/* Écran étroit : le raccourci couperait le titre en trois lignes ; il reste dans les menus. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-panneau-raccourci {
+    display: none;
+  }
 }
 /* Cas 4, étape 6 : feuilles (liste, aperçu de la feuille, champs, fenêtre de vue). */
 @media (min-width: 64rem) {
@@ -8904,6 +8975,24 @@
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
   color: var(--atelier-doux);
+}
+/* Téléphone : la plage à côté de la vignette, le texte dessous sur toute la largeur du panneau. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste button {
+    grid-template-columns: auto auto 1fr;
+    gap: 4px 10px;
+  }
+  .sandbox-planche .planche-plan-de-vol-texte {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .sandbox-planche .planche-plan-de-vol-plage {
+    text-align: right;
+  }
+  .sandbox-planche .planche-plan-de-vol-entree {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 .sandbox-planche .planche-plan-de-vol-avertissement {
   color: var(--danger, #a12626);

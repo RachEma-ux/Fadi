@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const out = process.env.OUT ?? "atelier-captures/planche-etages-eclates";
@@ -50,6 +51,13 @@ const fichier = (modele) => {
   return { name: "etages.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "fadi-planche/1", nom: "Recette étages éclatés", exporteLe: horodatage, empreinte: createHash("sha256").update(brouillon).digest("hex"), modele: brouillon })) };
 };
 const modele = immeuble();
+/** Le même immeuble sur une parcelle de 200 m de côté, tracée à plat au sol. */
+const surParcelle = (() => {
+  const coins = [[-95, -97], [105, -97], [105, 103], [-95, 103]];
+  const sommets = Object.fromEntries(coins.map(([x, y], i) => [`parcelle-s${i}`, { id: `parcelle-s${i}`, position: { x, y, z: 0 } }]));
+  const aretes = Object.fromEntries(coins.map((_, i) => [`parcelle-a${i}`, { id: `parcelle-a${i}`, a: `parcelle-s${i}`, b: `parcelle-s${(i + 1) % 4}` }]));
+  return { ...modele, racine: { ...modele.racine, sommets: { ...modele.racine.sommets, ...sommets }, aretes: { ...modele.racine.aretes, ...aretes } } };
+})();
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const lire = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
@@ -60,7 +68,7 @@ const libre = (l) => l.evaluate((e) => {
 });
 
 async function ouvrir(largeur, tactile) {
-  const c = await browser.newContext({ locale: "fr-CH", viewport: { width: largeur, height: tactile ? 844 : 900 }, hasTouch: tactile, isMobile: tactile, acceptDownloads: true });
+  const c = await sectionsOuvertes(browser.newContext({ locale: "fr-CH", viewport: { width: largeur, height: tactile ? 844 : 900 }, hasTouch: tactile, isMobile: tactile, acceptDownloads: true }));
   const page = await c.newPage();
   page.setDefaultTimeout(30000);
   const erreurs = [];
@@ -86,6 +94,13 @@ const entier = (page) => page.evaluate(() => {
   const etroit = innerWidth <= 760;
   const [g, d] = etroit ? [document.querySelector(".planche-outils").getBoundingClientRect().right, document.querySelector(".planche-colonne").getBoundingClientRect().left] : [c.left, c.right];
   return [0, 10].every((x) => [0, 7].every((y) => [0, 8.8].every((z) => { const e = window.fadiPlanche.versEcran({ x, y, z }); return e && e.x + c.left >= g && e.y >= 0 && e.x + c.left <= d && e.y <= c.height; })));
+});
+/** Part de la vue prise par l'immeuble, en largeur ou en hauteur (la plus grande des deux). */
+const part = (page) => page.evaluate(() => {
+  const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
+  const e = [0, 10].flatMap((x) => [0, 7].flatMap((y) => [0, 8.8].map((z) => window.fadiPlanche.versEcran({ x, y, z }))));
+  const etendue = (k) => Math.max(...e.map((p) => p[k])) - Math.min(...e.map((p) => p[k]));
+  return Math.max(etendue("x") / c.width, etendue("y") / c.height);
 });
 const camera = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.camera()));
 /** Ouverture : le dessin est cadré ; une vue bougée pendant le chargement, une Planche vide ou un enregistrement ne le sont pas. */
@@ -196,6 +211,17 @@ async function ouverture(largeur) {
   await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
   await page.waitForTimeout(500);
   check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
+  // Immeuble sur sa parcelle : l'ouverture prend l'immeuble, « Cadrer » prend aussi la parcelle.
+  await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
+  await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(surParcelle));
+  await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
+  await posee(page);
+  check(`${l} : immeuble sur sa parcelle, il est entier et occupe la vue`, (await entier(page)) && (await part(page)) > 0.4, String(await part(page)));
+  await page.screenshot({ path: `${out}/0-parcelle-${largeur}.png` });
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Shift+Z");
+  await page.waitForFunction(() => { const e = window.fadiPlanche.versEcran({ x: 105, y: 103, z: 0 }); const c = document.querySelector("[data-planche-vue] canvas"); return e && e.x > 0 && e.y > 0 && e.x < c.clientWidth && e.y < c.clientHeight; });
+  check(`${l} : « Cadrer » prend aussi la parcelle`, (await part(page)) < 0.2, String(await part(page)));
   await c.close();
 }
 /** Première image du .zip « série d'images des scènes » (rangée sans compression). */
