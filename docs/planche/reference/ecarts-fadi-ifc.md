@@ -58,7 +58,10 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   IfcBooleanResult est pris tel quel : **les découpes (ouvertures, booléens) ne sont pas calculées**. Les autres
   géométries (CSG, B-rep courbes, profils courbes…) ne sont pas lues : comptées par classe, jamais ignorées en silence.
   Les faces polygonales sont triangulées en éventail (correct pour une face convexe).
-- Les ouvertures (IfcOpeningElement) et les locaux (IfcSpace) ne sont pas posés comme objets.
+- Les ouvertures (IfcOpeningElement) ne sont pas posées comme objets.
+- Les locaux (IfcSpace) deviennent des locaux de la Planche, avec leur contour au sol et leur provenance. Le fichier dit
+  avant l'import combien seront créés, et pourquoi un local est refusé ; des sommets confondus à la précision du fichier
+  sont réunis. Un local suit son sol déplacé ou tourné ; si la forme change, sa surface est « non évaluée ».
 - Trame (IfcGrid) : chaque axe devient un guide en ligne et un texte avec son étiquette, posé au début de l'axe.
 - Géoréférencement lu (IfcMapConversion ou ePset d'IFC2X3) : posé en point de base sur demande, jamais à la place d'un
   point de base existant ; H n'est pas reporté (le niveau de référence reste celui de la Planche).
