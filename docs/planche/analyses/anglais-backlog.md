@@ -42,3 +42,31 @@ produits) reste en français. Ordre accordé : A outils, C refus et avis de sais
 
 - Atelier : titres de tableaux et de vues des feuilles (« « {titre} » dépasse le cadre… ») et libellés de paramètres de
   scripts, entre guillemets. L'application ne distingue pas un titre saisi d'un titre fourni : ils ne se traduisent pas.
+
+## Clés de `en.json` sans usage, à retirer plus tard
+
+Après le retrait des traces du relevé et des numéros de lot (Planche du module Sandbox et Planche de l'Atelier), ces
+clés ne sont plus employées par aucun texte du code. Elles restent pour l'instant : d'autres lots en attente de fusion
+modifient `en.json` et peuvent encore s'en servir. À retirer une fois ces fusions faites, après une nouvelle recherche.
+
+- `Cliquez pour créer un guide. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | Flèches = Verrouiller/déverrouiller la direction d'inférence.`
+- `Cliquez sur l'élément depuis lequel mesurer. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | Flèches = Verrouiller/déverrouiller la direction d'inférence.`
+- `Double-cliquez, ou cliquez et mesurez, pour créer un point de guide | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | Flèches = Verrouiller/déverrouiller la direction d'inférence.`
+- `Sur une arête : surface des deux côtés (écart Fadi).`
+- `Sur une arête : le long de l'arête, pour l'allonger (écart Fadi).`
+- `Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation (lot L18).`
+- `Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation (lot L18).`
+- `Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation (lot L18).`
+- `Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj (lot L18).`
+- `Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (lot L18, choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.`
+- `Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée (lot L18).`
+- `Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). SketchUp élague par défaut ; Fadi refuse (lot L18).`
+- `Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (lot L18, choix Fadi).`
+- `poignée de rotation d'un objet sélectionné (choix Fadi, lot L18)`
+- `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Cycle Copier/Tamponner/Déplacer. | Alt = Pliage automatique. | Flèches = Verrouiller/déverrouiller la direction d'inférence.`
+- `Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut (lot L18).`
+- `Ne garde que le volume commun. (d'après la documentation, non observé).`
+- `Fusionne en un solide (peut conserver des vides internes). (d'après la documentation, non observé).`
+- `Le 1er solide cliqué est l'outil de coupe et disparaît ; le 2e garde le creux. (d'après la documentation, non observé).`
+- `Comme Soustraction, mais le 1er solide est conservé. (d'après la documentation, non observé).`
+- `Découpe selon les intersections en plusieurs groupes. (d'après la documentation, non observé).`

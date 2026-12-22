@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { OUTILS } from "@parcours/sandbox-planche-model";
+import { OUTILS as OUTILS_ATELIER } from "@parcours/planche-model";
 import dico from "./en.json";
 import { Traducteur } from "./traduire";
 import { afficherRaccourci } from "../../modules/sandbox/planche/outils-planche";
@@ -105,6 +106,13 @@ describe("Planche en anglais, lot A : outils", () => {
   it("aucun numéro de lot ni « écart Fadi » dans les textes d'outils montrés, dans les deux langues", () => {
     const fautes = textesOutils().flatMap(({ fr }) => [fr, t.traduire(fr)]).filter((x) => /\(lot L\d+|lot L\d+\)|écart Fadi|Fadi deviation/.test(x));
     expect(fautes).toEqual([]);
+  });
+  it("Planche de l'Atelier : mêmes textes d'outils traduits, sans trace du relevé ni numéro de lot", () => {
+    const traces = /consigne non relevée|non observé|d'après la documentation|documentation officielle|\(Stamp\)|CREATE 3D TEXT|panneau Tags|SketchUp|Trimble|\(lot L\d+|lot L\d+\)|écart Fadi/;
+    const textes = OUTILS_ATELIER.flatMap((o) => [o.apresFin, ...o.etapes.map((e) => e.condition), ...o.modificateurs.map((m) => m.effet)]).filter((x): x is string => !!x && /[A-Za-zÀ-ÿ]{2}/.test(x));
+    expect(textes.length).toBeGreaterThan(200);
+    expect(textes.filter((x) => traces.test(x))).toEqual([]);
+    expect([...new Set(textes.filter((x) => !MEMES.has(x) && !traduit(x)))]).toEqual([]);
   });
   it("Révolution : l'écart de facettage se traduit au singulier et au pluriel", () => {
     expect(t.traduire("24 segments, écart de facettage ≈ 1,25 mm.")).toBe("24 segments, faceting deviation ≈ 1.25 mm.");
