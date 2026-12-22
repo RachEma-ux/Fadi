@@ -920,6 +920,9 @@ import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
 import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
 import { BarreCharpenteBois, charpenteVide, lireCharpente } from "./barre-charpente-bois";
+import type { PanneauAssemblageBois as TypePanneauAssemblageBois } from "./panneau-assemblage-bois";
+import { aDesAssemblagesBois, csvAssemblagesBois, lectureAssemblageBois, listeAssemblagesBois, texteRefusAssemblage, retirerAssemblageBois, suivreSuppressionBois, type EtatAssemblageBois, type LigneAssemblageBois, type ParametresOutilAssemblageBois } from "@parcours/sandbox-planche-model";
+import { lireSaisieAssemblage, saisieAssemblageVide, saisieDepuisAssemblage } from "./saisie-assemblage-bois";
 import { BarrePercagesBois, libellePercagesBois, lirePercagesBois, videPercagesBois } from "./barre-percages-bois";
 import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
 import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
@@ -1418,7 +1421,7 @@ const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTr
 
 type OperationObjets = (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null;
 /** Avis montré sur la vue tant que le dessin, l'outil et la sélection restent ceux de la demande. */
-interface AvisCopies { readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
+interface AvisCopies { readonly titre?: string; readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
 
 /** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
 function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
@@ -1767,6 +1770,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [saisieCharpente, setSaisieCharpente] = useState(charpenteVide);
   const percagesBoisRef = useRef<ParametresOutilPercagesBois | null>(null);
   const [saisiePercagesBois, setSaisiePercagesBois] = useState(videPercagesBois);
+  // F08.10 : assemblage bois, saisie gardée par type tant que la Planche est ouverte.
+  const assemblageBoisRef = useRef<ParametresOutilAssemblageBois | null>(null);
+  const [saisieAssemblage, setSaisieAssemblage] = useState(saisieAssemblageVide);
+  /** Assemblage retiré avec une de ses pièces : dit jusqu'à la modification suivante, ou fermé. */
+  const [avisAssemblage, setAvisAssemblage] = useState<string | null>(null);
   const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
   const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
   const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
@@ -2268,6 +2276,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
       ...(agencementRef.current ? { parametresAgencement: agencementRef.current } : {}),
       ...(charpenteRef.current ? { parametresCharpente: charpenteRef.current } : {}),
+      ...(assemblageBoisRef.current ? { parametresAssemblageBois: assemblageBoisRef.current } : {}),
       ...(percagesBoisRef.current ? { parametresPercagesBois: percagesBoisRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
@@ -2365,7 +2374,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
-    let h = h0, copiesFaites: string | null = null;
+    let h = h0, copiesFaites: Pick<AvisCopies, "titre" | "message"> | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2382,7 +2391,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
         const r = suivi.occurrences;
         mursRemplacesRef.current = r;
-        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = messageCopies("faite", suivi.tropLourd);
+        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = { message: messageCopies("faite", suivi.tropLourd) };
+        else if (suivi.sansFiche) copiesFaites = { titre: t("planche.copies.sans-fiche.titre"), message: t("planche.copies.sans-fiche", { nombre: suivi.sansFiche.toLocaleString(NOMBRES) }) };
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
           if (Object.keys(r).length) {
@@ -2409,6 +2419,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
       } catch {
         // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
+      }
+    }
+    if (h.present.modele !== avantHist.present.modele) setAvisAssemblage(null);
+    // F08.10 : un assemblage bois qui perd une de ses deux pièces est retiré de l'autre, dans le même pas d'historique.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele && aDesAssemblagesBois(avantHist.present.modele)) {
+      const suite = suivreSuppressionBois(avantHist.present.modele, h.present.modele, booleensRef.current ?? undefined);
+      if (suite.retires.length) h = { ...h, present: { ...h.present, modele: suite.modele } };
+      if (suite.retires.length || suite.gardes.length) {
+        const noms = listeAssemblagesBois(avantHist.present.modele);
+        const reperes = (ids: readonly string[]) => noms.filter((x) => ids.includes(x.id)).map((x) => x.repere).join(", ");
+        const texte = [suite.retires.length ? t("planche.assemblageBois.retire", { repere: reperes(suite.retires) }) : "", suite.gardes.length ? t("planche.assemblageBois.garde", { repere: reperes(suite.gardes) }) : ""].filter(Boolean).join(" ");
+        queueMicrotask(() => setAvisAssemblage(texte));
       }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
@@ -2473,7 +2495,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
     if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
     histRef.current = h;
-    if (copiesFaites) setAvisCopies({ message: copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
+    if (copiesFaites) setAvisCopies({ ...copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
     revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
@@ -3016,6 +3038,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return selectionRef.current.filter((id) => c[genre][id]);
   }, []);
 
+  /** Moteur booléen, chargé au besoin ; `null` et message en cas d'échec. */
+  const moteurBooleens = useCallback(async () => {
+    if (booleensRef.current) return booleensRef.current;
+    try {
+      booleensRef.current = await chargerBooleens();
+      setBooleens("ok");
+      return booleensRef.current;
+    } catch (err) {
+      setBooleens("echec");
+      setMessage(t("planche.solides.echec", { motif: err instanceof Error ? err.message : String(err) }));
+      return null;
+    }
+  }, []);
+  // F08.10 : un dessin qui porte des assemblages charge le moteur : supprimer une pièce recalcule l'autre aussitôt.
+  const dessinAssemble = useMemo(() => !readOnly && aDesAssemblagesBois(hist.present.modele), [readOnly, hist.present.modele]);
+  useEffect(() => { if (dessinAssemble) void moteurBooleens(); }, [dessinAssemble, moteurBooleens]);
   const effacerSelection = useCallback(() => operer(nomOperation("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, selectionRef.current, o()).modele, selection: [], operationRejouable: { genre: "effacer", cible: "selection" } })), [operer, o]);
   const masquerSelection = useCallback(
     () =>
@@ -5686,7 +5724,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist.present.modele, lignesPanneaux]);
   const etiquettesPosees = useMemo(() => Object.values(hist.present.modele.annotations?.textes ?? {}).filter((x) => x.genre === "repere" && x.etiquettePiece).length, [hist.present.modele]);
-  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
+  // F08.10 : onglet Assemblages, même portée ; Renuméroter et Étiquettes ne s'y appliquent pas.
+  const ongletAssemblages = reglagesDebit.onglet === "assemblages";
+  const lignesAssemblages = useMemo((): LigneAssemblageBois[] => {
+    const m = hist.present.modele;
+    const racine = dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1);
+    return listeAssemblagesBois(m, { portee: reglagesDebit.portee, selection: racine });
+  }, [hist.present.modele, reglagesDebit.portee, dans, vue.selection]);
+  const donneesDebitAssemblages = {
+    lignes: lignesAssemblages,
+    onSelection: (l: LigneAssemblageBois) => {
+      const ici = contexteDe(hist.present.modele, dansRef.current).occurrences;
+      const ids = l.paires.flat().filter((id) => ici[id]);
+      setSelection(ids);
+      setNoteDebit(ids.length ? null : t("planche.debit.note.ailleurs", { nombre: String(l.nombre) }));
+      rafraichir();
+    },
+    onModifier: (l: LigneAssemblageBois) => {
+      setPanneau(null);
+      setSaisieAssemblage(saisieDepuisAssemblage(l));
+      choisirOutil("assemblage-bois");
+    },
+    onRetirer: (l: LigneAssemblageBois) => void moteurBooleens().then((b) => {
+      if (b) operer(nomOperation("planche.assemblageBois.operation.retirer"), (m) => {
+        const r = retirerAssemblageBois(m, l.id, b);
+        return r.ok ? { modele: r.modele } : { modele: m, message: texteRefusAssemblage(r) };
+      });
+    }),
+  };
+  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => ongletAssemblages && (id === "renumeroter" || id === "etiquettes") ? { disponible: false, motif: "planche.assemblageBois.liste.motif" as const } : disponibiliteDebit(id, { lignes: ongletAssemblages ? lignesAssemblages.length : ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
   /** Lot L14 : un clic sur une ligne sélectionne exactement ses occurrences du contexte ouvert (aucune extension). */
   const selectionnerLigneDebit = (l: { readonly chemins: readonly (readonly string[])[] }) => {
     const chemin = cheminRef.current;
@@ -5705,6 +5771,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeDebit(id).disponible) return;
     if (id === "liste-debit") {
       setPanneau("debit");
+      return;
+    }
+    if (id === "exporter-debit" && ongletAssemblages) {
+      telechargerFichier(new Blob([csvAssemblagesBois(lignesAssemblages)], { type: "text/csv;charset=utf-8" }), "assemblages-bois.csv");
+      setNoteDebit(t("planche.assemblageBois.liste.exporte", { lignes: String(lignesAssemblages.length) }));
       return;
     }
     if (id === "exporter-debit" && ongletPanneaux) {
@@ -10001,6 +10072,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const parametresPercagesBois = useMemo(() => outilPercagesBoisActif ? lirePercagesBois(saisiePercagesBois,catalogueCaisson) : null,
     [outilPercagesBoisActif,saisiePercagesBois,catalogueCaisson]);
   useEffect(() => { percagesBoisRef.current=parametresPercagesBois; rafraichir(); }, [parametresPercagesBois,rafraichir]);
+  const outilAssemblageActif = outilId === "assemblage-bois";
+  const confirmerAssemblage = () => {
+    const avant = histRef.current.present.modele;
+    configurerOutil("confirmer", "");
+    // Assemblé : les cotes restent pour la paire suivante. Modifié : le travail est fini, l'outil se ferme.
+    if (histRef.current.present.modele !== avant && saisieAssemblage.edition) choisirOutil("selection");
+  };
+  useEffect(() => { assemblageBoisRef.current = outilAssemblageActif ? lireSaisieAssemblage(saisieAssemblage) : null; rafraichir(); }, [outilAssemblageActif, saisieAssemblage, rafraichir]);
+  // Une modification se termine avec l'outil, ou quand son assemblage n'existe plus (confirmé, annulé, retiré).
+  useEffect(() => { if (!outilAssemblageActif) setSaisieAssemblage((s) => (s.edition ? saisieAssemblageVide() : s)); }, [outilAssemblageActif]);
   const cibleSvgBois = outilPercagesBoisActif ? (etatMachineRef.current as { dernier?:string } | null)?.dernier ?? vue.selection?.[0] : undefined;
   const svgBoisCourant = cibleSvgBois ? svgPercagesPanneau(hist.present.modele,cibleSvgBois) : null;
   const parametresRampe = ((): ParametresOutilRampe | null => {
@@ -13046,12 +13127,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
   const avisCopiesOuvert = avisCopiesVu !== null;
+  // Le bouton pressé disparaît avec l'avis : le clavier revient au dessin, sinon la touche suivante n'irait nulle part.
+  const fermerAvisCopies = useCallback(() => {
+    const dansAvis = hoteRef.current?.ownerDocument.activeElement?.closest("[data-planche-avis-copies]");
+    setAvisCopies(null);
+    if (dansAvis) hoteRef.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (!avisCopiesOuvert) return;
-    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") setAvisCopies(null); };
+    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") fermerAvisCopies(); };
     window.addEventListener("keydown", fermer, true);
     return () => window.removeEventListener("keydown", fermer, true);
-  }, [avisCopiesOuvert]);
+  }, [avisCopiesOuvert, fermerAvisCopies]);
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
@@ -19801,7 +19888,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
               <>
-                <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+                <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} assemblages={donneesDebitAssemblages} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
                 {!masquees.has("commande:liste-commande-bois") && (() => {
                   const selection=vue.selection??selectionRef.current;
                   const selectionVide=reglagesDebit.portee==="selection"&&!selection.length;
@@ -21904,6 +21991,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         </div>
       )}
+      {avisAssemblage && (
+        <div className="planche-fil planche-assemblage-avis" role="status" data-planche-assemblage-avis>
+          <span>{avisAssemblage}</span>
+          <button type="button" className="planche-fil-commande" title={t("planche.assemblageBois.avis.fermer")} aria-label={t("planche.assemblageBois.avis.fermer")} onClick={() => setAvisAssemblage(null)}><IconeSandbox nom="fermer" /></button>
+        </div>
+      )}
       <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
@@ -22115,6 +22208,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         erreur={eCharpente.erreur} lecture={readOnly} valide={pCharpente!==null}
         apercu={apercuCharpenteCourant(eCharpente,{modele:mCharpente,selection:sCharpente,...(pCharpente?{parametresCharpente:pCharpente}:{})})}
         configurer={configurerOutil}/>}
+      {outilAssemblageActif && <PanneauAssemblageBois saisie={saisieAssemblage} onSaisie={setSaisieAssemblage} modele={hist.present.modele}
+        lecture={lectureAssemblageBois(etatMachineRef.current as EtatAssemblageBois | null, hist.present.modele, lireSaisieAssemblage(saisieAssemblage))}
+        erreur={(etatMachineRef.current as EtatAssemblageBois | null)?.erreur ?? null} moteur={booleens === "ok" || booleensRef.current ? "pret" : "chargement"} fige={readOnly}
+        onInverser={() => configurerOutil("inverser", "")} onConfirmer={confirmerAssemblage} onFermer={() => choisirOutil("selection")} />}
       {outilPercagesBoisActif && <BarrePercagesBois s={saisiePercagesBois} onSaisie={setSaisiePercagesBois} catalogue={catalogueCaisson}
         lecture={readOnly} valide={parametresPercagesBois!==null} onConfirmer={()=>envoyer({genre:"touche",touche:"Entree",etat:"enfoncee"})}
         svgDisponible={svgBoisCourant!==null} onSvg={()=>{if(svgBoisCourant)telechargerFichier(new Blob([svgBoisCourant],{type:"image/svg+xml"}),"gabarit-percages.svg");}}/>}
@@ -22310,17 +22407,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <div className="planche-import-cours" role="alertdialog" aria-modal="false" aria-labelledby="planche-avis-copies-titre" aria-describedby="planche-avis-copies-texte" data-planche-avis-copies>
           <h3 id="planche-avis-copies-titre">
             <IconeSandbox nom="dupliquer" />
-            {t("planche.copies.titre")}
+            {avisCopiesVu.titre ?? t("planche.copies.titre")}
           </h3>
           <p id="planche-avis-copies-texte" role="alert">{avisCopiesVu.message}</p>
           <div className="planche-avis-copies-choix">
             {avisCopiesVu.formes && (
-              <button type="button" className="planche-import-annuler" onClick={avisCopiesVu.formes} data-planche-copies-formes>
+              <button type="button" className="planche-import-annuler" onClick={() => { avisCopiesVu.formes?.(); fermerAvisCopies(); }} data-planche-copies-formes>
                 <IconeSandbox nom="dupliquer" />
                 {t("planche.copies.formes")}
               </button>
             )}
-            <button type="button" className="planche-import-annuler" onClick={() => setAvisCopies(null)} data-planche-copies-fermer>
+            <button type="button" className="planche-import-annuler" onClick={fermerAvisCopies} data-planche-copies-fermer>
               <IconeSandbox nom="fermer" />
               {t(avisCopiesVu.formes ? "planche.copies.renoncer" : "planche.copies.fermer")}
             </button>
@@ -22396,6 +22493,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 }
 
 /** Panneaux des extensions livrées, chargés à leur première ouverture (règle 3 de la proposition du 25 novembre 2026). */
+const PanneauAssemblageBois = differe<Parameters<typeof TypePanneauAssemblageBois>[0]>(() => import("./panneau-assemblage-bois").then((m) => m.PanneauAssemblageBois));
 const PanneauDebit = differe<Parameters<typeof TypePanneauDebit>[0]>(() => import("./panneau-debit").then((m) => m.PanneauDebit));
 const PanneauPlanDecoupe = differe<Parameters<typeof TypePanneauPlanDecoupe>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PanneauPlanDecoupe));
 const PlanDecoupeVue = differe<Parameters<typeof TypePlanDecoupeVue>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PlanDecoupeVue));

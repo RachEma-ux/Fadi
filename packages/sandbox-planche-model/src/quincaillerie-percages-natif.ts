@@ -1,8 +1,9 @@
 /** F08.7 : perce la matière par le mécanisme cercle + Pousser/Tirer existant, sans recréer le moteur. */
-import { ajouterPolygone, appliquer, contexte, definirDonneesDefinition, IDENTITE, pousserTirer, type Id, type Modele } from "./geometrie-libre.js";
-import { panneauDeOccurrence } from "./panneaux-bois.js";
+import { ajouterPolygone, appliquer, contexte, definirDonneesDefinition, IDENTITE, inverserMatrice, pousserTirer, type Id, type Modele } from "./geometrie-libre.js";
+import { panneauDeOccurrence, type MetadonneesPanneau } from "./panneaux-bois.js";
 import { cerclePercageSVG, verifierPercages, type GabaritPercagesBois, type MontageBois, type PercageBois, type TrameBois, type ValidationPercages } from "./quincaillerie-percages-bois.js";
-import { dot, normalize, sub, v3 } from "./vecteur.js";
+import { partsAssemblages } from "./assemblages-bois-calcul.js";
+import { add, dot, normalize, sub, v3 } from "./vecteur.js";
 
 const EPS=1e-7;
 export type ResultatPercagesNatifs = {readonly ok:true;readonly modele:Modele;readonly montage:MontageBois}
@@ -18,20 +19,13 @@ function dejaSauves(x:unknown):readonly MontageBois[]|null {
   return x as readonly MontageBois[];
 }
 
-export function percerPanneauBois(m:Modele,id:Id,g:GabaritPercagesBois,trame:TrameBois|null,dans?:Id):ResultatPercagesNatifs{
-  const o=contexte(m,dans).occurrences[id];
-  const p=panneauDeOccurrence(m,id);
-  if(!o || o.verrouille || !p)return {ok:false,motif:"selection"};
-  const definition=m.definitions[p.definition]!;
-  const montages=dejaSauves(definition.donnees?.["bois-percages"]?.montages);
-  if(!montages)return {ok:false,motif:"montage"};
-  const validation=verifierPercages(p.panneau,g,trame,montages.flatMap(x=>x.percages));
-  if(!validation.ok)return validation;
-  const M=p.panneau.repere??IDENTITE;
-  const top=p.panneau.epaisseur, poser=(x:number,y:number,z:number)=>appliquer(M,v3(x,y,z));
+/** Creuse les trous d'un panneau depuis sa face du dessus ; sert aussi au recalcul d'un panneau assemblé (F08.10). */
+export function creuserPercages(m:Modele,id:Id,panneau:MetadonneesPanneau,percages:readonly PercageBois[]):{readonly ok:true;readonly modele:Modele}|{readonly ok:false;readonly motif:"geometrie";readonly index:number}{
+  const M=panneau.repere??IDENTITE;
+  const top=panneau.epaisseur, poser=(x:number,y:number,z:number)=>appliquer(M,v3(x,y,z));
   const normale=normalize(sub(poser(0,0,1),poser(0,0,0)));
   let modele=m;
-  for(const [index,x] of validation.percages.entries()){
+  for(const [index,x] of percages.entries()){
     const centre=poser(x.x,x.y,top), rayon=x.diametre/2;
     try {
       const r=ajouterPolygone(modele,centre,normale,rayon,48,{dans:id,genre:"cercle"});
@@ -48,6 +42,29 @@ export function percerPanneauBois(m:Modele,id:Id,g:GabaritPercagesBois,trame:Tra
       modele=pousserTirer(r.modele,f.id,sens*Math.min(top,x.profondeur),{dans:id}).modele;
     } catch { return {ok:false,motif:"geometrie",index}; }
   }
+  return {ok:true,modele};
+}
+
+export function percerPanneauBois(m:Modele,id:Id,g:GabaritPercagesBois,trame:TrameBois|null,dans?:Id):ResultatPercagesNatifs{
+  const o=contexte(m,dans).occurrences[id];
+  const p=panneauDeOccurrence(m,id);
+  if(!o || o.verrouille || !p)return {ok:false,motif:"selection"};
+  const definition=m.definitions[p.definition]!;
+  const montages=dejaSauves(definition.donnees?.["bois-percages"]?.montages);
+  if(!montages)return {ok:false,motif:"montage"};
+  const validation=verifierPercages(p.panneau,g,trame,montages.flatMap(x=>x.percages));
+  if(!validation.ok)return validation;
+  // F08.10 : un trou ne se perce pas dans le vide d'un assemblage (emprises comparées dans le repère du panneau).
+  const inv=inverserMatrice(p.panneau.repere??IDENTITE), retraits=(partsAssemblages(definition)??[]).flatMap(x=>x.usinages).filter(u=>u.op==="-")
+    .map(u=>[...u.contour,...u.contour.map(q=>add(q,u.vecteur))].map(q=>inv?appliquer(inv,q):q));
+  const separe=(v:readonly number[],bas:number,haut:number):boolean=>Math.max(...v)<=bas||Math.min(...v)>=haut;
+  for(const [index,x] of validation.percages.entries()){
+    const r=x.diametre/2,e=p.panneau.epaisseur;
+    if(retraits.some(q=>!separe(q.map(s=>s.x),x.x-r,x.x+r)&&!separe(q.map(s=>s.y),x.y-r,x.y+r)&&!separe(q.map(s=>s.z),e-x.profondeur,e)))return {ok:false,motif:"superposition",index};
+  }
+  const creuse=creuserPercages(m,id,p.panneau,validation.percages);
+  if(!creuse.ok)return creuse;
+  let modele=creuse.modele;
   const montage:MontageBois={id:`${p.definition}/${montages.length}`,panneau:id,ref:g.ref,genre:g.genre,percages:validation.percages};
   modele=definirDonneesDefinition(modele,p.definition,{
     ...(modele.definitions[p.definition]?.donnees??{}),"bois-percages":{format:"bois-percages/1",montages:[...montages,montage]},

@@ -8,19 +8,21 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import type { StudioCompteDifferences, StudioDeplacement } from "@parcours/atelier-model";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { NomRevision, rangRevision } from "../variante/NomRevision";
 import { api, ApiError, type StudioRevisionSummary, type StudioVariantSummary } from "../../../lib/api";
 import { cheminComparaisonStudio, cheminEtudeStudio, valeurCoteStudio, type CoteComparaisonStudio } from "../routes-studio";
 import { StudioRefus } from "../studio-ecrans";
 import { superposition, type TraceSuperposition } from "./superposition";
 import "./comparaison.css";
 import { accord } from "@parcours/atelier-model";
+import { nomVariante, useNomVariante } from "../variante/nom-variante";
 
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const retry = (n: number, e: unknown) => !refused(e) && n < 1;
 
 const ETATS = { ajoute: "Ajouté", supprime: "Supprimé", modifie: "Modifié", identique: "Identique" } as const;
 const PROPRIETES: Record<string, string> = {
-  geometrie: "géométrie", calque: "calque", extrusion: "extrusion", nom: "nom", visible: "visibilité", verrouille: "verrou", liens: "liens",
+  geometrie: "géométrie", calque: "calque", extrusion: "extrusion", nom: "nom", visible: "visibilité", verrouille: "verrou", liens: "liens", local: "déclaration du local",
 };
 const TYPES: Record<string, string> = { line: "Ligne", rectangle: "Rectangle" };
 const metres = (v: number) => `${v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m`;
@@ -44,7 +46,7 @@ export function PageComparaison({ projectId, studyId, de, a }: PageComparaisonPr
   if (!etude.data || refused(etude.error)) return etude.isError && !refused(etude.error) ? <p role="alert">Étude indisponible. <button type="button" onClick={() => void etude.refetch()}>Réessayer</button></p> : <StudioRefus quoi="etude" />;
   const choisir = (cote: "de" | "a", valeur: CoteComparaisonStudio) =>
     navigate(cheminComparaisonStudio(projectId, studyId, cote === "de" ? valeur : deEff, cote === "a" ? valeur : aEff), { replace: true });
-  const nomVariante = (id: string) => variants.find((v) => v.id === id)?.name ?? id;
+  const nomDe = (id: string) => { const v = variants.find((x) => x.id === id); return v ? nomVariante(v, initial) : id; };
   const d = comparaison.data?.difference;
   return (
     <section className="studio-welcome studio-comparaison" data-studio-comparaison={studyId}>
@@ -62,9 +64,9 @@ export function PageComparaison({ projectId, studyId, de, a }: PageComparaisonPr
         : <p role="alert">Comparaison indisponible. <button type="button" onClick={() => void comparaison.refetch()}>Réessayer</button></p>)}
       {d && comparaison.data && <>
         <p className="studio-comparaison-resolu">
-          <span translate="no">{nomVariante(comparaison.data.from.variantId)}</span> · <span>Révision <span translate="no" title={comparaison.data.from.revisionId}>{comparaison.data.from.revisionId.slice(-8)}</span></span>
+          <span translate="no">{nomDe(comparaison.data.from.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.from.variantId} id={comparaison.data.from.revisionId} /></span>
           {" → "}
-          <span translate="no">{nomVariante(comparaison.data.to.variantId)}</span> · <span>Révision <span translate="no" title={comparaison.data.to.revisionId}>{comparaison.data.to.revisionId.slice(-8)}</span></span>
+          <span translate="no">{nomDe(comparaison.data.to.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.to.variantId} id={comparaison.data.to.revisionId} /></span>
         </p>
         <Resume titre="Objets" c={d.resume.objets} attr="objets" />
         <Resume titre="Calques" c={d.resume.calques} attr="calques" />
@@ -158,6 +160,7 @@ function SelecteurCote({ titre, cle, projectId, studyId, variants, valeur, onCha
     queryKey: ["studio-revisions", projectId, studyId, valeur.variantId],
     queryFn: () => api.studioRevisions(projectId, studyId, valeur.variantId), retry,
   });
+  const nommerVariante = useNomVariante(projectId, studyId);
   const liste: StudioRevisionSummary[] = revisions.data?.revisions ?? [];
   const connue = variants.some((v) => v.id === valeur.variantId);
   return (
@@ -166,13 +169,13 @@ function SelecteurCote({ titre, cle, projectId, studyId, variants, valeur, onCha
       <label htmlFor={`studio-cmp-${cle}-variante`}>Variante</label>
       <select id={`studio-cmp-${cle}-variante`} value={valeur.variantId} onChange={(e) => onChange({ variantId: e.target.value, revisionId: null })}>
         {!connue && <option value={valeur.variantId}>Variante inconnue</option>}
-        {variants.map((v) => <option key={v.id} value={v.id} translate="no">{v.name}</option>)}
+        {variants.map((v) => <option key={v.id} value={v.id} translate="no">{nommerVariante(v.id, v.name)}</option>)}
       </select>
       <label htmlFor={`studio-cmp-${cle}-revision`}>Révision</label>
       <select id={`studio-cmp-${cle}-revision`} value={valeur.revisionId ?? ""} onChange={(e) => onChange({ variantId: valeur.variantId, revisionId: e.target.value || null })}>
         <option value="">Tête (version courante)</option>
         {valeur.revisionId !== null && !liste.some((r) => r.id === valeur.revisionId) && <option value={valeur.revisionId}>Révision demandée</option>}
-        {liste.map((r) => <option key={r.id} value={r.id}>{`Révision ${r.id.slice(-8)} — ${new Date(r.createdAt).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}`}</option>)}
+        {liste.map((r) => <option key={r.id} value={r.id} title={r.id}>{`Révision ${rangRevision(liste, r.id)} — ${new Date(r.createdAt).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}`}</option>)}
       </select>
     </fieldset>
   );

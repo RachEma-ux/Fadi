@@ -6,6 +6,7 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "packages/atelier-model/src/documents/rendu-svg.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/atelier-model/src/documents/tableaux.ts": { textes: 16, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/atelier-model/src/ontologies/mep/pid.ts": { textes: 2, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
+  "packages/sandbox-planche-model/src/debit-assemblages-bois.ts": { textes: 1, motif: "Note du tableau de débit (texte produit) : étape 7, avec les paquets." },
   "packages/sandbox-planche-model/src/echanges-l6.ts": { textes: 1, motif: "Rapport d'import (texte produit) : étape 7, avec les paquets." },
   "packages/atelier-model/src/studio/echanges/matrice-echanges.ts": { textes: 2, motif: "Faux positif du relevé : code (expression régulière, appel), aucun texte affiché." },
   "packages/atelier-model/src/studio/export-3d.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
@@ -54,6 +55,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:sandbox/messages.ts": { textes: 405, motif: "Catalogue FR/EN de la Planche : étape 5, sur signal du coordinateur (huit textes venus du groupe C)." },
   "web:sandbox/planche/planche-c3-jeu.tsx": { textes: 1, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },
   "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
-  "web:studio/quantites/csv-quantites.ts": { textes: 4, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
+  "web:studio/quantites/csv-quantites.ts": { textes: 5, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
   "web:studio/taches/journal-correlation.ts": { textes: 1, motif: "Erreur interne du journal de corrélation, jamais affichée." },
 };

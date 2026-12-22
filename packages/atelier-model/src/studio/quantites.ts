@@ -3,6 +3,8 @@ import { studioArcSweep, studioBulgeArc, studioPolylinePath, studioPolylineSegme
 import { STUDIO_DEFAULT_LAYER_ID, STUDIO_LIMITS, type StudioDocument, type StudioPoint } from "./document-2d.js";
 import { studioQuantitesArchitecture } from "./architecture/quantites.js";
 import { studioVolumeComposant } from "./batiment/composants.js";
+import { studioLocalImporte, studioSurfaceLocal } from "./locaux-importes.js";
+import { validerForme } from "./objets/index.js";
 import { studioQuantitesOuvrages, type QuantitesOuvrages } from "./quantites-ouvrages.js";
 
 /**
@@ -25,6 +27,8 @@ import { studioQuantitesOuvrages, type QuantitesOuvrages } from "./quantites-ouv
  *   Une polyligne ouverte ne prend pas d'épaisseur (refusée) : elle n'a pas de volume, pas même « non évalué ».
  * - Les ouvrages (IP-4a, volumes fermés nommés et classés à la source) ont leur métré **à part** (`ouvrages`,
  *   `quantites-ouvrages.ts`) : ils n'entrent ni dans `objets`, ni dans aucun total.
+ * - Les locaux venus de la Planche (`locaux-importes.ts`) sont des surfaces de vie : ils restent listés sur leur calque,
+ *   avec leur total à part (`locaux`), et n'entrent jamais dans un total du bâti, calque masqué ou non.
  * - Les cotes sont exclues ; les objets des calques masqués sont comptés mais signalés.
  * - Un type d'objet inconnu de ce métré est rapporté « non évalué » par son `type`, jamais ignoré en silence.
  * - Aucun arrondi ici : l'arrondi appartient à l'affichage.
@@ -42,6 +46,8 @@ export type MotifNonEvalue =
   | "contour-non-simple"
   /** Contour discrétisé au-delà de la borne de contrôle de simplicité (`STUDIO_LIMITS.extrudedRing`) : non évaluée. */
   | "contour-non-controle"
+  /** Local (IP-4b) sans hauteur à la source ; vide d'un local sorti de son contour, ou contour qui se croise. */
+  | "hauteur-non-declaree" | "vides-hors-contour"
   /** Dalle dont l'épaisseur n'est qu'une représentation d'esquisse (LOD-S2) : hauteur et volume non évalués. */
   | "epaisseur-representation";
 
@@ -64,6 +70,8 @@ export interface QuantitesObjet {
   /** Calque masqué : l'objet est compté, et signalé. */
   calqueMasque: boolean;
   valeurs: ValeurQuantite[];
+  /** Local venu de la Planche : compté à part, jamais dans un total du bâti. */
+  local?: true;
   /** Présent pour un type non pris en charge : toutes ses grandeurs sont non évaluées. */
   motif?: MotifNonEvalue;
 }
@@ -77,6 +85,9 @@ export interface TotalQuantite {
   /** Objets pour lesquels la grandeur s'applique mais n'est pas évaluée : le total est alors partiel. */
   nonEvalues: number;
 }
+
+/** Locaux venus de la Planche : leur nombre et la surface de leurs contours. */
+export interface QuantitesLocaux { nombre: number; surface: TotalQuantite }
 
 export interface QuantitesCalque {
   calqueId: string;
@@ -104,6 +115,8 @@ export interface QuantitesStudio {
   nonNatifsExclus?: number;
   /** Ouvrages, comptés à part (IP-4a) ; absent quand le document n'en a aucun. */
   ouvrages?: QuantitesOuvrages;
+  /** Locaux, comptés à part ; absent quand le document n'en a aucun. */
+  locaux?: QuantitesLocaux;
 }
 
 const val = (grandeur: GrandeurQuantite, valeur: number | null, motif?: MotifNonEvalue): ValeurQuantite => {
@@ -272,6 +285,27 @@ export function totaliserQuantites(objets: readonly QuantitesObjet[]): TotalQuan
   return totaux;
 }
 
+/** Local déclaré (IP-4b) : surface nette de ses vides, hauteur et volume seulement si la source donne une hauteur. */
+function valeursLocal(brut: Record<string, unknown>, lu: QuantitesObjet): ValeurQuantite[] {
+  const perimetre = lu.valeurs.filter((v) => v.grandeur === "perimetre");
+  let o: ReturnType<typeof validerForme>;
+  try { o = validerForme(brut, "local"); } catch { return [...perimetre, val("surface", null), val("hauteur", null), val("volume", null)]; }
+  if (o.type !== "polyline" || !o.local) return lu.valeurs;
+  const contour = lu.valeurs.find((v) => v.grandeur === "surface"), surface = studioSurfaceLocal(o), h = o.local.hauteur;
+  const s = val("surface", surface, contour?.valeur === null ? contour.motif : "vides-hors-contour");
+  return [...perimetre, s, val("hauteur", h, "hauteur-non-declaree"), val("volume", mult(surface, h), h === null ? "hauteur-non-declaree" : s.motif)];
+}
+
+/** Objets du bâti : tout sauf les locaux, qui ont leur propre total. */
+export const horsLocaux = <T extends { local?: true }>(objets: readonly T[]): T[] => objets.filter((o) => !o.local);
+/** Objets additionnés dans le total d'un calque : le bâti ; un calque qui ne porte que des locaux garde leur total. */
+export const additionnesDuCalque = <T extends { local?: true }>(objets: readonly T[]): T[] => { const bati = horsLocaux(objets); return bati.length ? bati : [...objets]; };
+/** Total des locaux ; null quand il n'y en a aucun. */
+export function totaliserLocaux(objets: readonly QuantitesObjet[]): QuantitesLocaux | null {
+  const locaux = objets.filter((o) => o.local), surface = totaliserQuantites(locaux).find((t) => t.grandeur === "surface");
+  return surface ? { nombre: locaux.length, surface } : null;
+}
+
 /** Métré brut du document, par objet et par calque (calque implicite d'abord s'il porte des objets, puis l'ordre du document). */
 export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
   const declares = doc.layers ?? [];
@@ -285,7 +319,7 @@ export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
     const calqueId = typeof o.layerId === "string" ? o.layerId : STUDIO_DEFAULT_LAYER_ID;
     // Un calque référencé mais non déclaré (document non validé) est rapporté sous son identifiant.
     if (!infos.has(calqueId)) infos.set(calqueId, { nom: calqueId, masque: false, implicite: false });
-    const q = objet(o, calqueId, infos.get(calqueId)!.masque);
+    const lu = objet(o, calqueId, infos.get(calqueId)!.masque), q: QuantitesObjet = studioLocalImporte(o) ? { ...lu, local: true, ...(o.local ? { valeurs: valeursLocal(o, lu) } : {}) } : lu;
     objets.push(q);
     parCalque.set(calqueId, [...(parCalque.get(calqueId) ?? []), q]);
   }
@@ -336,16 +370,17 @@ export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
     const info = infos.get(id)!;
     // Le calque implicite vide n'existe pas pour l'utilisateur ; un calque déclaré vide est montré.
     if (info.implicite && liste.length === 0) continue;
-    calques.push({ calqueId: id, nom: info.nom, masque: info.masque, implicite: info.implicite, objets: liste, totaux: totaliserQuantites(liste) });
+    calques.push({ calqueId: id, nom: info.nom, masque: info.masque, implicite: info.implicite, objets: liste, totaux: totaliserQuantites(additionnesDuCalque(liste)) });
   }
-  const ouvrages = studioQuantitesOuvrages(doc);
+  const ouvrages = studioQuantitesOuvrages(doc), locaux = totaliserLocaux(objets);
   return {
     documentId: doc.id, unites: "m", repere: "local-2d", deductions: architecture.some((x) => x.type === "opening") ? "ouvertures-declarees" : "non-declarees",
-    calques, objets, totaux: totaliserQuantites(objets),
+    calques, objets, totaux: totaliserQuantites(horsLocaux(objets)),
     cotesExclues: doc.dimensions?.length ?? 0,
     nonPrisEnCharge: objets.filter((o) => o.nature === "non-pris-en-charge").length,
     ...(doc.nonNatifs?.length ? { nonNatifsExclus: doc.nonNatifs.length } : {}),
     ...(ouvrages ? { ouvrages } : {}),
+    ...(locaux ? { locaux } : {}),
   };
 }
 
@@ -397,10 +432,11 @@ export interface TotalAjuste extends TotalQuantite {
   ajustes: number;
 }
 export interface CalqueAjuste extends Omit<QuantitesCalque, "objets" | "totaux"> { objets: ObjetAjuste[]; totaux: TotalAjuste[] }
-export interface QuantitesAjustees extends Omit<QuantitesStudio, "calques" | "objets" | "totaux"> {
+export interface QuantitesAjustees extends Omit<QuantitesStudio, "calques" | "objets" | "totaux" | "locaux"> {
   calques: CalqueAjuste[];
   objets: ObjetAjuste[];
   totaux: TotalAjuste[];
+  locaux?: { nombre: number; surface: TotalAjuste };
   /** Journal complet, ajustements refusés compris avec leur motif. */
   journal: { ajustement: AjustementQuantite; refus: RefusAjustement | null; enVigueur: boolean }[];
 }
@@ -437,11 +473,12 @@ export function appliquerAjustementsQuantites(q: QuantitesStudio, ajustementsQua
   const parId = new Map(objets.map((o) => [o.objetId, o]));
   const calques = q.calques.map((c) => {
     const liste = c.objets.map((o) => parId.get(o.objetId)!);
-    return { ...c, objets: liste, totaux: totauxAjustes(liste) };
+    return { ...c, objets: liste, totaux: totauxAjustes(additionnesDuCalque(liste)) };
   });
   const vigueur = new Set(enVigueur.values());
+  const { locaux: bruts, ...reste } = q, surface = bruts && totauxAjustes(objets.filter((o) => o.local)).find((t) => t.grandeur === "surface");
   return {
-    ...q, calques, objets, totaux: totauxAjustes(objets),
+    ...reste, calques, objets, totaux: totauxAjustes(horsLocaux(objets)), ...(surface ? { locaux: { nombre: bruts!.nombre, surface } } : {}),
     journal: ajustementsQuantites.map((ajustement, i) => ({ ajustement, refus: refus[i] ?? null, enVigueur: vigueur.has(i) })),
   };
 }

@@ -7,11 +7,13 @@
  * un résultat qui n'est plus celui accepté (`lib/studio-fusion.ts`).
  */
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioCoteFusion, type StudioFusionLue } from "../../../lib/api";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { choixValables, conflitsSansChoix, corpsFusion, detailConflit, libelleCle, libelleEtat, messageRefusFusion, raisonBlocage, TYPES_CONFLITS } from "./fusion-ui";
 import { accord } from "@parcours/atelier-model";
+import { useNomsRevisions } from "../variante/NomRevision";
+import { useNomVariante } from "../variante/nom-variante";
 
 export type ModeFusion = "fusion" | "annulation";
 const nouvelId = (prefixe: string) => `${prefixe}-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())}`;
@@ -32,8 +34,12 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
   const [source, setSource] = useState("");
   const [choix, setChoix] = useState<Record<string, StudioCoteFusion>>({});
   const [lu, setLu] = useState<StudioFusionLue | null>(null);
-  const [message, setMessage] = useState<{ type: "refus" | "ok"; texte: string } | null>(null);
+  const [message, setMessage] = useState<{ type: "refus" | "ok"; texte: string; revisionId?: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
+  const client = useQueryClient();
+  const nommerVariante = useNomVariante(projectId, studyId);
+  const nommer = useNomsRevisions(projectId, studyId, [variantId, source]);
+  const relireHistorique = () => void client.invalidateQueries({ queryKey: ["studio-revisions", projectId, studyId, variantId] });
   const [ecrite, setEcrite] = useState(false);
   const requete = useRef(nouvelId("fusion"));
   const sources = (variantes.data?.variants ?? []).filter((v) => v.id !== variantId);
@@ -68,7 +74,8 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
     try {
       const r = await api.studioFusionAppliquer(projectId, studyId, variantId, corpsFusion(lu, choix, requete.current));
       setEcrite(true);
-      setMessage({ type: "ok", texte: `Fusion enregistrée : nouvelle révision ${r.revision.id.slice(-8)} de cette variante. Elle s’annule par « Annuler la dernière fusion ».` });
+      setMessage({ type: "ok", revisionId: r.revision.id, texte: "Fusion enregistrée : nouvelle révision {0} de cette variante. Elle s’annule par « Annuler la dernière fusion »." });
+      relireHistorique();
     } catch (err) {
       setMessage({ type: "refus", texte: err instanceof ApiError ? messageRefusFusion(err.status, err.body) : "Fusion non confirmée : relancez l’aperçu avant de réessayer." });
     } finally { setEnCours(false); }
@@ -79,7 +86,8 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
     try {
       const r = await api.studioFusionAnnuler(projectId, studyId, variantId, nouvelId("annule"), tete.id);
       setEcrite(true);
-      setMessage({ type: "ok", texte: `Fusion annulée : nouvelle révision ${r.revision.id.slice(-8)}, au document d’avant la fusion.` });
+      setMessage({ type: "ok", revisionId: r.revision.id, texte: "Fusion annulée : nouvelle révision {0}, au document d’avant la fusion." });
+      relireHistorique();
     } catch (err) {
       setMessage({ type: "refus", texte: err instanceof ApiError ? messageRefusFusion(err.status, err.body) : "Annulation non confirmée : réessayez." });
     } finally { setEnCours(false); }
@@ -95,12 +103,12 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
           <label htmlFor="studio-fusion-source">Variante source</label>
           <select id="studio-fusion-source" value={source} onChange={(e) => setSource(e.target.value)} disabled={enCours || ecrite} data-studio-fusion-source>
             <option value="">Choisir…</option>
-            {sources.map((v) => <option key={v.id} value={v.id} translate="no">{v.archived ? `${v.name} (archivée)` : v.name}</option>)}
+            {sources.map((v) => <option key={v.id} value={v.id} translate="no">{v.archived ? `${nommerVariante(v.id, v.name)} (archivée)` : nommerVariante(v.id, v.name)}</option>)}
           </select>
           {variantes.isError && <p role="alert">Variantes indisponibles.</p>}
           {lu && <section aria-labelledby="studio-fusion-apercu" data-studio-fusion-apercu>
             <h3 id="studio-fusion-apercu">Aperçu</h3>
-            <p data-studio-fusion-ancetre>{`Ancêtre commun : révision ${lu.ancetre.revisionId.slice(-8)}. Source : ${accord(lu.apercu.changementsSource.length, "changement")} ; cette variante : ${accord(lu.apercu.changementsCible.length, "changement")}.`}</p>
+            <p title={lu.ancetre.revisionId} data-studio-fusion-ancetre>{`Ancêtre commun : révision ${nommer(lu.ancetre.revisionId)}. Source : ${accord(lu.apercu.changementsSource.length, "changement")} ; cette variante : ${accord(lu.apercu.changementsCible.length, "changement")}.`}</p>
             <h4>Changements apportés à cette variante</h4>
             {lu.apercu.appliques.length === 0 ? <p data-studio-fusion-aucun>Aucun changement.</p> : <ul data-studio-fusion-appliques>
               {lu.apercu.appliques.map((a) => <li key={a.cle} data-cle={a.cle}><Cle cle={a.cle} /> — {libelleEtat(a.etat)}{a.origine === "mixte" ? " (propriétés des deux côtés)" : a.origine === "resolution" ? " (votre choix)" : ""}</li>)}
@@ -131,7 +139,7 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
           {brouillonNonEnregistre && <p>Enregistrez ou annulez d’abord les modifications en cours de cette variante.</p>}
           <button type="button" disabled={!teteEstFusion || enCours || ecrite || brouillonNonEnregistre} onClick={() => void annuler()} data-studio-fusion-annuler>Annuler la dernière fusion</button>
         </>}
-        {message && <p role={message.type === "refus" ? "alert" : "status"} data-studio-fusion-message={message.type}>{message.texte}</p>}
+        {message && <p role={message.type === "refus" ? "alert" : "status"} title={message.revisionId} data-studio-fusion-message={message.type}>{message.revisionId ? message.texte.replace("{0}", nommer(message.revisionId)) : message.texte}</p>}
         {ecrite && <button type="button" onClick={surEcrite} data-studio-fusion-ouvrir>Ouvrir la nouvelle révision</button>}
       </div>
     </Dialogue>

@@ -95,3 +95,50 @@ Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, 
 ### Preuves
 
 `packages/atelier-model/src/studio/ouvrages.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/quantites/csv-quantites.test.ts`, étapes 3b, 3c et 8a à 8c de la recette.
+
+## IP-4b — Locaux et classe lue dans l'IFC
+
+Un local de la Planche arrive dans Studio comme **local** : contour et vides, numéro, nom, usage, niveau, hauteur. C'est une polyligne fermée non extrudée qui porte la déclaration `local` ; la Planche n'est pas modifiée.
+
+### Règles
+
+- La surface est calculée par Studio sur le contour, vides déduits. Celle de la Planche est gardée à côté ; un écart se dit, il n'est jamais corrigé.
+- La hauteur est « saisie » ou « mesurée » dans la Planche. Absente, elle est « Non évalué » et comptée dans le bilan de l'import. Un usage absent est « Non déclaré ».
+- Les locaux sont comptés à part, dans une section pliée des quantités, avec un total par niveau. Ils ne s'ajoutent jamais aux murs, dalles, poteaux ni ouvrages.
+- Dans le plan, seuls le contour et le nom se cliquent. Le nom garde 11 px à l'écran : numéro, nom et surface s'ils tiennent dans la pièce, sinon le numéro, sinon rien. Il revient en zoomant. Quand le plan montre des locaux de plusieurs étages, il n'écrit aucun nom et propose de choisir un étage.
+- Un local se modifie dans la Planche, puis par « Mettre à jour », champ par champ.
+- SVG et DXF portent le contour, les vides et le nom du local.
+- Classe d'un ouvrage lue dans un fichier IFC : dite « lue dans l'IFC ». Une classe posée à la main l'emporte. Jamais déduite du nom.
+- Dans un dessin qui a contenu un site importé, les locaux restent à vérifier : comptés, décochés.
+
+### Limites
+
+- Le DXF et le SVG écrivent le nom à une taille fixe du dessin (0,25 m au plus), réduite à la largeur de la pièce.
+- Décaler le contour d'un local (commande Décaler) crée un contour libre, compté dans la surface de son calque comme tout tracé.
+- Avec le rendu accéléré, le plan écrit le nom à la taille des exports.
+
+### Preuves
+
+`packages/atelier-model/src/studio/locaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/locaux/locaux-ui.test.ts`, étapes 9a à 9j de la recette.
+
+## Import IFC complet : un ouvrage par objet
+
+La Planche range un fichier IFC importé en entier dans un seul groupe (fichier, étage, classe). Studio lit les objets à l'intérieur, chacun avec son nom, sa place et sa classe. Personne n'a à dégrouper, et la Planche n'est pas modifiée.
+
+### Règles
+
+- Seul un groupe de rangement s'ouvre : visible, sans surface ni trait à lui, sans donnée IFC, et qui contient au moins un objet IFC.
+- L'ouverture vient après le retrait du site : elle ne fait passer aucun objet que la règle d'origine écarte.
+- L'objet hérite de la matière, de la balise et du niveau de ses groupes quand il n'en a pas.
+- Son identifiant est le chemin de ses groupes : « Mettre à jour » retrouve le même ouvrage.
+- Le nom d'un étage lu dans l'IFC, sans cote dans la Planche, ne crée pas de niveau. Le bilan le compte dans « Converti » : ses objets arrivent, sans niveau.
+- Au-delà de ce qu'une étude porte (20 000 objets), le reste du dessin passe et l'import reste groupé ; le bilan le dit. Un dessin fait de ce seul import est refusé pour sa taille.
+
+### Limites
+
+- Un trait tracé à la main dans un groupe d'import écarte le groupe entier (règle d'IP-1b, inchangée) ; il est compté.
+- Une étude importée avant ce lot garde l'ancien volume unique jusqu'à « Mettre à jour », proposé quand la Planche change : il est alors remplacé par ses objets. S'il a été modifié dans Studio, il reste à côté d'eux et la mise à jour le montre comme désaccord.
+
+### Preuves
+
+`apps/api/src/lib/planche-vers-studio.test.ts`, étapes 10a à 10d de la recette.

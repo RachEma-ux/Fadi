@@ -120,6 +120,8 @@ export interface StudioIfcSummary {
   };
   /** Ouvrages (IP-4a) écrits dans leur classe déclarée, présent seulement s’il y en a. */
   ouvrages?: number;
+  /** Locaux (IP-4b) écrits en `IfcSpace`, présent seulement s’il y en a ; `sansVolume` : ceux dont seule l’emprise est écrite. */
+  locaux?: { nombre: number; sansVolume: number };
   /** Lot W3-B : niveaux écrits en `IfcBuildingStorey` (en plus du niveau de référence), présent seulement s’il y en a. */
   storeys?: number;
   /** Lot W3-B : définitions de composants (`IfcBuildingElementProxyType`) et occurrences (`IfcMappedItem`). */
@@ -138,6 +140,8 @@ export interface IfcConstruit {
   layerId: string;
   /** Niveau de rattachement (lot W3-B) : l'élément est contenu dans l'`IfcBuildingStorey` de ce niveau. */
   niveauId?: string;
+  /** Local (`IfcSpace`) : agrégé à son étage, jamais contenu comme un élément. */
+  espace?: true;
 }
 
 /**

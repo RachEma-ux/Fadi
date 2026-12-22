@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
 import { calqueActifOuPremier, listeCalques } from "./calques";
-import { annonce, deplacer, focusApresSuppression, groupesElements, idCourt, ordreElements, plage } from "./liste-elements";
+import { annonce, deplacer, focusApresSuppression, groupesElements, ordreElements, plage } from "./liste-elements";
 import { ListeElements } from "./ListeElements";
 import { appartientAuDialogue, ATTRIBUT_PORTAIL, suivantDansLePiege } from "../variante/piege-focus";
 import { teteDepassee } from "../variante/AvisRevision";
@@ -40,10 +40,8 @@ describe("Éléments du dessin : groupes et ordre", () => {
     expect(ordreElements(g)).toEqual(["l-0123456789", "c1", "r1", "l2", "r2"]);
   });
 
-  it("type, identifiant court, extrusion saisie seulement, sélectionnable selon le calque", () => {
+  it("type, extrusion saisie seulement, sélectionnable selon le calque", () => {
     const parId = new Map(groupesElements(dessin()).flatMap((g) => g.elements).map((e) => [e.id, e]));
-    expect(parId.get("l-0123456789")!.court).toBe("l-012345");
-    expect(idCourt("r1")).toBe("r1");
     expect(parId.get("l2")!.extrusion).toEqual({ base: 0, height: 2.5, thickness: 0.2 });
     expect(parId.get("r1")!.extrusion).toBeNull();
     expect(parId.get("c1")!.type).toBe("dimension");

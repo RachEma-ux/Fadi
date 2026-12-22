@@ -23,6 +23,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { cheminProjetStudio, cheminVarianteStudio } from "../routes-studio";
 import { type DomaineStudio } from "../domaines/definitions";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
+import { nomVariante } from "../variante/nom-variante";
 
 /** Boîte d'import chargée à la demande : l'accueil reste léger. */
 const ImportPlancheAccueil = lazy(() => import("../import/ImportPlancheAccueil").then((m) => ({ default: m.ImportPlancheAccueil })));
@@ -79,7 +80,7 @@ export function StudioAccueil({ domaine }: { domaine: DomaineStudio | null }) {
       {dernier && verif.etat === "attente" && <p role="status" data-studio-reprise-attente>Vérification de la dernière variante…</p>}
       {dernier && (verif.etat === "valide" || verif.etat === "archivee" || verif.etat === "inverifiable") && <div className="studio-lanceur-reprise" data-studio-reprendre-bloc data-studio-reprise-verifiee={verif.etat === "inverifiable" ? "non" : "oui"} data-studio-reprise-archivee={verif.etat === "archivee" ? "" : undefined}>
         <Link to={adresseOuverture(dernier, domaine ?? dernier.domaine, dernier.planche)} className="studio-bouton-principal" data-studio-reprendre>
-          <span>Reprendre :</span> <span translate="no">{[codeReprise, verif.etude?.name ?? dernier.noms?.etude, verif.variante?.name ?? dernier.noms?.variante].filter(Boolean).join(" › ")}</span>
+          <span>Reprendre :</span> <span translate="no">{[codeReprise, verif.etude?.name ?? dernier.noms?.etude, (verif.variante ? nomVariante(verif.variante, verif.etude?.initialVariantId) : dernier.noms?.variante)].filter(Boolean).join(" › ")}</span>
         </Link>
         {verif.etat === "archivee" && <small className="studio-revision-tag" data-studio-reprise-lecture-seule>Archivée — lecture seule</small>}
         {verif.etat === "inverifiable" && <small>Non vérifiée : le serveur n’a pas répondu ; l’accès sera contrôlé à l’ouverture.</small>}
@@ -126,7 +127,7 @@ function VariantesEtude({ projectId, studyId, nom, domaine }: { projectId: strin
     <strong translate="no">{nom}</strong>
     <span className="studio-lanceur-variantes">
       {etude.isPending && <small role="status">Chargement…</small>}
-      {etude.data?.variants.map((v) => <Link key={v.id} to={adresseOuverture({ projectId, studyId, variantId: v.id }, domaine)} data-studio-ouvrir-variante={v.id}><span translate="no">{v.name}</span></Link>)}
+      {etude.data?.variants.map((v) => <Link key={v.id} to={adresseOuverture({ projectId, studyId, variantId: v.id }, domaine)} data-studio-ouvrir-variante={v.id}><span translate="no">{nomVariante(v, etude.data.study.initialVariantId)}</span></Link>)}
     </span>
   </li>;
 }

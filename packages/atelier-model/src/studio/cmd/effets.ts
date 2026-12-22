@@ -111,6 +111,7 @@ export function studioRelations(doc: StudioDocument): StudioRelation[] {
     out.push({ de: o.id, vers: o.composantId, nature: "definition" });
     if (o.niveauId !== undefined) out.push({ de: o.id, vers: o.niveauId, nature: "niveau" });
   }
+  for (const o of doc.objects) if (o.type === "polyline" && o.niveauId !== undefined) out.push({ de: o.id, vers: o.niveauId, nature: "niveau" });
   for (const s of doc.subdivisions ?? []) if (s.niveauId !== undefined) out.push({ de: s.id, vers: s.niveauId, nature: "niveau" });
   for (const c of doc.cotesFaces ?? []) out.push({ de: c.id, vers: c.solidId, nature: "cote-liee" });
   for (const s of doc.solides ?? []) if (s.type === "prism" && s.source) out.push({ de: s.id, vers: s.source.objectId, nature: "source-profil" });

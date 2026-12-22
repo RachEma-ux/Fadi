@@ -6,9 +6,8 @@
  */
 import type { ReactElement } from "react";
 import { studioPrimitivesGraphisme, type StudioGraphisme, type StudioPrimitiveGraphisme } from "@parcours/atelier-model";
+import { proprietesNom } from "../../noms-objets";
 import type { PropsElement } from "./formes";
-
-export const NOMS_GRAPHISMES: Record<StudioGraphisme["type"], string> = { spline: "Spline", hachure: "Hachure", symbole: "Symbole" };
 
 function primitive(p: StudioPrimitiveGraphisme, i: number): ReactElement {
   switch (p.genre) {
@@ -19,9 +18,9 @@ function primitive(p: StudioPrimitiveGraphisme, i: number): ReactElement {
   }
 }
 
-export function Graphisme({ g, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { g: StudioGraphisme }) {
+export function Graphisme({ g, noms, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { g: StudioGraphisme }) {
   return (
-    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} aria-label={`${NOMS_GRAPHISMES[g.type]} ${g.id}`} aria-pressed={choisie}
+    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, g.id)} aria-pressed={choisie}
       data-studio-calque={g.layerId ?? "default"} data-studio-graphisme={g.id} data-studio-type={g.type} data-studio-opacite={g.opacite ?? 1}
       opacity={g.opacite} onKeyDown={(e) => { if (selectionnable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); surSelection(g.id, e.shiftKey); } }}
       onClick={(e) => { if (versPlanche) return; e.stopPropagation(); if (selectionnable) surSelection(g.id, e.shiftKey); }}

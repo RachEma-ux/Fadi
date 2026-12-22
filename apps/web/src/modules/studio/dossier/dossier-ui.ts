@@ -63,7 +63,6 @@ export function deplacer<T>(liste: readonly T[], i: number, sens: -1 | 1): T[] {
 
 /** Empreinte abrégée (16 premiers caractères) ; absente : « non évalué ». */
 export const empreinteAbregee = (h: string | null | undefined): string => (h ? h.slice(0, 16) : STUDIO_NON_EVALUE);
-export const revisionCourte = (id: string): string => id.slice(-8);
 
 /** Libellé de la vue source d'une feuille. */
 export function libelleVueSource(f: Pick<StudioSheet, "definition" | "provenance">): string {

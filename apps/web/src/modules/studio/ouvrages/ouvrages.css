@@ -20,4 +20,6 @@
 .studio-repli>summary small{display:block;color:var(--muted);font-size:12.5px;font-weight:400;overflow-wrap:anywhere}
 .studio-repli>summary>svg{flex:none}
 .studio-repli[open]>summary>svg:last-child{transform:rotate(180deg)}
+/* Un groupe est décalé sous sa section, ses objets sous lui. */
+.studio-architecture-liste>.studio-repli,.studio-architecture-liste>.studio-repli>ul{margin-left:14px;padding-left:10px;border-left:2px solid var(--line)}
 @media(max-width:700px){.studio-ouvrage button,.studio-ouvrages button{min-height:44px}}

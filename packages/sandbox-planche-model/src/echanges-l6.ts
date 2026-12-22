@@ -185,6 +185,8 @@ export const MAX_TRIANGLES_OBJET_IFC = 1500;
 export interface DonneesIfc {
   readonly globalId: string | null;
   readonly classe: string;
+  /** Palier : IfcSlab de PredefinedType LANDING ; absent pour un import antérieur au lot IP-4b. */
+  readonly predefini?: "LANDING";
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier ; absent pour un import antérieur au 22 décembre 2026. */
   readonly origine?: OrigineIfc;
@@ -244,7 +246,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     }
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
     const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });

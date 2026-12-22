@@ -18,6 +18,8 @@ export function formesSelectionnees(doc: StudioDocument, ids: readonly string[])
   const choisis = new Set(ids);
   return doc.objects.filter((o) => choisis.has(o.id));
 }
+/** Celles qui s'extrudent : un local de la Planche ne s'extrude pas, il se modifie dans la Planche. */
+export const formesExtrudables = (doc: StudioDocument, ids: readonly string[]): StudioShape[] => formesSelectionnees(doc, ids).filter((o) => !(o.type === "polyline" && o.local && !o.extrusion));
 
 /** Valeurs affichées pour un objet extrudé (celles que l'utilisateur a saisies) ; null s'il n'est pas extrudé. */
 export function valeursDe(o: StudioShape): ValeursExtrusion | null {
@@ -29,7 +31,7 @@ export function valeursDe(o: StudioShape): ValeursExtrusion | null {
 export type ResultatExtrusion = { commandes: StudioCommand[]; info?: string } | { erreur: string };
 
 export function commandesExtrusion(doc: StudioDocument, ids: readonly string[], v: ValeursExtrusion): ResultatExtrusion {
-  const formes = formesSelectionnees(doc, ids);
+  const formes = formesExtrudables(doc, ids);
   if (!formes.length) return { erreur: "Sélectionnez une ligne ou un rectangle à extruder." };
   if (!Number.isFinite(v.base) || !Number.isFinite(v.hauteur)) return { erreur: "Saisissez la base et la hauteur, en mètres." };
   if (v.hauteur <= 0) return { erreur: "La hauteur doit être strictement positive." };
