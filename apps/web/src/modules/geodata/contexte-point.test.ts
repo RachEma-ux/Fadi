@@ -20,18 +20,17 @@ const rendre = (e: EtatContextePoint) => renderToStaticMarkup(createElement(VueC
 afterEach(() => vi.unstubAllGlobals());
 
 describe("B3 : environnement et population d'un lieu", () => {
-  it("six sections pliées avec icône ; le titre porte la valeur et son unité, ou « Non évalué »", () => {
+  it("six sections pliées ; le résumé porte la valeur et son unité, ou « Non évalué »", () => {
     const html = rendre({ etat: "ok", contexte });
-    expect(html.match(/<details/g)).toHaveLength(6);
-    expect(html).not.toMatch(/<details[^>]* open/);
-    const titres = [...html.matchAll(/<summary>(.*?)<\/summary>/g)].map((m) => m[1]!);
-    for (const t of titres) expect(t).toContain("<svg");
-    expect(titres.map((t) => t.replace(/<[^>]+>/g, "").replace(/\s/g, " "))).toEqual([
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html).not.toContain('aria-expanded="true"');
+    const sections = [...html.matchAll(/gd-pli-titre">(.*?)<\/span>.*?data-gd-pli-resume[^>]*>(.*?)<\/span><\/span>/g)].map((m) => `${m[1]} : ${m[2]}`);
+    expect(sections.map((t) => t.replace(/<[^>]+>/g, "").replace(/\s/g, " "))).toEqual([
       "Occupation du sol : Cultures", "Population estimée : 1 234 habitants par cellule",
       "Bruit : Non évalué", "Risques : Non évalué", "Rose des vents : Non évalué", "Température : Non évalué",
     ]);
     // Avertissement hors de toute section pliée, avant elles.
-    expect(html.indexOf("data-gd-contexte-avertissement")).toBeLessThan(html.indexOf("<details"));
+    expect(html.indexOf("data-gd-contexte-avertissement")).toBeLessThan(html.indexOf("data-gd-pli="));
     expect(html).toContain("pas un recensement");
     expect(html.replace(/\s/g, " ")).toContain("≈ 955 m × 1,11 km");
     expect(html).toContain("<li>Directions</li><li>Fréquences</li>");
@@ -46,10 +45,10 @@ describe("B3 : environnement et population d'un lieu", () => {
   });
 
   it("chargement et erreur ne montrent aucune valeur", () => {
-    expect(rendre({ etat: "chargement" })).not.toContain("<details");
+    expect(rendre({ etat: "chargement" })).not.toContain("data-gd-pli=");
     const html = rendre({ etat: "erreur", message: "Refus" });
     expect(html).toMatch(/role="alert".*Refus.*Réessayer/);
-    expect(html).not.toContain("<details");
+    expect(html).not.toContain("data-gd-pli=");
     expect(renderToStaticMarkup(createElement(ContextePoint, { lon: 1, lat: 2 }))).toContain('data-gd-contexte-point="chargement"');
   });
 

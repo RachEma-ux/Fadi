@@ -16,7 +16,9 @@ const captures = process.env.GEODATA_CAPTURES ?? null;
 if (captures) mkdirSync(captures, { recursive: true });
 const L = {
   fr: {
-    titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Lire un autre lieu"],
+    cellule: "955 m × 1,11 km",
+    population: "1\u202f234 habitants par cellule",
+    titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Occupation du sol", "Population estimée", "Bruit", "Risques", "Rose des vents", "Température", "Lire un autre lieu"],
     nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "5 rubriques évaluées sur 7",
     terrainVide: "Non évalué : terrain indisponible à cet endroit", unitesVide: "Non évalué : aucune unité du découpage en base à cet endroit",
     altitude: "1\u202f234,6 m", nombresServices: ["1\u202f000", "85 m", "250"], lieuSaisi: "Coordonnées saisies",
@@ -25,7 +27,9 @@ const L = {
     unites: "Commune fictive · 2 territoires", services: "1\u202f250 points lus dans 2 couches", terrain: "1\u202f234,6 m", indicateurs: "Commune fictive · 1 indicateur",
   },
   en: {
-    titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Read another place"],
+    cellule: "955 m × 1.11 km",
+    population: "1,234 inhabitants per cell",
+    titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Land cover", "Estimated population", "Noise", "Hazards", "Wind rose", "Temperature", "Read another place"],
     nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "No section evaluated out of 7", ensemble: "5 sections evaluated out of 7",
     terrainVide: "Not evaluated: terrain unavailable at this location", unitesVide: "Not evaluated: no unit of the territorial division in the database at this location",
     altitude: "1,234.6 m", nombresServices: ["1,000", "85 m", "250"], lieuSaisi: "Entered coordinates",
@@ -48,9 +52,16 @@ try {
     page.on("pageerror", (e) => erreurs.push(e.message));
     await page.route(origine + "site", (r) => r.fulfill({ contentType: "text/html", body:
       `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/geodata-site-plis-hote.tsx"></script></body></html>` }));
+    // Environnement et population : lecture simulée, valeurs fictives.
+    const source = { periode: "2020", attribution: "Attribution fictive", licence: "Licence fictive", precision: null, celluleM: [954.6, 1109] };
+    const manque = (piece) => ({ etat: "non-evaluee", motif: null, pieces: [piece] });
+    await page.route("**/geodata/api/contexte-point", (r) => r.fulfill({ json: {
+      occupationSol: { etat: "evaluee", valeur: { code: 40, libelle: "Cultures" }, source }, population: { etat: "evaluee", valeur: { habitants: 1234.4 }, source },
+      bruit: manque("Mesures acoustiques datées, durée, récepteur, étalonnage et droits à qualifier."), risques: manque("Aléa"), roseDesVents: manque("Directions"), temperature: manque("Relevés"),
+    } }));
     await page.goto(origine + "site");
     const plis = page.locator("[data-gd-pli]");
-    await plis.first().waitFor();
+    await page.locator('[data-gd-contexte-point="ok"]').waitFor();
     const bouton = (id) => page.locator(`[data-gd-pli-bouton="${id}"]`);
     const resume = async (id) => (await page.locator(`[data-gd-pli-resume="${id}"]`).innerText()).trim();
     const attendreResume = (id, texte) => page.waitForFunction(([i, t]) => document.querySelector(`[data-gd-pli-resume="${i}"]`)?.textContent?.trim() === t, [id, texte]);
@@ -64,7 +75,8 @@ try {
 
     // Tout est plié à l'ouverture ; chaque section a son titre et une ligne de résumé.
     if (lang === "en") await attendreResume("terrain", T.terrainVide);
-    assert.equal(await plis.count(), 8);
+    assert.equal(await plis.count(), 14);
+    await attendreResume("contexte-population", T.population);
     const titres = await page.locator("[data-gd-pli] .gd-pli-titre").allInnerTexts();
     assert.deepEqual(titres.map((t) => t.trim()), T.titres);
     for (const b of await page.locator(".gd-pli-bouton").all()) {
@@ -88,6 +100,12 @@ try {
     await page.locator('[data-gd-site-rubrique="terrain"] [data-gd-site-motif="terrain-indisponible"]').waitFor();
     assert.equal(await page.locator(".gd-pli-corps:visible").count(), 1);
     await capturer("site-plis-altitude");
+    // La population ouverte dit sa cellule et sa source ; le bruit dit ce qui manque.
+    for (const id of ["contexte-population", "contexte-bruit"]) await bouton(id).click();
+    assert.equal(await page.locator("[data-gd-contexte-pieces]:visible").count(), 1);
+    await page.locator(`[data-gd-contexte="population"] dd`, { hasText: T.cellule }).waitFor();
+    await capturer("site-plis-contexte");
+    for (const id of ["contexte-population", "contexte-bruit"]) await bouton(id).click();
 
     // Saisie gardée au repli : la longitude tapée revient à la réouverture.
     await bouton("lieu").click();
@@ -155,7 +173,7 @@ try {
 
     // Impression : toutes les sections s'ouvrent.
     await page.emulateMedia({ media: "print" });
-    assert.equal(await page.locator(".gd-pli-corps:visible").count(), 8, "tout est ouvert à l'impression");
+    assert.equal(await page.locator(".gd-pli-corps:visible").count(), 14, "tout est ouvert à l'impression");
     await page.emulateMedia({ media: "screen" });
 
     assert.deepEqual(erreurs, []);

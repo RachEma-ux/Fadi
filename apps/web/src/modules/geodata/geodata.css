@@ -518,6 +518,7 @@
 .geodata-page .gd-pli-texte{display:flex;flex-direction:column;gap:1px;min-width:0}
 .geodata-page .gd-pli-titre{font-weight:600;font-size:.9rem}
 .geodata-page .gd-pli-resume{font-size:12px;font-weight:400;color:#577079}
+.geodata-page .gd-pli-resume .gd-badge{white-space:nowrap}
 .geodata-page .gd-pli-resume[data-ton="erreur"]{color:var(--gd-alerte);font-weight:600}
 .geodata-page .gd-pli-corps{padding:0 0 8px 26px}
 .geodata-page .gd-pli .gd-formulaire{border:0;padding:0;margin:0}

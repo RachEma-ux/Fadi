@@ -8,24 +8,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatNombre, type ContextePoint as Contexte, type LectureContexte, type SourceContextePoint } from "@parcours/geodata-model";
 import { api, ErreurGeoData } from "../client";
 import { distanceFr } from "../terrain-ops";
+import { PliSite } from "./PliSite";
 
 export type EtatContextePoint = { etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "ok"; contexte: Contexte };
 
-const ICONES = {
-  /** Couches superposées. */
-  occupationSol: "M12 4L4 8l8 4 8-4-8-4M4 12l8 4 8-4M4 16l8 4 8-4",
-  /** Deux personnes. */
-  population: "M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9",
-  /** Haut-parleur et ondes. */
-  bruit: "M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l4-4v14l-4-4M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12",
-  /** Triangle d'alerte. */
-  risques: "M12 4L2.5 20h19L12 4M12 10v4M12 17v.01",
-  /** Boussole. */
-  roseDesVents: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8 16l2-6 6-2-2 6-6 2",
-  /** Thermomètre. */
-  temperature: "M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0M10 9h4",
-} as const;
-type Cle = keyof typeof ICONES;
+/** Triangle d'alerte. */
+const ALERTE = "M12 4L2.5 20h19L12 4M12 10v4M12 17v.01";
+type Cle = "occupationSol" | "population" | "bruit" | "risques" | "roseDesVents" | "temperature";
 
 function Icone({ d }: { d: string }) {
   return (
@@ -45,28 +34,38 @@ function Source({ s }: { s: SourceContextePoint }) {
     <dl className="gd-site-valeurs">
       <dt>Source</dt><dd translate="no">{s.attribution}</dd>
       <dt>Période</dt><dd translate="no">{s.periode}</dd>
-      <dt>Cellule lue</dt><dd translate="no">{`≈ ${distanceFr(s.celluleM[0])} × ${distanceFr(s.celluleM[1])}`}</dd>
+      <dt>Cellule lue</dt><dd>{`≈ ${distanceFr(s.celluleM[0])} × ${distanceFr(s.celluleM[1])}`}</dd>
       {s.precision && <><dt>Précision déclarée</dt><dd translate="no">{s.precision}</dd></>}
       <dt>Licence</dt><dd translate="no">{s.licence}</dd>
     </dl>
   );
 }
 
-function Section<T>({ id, titre, l, valeur, note }: { id: Cle; titre: string; l: LectureContexte<T>; valeur?(v: T): string; note?: ReactNode }) {
+interface Plis { ouvert(id: string): boolean; basculer(id: string): void }
+
+function Section<T>({ id, titre, l, valeur, note, plis }: { id: Cle; titre: string; l: LectureContexte<T>; valeur?(v: T): string; note?: ReactNode; plis: Plis }) {
+  const evaluee = l.etat === "evaluee" && valeur;
   return (
-    <details className="gd-site-rubrique" data-gd-contexte={id} data-gd-contexte-etat={l.etat}>
-      <summary><Icone d={ICONES[id]} /><span>{titre}</span>{" : "}{l.etat === "evaluee" ? <strong data-gd-contexte-valeur>{valeur?.(l.valeur)}</strong> : <span className="gd-etat">Non évalué</span>}</summary>
+    <PliSite id={`contexte-${id}`} titre={titre} ouvert={plis.ouvert(id)} basculer={() => plis.basculer(id)} classe="gd-site-rubrique"
+      resume={{ parties: [{ texte: evaluee ? evaluee(l.valeur) : "Non évalué", traduire: true }], ton: l.etat === "evaluee" ? "evaluee" : "non-evaluee" }}
+      attributs={{ "data-gd-contexte": id, "data-gd-contexte-etat": l.etat }}>
       {l.etat === "evaluee" ? <>{note}<Source s={l.source} /></> : (
         <>
           {l.motif && <p className="gd-etat">{l.motif}</p>}
-          {l.pieces.length > 0 && <><p>Ce qui manque :</p><ul className="gd-liste-simple" data-gd-contexte-pieces>{l.pieces.map((p) => <li key={p}>{p}</li>)}</ul></>}
+          {l.pieces.length > 0 && <><p>Ce qui manque :</p><ul className="gd-liste-simple" data-gd-contexte-pieces>{l.pieces.map((x) => <li key={x}>{x}</li>)}</ul></>}
         </>
       )}
-    </details>
+    </PliSite>
   );
 }
 
 export function VueContextePoint({ e, onRelire }: { e: EtatContextePoint; onRelire(): void }) {
+  // Sections ouvertes, gardées d'un lieu à l'autre tant que le volet reste ouvert.
+  const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set());
+  const plis: Plis = {
+    ouvert: (id) => ouvertes.has(id),
+    basculer: (id) => setOuvertes((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; }),
+  };
   return (
     <section aria-label="Environnement et population" data-gd-contexte-point={e.etat}>
       <h3>Environnement et population</h3>
@@ -74,15 +73,15 @@ export function VueContextePoint({ e, onRelire }: { e: EtatContextePoint; onReli
       {e.etat === "erreur" && <div className="gd-alerte" role="alert"><p>{e.message}</p><button type="button" onClick={onRelire}>Réessayer</button></div>}
       {e.etat === "ok" && (
         <>
-          <p className="gd-alerte" role="note" data-gd-contexte-avertissement><Icone d={ICONES.risques} /><span>Valeurs d'une cellule de grille, pas d'une parcelle. Lecture non réglementaire.</span></p>
-          <Section id="occupationSol" titre="Occupation du sol" l={e.contexte.occupationSol} valeur={(v) => v.libelle}
+          <p className="gd-alerte" role="note" data-gd-contexte-avertissement><Icone d={ALERTE} /><span>Valeurs d'une cellule de grille, pas d'une parcelle. Lecture non réglementaire.</span></p>
+          <Section id="occupationSol" plis={plis} titre="Occupation du sol" l={e.contexte.occupationSol} valeur={(v) => v.libelle}
             note={<p className="gd-discret">Classe dominante de la cellule.</p>} />
-          <Section id="population" titre="Population estimée" l={e.contexte.population} valeur={(v) => habitantsParCellule(v.habitants)}
+          <Section id="population" plis={plis} titre="Population estimée" l={e.contexte.population} valeur={(v) => habitantsParCellule(v.habitants)}
             note={<p className="gd-discret">Estimation d'un modèle, pas un recensement.</p>} />
-          <Section id="bruit" titre="Bruit" l={e.contexte.bruit} />
-          <Section id="risques" titre="Risques" l={e.contexte.risques} />
-          <Section id="roseDesVents" titre="Rose des vents" l={e.contexte.roseDesVents} />
-          <Section id="temperature" titre="Température" l={e.contexte.temperature} />
+          <Section id="bruit" plis={plis} titre="Bruit" l={e.contexte.bruit} />
+          <Section id="risques" plis={plis} titre="Risques" l={e.contexte.risques} />
+          <Section id="roseDesVents" plis={plis} titre="Rose des vents" l={e.contexte.roseDesVents} />
+          <Section id="temperature" plis={plis} titre="Température" l={e.contexte.temperature} />
         </>
       )}
     </section>
