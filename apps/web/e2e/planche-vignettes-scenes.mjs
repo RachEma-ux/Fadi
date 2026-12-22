@@ -137,6 +137,38 @@ try {
   await icone.click();
   await calme();
   assert.equal(await images(),NOMBRE,"Rouvrir le panneau ne recalcule rien.");
+  // Dessin modifié : les vignettes périmées sont retirées ; celles à l'écran se refont, les autres au défilement.
+  await montrer("premier0");
+  await page.evaluate(()=>{const f=window.fadiPlanche;f.choisir([Object.keys(f.modele().racine.faces)[0]]);});
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Delete");
+  await page.waitForFunction(()=>Object.keys(window.fadiPlanche.modele().racine.faces).length===0);
+  await page.waitForFunction(n=>document.querySelectorAll("[data-planche-scene-vignette-attente]").length===n,NOMBRE);
+  await image("premier0").waitFor();
+  await visiblesPretes();
+  await calme();
+  const refaites=await images()-NOMBRE;
+  assert.ok(refaites>0&&refaites<NOMBRE,`Dessin modifié : seules les vignettes à l'écran sont refaites (${refaites}).`);
+  await montrer(`premier${NOMBRE-1}`);
+  await image(`premier${NOMBRE-1}`).waitFor();
+  // Modifié panneau fermé : rien ne se calcule, et l'ancienne vignette n'est plus montrée à la réouverture.
+  await icone.click();
+  const fermees=await images();
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(()=>Object.keys(window.fadiPlanche.modele().racine.faces).length===1);
+  await calme();
+  assert.equal(await images(),fermees,"Panneau fermé : un changement du dessin ne calcule rien.");
+  await icone.click();
+  await page.waitForFunction(n=>document.querySelectorAll("[data-planche-scene-vignette-attente]").length===n,NOMBRE);
+  await montrer("premier0");
+  await image("premier0").waitFor();
+  // Choisir une scène ne change pas le dessin des autres.
+  await visiblesPretes();
+  const gardees=await images();
+  await scenes.locator("[data-planche-scene-choisir='premier1']").click();
+  await calme();
+  assert.equal(await images(),gardees,"Choisir une scène ne refait aucune vignette.");
   await importer("second");
   await icone.click();
   await montrer(`second${NOMBRE/2}`);
@@ -150,5 +182,5 @@ try {
   await visiblesPretes();
   assert.ok(await image("second0").count(),"Panneau rouvert : le calcul reprend.");
   assert.deepEqual(erreurs,[]);
-  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci Maj+V sans mutation, grille mobile ; trente scènes importées, seules les lignes visibles calculées, les autres au défilement, rien pendant un geste dans la vue, arrêt à la fermeture.");
+  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci Maj+V sans mutation, grille mobile ; trente scènes importées, seules les lignes visibles calculées, les autres au défilement, rien pendant un geste dans la vue, arrêt à la fermeture ; dessin modifié, vignettes périmées retirées et refaites à l'écran.");
 } finally {await browser.close();}
