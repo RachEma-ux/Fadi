@@ -222,7 +222,7 @@ studio05PublicationsRouter.get("/:id/apercu-publication/:revision", async (req, 
   if (!v) return introuvable(res);
   let selection: SelectionContexteStudio05 | null;
   try {
-    selection = selectionDeConfiguration(lireConfigurationStudio05(v.configuration));
+    selection = selectionDeConfiguration(lireConfigurationStockee(v.configuration).configuration);
   } catch {
     return erreur(res, 422, "invalid_stored_configuration", MESSAGES_PUBLICATION.invalid_stored_configuration);
   }
