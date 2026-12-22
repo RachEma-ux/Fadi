@@ -72,7 +72,7 @@ const REFUS_DELEGATION: Readonly<Record<string, string>> = Object.freeze({
   delegant_sans_droit: "Le délégant ne détient plus le droit d’approuver cette publication : sa délégation ne le transmet pas.",
   delegation_sans_droit: "Vous ne détenez pas le droit d’approuver sur cette portée : vous ne pouvez pas le déléguer.",
   delegation_delegue_identique: "Le délégué doit être un autre compte que le délégant.",
-  delegation_periode_invalide: "Période invalide : la fin doit suivre le début (dates ISO 8601).",
+  delegation_periode_invalide: "Période invalide : la fin doit suivre le début.",
   delegation_periode_terminee: "La période est déjà terminée : une délégation ne se crée pas rétroactivement.",
   delegation_motif_requis: "Le motif de la délégation est requis.",
   delegue_inconnu: "Le délégué doit être un participant qui lit ce projet.",

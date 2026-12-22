@@ -398,4 +398,6 @@ const headDe = (e: ApiError): string | null => {
   return b && typeof b.headRevisionId === "string" ? b.headRevisionId : null;
 };
 
-const messageAttente = (n: number) => `Hors ligne : ${n} enveloppe(s) en attente, conservée(s) sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;
+const messageAttente = (n: number) => n < 2
+  ? `Hors ligne : ${n} enveloppe en attente, conservée sur cet appareil. Elle partira d’elle-même au retour du réseau, avec le même identifiant : rien ne sera enregistré deux fois.`
+  : `Hors ligne : ${n} enveloppes en attente, conservées sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;

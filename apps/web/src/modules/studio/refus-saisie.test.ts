@@ -5,7 +5,7 @@ import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
 import { ErreurExigences } from "./exigences/api-exigences";
 import { LIBELLE_REFUS_ENREGISTRE } from "./quantites/quantites-vue";
-import { phrase, PHRASE_REFUS, raisonsDuChamp, raisonsDuRefus } from "./refus-saisie";
+import { horsEcran, phrase, PHRASE_NON_AFFICHEE, PHRASE_REFUS, raisonsDuChamp, raisonsDuRefus } from "./refus-saisie";
 
 const exigence = { id: "e1", libelle: "Volume", metrique: { type: "total", grandeur: "volume-net" }, comparaison: "<=", valeur: 1, unite: "m3", source: "Programme" };
 const refusModele = (e: unknown) => {
@@ -41,5 +41,18 @@ describe("raisons d'un refus de saisie", () => {
       .flatMap((x) => raisonsDuRefus(refusModele({ ...exigence, ...x }))).map((r) => r.raison);
     const manque = [...serveur, ...modele].filter((p) => t.traduire(p) === p);
     expect(manque).toEqual([]);
+  });
+});
+
+describe("raisons des champs absents de l'écran", () => {
+  const raison = "Valeur obligatoire.";
+  it("un champ connu porte son libellé, un champ inconnu jamais son nom technique", () => {
+    const r = horsEcran([{ chemin: "titre", raison }, { chemin: "exigences.1.libelle", raison }, { chemin: "definition.niveau.z", raison }, { chemin: "revisionId", raison }, { chemin: "motif", raison }], ["motif"], "fr");
+    expect(r.lignes).toEqual([{ nom: "Titre", raison }, { nom: "Libellé (exigence 2)", raison }, { nom: "", raison: PHRASE_NON_AFFICHEE }]);
+    expect(r.inconnues.map((x) => x.chemin)).toEqual(["definition.niveau.z", "revisionId"]);
+    expect((en as Record<string, string>)[PHRASE_NON_AFFICHEE]).toBeTruthy();
+  });
+  it("le libellé suit la langue ; une règle sans champ garde sa phrase", () => {
+    expect(horsEcran([{ chemin: "titre", raison }, { chemin: "", raison }], [], "en").lignes).toEqual([{ nom: "Title", raison }, { nom: "", raison }]);
   });
 });

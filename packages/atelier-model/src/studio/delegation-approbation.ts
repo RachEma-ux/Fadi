@@ -108,7 +108,7 @@ export function verifierDelegation(d: DelegationApprobation, usage: { acteurId: 
 export type ProblemeDelegation = "delegue-identique" | "periode-invalide" | "periode-terminee" | "motif-requis" | "portee-invalide";
 export const MESSAGES_PROBLEME_DELEGATION: Readonly<Record<ProblemeDelegation, string>> = Object.freeze({
   "delegue-identique": "Le délégué doit être un autre compte que le délégant.",
-  "periode-invalide": "Période invalide : la fin doit suivre le début (dates ISO 8601).",
+  "periode-invalide": "Période invalide : la fin doit suivre le début.",
   "periode-terminee": "La période est déjà terminée : une délégation ne se crée pas rétroactivement.",
   "motif-requis": "Le motif de la délégation est requis.",
   "portee-invalide": "Portée invalide : projet, ou étude, variante ou publication désignée par son identifiant.",

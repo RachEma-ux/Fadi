@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { phrase, PHRASE_REFUS, raisonsDuChamp, raisonsDuRefus, type RaisonSaisie } from "./refus-saisie";
+import { LANGUE } from "../../lib/i18n";
+import { horsEcran, phrase, PHRASE_REFUS, raisonsDuChamp, raisonsDuRefus, type RaisonSaisie } from "./refus-saisie";
 import "./refus-saisie.css";
 
 /**
@@ -24,6 +25,8 @@ export function useRefusFormulaire(prefixe?: RegExp): RefusFormulaire {
   // Le bouton d'envoi est souvent loin du champ, surtout au téléphone : le premier champ refusé revient à l'écran.
   useEffect(() => { if (raisons.length) document.querySelector<HTMLElement>(`[aria-describedby^="${base}-"]`)?.focus(); }, [raisons, base]);
   const montres: string[] = [];
+  // Le nom technique d'une donnée sans libellé ne se montre pas : il va au journal du navigateur.
+  useEffect(() => { const { inconnues } = horsEcran(raisons, montres); if (inconnues.length) console.warn("Refus sur une donnée non affichée", inconnues); }, [raisons]);
   const id = (champ: string) => `${base}-${champ}`;
   return {
     noter(err) {
@@ -41,11 +44,10 @@ export function useRefusFormulaire(prefixe?: RegExp): RefusFormulaire {
     },
     reste() {
       if (!raisons.length) return null;
-      const autres = raisons.filter((r) => !montres.some((m) => r.chemin === m || r.chemin.startsWith(`${m}.`)));
+      const { lignes } = horsEcran(raisons, montres);
       return <div role="alert" className="studio-refus" data-studio-refus>
         <p>{PHRASE_REFUS}</p>
-        {autres.length > 0 && <ul>{autres.map((r) => <li key={`${r.chemin}\u0000${r.raison}`} data-studio-refus-hors-champ={r.chemin}>
-          {r.chemin && <><code translate="no">{r.chemin}</code>{" "}</>}<span>{r.raison}</span></li>)}</ul>}
+        {lignes.length > 0 && <ul>{lignes.map((l) => <li key={`${l.nom}\u0000${l.raison}`} data-studio-refus-hors-champ>{l.nom && <span translate="no">{l.nom}{LANGUE === "en" ? ": " : " : "}</span>}<span>{l.raison}</span></li>)}</ul>}
       </div>;
     },
   };
