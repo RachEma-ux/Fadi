@@ -56,7 +56,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire|worker-module))|components\/ChoixLangue)$/);
       }
     }
   });
@@ -65,7 +65,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/agents-client.ts", "planche/assistant-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/chiffrage-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/import-planche.worker.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "planche/textures-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/assistant-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/chiffrage-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/import-traitements.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "planche/textures-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -169,8 +169,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(polices).toContain('normale: "/polices/LiberationSans-Regular.ttf", grasse: "/polices/LiberationSans-Bold.ttf"');
     expect([...polices.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     expect(polices).not.toMatch(/https?:\/\/|method:/);
-    // (F15.7) Lecteur FBX : le Worker d'import lit seulement son module WASM livré avec l'application (même origine), rien d'envoyé.
-    const importWorker = code(join(RACINE, "planche/import-planche.worker.ts"));
+    // (F15.7) Lecteur FBX : les traitements d'import (Worker, ou exécution directe sans Worker module, B8.3) lisent seulement
+    // leur module WASM livré avec l'application (même origine), rien d'envoyé.
+    const importWorker = code(join(RACINE, "planche/import-traitements.ts"));
     expect([...importWorker.matchAll(/fetch\(([^)]+\))/g)].map((m) => m[1]!.trim())).toEqual(['new URL("./fadi-fbx.wasm",import.meta.url)']);
     expect(importWorker).not.toMatch(/https?:\/\/|method:/);
     // Dessiner à plusieurs (cas 4, lot C1, étape 6 ; option 11a : membres du projet seuls) : la liste des projets du compte
