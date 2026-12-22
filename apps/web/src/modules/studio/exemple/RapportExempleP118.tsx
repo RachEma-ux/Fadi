@@ -1,4 +1,4 @@
-import type { CodeRefusDalleP118, CodeRefusPoteauP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 import type { StudioExempleRapport } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { LIBELLES_REFUS_DALLES, LIBELLES_REFUS_POTEAUX, MESSAGES_EXEMPLE_STUDIO as messages } from "./messages";
@@ -115,6 +115,40 @@ function BilanPoteaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] })
   );
 }
 
+/** Façades du projet retenu (conversion 6) : source et statut, croisements signalés sans correction, éléments non représentés. */
+function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
+  const parNiveau = niveaux.flatMap(({ nom, rapport }) => rapport.facade ? [{ nom, facade: rapport.facade as RapportFacadeP118 }] : []);
+  if (parNiveau.length === 0) return null;
+  const { source, statut, nonRepresentes } = parNiveau[0]!.facade;
+  const motifs = parNiveau.reduce((n, { facade }) => n + facade.roles.length, 0);
+  const croisements = parNiveau.flatMap(({ nom, facade }) => facade.croisements.map((c) => ({ nom, ...c })));
+  const resume = `${compte(croisements.length, messages.resumeCroisement, messages.resumeCroisements)} · ${compte(nonRepresentes.length, messages.resumeNonRepresente, messages.resumeNonRepresentes)}`;
+  return (
+    <details data-studio-facade-source>
+      <summary><span>{messages.facade}</span> <span data-studio-facade-resume>{resume}</span></summary>
+      <dl>
+        <div><dt>{messages.source}</dt><dd data-studio-facade-origine>{source}</dd></div>
+        <div><dt>{messages.statut}</dt><dd data-studio-facade-statut>{statut}</dd></div>
+        <div><dt>{messages.motifsEcrits}</dt><dd data-studio-facade-motifs>{motifs}</dd></div>
+      </dl>
+      <p>{messages.croisements}</p>
+      {croisements.length ? (
+        <ul data-studio-facade-croisements>
+          {croisements.map((c, i) => (
+            <li key={`${i}-${c.baieId}-${c.par.id}`} data-studio-facade-croisement={c.baieId}>
+              <span translate="no">{c.nom}</span> · <code translate="no">{c.repere ?? c.baieId}</code> {c.par.famille === "walls" ? messages.croiseeParMur : messages.croiseeParPoteau} <code translate="no">{c.par.id}</code> · {messages.croisementDistance.replace("{0}", metres(c.distanceCentre))}
+            </li>
+          ))}
+        </ul>
+      ) : <p>{messages.aucunCroisement}</p>}
+      <p>{messages.nonRepresentes}</p>
+      <ul data-studio-facade-non-representes>
+        {nonRepresentes.map((x) => <li key={x}>{x}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport }) {
   // Le rapport de conversion 3 introduit les poteaux de source.
   const historique = rapport.version < 3;
@@ -124,6 +158,7 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
       <summary>{historique ? messages.rapportHistorique.replace("{0}", String(absents)) : messages.rapport}</summary>
       {!historique && <BilanPoteaux niveaux={rapport.niveaux} />}
       {!historique && <BilanDalles niveaux={rapport.niveaux} />}
+      {!historique && <BilanFacade niveaux={rapport.niveaux} />}
       {rapport.niveaux.map((n, rang) => {
         const refusPoteaux = historique ? [] : n.rapport.refus.filter((refus) => refus.famille === "columns");
         // Dalles refusées (LOD-S2) : identifiant de la dalle, et celui du vide en cause quand il y en a un.

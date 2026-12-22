@@ -97,4 +97,25 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).not.toContain("Éléments refusés");
     expect(render(3, niveau())).not.toContain("data-studio-dalles-source");
   });
+
+  it("« Façades du projet retenu » : source, statut, croisements signalés et éléments non représentés, plié par défaut", () => {
+    const facade = {
+      source: "P118-retenu-peau-flottante.json (proposition 2 « Peau flottante », retenue par le maître d’ouvrage le 21.12.2026)",
+      statut: "estimé, non vérifié",
+      roles: [{ baieId: "rdc-doors-9", repere: null, motif: "porte de service" }],
+      croisements: [{ baieId: "rdc-windows-3", repere: "F-03", murHoteId: "W1", par: { famille: "walls" as const, id: "W7" }, distanceCentre: -0.4 }],
+      nonRepresentes: ["seconde peau métallique des trois plateaux (R+1 à R+3)", "socle"],
+    };
+    const html = render(6, niveau({ facade }), { ...niveau({ facade: { ...facade, roles: [], croisements: [{ ...facade.croisements[0]!, baieId: "r1-windows-1", repere: null, par: { famille: "columns" as const, id: "C-2" }, distanceCentre: 0.25 }] } }), niveauId: "r1", nom: "R+1" });
+    expect(html).toContain('<details data-studio-facade-source="true"><summary><span>Façades du projet retenu</span> <span data-studio-facade-resume="true">2 croisements signalés · 2 éléments non représentés</span></summary>');
+    expect(html).not.toMatch(/data-studio-facade-source="true" open/);
+    expect(html).toContain('data-studio-facade-statut="true">estimé, non vérifié</dd>');
+    expect(html).toContain('data-studio-facade-origine="true">P118-retenu-peau-flottante.json');
+    expect(html).toContain('data-studio-facade-motifs="true">1</dd>');
+    expect(html).toContain('<code translate="no">F-03</code> croisée par le mur <code translate="no">W7</code> · -0,4 m du centre de la baie');
+    expect(html).toContain('<code translate="no">r1-windows-1</code> croisée par le poteau <code translate="no">C-2</code>');
+    expect(html).toContain("<li>seconde peau métallique des trois plateaux (R+1 à R+3)</li>");
+    // Sans rapport de façade (conversion antérieure), aucun volet.
+    expect(render(5, niveau())).not.toContain("data-studio-facade-source");
+  });
 });

@@ -50,6 +50,19 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   legendeAires: "Aire nette en plan = aire du contour moins celle des vides, dérivée de la géométrie ; ni volume ni charge.",
   metres: "{0} m",
   refusDalleAutre: "Dalle de source refusée",
+  facade: "Façades du projet retenu",
+  resumeCroisements: "{0} croisements signalés",
+  resumeCroisement: "{0} croisement signalé",
+  resumeNonRepresentes: "{0} éléments non représentés",
+  resumeNonRepresente: "{0} élément non représenté",
+  statut: "Statut",
+  motifsEcrits: "Baies dont la source écrit le motif",
+  croisements: "Baies croisées par un mur ou un poteau (signalées, non corrigées)",
+  aucunCroisement: "Aucune baie croisée.",
+  croiseeParMur: "croisée par le mur",
+  croiseeParPoteau: "croisée par le poteau",
+  croisementDistance: "{0} du centre de la baie",
+  nonRepresentes: "Éléments de façade non représentés",
 } as const;
 
 export const LIBELLES_REFUS_DALLES = {
