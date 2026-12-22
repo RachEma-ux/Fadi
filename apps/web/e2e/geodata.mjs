@@ -1005,7 +1005,7 @@ await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unit
 await zone.locator("[data-gd-analyser]").click();
 const analyse = page.locator("[data-gd-analyse]").first();
 await analyse.waitFor();
-check("analyse : superficie et unités intersectées, limites déclarées", /unité\(s\) intersectée\(s\)/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
+check("analyse : superficie et unités intersectées, limites déclarées", /unités? intersectées?/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
 // --- Zone d'étude qui filtre (D-GD-41) : bouton des Études, puce sur la carte, table restreinte, adresse, Alt+Z ---
 const boutonFiltreZone = zone.locator("[data-gd-filtrer-zone]");
 check("zone qui filtre : bouton « Filtrer par cette zone » (Alt+Z) sur la zone d'étude", ((await boutonFiltreZone.textContent()) ?? "").trim() === "Filtrer par cette zone" && (await boutonFiltreZone.getAttribute("aria-keyshortcuts")) === "Alt+Z" && (await boutonFiltreZone.getAttribute("aria-pressed")) === "false");
