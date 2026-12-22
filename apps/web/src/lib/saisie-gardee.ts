@@ -240,6 +240,10 @@ export function prevenirAvantDePerdre(fenetre: Pick<Window, "addEventListener">)
   });
 }
 
+/** Saisies que le serveur n'a pas encore (texte pas envoyé, ou envoi sans réponse), avec la valeur du serveur dont elles partent. */
+export const saisiesNonEnvoyees = (): { cle: string; saisie: unknown; base: unknown }[] =>
+  [...gardees].filter(([, s]) => !s.propre()).map(([cle, s]) => ({ cle, saisie: s.etat().saisie, base: s.etat().base }));
+
 /** Demande de création restée sans réponse : son contenu et sa clé. */
 export interface MemoireDemande { demande: { contenu: string; cle: string } | null }
 /** Par bouton : un panneau fermé puis rouvert après un échec renvoie la même demande, sans créer un second objet. */

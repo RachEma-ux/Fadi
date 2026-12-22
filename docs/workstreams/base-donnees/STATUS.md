@@ -134,6 +134,7 @@ Mis à jour : 2026-11-02 (UTC).
 - BD-7.2 `apps/web/src/lib/persistance-stockage.ts` : `navigator.storage.persist()` demandé une fois (échec toléré) pour
   les lots de l'Atelier, les photos COM et les mutations en pause.
 - BD-7.4 : un 401 `authentication_required` reçu en cours de session déclenche `forgetDevice` (`ecouterSessionPerdue`).
+  Exception après une expiration simple : `mise-de-cote.ts`, un essai par condition dans `mise-de-cote.test.ts` ; règle au PLAN.
 - BD-7.5 : `oublierProjet` efface aussi le brouillon Planche du projet.
 - BD-7.6 : préfixes d'API du service worker égaux à `API_PREFIX` du serveur (`prefixes-api.test.ts`).
 - BD-7.7 : gestionnaires Dexie `versionchange` / `blocked` ; échecs signalés sans contenu (`signalerEchecLocal`).

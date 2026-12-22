@@ -23121,5 +23121,13 @@
 "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».": "The previous save was not confirmed. If it completed, the study is listed under “My studies”.",
 "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.": "This study was archived in the meantime. Your input is kept: save again to create a new study.",
 "Continuer": "Continue",
-"Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.": "A conclusion or limitation is written in Publish: publish it or clear it."
+"Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.": "A conclusion or limitation is written in Publish: publish it or clear it.",
+"Votre session avait expiré. Retrouvé sur cet appareil, pas encore enregistré dans votre compte :": "Your session had expired. Found on this device, not yet saved to your account:",
+"1 dessin de la Planche": "1 Planche drawing",
+"{0} dessins de la Planche": "{0} Planche drawings",
+"1 modification de l'Atelier": "1 Workshop change",
+"{0} modifications de l'Atelier": "{0} Workshop changes",
+"1 champ du Parcours": "1 Journey field",
+"{0} champs du Parcours": "{0} Journey fields",
+"Rouvrez-les pour les enregistrer.": "Reopen them to save them."
 }

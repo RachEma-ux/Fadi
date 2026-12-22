@@ -2516,6 +2516,19 @@ button.h7-chip.h7-goto:hover {
   font-size: 13px;
   line-height: 1.6;
 }
+.avis-mise-de-cote p {
+  margin: 0;
+}
+.avis-mise-de-cote ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.avis-mise-de-cote button {
+  margin-top: 8px;
+  min-height: 44px;
+  color: #fff;
+  border-color: #fff;
+}
 .project-tools {
   margin-top: 18px;
 }

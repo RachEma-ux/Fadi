@@ -173,6 +173,21 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
 - BD-7.2 `navigator.storage.persist()` pour toutes les files. (A3)
 - BD-7.3 `clientRequestId` sur les commentaires, unicité serveur. (A4)
 - BD-7.4 Purge sur 401 en cours de session. (A5)
+  Exception (22 décembre 2026) : après une expiration **simple**, ce qui n'est pas encore envoyé attend le retour du
+  compte sur l'appareil, au lieu d'être effacé (`apps/web/src/lib/mise-de-cote.ts`). Ses six conditions :
+  1. seulement ce que le serveur n'a pas encore ; tout le reste s'efface ;
+  2. seulement si le serveur dit que la session a simplement expiré (`expiree` dans son 401). Déconnexion voulue, compte
+     suspendu ou supprimé, accès retiré, session révoquée, ou cause inconnue : tout s'efface, mise de côté comprise ;
+  3. rangé sous l'identifiant du compte ; rien n'est lisible à l'écran ni signalé avant sa reconnexion ; un autre compte
+     qui se connecte l'efface sans rien montrer ;
+  4. sept jours au plus depuis la première mise de côté, puis effacé à l'ouverture suivante ;
+  5. au retour, l'écran dit ce qui a été retrouvé ; l'envoi suit les droits du moment et la gestion de conflit ;
+  6. jamais un dessin qui a affiché une session partagée, ni un projet dont le compte n'est pas propriétaire (sa position
+     peut être masquée) ; un rôle inconnu vaut non-propriétaire.
+
+  Portée : dessins de la Planche, modifications de l'Atelier en attente, champs du Parcours. Jalons, brouillons d'essai,
+  commentaires, messages et photos s'effacent comme avant. Les lignes ne sont pas chiffrées : comme le reste du stockage du
+  navigateur, qui tient la session de l'appareil peut les lire hors de l'application.
 - BD-7.5 `oublierProjet` supprime le brouillon Planche. (A6)
 - BD-7.6 Préfixes d'API partagés service worker / serveur. (A7)
 - BD-7.7 Gestionnaires Dexie `versionchange` / `blocked`, échecs signalés. (A8)

@@ -5,7 +5,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { sandboxAgentsJetons, sessions, studioAgentTokens, users, type AccountStatus, type PlatformRole } from "../db/schema.js";
 import { newId } from "./ids.js";
-import { MFA_PENDING_MS, newSessionTimes, SESSION_TOUCH_MS, sessionMfaVerified, sessionValid, slideExpiry } from "./security/auth-policy.js";
+import { expirationSimple, MFA_PENDING_MS, newSessionTimes, SESSION_TOUCH_MS, sessionMfaVerified, sessionValid, slideExpiry } from "./security/auth-policy.js";
 export { sessionMfaVerified };
 import { randomToken, sha256Hex } from "./security/tokens.js";
 import { signalerTempsReel } from "./temps-reel-signaux.js";
@@ -215,6 +215,13 @@ export async function resolveSession(token: string | undefined): Promise<Session
     await db.update(sessions).set({ lastSeenAt: now, expiresAt: slideExpiry(session, user.platformRole, now) }).where(eq(sessions.id, session.id));
   }
   return toSessionUser(user, session.id, session);
+}
+
+/** Le jeton refusé est-il celui d'une session qui a simplement expiré ? Lu seulement quand `resolveSession` l'a refusé. */
+export async function sessionSimplementExpiree(token: string | undefined): Promise<boolean> {
+  if (!token) return false;
+  const row = await loadSessionCourte(token);
+  return !!row && expirationSimple(row.session, row.user, new Date());
 }
 
 /** Session « mot de passe vérifié, code attendu » (5 min) : renvoie le compte si elle est encore valable. */

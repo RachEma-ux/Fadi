@@ -15,6 +15,11 @@ export const SESSION_LIMITS: Record<PlatformRole, { idleMs: number; absoluteMs: 
   admin: { idleMs: 1 * HOUR, absoluteMs: 24 * HOUR },
 };
 export const MFA_PENDING_MS = 5 * MIN;
+/**
+ * Le cookie survit à la session de ces 7 jours : présenté après elle, il n'ouvre rien, mais le serveur peut dire si la
+ * session a simplement expiré (`expirationSimple`) tant que sa ligne n'est pas effacée (FADI_RETENTION_SESSIONS_JOURS).
+ */
+export const SURVIE_COOKIE_MS = 7 * DAY;
 /** Une écriture de `last_seen_at` au plus par minute et par session. */
 export const SESSION_TOUCH_MS = MIN;
 
@@ -33,6 +38,15 @@ export function sessionValid(s: SessionTimes, role: PlatformRole, now: Date): bo
   const absolute = Math.min(s.absoluteExpiresAt?.getTime() ?? s.expiresAt.getTime(), s.createdAt.getTime() + l.absoluteMs);
   const idle = Math.min(s.expiresAt.getTime(), (s.lastSeenAt ?? s.createdAt).getTime() + l.idleMs);
   return t < absolute && t < idle;
+}
+
+/**
+ * Fin d'une session par le seul passage du temps (exception à BD-7.4) : ni révoquée, ni étape de double authentification,
+ * d'un compte actif sans suppression demandée. Toute autre fin, ou le moindre doute, rend `false` : l'appareil efface tout.
+ */
+export function expirationSimple(s: SessionTimes & { mfaPending: boolean }, u: { platformRole: PlatformRole; status: AccountStatus; deletionRequestedAt: Date | null }, now: Date): boolean {
+  if (s.revokedAt || s.mfaPending || u.status !== "active" || u.deletionRequestedAt) return false;
+  return !sessionValid(s, u.platformRole, now);
 }
 
 /** Nouvelle échéance glissante après activité (jamais au-delà du plafond absolu). */

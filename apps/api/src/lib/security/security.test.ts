@@ -3,7 +3,7 @@ import { checkPassword, commonPasswords, PASSWORD_MAX, PASSWORD_MIN } from "./pa
 import { base32Decode, base32Encode, generateTotpSecret, hotp, otpauthUri, stepAt, verifyTotp } from "./totp.js";
 import { EncryptionUnavailable, encryptionKey, openSecret, sealSecret } from "./secret-box.js";
 import { normalizeRecoveryCode, randomToken, recoveryCode, sha256Hex } from "./tokens.js";
-import { displayStatus, isLocked, lockDurationMs, loginBlock, newSessionTimes, sessionValid, slideExpiry, SESSION_LIMITS } from "./auth-policy.js";
+import { displayStatus, expirationSimple, isLocked, lockDurationMs, loginBlock, newSessionTimes, sessionValid, slideExpiry, SESSION_LIMITS } from "./auth-policy.js";
 import { AccountTransitionRefused, assertTransition, canTransition } from "./account-state.js";
 
 describe("politique de mot de passe (D-6)", () => {
@@ -108,6 +108,17 @@ describe("politiques de session et de verrouillage", () => {
     const s = { createdAt: t0, ...newSessionTimes("user", t0), lastSeenAt: t0, revokedAt: null };
     expect(sessionValid(s, "user", at(29 * 24 * H))).toBe(true);
     expect(sessionValid(s, "user", at(30 * 24 * H))).toBe(false);
+  });
+  it("expiration simple : seulement le temps passé ; tout autre motif, ou une session encore valable, rend faux (BD-7.4)", () => {
+    const session = { createdAt: t0, ...newSessionTimes("user", t0), lastSeenAt: t0, revokedAt: null, mfaPending: false };
+    const compte = { platformRole: "user" as const, status: "active" as const, deletionRequestedAt: null };
+    const apres = at(31 * 24 * H);
+    expect(expirationSimple(session, compte, apres)).toBe(true);
+    expect(expirationSimple(session, compte, at(H))).toBe(false);
+    expect(expirationSimple({ ...session, revokedAt: at(H) }, compte, apres)).toBe(false);
+    expect(expirationSimple({ ...session, mfaPending: true }, compte, apres)).toBe(false);
+    expect(expirationSimple(session, { ...compte, status: "suspended" }, apres)).toBe(false);
+    expect(expirationSimple(session, { ...compte, deletionRequestedAt: at(H) }, apres)).toBe(false);
   });
   it("administrateur : 1 h d'inactivité et 24 h au plus, même avec activité", () => {
     const s = { createdAt: t0, ...newSessionTimes("admin", t0), lastSeenAt: t0, revokedAt: null };

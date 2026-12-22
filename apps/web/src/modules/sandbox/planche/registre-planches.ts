@@ -34,10 +34,12 @@ export interface InfoPlanche {
   readonly compte?: InfosPlancheCompte;
   /** Ouverte depuis le compte sans que ses informations aient pu être lues : elles sont inconnues, pas vides. */
   readonly nonLues?: true;
+  /** A affiché une session partagée, ou en est la copie : jamais mise de côté après une expiration (BD-7.4). Ne se retire pas. */
+  readonly session?: true;
 }
 
 /** Informations de l'index qui suivent la Planche sur le compte. */
-export const infosCompteDe = (p: InfoPlanche): InfosPlancheCompte => ({ altitudeRef: p.altitudeRef, ...(p.altitudeQualite ? { altitudeQualite: p.altitudeQualite } : {}), ...(p.origine ? { origine: p.origine } : {}), ...(p.brouillonDe ? { brouillonDe: p.brouillonDe } : {}) });
+export const infosCompteDe = (p: InfoPlanche): InfosPlancheCompte => ({ altitudeRef: p.altitudeRef, ...(p.altitudeQualite ? { altitudeQualite: p.altitudeQualite } : {}), ...(p.origine ? { origine: p.origine } : {}), ...(p.brouillonDe ? { brouillonDe: p.brouillonDe } : {}), ...(p.session ? { session: true } : {}) });
 
 export interface IndexPlanches {
   readonly courante: string;
@@ -71,7 +73,7 @@ export function lireIndex(texte: string | null): IndexPlanches | null {
       const altitudeQualite = lireQualiteAltitude(p["altitudeQualite"]);
       const brouillonDe = typeof p["brouillonDe"] === "string" ? p["brouillonDe"] : undefined;
       const compte = lireInfosPlancheCompte(p["compte"]);
-      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, ...(altitudeQualite ? { altitudeQualite } : {}), creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}), ...(compte ? { compte } : {}), ...(p["nonLues"] === true ? { nonLues: true as const } : {}) });
+      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, ...(altitudeQualite ? { altitudeQualite } : {}), creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}), ...(compte ? { compte } : {}), ...(p["nonLues"] === true ? { nonLues: true as const } : {}), ...(p["session"] === true ? { session: true as const } : {}) });
     }
     if (planches.length === 0) return null;
     const courante = planches.some((p) => p.id === brut["courante"]) ? (brut["courante"] as string) : (planches[0] as InfoPlanche).id;
@@ -109,10 +111,15 @@ export function altitudeSaisie(texte: string): number | null | undefined {
 
 export function avecNouvelle(idx: IndexPlanches, info: InfoPlanche): IndexPlanches {
   if (idx.planches.length >= PLANCHES_MAX) throw new RangeError(`Au plus ${PLANCHES_MAX} Planches dans ce navigateur.`);
-  return { courante: info.id, planches: [...idx.planches, info] };
+  // Copie, variante ou Planche commencée depuis une session partagée : la marque suit, dans le doute.
+  const session = info.session || planche(idx).session;
+  return { courante: info.id, planches: [...idx.planches, session ? { ...info, session: true } : info] };
 }
 
-export function avecInfo(idx: IndexPlanches, id: string, changes: Partial<Pick<InfoPlanche, "nom" | "altitudeRef" | "altitudeQualite" | "modifieA">>): IndexPlanches {
+/** La Planche `id` affiche une session partagée. */
+export const avecSession = (idx: IndexPlanches, id: string = idx.courante): IndexPlanches => ({ ...idx, planches: idx.planches.map((p) => (p.id === id ? { ...p, session: true } : p)) });
+
+export function avecInfo(idx: IndexPlanches, id: string, changes: Partial<Pick<InfoPlanche, "nom" | "altitudeRef" | "altitudeQualite" | "modifieA" | "session">>): IndexPlanches {
   return {
     ...idx,
     planches: idx.planches.map((p) => {
@@ -140,7 +147,7 @@ export function avecInfosCompte(idx: IndexPlanches, id: string, lues: InfosPlanc
   const base = envoyees ?? p.compte ?? null;
   const infos = reunirInfosCompte(lues, infosCompteDe(p), base);
   const suivante: InfoPlanche = { ...reste, ...infos, ...(lues ? { compte: lues } : {}) };
-  const memes = !p.nonLues && champsInfosChanges(infosCompteDe(p), infos).length === 0 && (lues ? !!p.compte && champsInfosChanges(p.compte, lues).length === 0 : !p.compte);
+  const memes = !p.nonLues && !p.session === !infos.session && !p.compte?.session === !lues?.session && champsInfosChanges(infosCompteDe(p), infos).length === 0 && (lues ? !!p.compte && champsInfosChanges(p.compte, lues).length === 0 : !p.compte);
   return memes ? idx : { ...idx, planches: idx.planches.map((x) => (x.id === id ? suivante : x)) };
 }
 

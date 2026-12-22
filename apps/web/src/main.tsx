@@ -11,6 +11,7 @@ import { installProjectCacheGuard } from "./lib/project-cache-guard";
 import { demarrerLangue } from "./lib/i18n/demarrer";
 import { reachability } from "./lib/reachability";
 import { prevenirAvantDePerdre } from "./lib/saisie-gardee";
+import { declarerCollecteurPlanches } from "./lib/mise-de-cote";
 import "./style.css";
 import "./modules/accueil/accueil.css";
 
@@ -49,6 +50,8 @@ onlineManager.setEventListener(() => {
 });
 reachability.browserOnlineChanged();
 prevenirAvantDePerdre(window);
+// Session simplement expirée : les dessins de la Planche pas encore envoyés attendent le retour du compte (BD-7.4).
+declarerCollecteurPlanches(() => import("./modules/sandbox/planche/mise-de-cote-planches"));
 
 // Enveloppe hors-ligne (production) : l'application, le moteur de l'Atelier et l'outil Parcelle sont servis
 // depuis le cache du navigateur quand le réseau manque ; les appels à l'API, jamais.

@@ -9,6 +9,8 @@ import { oublierBrouillons } from "./com-brouillons";
 import { oublierSaisies } from "./saisie-gardee";
 import { EVENEMENT_IDENTITE_CHANGEE, oublierStockageCompte, oublierStockageOnglet, rendreCleMaptiler } from "./purge-stockage-compte";
 import { ecouterCompteAutreOnglet } from "./session-onglets";
+import { AvisMiseDeCote } from "./avis-mise-de-cote";
+import { collecterOuRien, encoreValables, estExpirationSimple, ranger, rendreMiseDeCote, retourMiseDeCote, reunirPlanches, type ContenuDeCote } from "./mise-de-cote";
 
 interface AuthState {
   user: CurrentUser | null;
@@ -59,12 +61,19 @@ export function forgetsSession(err: unknown): boolean {
  * lues de Studio, utilisateur mémorisé. Appelé à la déconnexion, quand le serveur répond 401 (session expirée ou
  * révoquée) et quand un autre compte se connecte : rien n'est rejoué ni montré sous un autre compte.
  * Seule la clé MapTiler que l'utilisateur a demandé de conserver est mise de côté pour son compte, et rendue à son retour.
+ *
+ * `expiree` : le serveur a dit que la session a simplement expiré. Seule exception : ce que le compte n'avait pas encore
+ * envoyé est mis de côté pour lui (`mise-de-cote.ts`) ; sans `expiree`, ce qui était de côté est effacé aussi.
  */
-export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>) {
+export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>, { expiree = false, memoire = null }: { expiree?: boolean; memoire?: ContenuDeCote | null } = {}) {
   // D-BD-12 : la quarantaine n'est vidée que si un compte était connu de l'appareil (rien à séparer sinon : premier
   // démarrage après une montée de version, sans session, l'utilisateur doit encore pouvoir la consulter et l'exporter).
   const dernierCompte = readLastUser();
   const compteConnu = dernierCompte !== null;
+  const compte = dernierCompte?.id ?? null;
+  const contenu = expiree && compte ? memoire ?? await collecterOuRien(queryClient, compte) : null;
+  const reunir = contenu ? await reunirPlanches() : null;
+  retourMiseDeCote.poser(null);
   queryClient.clear();
   conflictsStore.clearAll();
   // Brouillons de la Communication : jamais relus ni envoyés par un autre compte du même appareil.
@@ -77,7 +86,7 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   localStore.setOwner(null);
   await localStore.removeValue(QUERY_CACHE_VERSION);
   await localStore.studioOublierTout().catch(() => undefined);
-  await localStore.oublierTout();
+  await localStore.oublierTout(!expiree ? undefined : (lignes) => (compte ? ranger(lignes, compte, contenu, reunir) : encoreValables(lignes)));
   // BD-7.1 (constat A2) : la quarantaine (lignes sans propriétaire) n'est ni lue ni exportée par le compte suivant.
   if (compteConnu) await localStore.quarantaineVider();
   // BD-1.7 : presse-papiers et préférences de l'Atelier, état GeoData, clé MapTiler… (purge-stockage-compte.ts).
@@ -105,12 +114,12 @@ export function oublierOnglet(queryClient: ReturnType<typeof useQueryClient>): v
  * `authentication_required` (`ecouterSessionPerdue`) ; ne purge que si un compte est connu de l'appareil (le 401 du
  * démarrage est traité par la vérification de `/auth/me`), une seule fois pour une rafale de 401 simultanés.
  */
-export function creerGardeSession(o: { connecte: () => boolean; purger: () => Promise<void> }): () => Promise<void> {
+export function creerGardeSession(o: { connecte: () => boolean; purger: (err?: ApiError) => Promise<void> }): (err?: ApiError) => Promise<void> {
   let enCours: Promise<void> | null = null;
-  return () => {
+  return (err) => {
     if (enCours) return enCours;
     if (!o.connecte()) return Promise.resolve();
-    enCours = o.purger().catch(() => undefined).finally(() => { enCours = null; });
+    enCours = o.purger(err).catch(() => undefined).finally(() => { enCours = null; });
     return enCours;
   };
 }
@@ -129,9 +138,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const garde = creerGardeSession({
       connecte: () => userRef.current !== null,
-      purger: async () => { userRef.current = null; setUser(null); await forgetDevice(queryClient); },
+      purger: async (err) => {
+        const compte = userRef.current?.id ?? null;
+        const expiree = estExpirationSimple(err);
+        // L'écran tient encore la saisie : elle est lue avant qu'il se ferme.
+        const memoire = expiree && compte && readLastUser()?.id === compte ? await collecterOuRien(queryClient, compte) : null;
+        userRef.current = null;
+        setUser(null);
+        await forgetDevice(queryClient, memoire ? { expiree: true, memoire } : {});
+      },
     });
-    return ecouterSessionPerdue(() => { void garde(); });
+    return ecouterSessionPerdue((err) => { void garde(err); });
   }, [queryClient]);
 
   // Contre-revue de A (P2) : un changement de compte fait dans un autre onglet (déconnexion, autre compte, stockage vidé)
@@ -142,6 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
     const relire = async (constate: "autre-onglet" | "ici") => {
       const numero = ++lecture.current;
+      const compte = userRef.current?.id ?? null;
+      // Lu avant l'oubli, rangé seulement si le serveur dit que la session de ce compte a simplement expiré ; perdu sinon.
+      const memoire = compte ? await collecterOuRien(queryClient, compte) : null;
       userRef.current = null;
       setUser(null);
       setLoading(true); // l'écran de l'ancien compte est démonté le temps de la relecture
@@ -154,6 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const precedent = readLastUser();
           if (precedent && precedent.id !== u.id) await forgetDevice(queryClient);
           if (numero !== lecture.current) return;
+          await rendreMiseDeCote(u.id);
           rendreCleMaptiler(u.id);
           writeLastUser(u);
         }
@@ -161,7 +182,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(u);
       } catch (err) {
         // Identité non confirmée : aucun compte n'est affiché. Une session perdue constatée ici purge aussi l'appareil.
-        if (constate === "ici" && numero === lecture.current && forgetsSession(err)) await forgetDevice(queryClient);
+        if (numero !== lecture.current || !forgetsSession(err)) return;
+        const expiree = estExpirationSimple(err) && memoire !== null;
+        if (constate === "ici") await forgetDevice(queryClient, expiree ? { expiree, memoire } : {});
+        else if (expiree && compte && readLastUser() === null) {
+          const reunir = await reunirPlanches();
+          await localStore.miseDeCoteAjouter((lignes) => ranger(lignes, compte, memoire, reunir));
+        }
       } finally {
         if (numero === lecture.current) setLoading(false);
       }
@@ -182,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const u = await api.me().catch(() => fromLogin);
     const previous = readLastUser();
     if (previous && previous.id !== u.id) await forgetDevice(queryClient);
+    await rendreMiseDeCote(u.id);
     rendreCleMaptiler(u.id);
     localStore.setOwner(u.id);
     setUser(u);
@@ -193,6 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     const numero = lecture.current;
     const perimee = () => cancelled || numero !== lecture.current;
+    void localStore.miseDeCoteElaguer(encoreValables);
     api
       .me()
       .then(async (u) => {
@@ -200,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // La session ouverte n'est pas celle du dernier utilisateur connu : ce qu'il a laissé sur l'appareil est oublié.
         const previous = readLastUser();
         if (previous && previous.id !== u.id) await forgetDevice(queryClient);
+        await rendreMiseDeCote(u.id);
         if (perimee()) return;
         rendreCleMaptiler(u.id);
         localStore.setOwner(u.id);
@@ -215,7 +245,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // serveur re-vérifiera la session, et un 401 réel ramènera à la connexion.
         if (forgetsSession(err)) {
           // Session expirée ou révoquée : ce que le compte précédent a laissé sur l'appareil est oublié (défaut PR #1).
-          await forgetDevice(queryClient);
+          // Simplement expirée : ce qui n'était pas envoyé attend ce compte, sept jours au plus.
+          await forgetDevice(queryClient, { expiree: estExpirationSimple(err) });
           return;
         }
         const last = readLastUser();
@@ -259,7 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}{user && <AvisMiseDeCote />}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

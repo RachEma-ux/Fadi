@@ -109,6 +109,8 @@ export interface StudioContexteEntry {
   luA: string;
 }
 
+/** Clés de `mise-de-cote.ts` (suivies de l'identifiant du compte) dans la table `keyValue`. */
+export const PREFIXE_MISE_DE_COTE = "mise-de-cote:";
 /** Clé du brouillon local de la Planche d'un projet (table `keyValue`, `modules/atelier/nouveau/planche/brouillon.ts`). */
 export const cleBrouillonPlanche = (projectId: string): string => `planche-brouillon:${projectId}`;
 
@@ -412,11 +414,47 @@ export const localStore = {
    * oublié — lots de l'Atelier (y compris non synchronisés), modèles mis en cache, cache des requêtes, Studio. Rien n'est
    * rejoué ni montré sous un autre compte. Les files en mémoire sont vidées aussi.
    */
-  oublierTout: async () => {
+  /** `deCote` (session simplement expirée, `mise-de-cote.ts`) : seules lignes laissées ; sans lui, tout ce qui était de côté part aussi. */
+  oublierTout: async (deCote?: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => {
     localStore.oublierMemoire();
     await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
+      const gardees = deCote ? deCote(await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray()) : [];
       await d.lots.clear(); await d.modelCache.clear(); await d.keyValue.clear(); await d.studioBrouillons.clear(); await d.studioContextes.clear(); await d.comPhotos.clear();
-    }), undefined);
+      if (gardees.length) await d.keyValue.bulkPut(gardees);
+    }), undefined, "oublierTout");
+  },
+  /** Un second onglet du même compte ajoute ce qu'il tenait en mémoire à ce que le premier a rangé ; rien d'autre n'est touché. */
+  miseDeCoteAjouter: (deCote: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
+    await d.keyValue.bulkPut(deCote(await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray()));
+  }), undefined, "miseDeCoteAjouter"),
+  /** Mises de côté trop anciennes, effacées à l'ouverture de l'application. */
+  miseDeCoteElaguer: (valables: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
+    const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
+    const gardees = new Set(valables(lignes).map((l) => l.key));
+    await d.keyValue.bulkDelete(lignes.filter((l) => !gardees.has(l.key)).map((l) => l.key));
+  }), undefined, "miseDeCoteElaguer"),
+  /** Retour d'un compte : toutes les mises de côté sont retirées ; celle que `choisir` rend reprend sa place, en une transaction. */
+  miseDeCotePrendre: <C>(choisir: (lignes: KeyValueEntry[]) => { contenu: C; planches: Readonly<Record<string, string>>; lots: readonly LotEntry[]; reunir: ((presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) | null } | null) =>
+    safe((d) => d.transaction("rw", d.keyValue, d.lots, async () => {
+      const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
+      const rendu = choisir(lignes);
+      await d.keyValue.bulkDelete(lignes.map((l) => l.key));
+      if (!rendu) return null;
+      const cles = Object.keys(rendu.planches);
+      const presentes: Record<string, string> = {};
+      for (const l of await d.keyValue.bulkGet(cles)) if (l) presentes[l.key] = l.value;
+      const posees = Object.keys(presentes).length && rendu.reunir ? rendu.reunir(presentes, rendu.planches) : rendu.planches;
+      const updatedAt = new Date().toISOString();
+      await d.keyValue.bulkPut(Object.entries(posees).map(([key, value]) => ({ key, value, updatedAt })));
+      await d.lots.bulkPut([...rendu.lots]);
+      return rendu.contenu;
+    }), null as C | null, "miseDeCotePrendre"),
+  /** Lots de l'Atelier de ce compte que le serveur n'a pas acceptés, tous projets ; ceux pas encore écrits sur le disque compris. */
+  lotsNonEnvoyes: async (userId: string): Promise<LotEntry[]> => {
+    const lots = new Map((await checked((d) => d.lots.toArray())).map((l) => [l.id, l]));
+    for (const l of dirtyLots.values()) lots.set(l.id, l);
+    for (const id of removedLots.keys()) lots.delete(id);
+    return [...lots.values()].filter((l) => l.userId === userId && l.etat !== "synchronise");
   },
   /** Files en mémoire de cet onglet seulement (compte changé dans un autre onglet) : la base partagée n'est pas touchée. */
   oublierMemoire: () => {

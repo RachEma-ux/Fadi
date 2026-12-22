@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from "express";
 import { parse } from "cookie";
-import { resolveSession, sessionTokenFrom, setSessionCookie, type SessionUser } from "../lib/auth.js";
+import { resolveSession, sessionSimplementExpiree, sessionTokenFrom, setSessionCookie, type SessionUser } from "../lib/auth.js";
 
 declare module "express-serve-static-core" {
   interface Request {
     user?: SessionUser | undefined;
     /** Jeton du cookie de session présenté (jamais journalisé ni stocké). */
     sessionToken?: string | undefined;
+    /** Le jeton présenté est celui d'une session qui a simplement expiré (ni révoquée, ni compte fermé ou suspendu). */
+    sessionExpiree?: boolean | undefined;
   }
 }
 
@@ -23,12 +25,19 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
   const presented = sessionTokenFrom(cookies);
   req.sessionToken = presented?.token;
   req.user = (await resolveSession(presented?.token)) ?? undefined;
+  if (!req.user) req.sessionExpiree = await sessionSimplementExpiree(presented?.token);
   if (req.user && presented?.legacy) {
     // Plafond inconnu ici sans relecture : le cookie dure 30 jours au plus, la session serveur fait foi à chaque requête.
     setSessionCookie(res, presented.token, new Date(Date.now() + 30 * 24 * 3_600_000));
   }
   next();
 }
+
+/**
+ * Corps du 401. `expiree` seulement après une expiration simple : l'appareil met alors de côté, pour ce compte, ce qui
+ * n'est pas encore envoyé ; sans lui (déconnexion, révocation, compte suspendu ou fermé, session inconnue), il efface tout.
+ */
+export const refusSansSession = (req: Pick<Request, "sessionExpiree">) => ({ error: "authentication_required", ...(req.sessionExpiree ? { expiree: true } : {}) });
 
 /**
  * Bloque la requête (401) si personne n'est connecté. C'est la SEULE
@@ -38,7 +47,7 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
  */
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {
-    res.status(401).json({ error: "authentication_required" });
+    res.status(401).json(refusSansSession(req));
     return;
   }
   next();
