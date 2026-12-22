@@ -47,7 +47,7 @@ describe("Studio 06 autonome", () => {
   it("ouvre la route économique sans identifiant et refuse les paramètres", () => {
     const carte = CARTES_CONSOLE.find(c => c.id === "analyse-economique");
     expect(carte?.chemin).toBe("/studio/analyse-economique");
-    expect(lire(carte!.chemin)).toEqual({ vue: "analyse-economique" });
+    expect(lire(carte!.chemin)).toEqual({ vue: "analyse-economique", etude: null });
     for (const suffixe of ["?projectId=p1", "?onglet=analyser", "/p1"]) {
       expect(lire(carte!.chemin + suffixe).vue).toBe("inconnue");
     }

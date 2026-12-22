@@ -1,5 +1,5 @@
-import { studioRingSimple, studioSignedArea } from "../courbes.js";
-import { prism, type Geometrie3d } from "../exporteurs/maillage.js";
+import { studioRingSimple, studioSegmentsTouch, studioSignedArea, studioTriangulate } from "../courbes.js";
+import { prism, prismeAvecVides, type Geometrie3d } from "../exporteurs/maillage.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { array, fail, finite, identifier, layerRef, point, record, same } from "../noyau/validation.js";
 import type { StudioTransformation } from "../transformations.js";
@@ -19,7 +19,7 @@ import type { StudioBeam, StudioColumn, StudioSlab, StudioStructuralElement } fr
 /** Borne technique (pas une valeur métier) : dimensions finies, loin de tout débordement flottant. */
 const BORNE = 1e6;
 /** Contour de dalle : borne technique de contrôle (simplicité du contour). */
-export const STUDIO_LIMITES_STRUCTURE = Object.freeze({ contourSommets: 1024 } as const);
+export const STUDIO_LIMITES_STRUCTURE = Object.freeze({ contourSommets: 1024, vides: 1024 } as const);
 
 const net = (v: number) => (Object.is(v, -0) ? 0 : Math.abs(v) < 1e-15 ? 0 : v);
 const pt = (x: number, y: number): StudioPoint => ({ x: net(x), y: net(y) });
@@ -65,20 +65,109 @@ export function validerPoutre(value: unknown, path: string): StudioBeam {
   };
 }
 
+function anneauDalle(value: unknown, path: string, nom: string): StudioPoint[] {
+  const raw = array(value, path);
+  if (raw.length < 3) fail(path, "trois sommets au moins attendus");
+  if (raw.length > STUDIO_LIMITES_STRUCTURE.contourSommets) fail(path, `${STUDIO_LIMITES_STRUCTURE.contourSommets} sommets au plus (borne technique de contrôle)`);
+  const ring = raw.map((p, i) => point(p, `${path}[${i}]`));
+  for (const [i, p] of ring.entries()) if (Math.abs(p.x) > BORNE || Math.abs(p.y) > BORNE) fail(`${path}[${i}]`, "coordonnée de 1 000 000 m au plus en valeur absolue");
+  for (let i = 0; i < ring.length; i++) if (same(ring[i]!, ring[(i + 1) % ring.length]!)) fail(`${path}[${(i + 1) % ring.length}]`, "sommets consécutifs confondus");
+  if (!studioRingSimple(ring)) fail(path, `${nom} fermé simple attendu (sans croisement, aire non nulle)`);
+  return ring;
+}
+
 export function validerDalle(value: unknown, path: string): StudioSlab {
-  const o = record(value, ["id", "type", "contour", "thickness", "base"], path, ["layerId", "niveauId"]);
+  const o = record(value, ["id", "type", "contour", "thickness", "base"], path, ["layerId", "niveauId", "holes", "statutEpaisseur"]);
   if (o.type !== "slab") fail(`${path}.type`, "dalle attendue");
-  const raw = array(o.contour, `${path}.contour`);
-  if (raw.length < 3) fail(`${path}.contour`, "trois sommets au moins attendus");
-  if (raw.length > STUDIO_LIMITES_STRUCTURE.contourSommets) fail(`${path}.contour`, `${STUDIO_LIMITES_STRUCTURE.contourSommets} sommets au plus (borne technique de contrôle)`);
-  const contour = raw.map((p, i) => point(p, `${path}.contour[${i}]`));
-  for (const [i, p] of contour.entries()) if (Math.abs(p.x) > BORNE || Math.abs(p.y) > BORNE) fail(`${path}.contour[${i}]`, "coordonnée de 1 000 000 m au plus en valeur absolue");
-  for (let i = 0; i < contour.length; i++) if (same(contour[i]!, contour[(i + 1) % contour.length]!)) fail(`${path}.contour[${(i + 1) % contour.length}]`, "sommets consécutifs confondus");
-  if (!studioRingSimple(contour)) fail(`${path}.contour`, "contour fermé simple attendu (sans croisement, aire non nulle)");
+  const contour = anneauDalle(o.contour, `${path}.contour`, "contour");
+  let holes: StudioPoint[][] | undefined;
+  if (Object.hasOwn(o, "holes")) {
+    const raw = array(o.holes, `${path}.holes`);
+    if (raw.length > STUDIO_LIMITES_STRUCTURE.vides) fail(`${path}.holes`, `${STUDIO_LIMITES_STRUCTURE.vides} vides au plus (borne technique de contrôle)`);
+    holes = raw.map((h, i) => anneauDalle(h, `${path}.holes[${i}]`, "vide"));
+    const motif = motifVidesDalle(contour, holes);
+    if (motif) fail(`${path}.holes[${motif.indice}]`, motif.raison);
+  }
+  if (Object.hasOwn(o, "statutEpaisseur") && o.statutEpaisseur !== "representation") fail(`${path}.statutEpaisseur`, "statut d'épaisseur « representation » attendu (ou absent)");
   return {
     id: identifier(o.id, `${path}.id`), type: "slab", ...layerRef(o, path), ...niveauRef(o, path), contour,
-    thickness: positif(o.thickness, `${path}.thickness`, "épaisseur"), base: cote(o.base, `${path}.base`),
+    ...(holes ? { holes } : {}),
+    thickness: positif(o.thickness, `${path}.thickness`, "épaisseur"),
+    ...(o.statutEpaisseur === "representation" ? { statutEpaisseur: "representation" as const } : {}),
+    base: cote(o.base, `${path}.base`),
   };
+}
+
+// ——— Vides d'une dalle (LOD-S2) ———
+
+/** Position d'un point par rapport à un anneau simple : strictement dedans, sur le bord, ou dehors (calcul exact). */
+export function positionDansAnneau(q: StudioPoint, ring: readonly StudioPoint[]): "dedans" | "bord" | "dehors" {
+  let dedans = false;
+  for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+    const a = ring[i]!, b = ring[k]!;
+    if (studioSegmentsTouch(a, b, q, q)) return "bord";
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) dedans = !dedans;
+  }
+  return dedans ? "dedans" : "dehors";
+}
+
+/** Croisement propre de deux segments (intérieurs qui se coupent en un point, hors contact et recouvrement). */
+function croisementPropre(a: StudioPoint, b: StudioPoint, c: StudioPoint, d: StudioPoint): boolean {
+  const x = (o: StudioPoint, p: StudioPoint, q: StudioPoint) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const d1 = x(c, d, a), d2 = x(c, d, b), d3 = x(a, b, c), d4 = x(a, b, d);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Un point strictement intérieur d'un anneau simple : centre du premier triangle de sa triangulation. */
+function pointInterieur(ring: readonly StudioPoint[]): StudioPoint {
+  const r = studioSignedArea(ring) < 0 ? [...ring].reverse() : ring;
+  const t = studioTriangulate(r)[0]!;
+  return { x: (r[t[0]]!.x + r[t[1]]!.x + r[t[2]]!.x) / 3, y: (r[t[0]]!.y + r[t[1]]!.y + r[t[2]]!.y) / 3 };
+}
+
+/**
+ * Le bord de `a` entre-t-il dans l'intérieur de `b` ? Chaque côté de `a` est coupé aux sommets de `b` qu'il porte ; le
+ * milieu de chaque morceau est situé par rapport à `b`. Un intérieur de `a` contenu dans `b` est aussi détecté.
+ */
+function entreDans(a: readonly StudioPoint[], b: readonly StudioPoint[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]!, q = a[(i + 1) % a.length]!;
+    if (positionDansAnneau(p, b) === "dedans") return true;
+    const dx = q.x - p.x, dy = q.y - p.y, l2 = dx * dx + dy * dy;
+    const ts = [0, 1, ...b.filter((v) => studioSegmentsTouch(p, q, v, v)).map((v) => ((v.x - p.x) * dx + (v.y - p.y) * dy) / l2)].sort((u, v) => u - v);
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1]! - ts[k]! <= 0) continue;
+      const t = (ts[k]! + ts[k + 1]!) / 2;
+      if (positionDansAnneau({ x: p.x + t * dx, y: p.y + t * dy }, b) === "dedans") return true;
+    }
+  }
+  return positionDansAnneau(pointInterieur(a), b) !== "dehors";
+}
+
+/**
+ * Motif de refus des vides d'une dalle, ou null s'ils sont admis : chaque vide est strictement intérieur au contour
+ * (aucun contact avec lui) ; deux vides ont des intérieurs disjoints (ils peuvent se toucher, jamais se recouvrir), ce
+ * qui garantit que l'aire nette ne compte aucune surface deux fois.
+ */
+export function motifVidesDalle(contour: readonly StudioPoint[], vides: readonly (readonly StudioPoint[])[]): { indice: number; raison: string } | null {
+  for (const [i, v] of vides.entries()) {
+    if (v.some((p) => positionDansAnneau(p, contour) !== "dedans")) return { indice: i, raison: "vide hors du contour de la dalle ou au contact de son bord" };
+    for (let k = 0; k < v.length; k++) for (let j = 0; j < contour.length; j++) {
+      if (studioSegmentsTouch(v[k]!, v[(k + 1) % v.length]!, contour[j]!, contour[(j + 1) % contour.length]!)) return { indice: i, raison: "vide hors du contour de la dalle ou au contact de son bord" };
+    }
+  }
+  for (let i = 0; i < vides.length; i++) for (let j = 0; j < i; j++) {
+    const a = vides[i]!, b = vides[j]!;
+    let croise = false;
+    for (let k = 0; k < a.length && !croise; k++) for (let m = 0; m < b.length && !croise; m++) croise = croisementPropre(a[k]!, a[(k + 1) % a.length]!, b[m]!, b[(m + 1) % b.length]!);
+    if (croise || entreDans(a, b) || entreDans(b, a)) return { indice: i, raison: `vide qui recouvre le vide ${j}` };
+  }
+  return null;
+}
+
+/** Aire nette en plan d'une dalle : aire du contour moins celle des vides (d'intérieurs disjoints par validation). */
+export function aireNetteDalle(e: Pick<StudioSlab, "contour" | "holes">): number {
+  return Math.abs(studioSignedArea(e.contour)) - (e.holes ?? []).reduce((s, h) => s + Math.abs(studioSignedArea(h)), 0);
 }
 
 // ——— Géométrie dérivée ———
@@ -117,29 +206,35 @@ export function cotesStructurelles(e: StudioStructuralElement): { zMin: number; 
 /** Volume dérivé : prisme droit sur l'emprise, repère `local-3d`. */
 export function volumeStructurel(e: StudioStructuralElement): Geometrie3d {
   const { zMin, zMax } = cotesStructurelles(e);
+  if (e.type === "slab" && e.holes?.length) return prismeAvecVides(e.contour, e.holes, zMin, zMax);
   return prism(empriseStructurelle(e), zMin, zMax, e.type !== "slab");
 }
 
 /** Métré d'un élément structurel, des seules valeurs saisies, sans arrondi (aucune masse, aucun matériau). */
 export interface MetreStructurel {
-  /** Poteau : hauteur ; poutre : hauteur de section ; dalle : épaisseur (m). */
-  hauteur: number;
+  /**
+   * Poteau : hauteur ; poutre : hauteur de section ; dalle : épaisseur (m). Null pour une dalle dont l'épaisseur n'est
+   * qu'une représentation (`statutEpaisseur`) : non évaluée.
+   */
+  hauteur: number | null;
   /** Poutre : longueur de l'axe (m) ; absente sinon. */
   longueur?: number;
-  /** Dalle : aire du contour (m²) et périmètre (m). */
+  /** Dalle : aire nette en plan, contour moins vides (m²), et périmètre du contour (m). */
   surface?: number;
   perimetre?: number;
   /** Section (m²) d'un poteau ou d'une poutre. */
   section?: number;
-  volume: number;
+  /** Null quand l'épaisseur d'une dalle n'est qu'une représentation : aucun volume n'en est dérivé. */
+  volume: number | null;
 }
 
 export function metreStructurel(e: StudioStructuralElement): MetreStructurel {
   if (e.type === "column") { const section = e.width * e.depth; return { hauteur: e.height, section, volume: section * e.height }; }
   if (e.type === "beam") { const { longueur } = axePoutre(e), section = e.width * e.height; return { hauteur: e.height, longueur, section, volume: section * longueur }; }
-  const surface = Math.abs(studioSignedArea(e.contour));
+  const surface = aireNetteDalle(e);
   let perimetre = 0;
   for (let i = 0; i < e.contour.length; i++) { const a = e.contour[i]!, b = e.contour[(i + 1) % e.contour.length]!; perimetre += Math.hypot(b.x - a.x, b.y - a.y); }
+  if (e.statutEpaisseur === "representation") return { hauteur: null, surface, perimetre, volume: null };
   return { hauteur: e.thickness, surface, perimetre, volume: surface * e.thickness };
 }
 
@@ -165,5 +260,6 @@ export function transformerStructurel<T extends StudioStructuralElement>(e: T, t
   if (e.type === "column") return { ...e, id, position: t.point(e.position), rotation: angleNormalise(t.angle(e.rotation)), width: e.width * t.facteur, depth: e.depth * t.facteur, height: e.height * k, base: pur(e.base * k) } as T;
   if (e.type === "beam") return { ...e, id, start: t.point(e.start), end: t.point(e.end), width: e.width * t.facteur, height: e.height * k, base: pur(e.base * k) } as T;
   const contour = e.contour.map(t.point);
-  return { ...e, id, contour: t.miroir ? contour.reverse() : contour, thickness: e.thickness * k, base: pur(e.base * k) } as T;
+  const holes = e.holes?.map((h) => { const r = h.map(t.point); return t.miroir ? r.reverse() : r; });
+  return { ...e, id, contour: t.miroir ? contour.reverse() : contour, ...(holes ? { holes } : {}), thickness: e.thickness * k, base: pur(e.base * k) } as T;
 }

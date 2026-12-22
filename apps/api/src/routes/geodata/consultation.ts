@@ -5,11 +5,12 @@
  */
 import { Router, type Request, type Response } from "express";
 import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
+import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
+import { entreesCatalogueOsm } from "./osm-emprise.js";
 
 export const consultationRouter = Router();
 
@@ -94,9 +95,9 @@ const COLONNES_COUCHE = `c.id AS couche_id, c.titre AS couche_titre, c.descripti
      FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif, ${COLONNES_VERSION}`;
 
 /** Couche consultable par l'espace, sinon `null` (absente, privée d'un tiers, retirée : même réponse). */
-export async function coucheConsultable(espaceId: string, coucheId: string) {
+export async function coucheConsultable(espaceId: string, coucheId: string, ex?: Executeur) {
   const [r] = await requete(`SELECT ${COLONNES_COUCHE} FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
-    WHERE c.id = $2 AND ${VERSION_CONSULTABLE("v", "$1")}`, [espaceId, coucheId]);
+    WHERE c.id = $2 AND ${VERSION_CONSULTABLE("v", "$1")}`, [espaceId, coucheId], ex);
   return r ?? null;
 }
 
@@ -124,8 +125,11 @@ consultationRouter.get("/catalogue", async (req, res) => {
   const page = lignes.slice(0, 200);
   const ind = await indicateursDe(page.map((l) => l["couche_id"] as string));
   // Versions plus récentes publiées pour une même source : signalées, jamais substituées (INV-07).
+  // GEO-OSM : les couches OpenStreetMap lues à l'emprise (mailles déjà lues) en tête de la première page, sans recherche
+  // ni version demandée ; elles ne sont pas dans les tables des versions (leurs objets vivent dans le cache des mailles).
+  const osm = debut === 0 && q === "" && version === null ? await entreesCatalogueOsm(espaceId) : [];
   res.json({
-    couches: page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] })),
+    couches: [...osm, ...page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] }))],
     suivant: lignes.length > page.length ? debut + page.length : null,
   });
 });

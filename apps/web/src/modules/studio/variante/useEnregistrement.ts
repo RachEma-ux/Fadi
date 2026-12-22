@@ -29,7 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioContext } from "../../../lib/api";
 import { readLastUser, useAuth } from "../../../lib/auth-context";
 import { isNetworkError } from "../../../lib/reachability";
-import { accuserLot, commandesNonEnvoyees, enveloppeSuivante, envoiPartiel, planEnvoi, type PlanEnvoi } from "../import/envoi";
+import { accuserLot, commandesNonEnvoyees, nomsDesCommandes, separerLourdes, enveloppeSuivante, envoiPartiel, planEnvoi, type PlanEnvoi } from "../import/envoi";
 import { appliquerBrouillon, avecPlancher, commandesEnAttente, creerBrouillon, type Brouillon } from "../planche2d/brouillon";
 import { navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
 import { cleVariante, identifiantsCites, reporterSurTete, restaurerBrouillon, versHorsLigne, type ApercuHorsLigne, type ConflitHorsLigne, type RejetHorsLigne } from "../hors-ligne/persistance";
@@ -182,18 +182,34 @@ export function useEnregistrement(o: OptionsEnregistrement) {
   }, [rejouer]);
 
   async function save() {
-    const { projectId, studyId, variantId, context, brouillon, alive, setError, setInfo } = o;
+    const { projectId, studyId, variantId, context, alive, setError, setInfo } = o;
+    let brouillon = o.brouillon;
     if (!context || !brouillon || o.autonome || o.historical || saving.current || horsJeu.current) return;
     if (envelope.current && !proprietaire()) {
       // Un autre compte s'est connecté entre-temps : rien n'est envoyé sous son nom.
       setBlocked(true); setError("La session de cet appareil a changé : le brouillon hors ligne n’est pas envoyé sous un autre compte.");
       return;
     }
+    // Une commande plus lourde qu'une enveloppe ne partirait jamais : elle reste dans le brouillon, nommée ; le reste part.
+    let lourd = "", couvertsLourd: number | null = null;
+    if (!envelope.current) {
+      const t = separerLourdes(commandesEnAttente(brouillon));
+      if (t.lourdes.length) {
+        const noms = nomsDesCommandes(t.lourdes);
+        let separe: Brouillon | null = null;
+        try { if (t.reste.length) separe = appliquerBrouillon(appliquerBrouillon(creerBrouillon(context.revision.document), t.reste), t.retenues); }
+        catch { /* le reste dépend de l'objet trop lourd : rien ne part */ }
+        if (!separe) { setInfo(""); setError(`Objet trop lourd pour être enregistré : ${noms}. Rien n’a été enregistré. Annulez cet ajout ou simplifiez l’objet, puis enregistrez.`); return; }
+        brouillon = separe; couvertsLourd = 1;
+        lourd = `Objet trop lourd pour être enregistré : ${noms}. Il reste dans le brouillon, tout le reste est enregistré. Annulez cet ajout ou simplifiez l’objet, puis enregistrez.`;
+        o.surRebase(context, separe);
+      }
+    }
     saving.current = true;
     setPending(true); setError(""); setInfo("");
     // Un nouvel essai après une erreur réseau rejoue le même lot (même requestId) : jamais de double effet. Au-delà de
     // 500 commandes, les lots partent dans l'ordre, chacun sur la révision produite par le précédent.
-    if (!envelope.current) { poserPlan(planEnvoi(commandesEnAttente(brouillon), context.revision.id, () => crypto.randomUUID()), brouillon.pas.length); dernierAccuse.current = null; }
+    if (!envelope.current) { poserPlan(planEnvoi(brouillon.pas.slice(0, couvertsLourd ?? undefined).flat(), context.revision.id, () => crypto.randomUUID()), couvertsLourd ?? brouillon.pas.length); dernierAccuse.current = null; }
     const couverts = pasCouverts.current;
     // Pas dessinés hors ligne après l'enveloppe en attente : ils repartiront ensuite, sur la révision qu'elle produit.
     const suite = brouillon.pas.slice(couverts);
@@ -230,6 +246,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
         o.surRebase(accuse, rebase);
         await conserver(accuse, rebase, null, null);
         if (cle && userId) void memoriserContexte(cle, userId, accuse);
+        if (lourd) setError(lourd);
         return;
       }
       // A replay acknowledges its original revision, which may no longer be the head.

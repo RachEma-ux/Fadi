@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { creerFileVignettesScenes } from './vignettes-scenes';
+import { PAUSE_VIGNETTES, creerFileVignettesScenes, planifierApresPause } from './vignettes-scenes';
 
 function banc() {
   const jobs = new Set<() => void>();
@@ -117,5 +117,41 @@ describe('file de vignettes de scènes', () => {
     await livrer(new Blob(['ok']));
     expect(capturer).toHaveBeenCalledTimes(2);
     expect(publier).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('pause entre deux vignettes', () => {
+  it('attend la pause, puis la fin du geste, et s’annule', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (job: () => void) => setTimeout(job, 0));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    try {
+      let occupee = true;
+      const job = vi.fn();
+      const planifier = planifierApresPause(() => occupee);
+      planifier(job);
+      vi.advanceTimersByTime(PAUSE_VIGNETTES * 10);
+      expect(job).not.toHaveBeenCalled();
+      occupee = false;
+      vi.advanceTimersByTime(PAUSE_VIGNETTES + 1);
+      expect(job).toHaveBeenCalledTimes(1);
+      planifier(job)();
+      vi.advanceTimersByTime(PAUSE_VIGNETTES * 10);
+      expect(job).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('retire une demande qui attend, jamais une capture commencée', () => {
+    const { file, capturer, image, jobs } = banc();
+    file.demander('a', 'r1');
+    expect(file.retirerAttente('a')).toBe(true);
+    expect(jobs.size).toBe(0);
+    file.demander('b', 'r1');
+    image();
+    expect(file.retirerAttente('b')).toBe(false);
+    expect(capturer.mock.calls).toEqual([['b', 'r1']]);
   });
 });

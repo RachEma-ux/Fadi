@@ -49,6 +49,13 @@ describe("transfert de la Console vers un projet", () => {
     expect(appels.lots.map((l) => l.requestId)).toEqual([...ids]);
   });
 
+  it("une commande plus lourde qu'une enveloppe est refusée avant de créer l'étude", async () => {
+    const { client, appels } = faux();
+    const lourde = { toolId: "studio.calque.creer", params: { id: "x", name: "x".repeat(250_000), visible: true, locked: false } } as const;
+    await expect(transfererVersProjet({ client, projectId: "P1", nom: "É", commandes: [commande(0), lourde], requestId: "q1", etat: { current: null } })).rejects.toThrow(RangeError);
+    expect(appels.creations).toEqual([]);
+  });
+
   it("un échec à la création ne laisse aucun état : le rejeu repart de la création, même requestId", async () => {
     const etat: { current: EtatTransfert | null } = { current: null };
     const client: ClientTransfert = { createStudioStudy: async () => { throw new Error("réseau"); }, studioCommands: async () => ctx("r1") };

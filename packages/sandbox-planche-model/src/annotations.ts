@@ -116,7 +116,7 @@ export type Cote =
        * sur l'altitude de l'Emplacement, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
        */
       readonly altitudeZero?: number;
-      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché à la place de « NGF ». */
+      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché après la valeur. */
       readonly systeme?: string;
     })
   /** (Cas 2, lot 1) Cote de pente entre deux points : dénivelé / distance horizontale en %, flèche dans le sens de la descente. */
@@ -275,6 +275,8 @@ export interface CorrespondanceImport {
   readonly format: "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
   readonly fichier: string;
   readonly metresParUnite: number;
+  /** Import IFC : chaque objet porte son origine (`donnees.ifc.origine`) ; absent pour un import antérieur au 22 décembre 2026. */
+  readonly origines?: true;
 }
 
 /** Capture de repère d'une scène (chantier Axes, AX-3). */

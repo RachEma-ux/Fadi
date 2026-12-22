@@ -1,3 +1,4 @@
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import { ref, refs, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte } from "../exporteurs/ifc-step.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { lateraux } from "./geometrie.js";
@@ -94,14 +95,20 @@ function structureIfc(e: StudioStructuralElement, c: IfcContexte, p: IfcOutilsPr
     res.poutres++;
   } else {
     placement = c.placed(0, 0, e.base);
-    item = c.arbitrarySolid(e.contour, e.thickness);
+    // Vides mitoyens (IP-1b) : écrits réunis quand la surface nette est un contour simple ; le compte « Voids » reste déclaré.
+    const nette = e.holes?.length ? surfaceNetteDalle(e.contour, e.holes) : null;
+    item = nette?.reunis && !nette.motif ? c.arbitrarySolid(nette.anneaux[0]!, e.thickness, undefined, nette.anneaux.slice(1)) : c.arbitrarySolid(e.contour, e.thickness, undefined, e.holes);
     entite = "IFCSLAB"; pset = "Fadi_StudioSlab";
-    props = [p.prop("Thickness", p.length(e.thickness)), p.prop("Base", p.length(e.base)), p.prop("ContourVertices", `IFCINTEGER(${e.contour.length})`), p.prop("Area", `IFCAREAMEASURE(${studioStepReal(m.surface ?? 0)})`)];
+    // Épaisseur de représentation (LOD-S2) : écrite comme telle, jamais comme épaisseur ; aucun volume n'en est dérivé.
+    const epaisseur = e.statutEpaisseur === "representation"
+      ? [p.prop("RepresentationThickness", p.length(e.thickness)), p.prop("ThicknessStatus", p.label("representation"))]
+      : [p.prop("Thickness", p.length(e.thickness))];
+    props = [...epaisseur, p.prop("Base", p.length(e.base)), p.prop("ContourVertices", `IFCINTEGER(${e.contour.length})`), ...(e.holes?.length ? [p.prop("Voids", `IFCINTEGER(${e.holes.length})`)] : []), p.prop("Area", `IFCAREAMEASURE(${studioStepReal(m.surface ?? 0)})`)];
     res.dalles++;
   }
   const rep = s.add(`IFCSHAPEREPRESENTATION(${ref(c.body)},'Body','SweptSolid',${refs([item])})`);
   const element = s.add(`${entite}(${c.gid(e.id)},$,${studioStepString(e.id)},${studioStepString("Élément structurel Studio : géométrie seulement, aucune vérification structurelle")},$,${ref(placement)},${ref(c.shape([rep]))},${studioStepString(e.id)},.NOTDEFINED.)`);
-  p.pset(`structure|${e.id}`, pset, element, [p.prop("StudioId", p.label(e.id)), ...props, p.prop("Volume", `IFCVOLUMEMEASURE(${studioStepReal(m.volume)})`)]);
+  p.pset(`structure|${e.id}`, pset, element, [p.prop("StudioId", p.label(e.id)), ...props, ...(m.volume !== null ? [p.prop("Volume", `IFCVOLUMEMEASURE(${studioStepReal(m.volume)})`)] : [])]);
   res.construits.push({ element, item, layerId: e.layerId ?? STUDIO_DEFAULT_LAYER_ID, ...(e.niveauId !== undefined ? { niveauId: e.niveauId } : {}) });
   res.entites.set(e.id, element);
 }

@@ -28,6 +28,7 @@ export const LIBELLE_MOTIF: Readonly<Record<MotifNonEvalue, string>> = {
   "non-extrude": "non extrudé", "epaisseur-non-declaree": "épaisseur non déclarée",
   "type-non-pris-en-charge": "type non pris en charge par le métré", "geometrie-invalide": "géométrie illisible",
   "contour-non-simple": "contour qui se croise : surface non définie", "contour-non-controle": "contour trop détaillé pour être contrôlé",
+  "epaisseur-representation": "épaisseur de représentation seulement : épaisseur structurelle non évaluée",
 };
 export const LIBELLE_REFUS: Readonly<Record<RefusAjustement, string>> = {
   "objet-inconnu": "objet absent du métré", "grandeur-non-applicable": "grandeur sans objet pour cet objet",

@@ -71,8 +71,8 @@ export class Traducteur {
         }
       } else this.exact.set(normaliser(fr).trim(), en);
     }
-    // Les motifs les plus longs (les plus précis) d'abord ; à indice égal, celui qui a le plus de lettres littérales
-    // (« Disponibles : plus de {0} · plafond {1} » passe avant « Disponibles : plus de {0} », qui capturerait la suite).
+    // Les motifs les plus longs (les plus précis) d'abord ; à indice égal, celui qui a le plus de lettres littérales :
+    // « … révision {0}, zone révision {1} » passe avant « … révision {0} », dont la valeur avalerait la suite.
     this.motifs.sort((a, b) => b.indice.length - a.indice.length || b.lettres - a.lettres);
   }
 

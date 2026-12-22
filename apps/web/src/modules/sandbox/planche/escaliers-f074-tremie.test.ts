@@ -58,7 +58,8 @@ it("F07.4 P3 : union Manifold des formes radiales ; l'hélicoïdal de plus d'un 
     const perce=ok(percerTremieLiee(m.modele,dalle.id,q.contour,m.occurrence)).modele;
     expect(proposerTremieFormeEscalier(perce,m.occurrence,plans)).toEqual({etat:"deja-percee",dalle:dalle.id});
   }
-});
+// Trois unions Manifold : 2,3 s seul, plus de 5 s (délai par défaut) quand plusieurs suites tournent ensemble.
+},30_000);
 
 it("F07.4 P3 : courbe sur tracé, dalle intermédiaire et dalle d’arrivée percées en un seul geste confirmé",async()=>{
   const plans=(await chargerBooleens()).plans!;

@@ -201,6 +201,16 @@
   object-fit: contain;
 }
 
+/* Vignette pas encore calculée : son cadre vide, à la même taille. */
+.planche-liste-scenes-attente {
+  display: block;
+  inline-size: 80px;
+  max-inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px dashed var(--atelier-ligne);
+  border-radius: 4px;
+}
+
 .planche-liste-scenes .planche-liste-scenes-grille-mobile {
   display: none;
 }
@@ -220,6 +230,9 @@
     grid-column: 1 / -1;
   }
 
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-attente {
+    inline-size: 100%;
+  }
   .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-vignette {
     inline-size: 100%;
     block-size: auto;

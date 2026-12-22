@@ -4,7 +4,7 @@ import { escalierIntact, niveauFini, type Escalier } from "./escaliers.js";
 import type { ParametresGardeEtudeV2, RiveGardeEscalierV2 } from "./escaliers-garde-corps-v2.js";
 import { construireGeometrieEscalierV2, type ImplantationEscalierV2, type ResultatGeometrieEscalierV2 } from "./escaliers-geometrie-v2.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
+import { composer, modifierAnnotations, rotation, translation, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { signatureGroupe } from "./murs.js";
 
 export interface ObjetEscalierV2 {
@@ -236,6 +236,15 @@ export function ouvrirObjetEscalierV2(m: Modele, occurrence: Id): Readonly<{
 }
 
 
+/** Les pièces de l'escalier sont encore celles que la Planche a construites, même s'il a été déplacé, verrouillé ou groupé. */
+export function piecesEscalierV2Conservees(m: Modele, objet: ObjetEscalierV2, o: Occurrence): boolean {
+  const signe = (x: Occurrence): boolean => signatureNatif({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o.id]: x } } }, o.id, objet.version, objet) === objet.signature;
+  if (signe(o)) return true;
+  // Sans le verrou, à la place où il a été posé : seules ses pièces sont comparées.
+  const { verrouille: _verrou, ...libre } = o, { depart, xM, yM, angleRad } = objet.pose, z = niveauFini(m.annotations?.niveaux?.[depart]) ?? 0;
+  return signe({ ...libre, transformation: composer(translation({ x: xM, y: yM, z }), rotation({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, angleRad)) });
+}
+
 /** Point de lecture unique pour les consommateurs : aucune reclassification des groupes SDK et aucun fallback ambigu. */
 export function lireEscalierNatifParOccurrence(m: Modele, occurrence: Id):
   | { readonly genre: "droit"; readonly objet: Escalier; readonly geometrie: "intacte" | "modifiee" }
@@ -299,14 +308,18 @@ export function modifierObjetEscalierV2(m: Modele, id: Id, parametres: Parametre
   const annotations = avant.liaison ? { ...m.annotations, escaliersV2: {
     ...m.annotations?.escaliersV2, [id]: { ...avant, liaison: undefined },
   } } : m.annotations;
-  if (!d || !sous || !sous.definitions.has(d.id) || d.genre !== "groupe"
-    || ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)) return echec;
+  if (!d || !sous || !sous.definitions.has(d.id) || d.genre !== "groupe") return echec;
+  const viseUnePiece = { ok: false, erreur: "non-evaluee", motif: "une donnée du dessin vise une pièce que la réédition remplace" } as const;
+  if (ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)
+    // Données d'extension portées par la définition racine : elles survivent à la réédition, leurs cibles non.
+    || ancreInterne(d.donnees, sous.ids)) return viseUnePiece;
   for (const autre of Object.values(m.racine.occurrences)) {
     if (autre.id !== occurrence && sous.definitions.has(autre.definition)) return echec;
   }
   for (const externe of Object.values(m.definitions)) {
     if (sous.definitions.has(externe.id)) continue;
-    if (ancreInterne(externe, sous.ids) || Object.values(externe.contenu.occurrences).some(x=>sous.definitions.has(x.definition))) return echec;
+    if (ancreInterne(externe, sous.ids)) return viseUnePiece;
+    if (Object.values(externe.contenu.occurrences).some(x=>sous.definitions.has(x.definition))) return echec;
   }
   const memesParametres = JSON.stringify(parametres) === JSON.stringify(avant.parametres);
   if (memesParametres && declaration === undefined) return { ok: true, modele: m, id, occurrence };

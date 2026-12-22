@@ -6,8 +6,9 @@
  * 27 novembre 2026 : section « Emplacements geoData » — les emplacements enregistrés dans GeoData (bouton « Emplacements
  * Projets » de la carte) se choisissent dans une liste et deviennent l'Emplacement de la Planche (un pas d'historique).
  */
-import { type ChampEmplacement, type Emplacement, lireEmplacement } from "@parcours/sandbox-planche-model";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ChampEmplacement, type Emplacement, lireEmplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { ChoixStatut } from "./panneaux-l5";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_EMPLACEMENT, type Disponibilite, type IdCommandeEmplacement } from "./commandes-objets";
@@ -25,7 +26,7 @@ export interface EmplacementsGeoDataPanneau {
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const texte = (n: number | undefined): string => (n === undefined ? "" : String(n).replace(".", ","));
-const saisieDe = (e: Emplacement | null) => ({ lieu: e?.lieu ?? "", latitude: texte(e?.latitude), longitude: texte(e?.longitude), altitude: texte(e?.altitude), nord: texte(e?.nord) });
+const saisieDe = (e: Emplacement | null) => ({ lieu: e?.lieu ?? "", latitude: texte(e?.latitude), longitude: texte(e?.longitude), altitude: texte(e?.altitude), nord: texte(e?.nord), nordStatut: (e?.nordStatut ?? "") as StatutValeur | "" });
 // Cas 2, lot 5 (n° 5) : l'ancien champ « Altitude » disparaît ; le ±0,00 NGF unique se saisit dans sa section. La valeur
 // déjà enregistrée (sites, GeoData) reste dans la saisie et se conserve.
 const CHAMPS = ["lieu", "latitude", "longitude", "nord"] as const;
@@ -89,10 +90,18 @@ export function PanneauEmplacement({
       {!emplacement && <p className="inspecteur-aide" data-planche-lieu-absent>{t("planche.emplacement.absent")}</p>}
       <div className="planche-debit-reglages">
         {CHAMPS.map((c) => (
-          <label key={c} className="planche-debit-champ">
+          <Fragment key={c}>
+          <label className="planche-debit-champ">
             <span>{t(`planche.emplacement.${c}`)}</span>
-            <input value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value })} data-planche-lieu-champ={c} />
+            <input value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value, ...(c === "nord" ? { nordStatut: "" } : {}) })} data-planche-lieu-champ={c} />
           </label>
+          {c === "nord" && (
+            <label className="planche-debit-champ">
+              <span>{t("planche.emplacement.nord-statut")}</span>
+              <ChoixStatut statut={saisie.nordStatut || null} disabled={lecture} onStatut={(s) => setSaisie({ ...saisie, nordStatut: s ?? "" })} data-planche-lieu-nord-statut="" />
+            </label>
+          )}
+          </Fragment>
         ))}
       </div>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-lieu-erreur={erreur}>{t(`planche.emplacement.erreur.${erreur}`)}</p>}

@@ -12,6 +12,7 @@ import { useWorkspaceNavigation } from "../../lib/workspace-navigation";
 import { useDossierQueries, type DossierQueries, dateLabel, denied, resourceLabel, dossierSubtitle } from "./dossier-data";
 import { completeParcoursList, resolveDossierPrimaryAction, type DossierActionIntent } from "./dossier-state";
 import { useDossierSync } from "./use-dossier-sync";
+import { ContenusDuProjet } from "../projet-contenus/ContenusDuProjet";
 import { RoadmapPreview } from "../pilotage/RoadmapPreview";
 
 export function DossierDashboard({ projectId, applicationHome = false }: { projectId: string; applicationHome?: boolean }) {
@@ -119,6 +120,7 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
       <div><span>Revue technique</span><strong>{reviewText}</strong>{reservations !== null && <small>{reservations} point(s) d’attention calculé(s) · {review?.auditToDocument} point(s) à documenter</small>}</div>
       <div><span>Synchronisation</span><strong>{syncText}</strong><small>Les lectures et la revue sont suivies séparément.</small></div>
     </div>
+    {!applicationHome && <ContenusDuProjet key={projectId} projectId={projectId} peutEcrire={access.canWrite} />}
     {compare && <div className="dossier-comparison" ref={comparison} tabIndex={-1}><ConflictPanel projectId={projectId} />{sync.conflicts === 0 && <p role="status">Aucun conflit à examiner dans ce dossier.</p>}</div>}
     <div className="dossier-grid">
       <div className="dossier-primary">

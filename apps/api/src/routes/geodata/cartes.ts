@@ -12,7 +12,7 @@
 import { Router, type Request } from "express";
 import { COMPOSITION_INITIALE, validerComposition, type Composition } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
-import { newId } from "../../lib/ids.js";
+import { idDeDemande, newId } from "../../lib/ids.js";
 import { controlerStyleCarte, lireStyleCarte, type StyleCarteColorgram } from "../../lib/geodata/colorgram.js";
 
 export const cartesRouter = Router();
@@ -232,10 +232,13 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   const refusees = await referencesRefusees(espaceId, v.composition, c["composition"] as Composition);
   if (refusees.length) return erreur(res, 400, "couche_inaccessible", "Couche inconnue ou non consultable par ce compte.", { couches: refusees });
   const nouveauNom = nomValide(nom) ? nom.trim() : `${String(c["nom"]).slice(0, 110)} (copie)`;
-  const id = newId("gdcarte");
+  // La copie reprend la source telle qu'elle est lue ici : sa révision fait partie de la demande. Renvoyée après une
+  // modification de la source, la même clé crée donc la copie à jour au lieu de rendre l'ancienne comme une réussite.
+  const id = idDeDemande("gdcarte", JSON.stringify([espaceId, req.params.id, Number(c["revision"])]), req.get("idempotency-key"));
   // Une copie est une nouvelle carte : elle n'entre dans aucune collection (une collection référence des cartes choisies).
-  await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6)`,
+  const copies = await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
     [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null]);
+  if (!copies.length) return void res.json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));
   await journal(req.user!.id, "carte.dupliquee", id, "succes", { depuis: req.params.id });
   res.status(201).json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));
 });
@@ -291,12 +294,14 @@ cartesRouter.post("/collections", async (req, res) => {
   if (description !== undefined && !descriptionValide(description)) return erreur(res, 400, "invalid_input", "Description de 2000 caractères au plus.", { champs: ["description"] });
   const liste = cartes === undefined ? [] : await cartesDeLEspace(espaceId, cartes);
   if (!liste) return erreur(res, 400, "invalid_input", "Cartes inconnues dans cet espace, en double ou trop nombreuses.", { champs: ["cartes"] });
-  const id = newId("gdcol");
-  await transaction(async (client) => {
-    await requete("INSERT INTO geodata_collections (id, espace_id, proprietaire_id, nom, description) VALUES ($1, $2, $3, $4, $5)",
+  const id = idDeDemande("gdcol", espaceId, req.get("idempotency-key"));
+  const creee = await transaction(async (client) => {
+    const lignes = await requete("INSERT INTO geodata_collections (id, espace_id, proprietaire_id, nom, description) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING id",
       [id, espaceId, req.user!.id, nom.trim(), typeof description === "string" ? description : ""], client);
-    await ecrireCartes(client, espaceId, id, liste);
+    if (lignes.length) await ecrireCartes(client, espaceId, id, liste);
+    return lignes.length > 0;
   });
+  if (!creee) return void res.json(await lireCollection(espaceId, id));
   await journal(req.user!.id, "collection.creee", id, "succes");
   res.status(201).json(await lireCollection(espaceId, id));
 });

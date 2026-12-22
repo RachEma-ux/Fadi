@@ -128,7 +128,7 @@ export async function resoudreJetonAgentPlanche(entete: string | undefined, main
   const r = await pool.query<{ id: string; proprietaire_id: string; planche_id: string | null }>(
     `SELECT j.id, j.proprietaire_id, j.planche_id
        FROM sandbox_agents_jetons j JOIN users u ON u.id = j.proprietaire_id
-      WHERE j.empreinte = $1 AND j.revoque_le IS NULL AND j.expire_le > $2 AND u.status = 'active'`,
+      WHERE j.empreinte = $1 AND j.revoque_le IS NULL AND j.expire_le > $2 AND u.status = 'active' AND u.deletion_requested_at IS NULL`,
     [sha(m[1]!), maintenant],
   );
   const l = r.rows[0];

@@ -12,12 +12,17 @@ import { ARTICLES_SITES, ORDRE_ARTICLES, useSitesProjet, zoneDepuisSitePrive, ty
 const ICONE = "M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10zM12 13.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4";
 const SOURCE = "Centre de la carte GeoData";
 
+/** Site à ouvrir demandé par l'adresse (`/geodata?site=<id>`), lu une fois à l'arrivée. */
+export const siteDeLAdresse = (): string | null => new URLSearchParams(window.location.search).get("site");
+
 export function BoutonSites(p: {
   centre(): { lon: number; lat: number } | null;
   /** Site privé actif (son contour suit le site commun) ; `null` = aucun. */
   sitePrive(): ContourSitePrive | null;
   allerA(cible: CibleSiteOuvert): void;
   onAnnonce(texte: string): void;
+  /** Carte prête et première vue posée : un site demandé par l'adresse peut être ouvert sans être recouvert. */
+  pret: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const racine = useRef<HTMLDivElement | null>(null);
@@ -40,6 +45,18 @@ export function BoutonSites(p: {
       p.onAnnonce(s.position ? `Site « ${s.fiche.nom} » ouvert : carte centrée sur sa position.` : `Site « ${s.fiche.nom} » ouvert : position non évaluée, la carte ne bouge pas.`);
     },
   });
+  const aOuvrir = useRef(siteDeLAdresse());
+  useEffect(() => {
+    const id = aOuvrir.current;
+    if (!p.pret || !id) return;
+    aOuvrir.current = null;
+    // Le paramètre quitte l'adresse : recharger la page ne rouvre pas le site par-dessus le travail en cours.
+    const adresse = new URL(window.location.href);
+    adresse.searchParams.delete("site");
+    window.history.replaceState(window.history.state, "", `${adresse.pathname}${adresse.search}${adresse.hash}`);
+    void sites.ouvrirId(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.pret]);
   useEffect(() => {
     if (sites.note) p.onAnnonce(sites.note.texte);
     // eslint-disable-next-line react-hooks/exhaustive-deps

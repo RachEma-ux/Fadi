@@ -36,6 +36,16 @@ describe("Planches nommées de Sandbox — index", () => {
     for (let k = plein.planches.length; k < PLANCHES_MAX; k++) plein = avecNouvelle(plein, info(`x${k}`));
     expect(() => avecNouvelle(plein, info("de-trop"))).toThrow(RangeError);
   });
+  it("système vertical et statut suivent l'altitude ; une autre altitude perd le statut, une altitude retirée perd tout", () => {
+    const qualite = { systemeVertical: "EGM2008", statut: "estimee" as const };
+    let i = avecInfo(avecNouvelle(indexInitial(D), info("p1")), "p1", { altitudeRef: 42.84 });
+    expect(planche(i).altitudeQualite).toBeUndefined();
+    i = avecInfo(i, "p1", { altitudeQualite: qualite });
+    expect(lireIndex(serialiserIndex(i))).toEqual(i);
+    expect(planche(avecInfo(i, "p1", { nom: "Deux", altitudeRef: 42.84 })).altitudeQualite).toEqual(qualite);
+    expect(planche(avecInfo(i, "p1", { altitudeRef: 45 })).altitudeQualite).toEqual({ systemeVertical: "EGM2008", statut: null });
+    expect(planche(avecInfo(i, "p1", { altitudeRef: null })).altitudeQualite).toBeUndefined();
+  });
   it("supprimer : la suivante devient courante, jamais d'index vide", () => {
     let i = indexInitial(D);
     i = avecNouvelle(avecNouvelle(i, info("a")), info("b"));

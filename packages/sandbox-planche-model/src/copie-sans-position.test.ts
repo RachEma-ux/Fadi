@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
+import { modeleVide } from "./geometrie-libre.js";
+
+const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const p = (x: number, y: number, z = 0) => ({ x, y, z });
+const contenu = (k: string, d = 0) => ({
+  ...modeleVide().racine,
+  sommets: { [`${k}1`]: { id: `${k}1`, position: p(d, 0) }, [`${k}2`]: { id: `${k}2`, position: p(d + 4, 0) } },
+  aretes: { [`${k}a`]: { id: `${k}a`, a: `${k}1`, b: `${k}2` } },
+});
+const occ = (id: string, definition: string, plus: object = {}) => ({ id, definition, transformation: I, ...plus });
+const EMPLACEMENT = { latitude: 33.7654321, longitude: -7.1234567, altitude: 42.84, nord: 1.054, lieu: "Lieu-Secret" };
+
+/** Planche avec une position à chaque endroit connu qui la porte. */
+const situee = () => ({
+  racine: { ...contenu("r"), occurrences: { mur: occ("mur", "dMur", { nom: "Mur nord", donnees: { note: "Donnee-Privee" } }), terrain: occ("terrain", "dTerrain", { nom: "Relief-Secret", donnees: { terrainGeodata: "x" } }), site: occ("site", "dTerrain", { nom: "Parcelle-Secrete", ifc: { globalId: "0123456789012345678901", classe: "IfcSite" } }) } },
+  definitions: { dMur: { id: "dMur", nom: "Mur", genre: "groupe", contenu: contenu("m") }, dTerrain: { id: "dTerrain", nom: "Terrain-Secret", genre: "groupe", contenu: contenu("t", 77.125) } },
+  prochainId: 50,
+  annotations: {
+    guides: {}, plansDeCoupe: {}, materiaux: {}, scenes: {},
+    balises: { b: { id: "b", nom: "Murs", visible: true, couleur: "#112233" } },
+    cotes: { n: { id: "n", genre: "niveau", point: p(0, 0, 3), reference: "ngf", altitudeZero: 42.84, systeme: "Systeme-Secret" } },
+    textes: { t: { id: "t", genre: "ecran", texte: "Séjour", ecran: { x: 0.5, y: 0.5 } } },
+    photosSituees: { ph: { id: "ph", latitude: 33.7654321 } },
+    champFutur: { inconnu: "Valeur-Future-Privee" },
+    reglages: { emplacement: EMPLACEMENT, pointDeBase: { e: 318765.43, n: 345678.91, systeme: "EPSG:26191", rotation: 1.054 } },
+  },
+});
+const avecTexte = (texte: string) => { const m = situee(); m.annotations.textes.t.texte = texte; return m; };
+const avecImage = (image: string) => {
+  const m = situee(), e = "a".repeat(64);
+  return { ...m, annotations: { ...m.annotations, textures: { [`tx-${e}`]: { id: `tx-${e}`, empreinte: e, image } }, materiaux: { k: { id: "k", nom: "Bois", couleur: "#445566", opacite: 1, texture: { empreinte: e, largeur: 1, hauteur: 1, licence: "Recette", largeurPx: 1, hauteurPx: 1, type: "image/jpeg" } } } } };
+};
+const octets = (...o: (number | string)[]) => Buffer.concat(o.map((x) => (typeof x === "string" ? Buffer.from(x, "latin1") : Buffer.from([x]))));
+
+describe("copie d'une Planche sans position", () => {
+  it("garde le dessin, les cotes et les textes ; aucune position ni donnée non nommée ne sort", () => {
+    const r = copieSansPosition(situee(), "P.118 bis");
+    if (!r.ok) throw new Error(r.motif);
+    const texte = JSON.stringify(r.modele);
+    for (const x of ["33.7654321", "7.1234567", "42.84", "1.054", "Secret", "318765", "345678", "26191", "77.125", "Donnee-Privee", "Valeur-Future", "emplacement", "pointDeBase", "photosSituees", "champFutur"]) expect(texte, x).not.toContain(x);
+    expect(Object.keys(r.modele.racine.occurrences)).toEqual(["mur"]);
+    expect(Object.keys(r.modele.definitions)).toEqual(["dMur"]);
+    expect(r.modele.annotations?.cotes?.["n"]).toMatchObject({ genre: "niveau", reference: "projet" });
+    expect(texte).toContain("Séjour");
+  });
+
+  it("refuse un dessin projeté, un texte ou un nom qui porte des coordonnées, un modèle illisible", () => {
+    const m = situee();
+    expect(copieSansPosition({ ...m, racine: contenu("r", 318_765) })).toEqual({ ok: false, motif: "geometrie-projetee" });
+    expect(copieSansPosition(avecTexte("Borne 33.76543, -7.12345"))).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "texte", texte: "Borne …, -…" }] });
+    expect(copieSansPosition(situee(), "Relevé EPSG:26191")).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "planche", texte: "Relevé EPSG:…" }] });
+    const nomme = { ...m, racine: { ...m.racine, occurrences: { mur: occ("mur", "dMur", { nom: "Angle B1 X 318765.43 Y 345678.91" }) } } };
+    expect(copieSansPosition(nomme)).toMatchObject({ motif: "texte-coordonnees", objets: [{ genre: "objet", texte: "Angle B1 X … Y …" }] });
+    expect(copieSansPosition({})).toEqual({ ok: false, motif: "illisible" });
+  });
+
+  it("refuse un dessin en degrés, une texture calée en coordonnées projetées ; garde un petit bâtiment", () => {
+    const degres = { ...modeleVide().racine, sommets: { a: { id: "a", position: p(-7.1234, 33.7654) }, b: { id: "b", position: p(-7.1231, 33.7657, 12) } }, aretes: { ab: { id: "ab", a: "a", b: "b" } } };
+    expect(copieSansPosition({ ...situee(), racine: degres })).toEqual({ ok: false, motif: "geometrie-projetee" });
+    expect(copieSansPosition({ ...situee(), racine: contenu("r", 50) }).ok).toBe(true);
+  });
+
+  it("retire la grille de cotes d'un terrain chargé", () => {
+    const m = situee();
+    Object.assign(m.racine.occurrences.terrain, { donnees: { "terrain-site": { cotes: ["n"], pas: 5, zero: 42.84 } } });
+    const r = copieSansPosition(m);
+    expect(r.ok && r.modele.annotations?.cotes).toEqual({});
+  });
+
+  it("reconnaît les coordonnées sans prendre les textes ordinaires pour telles", () => {
+    for (const t of ["33°45'55\" N", "X 318765.43 Y 345678.91", "lat: 33.7", "altitude 42,84 NGF", "33.76 N, 7.12 W", "2'600'000 / 1'200'000", "X = 318765.43", "8CFGJV2G+5X", "https://maps.google.com/x"]) expect(texteSitue(t), t).toBe(true);
+    for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
+  });
+
+  it("un long blanc dans un texte ne ralentit pas la lecture, et ne cache pas une coordonnée", () => {
+    const blanc = " \t\n".repeat(40_000);
+    for (const t of [`1.23456${blanc}x`, `123456${blanc}x`, `lat${blanc}x`, `12${blanc}x`]) expect(texteSitue(t)).toBe(false);
+    expect(texteSitue(`33.76540${blanc}-7.12340`)).toBe(true);
+    expect(texteSitue(`lat${blanc}33`)).toBe(true);
+  }, 2_000);
+  it("une valeur imbriquée à l'excès se refuse ; beaucoup de textes se lisent", () => {
+    let creux: unknown = 1;
+    for (let k = 0; k < 100_000; k += 1) creux = [creux];
+    const m = situee();
+    Object.assign(m.annotations.textes.t, { position: creux });
+    expect(copieSansPosition(m)).toEqual({ ok: false, motif: "illisible" });
+    const n = situee();
+    n.annotations.textes = Object.fromEntries(Array.from({ length: 150_000 }, (_, k) => [`t${k}`, { ...n.annotations.textes.t, id: `t${k}` }])) as unknown as typeof n.annotations.textes;
+    expect(copieSansPosition(n).ok).toBe(true);
+  });
+  it("une image coupée ou aux longueurs piégées se refuse", () => {
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    for (const [type, o] of [["jpeg", [0xff, 0xd8]], ["jpeg", [0xff, 0xd8, 0xff, 0xe1, 0, 0, 0, 0]], ["jpeg", [0xff, 0xd8, 0xff, 0xff, 0xff, 0xff, 0xff]], ["jpeg", [0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9]],
+      ["png", png], ["png", [...png, 0xff, 0xff, 0xff, 0xff, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0]], ["png", [...png, 0, 0, 0, 0, 0x74, 0x45, 0x58, 0x74, 0, 0, 0, 0]], ["png", [1]]] as const) {
+      expect(copieSansPosition(avecImage(`data:image/${type};base64,${Buffer.from(o).toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
+    }
+  });
+  it("retire les métadonnées des images et refuse celles qu'il ne sait pas lire", () => {
+    const jpeg = octets(0xff, 0xd8, 0xff, 0xe1, 0, 12, "GPS-SECRET", 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9, "SUITE-SECRETE");
+    const r = copieSansPosition(avecImage(`data:image/jpeg;base64,${jpeg.toString("base64")}`));
+    if (!r.ok) throw new Error(r.motif);
+    const image = Object.values(r.modele.annotations?.textures ?? {})[0]!.image;
+    expect(Buffer.from(image.split(",")[1]!, "base64")).toEqual(octets(0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9));
+    expect(copieSansPosition(avecImage(`data:image/jpeg;base64,${Buffer.from("illisible").toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
+  });
+});

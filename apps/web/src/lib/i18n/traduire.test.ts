@@ -134,3 +134,16 @@ describe("traduction : garde-fous et textes composés (D-163)", () => {
     expect(t.traduire("Mur (M) — Cliquez pour poser.")).toBe("Wall (M) — Click to place.");
   });
 });
+
+it("à indice égal, le motif le plus complet l'emporte, quel que soit l'ordre du dictionnaire", () => {
+  const t = new Traducteur({
+    "Ratio spatial enregistré, résultat révision {0}": "Saved spatial ratio, result revision {0}",
+    "Ratio spatial enregistré, résultat révision {0}, zone révision {1}": "Saved spatial ratio, result revision {0}, zone revision {1}",
+  });
+  expect(t.traduire("Ratio spatial enregistré, résultat révision 1, zone révision 2")).toBe("Saved spatial ratio, result revision 1, zone revision 2");
+  expect(t.traduire("Ratio spatial enregistré, résultat révision 1")).toBe("Saved spatial ratio, result revision 1");
+  const reel = new Traducteur(dico);
+  expect(reel.traduire("Ratio spatial enregistré, résultat révision 1, zone révision 2, enregistré le 21.12.2026")).toBe(
+    "Saved spatial ratio, result revision 1, zone revision 2, saved on 21.12.2026",
+  );
+});

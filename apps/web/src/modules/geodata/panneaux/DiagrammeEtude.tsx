@@ -1,19 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
-import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/diagramme";
+import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
-import { useAnnotations, PanneauAnnotations, LegendeAnnotations, ReperesSVG } from "./AnnotationsPlan";
+import { useAnnotations, PanneauAnnotations, LegendeAnnotations } from "./AnnotationsPlan";
 import { CatalogueThematique } from "./CatalogueThematique";
-import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
-import { FondDiagramme } from "./FondDiagramme";
-import { FondDiagrammeSvg, avisFondSvg, useFondSvg } from "./FondDiagrammeSvg";
-import { webglDisponible } from "../carte/moteur";
+import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, usePlan } from "./MiseEnPage";
+import { DessinDiagramme } from "./DessinDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
@@ -258,7 +256,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
               }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
               {!valide ? <p role="status">{plan.attente?"Vérification des sources":plan.motif??"Indisponible"}</p>
                 : (dessin?.traces ?? traces).some(t => t.visible) || (dessin?.couches.length ?? lu.couches.size) > 0 || dessin?.relief
-                ? <Dessin notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
+                ? <DessinDiagramme notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
                     etat={dessin ? {...etat, carte:{...carte,couches:dessin.couches}, traces:[...dessin.traces]} : etat} mode={mode} refuser={refuser} />
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
@@ -377,52 +375,4 @@ function Reglage(p: {
       disabled={!p.visible} onChange={e => p.opacifier(e.currentTarget.valueAsNumber / 100)} />
       <output>{Math.round(p.opacite * 100)}%</output></label>
   </fieldset>;
-}
-
-/** Repli SVG du fond (GDE-L04b) ; l'avis est aussi rendu hors du masque du plan, lisible en entier. */
-function RepliSvg({ terrain, lu, composition, refuser, definirAvis }: {
-  terrain: Relief | undefined; lu: DiagrammeLu; composition: Composition; refuser(motif: string): void; definirAvis(avis: string): void;
-}) {
-  const fond = useFondSvg(lu, composition, refuser);
-  const avis = avisFondSvg(fond, !!terrain);
-  useEffect(() => { definirAvis(avis); }, [avis, definirAvis]);
-  return <FondDiagrammeSvg fond={fond} avis={avis} nom={lu.zone.nom} />;
-}
-
-function Dessin({ notes, terrain, lu, etat, mode, refuser }: {
-  notes:ReturnType<typeof useAnnotations>; terrain: Relief | undefined; lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
-}) {
-  const id = useId();
-  // GDE-L04b : sans WebGL, le fond 2D passe au repli SVG ; MapLibre n'est alors jamais chargé. Détecté une fois.
-  const sansWebgl = useMemo(() => !webglDisponible(), []);
-  const [avis, definirAvis] = useState("");
-  const avecFond = etat.carte.couches.some(c=>c.visible) || !!terrain;
-  const forme = cadreDiagramme(mode);
-  const pct = (n: number) => n * 100 / 220 + "%";
-  const clipPath = forme.type === "cercle" ? `circle(${pct(forme.rayon)})`
-    : forme.type === "polygone" ? `polygon(${forme.sommets.map(([x,y]) => pct(x) + " " + pct(y)).join(",")})`
-    : `inset(${pct(forme.x)})`;
-  return <figure>
-    <div className="gd-diagramme-plan" style={{ clipPath }}>
-      {(etat.carte.couches.some(c=>c.visible) || terrain) && (sansWebgl
-        ? <RepliSvg terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} definirAvis={definirAvis} />
-        : <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />)}
-      <svg viewBox="0 0 220 220" role={notes.visibles.length?"group":"img"} aria-label={lu.zone.nom}>
-        <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
-          <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />
-        </marker></defs>
-        {etat.traces.slice().reverse().filter(t => t.visible).map(t =>
-          <g key={t.type} data-gd-trace={t.type} opacity={t.opacite}>
-            {lu.plan.chemins.map((d, i) => t.type === "contour"
-              ? <path key={i} d={d} fillRule="evenodd" stroke="#1a6b70" fill="#88cbc0" fillOpacity=".52" />
-              : <path key={i} d={d} fill="none" markerStart={`url(#${id})`} markerMid={`url(#${id})`} />)}
-          </g>)}
-        {!!notes.visibles.length&&<ReperesSVG outils={notes} lu={lu}/>}
-      </svg>
-    </div>
-    {sansWebgl && avecFond && avis && <p role="status" className="gd-diagramme-avis" data-gd-fond-avis="">{avis}</p>}
-    <figcaption>{lu.zone.geometrieReparee ? <span>Nord non évalué</span> : <><IconeTabler nom="navigation" /><span>Nord en haut</span></>}
-      {repereValide(lu) ? <><i style={{ width: (50 / 220 * 100) + "%" }} /><span>Environ</span> {libelleDistance(lu.plan.barreMetres)}</> : <span>Échelle non évaluée</span>}
-    </figcaption>
-  </figure>;
 }

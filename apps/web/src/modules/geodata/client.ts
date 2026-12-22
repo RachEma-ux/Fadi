@@ -45,6 +45,8 @@ export async function appelerFichier(chemin: string): Promise<Blob> {
   return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
+/** Création : `cle` identifie la demande ; la même demande renvoyée rend l'objet déjà créé au lieu d'un second. */
+const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), headers: { "Idempotency-Key": cle } });
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
@@ -464,6 +466,9 @@ export const api = {
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
       for (const couche of page.couches) {
+        // GEO-OSM : les couches OpenStreetMap lues à l'emprise ont leur rubrique (Contexte OpenStreetMap) ; elles ne sont
+        // pas des versions importées (ni empreinte ni nombre d'objets) et ne passent pas par la liste du catalogue.
+        if ((couche as { osmEmprise?: unknown }).osmEmprise) continue;
         const deja = version ? couches.get(couche.id) ?? [] : [];
         if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
       }
@@ -508,15 +513,15 @@ export const api = {
   creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
     envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
-  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
+  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),
   collections: () => appeler<{ collections: CollectionRecue[] }>("/collections"),
   collection: (id: string) => appeler<CollectionDetail>(`/collections/${encodeURIComponent(id)}`),
-  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>("/collections", "POST", corps),
+  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }, cle: string) => creer<CollectionDetail>("/collections", corps, cle),
   enregistrerCollection: (id: string, corps: { revisionAttendue: number; nom?: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>(`/collections/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerCollection: (id: string) => envoyer<void>(`/collections/${encodeURIComponent(id)}`, "DELETE"),
   emplacements: () => appeler<{ emplacements: EmplacementRecu[] }>("/emplacements"),
-  creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
+  creerEmplacement: (e: EmplacementGeoData, cle: string) => creer<EmplacementRecu>("/emplacements", e, cle),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
   // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
@@ -534,7 +539,7 @@ export const api = {
     return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
-  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
+  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),
@@ -615,6 +620,28 @@ export interface FavoriColorgramRecu { genre: GenreFavoriColorgram; paletteId: s
 /** Style enregistré avec une carte : palette appliquée et style résolu par le serveur ; null = défauts natifs. */
 export interface StyleCarteColorgram { schemaVersion: 1; palette: PaletteV1; style: StyleApplique }
 export type CarteAvecStyleColorgram = CarteRecue & { colorgram: StyleCarteColorgram | null };
+
+/** GEO-OSM : état d'une maille lue à l'emprise (lue, en cache, non évaluée et son motif). */
+export interface MailleOsmRecue {
+  maille: string; etat: "lue" | "non-evaluee"; motif: string | null; cache: boolean; baseOsm: string | null; lueLe: string | null;
+  nbObjets: number; ecartes: number; perimee: boolean;
+}
+/** GEO-OSM : lecture d'un bloc de 3 × 3 mailles d'une couche OpenStreetMap à l'emprise. */
+export interface LectureOsmRecue {
+  couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
+  sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
+  /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
+  fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
+  /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
+  fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
+  attribution: string | null; liens: { copyright: string; correction: string } | null;
+  objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
+}
+export const apiOsm = {
+  /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
+  mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
+    appeler<LectureOsmRecue>(`/osm/${couche}/mailles?${new URLSearchParams({ bbox: vue.map((v) => v.toFixed(7)).join(","), mode })}`, signal ? { signal } : {}),
+};
 
 export const apiColorgram = {
   catalogue: () => appeler<CatalogueColorgramRecu>("/colorgram/catalogue"),

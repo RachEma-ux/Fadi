@@ -54,7 +54,6 @@ const RESTANTS: Readonly<Record<string, number>> = {
   "modules/studio/exigences/PanneauExigences.tsx": 1,
   "modules/studio/planche2d/ListeElements.tsx": 1,
   "modules/studio/planche2d/accrochage/ChampMesures.tsx": 1,
-  "modules/studio/planche2d/architecture/PanneauArchitecture.tsx": 2,
   "modules/studio/vue3d/PanneauBooleen.tsx": 1,
   "modules/studio/vue3d/PanneauSubdivisions.tsx": 1,
   "modules/studio/vue3d/PanneauSurfaces.tsx": 1,

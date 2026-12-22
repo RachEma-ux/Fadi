@@ -8,6 +8,7 @@ import {
   type StudioCapacitesFormat, type StudioSensCapacite, type StudioCouvertureEntite, type StudioEntreeEchange, type StudioFamilleEchange, type StudioSensEchange, type StudioStatutEchange,
 } from "@parcours/atelier-model";
 import { LIBELLES_RAISON_FIDELITE, LIBELLES_STATUT_FIDELITE, libelleType } from "../variante/rapport-export";
+import { MESSAGES_EXEMPLE_STUDIO } from "../exemple/messages";
 
 export const LIBELLES_STATUT_ECHANGE: Readonly<Record<StudioStatutEchange, string>> = Object.freeze({ livre: "Livré", "non-livre": "Non livré", renonce: "Renoncé" });
 export const LIBELLES_SENS_ECHANGE: Readonly<Record<StudioSensEchange, string>> = Object.freeze({ import: "Import", export: "Export" });
@@ -20,6 +21,7 @@ export const LIBELLES_FAMILLE_ECHANGE: Readonly<Record<StudioFamilleEchange, str
   rendu: "Rendu", paquet: "Paquet", rapport: "Rapport", diagnostic: "Diagnostic", coordination: "Coordination",
 });
 export const LIBELLES_CATEGORIE: Readonly<Record<string, string>> = Object.freeze({
+  poteauxSource: MESSAGES_EXEMPLE_STUDIO.poteaux,
   objets: "Formes", cotes: "Cotes", annotations: "Annotations", solides: "Solides", exacts: "Solides exacts", surfaces: "Surfaces libres", subdivisions: "Surfaces de subdivision", cotesFaces: "Cotes de faces 3D", architecture: "Architecture", proprietes: "Propriétés", scenes: "Visualisation", nonNatifs: "Éléments non natifs", niveaux: "Niveaux", composants: "Composants", occurrences: "Occurrences de composants",
 });
 

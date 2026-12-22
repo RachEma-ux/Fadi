@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -606,6 +606,8 @@ export class VuePlanche {
   /** Contour en plan (enveloppe convexe) et altitudes de chaque groupe affiché, sans les ouvrages en voile. */
   private boitesEclate = new Map<string, EnveloppeEtage>();
   private glisseEclate: ReadonlyMap<string, Vec3> = new Map();
+  /** Place de chaque groupe dans le modèle affiché, hors glisser en cours. */
+  private decalagesEclate: ReadonlyMap<string, Vec3> = new Map();
   /** Réglages à remettre après un export rassemblé. */
   private eclatSuspendu: { vue: VueEtagesEclates | null } | null = null;
   private readonly groupeTraceEclate = new THREE.Group();
@@ -808,14 +810,14 @@ export class VuePlanche {
   capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
     const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
-    const avant=this.modeleSource, eclate=this.eclate;
+    const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
     this.eclate=null;
     try {
       this.appliquerScene(scene);
       this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
       if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
       const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
-      this.majOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
+      this.poserOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
         ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
         ...(style?{modeFace:style}:{})});
       this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
@@ -827,8 +829,10 @@ export class VuePlanche {
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
       this.poserEchellePoche(poche);
-      this.majOptions(options);
+      this.poserOptions(options);
       if(avant)this.majModele(avant);
+      // Un étage en cours de glisser reste sous le doigt.
+      if(eclate&&glisse.size)this.glisserEtages(glisse);
     }
   }
 
@@ -1497,7 +1501,9 @@ export class VuePlanche {
     this.modeleSource = recu;
     const eclate = this.visiteActive ? null : this.eclate;
     const analyse = eclate ? this.analyserEclate(recu) : null;
-    const modele = eclate && analyse ? modeleEtagesEclates(recu, analyse, eclate.etat).modele : recu;
+    const ecarte = eclate && analyse ? modeleEtagesEclates(recu, analyse, eclate.etat) : null;
+    const modele = ecarte?.modele ?? recu;
+    this.decalagesEclate = ecarte?.decalages ?? new Map();
     this.glisseEclate = new Map();
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
@@ -1914,13 +1920,17 @@ export class VuePlanche {
     for (const f of this.geometrie.faces) {
       const o = f.cheminOccurrence?.[0];
       if (o !== undefined && v.etat.traversants === "avec" && a.traversants.has(o)) continue;
+      const g = o !== undefined ? groupeDeLObjet(a, v.etat, o) : (a.sommets.get(this.modeleSource.racine.faces[f.id]?.exterieur[0] ?? "") ?? null);
+      // Pendant un glisser (étage ou écart), l'étage est visé là où il est dessiné.
+      const glisse = this.glisseEclate.get(g ?? "");
+      const vise = glisse ? new THREE.Ray(rayon.origin.clone().sub(v3(glisse)), rayon.direction) : rayon;
       const tri = trianglesFace(f);
       for (let i = 0; i + 2 < tri.length; i += 3) {
-        if (!rayon.intersectTriangle(v3(tri[i]!), v3(tri[i + 1]!), v3(tri[i + 2]!), false, p)) continue;
-        const d = p.distanceTo(rayon.origin);
+        if (!vise.intersectTriangle(v3(tri[i]!), v3(tri[i + 1]!), v3(tri[i + 2]!), false, p)) continue;
+        const d = p.distanceTo(vise.origin);
         if (d >= proche) continue;
         proche = d;
-        groupe = o !== undefined ? groupeDeLObjet(a, v.etat, o) : (a.sommets.get(this.modeleSource.racine.faces[f.id]?.exterieur[0] ?? "") ?? null);
+        groupe = g;
       }
     }
     return groupe;
@@ -2706,24 +2716,26 @@ export class VuePlanche {
     // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
     const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    for (const w of mursDuModele(modele)) {
-      const o = modele.racine.occurrences[w.occurrence];
+    const reel = eclate && this.modeleSource ? this.modeleSource : modele;
+    for (const w of mursDuModele(reel)) {
+      const o = reel.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
+      if (eclate?.etat.traversants === "masques" && etages?.traversants.has(w.occurrence)) continue;
+      const groupe = etages ? groupeDeLObjet(etages, eclate!.etat, w.occurrence) : null;
       const c = cs(w.occurrence, "#222222");
       const debut = this.groupeAnnotations.children.length;
       for (const b of w.baies) {
-        const tr = traceBaie(modele, w, b);
+        const tr = traceBaieEclatee(reel, w, b, this.decalagesEclate.get(groupe ?? ""));
         if (!tr) continue;
         for (const [p, q] of tr.battants) this.groupeAnnotations.add(plein(c, [p, q]));
         for (const arc of tr.arcs) this.groupeAnnotations.add(tirets(c, [...arc], 4));
       }
-      if (etages) suivre(debut, groupeDeLObjet(etages, eclate!.etat, w.occurrence));
+      suivre(debut, groupe);
     }
     // Cas 2, lot 1 (cotation) : géométrie des cotes calculée par le modèle (style, extrémités, format, cote trop courte,
     // orpheline) ; le total d'une chaîne dont la somme affichée diffère est marqué en rouge.
     this.pasAnnotations = pas;
     // Étages éclatés : valeurs et contrôles se lisent sur le modèle reçu ; seule la place du dessin vient du dérivé.
-    const reel = eclate && this.modeleSource ? this.modeleSource : modele;
     const controle = Object.keys(a.cotes).length ? controlerCotes(reel, this.precisionCotes) : null;
     const alertes = new Set(controle?.chaines.map((x) => x.total) ?? []);
     for (const c of Object.values(a.cotes)) {
@@ -2781,7 +2793,7 @@ export class VuePlanche {
       }
     }
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
-    for (const l of tableauLocaux(modele).lignes) {
+    for (const l of tableauLocauxGarde(modele).lignes) {
       if (l.centre === null || l.surface === null) continue;
       // Étage pris : seuls ses libellés s'affichent.
       const groupe = etages?.locaux.get(l.local.id);
@@ -4082,6 +4094,17 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /** Tout le dessin tient dans la vue, hors `marges`, à une taille lisible (un dixième de la vue au moins). */
+  estCadre(boite: { min: Vec3; max: Vec3 }, marges = { gauche: 0, droite: 0, haut: 0, bas: 0 }): boolean {
+    const coins = [boite.min.x, boite.max.x].flatMap((x) => [boite.min.y, boite.max.y].flatMap((y) => [boite.min.z, boite.max.z].map((z) => this.versEcran({ x, y, z }))));
+    if (coins.some((c) => c === null)) return false;
+    const xs = coins.map((c) => c!.x);
+    const ys = coins.map((c) => c!.y);
+    const [g, d, h, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return g >= marges.gauche && h >= marges.haut && d <= this.largeur - marges.droite && b <= this.hauteur - marges.bas
+      && Math.max((d - g) / this.largeur, (b - h) / this.hauteur) >= 0.1;
+  }
+
   /** Zoom fenêtre : la zone écran [de, a] remplit la vue. */
   zoomFenetre(de: Point2, a: Point2): void {
     const cx = (de.x + a.x) / 2;
@@ -4214,13 +4237,18 @@ export class VuePlanche {
 
   /** Options d'affichage (Styles, Affichage, Ombres) : état de vue, jamais une donnée. */
   majOptions(options: Partial<OptionsAffichage>): void {
+    this.poserOptions(options);
+    if (this.modeleSource) this.majModele(this.modeleSource);
+    else this.rendre();
+  }
+
+  /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
+  private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
     this.moteur.shadowMap.enabled = this.options.ombres;
     this.soleil.castShadow = this.options.ombres;
     this.majSoleil();
     this.majFlecheNord();
-    if (this.modeleSource) this.majModele(this.modeleSource);
-    else this.rendre();
   }
 
   lireOptions(): OptionsAffichage {
@@ -4589,8 +4617,16 @@ export class VuePlanche {
     this.infobulle.style.display = "none";
   };
 
+  /** La personne tourne, déplace ou zoome la vue en ce moment : un travail de fond attend. */
+  estManipulee(): boolean {
+    return this.pointeurs.size > 0 || performance.now() - this.derniereMolette < 300;
+  }
+
+  private derniereMolette = -Infinity;
+
   private surMolette = (e: WheelEvent): void => {
     e.preventDefault();
+    this.derniereMolette = performance.now();
     const g = interpreterMolette(e, this.rappels.navigation(), true);
     if (g.type === "zoom") this.zoomer(g.facteur, this.ecran(e));
     else if (g.type === "pan") this.panoramique(g.dx, g.dy);

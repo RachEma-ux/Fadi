@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CarteRecue, type CollectionDetail, type CollectionRecue } from "../client";
+import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -24,12 +25,19 @@ export function useCollection() {
   // Enregistrement en cours : l'édition est bloquée (panneau et menu) jusqu'à la réponse, qui ne peut donc écraser aucune
   // modification faite entre-temps ; une réponse ne s'applique qu'à la collection qu'elle concerne.
   const [enCours, setEnCours] = useState(false);
+  // Un double clic arrive avant que le bouton ne soit bloqué : une seule demande part, et la renvoyer ne crée pas de double.
+  const creation = useUnSeulEnvoi();
   const occupe = async <T,>(f: () => Promise<T>): Promise<T> => { setEnCours(true); try { return await f(); } finally { setEnCours(false); } };
   const ids = (c: CollectionOuverte) => c.cartes.map((x) => x.id);
   return {
     ouverte,
-    enCours,
-    creer: async (nom: string, description: string) => setOuverte(depuis(await api.creerCollection({ nom: nom.trim(), description }))),
+    enCours: enCours || creation.enCours,
+    creer: async (nom: string, description: string) => {
+      const corps = { nom: nom.trim(), description };
+      const r = await creation.lancer(corps, (cle) => api.creerCollection(corps, cle));
+      if (r) setOuverte(depuis(r));
+      return !!r;
+    },
     ouvrir: async (id: string) => setOuverte(depuis(await api.collection(id))),
     modifier: (f: (c: CollectionOuverte) => Partial<CollectionOuverte>) => setOuverte((c) => (c ? { ...c, ...f(c), modifiee: true } : c)),
     // Révision attendue : une collection changée ailleurs entre-temps est refusée (409), marquée en conflit, jamais écrasée.
@@ -41,7 +49,13 @@ export function useCollection() {
     },
     /** Après un ajout fait ailleurs (Mes cartes › Ajouter à la collection) : relue si elle est ouverte et sans modification locale. */
     rafraichir: async (id: string) => { if (ouverte?.id !== id || ouverte.modifiee) return; const d = await api.collection(id); setOuverte((c) => (c?.id === id && !c.modifiee ? depuis(d) : c)); },
-    enregistrerSous: async (nom: string) => { if (ouverte && !enCours) { const r = await occupe(() => api.creerCollection({ nom: nom.trim(), description: ouverte.description, cartes: ids(ouverte) })); setOuverte(depuis(r)); } },
+    enregistrerSous: async (nom: string) => {
+      if (!ouverte || enCours) return false;
+      const corps = { nom: nom.trim(), description: ouverte.description, cartes: ids(ouverte) };
+      const r = await creation.lancer(corps, (cle) => api.creerCollection(corps, cle));
+      if (r) setOuverte(depuis(r));
+      return !!r;
+    },
     supprimer: async () => { if (ouverte && !enCours) { const id = ouverte.id; await occupe(() => api.supprimerCollection(id)); setOuverte((c) => (c?.id === id ? null : c)); } },
     fermer: () => setOuverte(null),
   };
@@ -52,17 +66,24 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
   const { etat } = p;
   const c = etat.ouverte;
   const [erreur, setErreur] = useState<string | null>(null);
-  const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
+  const titreInitial = () => (p.mode === "enregistrer-sous" && c ? `${c.nom.slice(0, 110)} (copie)` : "");
+  const [titre, setTitre] = useState(titreInitial);
+  // Posé avec le formulaire, jamais après son affichage : un titre arrivé plus tard se mêlerait à une saisie déjà commencée.
+  const [modeSaisi, setModeSaisi] = useState(p.mode);
+  if (p.mode !== modeSaisi) {
+    setModeSaisi(p.mode);
+    if (p.mode === "nouveau" || p.mode === "enregistrer-sous") setTitre(titreInitial());
+    if (p.mode === "nouveau") setDescription("");
+  }
   const [liste, setListe] = useState<CollectionRecue[] | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const champTitre = useRef<HTMLInputElement>(null);
-  const agir = async (f: () => Promise<unknown>, annonce?: string) => { try { setErreur(null); await f(); if (annonce) p.onAnnonce(annonce); } catch (e) { setErreur(message(e)); } };
+  /** `f` rend `false` quand rien n'est parti (second clic pendant l'envoi) : rien n'est annoncé deux fois. */
+  const agir = async (f: () => Promise<unknown>, annonce?: string) => { try { setErreur(null); if ((await f()) !== false && annonce) p.onAnnonce(annonce); } catch (e) { setErreur(message(e)); } };
 
   useEffect(() => {
     setErreur(null); setConfirmer(false);
-    if (p.mode === "nouveau") { setTitre(""); setDescription(""); }
-    if (p.mode === "enregistrer-sous" && c) setTitre(`${c.nom.slice(0, 110)} (copie)`);
     if (p.mode === "ouvrir") { setListe(null); api.collections().then((r) => setListe(r.collections.filter((x) => x.etat === "active"))).catch((e) => setErreur(message(e))); }
     if (p.mode === "nouveau" || p.mode === "enregistrer-sous") champTitre.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -73,12 +94,12 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
     <div data-gd-collection-panneau={p.mode}>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {p.mode === "nouveau" && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { await etat.creer(titre, description); p.onMode("ouverte"); }, `Collection « ${titre.trim()} » créée.`); }} data-gd-collection-nouvelle>
+        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.creer(titre, description); if (cree) p.onMode("ouverte"); return cree; }, `Collection « ${titre.trim()} » créée.`); }} data-gd-collection-nouvelle>
           <h3>Nouvelle collection</h3>
           <p className="gd-discret">Un ensemble ordonné de cartes enregistrées, pour regrouper les cartes d'une même étude ou d'un même territoire.</p>
-          <label className="gd-champ">Titre<input ref={champTitre} value={titre} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
-          <label className="gd-champ">Description (facultative)<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} /></label>
-          <button type="submit" data-gd-collection-creer>Créer la collection</button>
+          <label className="gd-champ">Titre<input ref={champTitre} value={titre} disabled={etat.enCours} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
+          <label className="gd-champ">Description (facultative)<textarea value={description} disabled={etat.enCours} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} /></label>
+          <button type="submit" disabled={etat.enCours} data-gd-collection-creer>Créer la collection</button>
         </form>
       )}
       {p.mode === "ouvrir" && (
@@ -98,12 +119,12 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
         </section>
       )}
       {p.mode === "enregistrer-sous" && c && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { await etat.enregistrerSous(titre); p.onMode("ouverte"); }, `Collection enregistrée sous « ${titre.trim()} ».`); }} data-gd-collection-enregistrer-sous>
+        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.enregistrerSous(titre); if (cree) p.onMode("ouverte"); return cree; }, `Collection enregistrée sous « ${titre.trim()} ».`); }} data-gd-collection-enregistrer-sous>
           <h3>Enregistrer la collection sous</h3>
           <p className="gd-discret">Une copie est créée sous ce titre, avec les mêmes cartes dans le même ordre (références, pas de copie des cartes).</p>
-          <label className="gd-champ">Nouveau titre<input ref={champTitre} value={titre} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
+          <label className="gd-champ">Nouveau titre<input ref={champTitre} value={titre} disabled={etat.enCours} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
           <div className="gd-actions">
-            <button type="submit" data-gd-collection-valider-sous>Enregistrer la copie</button>
+            <button type="submit" disabled={etat.enCours} data-gd-collection-valider-sous>Enregistrer la copie</button>
             <button type="button" onClick={() => p.onMode("ouverte")}>Annuler</button>
           </div>
         </form>

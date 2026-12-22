@@ -8,7 +8,7 @@ import { ProjectAssistantPolicy } from "./ProjectAssistantPolicy";
  * n'est simulé : ce qui n'existe pas (verrou d'édition, résolution assistée
  * des conflits) est annoncé tel quel.
  */
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { accountApi, api, ApiError, canComment, ROLE_LABEL, type CommentAudience, type InvitationCreated, type MemberRole, type ProjectComment, type ProjectMember } from "../../lib/api";
@@ -17,6 +17,7 @@ import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
 import { MUTATION_KEYS, adoptComment, type CommentVars } from "../../lib/mutations";
 import { LOCALE } from "../../lib/i18n";
+import { viderSiInchange } from "../../lib/saisie-gardee";
 import { cheminVarianteStudio } from "../studio/routes-studio";
 import { declenche, propsRaccourci, type CommandeCollaboration } from "./commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "./IconeCollaboration";
@@ -63,6 +64,9 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
     void queryClient.invalidateQueries({ queryKey: ["collaboration", projectId] });
     void queryClient.invalidateQueries({ queryKey: ["comments", projectId] });
   };
+  // Ce que l'écran porte au moment où la réponse arrive : seul le texte envoyé est retiré, jamais le message suivant.
+  const brouillons = useRef({ nouveau: draft, reponse: replyDraft, fil: replyTo });
+  brouillons.current = { nouveau: draft, reponse: replyDraft, fil: replyTo };
   const add = useMutation({
     mutationKey: MUTATION_KEYS.comment,
     mutationFn: (v: CommentVars) => api.addComment(v.projectId, v.body, v.stepNumber, v.parentId ?? null, null, v.audience),
@@ -70,9 +74,12 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
       // Afficher uniquement le commentaire réellement accepté par l'API, puis relire les fils après l'écriture
       // (une lecture partie avant la publication est annulée, `adoptComment`).
       if (v.parentId) {
-        setReplyDraft("");
-        setReplyTo(null);
-      } else {
+        // Une réponse commencée pendant l'envoi reste à l'écran, dans son fil.
+        if (viderSiInchange(v.body)(brouillons.current.reponse) === "" && brouillons.current.fil === v.parentId) {
+          setReplyDraft("");
+          setReplyTo(null);
+        }
+      } else if (viderSiInchange(v.body)(brouillons.current.nouveau) === "") {
         setDraft("");
         setVisibleToReaders(false);
       }

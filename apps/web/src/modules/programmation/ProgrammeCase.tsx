@@ -17,6 +17,7 @@ import { api, ApiError, type ProgrammeCaseView, type ProgrammeView as ProgrammeV
 import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
 import { LOCALE } from "../../lib/i18n";
+import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
 
 const fmt = fmtLib;
 
@@ -97,14 +98,26 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
   const [notice, setNotice] = useState<string | null>(null);
   const libraryCase = useQuery({ queryKey: ["building-case", a.caseId], queryFn: () => api.getBuildingCase(a.caseId), staleTime: Infinity });
   const edit = useMutation({
-    mutationFn: ({ spaceId, key, value }: { spaceId: string; key: "quantity" | "unitArea"; value: string }) => api.patchProgrammeSpace(projectId, spaceId, { [key]: value }),
+    scope: { id: `programme-espaces:${projectId}` },
+    mutationFn: async ({ spaceId, key, value, lue }: { spaceId: string; key: "quantity" | "unitArea"; value: string; lue: string }) => {
+      const actuel = await api.getProgramme(projectId);
+      const espace = appliedCase(actuel)?.spaces.find((x) => x.id === spaceId);
+      try {
+        if (espace) exigerValeurLue(lue, String(espace[key]), value);
+      } catch (err) {
+        queryClient.setQueryData(["programme", projectId], actuel);
+        throw err;
+      }
+      return api.patchProgrammeSpace(projectId, spaceId, { [key]: value });
+    },
     onSuccess: (next) => {
       setError(null);
       setNotice("Surfaces et Répartition recalculées ; géométrie conservée, revues à reprendre.");
       queryClient.setQueryData(["programme", projectId], next);
       void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
     },
-    onError: (err) => setError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "Action interrompue."),
+    // Une valeur changée entre-temps est dite à côté de son champ (`NombreEspace`).
+    onError: (err) => setError(err instanceof EcartServeur ? null : err instanceof ApiError && err.serverMessage ? err.serverMessage : "Action interrompue."),
   });
   const c = libraryCase.data?.case;
   if (!c) return <p className="loading-notice">Chargement du programme…</p>;
@@ -150,7 +163,7 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
         )}
       </section>
       <WriteFieldset projectId={projectId}>
-        <ProgrammeView c={c} s={s} surfaceConvention={libraryCase.data!.surfaceConvention} onEdit={(spaceId, key, value) => edit.mutate({ spaceId, key, value })} />
+        <ProgrammeView c={c} s={s} surfaceConvention={libraryCase.data!.surfaceConvention} cleSaisie={`espaces:${projectId}:${a.caseId}:${a.scenarioId}`} onEdit={async (spaceId, key, value, lue) => String(appliedCase(await edit.mutateAsync({ spaceId, key, value, lue }))?.spaces.find((x) => x.id === spaceId)?.[key] ?? value)} />
       </WriteFieldset>
       {a.decisionReview?.required && (
         <section className="bl-card">

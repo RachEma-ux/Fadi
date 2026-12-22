@@ -4954,7 +4954,8 @@
 }
 .sandbox-planche .planche-point-de-base-formulaire {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Coordonnées et codes lisibles en entier : une seule colonne dans la carte étroite (390 px). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: 0.5rem;
 }
 .sandbox-planche .planche-point-de-base-formulaire input {
@@ -6695,6 +6696,27 @@
 .sandbox-planche .planche-ifc-constats .est-attention svg,
 .sandbox-planche .planche-ifc-constats .est-bloquant svg {
   color: rgba(178, 106, 0, 1);
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable > summary {
+  padding: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable li {
+  display: list-item;
+  padding: 1px 0;
+  border: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-titre {
+  font-weight: inherit;
 }
 .sandbox-planche .planche-ifc-relu {
   margin: 6px 0 0;

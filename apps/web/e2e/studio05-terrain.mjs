@@ -151,7 +151,7 @@ try {
   assert.equal(await studio.getByLabel("Longitude d’arrivée", { exact: true }).inputValue(), "2.001");
   assert.equal(await studio.getByRole("table").count(), 0);
 
-  await ouvrir(/Ratios spatiaux/);
+  await ouvrir(/Mobilité et accès/);
   await studio.getByRole("heading", { name: "Résultat indisponible", exact: true }).waitFor();
   assert.ok(!requetes.some(({ chemin }) => /^\/projects(?:\/|$)|^\/studio05\/api\/studies(?:\/|$)/.test(chemin)));
   assert.deepEqual(requetes.filter(({ chemin, methode }) =>
