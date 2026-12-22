@@ -463,7 +463,8 @@ export function useEtudeEconomique() {
   }, []);
   useEffect(() => { void charger(); return () => controleur.current?.abort(); }, [charger]);
 
-  const ouvrir = useCallback(async (id: string) => {
+  /** Vrai si l'étude demandée est bien celle qui est ouverte à la fin. */
+  const ouvrir = useCallback(async (id: string): Promise<boolean> => {
     const nonConfirme = envoiNonConfirme();
     fermerConsultation();
     setConflit(null);
@@ -476,7 +477,7 @@ export function useEtudeEconomique() {
       // Revue D #881 (2e lecture) : tout est lu avant d'appliquer, puis l'identité de l'étude et ses scénarios
       // changent ensemble ; aucun rendu ne mêle l'étude précédente et les scénarios de la suivante.
       const projet = await lireProjetEnregistre(o, c.signal);
-      if (c.signal.aborted) return;
+      if (c.signal.aborted) return false;
       identifier(o, projet);
       poserDemande(null);
       controle.reprendre(controle.etat().base);
@@ -486,8 +487,10 @@ export function useEtudeEconomique() {
       repartirDe(cleEtude(o.id), editeurDe(etude, lues));
       setAvis(nonConfirme ? { ton: "avertissement", texte: M.envoiNonConfirme } : null);
       if (nonConfirme) void charger();
+      return true;
     } catch {
       if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.ouvertureImpossible });
+      return false;
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }

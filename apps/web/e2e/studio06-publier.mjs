@@ -109,6 +109,7 @@ async function intercepter(context, appels, etat) {
     }
     let m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
+      if (etat.ouvertureRefusee === m[1]) return json({ error: "internal_error" }, 500);
       const e = etat.etudes.find((x) => x.id === m[1]);
       if (!e) return json({ error: "not_found" }, 404);
       const tete = e.tete ?? 1;
@@ -129,6 +130,7 @@ async function intercepter(context, appels, etat) {
         id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation })).reverse() });
     }
     if (m && methode === "POST") {
+      if (etat.verrouPublication) await etat.verrouPublication.promesse;
       const id = String(etat.publications.length + 10);
       etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
       return json({ id, revision: corps.revision }, 201);
@@ -344,6 +346,61 @@ async function verifier(page, appels, etat, langue) {
   etat.verrouListe[3].liberer();
   await panneau.locator('[data-studio-publications][aria-busy="false"]').waitFor();
   await liste.getByText(T.aucunePublication, { exact: true }).waitFor();
+
+  // Relecture du 22.12.2026 (P2) : la publication en cours appartient à la page. Réponse retenue, on change d'onglet et on
+  // revient : le formulaire reste fermé, un second envoi est impossible.
+  const publiees = (id) => appels.filter((a) => a.methode === "POST" && a.pathname === `/studio06/api/etudes/${id}/publications`).length;
+  const texte = transition.locator("[data-studio-publier-conclusion]");
+  const envoyer = transition.locator("[data-studio-publier-envoyer]");
+  const onglet = (nom) => page.getByRole("tab", { name: nom, exact: true }).click();
+  await texte.fill("Première conclusion");
+  etat.verrouPublication = verrou();
+  await envoyer.click();
+  await onglet(T.cadrer);
+  await onglet(T.publier);
+  assert.deepEqual([await envoyer.isDisabled(), await texte.isDisabled(), await texte.inputValue()], [true, true, "Première conclusion"]);
+  etat.verrouPublication.liberer();
+  await transition.locator("[data-studio-publier-envoyer]:not([disabled])").waitFor();
+  await liste.locator("[data-studio-publication]").waitFor();
+  assert.deepEqual([publiees("3"), await liste.locator("[data-studio-publication]").count()], [1, 1], "Une seule publication.");
+
+  // Une autre étude ouverte pendant la réponse garde la conclusion qu'on y écrit, et son formulaire reste libre.
+  await texte.fill("Seconde conclusion");
+  etat.verrouPublication = verrou();
+  await envoyer.click();
+  await onglet(T.cadrer);
+  const ouvrir = (id) => page.locator(`[data-studio-etude-economique="${id}"]`).getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await ouvrir("2");
+  await fenetre.locator("[data-alternative]").click();
+  await onglet(T.publier);
+  await transition.locator("[data-studio-publier-revision]").filter({ hasText: T.revision(1) }).waitFor();
+  await texte.fill("Conclusion de l’autre étude");
+  assert.equal(await envoyer.isDisabled(), false);
+  const reponse = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/etudes/3/publications"));
+  etat.verrouPublication.liberer();
+  await (await reponse).finished();
+  etat.verrouPublication = null;
+  await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
+  assert.equal(await texte.inputValue(), "Conclusion de l’autre étude");
+  assert.deepEqual([publiees("3"), publiees("2")], [2, 1]);
+
+  // Une ouverture qui échoue ne perd pas la conclusion.
+  etat.ouvertureRefusee = "1";
+  await onglet(T.cadrer);
+  await ouvrir("1");
+  await fenetre.locator("[data-alternative]").click();
+  await page.locator('[data-studio-etude-avis][data-ton="erreur"]').waitFor();
+  etat.ouvertureRefusee = null;
+  await onglet(T.publier);
+  assert.equal(await texte.inputValue(), "Conclusion de l’autre étude");
+
+  // Seule une limite est écrite : « Revenir au formulaire » mène à elle, pas à la conclusion vide.
+  await texte.fill("");
+  await transition.locator('[data-studio-publier-limite="0"]').fill("Limite seule");
+  await onglet(T.cadrer);
+  await demander();
+  await fenetre.locator("[data-confirm]").click();
+  await page.waitForFunction(() => document.activeElement?.matches('[data-studio-publier-limite="0"]'));
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;

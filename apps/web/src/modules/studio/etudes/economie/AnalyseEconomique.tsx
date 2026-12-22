@@ -16,7 +16,8 @@ import { ComparaisonEtude } from "./ComparaisonEtude";
 import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
 import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
-import { redactionEnAttente, type RedactionPublication } from "./publication";
+import { apresPublication, champRedaction, redactionEnAttente, type RedactionPublication } from "./publication";
+import { usePublicationsEnCours } from "./publications-en-cours";
 import { PublierEtude } from "./PublierEtude";
 import { FournisseurBrouillons, useBrouillons, type LieuFormulaire } from "./brouillons";
 import { QuitterSaisie } from "./QuitterSaisie";
@@ -97,9 +98,11 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   const [redaction, setRedaction] = useState<RedactionPublication | null>(null);
   /** « Revenir au formulaire » depuis une publication ouverte : l'onglet repart de son formulaire. */
   const [retours, setRetours] = useState(0);
+  const envois = usePublicationsEnCours();
   const publicationEnAttente = redactionEnAttente(redaction);
+  const champPublier = champRedaction(redaction);
   useEffect(() => (publicationEnAttente
-    ? brouillons.ajouter({ onglet: "publier", section: "publier-formulaire", bloc: "[data-studio-publier-redaction]" }) : undefined), [publicationEnAttente, brouillons]);
+    ? brouillons.ajouter({ onglet: "publier", section: "publier-formulaire", bloc: champPublier }) : undefined), [publicationEnAttente, champPublier, brouillons]);
   const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);
   const [rappel, setRappel] = useState<object | null>(null);
   /** « Revenir au formulaire » : le formulaire commencé reçoit la vue et le focus, onglet et section ouverts. */
@@ -115,7 +118,8 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   useEffect(() => {
     const l = formulaire.current;
     if (!l || onglet !== l.onglet) return;
-    const champ = document.querySelector(`#studio-economie-panneau-${l.onglet} ${l.bloc}`)?.querySelector<HTMLElement>("input, select, textarea");
+    const bloc = document.querySelector<HTMLElement>(`#studio-economie-panneau-${l.onglet} ${l.bloc}`);
+    const champ = bloc?.matches("input, select, textarea") ? bloc : bloc?.querySelector<HTMLElement>("input, select, textarea");
     if (!champ || champ.closest("details:not([open])")) return;
     formulaire.current = null;
     champ.scrollIntoView({ block: "center" });
@@ -124,9 +128,10 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   const partir = (d: NonNullable<typeof depart>) => {
     setDepart(null);
     setRappel(null);
-    setRedaction(null);
-    if (d.vers === "nouvelle") { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }
-    else { reinitialiser(); void ouvrir(d.id); }
+    if (d.vers === "nouvelle") { setRedaction(null); etude.nouvelle(); reinitialiser(["cadrer-etude"]); return; }
+    reinitialiser();
+    // La conclusion n'est effacée qu'une fois l'autre étude ouverte : une ouverture qui échoue ne perd rien.
+    void ouvrir(d.id).then((faite) => { if (faite) setRedaction((r) => (r === redaction ? null : r)); });
   };
   const demander = (d: NonNullable<typeof depart>) => { if (etude.aPerdre() || !brouillons.aucun()) setDepart(d); else partir(d); };
   // Fenêtre refermée sur un refus : elle rendait la page inerte, le champ ou l'avis reçoit la vue maintenant.
@@ -231,7 +236,8 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
           sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
-        {onglet === "publier" && <PublierEtude key={retours} ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} redaction={redaction} rediger={setRedaction} />}
+        {onglet === "publier" && <PublierEtude key={retours} ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} redaction={redaction} rediger={setRedaction}
+          envois={envois} publiee={(envoyee) => setRedaction((r) => apresPublication(r, envoyee))} />}
       </div>
       </fieldset>
       </SourcesIndisponibles.Provider>

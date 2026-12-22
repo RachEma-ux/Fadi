@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lireProjet, lirePublications, lireTransmissions, nomsScenarios,
-  redactionDe, redactionEnAttente, redactionPubliee,
+  apresPublication, champRedaction, redactionDe, redactionEnAttente, redactionPubliee,
 } from "./publication";
 
 const S = [{ id: "A", nom: "Programme A" }, { id: "B", nom: "Programme B" }, { id: "C", nom: "Programme C" }];
@@ -11,6 +11,25 @@ describe("L08c : logique de l'onglet Publier", () => {
     expect(dateDuJour("2026-12-21T23:30:00Z", "fr")).toBe("22.12.2026");
     expect(dateDuJour("2026-12-21T09:00:00Z", "en")).toBe("21/12/2026");
     expect(dateDuJour("pas une date", "fr")).toBe("pas une date");
+  });
+
+  it("la réponse d'une publication ne touche que les textes envoyés, sur leur étude", () => {
+    const envoyee = { ...redactionDe(null, "1", 1), conclusion: "Provisoire" };
+    expect(apresPublication(envoyee, envoyee)).toEqual(redactionPubliee(envoyee));
+    // Nouvelle révision enregistrée pendant la réponse, mêmes textes : publiés aussi.
+    expect(redactionEnAttente(apresPublication({ ...envoyee, revision: 2 }, envoyee))).toBe(false);
+    const reecrite = { ...envoyee, conclusion: "Réécrite" };
+    expect(apresPublication(reecrite, envoyee)).toBe(reecrite);
+    const autre = { ...envoyee, etude: "2" };
+    expect(apresPublication(autre, envoyee)).toBe(autre);
+    expect(apresPublication(null, envoyee)).toBeNull();
+  });
+
+  it("ramène à la conclusion, ou à la première limite écrite quand la conclusion est vide", () => {
+    const vide = redactionDe(null, "1", 1);
+    expect(champRedaction({ ...vide, conclusion: "x", limites: ["y"] })).toBe("[data-studio-publier-redaction]");
+    expect(champRedaction({ ...vide, limites: ["", " ", "Hors foncier"] })).toBe('[data-studio-publier-limite="2"]');
+    expect(champRedaction(vide)).toBe("[data-studio-publier-redaction]");
   });
 
   it("garde une conclusion ou une limite écrite jusqu'à sa publication", () => {

@@ -109,6 +109,19 @@ export function redactionDe(r: RedactionPublication | null, etude: string, revis
 /** La rédaction vient d'être publiée : elle n'attend plus. */
 export const redactionPubliee = (r: RedactionPublication): RedactionPublication => ({ ...r, publiee: textesDe(r) });
 
+/**
+ * Réponse reçue pour `envoyee` : la rédaction courante n'attend plus si elle porte encore ces textes, sur cette étude. Un
+ * texte réécrit entre-temps, ou celui d'une autre étude ouverte entre-temps, reste tel quel.
+ */
+export const apresPublication = (courante: RedactionPublication | null, envoyee: RedactionPublication): RedactionPublication | null =>
+  courante !== null && courante.etude === envoyee.etude && textesDe(courante) === textesDe(envoyee) ? redactionPubliee(courante) : courante;
+
+/** Champ où ramener une rédaction en attente : la conclusion, ou la première limite écrite si la conclusion est vide. */
+export const champRedaction = (r: RedactionPublication | null): string => {
+  const i = r === null || r.conclusion.trim() !== "" ? -1 : r.limites.findIndex((l) => l.trim() !== "");
+  return i < 0 ? "[data-studio-publier-redaction]" : `[data-studio-publier-limite="${i}"]`;
+};
+
 /** Corps de `POST /publications` ; `null` sans scénario retenu. Une comparaison hors des scénarios retenus est ignorée. */
 export function corpsPublication(s: SaisiePublication, revision: number, requestId: string) {
   if (s.scenarios.length === 0) return null;

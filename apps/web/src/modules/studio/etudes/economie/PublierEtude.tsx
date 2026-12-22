@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, apiRequest } from "../../../../lib/api";
+import { apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
-  redactionDe, redactionPubliee, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
+  redactionDe, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
+import { messageErreur, type AvisPublication, type PublicationsEnCours } from "./publications-en-cours";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumePublications, resumePublier } from "./resumes-sections";
 import { useSection } from "./sections-etude";
@@ -19,10 +20,8 @@ import { useSection } from "./sections-etude";
  * lu ni transmis ici. Numéros, dates et textes de l'auteur sont rendus hors traduction.
  */
 const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
-type Avis = { ton: "info" | "erreur"; texte: string } | null;
-const messageErreur = (e: unknown, defaut: string) => (e instanceof ApiError && e.serverMessage ? e.serverMessage : defaut);
 
-function Message({ avis }: { avis: Avis }) {
+function Message({ avis }: { avis: AvisPublication }) {
   if (!avis) return null;
   return <p className="studio-economie-message" role={avis.ton === "erreur" ? "alert" : "status"} data-ton={avis.ton} data-studio-publier-avis>{avis.texte}</p>;
 }
@@ -43,18 +42,18 @@ function PastilleSituation({ situation, scenarios }: { situation: Situation | nu
   );
 }
 
-function FormulairePublication({ ouverte, scenarios, modifies, transition, redaction, rediger, publiee }: {
+function FormulairePublication({ ouverte, scenarios, modifies, transition, redaction, rediger, envois, publiee }: {
   ouverte: EtudeOuverte; scenarios: readonly ScenarioNomme[]; modifies: boolean;
   /** Ouverture ou enregistrement d'une étude en cours : la soumission attend que l'identité et ses scénarios soient lus. */
-  transition: boolean; redaction: RedactionPublication; rediger: (r: RedactionPublication) => void; publiee: () => void;
+  transition: boolean; redaction: RedactionPublication; rediger: (r: RedactionPublication) => void;
+  envois: PublicationsEnCours; publiee: (envoyee: RedactionPublication) => void;
 }) {
   const [retenus, setRetenus] = useState<ReadonlySet<string>>(() => new Set(scenarios.map((s) => s.id)));
   const [comparaison, setComparaison] = useState("");
   const { conclusion, limites } = redaction;
   const setConclusion = (texte: string) => rediger({ ...redaction, conclusion: texte });
   const setLimites = (textes: string[]) => rediger({ ...redaction, limites: textes });
-  const [occupe, setOccupe] = useState(false);
-  const [avis, setAvis] = useState<Avis>(null);
+  const occupe = envois.enCours(ouverte.id);
   const section = useSection("publier-formulaire");
   const possibles = useMemo(() => comparaisonsPossibles(scenarios, retenus), [scenarios, retenus]);
   const nom = (id: string) => scenarios.find((s) => s.id === id)?.nom ?? id;
@@ -63,21 +62,8 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
     const choisie = possibles.find((c) => cleComparaison(c) === comparaison) ?? null;
     const corps = corpsPublication({ scenarios: scenarios.filter((s) => retenus.has(s.id)).map((s) => s.id), comparaison: choisie, conclusion, limites },
       ouverte.revision, crypto.randomUUID());
-    if (!corps) { setAvis({ ton: "erreur", texte: M.choisirScenario }); return; }
-    setOccupe(true);
-    setAvis({ ton: "info", texte: M.enCours });
-    try {
-      await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}/publications`, {
-        method: "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" },
-      });
-      setAvis({ ton: "info", texte: M.publiee });
-      rediger(redactionPubliee(redaction));
-      publiee();
-    } catch (e) {
-      setAvis({ ton: "erreur", texte: messageErreur(e, M.echec) });
-    } finally {
-      setOccupe(false);
-    }
+    if (!corps) { envois.dire(ouverte, { ton: "erreur", texte: M.choisirScenario }); return; }
+    await envois.publier(ouverte, corps, () => publiee(redaction));
   };
 
   const rPublier = resumePublier(ouverte.revision, scenarios.filter((s) => retenus.has(s.id)).length, limites.filter((l) => l.trim()).length, modifies, LANGUE);
@@ -122,7 +108,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
         <fieldset className="studio-economie-large studio-economie-limites" data-studio-publier-limites>
           <legend>{M.limites}</legend>
           {limites.map((l, i) => (
-            <input key={i} aria-label={M.limite} value={l} maxLength={2000} disabled={occupe}
+            <input key={i} data-studio-publier-limite={i} aria-label={M.limite} value={l} maxLength={2000} disabled={occupe}
               onChange={(e) => setLimites(limites.map((x, j) => (j === i ? e.target.value : x)))} />
           ))}
           <button type="button" disabled={occupe || limites.length >= 50} onClick={() => setLimites([...limites, ""])} data-studio-publier-ajouter-limite>
@@ -137,7 +123,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
       </div>
       </SectionPliee>
       {/* Hors de la section : l'issue d'une publication reste visible même section pliée. */}
-      <Message avis={avis} />
+      <Message avis={envois.avis(ouverte)} />
     </section>
   );
 }
@@ -179,7 +165,7 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
   const [transmissions, setTransmissions] = useState<{ projet: ProjetRattache | null; transmissions: Transmission[] } | null>(null);
   const [joindre, setJoindre] = useState(true);
   const [occupe, setOccupe] = useState(false);
-  const [avis, setAvis] = useState<Avis>(null);
+  const [avis, setAvis] = useState<AvisPublication>(null);
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
@@ -287,9 +273,10 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
  * `enregistres` : scénarios de la révision enregistrée, seuls proposés au formulaire, car la publication fige cette
  * révision (revue D #881) ; `scenarios` : état courant, pour nommer ce qui a changé depuis une publication.
  */
-export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, redaction, rediger }: {
+export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, redaction, rediger, envois, publiee }: {
   ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[]; occupe?: boolean;
   redaction: RedactionPublication | null; rediger: (r: RedactionPublication) => void;
+  envois: PublicationsEnCours; publiee: (envoyee: RedactionPublication) => void;
 }) {
   // Revues B et D #881 : la liste porte l'étude et la révision qui l'ont produite ; une autre étude ou révision ne
   // l'affiche pas (ni ancien badge, ni publication d'une autre étude ouvrable) tant que sa relecture n'est pas revenue.
@@ -310,7 +297,7 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, 
       .then((r) => { if (!c.signal.aborted) setLue({ cle, publications: lirePublications(r) }); },
         () => { if (!c.signal.aborted) setLue({ cle, publications: "erreur" }); });
     return () => c.abort();
-  }, [id, cle, generation]);
+  }, [id, cle, generation, envois.recues]);
   const publications = lue !== null && lue.cle === cle ? lue.publications : null;
 
   if (!ouverte) return <section className="studio-economie-bloc" data-studio-publier-sans-etude><p role="status">{M.sansEtude}</p></section>;
@@ -319,7 +306,7 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, 
     <div className="studio-economie-grille-publier">
       <FormulairePublication key={`${ouverte.id}-${ouverte.revision}`} ouverte={ouverte} scenarios={enregistres}
         modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} transition={occupe}
-        redaction={redactionDe(redaction, ouverte.id, ouverte.revision)} rediger={rediger} publiee={relire} />
+        redaction={redactionDe(redaction, ouverte.id, ouverte.revision)} rediger={rediger} envois={envois} publiee={publiee} />
       <ListePublications publications={publications} scenarios={scenarios} ouvrir={setDetail} />
     </div>
   );
