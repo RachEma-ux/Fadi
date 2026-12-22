@@ -5,7 +5,7 @@
  * - `rangerEtiquettes` : étiquettes visibles qui se chevauchent à l'écran → texte entier, texte court, ou rien ;
  * - `creerIndexAffiche` : l'entité cotée ou commentée est-elle affichée (ni masquée, ni hors de l'étage ou de l'isolement).
  */
-import type { Id, Modele } from "./geometrie-libre.js";
+import type { Contexte, Id, Modele } from "./geometrie-libre.js";
 import type { GeometrieVisible } from "./inference.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -186,7 +186,31 @@ export interface IndexAffiche {
   entite(chemin: readonly Id[] | undefined, id: Id): boolean;
 }
 
-/** `g` : géométrie visible calculée avec `avecCheminsOccurrences`. */
+/** Une cote reste tant qu'un de ses sommets cotés est affiché ; une cote sans sommet lié n'a pas de composant à suivre. */
+export function coteAffichee(index: IndexAffiche, chemin: readonly Id[] | undefined, sommets: readonly Id[]): boolean {
+  return sommets.length === 0 || sommets.some((s) => index.sommet(chemin, s));
+}
+
+/** Arêtes et faces portant chaque sommet d'un contexte. */
+function porteursParSommet(c: Contexte): Map<Id, Id[]> {
+  const table = new Map<Id, Id[]>();
+  const ajouter = (sommet: Id, porteur: Id): void => {
+    const liste = table.get(sommet);
+    if (liste) liste.push(porteur);
+    else table.set(sommet, [porteur]);
+  };
+  for (const a of Object.values(c.aretes)) {
+    ajouter(a.a, a.id);
+    ajouter(a.b, a.id);
+  }
+  for (const f of Object.values(c.faces)) for (const contour of [f.exterieur, ...f.trous]) for (const s of contour) ajouter(s, f.id);
+  return table;
+}
+
+/**
+ * `g` : géométrie visible calculée avec `avecCheminsOccurrences`. À garder tant que le modèle et l'affichage ne changent
+ * pas : la table des porteurs d'un contexte n'est construite qu'une fois, à la première question.
+ */
 export function creerIndexAffiche(m: Modele, g: GeometrieVisible): IndexAffiche {
   const cle = (chemin: readonly Id[] | undefined, id: Id): string => [...(chemin ?? []), id].join("/");
   const entites = new Set<string>();
@@ -196,8 +220,14 @@ export function creerIndexAffiche(m: Modele, g: GeometrieVisible): IndexAffiche 
     for (const o of e.cheminOccurrence ?? []) objets.add(o);
   }
   for (const f of g.couvertes ?? []) entites.add(f);
+  const porteurs = new Map<Contexte, Map<Id, Id[]>>();
+  const porteursDe = (c: Contexte): Map<Id, Id[]> => {
+    let table = porteurs.get(c);
+    if (!table) porteurs.set(c, (table = porteursParSommet(c)));
+    return table;
+  };
   const contexteDe = (chemin: readonly Id[] | undefined) => {
-    let c: Modele["racine"] | undefined = m.racine;
+    let c: Contexte | undefined = m.racine;
     for (const id of chemin ?? []) {
       const definition: Id | undefined = c?.occurrences[id]?.definition;
       c = definition === undefined ? undefined : m.definitions[definition]?.contenu;
@@ -209,11 +239,8 @@ export function creerIndexAffiche(m: Modele, g: GeometrieVisible): IndexAffiche 
     sommet(chemin, id) {
       const c = contexteDe(chemin);
       if (!c?.sommets[id]) return true;
-      const porteurs = [
-        ...Object.values(c.aretes).filter((a) => a.a === id || a.b === id),
-        ...Object.values(c.faces).filter((f) => f.exterieur.includes(id) || f.trous.some((t) => t.includes(id))),
-      ];
-      return porteurs.length === 0 || porteurs.some((x) => entites.has(cle(chemin, x.id)));
+      const liste = porteursDe(c).get(id);
+      return !liste || liste.some((x) => entites.has(cle(chemin, x)));
     },
     entite(chemin, id) {
       if (objetsDuModele.has(id)) return objets.has(id);
