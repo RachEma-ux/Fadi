@@ -22,6 +22,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   publication figée, enregistrement repris sans doublon après une réponse perdue. Prochaine action : contre-relecture de
   l'écart depuis eaaae595, puis PR par le fil d'intégration.
 
+- **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
+  coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
+  pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :
+  31 janvier 2027 ; elle ne se repousse qu'après relecture des conditions publiées. Suites DB-3 en CI seulement.
 - **Stock GeoData, GDE-L06 et unités du site (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite`, posée sur
   le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse est dans la branche `claude/project-thread-mubwy4-couverture`, petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
   commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).

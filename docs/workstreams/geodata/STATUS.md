@@ -38,6 +38,10 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
   éclaté sans crédit ; IFC et DXF de la Planche non couverts.
 
+- **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
+  coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
+  pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :
+  31 janvier 2027 ; elle ne se repousse qu'après relecture des conditions publiées. Suites DB-3 en CI seulement.
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
   de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
   site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests
