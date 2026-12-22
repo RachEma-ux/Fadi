@@ -187,7 +187,7 @@ body:not(.atelier-immersive) .fadi-shell .fadi-topbar { display: flex; flex-wrap
 .fadi-dialog-head > button { min-width: 44px; min-height: 44px; font-size: 23px; padding: 2px 10px; }
 .fadi-dialog :focus-visible { outline: 3px solid #1683df; outline-offset: 3px; }
 .fadi-dialog button { color: var(--ink); }
-.fadi-dialog button.button-primary { color: #fff; }
+.fadi-dialog button.button-primary, .fadi-dialog button.danger-button { color: #fff; }
 .fadi-dialog .status-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .status-actions button { min-height: 44px; }
 .status-section { padding: 14px 0 20px; border-bottom: 1px solid var(--line); }
