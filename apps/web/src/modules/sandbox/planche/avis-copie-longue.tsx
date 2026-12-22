@@ -7,10 +7,10 @@ import type { LienConsultation } from "./consultations-client";
 export const copieAuDela = (l: Pick<LienConsultation, "creeLe" | "copieJusqua">): boolean =>
   !!l.copieJusqua && Date.parse(l.copieJusqua) - Date.parse(l.creeLe) > COPIE_HEURES_MAX * 3600000;
 
-/** Dit au propriétaire qu'un ancien lien garde l'échéance de sa copie, et comment l'arrêter. */
+/** Ligne de la liste, sous le lien : dit au propriétaire qu'un ancien lien garde l'échéance de sa copie, et comment l'arrêter. */
 export function AvisCopieLongue({ lien }: { lien: LienConsultation }) {
   if (!lien.copieJusqua || !copieAuDela(lien)) return null;
-  return <p className="inspecteur-aide" data-planche-copie-longue>
+  return <tr data-planche-copie-longue><td colSpan={3} className="inspecteur-aide">
     {t("planche.consultation.copieLongue", { date: dateHeure(lien.copieJusqua), jours: String(COPIE_HEURES_MAX / 24) })}
-  </p>;
+  </td></tr>;
 }

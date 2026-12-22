@@ -5,7 +5,7 @@
  * liste des versions figées : copier, révoquer. Le modèle n'est jamais modifié par le lien.
  */
 import { ChoisirDossier, RetourDossier, type PartageDossier } from "./planche-c3-consultation";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { dateHeure, dateJour } from "./date-heure";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -98,20 +98,23 @@ export function PanneauConsultations({
               const actif = lienActif(l, aujourdhui);
               const est = l.jeton === choisi?.jeton;
               return (
-                <tr key={l.jeton} className={est ? "est-choisi" : ""} onClick={() => onChoisir(l.jeton)} data-planche-consultation={l.jeton} data-etat={l.revoqueLe ? "revoque" : actif ? "actif" : "echu"}>
-                  <td><button type="button" onClick={() => onChoisir(l.jeton)} aria-pressed={est}>{versionFigee(l.creeLe)}</button>{actif && <AvisCopieLongue lien={l} />}</td>
-                  <td>{dateCourte(l.echeance)}</td>
-                  <td className="planche-consultations-actions">
-                    {actif && est ? (
-                      <>
-                        {bouton("copier-lien", "", true)}
-                        {bouton("revoquer-lien", "", true)}
-                      </>
-                    ) : actif ? null : (
-                      <span className="planche-reserves-etat">{t(l.revoqueLe ? "planche.consultation.revoque" : "planche.consultation.echu")}</span>
-                    )}
-                  </td>
-                </tr>
+                <Fragment key={l.jeton}>
+                  <tr className={est ? "est-choisi" : ""} onClick={() => onChoisir(l.jeton)} data-planche-consultation={l.jeton} data-etat={l.revoqueLe ? "revoque" : actif ? "actif" : "echu"}>
+                    <td><button type="button" onClick={() => onChoisir(l.jeton)} aria-pressed={est}>{versionFigee(l.creeLe)}</button></td>
+                    <td>{dateCourte(l.echeance)}</td>
+                    <td className="planche-consultations-actions">
+                      {actif && est ? (
+                        <>
+                          {bouton("copier-lien", "", true)}
+                          {bouton("revoquer-lien", "", true)}
+                        </>
+                      ) : actif ? null : (
+                        <span className="planche-reserves-etat">{t(l.revoqueLe ? "planche.consultation.revoque" : "planche.consultation.echu")}</span>
+                      )}
+                    </td>
+                  </tr>
+                  {actif && <AvisCopieLongue lien={l} />}
+                </Fragment>
               );
             })}
           </tbody>
