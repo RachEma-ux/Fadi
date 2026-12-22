@@ -69,3 +69,6 @@ API réelle, base jetable, `GEODATA_AMORCAGE=1`, `DATABASE_URL` (lecture SQL de 
 - Contrôles hors navigateur refaits : empreintes du manifeste et des trois fiches (zone et calques), `node --check`,
   `E2E_HORS` égal à la liste de `tests/run.sh` et inclus dans la CI. La recette reste à jouer par l'intégration.
 - L06 à L09, L10b et L11 restent `a-completer` : leur vérification sur P.118 est la suite de L13 (L13b).
+- Artefacts publics de la CI : le rapport ne garde que l'origine des sorties hors de l'application et la référence de la
+  zone (identifiant et révision) ; les captures masquent le dessin du diagramme (plan SVG, aperçu 3D, carte) par un aplat.
+  Ni coordonnée ni cadrage du site n'y est écrit.

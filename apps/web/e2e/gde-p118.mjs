@@ -67,6 +67,13 @@ function ecrireRapport() {
   ].join("\n"));
 }
 
+/**
+ * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
+ * aplat, seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
+ */
+const MASQUE_CAPTURE = ".gd-feuille svg, .gd-feuille canvas, canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const capturer = (page, path) => page.screenshot({ path, mask: [page.locator(MASQUE_CAPTURE)] });
+
 // ── Jeu P.118 : références et empreintes ─────────────────────────────────────────────────────────────────────────────
 const jeu = JSON.parse(lire("apps/web/e2e/donnees/gde-p118.json"));
 assert.equal(sha(lire(jeu.zone.fichier)), jeu.zone.empreinte, "Fichier P.118 modifié : empreinte différente du manifeste");
@@ -104,7 +111,9 @@ try {
   page.setDefaultTimeout(30000);
   const erreurs = [], sorties = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("request", (r) => { const u = new URL(r.url()); if (u.origin !== new URL(BASE).origin && !/^(data|blob):/.test(r.url())) sorties.push(r.url()); });
+  // Le rapport part dans les artefacts d'une CI publique : seule l'origine d'une sortie est notée (une adresse de tuile
+  // ou de service porterait le cadrage du site).
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.origin !== new URL(BASE).origin && !/^(data|blob):/.test(r.url())) sorties.push(u.origin); });
 
   // ── Amorçage : compte de recette, rôles, import des fiches qualifiées (empreinte contrôlée par la chaîne) ──
   const courriel = `gde-p118-${Date.now().toString(36)}@example.test`;
@@ -223,7 +232,7 @@ try {
     const refus = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "écriture concurrente", mode: "rectangle",
       carte: carteDe(true), traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })), precedent: { id: publie.id, revision: publie.revision } });
     assert.notEqual(refus.statut, 200, "une publication n'est jamais modifiée");
-    if (OUT) await page.screenshot({ path: join(OUT, "gde-p118-fr1280-diagramme.png") });
+    if (OUT) await capturer(page, join(OUT, "gde-p118-fr1280-diagramme.png"));
     return { diagrammeId: publie.id, revision: publie.revision, ordreAffiche: ordre, refusEcriture: refus.statut };
   });
 
@@ -241,7 +250,8 @@ try {
     for (const c of jeu.calques) {
       assert.equal(sources.get(id(c.fiche))?.versionId, couches.get(c.fiche).versionId, `${c.fiche} : version`);
     }
-    return { format: definition.format, sources: definition.sources.length, zone: definition.demande.zone };
+    // Référence de la zone seulement (identifiant et révision) : aucune géométrie ni cadrage dans le rapport public.
+    return { format: definition.format, sources: definition.sources.length, zone: { zoneId: definition.demande.zone.zoneId, revision: definition.demande.zone.revision } };
   });
 
   // ── L05 : exports sous verdict serveur. Raster visible : refus motivé ; raster masqué : SVG, PDF, DXF, calque seul ──
@@ -264,7 +274,7 @@ try {
     await page.keyboard.press("Alt+n");
     await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
     assert.equal(await d.locator(`[data-gd-export-refus="${altitude}"]`).count(), 1);
-    await page.screenshot({ path: join(OUT, "gde-p118-fr1280-export-refus.png") });
+    await capturer(page, join(OUT, "gde-p118-fr1280-export-refus.png"));
 
     // Nouvelle révision sans le raster (geste de l'utilisateur, jamais une omission silencieuse).
     const copie = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 sans altitude", mode: "rectangle",
@@ -330,7 +340,7 @@ try {
     const ui = Object.fromEntries(await Promise.all(gabaritsPlan.map(async (g, i) => [g.id, !(await cartes.nth(i).locator("button").isDisabled())])));
     assert.deepEqual(ui, attendu, "interface conforme au modèle pur");
     for (const [i, g] of gabaritsPlan.entries()) if (!attendu[g.id]) assert.match(await cartes.nth(i).innerText(), /Indisponible/);
-    await page.screenshot({ path: join(OUT, "gde-p118-fr1280-gabarits.png") });
+    await capturer(page, join(OUT, "gde-p118-fr1280-gabarits.png"));
     return { attendu, api, terrainsPublies: jeux.length, note: Object.entries(attendu).map(([k, v]) => `${k} ${v ? "admis" : "indisponible"}`).join(", ") };
   });
 
@@ -370,7 +380,7 @@ try {
     await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
     assert.match(await d.locator("[data-gd-export-verdict]").innerText(), /Export refused\.[\s\S]*Raster layer/);
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "aucun débordement à 390 px");
-    await page.screenshot({ path: join(OUT, "gde-p118-en390-export-refus.png") });
+    await capturer(page, join(OUT, "gde-p118-en390-export-refus.png"));
     return { note: "textes traduits, aucun débordement" };
   });
 
