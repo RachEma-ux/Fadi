@@ -68,7 +68,7 @@ export function PanneauFeuillesDxf({
             <li key={f.id} data-planche-dxf-feuille={f.numero}>
               <label>
                 <input type="checkbox" checked={cochees.has(f.id)} onKeyDown={arreter} onChange={(e) => onCocher(f.id, e.target.checked)} data-planche-dxf-coche={f.numero} />
-                <b>{`${f.numero} ${f.nom}`}</b>
+                <b translate="no">{`${f.numero} ${f.nom}`}</b>
                 <small>{resumeFeuilleDxf(f)}</small>
               </label>
             </li>

@@ -456,7 +456,7 @@ export function SectionCapturerOmbre(p: {
       {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-ombre-refus>{p.refus}</p>}
       {p.resultat && (
         <>
-          <Ligne libelle={t("planche.f17.ombre.groupe")} attribut="data-planche-ombre-groupe">{p.resultat.nom}</Ligne>
+          <Ligne libelle={t("planche.f17.ombre.groupe")} attribut="data-planche-ombre-groupe"><span translate="no">{p.resultat.nom}</span></Ligne>
           <Ligne libelle={t("planche.f17.ombre.aire")} attribut="data-planche-ombre-aire">{t("planche.f17.heures.m2", { n: nombreF17(p.resultat.aire, 2) })}</Ligne>
           <Ligne libelle={t("planche.f17.ombre.part")} attribut="data-planche-ombre-part">{pourcentF17(p.resultat.part)}</Ligne>
           <Ligne libelle={t("planche.f17.ombre.balise")}>{p.resultat.balise}</Ligne>
@@ -911,7 +911,7 @@ export function SectionIrradiation(p: {
             </>
           ) : (
             <>
-              <Ligne libelle={t("planche.f17.irradiation.fichier")} attribut="data-planche-irradiation-fichier">{m.nom}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.fichier")} attribut="data-planche-irradiation-fichier"><span translate="no">{m.nom}</span></Ligne>
               <Ligne libelle={t("planche.f17.irradiation.lieu")} attribut="data-planche-irradiation-lieu">{[m.lieu.nom, m.lieu.region, m.lieu.pays].filter(Boolean).join(", ") || "—"}</Ligne>
               <Ligne libelle={t("planche.f17.irradiation.coordonnees")}>{`${coordonnee(m.lieu.latitude, "N", "S")} ; ${coordonnee(m.lieu.longitude, "E", LANGUE_INTERFACE === "en" ? "W" : "O")}`}</Ligne>
               <Ligne libelle={t("planche.f17.irradiation.fuseau")}>{t("planche.f17.irradiation.fuseau-valeur", { f: `${m.lieu.fuseau >= 0 ? "+" : "−"}${nombreF17(Math.abs(m.lieu.fuseau), m.lieu.fuseau % 1 === 0 ? 0 : 1)}`, alt: Number.isFinite(m.lieu.altitude) ? `${nombreF17(m.lieu.altitude)} m` : "—" })}</Ligne>

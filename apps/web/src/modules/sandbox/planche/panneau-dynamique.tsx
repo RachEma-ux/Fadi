@@ -198,7 +198,7 @@ function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, di
             const p = c.p;
             return (
               <label key={p.nom} className="planche-debit-champ">
-                <span>{p.option!.libelle || p.nom}</span>
+                <span translate="no">{p.option!.libelle || p.nom}</span>
                 {c.choix ? (
                   <select value={differentes ? "" : p.valeur} disabled={lecture} onKeyDown={arreter} onChange={(e) => changer(c, e.target.value)} data-planche-dynamique-option={p.nom}>
                     {differentes && <option value="" disabled>{libelleDiff}</option>}
@@ -313,7 +313,7 @@ function PanneauDynamiqueSeul({
         <div className="planche-debit-reglages" data-planche-dynamique-options>
           {options.map((p) => (
             <label key={p.nom} className="planche-debit-champ">
-              <span>{p.option!.libelle || p.nom}</span>
+              <span translate="no">{p.option!.libelle || p.nom}</span>
               {p.option!.plage&&typeof valeurs[p.nom]==="number"?(
                 <CurseurDynamique nom={p.nom} valeur={valeurs[p.nom] as number} plage={p.option!.plage} lecture={lecture}
                   valider={v=>onOption(p.nom,String(v))} afficher={v=>afficherValeur(p,v,affichage)} />

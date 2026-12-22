@@ -211,7 +211,7 @@ export function PanneauPdfRecu({
               <select value={niveau ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onNiveau(e.target.value || null)} data-planche-pdf-niveau>
                 {niveaux.length === 0 && <option value="">{t("planche.pdf.niveau-aucun")}</option>}
                 {niveaux.map((n) => (
-                  <option key={n.id} value={n.id}>{`${n.nom} (${n.altitude >= 0 ? "+" : ""}${nombre(n.altitude, 2)})`}</option>
+                  <option key={n.id} value={n.id} translate="no">{`${n.nom} (${n.altitude >= 0 ? "+" : ""}${nombre(n.altitude, 2)})`}</option>
                 ))}
               </select>
             </label>

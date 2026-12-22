@@ -34,7 +34,7 @@ export function PanneauParois({ onglet, modele, portee, selection, onPortee, onM
       <p className="inspecteur-aide">{t("planche.f11.parois.aide")}</p>
       {rien && <p role="status">{t("planche.f11.parois.vide")}</p>}
       {m.parois.map((w)=><details key={w.id} data-planche-paroi={w.id}>
-        <summary>{w.nom} · {affiche(w.net,"m²")}</summary>
+        <summary><span translate="no">{w.nom}</span> · {affiche(w.net,"m²")}</summary>
         {w.motif && <p role="status">{t(`planche.f11.parois.motif.${w.motif}`)}</p>}
         <dl>
           <div><dt>{t("planche.f11.parois.brut")}</dt><dd>{affiche(w.brut,"m²")}</dd></div>
@@ -42,7 +42,7 @@ export function PanneauParois({ onglet, modele, portee, selection, onPortee, onM
           <div><dt>{fin}</dt><dd data-planche-paroi-net={w.net ?? "non-evalue"}>{affiche(w.net,"m²")}</dd></div>
         </dl>
         {w.classifications.length>0&&<p>{t("planche.f11.parois.bim")} : {w.classifications.map((c)=>c.code).join(" · ")}</p>}
-        {!!w.baies.length&&<><h4>{t("planche.f11.parois.baies")}</h4><ul>{w.baies.map((b)=><li key={b.id}>{b.nom} · {affiche(b.surface,"m²")}</li>)}</ul></>}
+        {!!w.baies.length&&<><h4>{t("planche.f11.parois.baies")}</h4><ul>{w.baies.map((b)=><li key={b.id}><span translate="no">{b.nom}</span> · {affiche(b.surface,"m²")}</li>)}</ul></>}
         {!!w.parements.length&&<><h4>{t("planche.f11.parois.faces")}</h4><ul>
           {w.parements.map((f)=>{
             const id=cleFaceMetre(f.id,f.chemin);

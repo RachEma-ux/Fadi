@@ -6,6 +6,8 @@
  *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point.
  * - Nombres décimaux français (virgule) écrits avec un point en anglais ; séparateur de milliers français (espace
  *   fine ou insécable entre chiffres) écrit avec une virgule : « 1 000 » devient « 1,000 » (le format suit la langue).
+ * - Une valeur entre guillemets (« », “ ”, " ") est un nom saisi : elle ne se traduit jamais, ni capturée par un motif,
+ *   ni seule, ni comme morceau d'un texte composé (point 3 de la Planche en anglais).
  */
 export type Dictionnaire = Record<string, string>;
 
@@ -16,10 +18,17 @@ interface Motif {
   indice: string;
   /** Nombre de lettres littérales (hors valeurs). */
   lettres: number;
+  /** Valeurs placées entre guillemets dans le gabarit : recopiées telles quelles. */
+  citees: Set<string>;
 }
 
-/** Séparateurs d'énumération de l'interface, du plus large au plus fin : un texte composé se traduit morceau par morceau. */
-const SEPARATEURS = [" · ", " — ", " : ", " ; ", " – "];
+/** Texte entièrement entre guillemets : un nom, jamais traduit. */
+export const estCite = (s: string) => /^(«[^«»]*»|“[^“”]*”|"[^"]*"|‘[^‘’]*’)$/.test(s.trim());
+/** Indices des valeurs `{n}` encadrées de guillemets dans un gabarit. */
+const valeursCitees = (fr: string) => new Set([...fr.matchAll(/(?:«[\s\u00a0\u202f]*|“|"|‘)\{(\d+)\}(?:[\s\u00a0\u202f]*»|”|"|’)/g)].map((m) => m[1]!));
+
+/** Séparateurs d'énumération de l'interface, du plus large au plus fin (« ; » avant « : », comme dans « tapez la valeur ; Entrée : appliquer ») : un texte composé se traduit morceau par morceau. */
+const SEPARATEURS = [" · ", " — ", " ; ", " : ", " – "];
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
@@ -55,7 +64,7 @@ export class Traducteur {
         });
         src += "$";
         try {
-          this.motifs.push({ re: new RegExp(src), en, indice: parts.reduce((a, b) => (b.length > a.length ? b : a), ""), lettres: lettres.length });
+          this.motifs.push({ re: new RegExp(src), en, indice: parts.reduce((a, b) => (b.length > a.length ? b : a), ""), lettres: lettres.length, citees: valeursCitees(fr) });
         } catch {
           /* motif illisible : ignoré */
         }
@@ -84,6 +93,8 @@ export class Traducteur {
         const v = g[`v${i}`] ?? "";
         const vt = v.trim();
         if (!vt) return v;
+        // Un nom entre guillemets reste tel quel, décimales comprises.
+        if (m.citees.has(i) || estCite(vt)) return v;
         const tr = this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
         // Une valeur déjà traduite a déjà ses nombres à l'anglaise : la repasser changerait « 1,000 » en « 1.000 ».
         return tr !== null && tr !== undefined ? v.replace(vt, tr) : decimales(v);
@@ -112,7 +123,7 @@ export class Traducteur {
   private morceau(p: string, niveau: number, profondeur: number): string | null {
     const m = /^([^A-Za-zÀ-ÿ0-9]*\s)?(.*?)(\s\([^()]{1,4}\))?$/.exec(p)!;
     const c = m[2]!;
-    if (!/[A-Za-zÀ-ÿ]/.test(c)) return null;
+    if (!/[A-Za-zÀ-ÿ]/.test(c) || estCite(c)) return null;
     const r = this.coeur(c, profondeur) ?? this.morceaux(c, niveau, profondeur);
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
@@ -124,7 +135,7 @@ export class Traducteur {
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
     const coeur = m[2]!.replace(/\s+/g, " ");
-    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
+    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
     const res = tr === null ? null : `${m[1]}${tr}${m[3]}`;
     if (this.cache.size > 20000) this.cache.clear();
     this.cache.set(texte, res);

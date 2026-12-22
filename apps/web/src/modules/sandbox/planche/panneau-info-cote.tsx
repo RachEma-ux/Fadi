@@ -106,7 +106,7 @@ export function PanneauInfoCote({ modele, id, lecture, separateur, precision, ac
         <select id="planche-cote-style" value={c.style ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => actions.modifierCote(id, { style: e.target.value || null })} data-planche-info-cote-style>
           <option value="">{t("planche.cote.style.modele")}</option>
           {styles.map((s) => (
-            <option key={s.id} value={s.id}>{s.nom}</option>
+            <option key={s.id} value={s.id} translate="no">{s.nom}</option>
           ))}
         </select>
       </dd>

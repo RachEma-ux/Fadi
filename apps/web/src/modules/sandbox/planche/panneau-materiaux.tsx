@@ -238,7 +238,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
             <li key={m.id} role="option" tabIndex={0} aria-selected={courant === m.id} className={courant === m.id ? "est-actif" : undefined} onClick={() => p.onChoisir(m.id)} data-planche-materiau={m.id}>
               <span className={m.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={{ ...fondVignette(modele, m), opacity: m.opacite ?? 1 }} aria-hidden="true" {...(m.texture ? { "data-planche-materiau-texture": m.texture.empreinte } : {})} />
               <span className="planche-matieres-nom">
-                {m.nom}
+                <span translate="no">{m.nom}</span>
                 {m.nuancier && <small className="planche-nuanciers-ref" data-planche-materiau-reference={m.id}>{m.nuancier.code} · {m.nuancier.nuancier}</small>}
               </span>
               <small className="planche-matieres-emploi" data-planche-materiau-emploi={m.id}>{texteEmploi(e.faces, e.objets, e.couches)}</small>
@@ -339,7 +339,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
         <select value={motif} onChange={(ev) => setMotif(ev.target.value)} data-planche-matieres-modifier-motif>
           <option value="">{t("planche.matieres.aplat")}</option>
           {motifs.map((x) => (
-            <option key={x.id} value={x.id}>{x.nom}</option>
+            <option key={x.id} value={x.id} translate="no">{x.nom}</option>
           ))}
         </select>
       </label>
@@ -363,7 +363,7 @@ function ChoixMatiere({ valeur, autres, onChange, attribut }: { valeur: string; 
     <select value={valeur} onChange={(ev) => onChange(ev.target.value)} {...{ [attribut]: "" }}>
       <option value="">{t("planche.materiau.defaut")}</option>
       {autres.map((x) => (
-        <option key={x.id} value={x.id}>{x.nom}</option>
+        <option key={x.id} value={x.id} translate="no">{x.nom}</option>
       ))}
     </select>
   );

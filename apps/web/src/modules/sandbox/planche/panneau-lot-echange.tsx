@@ -72,7 +72,7 @@ export function PanneauLotEchange({
       <div className="planche-lot-ligne">
         <select value={jeuChoisi} onKeyDown={arreter} onChange={(e) => onJeuChoisi(e.target.value)} aria-label={t("planche.lot.jeu")} data-planche-lot-jeux>
           {jeux.map((j) => (
-            <option key={j.id} value={j.id}>{j.nom}</option>
+            <option key={j.id} value={j.id} translate="no">{j.nom}</option>
           ))}
           <option value="">{t("planche.lot.jeu.nouveau")}</option>
         </select>

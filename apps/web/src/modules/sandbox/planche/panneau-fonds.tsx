@@ -324,7 +324,7 @@ export function PanneauFonds({
             {recue.comparaison.niveaux.map((x, i) => (
               <span key={`${x.nom}-${i}`} data-planche-recue-niveau={x.nom} data-ecart-mm={x.ecart === null ? "" : String(Math.round(x.ecart * 1000))}>
                 {i > 0 ? " · " : ""}
-                {x.ecart === null ? <><i>{x.nom}</i> {t("planche.fonds.recue.absent-du-projet")}</> : <>{x.nom} <b className={Math.abs(x.ecart) >= 0.0005 ? "est-ecart" : ""}>{`${x.ecart > 0 ? "+" : ""}${nombre(x.ecart * 1000, 0)} mm`}</b></>}
+                {x.ecart === null ? <><i translate="no">{x.nom}</i> {t("planche.fonds.recue.absent-du-projet")}</> : <>{x.nom} <b className={Math.abs(x.ecart) >= 0.0005 ? "est-ecart" : ""}>{`${x.ecart > 0 ? "+" : ""}${nombre(x.ecart * 1000, 0)} mm`}</b></>}
               </span>
             ))}
             {recue.comparaison.absentsDeLaFiche.length > 0 && <> · {t("planche.fonds.recue.absents-de-la-fiche", { noms: recue.comparaison.absentsDeLaFiche.join(", ") })}</>}

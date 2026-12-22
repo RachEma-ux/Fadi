@@ -21399,7 +21399,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {definitionVueOption&&bornesVueOption.length>0&&<section data-planche-dynamique-curseurs-vue className="planche-controle"
         aria-label={t("planche.ajuster-dynamique.regler-vue")}
         style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:7,padding:".5rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxHeight:"12rem",overflowY:"auto"}}>
-        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}>{p.option!.libelle||p.nom}{" "}
+        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}><span translate="no">{p.option!.libelle||p.nom}</span>{" "}
           <CurseurDynamique nom={p.nom} valeur={valeursVueOption[p.nom] as number} plage={p.option!.plage!} lecture={false}
             prevoir={v=>prevoirOptionVue(p.nom,v)} valider={v=>choisirOptionDynamique(p.nom,String(v))}
             afficher={v=>String(v).replace(".",SEPARATEUR_DECIMAL)}/>
@@ -21523,11 +21523,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <li key={etape.id ?? "racine"}>
                 {i === tout.length - 1 ? (
                   <span aria-current="page" data-planche-fil-etape={etape.id ?? "racine"}>
-                    {etape.nom}
+                    <span translate="no">{etape.nom}</span>
                     {volumeOuvertIci && <> {t("planche.volume.ouvert")}</>}
                   </span>
                 ) : (
-                  <button type="button" onClick={() => allerAuContexte(etape.id)} data-planche-fil-etape={etape.id ?? "racine"}>{etape.nom}</button>
+                  <button type="button" onClick={() => allerAuContexte(etape.id)} data-planche-fil-etape={etape.id ?? "racine"} translate="no">{etape.nom}</button>
                 )}
               </li>
             ))}

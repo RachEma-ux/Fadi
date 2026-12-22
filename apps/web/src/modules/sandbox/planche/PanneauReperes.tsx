@@ -124,7 +124,7 @@ export function PanneauReperes(p: PropsPanneauReperes) {
                   </form>
                 ) : (
                   <>
-                    <button type="button" className="planche-reperes-nom-bouton" aria-pressed={actifId === r.id} onClick={() => p.onActiver(r.id)} data-reperes-activer={r.id}>
+                    <button type="button" className="planche-reperes-nom-bouton" aria-pressed={actifId === r.id} onClick={() => p.onActiver(r.id)} data-reperes-activer={r.id} translate="no">
                       {r.nom}
                     </button>
                     <span className={`planche-reperes-details${sante === "perime" || sante === "manquant" ? " est-alerte" : ""}`} data-reperes-sante={sante}>

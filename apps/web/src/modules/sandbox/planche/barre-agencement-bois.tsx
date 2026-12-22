@@ -192,7 +192,7 @@ export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,va
     {id==="facades-tiroirs"&&<label className="planche-mur-champ"><span>{t("mode")}</span><select value={mode} disabled={lecture} onKeyDown={stop} onChange={e=>modifier({...s,mode:e.target.value as Mode,profil:""})}>
       <option value="facades">{t("facades")}</option><option value="tiroir">{t("tiroir")}</option></select></label>}
     <label className="planche-mur-champ"><span>{t("matiere")}</span><select value={s.matiere} disabled={lecture} onKeyDown={stop} onChange={e=>modifier({...s,matiere:e.target.value})}>
-      <option value="">{t("manque")}</option>{matieres.map(m=><option key={m.id} value={m.id}>{m.nom}</option>)}</select></label>
+      <option value="">{t("manque")}</option>{matieres.map(m=><option key={m.id} value={m.id} translate="no">{m.nom}</option>)}</select></label>
     {liste(mode==="facades"?"profil":mode==="tiroir"?"coulisses":"source","profil",(catalogue??[]).filter(x=>x.genre===(mode==="facades"?"profil-facade":mode==="tiroir"?"quincaillerie":"matiere-panneau")))}
     {x("epaisseur")}
     {mode==="facades"&&<>

@@ -60,7 +60,7 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     <label className="planche-mur-champ"><span>{t("planche.caisson.matiere")}</span>
       <select value={saisie.matiere} onChange={e=>modifier("matiere",e.target.value)} onKeyDown={arreter} disabled={lecture} data-planche-caisson-matiere>
         <option value="">{t("planche.caisson.non-evalue")}</option>
-        {matieres.map(m=><option key={m.id} value={m.id}>{m.nom}</option>)}
+        {matieres.map(m=><option key={m.id} value={m.id} translate="no">{m.nom}</option>)}
       </select>
     </label>
     <label className="planche-mur-champ"><span>{t("planche.caisson.matiere-sourcee")}</span>

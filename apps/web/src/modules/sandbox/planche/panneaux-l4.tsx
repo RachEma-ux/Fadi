@@ -134,7 +134,7 @@ export function PanneauBalises({
         <select value={courante ?? ""} onChange={(e) => onCourante(e.target.value || null)} data-planche-balise-courante>
           <option value="">{t("planche.info.sans-balise")}</option>
           {balises.map((b) => (
-            <option key={b.id} value={b.id}>{b.nom}</option>
+            <option key={b.id} value={b.id} translate="no">{b.nom}</option>
           ))}
         </select>
       </label>
@@ -157,7 +157,7 @@ export function PanneauBalises({
               <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${b.nom}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
               <button type="button" className="planche-ligne-choix" onClick={() => onChoisir(b.id)}>
                 <span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" />
-                {b.nom}
+                <span translate="no">{b.nom}</span>
                 {g && <small className="inspecteur-aide"> ({t("planche.balise.reservee")})</small>}
               </button>
               <ChampValide
@@ -291,7 +291,7 @@ export function SectionScenesL4({
         {scenes.map((x) => (
           <div key={x.id} className={`planche-accrochage-ligne${active === x.id ? " est-actif" : ""}`}>
             <dt>
-              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id}>{x.nom}</button>
+              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id} translate="no">{x.nom}</button>
             </dt>
             <dd>{t(x.projection === "parallele" ? "planche.scene.parallele" : "planche.scene.perspective")}</dd>
           </div>
@@ -520,7 +520,7 @@ export function PanneauGabarit({
         <select value={choisi} onChange={(e) => onChoisir(e.target.value)} data-planche-gabarit-choix>
           <option value="">{t("planche.gabarit.vide")}</option>
           {gabarits.map((x) => (
-            <option key={x.id} value={x.id}>{x.gabarit.nom}</option>
+            <option key={x.id} value={x.id} translate="no">{x.gabarit.nom}</option>
           ))}
         </select>
       </label>

@@ -232,7 +232,7 @@ export function PanneauPlanVectoriel({
                         <span className="planche-plan-matieres">
                           {matieres.map((x) => (
                             <label key={x.id} onClick={arreter}>
-                              <input type="checkbox" checked={x.motif === m.id} onChange={(e) => onAssocier(x.id, e.target.checked ? m.id : null)} onKeyDown={arreter} data-planche-motif-matiere={x.id} /> {x.nom}
+                              <input type="checkbox" checked={x.motif === m.id} onChange={(e) => onAssocier(x.id, e.target.checked ? m.id : null)} onKeyDown={arreter} data-planche-motif-matiere={x.id} /> <span translate="no">{x.nom}</span>
                             </label>
                           ))}
                         </span>

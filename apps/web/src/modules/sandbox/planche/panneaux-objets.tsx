@@ -1376,7 +1376,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={nom} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.defaut")}</option>
       {materiaux.map((m) => (
-        <option key={m.id} value={m.id}>{m.nom}</option>
+        <option key={m.id} value={m.id} translate="no">{m.nom}</option>
       ))}
     </select>
   );
@@ -1384,7 +1384,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={t("planche.info.balise")} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.sans-balise")}</option>
       {balises.map((b) => (
-        <option key={b.id} value={b.id}>{b.nom}</option>
+        <option key={b.id} value={b.id} translate="no">{b.nom}</option>
       ))}
     </select>
   );
@@ -1638,7 +1638,7 @@ export function PanneauComposants({ modele, lecture, onModifier, onSelectionner,
             ) : (
               <>
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
-                  <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
+                  <strong translate="no">{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
                   {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
                 </button>
                 {!lecture && (
@@ -2058,7 +2058,7 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         <select value={brouillon.styleCote ?? ""} disabled={lecture} onChange={(e) => setBrouillon(avecStyleParDefaut(brouillon, e.target.value || null))} data-planche-style-cote>
           <option value="">{t("planche.infomodele.style-cote.reglages")}</option>
           {Object.values(brouillon.stylesCote ?? {}).map((st) => (
-            <option key={st.id} value={st.id}>{st.nom}</option>
+            <option key={st.id} value={st.id} translate="no">{st.nom}</option>
           ))}
         </select>
       </label>
@@ -2308,7 +2308,7 @@ export function NavigateurPlanche({
           </select></label>
           <label>{t("planche.navigateur.balise")}<select value={filtres.balise} data-planche-navigateur-filtre="balise" onChange={(e) => filtrer("balise", e.target.value)}>
             <option value="">{t("planche.navigateur.toutes")}</option><option value={SANS_BALISE_NAVIGATEUR}>{t("planche.navigateur.sans-balise")}</option>
-            {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+            {balises.map((b) => <option key={b.id} value={b.id} translate="no">{b.nom}</option>)}
           </select></label>
           <label>{t("planche.navigateur.visibilite")}<select value={filtres.visibilite} data-planche-navigateur-filtre="visibilite" onChange={(e) => filtrer("visibilite", e.target.value as FiltresNavigateur["visibilite"])}>
             <option value="">{t("planche.navigateur.tous")}</option><option value="visible">{t("planche.navigateur.visible")}</option><option value="masque">{t("planche.info.masque")}</option>

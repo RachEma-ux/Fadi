@@ -151,7 +151,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
               const mienne = r.auteurId === e.moi;
               return (
                 <tr key={`${r.genre}:${r.cible}`} data-planche-session-reservation={`${r.genre}:${r.cible}`} data-planche-session-reservation-auteur={r.auteurId}>
-                  <td>{r.nom}</td>
+                  <td translate="no">{r.nom}</td>
                   <td>
                     <span className={`planche-session-pastille${mienne ? " planche-session-pastille-moi" : ""}`} style={mienne ? undefined : { ["--planche-participant" as string]: p.couleurs.get(r.auteurId) ?? "" }}>{mienne ? t("planche.session.vous") : r.auteur || r.auteurId}</span>
                   </td>

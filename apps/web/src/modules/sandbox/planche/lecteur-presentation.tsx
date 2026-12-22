@@ -474,7 +474,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           </div>
         ))}
       </div>
-      <div className="planche-lecteur-marque">{scene?.nom}</div>
+      <div className="planche-lecteur-marque" translate="no">{scene?.nom}</div>
       <div className="planche-lecteur-haut">
         {avecSon && (
           <button type="button" aria-pressed={sonActif} aria-label={t(sonActif ? "planche.lecteur.couper-son" : "planche.lecteur.activer-son")} onClick={() => setSonActif(!sonActif)} data-planche-lecteur-son={sonActif ? "actif" : "coupe"}>
@@ -503,7 +503,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature}>
           {plan === 0 && p.nature === "arrivee" ? (
             <>
-              <h2 className="planche-lecteur-nom">{scene.nom}</h2>
+              <h2 className="planche-lecteur-nom" translate="no">{scene.nom}</h2>
               {chiffres && chiffres.locaux > 0 && <p data-planche-lecteur-chiffres>{texteChiffres(chiffres)}</p>}
             </>
           ) : (

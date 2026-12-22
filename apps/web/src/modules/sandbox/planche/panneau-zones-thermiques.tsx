@@ -101,7 +101,7 @@ export function SectionZonesThermiques({
                       data-planche-zone-nom
                     />
                   ) : (
-                    <b>{z.zone.nom}</b>
+                    <b translate="no">{z.zone.nom}</b>
                   )}
                 </td>
                 <td translate="no">{z.locaux.map((l) => l.local.numero).join(", ")}</td>
@@ -268,7 +268,7 @@ export function SectionConstructions({
         <tbody>
           {constructions.map((c, i) => (
             <tr key={`${c.construction.nom}-${i}`} className={courante === c ? "est-choisi" : ""} onClick={() => onChoisir(i)} data-planche-construction={c.construction.nom}>
-              <td translate="no">{courante === c ? <b>{c.construction.nom}</b> : c.construction.nom}</td>
+              <td translate="no">{courante === c ? <b translate="no">{c.construction.nom}</b> : c.construction.nom}</td>
               <td>{t(`planche.zones.construction.origine.${c.construction.origine}`)}</td>
               <td className="planche-locaux-n">{`${deux(c.construction.epaisseur)} m`}</td>
               <td className="planche-locaux-n">{c.parois}</td>

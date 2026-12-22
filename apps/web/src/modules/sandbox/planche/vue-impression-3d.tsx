@@ -170,7 +170,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p className="inspecteur-aide">{t(compte ? "planche.impression.profil-serveur" : "planche.impression.profil-compte")}</p>
         {profilRefuse && <p role="alert">{t("planche.impression.profil-refus")}</p>}
         {profils.length > 0 && <select aria-label={t("planche.impression.profil")} data-impression-profils value="" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { const p = profils.find((p) => p.nom === e.target.value); if (p) prendre(p); }}>
-          <option value="">{t("planche.impression.charger")}</option>{profils.map((p) => <option value={p.nom} key={p.nom}>{p.nom}</option>)}
+          <option value="">{t("planche.impression.charger")}</option>{profils.map((p) => <option value={p.nom} key={p.nom} translate="no">{p.nom}</option>)}
         </select>}
         <input aria-label={t("planche.impression.nom")} data-impression-nom maxLength={60} value={nom} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setNom(e.target.value)} />
         <button type="button" data-impression-enregistrer disabled={!enregistrable} onClick={() => modifierProfils((c, signal) => enregistrerProfilImpression(c, { nom: nomPropre, plateauMm: [x, y, z], echelle, seuilMm }, signal))}>{t("planche.impression.enregistrer")}</button>

@@ -83,7 +83,7 @@ export function PanneauNuanciers({ etat, modele, lecture, onCreer }: { etat: Eta
               <li key={cle(x)} role="option" tabIndex={0} aria-selected={choisie === cle(x)} className={choisie === cle(x) ? "est-actif" : undefined} onClick={() => setChoisie(cle(x))} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setChoisie(cle(x)); } }} data-planche-nuancier-teinte={x.code}>
                 <span className="planche-matieres-vignette-couleur" style={{ background: x.couleur }} aria-hidden="true" />
                 <b>{x.code}</b>
-                <small>{x.nom}</small>
+                <small translate="no">{x.nom}</small>
                 {matiereDeTeinte(modele, x) && <small className="planche-matieres-dans" data-planche-nuancier-dans-modele={x.code}><IconeSandbox nom="coche" /> {t("planche.matieres.bibliotheque.dans-modele")}</small>}
               </li>
             ))}

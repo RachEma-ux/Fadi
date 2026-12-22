@@ -114,14 +114,14 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
   return (
     <main className="consultation sandbox-planche" data-consultation="pret" data-consultation-mesure={mesure ? "permise" : "interdite"}>
       <header className="consultation-tete">
-        <h1 data-consultation-nom>{nom}</h1>
+        <h1 data-consultation-nom translate="no">{nom}</h1>
         <p data-consultation-version>{mention}</p>
         {retour}
       </header>
       <nav className="consultation-scenes" aria-label={t("consultation.scenes")}>
         <button type="button" className={sceneActive === null ? "est-actif" : ""} onClick={cadrer} data-consultation-scene="ensemble">{t("consultation.vue-ensemble")}</button>
         {scenes.map((s) => (
-          <button key={s.id} type="button" className={sceneActive === s.id ? "est-actif" : ""} onClick={() => appliquer(s)} data-consultation-scene={s.id}>{s.nom}</button>
+          <button key={s.id} type="button" className={sceneActive === s.id ? "est-actif" : ""} onClick={() => appliquer(s)} data-consultation-scene={s.id} translate="no">{s.nom}</button>
         ))}
       </nav>
       <div className="consultation-vue" ref={hoteRef} data-planche-vue>

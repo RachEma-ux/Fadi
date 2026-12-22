@@ -163,7 +163,7 @@ export function PanneauPublication({
         {publiees.map((p) => (
           <li key={p.jeton} className={active(p) ? undefined : "est-inactive"} data-planche-publication-item={p.jeton} data-actif={active(p) ? "oui" : "non"} aria-current={choisie === p.jeton ? "true" : undefined}>
             <span>
-              <b>{p.nom}</b>
+              <b translate="no">{p.nom}</b>
               <small>{etat(p)}</small>
             </span>
             {active(p) && (

@@ -125,7 +125,7 @@ export function PanneauReferences({
           {references.map((x) => (
             <li key={x.id} className={x.id === choisie?.id ? "est-choisi" : ""} data-planche-reference={x.id} data-etat={etats[x.id] ?? "lecture"} data-version={x.version}>
               <button type="button" onClick={() => onChoisir(x.id)} aria-pressed={x.id === choisie?.id}>
-                <b>{x.nom}</b>
+                <b translate="no">{x.nom}</b>
                 <span className={`planche-fonds-etat ${x.verrouille && x.visible ? "est-cale" : "est-non-cale"}`}>{t(!x.visible ? "planche.references.etat.masquee" : x.verrouille ? "planche.references.etat.verrouillee" : "planche.references.etat.libre", { version: String(x.version) })}</span>
                 <small data-planche-reference-source={x.source?.planche}>
                   {x.source

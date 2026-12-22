@@ -34,7 +34,7 @@ export function EncartVolumeOuvert({ sources }: { readonly sources: readonly Sou
       <ol>
         {sources.map((s) => (
           <li key={s.id} data-planche-volume-source={s.id} data-role={s.role}>
-            {s.nom} — {s.role === "soustraction" ? <b className="planche-volume-retiree">{t("planche.volume.role.soustraction")}</b> : t(`planche.volume.role.${s.role}` as CleMessage)}
+            <span translate="no">{s.nom}</span> — {s.role === "soustraction" ? <b className="planche-volume-retiree">{t("planche.volume.role.soustraction")}</b> : t(`planche.volume.role.${s.role}` as CleMessage)}
           </li>
         ))}
       </ol>
@@ -107,7 +107,7 @@ export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdit
     <ol>{liste.sources.map(s=><li key={s.id} data-planche-volume-operation={s.id} data-planche-volume-active={String(s.active)}
       data-planche-volume-courante={String(s.id===courante)} aria-current={s.id===courante?"true":undefined}
       onClick={()=>{if(!s.base)choisir(s.id);}} onFocus={()=>{if(!s.base)choisir(s.id);}}>
-      <strong>{s.nom}</strong>{" "}{s.compose&&<small>{t("planche.volume.liste.compose")}</small>}
+      <strong translate="no">{s.nom}</strong>{" "}{s.compose&&<small>{t("planche.volume.liste.compose")}</small>}
       {s.id===courante&&<small> · {t("planche.volume.liste.courante")}</small>}
       {s.base?<span> · {t("planche.volume.role.base")}</span>:<div>
         <label title={titre(changer.id)}><Pictogramme picto={changer.picto}/>{" "}{t("planche.volume.liste.operation")}{" "}

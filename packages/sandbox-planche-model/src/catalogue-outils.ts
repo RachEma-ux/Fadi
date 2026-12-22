@@ -362,7 +362,7 @@ export const OUTILS: readonly Outil[] = [
       m(
         "Alt",
         "bascule",
-        "Cycle des inférences linéaires au relâchement : toutes actives → toutes désactivées → parallèle/perpendiculaire seulement.",
+        "Au relâchement, les inférences linéaires passent tour à tour de toutes actives à toutes désactivées, puis à parallèle/perpendiculaire seulement.",
         "observe",
       ),
     ],
@@ -520,7 +520,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     inferences: [],
     apresFin:
-      "La face est créée. Le nombre de côtés est mémorisé pour le cercle suivant ; un rayon ou « Ns » tapé juste après modifie le dernier cercle. Hors bornes : alerte « Curve segments must be in the range from 3 to 999 ».",
+      "La face est créée. Le nombre de côtés est mémorisé pour le cercle suivant ; un rayon ou « Ns » tapé juste après modifie le dernier cercle. Hors bornes, une alerte rappelle que le nombre de segments d'une courbe va de 3 à 999.",
     offre: "gratuite",
     sourceReference: `${R_DESSIN} § 7`,
     statutReleve: "observe",
@@ -1443,14 +1443,14 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         `Click something to begin moving it. | Ctrl = Cycle Copy/Stamp/Move. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
-        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Cycle Copier/Tamponner/Déplacer. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
+        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Copier, tamponner ou déplacer, tour à tour. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
         "Distance",
         "Distance",
         "distance-reseau",
       ),
       e(
         "Click to begin moving the pre-selected items. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1465,7 +1465,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to begin copying the pre-selected items. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour commencer à copier les éléments présélectionnés. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour commencer à copier les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1481,7 +1481,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to make multiple copies. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour faire plusieurs copies. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour faire plusieurs copies. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         null,
@@ -1505,7 +1505,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Ctrl", "bascule", "Cycle Copier → Tamponner → Déplacer (3 appuis = retour à Déplacer).", "observe"),
+      m("Ctrl", "bascule", "Copier, tamponner puis déplacer, tour à tour (le troisième appui revient à Déplacer).", "observe"),
       m("Alt", "bascule", "Pliage automatique (autofold) ; au survol d'un objet, fait défiler les poignées.", "instructor"),
       m("Flèche droite", "bascule", "Verrouille le déplacement sur l'axe rouge.", "observe"),
       m("Flèche gauche", "bascule", "Verrouille le déplacement sur l'axe vert.", "observe"),
@@ -1675,7 +1675,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). SketchUp élague par défaut ; Fadi refuse (lot L18).", "fadi"),
+      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut (lot L18).", "fadi"),
     ],
     inferences: [],
     apresFin:
@@ -1792,7 +1792,7 @@ export const OUTILS: readonly Outil[] = [
     modificateurs: [],
     inferences: [],
     apresFin:
-      "Un seul groupe solide (instance nommée « OuterShell ») ; le matériau du groupe revient à « Default material », ceux des faces sont conservés. Échap ramène à « Select first solid. ».",
+      "Un seul groupe solide ; la matière du groupe revient à la matière par défaut, celles des faces sont conservées. Échap ramène au choix du premier solide.",
     offre: "gratuite",
     sourceReference: `${R_COMPL} § 2`,
     statutReleve: "observe",
@@ -1920,7 +1920,7 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         `Click to create a guide. | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Cliquez pour créer un guide. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Cliquez pour créer un guide. | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         "Area",
         "Aire",
         null,
@@ -1928,7 +1928,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Double-click or click and measure to create a guide point | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Double-cliquez, ou cliquez et mesurez, pour créer un point de guide | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Double-cliquez, ou cliquez et mesurez, pour créer un point de guide | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         null,
         null,
         null,
@@ -1936,7 +1936,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Click an item to measure from. | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Cliquez sur l'élément depuis lequel mesurer. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Cliquez sur l'élément depuis lequel mesurer. | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         null,
         null,
         null,
@@ -1959,7 +1959,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Ctrl", "bascule", "Cycle Lignes de guide → Points de guide → Mesure seule.", "observe"),
+      m("Ctrl", "bascule", "Lignes de guide, points de guide puis mesure seule, tour à tour.", "observe"),
       m("Maj", "maintenu", "Verrouille la direction d'inférence courante.", "instructor"),
       ...flechesDirection("instructor"),
     ],
