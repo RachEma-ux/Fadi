@@ -83,11 +83,13 @@ OWNER_UID=$(id -u)
 # et des commandes, sans nettoyage (base jetable).
 # Et gde-p118 (GDE-L13a) : rôles GeoData, import de fiches qualifiées et lecture SQL des définitions (base jetable).
 # Et planche-murs-scan-lot (F07.R-b) : elle écrit le paquet DXF en base par SQL (base jetable).
+# Sauf planche-publication-interactive (lot A17) : elle fait entrer un second compte dans une organisation par une
+# invitation dont le lien est lu dans le courriel envoyé ; elle reste en CI.
 # La liste n'est plus écrite ici : e2e_defaut la lit dans le ci.yml du commit approuvé ($SRC), dans l'ordre de la CI,
 # sans les scénarios de E2E_HORS ni ceux qui lisent les courriels (lib-invitations, MAILPIT, API_LOG). Une recette
 # ajoutée à la CI entre donc d'elle-même dans la recette complète, sans changer ce script (tests/run.sh vérifie l'égalité
 # avec la référence calculée en Python).
-E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e studio-exemple-p118 studio-exemple-p118-dalles extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies planche-site-dispersion atelier-sous-sections gde-p118 parcelle-cle-fournie planche-murs-scan-lot"
+E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e studio-exemple-p118 studio-exemple-p118-dalles extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies planche-site-dispersion atelier-sous-sections gde-p118 parcelle-cle-fournie planche-murs-scan-lot planche-publication-interactive"
 e2e_defaut() {
   local ci=$SRC/.github/workflows/ci.yml s
   [ -f "$ci" ] || die "liste e2e : $ci absent"

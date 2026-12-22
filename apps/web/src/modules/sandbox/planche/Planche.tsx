@@ -998,18 +998,20 @@ import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
 import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from "./panneau-redressement";
 import { PanneauVisionneuse } from "./panneau-visionneuse";
-import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
+import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol, plageEnPourcent } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
+import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
+import { apparenceProfilPlanche, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
-import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
-import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -1375,7 +1377,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
 /** Panneaux dont le raccourci se lit au survol de l'en-tête, pas dans son titre. */
-const RACCOURCI_EN_INFOBULLE: ReadonlySet<string> = new Set(["niveaux", "volume-batiment", "murs-scan"]);
+const RACCOURCI_EN_INFOBULLE: ReadonlySet<string> = new Set(["niveaux", "volume-batiment", "murs-scan", "publication"]);
 const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation", "plan-decoupe": "optimiser-decoupe" };
@@ -1924,6 +1926,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Extensions (25 novembre 2026) : les entrées d'une extension désactivée quittent barres, listes, colonne et clavier ;
   // le dessin n'est jamais touché.
   const masquees = useMemo(() => clesMasquees(extensionsEffectives), [extensionsEffectives]);
+  const profilsDisponibles = !masquees.has("commande:profils-rendu");
+  const [profilRendu, setProfilRendu] = useState<ProfilRendu>("technique");
+  const [profilsOuverts, setProfilsOuverts] = useState(false);
+  const [avisProfil, setAvisProfil] = useState<string | null>(null);
+  useEffect(() => {
+    if (!avisProfil) return;
+    const fin = setTimeout(() => setAvisProfil(null), 8000);
+    return () => clearTimeout(fin);
+  }, [avisProfil]);
+  const origineProfils = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (profilsDisponibles) return;
+    setProfilRendu("technique");
+    setProfilsOuverts(false);
+  }, [profilsDisponibles]);
   const masqueesRef = useRef(masquees);
   masqueesRef.current = masquees;
   const outilsOfferts = useMemo(() => (masquees.size === 0 ? OUTILS : OUTILS.filter((o) => !masquees.has(`outil:${o.id}`))), [masquees]);
@@ -1965,6 +1982,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Planches nommées de ce navigateur (menu de la Planche) : l'index dit laquelle est ouverte ; l'enregistrement
   // automatique écrit toujours dans la Planche courante et met sa date à jour.
   const [indexPlanches, setIndexPlanches] = useState<IndexPlanches>(() => indexInitial());
+  useEffect(() => {
+    setProfilRendu("technique");
+    setProfilsOuverts(false);
+  }, [indexPlanches.courante]);
   useEffect(()=>{
     const c=fermetureVolumeEnCours.current;
     if(c&&(c.modele!==hist.present.modele||c.planche!==indexPlanches.courante||readOnly))annulerFermetureVolume();
@@ -2923,6 +2944,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Options d'affichage (Styles, Ombres, Affichage, touche K) : la vue d'abord, l'état ensuite ; rien dans le modèle (R10). */
   const majOptions = useCallback((o: Partial<OptionsAffichage>) => {
     vueRef.current?.majOptions(o);
+    rafraichirVueRef.current(); // Le modèle redessiné passerait devant la trame de sélection.
     setOptionsEtat((prev) => ({ ...prev, ...o }));
   }, []);
 
@@ -7267,6 +7289,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     designationVoisins,
     projetVoisins,
   ]);
+  const analyseQualifiee = Boolean(
+    (resultatIrr && classesIrr) || (resultatCumul && classesCumul) ||
+    (resultatHeures && classesHeures && surcoucheHeures) ||
+    (resultatVoisins && periodeVoisinsAffichee && carteVoisinsCalc),
+  );
+  useEffect(() => {
+    // Le modèle redessiné passe devant la trame de sélection : la surcouche se redessine après lui.
+    if (vueRef.current?.poserProfilRendu(profilsDisponibles ? profilRendu : "technique", analyseQualifiee)) rafraichirVueRef.current();
+  }, [profilRendu, profilsDisponibles, analyseQualifiee, setTexte]);
+
   const derniereCarteRef = useRef<unknown>(null);
   const carteHeuresPosee = useRef<typeof surcoucheHeures>(null);
   useLayoutEffect(() => {
@@ -8362,11 +8394,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (histRef.current.present.modele !== m || vueRef.current !== vue) throw new Error("model-changed");
           let capture: Promise<Blob | null>[];
           const avant = vue.lireOptions();
+          const reprendreProfil = vue.suspendreProfilRendu();
           try {
             vue.majOptions({ modeFace, ombres: modeFace === "ombre" ? opts.ombres : false, aretes: true,
               aretesArriere: false, rayonsX: false, objetsMasques: false, geometrieMasquee: false });
             capture = r.facades.vues.map((p) => vue.capturerFacadeOrthographique(p.axeVue, p.cadre, boite));
-          } finally { vue.majOptions(avant); }
+          } finally { reprendreProfil(); vue.majOptions(avant); }
           const pngs = await Promise.all(capture);
           for (const [i, png] of pngs.entries()) {
             if (!png) throw new Error("capture");
@@ -14120,6 +14153,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [vignettesVol, setVignettesVol] = useState<readonly string[]>([]);
   const [lectureVol, setLectureVol] = useState<{ readonly pause: boolean } | null>(null);
   const [progressionVol, setProgressionVol] = useState<number | null>(null);
+  // Designer de présentation (voie A, lot A16a) : liste d'ajout ouverte et vignettes de ses scènes.
+  const [ajoutVol, setAjoutVol] = useState(false);
+  // Confirmation en ligne de « Recalculer » (A16a, P2-1) : nombre de scènes ajoutées que le recalcul retirerait ; `null` = fermée.
+  const [confirmRecalculVol, setConfirmRecalculVol] = useState<number | null>(null);
+  const [vignettesAjoutVol, setVignettesAjoutVol] = useState<Readonly<Record<string, string>>>({});
   const viseeVolRef = useRef(0);
   const pauseVolRef = useRef(false);
   const cameraTravailVolRef = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
@@ -14149,7 +14187,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const plages = plagesDuPlan(planVol);
     return planVol.plans.map((p, i) => {
-      const plage = `${deux(plages[i]!.debut)}–${deux(plages[i]!.fin)}`;
+      const plage = plageEnPourcent(plages[i]!);
       if (p.nature === "local") {
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
@@ -14161,11 +14199,41 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const n = p.ref ? a?.niveaux?.[p.ref] : undefined;
         return n ? { titre: t("planche.vol.titre.niveau", { niveau: n.nom }), detail: t("planche.vol.detail.niveau"), plage } : { titre: t("planche.vol.titre.niveau-absent"), detail: t("planche.vol.detail.absent"), plage };
       }
+      if (p.nature === "scene") {
+        const sc = p.ref ? a?.scenes?.[p.ref] : undefined;
+        return sc ? { titre: sc.nom, detail: t("planche.vol.detail.scene"), plage, scene: true } : { titre: t("planche.vol.titre.scene-absente"), detail: t("planche.vol.detail.absent"), plage, scene: true };
+      }
       if (p.nature === "entree") {
         const porte = portes.find((x) => x.mur.id === p.entree?.mur && x.baie.id === p.entree?.baie);
         return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: deux(porte.baie.largeur) }) : t("planche.vol.detail.absent"), plage };
       }
       return { titre: t(`planche.vol.titre.${p.nature}`), detail: t(`planche.vol.detail.${p.nature}`), plage };
+    });
+  }, [planVol, hist.present.modele]);
+  const ajoutLignesVol = useMemo(() => {
+    if (!ajoutVol || !planVol) return null;
+    const lignes = lignesAjoutScenes(hist.present.modele, planVol).map((l) =>
+      l.genre === "dossier"
+        ? { genre: "dossier" as const, id: l.id, libelle: t("planche.vol.ajout.dossier", { nom: l.nom }) }
+        : {
+            genre: "scene" as const,
+            id: l.scene.id,
+            nom: l.scene.nom,
+            vignette: vignettesAjoutVol[l.scene.id] ?? null,
+            ajoutable: l.dans.etat === "ajoutable",
+            parallele: l.dans.etat === "projection-parallele",
+            note: l.dans.etat === "deja-present" ? t("planche.vol.ajout.deja", { n: String(l.dans.plan + 1) }) : l.dans.etat === "projection-parallele" ? t("planche.vol.ajout.parallele") : null,
+          },
+    );
+    return { titre: courantVol === null ? t("planche.vol.ajout.titre.tete") : t("planche.vol.ajout.titre", { n: String(courantVol + 1) }), lignes };
+  }, [ajoutVol, planVol, courantVol, vignettesAjoutVol, hist.present.modele]);
+  const signalementsVol = useMemo(() => {
+    if (!planVol) return [];
+    const m = hist.present.modele;
+    const deux = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 1 });
+    return planVol.plans.flatMap((_, i) => {
+      const c = champSceneDifferent(m, planVol, i);
+      return c === null ? [] : [t("planche.vol.champ-different", { n: String(i + 1), scene: deux(c), vol: deux(planVol.champDeVision) })];
     });
   }, [planVol, hist.present.modele]);
   const portesVol = useMemo(() => {
@@ -14186,7 +14254,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [brouillonVol, hist.present.modele]);
   const accepteEgalVol = accepteVol !== null && planVol !== null && JSON.stringify(accepteVol) === JSON.stringify(planVol);
   const disponibiliteCommandeVol = (id: IdCommandePlanDeVol) =>
-    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : !dessinVide ? 1 : 0, lecture: readOnly });
+    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : !dessinVide ? 1 : 0, lecture: readOnly, courant: planVol ? courantVol : null, scenes: Object.keys(hist.present.modele.annotations?.scenes ?? {}).length });
   const arreterLectureVol = useCallback(() => {
     setLectureVol(null);
     setProgressionVol(null);
@@ -14208,22 +14276,53 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerVol = (id: IdCommandePlanDeVol) => {
     setPanneau("plan-de-vol");
+    setConfirmRecalculVol(null);
     const b = brouillonVol ?? initialiserVol();
     if (id === "plan-de-vol") {
       setMessage(t("planche.vol.message.edition"));
       return;
     }
-    if (!disponibilitePlanDeVol(id, { plans: b.plan.plans.length, lecture: readOnly }).disponible) return;
-    if (id === "recalculer-plan-de-vol") {
+    const courant = brouillonVol ? courantVol : null;
+    if (!disponibilitePlanDeVol(id, { plans: b.plan.plans.length, lecture: readOnly, courant, scenes: Object.keys(histRef.current.present.modele.annotations?.scenes ?? {}).length }).disponible) return;
+    if (id === "ajouter-scene-vol") {
       if (lectureVol) arreterLectureVol();
-      setBrouillonVol(proposerVol(entreeVol));
-      setCourantVol(null);
-      setMessage(t("planche.vol.message.recalcule"));
+      setAjoutVol(true);
+      return;
+    }
+    if (id === "retirer-plan-vol" && courant !== null) {
+      setBrouillonVol({ ...b, plan: retirerPlan(b.plan, courant) });
+      setCourantVol(b.plan.plans.length > 1 ? Math.min(courant, b.plan.plans.length - 2) : null);
+      setMessage(t("planche.vol.message.plan-retire", { n: String(courant + 1) }));
+      return;
+    }
+    if ((id === "monter-plan-vol" || id === "descendre-plan-vol") && courant !== null) {
+      const r = deplacerPlan(b.plan, courant, id === "monter-plan-vol" ? -1 : 1);
+      setBrouillonVol({ ...b, plan: r.plan });
+      setCourantVol(r.index);
+      setMessage(t("planche.vol.message.plan-deplace", { n: String(r.index + 1) }));
+      return;
+    }
+    if (id === "recalculer-plan-de-vol") {
+      // Option visée (A16a) : les scènes ajoutées ne disparaissent qu'après confirmation ; « Accepter » reste le seul pas écrit.
+      const concus = plansConcus(b.plan);
+      if (concus > 0) {
+        setConfirmRecalculVol(concus);
+        return;
+      }
+      recalculerVol();
     } else if (id === "lire-plan-de-vol") lireVol(b);
     else if (id === "accepter-plan-de-vol") {
       const n = b.plan.plans.length;
       operer(nomOperation("planche.vol.accepter-plan-de-vol"), (m) => ({ modele: accepterPlanDeVol(m, b.plan), message: t("planche.vol.message.accepte", { n: String(n) }) }));
     }
+  };
+  const recalculerVol = () => {
+    setConfirmRecalculVol(null);
+    setAjoutVol(false);
+    if (lectureVol) arreterLectureVol();
+    setBrouillonVol(proposerVol(entreeVol));
+    setCourantVol(null);
+    setMessage(t("planche.vol.message.recalcule"));
   };
   // Panneau fermé : le brouillon et l'aperçu s'arrêtent ; la vue de travail reprend sa caméra.
   useEffect(() => {
@@ -14232,6 +14331,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setBrouillonVol(null);
     setVignettesVol([]);
     setCourantVol(null);
+    setAjoutVol(false);
+    setConfirmRecalculVol(null);
+    setVignettesAjoutVol({});
   }, [panneau, arreterLectureVol]);
   // Trajectoire et stations dans la vue (édition seulement).
   useEffect(() => {
@@ -14262,6 +14364,31 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }, 250);
     return () => window.clearTimeout(minuterie);
   }, [panneau, planVol, lectureVol]);
+  // Vignettes de la liste d'ajout (A16a) : une par scène en perspective, rendue comme celles du story-board.
+  useEffect(() => {
+    if (!ajoutVol) return;
+    const minuterie = window.setTimeout(() => {
+      const v = vueRef.current;
+      if (!v) return;
+      const scenes = Object.values(histRef.current.present.modele.annotations?.scenes ?? {}).filter((x) => x.projection === "perspective");
+      const images = v.vignettes(scenes.map((x) => ({ position: x.position, cible: x.cible, champDeVision: x.champDeVision })));
+      setVignettesAjoutVol(Object.fromEntries(scenes.flatMap((x, i) => (images[i] ? [[x.id, images[i]!]] : []))));
+    }, 250);
+    return () => window.clearTimeout(minuterie);
+  }, [ajoutVol]);
+  const ajouterSceneVol = (idScene: string) => {
+    const b = brouillonVol;
+    if (!b) return;
+    const r = ajouterScenePlan(histRef.current.present.modele, b.plan, idScene, courantVol);
+    if (!r.ok) {
+      setMessage(t(`planche.vol.motif.${r.motif}`));
+      return;
+    }
+    setBrouillonVol({ ...b, plan: r.plan });
+    setCourantVol(r.index);
+    setAjoutVol(false);
+    setMessage(t("planche.vol.message.scene-ajoutee", { nom: histRef.current.present.modele.annotations?.scenes?.[idScene]?.nom ?? "", n: String(r.index + 1) }));
+  };
   // Aperçu : progression lissée vers la visée ; lecture automatique (4 s par unité de durée) sauf en pause ; molette,
   // doigt, flèches et boutons déplacent la visée ; Échap arrête.
   const enLectureVol = lectureVol !== null;
@@ -14401,7 +14528,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
-  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
@@ -14411,7 +14538,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     return d ? { x: d.x, y: d.y, z: d.z } : null;
   };
-  const executerLecteur = () => {
+  const executerLecteur = (profilInitial: ProfilRendu = "technique") => {
     if (!disponibiliteCommandeLecteur().disponible) return;
     const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
     const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
@@ -14430,13 +14557,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       soleil: soleilVue,
       sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
     };
-    setLecteurPres({ charger, version, telephone, ambiance });
+    setLecteurPres({ charger, version, telephone, ambiance, profilInitial });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
   // Publier la présentation (étape 5, point 61) : copie figée (scènes compressées, ambiance, sons, soleil), lien réservé
   // aux organisations du propriétaire ou fichier .html hors ligne. Rien n'est écrit dans la Planche.
   const [sortiePub, setSortiePub] = useState<SortiePublication>("lien");
+  // Lot A17 : qui pourra ouvrir le lien ; « moi » par défaut (privé par défaut), « organisations » sur choix explicite.
+  const [audiencePub, setAudiencePub] = useState<"moi" | "organisations">("moi");
   const [nomPub, setNomPub] = useState<string | null>(null);
   const [echeancePub, setEcheancePub] = useState("");
   const [publiees, setPubliees] = useState<readonly PresentationPubliee[]>([]);
@@ -14475,12 +14604,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
     const proposition = proposerPlanDeVol(m);
-    return { ...resumePublication({ plans: planDeVolDe(m)?.plans.length ?? 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
+    const pdv = planDeVolDe(m);
+    return { ...resumePublication({ plans: pdv?.plans.length ?? 0, scenes: pdv ? plansConcus(pdv) : 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele]);
   const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
-  const disponibiliteCommandePub = (id: IdCommandePublication) =>
-    disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
+  const disponibiliteCommandePub = (id: IdCommandePublication) => {
+    const p = choisiePub === null ? undefined : publiees.find((x) => x.jeton === choisiePub && presentationActive(x, aujourdhuiPub));
+    return disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: p !== undefined, audience: p?.audience ?? null, organisations: organisationsPub });
+  };
+  /** Disponibilité d'une commande pour la publication d'une ligne (audience de cette ligne). */
+  const disponibiliteLignePub = (id: IdCommandePublication, p: PresentationPubliee) =>
+    disponibilitePublication(id, { vide: false, planAccepte: true, occupe: calculPub, choisie: presentationActive(p, aujourdhuiPub), audience: p.audience, organisations: organisationsPub });
+  // Sans organisation active, « organisations » n'est pas proposable : le choix revient à « moi ».
+  useEffect(() => {
+    if (organisationsPub === 0) setAudiencePub("moi");
+  }, [organisationsPub]);
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;
@@ -14495,27 +14634,52 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void navigator.clipboard?.writeText(adresse).catch(() => undefined);
     return adresse;
   };
+  /** Révoquer coupe le lien pour tous, sans retour : la publication visée attend une confirmation dans le panneau. */
+  const [revocationPub, setRevocationPub] = useState<string | null>(null);
+  useEffect(() => {
+    if (panneau !== "publication") setRevocationPub(null);
+  }, [panneau]);
+  const revoquerPub = (jeton: string) => {
+    setRevocationPub(null);
+    setCalculPub(true);
+    void revoquerPresentation(jeton)
+      .then(() => {
+        setMessage(t("planche.publication.message.revoquee"));
+        return rafraichirPubliees();
+      })
+      .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
+      .finally(() => setCalculPub(false));
+  };
   const executerPub = (id: IdCommandePublication, jeton?: string) => {
     setPanneau("publication");
+    setRevocationPub(null);
     if (id === "publier-presentation") return;
     const d = disponibiliteCommandePub(id);
     const cible = jeton ?? choisiePub;
-    if (!d.disponible && !(jeton && id !== "envoyer-publication")) return;
-    if (id === "copier-lien-presentation" && cible) {
-      copierLienPub(cible);
-      return setMessage(t("planche.publication.message.copie"));
-    }
-    if (id === "revoquer-presentation" && cible) {
+    const publicationCible = publiees.find((p) => p.jeton === cible);
+    if (id === "restreindre-presentation" || id === "ouvrir-presentation-organisations") {
+      // Disponibilité jugée sur la publication visée (ligne ou publication choisie), jamais contournée.
+      if (!cible || !publicationCible || !disponibiliteLignePub(id, publicationCible).disponible) return;
       setCalculPub(true);
-      void revoquerPresentation(cible)
+      setErreurPub(null);
+      void changerAudiencePresentation(cible, id === "restreindre-presentation" ? "moi" : "organisations")
         .then(() => {
-          setMessage(t("planche.publication.message.revoquee"));
+          setMessage(t(id === "restreindre-presentation" ? "planche.publication.message.restreinte" : "planche.publication.message.ouverte"));
           return rafraichirPubliees();
         })
-        .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
+        .catch((e: unknown) => {
+          const code = e instanceof ErreurPresentation ? e.code : "?";
+          setErreurPub(code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        })
         .finally(() => setCalculPub(false));
       return;
     }
+    if (!d.disponible && !(jeton && id !== "envoyer-publication")) return;
+    if (id === "copier-lien-presentation" && cible) {
+      copierLienPub(cible);
+      return setMessage(t(publicationCible?.audience === "organisations" ? "planche.publication.message.copie" : "planche.publication.message.copie.moi"));
+    }
+    if (id === "revoquer-presentation" && cible) return setRevocationPub(cible);
     if (id !== "envoyer-publication") return;
     setCalculPub(true);
     setErreurPub(null);
@@ -14532,14 +14696,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null);
+        const publiee = await publierPresentation(p, echeancePub || null, audiencePub);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
-        setMessage(t("planche.publication.message.publiee"));
+        setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));
         await rafraichirPubliees();
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
-        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);
       }
@@ -14562,7 +14726,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ? p.ref && niveaux[p.ref]
               ? t("planche.vol.titre.niveau", { niveau: niveaux[p.ref]!.nom })
               : t("planche.vol.titre.niveau-absent")
-            : t(`planche.vol.titre.${p.nature}`),
+            : p.nature === "scene"
+              ? (p.ref && m.annotations?.scenes?.[p.ref]?.nom) || t("planche.vol.titre.scene-absente")
+              : t(`planche.vol.titre.${p.nature}`),
     }));
   }, [panneau, hist.present.modele]);
   const deposerSonPlan = (cle: string, d: DepotSon) => {
@@ -18213,6 +18379,34 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setVisite(hote);
   };
 
+  const ouvrirProfilsRendu = () => {
+    const actif = hoteRef.current?.ownerDocument.activeElement as HTMLElement | null | undefined;
+    const menu = actif?.closest("[data-planche-outils-menu]");
+    origineProfils.current = menu?.querySelector<HTMLElement>("[data-planche-outils-bouton], [data-planche-loupe-bouton]") ?? actif ?? null;
+    setProfilsOuverts(true);
+  };
+
+  const choisirProfilRendu = (profil: ProfilRendu) => {
+    if (profil !== "cinematique") {
+      setProfilRendu(profil);
+      return;
+    }
+    if (!disponibiliteCommandeLecteur().disponible) return;
+    setProfilsOuverts(false);
+    executerLecteur("cinematique");
+  };
+  /**
+   * Style choisi par la personne (menu Affichage, panneaux Styles et Affichage). Un profil impose ses propres réglages de
+   * faces : en choisir un autre ramène à Technique, et le dit, sinon le choix resterait sans effet à l'écran.
+   */
+  const choisirStyle = (o: Partial<OptionsAffichage>) => {
+    const impose = profilsDisponibles ? apparenceProfilPlanche(profilRendu, analyseQualifiee) : null;
+    majOptions(o);
+    if (!impose || !Object.keys(o).some((cle) => cle in impose)) return;
+    setProfilRendu("technique");
+    setAvisProfil(t("planche.profils.style-choisi", { profil: t(`planche.profils.${profilRendu}`) }));
+  };
+
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
@@ -18465,6 +18659,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const d = disponibiliteRepere(c.id, etatReperes());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reperes.motif.face"), executer: () => executerRepere(c.id) };
         }),
+        // Lot A13 : Profils de rendu (porte M, Maj+J), ouverture du sélecteur.
+        { id: COMMANDE_PROFILS_RENDU.id, picto: COMMANDE_PROFILS_RENDU.pictogramme,
+          nom: t("commande.profils-rendu"), raccourci: COMMANDE_PROFILS_RENDU.raccourci!, motif: null, executer: ouvrirProfilsRendu },
   ]
     .filter((c) => !masquees.has(`commande:${c.id}`))
     .map((c) => {
@@ -18785,7 +18982,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       libelle: t("planche.menus.affichage"),
       entrees: [
         { genre: "titre", libelle: t("planche.styles.mode") },
-        ...(["ombre", "monochrome", "filaire", "lignes-cachees"] as const).map((m): EntreeMenuBandeau => ({ genre: "radio", id: `mode-${m}`, libelle: t(`planche.styles.mode.${m}`), coche: options.modeFace === m, onClick: () => majOptions({ modeFace: m }) })),
+        ...(["ombre", "monochrome", "filaire", "lignes-cachees"] as const).map((m): EntreeMenuBandeau => ({ genre: "radio", id: `mode-${m}`, libelle: t(`planche.styles.mode.${m}`), coche: options.modeFace === m, onClick: () => choisirStyle({ modeFace: m }) })),
         { genre: "separateur" },
         caseAffichage("aretes", t("planche.styles.aretes"), "aretes"),
         caseAffichage("aretes-arriere", t("planche.styles.aretes-arriere"), "aretesArriere"),
@@ -18917,6 +19114,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const planche = (
     <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
+        {profilsDisponibles && !lecteurPres && (
+          <SelecteurProfilsRendu ouvert={profilsOuverts} profil={profilRendu} planDeVol={disponibiliteCommandeLecteur().disponible} avis={avisProfil}
+            onOuvrir={ouvrirProfilsRendu} onFermer={() => setProfilsOuverts(false)} onChoisir={choisirProfilRendu}
+            origineFocus={() => origineProfils.current?.isConnected ? origineProfils.current : hoteRef.current} />
+        )}
         <div
           ref={hoteRef}
           className="planche-vue"
@@ -19045,7 +19247,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           );
         })()}
         {resultatIrr && classesIrr ? (
-          <LegendeAnalyse classes={classesIrr} titre={t(resultatIrr.resultat.annee ? "planche.f17.irradiation.legende-an" : "planche.f17.irradiation.legende-periode")} decimales={0} />
+          <LegendeAnalyse classes={classesIrr} titre={
+            t(resultatIrr.resultat.annee ? "planche.f17.irradiation.legende-an" : "planche.f17.irradiation.legende-periode")
+            + (profilsDisponibles && profilRendu === "analytique" ? ` - ${t("planche.f17.irradiation.source")} ${resultatIrr.resultat.meteo.source}` : "")
+          } decimales={0} />
         ) : resultatCumul && classesCumul ? (
           <LegendeAnalyse classes={classesCumul} titre={t("planche.f17.cumul.legende")} classe={(de, a) => t("planche.f17.cumul.legende-classe", { de: nombreF17(de, 0), a: nombreF17(a, 0) })} />
         ) : resultatHeures && classesHeures ? (
@@ -20770,6 +20975,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onPleinEcran={() => void hoteRef.current?.closest<HTMLElement>(".planche-vue-cadre")?.requestFullscreen?.().catch(() => undefined)}
                 executer={executerVol}
                 disponibilite={disponibiliteCommandeVol}
+                ajout={ajoutLignesVol}
+                onAjouter={ajouterSceneVol}
+                onFermerAjout={() => setAjoutVol(false)}
+                signalements={signalementsVol}
+                confirmationRecalcul={
+                  confirmRecalculVol === null
+                    ? null
+                    : {
+                        texte: confirmRecalculVol === 1 ? t("planche.vol.recalculer.confirmer.un") : t("planche.vol.recalculer.confirmer", { n: String(confirmRecalculVol) }),
+                        onConfirmer: recalculerVol,
+                        onAnnuler: () => {
+                          setConfirmRecalculVol(null);
+                          setMessage(t("planche.vol.message.recalcul-annule"));
+                        },
+                      }
+                }
               />
             )}
             {panneau === "scene-presentation" && (
@@ -20807,6 +21028,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 tailleFichier={tailleFichierPub}
                 sortie={sortiePub}
                 onSortie={setSortiePub}
+                audience={audiencePub}
+                onAudience={setAudiencePub}
                 nom={nomPub ?? nomCourant}
                 onNom={setNomPub}
                 echeance={echeancePub}
@@ -20816,11 +21039,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 aujourdhui={aujourdhuiPub}
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}
+                revocation={revocationPub === null ? null : { nom: publiees.find((p) => p.jeton === revocationPub)?.nom ?? "", onConfirmer: () => revoquerPub(revocationPub), onAnnuler: () => setRevocationPub(null) }}
                 calcul={calculPub}
                 erreur={erreurPub}
                 apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
                 executer={executerPub}
                 disponibilite={disponibiliteCommandePub}
+                disponibiliteLigne={disponibiliteLignePub}
               />
             )}
             {panneau === "visionneuse" && resumeVis && (
@@ -21677,7 +21902,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 }}
               />
             )}
-            {panneau === "styles" && <PanneauStyles options={options} onOptions={majOptions} />}
+            {panneau === "styles" && <PanneauStyles options={options} onOptions={choisirStyle} />}
             {panneau === "ombres" && (
               <PanneauOmbres
                 options={options}
@@ -21921,7 +22146,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <>
                 <PanneauAffichage
                   options={options}
-                  onOptions={majOptions}
+                  onOptions={choisirStyle}
                   onReafficher={reafficher}
                   onSupprimerGuides={() => operer(nomOperation("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
                   lecture={readOnly}
@@ -22771,7 +22996,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       )}
       {sitesProjet.fenetres}
       {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
-      {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
+      {lecteurPres && (
+        <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger}
+          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial}
+          afficherProfils={profilsDisponibles ? (props) => <SelecteurProfilsRendu {...props} /> : undefined}
+          onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />
+      )}
     </div>
   );
 
