@@ -44,7 +44,8 @@ const REFUS: Partial<Record<string, CleMessage>> = {
   vide: "planche.decoupe.bilan.vide",
 };
 
-export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
+/** `ouverture` change à chaque appel de la commande : la section « Découpe laser » s'ouvre et vient en haut du panneau. */
+export function VueDecoupeLaser({ decoupe, ouverture }: { decoupe: DecoupeLaser; ouverture?: number }) {
   const [couches, setCouches] = useState<readonly CoucheContexteK1[] | null>(null);
   const [choix, setChoix] = useState("");
   const [champs, setChamps] = useState<Champs>({ x: "", y: "", echelle: "", largeur: "" });
@@ -87,8 +88,8 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
     a.bandeM === null ? t("planche.decoupe.bilan.bandes-non-evaluees") : null,
   ].filter((v): v is string => v !== null) : [];
   const resumeBilan = enCours ? t("planche.impression.bilan.encours") : !r ? t("planche.decoupe.bilan.non-evalue")
-    : r.ok ? [t("planche.impression.bilan.ok-court"), ...infos].join(" · ")
-    : r.motif === "plateau" ? t("planche.impression.bilan.depasse", { n: nb(proposee ?? 0, 0) })
+    : r.ok ? [t("planche.decoupe.bilan.ok-court"), ...infos].join(" · ")
+    : r.motif === "plateau" ? t("planche.decoupe.bilan.depasse", { n: nb(proposee ?? 0, 0) })
     : r.motif === "bande" && a?.bandeM != null ? t("planche.decoupe.bilan.bande", { mm: mm(a.bandeM) })
     : r.motif === "ouverts" ? t("planche.decoupe.bilan.ouverts", { n: nb(r.ouverts ?? 0, 0), total: nb(r.total ?? 0, 0) })
     : r.motif === "invalides" ? t("planche.decoupe.bilan.invalides", { n: nb(r.invalides ?? 0, 0) })
@@ -103,6 +104,9 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
   };
 
   return (
+    <SectionPliable nom="decoupe-laser" titre={t("planche.decoupe.titre")} resultat={ouverture} defiler
+      alerte={!!r && !r.ok} information={!!r?.ok && infos.length > 0}
+      resume={<span className="planche-impression-ligne" data-decoupe-laser-resume="">{resumeBilan}</span>}>
     <div className="planche-impression-relief planche-decoupe-laser" data-decoupe-laser="">
       <SectionPliable nom="decoupe-couche" titre={t("planche.decoupe.couche")} alerte={couches !== null && couches.length === 0}
         resume={<span className="planche-impression-ligne">{couches === null ? t("planche.decoupe.couche.lecture")
@@ -116,26 +120,26 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
         {lue && a && <p>{t("planche.decoupe.couche.detail", { e: nb(a.exterieurs, 0), i: nb(a.interieurs, 0), k: nb(lue.nonDecoupes, 0) })}</p>}
         {attribution && <p className="inspecteur-aide" data-decoupe-attribution="">{t("planche.decoupe.attribution", { source: attribution })}</p>}
       </SectionPliable>
-      <SectionPliable nom="decoupe-plateau" titre={t("planche.impression.parametres")} alerte={!plateauOk}
-        resume={<span className="planche-impression-ligne">{plateauOk ? t("planche.decoupe.plateau.resume", { x: nb(x), y: nb(y), n: nb(echelle, 0), l: nb(largeur, 2) }) : t("planche.impression.plateau.a-saisir")}</span>}>
+      <SectionPliable nom="decoupe-plateau" titre={t("planche.decoupe.parametres")} alerte={!plateauOk}
+        resume={<span className="planche-impression-ligne">{plateauOk ? t("planche.decoupe.plateau.resume", { x: nb(x), y: nb(y), n: nb(echelle, 0), l: nb(largeur, 2) }) : t("planche.decoupe.plateau.a-saisir")}</span>}>
         {CHAMPS.map((k) => <label key={k}>{t(`planche.decoupe.${k}`)}{" "}
           <input data-decoupe-champ={k} inputMode="decimal" maxLength={18} value={champs[k]} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} /></label>)}
       </SectionPliable>
       <SectionPliable nom="decoupe-bilan" titre={t("planche.impression.bilan")} alerte={!!r && !r.ok} information={!!r?.ok && infos.length > 0}
         resultat={r ? cle + JSON.stringify(r) : undefined}
         resume={<span className="planche-impression-ligne" data-decoupe-bilan-resume="">{resumeBilan}</span>}>
+        {a && <ApercuDecoupe a={a} attribution={attribution} />}
         {!r && <p className="inspecteur-aide">{t("planche.decoupe.bilan.non-evalue-aide")}</p>}
         {taille && <output data-decoupe-taille>{t("planche.decoupe.bilan.taille", { x: nb(taille[0]), y: nb(taille[1]) })}</output>}
         {a && <p data-decoupe-mesures="">{t("planche.decoupe.bilan.mesures", { cote: mm(a.plusPetitCoteM),
           bande: a.bandeM === null ? t("planche.decoupe.non-evaluee") : Number.isFinite(a.bandeM) ? `${mm(a.bandeM)} mm` : t("planche.decoupe.sans-objet") })}</p>}
         {a?.contacts && nombreContacts(a.contacts) > 0 && <p data-decoupe-contacts="">{t("planche.decoupe.bilan.contacts-detail", { c: nb(a.contacts.traitsCommuns, 0), p: nb(a.contacts.ponctuels, 0), v: nb(a.contacts.chevauchements, 0) })}</p>}
         {a && a.bordsCoupes > 0 && <p data-decoupe-bords="">{t("planche.decoupe.bilan.bords-detail", { n: nb(a.bordsCoupes, 0) })}</p>}
-        {r && !r.ok && r.motif === "plateau" && <p className="inspecteur-aide">{t("planche.impression.bilan.proposition-aide")}</p>}
+        {r && !r.ok && r.motif === "plateau" && <p className="inspecteur-aide">{t("planche.decoupe.bilan.proposition-aide")}</p>}
         {r && !r.ok && (r.motif === "ouverts" || r.motif === "invalides") && <p role="status">{t("planche.decoupe.bilan.ouverts-aide")}</p>}
         {r && !r.ok && r.motif === "bande" && <p className="inspecteur-aide">{t("planche.decoupe.bilan.bande-aide")}</p>}
         {r && !r.ok && r.motif === "droits" && <p role="alert">{t("planche.decoupe.bilan.droits-aide")}</p>}
       </SectionPliable>
-      {a && <ApercuDecoupe a={a} attribution={attribution} />}
       {couche && <SectionPliable nom="decoupe-references" titre={t("planche.impression.references")} resume={<span className="planche-impression-ligne">{t("planche.decoupe.references.resume")}</span>}>
         <code translate="no" className="planche-impression-reference">{couche.versionId} / {couche.empreinteVersion}</code>
       </SectionPliable>}
@@ -148,6 +152,7 @@ export function VueDecoupeLaser({ decoupe }: { decoupe: DecoupeLaser }) {
       </div>
       {!exportable && <p className="inspecteur-aide" data-decoupe-raison="">{t(r ? "planche.decoupe.export.refus" : "planche.decoupe.export.avant")}</p>}
     </div>
+    </SectionPliable>
   );
 }
 

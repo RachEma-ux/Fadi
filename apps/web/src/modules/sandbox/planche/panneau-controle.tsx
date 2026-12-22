@@ -119,6 +119,8 @@ export interface ProprietesPanneauControle {
   impression?: PropsImpression | null;
   /** G21-b : découpe laser des contours d'une couche du site ; `null` sans document K1 conforme ouvert. */
   decoupe?: DecoupeLaser | null;
+  /** Change à chaque appel d'une commande de fabrication (impression, découpe) : sa section s'ouvre en haut du panneau. */
+  ouverture?: number;
   separateur?: "." | ",";
   defauts?: readonly Defaut[];
   compte?: Readonly<Record<RubriqueControle, number>>;
@@ -208,8 +210,8 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const { rapport, choix, onChoix, executer, disponibilite, onSelectionnerOuverts, lecture, note } = p;
   const vue = p.vue ?? "releve";
   const sep = p.separateur ?? ",";
-  if (vue === "impression" && p.impression) return <VueImpression {...p.impression} sep={sep} />;
-  if (vue === "decoupe-laser") return p.decoupe ? <VueDecoupeLaser decoupe={p.decoupe} />
+  if (vue === "impression" && p.impression) return <VueImpression {...p.impression} sep={sep} ouverture={p.ouverture} />;
+  if (vue === "decoupe-laser") return p.decoupe ? <VueDecoupeLaser decoupe={p.decoupe} ouverture={p.ouverture} />
     : <p className="inspecteur-aide" data-decoupe-indisponible="">{t("planche.decoupe.indisponible")}</p>;
   if (vue === "fond-dao") return <VueFondDao {...p} sep={sep} />;
   if (vue === "pieces") return <VuePieces {...p} />;

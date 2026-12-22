@@ -21153,6 +21153,11 @@
 "Aucun polygone dans l’emprise du site": "No polygon in the site extent",
 "Exporter en SVG": "Export to SVG",
 "Exporter en DXF": "Export to DXF",
+"Plateau de découpe et échelle": "Cutting bed and scale",
+"Plateau de découpe et échelle à saisir": "Cutting bed and scale to enter",
+"Tient sur le plateau de découpe": "Fits the cutting bed",
+"Dépasse le plateau de découpe · échelle proposée 1:{n}": "Exceeds the cutting bed · suggested scale 1:{n}",
+"L’échelle n’est pas changée : saisissez-la dans Plateau de découpe et échelle.": "The scale is not changed: enter it under Cutting bed and scale.",
 "Exports inactifs : contrôlez d’abord la découpe.": "Exports inactive: check the cut first.",
 "Exports inactifs : le bilan porte un refus.": "Exports inactive: the report shows a refusal.",
 "source non indiquée": "source not stated",
@@ -21160,6 +21165,5 @@
 "Contour extérieur": "Outer outline",
 "Trait commun, coupé deux fois": "Shared line, cut twice",
 "Bord créé par l’emprise du site": "Edge created by the site extent",
-"Tient sur le plateau": "Fits the build volume",
 "Découpe laser indisponible : ouvrez un document GeoData (K1) dont le site est celui du dessin.": "Laser cutting unavailable: open a GeoData document (K1) whose site is the drawing site."
 }

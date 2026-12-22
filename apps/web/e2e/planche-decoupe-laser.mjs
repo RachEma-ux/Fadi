@@ -149,6 +149,14 @@ async function ouvrirDecoupe(page) {
   await page.keyboard.press("Shift+I");
   await page.keyboard.press("i");
   await page.locator("[data-decoupe-laser]").waitFor();
+  // La commande ouvre la section « Découpe laser » et l'amène en haut du panneau, devant le reste du Contrôle.
+  const s = page.locator('[data-section-pliable="decoupe-laser"]');
+  assert.equal(await s.evaluate(d => d.open), true, "Section Découpe laser ouverte par la commande.");
+  await page.waitForFunction(() => {
+    const d = document.querySelector('[data-section-pliable="decoupe-laser"]');
+    let p = d.parentElement; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement;
+    return !p || Math.abs(d.getBoundingClientRect().top - p.getBoundingClientRect().top) < 24;
+  });
 }
 
 const section = (page, nom) => page.locator(`[data-section-pliable="${nom}"]`);
@@ -257,10 +265,13 @@ try {
 
       // Couche qui tient : information (contacts, bords coupés), pas un refus ; aperçu, légende, attribution.
       await page.locator("[data-decoupe-controler]").click();
-      await bilan.filter({ hasText: en ? /^Fits the build volume/ : /^Tient sur le plateau/ }).waitFor();
+      await bilan.filter({ hasText: en ? /^Fits the cutting bed/ : /^Tient sur le plateau de découpe/ }).waitFor();
       assert.equal(espaces(await bilan.innerText()), en
-        ? "Fits the build volume · contacts between outlines: 1 · edges cut by the site extent: 1"
-        : "Tient sur le plateau · contacts entre contours : 1 · bords coupés par l’emprise : 1");
+        ? "Fits the cutting bed · contacts between outlines: 1 · edges cut by the site extent: 1"
+        : "Tient sur le plateau de découpe · contacts entre contours : 1 · bords coupés par l’emprise : 1");
+      assert.equal(espaces(await resume(page, "decoupe-laser").innerText()), espaces(await bilan.innerText()), "Le résumé de la section reprend le bilan.");
+      // L'aperçu suit immédiatement le résumé du bilan, avant les phrases de détail.
+      assert.equal(await section(page, "decoupe-bilan").evaluate(d => d.querySelector(".planche-section-corps").firstElementChild?.matches("[data-decoupe-apercu]")), true);
       assert.equal(await section(page, "decoupe-bilan").evaluate(d => d.querySelector(".planche-section-resume").classList.contains("est-information")), true);
       await page.locator("[data-decoupe-apercu]").scrollIntoViewIfNeeded();
       assert.equal(await page.locator("[data-decoupe-apercu] .planche-decoupe-legende li").count(), 4);

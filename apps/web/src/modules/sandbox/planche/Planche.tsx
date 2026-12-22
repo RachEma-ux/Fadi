@@ -1774,6 +1774,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  /** Change à chaque appel d'une commande de fabrication : sa section s'ouvre et vient en haut du panneau. */
+  const [ouvertureControle, setOuvertureControle] = useState(0);
+  const fabricationEnTete = vueControle === "impression" || vueControle === "decoupe-laser";
   const [contoursImpression, setContoursImpression] = useState<Parameters<PropsImpression["surligner"]>[0]>([]);
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
@@ -5957,12 +5960,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "controle-impression-3d") {
       setNoteControle(null);
       setVueControle("impression");
+      setOuvertureControle((n) => n + 1);
       setPanneau("controle");
       return;
     }
     if (id === "controle-decoupe-laser") {
       setNoteControle(null);
       setVueControle("decoupe-laser");
+      setOuvertureControle((n) => n + 1);
       setPanneau("controle");
       return;
     }
@@ -20910,7 +20915,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "controle" && rapportControle && (
               <>
-              <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
+              {/* Une vue de fabrication (impression, découpe) passe en tête du panneau, devant le chantier C3. */}
+              {!fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               <PanneauControle
                 rapport={rapportControle}
                 choix={choixNettoyage}
@@ -20931,6 +20937,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   relief: reliefImpression,
                 } : null}
                 decoupe={vueControle === "decoupe-laser" ? decoupeLaser : null}
+                ouverture={ouvertureControle}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}
@@ -20970,6 +20977,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     : null
                 }
               />
+              {fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               </>
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
