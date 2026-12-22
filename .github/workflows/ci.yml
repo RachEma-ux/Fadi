@@ -1120,6 +1120,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData « Que sait-on d'ici ? » en sections pliables, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-site-plis.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_CAPTURES=atelier-captures/geodata-site-plis node apps/web/e2e/geodata-site-plis.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

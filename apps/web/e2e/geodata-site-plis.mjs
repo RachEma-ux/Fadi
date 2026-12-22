@@ -1,0 +1,147 @@
+// Depuis apps/web : CHROMIUM_PATH=/usr/bin/chromium node e2e/geodata-site-plis.mjs
+// « Que sait-on d'ici ? » en sections pliables (GeoData), sur un hôte de recette avec des lectures simulées fictives :
+// tout est plié à l'ouverture, chaque section garde une ligne de résumé (« Non évalué » d'abord, sinon la valeur clé),
+// bouton de 44 px au moins avec aria-expanded, saisie gardée au repli, erreur dite dans le résumé et saut vers le champ
+// qui ouvre la section, sections ouvertes gardées à la relecture, tout ouvert à l'impression. FR/EN, 1 280 et 390 px.
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const captures = process.env.GEODATA_CAPTURES ?? null;
+if (captures) mkdirSync(captures, { recursive: true });
+const L = {
+  fr: {
+    titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Lire un autre lieu"],
+    nonEvalue: /^Non évalué/, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "4 rubriques évaluées sur 7",
+    terrainVide: "Non évalué · Terrain indisponible à cet endroit", unitesVide: "Non évalué · Aucune unité du découpage en base à cet endroit",
+    lieu: "Par longitude et latitude, sans souris", erreur: "Erreur · Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux.",
+    unites: "Commune fictive · 2 territoires", services: "1\u202f250 équipements dans 500 m", terrain: "Altitude 1\u202f234,6 m", indicateurs: "1 indicateur",
+  },
+  en: {
+    titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Read another place"],
+    nonEvalue: /^Not evaluated/, ensembleVide: "No section evaluated out of 7", ensemble: "4 sections evaluated out of 7",
+    terrainVide: "Not evaluated · Terrain unavailable at this location", unitesVide: "Not evaluated · No unit of the territorial division in the database at this location",
+    lieu: "By longitude and latitude, without a mouse", erreur: "Error · Longitude −180 to 180 and latitude −90 to 90, in decimal degrees.",
+    unites: "Commune fictive · 2 territories", services: "1,250 facilities within 500 m", terrain: "Elevation 1,234.6 m", indicateurs: "1 indicator",
+  },
+};
+
+const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
+  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-site-plis-hote.tsx"] } });
+await serveur.listen();
+const origine = serveur.resolvedUrls.local[0];
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+try {
+  for (const [lang, largeur] of [["fr", 1280], ["en", 390], ["fr", 390], ["en", 1280]]) {
+    const T = L[lang];
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: largeur === 390 ? 844 : 900 }, deviceScaleFactor: 2, ...(largeur === 390 ? { isMobile: true, hasTouch: true } : {}) });
+    const erreurs = [];
+    page.on("pageerror", (e) => erreurs.push(e.message));
+    await page.route(origine + "site", (r) => r.fulfill({ contentType: "text/html", body:
+      `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/geodata-site-plis-hote.tsx"></script></body></html>` }));
+    await page.goto(origine + "site");
+    const plis = page.locator("[data-gd-pli]");
+    await plis.first().waitFor();
+    const bouton = (id) => page.locator(`[data-gd-pli-bouton="${id}"]`);
+    const resume = async (id) => (await page.locator(`[data-gd-pli-resume="${id}"]`).innerText()).trim();
+    const attendreResume = (id, texte) => page.waitForFunction(([i, t]) => document.querySelector(`[data-gd-pli-resume="${i}"]`)?.textContent?.trim() === t, [id, texte]);
+    // Capture du volet entier (déroulé le temps de la capture), pour le visa.
+    const capturer = async (nom) => {
+      if (!captures) return;
+      await page.evaluate(() => { const v = document.querySelector(".gd-volet"); v.dataset.capture = v.getAttribute("style") ?? ""; v.setAttribute("style", "position:static;max-height:none;overflow:visible;max-width:none;flex:none;width:min(100%,400px)"); v.parentElement.style.height = "auto"; v.parentElement.style.overflow = "visible"; document.activeElement?.blur?.(); });
+      await page.locator(".gd-volet").screenshot({ path: join(captures, `${nom}-${lang}-${largeur}.png`) });
+      await page.evaluate(() => { const v = document.querySelector(".gd-volet"); v.setAttribute("style", v.dataset.capture); delete v.dataset.capture; v.parentElement.style.height = "100vh"; v.parentElement.style.overflow = ""; });
+    };
+
+    // Tout est plié à l'ouverture ; chaque section a son titre et une ligne de résumé.
+    if (lang === "en") await attendreResume("terrain", T.terrainVide);
+    assert.equal(await plis.count(), 8);
+    const titres = await page.locator("[data-gd-pli] .gd-pli-titre").allInnerTexts();
+    assert.deepEqual(titres.map((t) => t.trim()), T.titres);
+    for (const b of await page.locator(".gd-pli-bouton").all()) {
+      assert.equal(await b.getAttribute("aria-expanded"), "false");
+      const h = (await b.boundingBox()).height;
+      assert.ok(h >= 44, `cible de 44 px au moins : ${h}`);
+      assert.equal(await b.locator('svg[data-tabler="chevron-right"]').count(), 1, "chevron de la bibliothèque d'icônes");
+    }
+    assert.equal(await page.locator(".gd-pli-corps:visible").count(), 0, "corps cachés quand plié");
+    // Les 7 rubriques non évaluées commencent par « Non évalué », Territoires et Altitude compris.
+    for (const id of ["unites", "indicateurs", "services", "prix", "grilles", "terrain", "parcelle"]) assert.match(await resume(id), T.nonEvalue, id);
+    assert.equal(await resume("unites"), T.unitesVide);
+    assert.equal(await resume("terrain"), T.terrainVide);
+    assert.equal((await page.locator("[data-gd-site-ensemble]").innerText()).trim(), T.ensembleVide);
+    assert.equal(await resume("lieu"), T.lieu);
+    await capturer("site-plis-plie");
+
+    // Ouvrir une rubrique : aria-expanded, corps visible avec son motif ; le reste reste plié.
+    await bouton("terrain").click();
+    assert.equal(await bouton("terrain").getAttribute("aria-expanded"), "true");
+    await page.locator('[data-gd-site-rubrique="terrain"] [data-gd-site-motif="terrain-indisponible"]').waitFor();
+    assert.equal(await page.locator(".gd-pli-corps:visible").count(), 1);
+    await capturer("site-plis-altitude");
+
+    // Saisie gardée au repli : la longitude tapée revient à la réouverture.
+    await bouton("lieu").click();
+    await page.locator("[data-gd-site-lon]").fill("abc");
+    await bouton("lieu").click();
+    assert.equal(await page.locator("[data-gd-site-lon]").isVisible(), false);
+    await bouton("lieu").click();
+    assert.equal(await page.locator("[data-gd-site-lon]").inputValue(), "abc", "saisie gardée au repli");
+
+    // Erreur : dite dans le résumé (ton erreur), le champ en cause reçoit le focus ; pliée, la section la dit toujours.
+    await page.locator("[data-gd-site-lat]").fill("2");
+    await page.locator("[data-gd-site-coordonnees] button[type=submit]").click();
+    await attendreResume("lieu", T.erreur);
+    assert.equal(await page.locator('[data-gd-pli-resume="lieu"]').getAttribute("data-ton"), "erreur");
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-gd-site-lon")), true, "saut vers le champ en cause");
+    assert.equal(await page.locator("[data-gd-site-lon]").getAttribute("aria-invalid"), "true");
+    await bouton("lieu").click();
+    assert.equal(await resume("lieu"), T.erreur, "pliée, la section dit l'erreur");
+    await capturer("site-plis-erreur");
+    // Le saut vers le champ rouvre la section pliée : nouvel envoi par Entrée depuis la latitude, puis la section revient.
+    await bouton("lieu").click();
+    await page.locator("[data-gd-site-lat]").fill("95");
+    await page.locator("[data-gd-site-lon]").fill("4");
+    await bouton("lieu").click();
+    await page.evaluate(() => document.querySelector("[data-gd-site-coordonnees]").requestSubmit());
+    await page.locator('[data-gd-pli="lieu"][data-gd-pli-ouvert="oui"]').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-gd-site-lat")), true, "le champ en cause est la latitude");
+
+    // Lecture valide : résumés évalués (valeur clé, compte accordé, nombres de la langue) ; Altitude reste ouverte.
+    await page.locator("[data-gd-site-lat]").fill("3");
+    await page.locator("[data-gd-site-coordonnees] button[type=submit]").click();
+    await attendreResume("unites", T.unites);
+    assert.equal(await resume("services"), T.services);
+    assert.equal(await resume("terrain"), T.terrain);
+    assert.equal(await resume("indicateurs"), T.indicateurs);
+    assert.match(await resume("prix"), T.nonEvalue);
+    assert.equal(await resume("lieu"), T.lieu, "l'erreur corrigée quitte le résumé");
+    assert.equal((await page.locator("[data-gd-site-ensemble]").innerText()).trim(), T.ensemble);
+    assert.equal(await bouton("terrain").getAttribute("aria-expanded"), "true", "sections ouvertes gardées à la relecture");
+    assert.equal(await page.locator('[data-gd-site-rubrique="unites"]').getAttribute("data-gd-site-etat"), "evaluee");
+    await capturer("site-plis-evalue");
+
+    // Accessibilité du volet (sections pliées et ouvertes mêlées) : aucune violation WCAG 2.2 AA.
+    await page.addScriptTag({ path: AXE });
+    const violations = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-site]"),
+      { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+    assert.deepEqual(violations, []);
+
+    // Impression : toutes les sections s'ouvrent.
+    await page.emulateMedia({ media: "print" });
+    assert.equal(await page.locator(".gd-pli-corps:visible").count(), 8, "tout est ouvert à l'impression");
+    await page.emulateMedia({ media: "screen" });
+
+    assert.deepEqual(erreurs, []);
+    await page.close();
+    console.log(`GeoData · « Que sait-on d'ici ? » en sections pliables vérifié (${lang}, ${largeur} px).`);
+  }
+} finally {
+  await navigateur.close();
+  await serveur.close();
+}
