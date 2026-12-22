@@ -17,11 +17,11 @@ const t = new Traducteur(dico);
 export function textesErreurs(source: string): string[] {
   const out: string[] = [];
   for (const ligne of source.split("\n")) {
-    const debut = ligne.search(/new \w*(?:Erreur|Refuse)\w*\(|\brefuse\(|\berreur\(res, |throw new Error\(/);
+    const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\berreur\(res, |\brefus\(\d|\bdetail: ["`]|\bmessage: ["`]/);
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-      // `${test ? "a" : "b"}` compte pour sa première branche ; `${nom} invalide.` est contrôlé en phrases entières.
-      if ((m[2] ?? "") === "${nom} invalide.") continue;
+      // `${test ? "a" : "b"}` compte pour sa première branche ; `${nom} invalide.` et `Image source : …` sont contrôlés en phrases entières.
+      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$/.test(m[2] ?? "")) continue;
       const lit = (m[1] ?? m[2])!.replace(/\$\{[^{}"?]*(?:"[^"]*")?[^{}"?]*\? "([^"]*)" : "[^"]*"\}/g, "$1").replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
       // Reste d'un gabarit imbriqué : du code, pas un texte. La phrase entière est contrôlée plus bas.
       if (/^\)\.|^\}|\$\{|^ : \(/.test(lit)) continue;
@@ -52,6 +52,19 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["../apps/api/src/routes/geodata/terrain.ts", 5],
     ["../apps/api/src/routes/geodata/colorgram.ts", 5],
     ["../apps/api/src/routes/geodata/cartes.ts", 5],
+    ["../apps/api/src/lib/reviews-team.ts", 3],
+    ["../apps/api/src/lib/reviews-recipient.ts", 3],
+    ["../apps/api/src/lib/demandes.ts", 3],
+    ["../apps/api/src/lib/studio-fusion.ts", 3],
+    ["../apps/api/src/lib/studio-jobs.ts", 3],
+    ["../apps/api/src/lib/studio-dossiers.ts", 3],
+    ["../apps/api/src/lib/studio-bascule.ts", 3],
+    ["../apps/api/src/lib/studio-illustrations.ts", 3],
+    ["../apps/api/src/lib/studio-png.ts", 3],
+    ["../apps/api/src/lib/sandbox-textures.ts", 3],
+    ["../apps/api/src/lib/studio-publication-statuts.ts", 3],
+    ["../apps/api/src/lib/studio-commands.ts", 3],
+    ["../apps/api/src/lib/com-images.ts", 3],
   ])("%s : chaque erreur levée a sa traduction", (fichier, minimum) => {
     const textes = textesErreurs(readFileSync(join(PAQUETS, fichier), "utf8"));
     expect(textes.length).toBeGreaterThanOrEqual(minimum);
@@ -75,6 +88,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["Usage « telechargement » refusé pour Relief 2019.", "Use “telechargement” refused for Relief 2019."],
     ["Usage « telechargement » non qualifié pour Relief 2019.", "Use “telechargement” not qualified for Relief 2019."],
     ...["ouest", "est", "sud", "nord", "lon", "lat", "pas", "min", "max", "équidistance"].map((n) => [`${n} invalide.`, expect.stringMatching(/^Invalid .+: enter /) as unknown as string]),
+    ["Droits : 1 membre non repris (compte absent de cette base ou compte qui restaure).", "Rights: 1 member not carried over (account missing from this database, or the restoring account)."],
+    ["2 observations bloquantes ni résolues ni dérogées : la publication est refusée.", "2 blocking observations neither resolved nor waived: the publication is refused."],
+    ["Image source : bloc IDAT : CRC invalide.", "Source image: block IDAT is damaged (invalid CRC); send the file again."],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
   });
