@@ -819,6 +819,7 @@ import {
 import { contexteMemorise, memoriserContexte } from "./contexte-travail";
 import { BarreReperes, libellePlan } from "./BarreReperes";
 import { PanneauReperes } from "./PanneauReperes";
+import { SectionPliable } from "./section-pliable";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
 import { type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
 import {
@@ -20977,6 +20978,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <>
+                    <SectionPliable nom="course-solaire" titre={t("planche.section.course-solaire")} resultat={courseSolaireCalc ?? undefined}
+                      resume={t(!emplacementActif ? "planche.section.position-requise" : courseJournee ? "planche.section.course.avec-date" : "planche.section.course.sans-date")}>
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
                       <CaseJourneeChoisie coche={courseJournee} {...dateDuRang(options.annee, options.jour)} onCoche={setCourseJournee} />
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
@@ -20988,6 +20991,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       </p>
                     )}
                     {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
+                    </SectionPliable>
                     <SectionEtudeSolaire
                       dates={etude.dates}
                       de={etude.de}
@@ -21024,6 +21028,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       }
                     />
                     <SectionHeuresEnsoleillement
+                      position={!!emplacementActif}
                       annee={options.annee}
                       faces={nomsFacesHeures(facesHeures)}
                       pas={pasHeures}
@@ -21054,6 +21059,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onEffacer={effacerHeures}
                     />
                     <SectionCapturerOmbre
+                      position={!!emplacementActif}
                       face={facesHeures[0] ? { nom: nomsFacesHeures(facesHeures)[0]!, aire: facesHeures[0].aire } : null}
                       soleil={soleilOmbres}
                       commande={boutonSoleil("capturer-ombre", false, true)}
@@ -21061,6 +21067,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       refus={noteOmbre}
                     />
                     <SectionSerieOmbres
+                      position={!!emplacementActif}
                       de={serieOmbre.de}
                       a={serieOmbre.a}
                       pas={serieOmbre.pas}
@@ -21076,6 +21083,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       refus={noteSerieOmbres}
                     />
                     <SectionOmbresCumulees
+                      position={!!emplacementActif}
                       annee={options.annee}
                       faces={nomsFacesHeures(facesHeures)}
                       pas={pasHeures}
@@ -21101,6 +21109,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       }}
                     />
                     <SectionOmbreVoisins
+                      position={!!emplacementActif}
                       voisins={texteVoisins}
                       projet={resultatVoisins ? resultatVoisins.projet : texteProjet}
                       onPrendreVoisins={prendreVoisins}
@@ -21150,6 +21159,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onEffacer={effacerVoisins}
                     />
                     <SectionIrradiation
+                      position={!!emplacementActif}
                       annee={options.annee}
                       lire={boutonSoleil("lire-fichier-meteo", false)}
                       meteo={meteoAffichee}

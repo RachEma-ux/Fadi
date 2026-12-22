@@ -18,6 +18,7 @@ import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { NOMBRES } from "../../../lib/i18n";
+import { SectionPliable } from "./section-pliable";
 
 /** Nombre écrit à la française (virgule) ou à l'anglaise selon la langue de l'interface. */
 export const nombreF17 = (n: number, d = 0): string => (LANGUE_INTERFACE === "en" ? n.toFixed(d) : n.toFixed(d).replace(".", ","));
@@ -53,6 +54,30 @@ function Ligne({ libelle, children, attribut }: { libelle: string; children: Rea
   );
 }
 
+/**
+ * Section pliée d'une analyse. Sans Emplacement, le résumé dit « Position requise » (l'alerte reste à la cause, « Position et
+ * nord ») ; un refus remplace le résumé, avec l'alerte. Un nouveau résultat ouvre la section.
+ */
+function SectionF17({ nom, titre, resume, position = true, refus = null, resultat = null, children }: {
+  nom: string; titre: string; resume: string; position?: boolean; refus?: string | null; resultat?: unknown; children: ReactNode;
+}) {
+  const requise = !position && !resultat;
+  return (
+    <SectionPliable nom={nom} titre={titre} resume={requise ? t("planche.section.position-requise") : refus ?? resume} alerte={!requise && refus !== null} resultat={resultat ?? undefined}>
+      {children}
+    </SectionPliable>
+  );
+}
+
+/** « 1 face », « 3 faces » : le nombre et son accord. */
+const compte = (cle: "faces" | "scenes-cochees", n: number): string => t(n === 1 ? `planche.section.${cle}.un` : `planche.section.${cle}`, { n: String(n) });
+
+/** Résumé d'un calcul sur des faces : en cours, calculé, ou non calculé avec ce qui est choisi. */
+const resumeCalcul = (faces: number, enCours: boolean, resultat: number | null): string =>
+  enCours ? t("planche.section.calcul-en-cours")
+    : resultat !== null ? t("planche.section.calcule", { quoi: compte("faces", resultat) })
+      : t("planche.section.non-calcule", { quoi: faces === 0 ? t("planche.section.face-aucune") : compte("faces", faces) });
+
 export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, commande, onDates, onHeures }: {
   dates: readonly DateEtude[];
   de: number;
@@ -71,8 +96,9 @@ export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, 
   const heures = nombre !== null && dates.length > 0 ? nombre / dates.length : 0;
   const exemple = dates.find((d) => d.mois === 6 && d.jour === 21) ?? dates[0];
   return (
-    <div className="planche-f17" data-planche-etude-solaire>
-      <h4>{t("planche.f17.etude.section")}</h4>
+    <SectionF17 nom="etude-solaire" titre={t("planche.f17.etude.section")} refus={refus}
+      resume={nombre === null ? "—" : t("planche.section.etude", { d: String(dates.length), h: String(heures), n: String(nombre) })}>
+      <div className="planche-f17" data-planche-etude-solaire>
       <span className="planche-f17-sous-titre">{t("planche.f17.etude.dates")}</span>
       <div className="planche-f17-dates">
         {dates.map((d) => (
@@ -124,20 +150,23 @@ export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, 
       {commande}
       {refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-etude-refus>{refus}</p>}
       <p className="inspecteur-aide">{t("planche.f17.etude.note", { n: String(nombre ?? 0) })}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
 export function SectionSerieImages({ cochees, commande }: { cochees: number; commande: ReactNode }) {
   return (
-    <div className="planche-f17" data-planche-serie-images>
-      <h4>{t("planche.f17.serie.section")}</h4>
+    <SectionF17 nom="serie-images" titre={t("planche.f17.serie.section")} refus={cochees === 0 ? t("planche.section.scenes-cochees.aucune") : null}
+      resume={t("planche.section.serie-images", { quoi: compte("scenes-cochees", cochees) })}>
+      <div className="planche-f17" data-planche-serie-images>
       <Ligne libelle={t("planche.f17.serie.cochees")} attribut="data-planche-serie-cochees">{String(cochees)}</Ligne>
       <Ligne libelle={t("planche.f17.serie.format")}>{t("planche.f17.serie.format-valeur")}</Ligne>
       <Ligne libelle={t("planche.f17.serie.pied")}>{t("planche.f17.serie.pied-valeur")}</Ligne>
       {commande}
       <p className="inspecteur-aide">{t("planche.f17.serie.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -153,8 +182,8 @@ export function SectionDiagrammeSolaire({ affiche, lecture, journee, nord, empla
 }) {
   void lecture;
   return (
-    <div className="planche-f17" data-planche-diagramme-solaire>
-      <h4>{t("planche.f17.diagramme.section")}</h4>
+    <SectionF17 nom="diagramme-solaire" titre={t("planche.f17.diagramme.section")} resume={t(affiche ? "planche.section.affiche" : "planche.section.masque")}>
+      <div className="planche-f17" data-planche-diagramme-solaire>
       <label>
         <input type="checkbox" checked={affiche} onChange={(e) => onAfficher(e.target.checked)} data-planche-diagramme-afficher /> {t("planche.f17.diagramme.afficher")}
       </label>
@@ -166,7 +195,8 @@ export function SectionDiagrammeSolaire({ affiche, lecture, journee, nord, empla
       <Ligne libelle={t("planche.f17.diagramme.nord")}>{t(emplacement ? "planche.f17.diagramme.nord-emplacement" : "planche.f17.diagramme.nord-dessin", { n: nombreF17(nord, nord % 1 === 0 ? 0 : 1) })}</Ligne>
       {commandes}
       <p className="inspecteur-aide">{t("planche.f17.diagramme.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -256,6 +286,8 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
 export const nomFaceAnalyse = (objet: string | null, rang: number): string => (objet ? t("planche.f17.heures.face-objet", { objet, n: String(rang) }) : t("planche.f17.heures.face", { n: String(rang) }));
 
 export function SectionHeuresEnsoleillement(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly faces: readonly string[];
   readonly pas: number;
@@ -289,8 +321,9 @@ export function SectionHeuresEnsoleillement(p: {
   const faceLue = surcouche?.faces.find((face) => face.cle === cleFaceLue) ?? surcouche?.faces[0];
   const parJour = (v: number) => (r && r.jours > 0 ? v / r.jours : 0);
   return (
-    <div className="planche-f17" data-planche-heures-ensoleillement>
-      <h4>{t("planche.f17.heures.section")}</h4>
+    <SectionF17 nom="heures-ensoleillement" titre={t("planche.f17.heures.section")} position={p.position} refus={r ? p.refusSeuil : p.refus} resultat={r}
+      resume={resumeCalcul(p.faces.length, p.avancement !== null, r ? r.faces.length : null)}>
+      <div className="planche-f17" data-planche-heures-ensoleillement>
       {!r ? (
         <>
           <Ligne libelle={t("planche.f17.heures.faces")} attribut="data-planche-heures-faces">
@@ -405,7 +438,8 @@ export function SectionHeuresEnsoleillement(p: {
           <p className="inspecteur-aide">{t("planche.f17.heures.note-seuil")}</p>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -438,6 +472,8 @@ export const pourcentF17 = (part: number, d = 1): string => t("planche.f17.ombre
 
 /** Section « Capturer l'ombre » : face choisie, soleil de la date et de l'heure des Ombres, commande, groupe créé. */
 export function SectionCapturerOmbre(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly face: { readonly nom: string; readonly aire: number } | null;
   readonly soleil: { readonly azimut: number; readonly hauteur: number } | null;
   readonly commande: ReactNode;
@@ -445,8 +481,9 @@ export function SectionCapturerOmbre(p: {
   readonly refus: string | null;
 }) {
   return (
-    <div className="planche-f17" data-planche-capturer-ombre>
-      <h4>{t("planche.f17.ombre.section")}</h4>
+    <SectionF17 nom="capturer-ombre" titre={t("planche.f17.ombre.section")} position={p.position} refus={p.refus} resultat={p.resultat}
+      resume={p.resultat ? p.resultat.nom : t(p.face ? "planche.section.face-choisie" : "planche.section.face-aucune-maj")}>
+      <div className="planche-f17" data-planche-capturer-ombre>
       <Ligne libelle={t("planche.f17.ombre.face")} attribut="data-planche-ombre-face">
         {p.face ? t("planche.f17.ombre.face-valeur", { nom: p.face.nom, aire: nombreF17(p.face.aire, p.face.aire < 10 ? 2 : 0) }) : t("planche.f17.ombre.face-aucune")}
       </Ligne>
@@ -466,7 +503,8 @@ export function SectionCapturerOmbre(p: {
       )}
       <p className="planche-f17-hypotheses" data-planche-ombre-hypotheses>{t("planche.f17.ombre.hypotheses")}</p>
       <p className="inspecteur-aide">{t("planche.f17.ombre.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -481,6 +519,8 @@ export interface LigneSerieOmbres {
 
 /** Section « Série d'ombres » : De / À / Pas de la journée des Ombres, commande, un groupe par heure. */
 export function SectionSerieOmbres(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly de: number;
   readonly a: number;
   readonly pas: number;
@@ -494,8 +534,9 @@ export function SectionSerieOmbres(p: {
 }) {
   const { de, a, pas } = p;
   return (
-    <div className="planche-f17" data-planche-serie-ombres>
-      <h4>{t("planche.f17.serie-ombres.section")}</h4>
+    <SectionF17 nom="serie-ombres" titre={t("planche.f17.serie-ombres.section")} position={p.position} refus={p.refus} resultat={p.lignes}
+      resume={t(p.nombre === 1 ? "planche.section.serie-ombres.un" : "planche.section.serie-ombres", { n: String(p.nombre), quoi: t(p.face ? "planche.section.face-choisie-min" : "planche.section.face-aucune") })}>
+      <div className="planche-f17" data-planche-serie-ombres>
       <div className="planche-f17-heures">
         <label>
           {t("planche.f17.etude.de")}
@@ -540,12 +581,15 @@ export function SectionSerieOmbres(p: {
       )}
       <p className="inspecteur-aide">{t("planche.f17.serie-ombres.note")}</p>
       <Ligne libelle={t("planche.f17.heures.conformite")}>{t("planche.f17.heures.conformite-valeur")}</Ligne>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
 /** Section « Ombres cumulées » : faces, grille et période du socle 0, calcul hors du fil annulable, valeurs par face. */
 export function SectionOmbresCumulees(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly faces: readonly string[];
   readonly pas: number;
@@ -567,8 +611,9 @@ export function SectionOmbresCumulees(p: {
   const r = p.resultat;
   const jours = r ? r.ensoleillement.jours : 0;
   return (
-    <div className="planche-f17" data-planche-ombres-cumulees>
-      <h4>{t("planche.f17.cumul.section")}</h4>
+    <SectionF17 nom="ombres-cumulees" titre={t("planche.f17.cumul.section")} position={p.position} refus={p.refus} resultat={r}
+      resume={resumeCalcul(p.faces.length, p.avancement !== null, r ? r.faces.length : null)}>
+      <div className="planche-f17" data-planche-ombres-cumulees>
       <Ligne libelle={t("planche.f17.heures.faces")} attribut="data-planche-cumul-faces">
         {p.faces.length === 0 ? t("planche.f17.heures.faces-aucune") : t("planche.f17.heures.faces-valeur", { n: String(p.faces.length), noms: p.faces.slice(0, 3).join(", ") + (p.faces.length > 3 ? "…" : "") })}
       </Ligne>
@@ -630,7 +675,8 @@ export function SectionOmbresCumulees(p: {
         </>
       )}
       <p className="inspecteur-aide">{t("planche.f17.cumul.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -640,6 +686,8 @@ export type CarteOmbreVoisins = "ajoutee" | "avant" | "apres";
 
 /** Section « Ombre sur les voisins » du panneau Ombres (maquettes validées le 5 décembre 2026, n° 103). */
 export function SectionOmbreVoisins(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly voisins: string | null;
   readonly projet: string | null;
   readonly onPrendreVoisins: () => void;
@@ -683,8 +731,9 @@ export function SectionOmbreVoisins(p: {
   const hj = (v: number) => (per && per.jours > 0 ? v / per.jours : 0);
   const m2 = (v: number) => t("planche.f17.heures.m2", { n: nombreF17(v, v > 0 && v < 10 ? 1 : 0) });
   return (
-    <div className="planche-f17" data-planche-ombre-voisins>
-      <h4>{t("planche.f17.voisins.section")}</h4>
+    <SectionF17 nom="ombre-voisins" titre={t("planche.f17.voisins.section")} position={p.position} refus={r ? p.refusSeuil : p.refus} resultat={r}
+      resume={p.avancement ? t("planche.section.calcul-en-cours") : r ? t("planche.section.calcule", { quoi: compte("faces", per?.faces.length ?? 0) }) : t("planche.section.non-calcule", { quoi: p.voisins ?? t("planche.section.voisin-aucun") })}>
+      <div className="planche-f17" data-planche-ombre-voisins>
       {!r || !per ? (
         <>
           <Ligne libelle={t("planche.f17.voisins.voisins")} attribut="data-planche-voisins-voisins">{p.voisins ?? t("planche.f17.voisins.voisins-aucun")}</Ligne>
@@ -846,7 +895,8 @@ export function SectionOmbreVoisins(p: {
           <p className="inspecteur-aide">{t("planche.f17.voisins.note-seuil")}</p>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -863,6 +913,8 @@ export interface MeteoAffichee {
 }
 
 export function SectionIrradiation(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly lire: ReactNode;
   readonly meteo: MeteoAffichee | null;
@@ -895,8 +947,9 @@ export function SectionIrradiation(p: {
   const m = p.meteo;
   const admis = Number(p.ecartMax.replace(",", "."));
   return (
-    <div className="planche-f17" data-planche-irradiation>
-      <h4>{t("planche.f17.irradiation.section")}</h4>
+    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus ? t("planche.section.irradiation.refusee") : null} resultat={r}
+      resume={t(p.avancement ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
+      <div className="planche-f17" data-planche-irradiation>
       {!r ? (
         <>
           {p.lire}
@@ -1033,6 +1086,7 @@ export function SectionIrradiation(p: {
           <button type="button" onClick={p.onEffacer} data-planche-irradiation-effacer>{t("planche.f17.heures.effacer")}</button>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }
