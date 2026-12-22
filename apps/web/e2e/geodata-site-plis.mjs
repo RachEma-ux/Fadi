@@ -19,7 +19,7 @@ const L = {
     cellule: "955 m × 1,11 km",
     population: "1\u202f234 habitants par cellule",
     titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Occupation du sol", "Population estimée", "Bruit", "Risques", "Rose des vents", "Température", "Lire un autre lieu"],
-    nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "5 rubriques évaluées sur 7",
+    nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "2 rubriques évaluées sur 13", ensemble: "7 rubriques évaluées sur 13",
     terrainVide: "Non évalué : terrain indisponible à cet endroit", unitesVide: "Non évalué : aucune unité du découpage en base à cet endroit",
     altitude: "1\u202f234,6 m", nombresServices: ["1\u202f000", "85 m", "250"], lieuSaisi: "Coordonnées saisies",
     grilles: "3 grilles · 1 hors emprise · 1 sans donnée · Source provisoire", provisoire: "Source provisoire",
@@ -30,7 +30,7 @@ const L = {
     cellule: "955 m × 1.11 km",
     population: "1,234 inhabitants per cell",
     titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Land cover", "Estimated population", "Noise", "Hazards", "Wind rose", "Temperature", "Read another place"],
-    nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "No section evaluated out of 7", ensemble: "5 sections evaluated out of 7",
+    nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "2 sections evaluated out of 13", ensemble: "7 sections evaluated out of 13",
     terrainVide: "Not evaluated: terrain unavailable at this location", unitesVide: "Not evaluated: no unit of the territorial division in the database at this location",
     altitude: "1,234.6 m", nombresServices: ["1,000", "85 m", "250"], lieuSaisi: "Entered coordinates",
     grilles: "3 grids · 1 outside coverage · 1 without data · Provisional source", provisoire: "Provisional source",
@@ -98,6 +98,7 @@ try {
     await bouton("terrain").click();
     assert.equal(await bouton("terrain").getAttribute("aria-expanded"), "true");
     await page.locator('[data-gd-site-rubrique="terrain"] [data-gd-site-motif="terrain-indisponible"]').waitFor();
+    assert.equal(await page.locator('[data-gd-pli-resume="terrain"]').isVisible(), false, "ouverte, la section ne redit pas son résumé");
     assert.equal(await page.locator(".gd-pli-corps:visible").count(), 1);
     await capturer("site-plis-altitude");
     // La population ouverte dit sa cellule et sa source ; le bruit dit ce qui manque.

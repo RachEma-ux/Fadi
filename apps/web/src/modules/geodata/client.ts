@@ -300,7 +300,7 @@ export interface DiagnosticSourceRecu {
 }
 /** Plan d'acquisition (SU-5) : décidé par le serveur ; motifs en code (libellés calculés par le modèle). */
 export interface PlanAcquisitionRecu {
-  id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
+  id: string; source: string; /** Nom écrit dans la fiche ; null : non évalué. */ titre?: string | null; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
   modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
   etat: string; /** Raison de l'échec, d'une liste fermée ; null hors échec, absente d'un serveur antérieur. */ raisonEchec?: string | null; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
 }

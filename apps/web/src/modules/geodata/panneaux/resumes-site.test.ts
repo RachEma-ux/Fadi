@@ -48,7 +48,7 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
     expect(texte(r.terrain)).toBe("Non évalué : terrain indisponible à cet endroit");
     expect(texte(r.parcelle)).toBe("Non évalué : source à qualifier");
     expect(texte(r.services)).toBe("Non évalué : aucune couche de points affichée sur la carte");
-    expect(resumeEnsemble(vide)).toBe("Aucune rubrique évaluée sur 7");
+    expect(resumeEnsemble(vide, null)).toBe("Aucune rubrique évaluée sur 13");
   });
 
   it("une rubrique évaluée dit sa valeur clé ou son compte, accordé, nombres à la française", () => {
@@ -63,7 +63,11 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
     expect(texte(r.grilles)).toBe("3 grilles · 1 hors emprise · 1 sans donnée");
     // Le titre dit « Altitude » : le résumé ne le répète pas.
     expect(texte(r.terrain)).toBe("1\u202f234,6 m");
-    expect(resumeEnsemble(remplie)).toBe("6 rubriques évaluées sur 7");
+    expect(resumeEnsemble(remplie, null)).toBe("6 rubriques évaluées sur 13");
+    const absente = { etat: "non-evaluee", motif: null, pieces: [] } as const;
+    const source = { periode: "2020", attribution: "a", licence: "l", precision: null, celluleM: [10, 10] } as const;
+    expect(resumeEnsemble(vide, { occupationSol: { etat: "evaluee", valeur: { code: 1, libelle: "Fictif" }, source }, population: { etat: "evaluee", valeur: { habitants: 3 }, source },
+      bruit: absente, risques: absente, roseDesVents: absente, temperature: absente } as never)).toBe("2 rubriques évaluées sur 13");
     expect(compter(1, "territoire", "territoires")).toBe("1 territoire");
     expect(compter(0 + 3, "territoire", "territoires")).toBe("3 territoires");
   });
@@ -78,8 +82,8 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
     expect(anglais(texte(r.grilles))).toBe("3 grids · 1 outside coverage · 1 without data");
     expect(anglais(texte(r.terrain))).toBe("1,234.6 m");
     expect(anglais("Coordonnées saisies")).toBe("Entered coordinates");
-    expect(anglais(resumeEnsemble(remplie))).toBe("6 sections evaluated out of 7");
-    expect(anglais(resumeEnsemble(vide))).toBe("No section evaluated out of 7");
+    expect(anglais(resumeEnsemble(remplie, null))).toBe("6 sections evaluated out of 13");
+    expect(anglais(resumeEnsemble(vide, null))).toBe("No section evaluated out of 13");
     expect(anglais("Équipements à 500 m")).toBe("Facilities within 500 m");
     expect(anglais(texte(resumeLireLieu(null)))).toBe("By longitude and latitude, without a mouse");
     expect(anglais(texte(resumeLireLieu("Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux."))))

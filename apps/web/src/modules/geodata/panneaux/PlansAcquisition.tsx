@@ -16,7 +16,7 @@ import { IconeTabler } from "./IconeTabler";
 type Action = "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler";
 type Etat = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "pret"; plans: PlanAcquisitionRecu[]; preparer: boolean; autoriser: boolean };
 
-const LIBELLES_ACTIONS: Readonly<Record<Action, string>> = { evaluer: "Réévaluer", autoriser: "Autoriser", lancer: "Lancer", reprendre: "Reprendre", annuler: "Annuler" };
+const LIBELLES_ACTIONS: Readonly<Record<Action, string>> = { evaluer: "Réévaluer", autoriser: "Autoriser", lancer: "Lancer", reprendre: "Reprendre le plan", annuler: "Annuler le plan" };
 
 /** Actions proposées pour un état (le serveur reste seul juge). */
 function actionsPour(p: PlanAcquisitionRecu, preparer: boolean, autoriser: boolean): Action[] {
@@ -99,7 +99,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
       {erreur && <p role="alert">{erreur}</p>}
       {!etat.plans.length && <p>Aucun plan d’acquisition pour cette source.</p>}
       {etat.plans.map((p) => <div key={p.id} data-gd-plan={p.id} data-gd-plan-etat={p.etat}>
-        <p><strong>{estEtatPlan(p.etat) ? LIBELLES_ETATS_PLAN[p.etat] : p.etat}</strong> — <span>{estModalite(p.modalite) ? LIBELLES_MODALITES[p.modalite] : p.modalite}</span> — <span translate="no">{p.cible.fiche}</span></p>
+        <p><strong>{estEtatPlan(p.etat) ? LIBELLES_ETATS_PLAN[p.etat] : p.etat}</strong> — <span>{estModalite(p.modalite) ? LIBELLES_MODALITES[p.modalite] : p.modalite}</span> — {p.titre ? <span translate="no" data-gd-plan-source>{p.titre}</span> : <span data-gd-plan-source>Nom de la source non évalué</span>}</p>
         {p.etat === "echoue" ? <EchecPlan p={p} /> : !!p.motifs.length && <><p>Motifs de blocage :</p><ul>{p.motifs.map((m) => <li key={m}>{libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)}</li>)}</ul></>}
         {p.etat === "brouillon" && !p.motifs.length && <p>Plan admissible : il attend l’autorisation d’un responsable de publication.</p>}
         {p.etat === "en-cours" && <p>Exécution confiée au travailleur d’acquisition.</p>}
