@@ -1,6 +1,6 @@
 /** Lot B5-b : enchaînement prise / calcul / issue d'un job Studio sous bail, sans base. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BAIL_JOB_STUDIO_MS, decisionRejeu, executerJobSousBail, issueErreurInterne, MOTIF_INTERROMPU, PRISES_MAX_ESSAI, resultatInterrompu, type IssueJob, type OperationsJobSousBail } from "./studio-jobs-bail.js";
+import { BAIL_JOB_STUDIO_MS, decisionRejeu, estViolationUnicite, prendreAvecRejeu, executerJobSousBail, issueErreurInterne, MOTIF_INTERROMPU, PRISES_MAX_ESSAI, resultatInterrompu, type IssueJob, type OperationsJobSousBail } from "./studio-jobs-bail.js";
 
 type Job = { id: string; status: string; result?: unknown };
 
@@ -86,5 +86,21 @@ describe("B5-b — job Studio sous bail", () => {
     expect(PRISES_MAX_ESSAI).toBe(1);
     expect(resultatInterrompu("r1")).toEqual({ schema: "studio-essai/1", baseRevisionId: "r1", erreur: { error: "interrompu", message: expect.any(String) } });
     expect(issueErreurInterne("s", null)).toEqual(issueErreurInterne("s", null));
+  });
+
+  it("index unique du rejeu (0105) : une violation 23505 relance la prise une fois ; une seconde ou une autre erreur remonte", async () => {
+    const unicite = () => Object.assign(new Error("duplicate key"), { code: "23505" });
+    expect(estViolationUnicite(unicite())).toBe(true);
+    expect(estViolationUnicite(new Error("enveloppe", { cause: unicite() }))).toBe(true);
+    expect(estViolationUnicite(new Error("autre"))).toBe(false);
+    let appels = 0;
+    await expect(prendreAvecRejeu(async () => { appels += 1; if (appels === 1) throw unicite(); return "rejeu"; })).resolves.toBe("rejeu");
+    expect(appels).toBe(2);
+    appels = 0;
+    await expect(prendreAvecRejeu(async () => { appels += 1; throw unicite(); })).rejects.toThrow("duplicate key");
+    expect(appels).toBe(2);
+    appels = 0;
+    await expect(prendreAvecRejeu(async () => { appels += 1; throw new Error("autre"); })).rejects.toThrow("autre");
+    expect(appels).toBe(1);
   });
 });

@@ -117,4 +117,34 @@ describe("B5-b — jobs Studio sous bail sur base réelle", () => {
     expect(confirmation.status).toBe(409);
     expect(confirmation.body).toMatchObject({ error: "essai_echec" });
   });
+
+  it("index unique du rejeu (0105) : un même requestId par variante et par type refusé en base ; jobs sans requestId tolérés", async () => {
+    const e = await etudeDeTest("b5b-index@example.test");
+    const base = {
+      projectId: e.projectId, studyId: e.studyId, variantId: e.variantId, sourceRevisionId: e.revisionId, kind: "essai-commandes", status: "termine",
+      createdBy: e.acteur,
+    } satisfies Omit<typeof studioJobs.$inferInsert, "id">;
+    await db.insert(studioJobs).values({ ...base, id: "b5b-idx-1", requestId: "meme-requete" });
+    const doublon = await db.insert(studioJobs).values({ ...base, id: "b5b-idx-2", requestId: "meme-requete" }).then(() => null, (err: unknown) => err);
+    // Le pool gardé de la base de test ne transmet pas le code PostgreSQL (23505) : on vérifie le refus, l'index
+    // et l'absence de seconde ligne. Le rejeu sur 23505 (prendreAvecRejeu) est couvert par l'essai pur.
+    expect(doublon).not.toBeNull();
+    const index = await db.execute(sql`SELECT indexdef FROM pg_indexes WHERE indexname = 'studio_jobs_variante_requete_uq'`);
+    expect(index.rows).toHaveLength(1);
+    expect(String((index.rows[0] as { indexdef: string }).indexdef)).toMatch(/UNIQUE INDEX.*\(variant_id, kind, request_id\) WHERE \(request_id IS NOT NULL\)/);
+    expect((await db.select({ id: studioJobs.id }).from(studioJobs).where(eq(studioJobs.id, "b5b-idx-2")))).toHaveLength(0);
+    // Autre type de job, ou requestId nul (jobs d'avant 0101) : aucune contrainte.
+    await db.insert(studioJobs).values([
+      { ...base, id: "b5b-idx-3", requestId: "meme-requete", kind: "simulation-migration" },
+      { ...base, id: "b5b-idx-4", requestId: null },
+      { ...base, id: "b5b-idx-5", requestId: null },
+    ]);
+    // Rejeu par la route : le job existant est rendu, aucune ligne de plus.
+    const avant = (await db.select({ id: studioJobs.id }).from(studioJobs).where(eq(studioJobs.projectId, e.projectId))).length;
+    await db.update(studioJobs).set({ payloadHash: null }).where(eq(studioJobs.id, "b5b-idx-1"));
+    const conflit = await e.compte.post(`${e.variante}/essais`).send(lot("meme-requete", e.revisionId, 0));
+    expect(conflit.status).toBe(409);
+    expect(conflit.body).toMatchObject({ error: "request_conflict" });
+    expect((await db.select({ id: studioJobs.id }).from(studioJobs).where(eq(studioJobs.projectId, e.projectId))).length).toBe(avant);
+  });
 });

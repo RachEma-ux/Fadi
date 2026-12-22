@@ -65,6 +65,10 @@ plafond des courriels = `MAX_ATTEMPTS` existant.
 - Migrations en expand pur (défauts constants, aucune réécriture, aucun index) :
   - `0101_studio_jobs_bail.sql` : `tentatives`, `bail_expire_le`, `bail_jeton`, `request_id` ;
   - `0102_mail_outbox_bail.sql` : `bail_jeton`.
+  - suite de la revue (P2-1) : `0105_studio_jobs_request_unique.concurrent.sql`, index unique partiel
+    `studio_jobs (variant_id, kind, request_id) WHERE request_id IS NOT NULL`, posé `CONCURRENTLY` (BD-2) ; une prise
+    qui heurte l'index (code 23505, écriture concurrente hors du verrou) est rejouée une fois et rend le job existant
+    (`prendreAvecRejeu`). Retour arrière : `DROP INDEX CONCURRENTLY studio_jobs_variante_requete_uq`.
 - Retour arrière : l'image précédente ignore les colonnes ; elle n'écrit jamais `en-calcul` (un job laissé `en-calcul`
   par la nouvelle image reste lisible, repris au retour de la nouvelle image). Côté courriels, un message pris par la
   nouvelle image puis repris par l'ancienne peut voir une tentative comptée deux fois (abandon au pire plus tôt).
