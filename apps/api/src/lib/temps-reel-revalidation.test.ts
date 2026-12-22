@@ -31,6 +31,7 @@ function monde() {
     verifierCompte: (jeton) => lent(() => { lectures.comptes++; return { userId: jeton.split(":")[0]!, sessionCompteId: `sc-${jeton}` }; }),
     verifierAcces: () => lent(() => { lectures.acces++; return "editeur" as const; }),
     chargerSession: async (id) => (id === session.id ? { ...session } : null),
+    titrePour: async (_p, _u, titre) => titre,
     chargerObjets: async () => new Set<string>(),
     noms: async (ids) => new Map(ids.map((i) => [i, i])),
     journaliserPresence: async () => {},

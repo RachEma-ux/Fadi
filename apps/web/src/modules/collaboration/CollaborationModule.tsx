@@ -43,6 +43,12 @@ const KIND_LABEL: Record<string, string> = {
   commentaire: "Commentaire",
 };
 
+/** Droit par lequel un compte voit la position du terrain. */
+const PAR_QUEL_DROIT = { concepteur: "éditeur", export: "export accordé", documents: "documents qui lui sont remis" } as const;
+
+/** Dit au propriétaire ce que le retrait efface chez le membre, et ce qu'il ne peut pas reprendre. */
+const COPIES = "Les copies gardées par son navigateur s’effacent à sa prochaine ouverture du projet, dans la minute s’il est ouvert ; un fichier déjà téléchargé ne peut pas être repris.";
+
 /**
  * Fil de commentaires (projet entier ou une étape) : liste en fils (réponses rattachées à leur commentaire d'origine), ajout, réponse, suppression par l'auteur.
  * Audience (écart E1) : un nouveau commentaire est réservé à l'équipe (propriétaire et éditeurs) sauf « Visible par les lecteurs » ;
@@ -310,7 +316,7 @@ export function MembersPanel({ projectId }: { projectId: string }) {
     mutationFn: ({ userId, next }: { userId: string; next: MemberRole }) => api.setMemberRole(projectId, userId, next),
     onSuccess: (m) => {
       setError(null);
-      setNotice(`${m.email} est maintenant ${ROLE_LABEL[m.role]}.`);
+      setNotice(`${m.email} est maintenant ${ROLE_LABEL[m.role]}.${m.canExport ? "" : ` ${COPIES}`}`);
       refresh();
     },
     onError: (err) => setError(errorText(err, "Le rôle n’a pas pu être modifié.")),
@@ -319,7 +325,7 @@ export function MembersPanel({ projectId }: { projectId: string }) {
     mutationFn: ({ userId, next }: { userId: string; next: boolean }) => api.setMemberExport(projectId, userId, next),
     onSuccess: (m) => {
       setError(null);
-      setNotice(m.canExport ? `${m.email} peut maintenant exporter et télécharger le contenu du projet.` : `${m.email} ne peut plus exporter ni télécharger le contenu du projet.`);
+      setNotice(m.canExport ? `${m.email} peut maintenant exporter le projet et voir la position du terrain.` : `${m.email} ne peut plus exporter le projet ni voir la position du terrain. ${COPIES}`);
       refresh();
     },
     onError: (err) => setError(errorText(err, "Le droit d’export n’a pas pu être modifié.")),
@@ -345,7 +351,7 @@ export function MembersPanel({ projectId }: { projectId: string }) {
         void navigate("/projets", { state: { notice: "Vous avez quitté le projet partagé." } });
         return;
       }
-      setNotice("Accès retiré. Sa réservation d’édition et ses verrous ont été libérés ; ses observations et tâches ouvertes restent à réattribuer.");
+      setNotice("Accès retiré. Sa réservation d’édition et ses verrous ont été libérés ; ses observations et tâches ouvertes restent à réattribuer. " + COPIES);
       refresh();
     },
     onError: (err) => setError(errorText(err, "Le retrait n’a pas pu être enregistré.")),
@@ -359,16 +365,31 @@ export function MembersPanel({ projectId }: { projectId: string }) {
   if (!query.data) return <p role="alert">Impossible de lire les membres du projet.</p>;
   const v = query.data;
   const isOwner = v.you.role === "proprietaire";
+  const voient = v.voientPosition ?? [];
   const busy = change.isPending || remove.isPending || transfer.isPending || exportRight.isPending;
   return (
     <div className="members-panel">
+      {isOwner && (
+        <details className="h7-fold members-position" data-position-visible>
+          <summary>
+            <span>Qui voit la position du terrain aujourd’hui</span> · <span>{voient.length ? `${voient.length + 1} comptes, dont vous` : "vous seul"}</span>
+          </summary>
+          <ul>
+            <li>Vous</li>
+            {voient.map((m) => (
+              <li key={m.email}><span className="collab-email" translate="no">{m.email}</span> · <span>{PAR_QUEL_DROIT[m.par]}</span></li>
+            ))}
+          </ul>
+          <p className="h7-muted">Les autres lecteurs et l’accès support ne la voient pas. Pour la cacher à un lecteur, retirez-lui l’export.</p>
+        </details>
+      )}
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Membres du projet">
       <table className="programme-table members-table">
         <thead>
           <tr>
             <th>Compte</th>
             <th>Rôle</th>
-            <th>Export</th>
+            <th>Export et position</th>
             <th>Depuis</th>
             <th>{isOwner ? "Action" : ""}</th>
           </tr>
@@ -380,9 +401,9 @@ export function MembersPanel({ projectId }: { projectId: string }) {
               {v.owner.userId === v.you.userId ? " (vous)" : ""}
             </td>
             <td>propriétaire</td>
-            <td>oui</td>
-            <td>—</td>
-            <td />
+            <td><span className="members-telephone">Export et position : </span>oui</td>
+            <td className="members-ordinateur">—</td>
+            <td className="members-ordinateur" />
           </tr>
           {v.members.map((m) => (
             <tr
@@ -414,21 +435,21 @@ export function MembersPanel({ projectId }: { projectId: string }) {
               <td data-member-export={m.canExport ? "oui" : "non"}>
                 {isOwner && m.role === "lecteur" ? (
                   <label className="member-export">
-                    <input type="checkbox" checked={m.canExport} disabled={busy} aria-label={`Export accordé à ${m.email}`} {...propsRaccourci("export-lecteur")} onChange={(e) => exportRight.mutate({ userId: m.userId, next: e.target.checked })} />
+                    <input type="checkbox" checked={m.canExport} disabled={busy} aria-label={`Exporter et voir la position du terrain : ${m.email}`} {...propsRaccourci("export-lecteur")} onChange={(e) => exportRight.mutate({ userId: m.userId, next: e.target.checked })} />
                     <IconeCollaboration commande="export-lecteur" />
-                    {m.canExport ? "accordé" : "non accordé"}
+                    Exporter et voir la position du terrain
                     <RaccourciCollaboration commande="export-lecteur" />
                   </label>
                 ) : m.role === "editeur" ? (
-                  "oui"
+                  <><span className="members-telephone">Export et position : </span>oui</>
                 ) : m.canExport ? (
-                  "accordé"
+                  <><span className="members-telephone">Export et position : </span>accordé</>
                 ) : (
-                  "non"
+                  <><span className="members-telephone">Export et position : </span>non</>
                 )}
               </td>
               <td data-member-acces={m.accessExpired ? "expire" : m.accessExpiresAt ? "echeance" : "permanent"}>
-                {new Date(m.createdAt).toLocaleDateString(LOCALE)}
+                <span className="members-telephone">Depuis le </span>{new Date(m.createdAt).toLocaleDateString(LOCALE)}
                 {m.accessExpiresAt && (
                   <small className={m.accessExpired ? "h7-error" : "h7-muted"}>
                     {m.accessExpired ? ` · accès expiré le ${new Date(m.accessExpiresAt).toLocaleDateString(LOCALE)}` : ` · accès jusqu’au ${new Date(m.accessExpiresAt).toLocaleDateString(LOCALE)}`}
@@ -553,7 +574,7 @@ export function SupportAccessPanel({ projectId }: { projectId: string }) {
   return (
     <section className="biz-card" aria-labelledby="collab-support" data-support-panel>
       <h2 id="collab-support">Accès support</h2>
-      <p className="biz-sub">{`Un administrateur de la plateforme n’a jamais accès à votre projet par défaut. Vous pouvez lui accorder un accès en lecture seule (ni commentaire, ni modification, ni export), au plus ${v.maxHours} heures, révocable à tout moment ; chaque consultation est journalisée.`}</p>
+      <p className="biz-sub">{`Un administrateur de la plateforme n’a jamais accès à votre projet par défaut. Vous pouvez lui accorder un accès en lecture seule (ni commentaire, ni modification, ni export, ni position du terrain), au plus ${v.maxHours} heures, révocable à tout moment ; chaque consultation est journalisée.`}</p>
       {v.admins.length === 0 ? <p className="h7-muted">Aucun administrateur actif sur la plateforme.</p> : (
         <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (adminId && purpose.trim().length >= 3) setConfirm(true); }}>
           <label>Administrateur
@@ -623,7 +644,7 @@ export function CollaborationModule({ projectId }: { projectId: string }) {
             <b className="collab-role" data-role={v.access.role}>
               {ROLE_LABEL[v.access.role]}
             </b>
-            <small>{v.access.role === "proprietaire" ? "partage, édition, suppression" : v.access.role === "editeur" ? "lecture, commentaires, édition" : v.access.role === "support" ? "lecture seule, sans commentaire ni export" : v.access.canExport ? "lecture et commentaires, export accordé" : "lecture et commentaires, sans export"}</small>
+            <small>{v.access.role === "proprietaire" ? "partage, édition, suppression" : v.access.role === "editeur" ? "lecture, commentaires, édition" : v.access.role === "support" ? "lecture seule, sans commentaire, export ni position du terrain" : v.access.canExport ? "lecture et commentaires, export et position du terrain" : "lecture et commentaires, sans export ni position du terrain"}</small>
           </div>
           <div className="biz-kpi">
             <span>Édition</span>

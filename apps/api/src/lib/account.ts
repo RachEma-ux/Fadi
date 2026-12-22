@@ -3,6 +3,7 @@
  * liens publics (jeton dans le fragment `#jeton=…`, jamais envoyé au serveur ni journalisé par un relais), langue des
  * courriels, envoi par la file.
  */
+import { nomSansPosition } from "./position-projet.js";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { accountTokens, type AccountTokenPurpose } from "../db/schema.js";
@@ -66,7 +67,9 @@ export async function consumeAccountToken(token: string, purpose: AccountTokenPu
 }
 
 export async function sendAccountMail(to: string, template: MailTemplate, data: Record<string, string | undefined>, locale: MailLocale, executor?: Executor): Promise<EnqueueResult> {
-  return enqueueMail({ to, template, data, locale }, executor);
+  // Le nom du projet part chez une personne dont le droit de voir la position n'est pas encore connu.
+  const projet = data["projectName"];
+  return enqueueMail({ to, template, data: projet ? { ...data, projectName: nomSansPosition(projet) } : data, locale }, executor);
 }
 
 export const formatDate = (d: Date, locale: MailLocale) =>
