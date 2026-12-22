@@ -11,6 +11,8 @@ const guid = (e: Entite) => {
   const g = texte(attr(e, 0));
   return g && GUID.test(g) ? g : undefined;
 };
+/** Dalle dont l'épaisseur extrudée n'est qu'une représentation (LOD-S2) : statut écrit par l'export Studio. */
+const nomDalle = "Fadi_StudioSlab";
 const nomExport = "Fadi_StudioExport", nomMur = "Fadi_StudioWall", nomBaie = "Fadi_StudioOpening";
 const noms = new Set([nomExport, nomMur, nomBaie]);
 const murs = new Set(["IFCWALL", "IFCWALLSTANDARDCASE"]);
@@ -62,6 +64,7 @@ function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
 /** Indexe les preuves déjà écrites par Studio, sans lire Name/Tag comme identité. */
 export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, facteur: number, destination?: StudioDocument) {
   const produits = new Map<number, { jeu: Entite; lien: Entite }[]>();
+  const epaisseursRepresentation = new Set<number>();
   const projet = [...f.entites.values()].filter(e => e.type === "IFCPROJECT");
   const qVoids = new Map<number, Entite[]>(), qFills = new Map<number, Entite[]>(), autresFills = new Map<number, Entite[]>();
   const guidComptes = new Map<string, number>();
@@ -72,6 +75,9 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     if (e.type === "IFCRELDEFINESBYPROPERTIES") {
       const n = ref(attr(e, 5));
       const p = n === undefined ? undefined : f.entites.get(n);
+      if (p?.type === "IFCPROPERTYSET" && texte(attr(p, 2)) === nomDalle && valeurs(f, p)?.etiquettes.get("ThicknessStatus") === "representation") {
+        for (const x of liste(attr(e, 4))) if (x.t === "ref") epaisseursRepresentation.add(x.n);
+      }
       if (!p || p.type !== "IFCPROPERTYSET" || !noms.has(texte(attr(p, 2)) ?? "")) continue;
       for (const x of liste(attr(e, 4))) if (x.t === "ref") ajout(produits, x.n, { jeu: p, lien: e });
     } else if (e.type === "IFCRELVOIDSELEMENT") {
@@ -192,5 +198,5 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     const v = lire(e);
     if (v.etat === "native") reserves.add(v.id);
   }
-  return { lire, verifierBaie, reserves };
+  return { lire, verifierBaie, reserves, epaisseursRepresentation };
 }

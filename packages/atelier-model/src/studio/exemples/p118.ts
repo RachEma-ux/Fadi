@@ -69,7 +69,7 @@ export const CLES_CONSOMMEES_P118: Readonly<Record<FamilleP118, readonly string[
   doors: ["id", "kind", "hostWallId", "t", "width", "height", "sill", "mark", "name"],
   windows: ["id", "kind", "hostWallId", "t", "width", "height", "sill", "mark", "name"],
   paths: ["id", "kind", "name", "points", "holes", "closed", "role", "layer"],
-  "paths · floor-slab": ["id", "kind", "name", "points", "holes", "closed", "role", "layer", "height", "baseOffset", "cadSolid"],
+  "paths · floor-slab": ["id", "kind", "name", "points", "holes", "closed", "role", "layer", "height", "baseOffset"],
   "paths · holes": ["id", "kind", "poly"],
   dims: ["id", "kind", "a", "b", "offset", "layer"],
   texts: ["id", "kind", "x", "y", "text", "layer"],
@@ -99,6 +99,7 @@ const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   paths: { height: EXTRUSION, thickness: EXTRUSION, baseOffset: EXTRUSION, cadSolid: EXTRUSION, topOffsets: EXTRUSION, vertexOffsets: EXTRUSION, color: COULEUR_OBJET },
   "paths · floor-slab": {
     color: COULEUR_OBJET,
+    cadSolid: "indicateur de solide de l'exemple : non lu ; la dalle est reprise d'après son rôle, son contour et sa hauteur déclarée",
     structural: "exigences structurelles déclarées par l'exemple (système, portée, charges, statuts) : non reprises ; aucune quantité ni vérification structurelle n'est dérivée",
   },
   columns: {
@@ -528,12 +529,13 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   // Dalles (LOD-S2) : contour et vides d'un tracé floor-slab fermé, en un seul objet ; jamais doublés en polylignes.
   const dallesSource = paths.filter((p) => p["role"] === ROLE_DALLE_P118);
   const dalles: DalleP118[] = [];
-  let dallesRefusees = 0, dallesPlanSeul = 0, videsDalles = 0;
+  let dallesRefusees = 0, dallesPlanSeul = 0;
+  // Tous les vides de source comptent, ceux des dalles non reprises compris : reprises + refusées + plan seul = source.
+  const videsDalles = dallesSource.reduce((n, d) => n + (Array.isArray(d["holes"]) ? d["holes"].length : 0), 0);
   const FAMILLE_DALLE = "paths · floor-slab";
   /** Dalle reprise (true), ou false : le tracé suit le chemin des polylignes (plan seul, ou trace lisible d'un refus). */
-  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[]): boolean => {
+  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[], ferme: boolean): boolean => {
     const holes = Array.isArray(p["holes"]) ? (p["holes"] as unknown[]).filter(estObjet) : [];
-    videsDalles += holes.length;
     const refuserDalle = (raison: string, code: CodeRefusDalleP118, vide?: string) => {
       dallesRefusees++;
       if (vide) refus.push({ famille: `${FAMILLE_DALLE} · holes`, id: vide, raison, code });
@@ -541,6 +543,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
       return false;
     };
     if (ids.has(id)) { dallesRefusees++; refuser(FAMILLE_DALLE, id, "identifiant déjà employé dans le niveau", "identifiant-duplique"); return true; }
+    if (!ferme) return refuserDalle("contour de dalle déclaré ouvert", "contour-invalide");
     if (contour.length < 3 || !studioRingSimple(contour)) return refuserDalle("contour de dalle non fermé simple (croisement, aire nulle ou moins de trois sommets)", "contour-invalide");
     const vides: StudioPoint[][] = [], idsVides: string[] = [];
     for (const [i, h] of holes.entries()) {
@@ -594,13 +597,14 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   };
   for (const p of paths) {
     const id = chaine(p["id"]) ?? "";
-    if (!id) { refuser("paths", "(sans identifiant)", "tracé sans identifiant"); continue; }
-    if (natureRefusee("paths", id, p)) continue;
+    const dalle = p["role"] === ROLE_DALLE_P118;
+    if (!id) { if (dalle) dallesRefusees++; refuser(dalle ? FAMILLE_DALLE : "paths", "(sans identifiant)", "tracé sans identifiant"); continue; }
+    if (natureRefusee(dalle ? FAMILLE_DALLE : "paths", id, p)) { if (dalle) dallesRefusees++; continue; }
     const ferme = p["closed"] !== false;
     const s = sommets(p["points"], ferme);
-    if (!s) { refuser("paths", id, "sommets absents ou non numériques"); continue; }
+    if (!s) { if (dalle) dallesRefusees++; refuser(dalle ? FAMILLE_DALLE : "paths", id, "sommets absents ou non numériques"); continue; }
     const role = chaine(p["role"]) ?? "solid";
-    if (role === ROLE_DALLE_P118 && ferme && convertirDalle(id, p, s.points)) {
+    if (dalle && convertirDalle(id, p, s.points, ferme)) {
       retires += s.retires;
       continue;
     }
@@ -785,7 +789,8 @@ const metres = (v: number) => `${String(v).replace(".", ",")} m`;
 function raisonEpaisseurDalle(dalles: readonly Brut[]): string {
   const valeurs = (cle: string) => [...new Set(dalles.map((d) => nombre(d[cle])).filter((v): v is number => v !== null))].sort((a, b) => a - b).map(metres).join(", ");
   const h = valeurs("height");
-  return `épaisseur déclarée ${valeurs("thickness") || "illisible"} non reprise : elle diffère de la hauteur dessinée (height${h ? ` = ${h}` : ""}), seule reprise, comme épaisseur de représentation ; l'épaisseur structurelle (BET) reste non évaluée`;
+  const differe = dalles.some((d) => nombre(d["thickness"]) !== null && nombre(d["height"]) !== null && nombre(d["thickness"]) !== nombre(d["height"]));
+  return `épaisseur déclarée ${valeurs("thickness") || "illisible"} non reprise : ${differe ? "elle diffère de la hauteur dessinée" : "seule est reprise la hauteur dessinée"} (height${h ? ` = ${h}` : " absente"})${differe ? ", seule reprise" : ""}, comme épaisseur de représentation ; l'épaisseur structurelle (BET) reste non évaluée`;
 }
 
 /** Motif de refus d'un niveau entier de `floorDesign.levels`, ou null s'il est convertible. */

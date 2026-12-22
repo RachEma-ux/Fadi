@@ -116,7 +116,8 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
       const lecture = lireIfcStudio(donnees);
       const conservees = lecture.commandes.filter((c) => c.toolId === "studio.nonnatif.conserver").map((c) => c.params as { origine: { entite: string; nom: string }; raison: string; detail?: string });
       for (const dalle of dalles) {
-        const attendu = dalle.type === "slab" && dalle.holes?.length ? { raison: "representation-non-interpretable", detail: "IfcArbitraryProfileDefWithVoids" } : {};
+        const attendu = dalle.type === "slab" && dalle.holes?.length ? { raison: "representation-non-interpretable", detail: "IfcArbitraryProfileDefWithVoids" }
+          : { raison: "dimensions-non-interpretables", detail: "ThicknessStatus = representation" };
         if (cycle === 1) expect(conservees.find((c) => c.origine.entite === "IfcSlab" && c.origine.nom === dalle.id), dalle.id).toMatchObject(attendu);
       }
       let copie = newStudioDocument(d.id);
@@ -470,4 +471,18 @@ it.each(["pset", "rel-pset"] as const)("mur rectangulaire sans axe converti : la
   expect(copie.architecture?.some(o => o.id === baie && o.type === "opening")).toBe(true);
   expect(copie.architecture?.some(o => o.id === id + "-2" && o.type === "wall")).toBe(true);
   verifierGuidDuFichier(exportStudioIfc(copie, META_IFC_Q11));
+});
+
+it("dalle Studio à épaisseur de représentation : conservée non native, jamais un prisme ni un volume", () => {
+  const lire = (statut: object) => {
+    const d = applyStudioCommands(newStudioDocument("doc-statut"), [{ toolId: "studio.structure.element", params: {
+      id: "d1", type: "slab", thickness: 0.25, base: 3, contour: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }], ...statut } }]);
+    return lireIfcStudio(exportStudioIfc(d, { studyName: "S", variantName: "V", timestamp: "2026-12-22T00:00:00Z" })).commandes;
+  };
+  const outils = (c: ReturnType<typeof lire>) => c.map((x) => x.toolId).filter((x) => x !== "studio.calque.creer");
+  const representation = lire({ statutEpaisseur: "representation" });
+  expect(outils(representation)).toEqual(["studio.nonnatif.conserver"]);
+  expect(representation.at(-1)!.params).toMatchObject({ raison: "dimensions-non-interpretables", detail: "ThicknessStatus = representation" });
+  expect(JSON.stringify(representation)).not.toContain("0.25");
+  expect(outils(lire({}))).not.toContain("studio.nonnatif.conserver");
 });

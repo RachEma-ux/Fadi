@@ -34,7 +34,8 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  * - `IfcWall`, `IfcWallStandardCase` à corps rectangulaire → **mur** (axe central, ou l'axe `Axis` du fichier quand il
  *   longe une face ou le milieu : justification déduite ; épaisseur, hauteur, cote de base lues) ; corps non
  *   rectangulaire → **prisme libre** (la sémantique « mur » est comptée parmi les pertes) ;
- * - `IfcSlab` → **prisme libre** (la sémantique « dalle » est comptée parmi les pertes) ;
+ * - `IfcSlab` → **prisme libre** (la sémantique « dalle » est comptée parmi les pertes) ; dalle Studio à épaisseur de
+ *   représentation : conservée non native, son épaisseur ne devient ni hauteur ni volume ;
  * - `IfcOpeningElement` d'un mur importé (`IfcRelVoidsElement`) → **ouverture** de ce mur ; remplie d'un `IfcDoor` ou
  *   d'un `IfcWindow` (`IfcRelFillsElement`), son type déclaré est `porte` ou `fenetre` ;
  * - `IfcBuildingStorey` → **calque** (nom du niveau) qui reçoit les éléments qu'il contient ;
@@ -716,6 +717,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   for (const e of produits.filter((x) => x.type === "IFCSLAB" || x.type === "IFCSLABSTANDARDCASE")) {
     try {
       const c = L.corps(e, L.placement(attr(e, 5)));
+      // Un prisme donnerait une hauteur et un volume à une épaisseur qui n'est qu'une représentation : non évaluée.
+      if (preuves.epaisseursRepresentation.has(e.n)) { conserver(e, new Refus("dimensions-non-interpretables", "ThicknessStatus = representation"), c.anneau); continue; }
       prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
       perte(nomIfc(e.type), "prisme-libre");
       consommes.add(e.n);

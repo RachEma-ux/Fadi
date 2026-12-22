@@ -16,7 +16,7 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   const parNiveau = niveaux.flatMap((n) => (n.rapport.dalles ? [{ n, d: n.rapport.dalles }] : []));
   if (!parNiveau.length) return null;
   const total = (champ: "converties" | "refusees" | "vides" | "videsConvertis" | "planSeul") => parNiveau.reduce((s, { d }) => s + d[champ], 0);
-  const dalles = parNiveau.flatMap(({ n, d }) => d.dalles.map((x) => ({ niveau: n.nom, ...x })));
+  const dalles = parNiveau.flatMap(({ n, d }) => d.dalles.map((x) => ({ niveauId: n.niveauId, niveau: n.nom, ...x })));
   const representation = valeurs(dalles.map((x) => x.epaisseurRepresentation));
   const declarees = valeurs(dalles.map((x) => x.epaisseurDeclaree)).filter((v) => !representation.includes(v));
   const resume = [
@@ -30,6 +30,7 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
       <dl>
         <div><dt>{messages.dallesReprises}</dt><dd data-studio-dalles-converties>{total("converties")}</dd></div>
         <div><dt>{messages.videsReportes}</dt><dd data-studio-dalles-vides>{total("videsConvertis")}</dd></div>
+        {total("vides") > total("videsConvertis") && <div><dt>{messages.videsNonReportes}</dt><dd data-studio-dalles-vides-non-reportes>{total("vides") - total("videsConvertis")}</dd></div>}
         <div><dt>{messages.dallesRefusees}</dt><dd data-studio-dalles-refusees>{total("refusees")}</dd></div>
         {total("planSeul") > 0 && <div><dt>{messages.planSeul}</dt><dd>{total("planSeul")}</dd></div>}
         <div><dt>{messages.epaisseurStructurelle}</dt><dd>{messages.nonEvalue}</dd></div>
@@ -54,7 +55,7 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
             </tr></thead>
             <tbody>
               {dalles.map((x) => (
-                <tr key={`${x.niveau}·${x.id}`} data-studio-dalle={x.id}>
+                <tr key={`${x.niveauId}·${x.id}`} data-studio-dalle={x.id}>
                   <td translate="no">{x.niveau}</td><td><code translate="no">{x.id}</code></td><td>{x.sommets}</td><td>{x.vides.length}</td>
                   <td>{AIRE.format(x.aireContour)}</td><td data-studio-dalle-aire-nette>{AIRE.format(x.aireNette)}</td>
                 </tr>
