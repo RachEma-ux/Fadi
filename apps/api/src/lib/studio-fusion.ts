@@ -164,6 +164,7 @@ export async function appliquerFusionStudio(scope: StudioScope, actorId: string,
   const corps = parsed.data;
   const resolutions = corps.resolutions ?? {};
   const payloadHash = empreinteCorps({ operation: "fusion", ...corps, resolutions });
+  const acces = await loadProjectAccess(scope.projectId, actorId), exporte = !!acces && accessAllows(acces, "export");
   return ecrireRevisionFusionStudio(scope, actorId, corps.requestId, payloadHash, async (t, tete) => {
     if (corps.baseRevisionId !== tete.revisionId) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId: corps.baseRevisionId });
     const p = await preparer(t, scope, actorId, corps.sourceVariantId);
@@ -175,7 +176,8 @@ export async function appliquerFusionStudio(scope: StudioScope, actorId: string,
     if (a.nonResolus.length) throw new StudioRequestError(409, { error: "conflits_non_resolus", nonResolus: a.nonResolus.slice(0, 100), total: a.nonResolus.length, message: "Chaque conflit doit être résolu explicitement (garder la source ou la cible) avant la fusion." });
     if (!a.valide || !a.document) throw new StudioRequestError(422, { error: "fusion_invalide", path: a.erreur?.path ?? null, message: a.erreur?.message ?? "Document fusionné invalide." });
     if (!a.aFusionner) throw new StudioRequestError(409, { error: "rien_a_fusionner", message: "La fusion ne changerait rien à la variante cible." });
-    if (!a.empreinte || ![a.empreinte, jetonApercu(actorId, p, a.empreinte)].includes(corps.empreinte)) throw new StudioRequestError(409, { error: "apercu_perime", message: "Le résultat de la fusion n’est plus celui de l’aperçu accepté : relancez l’aperçu." });
+    // Sans l'export, seul le jeton de son propre aperçu vaut accord ; un droit accordé entre-temps ne le périme pas.
+    if (!a.empreinte || !(corps.empreinte === jetonApercu(actorId, p, a.empreinte) || (exporte && corps.empreinte === a.empreinte))) throw new StudioRequestError(409, { error: "apercu_perime", message: "Le résultat de la fusion n’est plus celui de l’aperçu accepté : relancez l’aperçu." });
     return {
       document: a.document, source: "variant-merge",
       fusion: { type: "fusion", sourceVariantId: p.source.variantId, sourceRevisionId: p.source.revisionId, ancetreRevisionId: p.ancetre.revisionId, resolutions, conflits: a.conflits.length, empreinte: a.empreinte! },
