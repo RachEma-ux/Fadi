@@ -1,47 +1,19 @@
 import { expect, it } from "vitest";
-import type { Executeur } from "./acces.js";
-import { blocagesMobilite, isochroneNoeuds, type Liaison } from "./mobilite.js";
-
-const arcs: Liaison[] = [
-  { de: "A", vers: "B", duree: 40 }, { de: "A", vers: "C", duree: 5 },
-  { de: "C", vers: "B", duree: 3 }, { de: "B", vers: "A", duree: 0 },
-  { de: "B", vers: "D", depart: 107, duree: 1 },
-  { de: "B", vers: "D", depart: 108, duree: 50 },
-  { de: "B", vers: "D", depart: 110, duree: 12 },
-  { de: "D", vers: "E", duree: 2 }, { de: "E", vers: "F", depart: 124, duree: 6 },
-];
-
-it("inclut le seuil, les temps d’attente et le transfert, ignore la course manquée", () => {
-  for (const liste of [arcs, [...arcs].reverse()]) {
-    expect(isochroneNoeuds(liste, "A", 100, 30)).toEqual(new Map([
-      ["A", 0], ["B", 8], ["C", 5], ["D", 22], ["E", 24], ["F", 30],
-    ]));
-    expect(isochroneNoeuds(liste, "A", 100, 29)?.has("F")).toBe(false);
-    expect(isochroneNoeuds(liste, "A", 100, 100)?.get("B")).toBe(8);
-  }
+import { calculerTrajet, limiteArcs } from "./mobilite.js";
+const edge = (a: string, b: string, m: number, s: number) => ({ noeud_depart: a, noeud_arrivee: b, mode: "marche", metres: m, duree_s: s });
+const arcs = [edge("A", "B", 120, 20), edge("A", "C", 30, 25), edge("C", "B", 40, 25)];
+it("distingue plus court et plus rapide", () => {
+  expect(calculerTrajet(arcs, "A", "B", "marche", "distance-reseau")).toEqual({ valeur: 70, unite: "m" });
+  expect(calculerTrajet(arcs, "A", "B", "marche", "temps-reseau")).toEqual({ valeur: 20, unite: "s" });
 });
-
-it("respecte le sens, les durées nulles mesurées et les derniers départs", () => {
-  expect(isochroneNoeuds(arcs, "F", 100, 60)).toEqual(new Map([["F", 0]]));
-  expect(isochroneNoeuds(arcs, "B", 111, 0)).toEqual(new Map([["B", 0], ["A", 0]]));
-  expect(isochroneNoeuds(arcs, "B", 111, 100)?.has("D")).toBe(false);
+it("respecte orientation, nœuds isolés et accessibilité", () => {
+  expect(calculerTrajet(arcs, "B", "A", "marche", "distance-reseau")).toEqual({ motif: "sans-chemin" });
+  expect(calculerTrajet(arcs, "A", "B", "pmr", "distance-reseau")).toEqual({ motif: "acces-non-reference" });
+  expect(calculerTrajet(arcs, "A", "I", "marche", "distance-reseau")).toEqual({ motif: "acces-non-reference" });
+  expect(calculerTrajet(arcs, "I", "I", "marche", "distance-reseau")).toEqual({ motif: "acces-non-reference" });
+  expect(calculerTrajet(arcs, "B", "B", "marche", "distance-reseau")).toEqual({ valeur: 0, unite: "m" });
 });
-
-it("refuse les réseaux incomplets et les horloges invalides", () => {
-  for (const duree of [null, NaN, Infinity, -1, 1.2]) {
-    expect(isochroneNoeuds([...arcs, { de: "A", vers: "D", duree }], "A", 100, 20)).toBeNull();
-  }
-  expect(isochroneNoeuds(arcs, "absent", 100, 5)).toBeNull();
-  expect(isochroneNoeuds(arcs, "A", Number.MAX_SAFE_INTEGER, 1)).toBeNull();
-  expect(isochroneNoeuds([{ de: "A", vers: "B", duree: 3, depart: -1 }], "A", 0, 4)).toBeNull();
-});
-
-it("ne déduit aucun droit de calcul du registre et distingue une archive manquante", async () => {
-  const preuve = { id: "MA-ROAD", statut: "candidate", droits: { calcul: "inconnu" } };
-  const ex = { query: async () => ({ rows: [preuve] }) } as unknown as Executeur;
-  const bilan = await blocagesMobilite(ex);
-  expect(bilan).toHaveLength(5);
-  expect(bilan.every(r => r.etat === "blocage qualifié" && r.valeur === null)).toBe(true);
-  expect(bilan.find(r => r.id === preuve.id)?.preuve).toEqual(preuve);
-  expect(bilan.find(r => r.id === "GL-MOBILITY")).toMatchObject({ preuve: null, motif: expect.stringContaining("archive") });
+it("refuse un temps manquant et une extraction tronquée", () => {
+  expect(calculerTrajet([...arcs, { ...arcs[0], duree_s: null }], "A", "B", "marche", "temps-reseau")).toEqual({ motif: "impedance-incomplete" });
+  expect(calculerTrajet(Array(limiteArcs + 1).fill(arcs[0]), "A", "B", "marche", "temps-reseau")).toEqual({ motif: "reseau-trop-grand" });
 });

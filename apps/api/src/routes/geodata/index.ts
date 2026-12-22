@@ -36,6 +36,7 @@ import { sourceRetenuesRouter } from "./source-retenues.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
+import { mobiliteRouter } from "./mobilite.js";
 
 export const geodataRouter = Router();
 
@@ -99,4 +100,6 @@ geodataRouter.use(exportsRouter);
 geodataRouter.use(prixRouter);
 // Terrain haute résolution (plan v1.0, TER-04) : /terrain/… — catalogue, point, profil, statistiques, tuiles, courbes, exports.
 geodataRouter.use(terrainRouter);
+// Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
+geodataRouter.use(mobiliteRouter);
 geodataRouter.use(adminRouter);
