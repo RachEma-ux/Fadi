@@ -16,7 +16,7 @@ Pour la suite de la légende, qualifier le résultat L05 persisté, le fournisse
 
 ## Tests et preuves
 
-Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts.
 
 ## Risques et blocages
 

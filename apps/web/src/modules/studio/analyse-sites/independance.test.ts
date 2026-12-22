@@ -81,3 +81,28 @@ it("Livrer ne lit la liste des projets que dans le geste « Rattacher à un proj
   // Les autres modules du client Livrer n'appellent pas /projects.
   expect(lire("./livrer-client.ts")).not.toMatch(/["'`]\/projects(?:\/|["'`])/);
 });
+
+it("limite le champ environnemental au contexte et à l’échantillon GeoData de la révision sélectionnée", () => {
+  const champ = lire("./ChampEnvironnement.tsx");
+  expect(champ).toContain('from "../../../lib/api"');
+  expect(champ).toContain('"/geodata/api/champs"');
+  expect(champ).toContain('vue: "contexte"');
+  expect(champ).toContain('"/echantillon?"');
+  expect(champ).toContain('cache: "no-store"');
+  expect(champ).toContain("AbortController");
+  expect(champ).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(champ).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:POST|PUT|PATCH|DELETE)"/);
+});
+
+it("limite Eau et risques et Règles et contraintes à la lecture GeoData de la révision retenue", () => {
+  const panneau = lire("./ContraintesSite.tsx");
+  const client = lire("./contraintes-client.ts");
+  expect(panneau).not.toMatch(/\bapiRequest\b/);
+  expect(client).toContain('from "../../../lib/api"');
+  expect(client).toContain('"/geodata/api/catalogue"');
+  expect(client).toContain('"/geodata/api/contraintes-site?"');
+  expect(client.match(/cache: "no-store"/g)).toHaveLength(2);
+  expect(panneau).toContain("AbortController");
+  expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(panneau + client).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:POST|PUT|PATCH|DELETE)"/);
+});

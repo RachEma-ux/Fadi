@@ -1,0 +1,16 @@
+import type { ReactNode } from "react";
+import { Icon } from "../../../components/Icon";
+import "./section-pliee.css";
+
+/**
+ * Section de carte pliable, pliée par défaut, avec un résumé d'une ligne toujours visible (maquette validée le
+ * 22.12.2026 : trajectoire solaire, puis trajets et offre de services).
+ */
+export function SectionPliee({ titre, resume, children }: { titre: string; resume: string; children: ReactNode }) {
+  return (
+    <details className="as-section-pliee">
+      <summary><Icon name="chevron-right" size={16} /><span className="as-section-titre">{titre}</span><span className="as-section-ligne">{resume}</span></summary>
+      <div className="as-section-corps">{children}</div>
+    </details>
+  );
+}
