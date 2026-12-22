@@ -1,41 +1,54 @@
 /** Préparation et remise de l'export : places, billet, client qui ne lit pas, restes d'un arrêt. Sans base. */
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const pilote = vi.hoisted(() => ({ taille: 1000, attendre: null as Promise<void> | null }));
+const pilote = vi.hoisted(() => ({ taille: 1000, attendre: null as Promise<void> | null, arrivees: 0 }));
 vi.mock("./export.js", async () => {
   const { writeFile } = await import("node:fs/promises");
   return {
-    ecrireExportCompte: vi.fn(async (_compte: string, chemin: string) => {
+    ecrireExportCompte: vi.fn(async (_compte: string, chemin: string, _date: Date, abandon: () => boolean, reserver: (taille: number) => Promise<void>) => {
+      await reserver(pilote.taille);
       await writeFile(chemin, Buffer.alloc(pilote.taille, 7));
+      pilote.arrivees++;
       await pilote.attendre;
+      if (abandon()) throw new Error("abandon");
       return { taille: pilote.taille, bilan: { extraits: [], projets: [] } };
     }),
   };
 });
-import { ARCHIVES_MAX, BILLET_MS, envoyerExport, menageExports, oublierExport, PRISE_MS, preparerExport, prendreExport, reseau } from "./preparation.js";
+import {
+  BILLET_MS, EN_ATTENTE_PAR_ADRESSE, envoyerExport, GARANTIE_MS, type LimitesDisque, menageExports, oublierExport, PREPARATION_MS, PRISE_MS,
+  preparerExport, prendreExport, reseau,
+} from "./preparation.js";
 
 const RACINE = join(tmpdir(), "fadi-exports");
 const siens = () => (existsSync(RACINE) ? readdirSync(RACINE).filter((n) => n.startsWith(`${process.pid}-`)) : []);
+// Le disque de la machine d'essai ne décide de rien.
+const LARGE: LimitesDisque = { total: 1e9, archive: 1e8, bloc: 1, libre: 0 };
 // Une adresse par compte, sauf quand l'essai en dit une.
-const preparer = async (compte: string, session = "s", adresse = compte) => {
-  const r = await preparerExport(compte, session, adresse, new Date(), () => false);
+const preparer = async (compte: string, session = "s", adresse = compte, disque = LARGE) => {
+  const r = await preparerExport(compte, session, adresse, new Date(), () => false, undefined, disque);
   if ("refus" in r) throw new Error(r.refus);
   return r.billet;
 };
-const refus = (compte: string, adresse = compte) => preparerExport(compte, "s", adresse, new Date(), () => false);
+// Sans attente : la réponse dit si la place est libre maintenant.
+const refus = (compte: string, adresse = compte, disque = LARGE) => preparerExport(compte, "s", adresse, new Date(), () => false, 0, disque);
+/** Commence un envoi dont le client ne lit rien ; `fin` dit comment il finit. */
+const envoiBloque = async (compte: string) => {
+  const archive = prendreExport(compte, "s", await preparer(compte))!;
+  return { fin: envoyerExport(compte, archive, new PassThrough(), rien, { periodeMs: 3_600_000, octetsParPeriode: 1, totalMs: 3_600_000 }).then(() => "envoyé", (e: Error) => e.constructor.name) };
+};
 const rien = async () => undefined;
 
 afterEach(async () => {
   vi.useRealTimers();
   pilote.taille = 1000;
   pilote.attendre = null;
-  for (let i = 0; i < ARCHIVES_MAX; i++) await oublierExport(`c${i}`);
-  await oublierExport("a");
+  for (const c of ["a", "b", ...Array.from({ length: 12 }, (_, i) => `c${i}`)]) await oublierExport(c);
 });
 
 describe("préparation de l'export personnel", () => {
@@ -85,47 +98,102 @@ describe("préparation de l'export personnel", () => {
     expect(goutte.destroyed).toBe(true);
   });
 
-  it("borne les préparations simultanées et les archives gardées", async () => {
+  it("borne les préparations simultanées, jamais les archives prêtes ou en cours d'envoi", async () => {
     let finir = () => {};
     pilote.attendre = new Promise((r) => { finir = r; });
     const deux = [preparer("c0"), preparer("c1")];
     expect(await refus("c0")).toEqual({ refus: "compte" });
     expect(await refus("a")).toEqual({ refus: "serveur" });
+    const suite = preparer("a");
     finir();
-    await Promise.all(deux);
-    for (let i = 2; i < ARCHIVES_MAX; i++) await preparer(`c${i}`);
-    expect(await refus("a")).toEqual({ refus: "serveur" });
-    await oublierExport("c0");
-    expect(await preparer("a")).toBeTruthy();
+    expect(await Promise.all([...deux, suite])).toHaveLength(3);
+    // Douze clients d'une même adresse qui ne lisent pas ne retiennent personne.
+    pilote.taille = 2_000_000;
+    const envois = [];
+    for (let i = 0; i < 12; i++) {
+      const archive = prendreExport(`c${i}`, "s", await preparer(`c${i}`, "s", "x"))!;
+      envois.push(envoyerExport(`c${i}`, archive, new PassThrough(), rien, { periodeMs: 60_000, octetsParPeriode: 1, totalMs: 300 }).catch((e: Error) => e.constructor.name));
+    }
+    expect(await refus("a", "x")).toHaveProperty("billet");
+    expect(await refus("b")).toHaveProperty("billet");
+    expect(await Promise.all(envois)).toEqual(envois.map(() => "EnvoiInterrompu"));
   });
 
-  it("des comptes qui redemandent sans télécharger ne ferment pas l'export aux autres", async () => {
+  it("le disque est borné : l'archive non prise s'efface, puis l'envoi le plus lent est coupé passé le temps assuré", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const billets = [];
-    for (let i = 0; i < ARCHIVES_MAX; i++) { billets.push(await preparer(`c${i}`)); vi.advanceTimersByTime(1); }
-    // Le temps laissé à leur écran n'est pas passé : ils gardent leur archive.
-    expect(await refus("a")).toEqual({ refus: "serveur" });
+    pilote.taille = 2_000_000;
+    const juste = { ...LARGE, total: 4_000_000 };
+    const billet = await preparer("c0");
+    const lent = (await envoiBloque("c1")).fin;
+    expect(await refus("a", "a", juste)).toEqual({ refus: "disque" });
     vi.advanceTimersByTime(PRISE_MS);
-    expect(await preparer("a")).toBeTruthy();
-    // Seule la plus ancienne a cédé sa place.
-    expect(prendreExport("c0", "s", billets[0]!)).toBeNull();
-    const seconde = prendreExport("c1", "s", billets[1]!)!;
-    expect(seconde.taille).toBe(1000);
-    await envoyerExport("c1", seconde, new Writable({ write(_b, _e, fin) { fin(); } }), rien);
+    expect(await preparer("a", "s", "a", juste)).toBeTruthy();
+    expect(prendreExport("c0", "s", billet)).toBeNull();
+    // L'archive de « a » vient d'être faite et l'envoi a encore son temps : la demande attend, puis passe.
+    const attente = preparer("b", "s", "b", juste);
+    vi.advanceTimersByTime(GARANTIE_MS);
+    expect(await attente).toBeTruthy();
+    expect(prendreExport("c1", "s", "x")).toBeNull();
+    const troisieme = preparer("c2", "s", "c2", { ...LARGE, total: 2_000_000 });
+    vi.advanceTimersByTime(PRISE_MS);
+    expect(await lent).toBe("EnvoiInterrompu");
+    expect(await troisieme).toBeTruthy();
   });
 
-  it("une adresse ne tient que deux places, dont une en préparation", async () => {
+  it("refuse une archive trop grosse, et garde du disque libre au serveur", async () => {
+    pilote.taille = 2_000_000;
+    expect(await refus("a", "a", { ...LARGE, archive: 1_999_999 })).toEqual({ refus: "taille" });
+    expect(await refus("a", "a", { ...LARGE, libre: Number.MAX_SAFE_INTEGER })).toEqual({ refus: "disque" });
+    expect(siens()).toEqual([]);
+    expect(await preparer("a")).toBeTruthy();
+  });
+
+  it("une demande retenue par sa seule adresse ne bloque pas la suivante, et ses demandes en attente sont bornées", async () => {
     let finir = () => {};
     pilote.attendre = new Promise((r) => { finir = r; });
-    const un = preparer("c0", "s", "x");
-    expect(await refus("c1", "x")).toEqual({ refus: "serveur" });
+    const avant = pilote.arrivees;
+    const premier = preparer("c0", "s", "x");
+    await vi.waitFor(() => expect(pilote.arrivees).toBe(avant + 1));
+    let parti = false;
+    const file = Array.from({ length: EN_ATTENTE_PAR_ADRESSE }, (_, i) => preparerExport(`f${i}`, "s", "x", new Date(), () => parti));
+    expect(await refus("f0", "x")).toEqual({ refus: "compte" });
+    expect(await refus("f9", "x")).toEqual({ refus: "serveur" });
+    pilote.attendre = null;
+    expect(await preparer("a")).toBeTruthy();
+    // Navigateur fermé pendant l'attente : la demande quitte la file.
+    parti = true;
+    expect(await Promise.all(file)).toEqual(file.map(() => ({ refus: "serveur" })));
     finir();
-    await un;
-    await preparer("c1", "s", "x");
-    expect(await refus("c2", "x")).toEqual({ refus: "serveur" });
-    expect(await preparer("c2", "s", "y")).toBeTruthy();
-    // Le même compte peut toujours redemander le sien.
-    expect(await preparer("c1", "s", "x")).toBeTruthy();
+    expect(await premier).toBeTruthy();
+  });
+
+  it("des préparations longues ne ferment pas l'export aux autres, et finissent à leur durée totale", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let finir = () => {};
+    pilote.attendre = new Promise((r) => { finir = r; });
+    const longues = ["c0", "c1"].map((c) => preparer(c).then(() => "prête", (e: Error) => e.message));
+    expect(await refus("a")).toEqual({ refus: "serveur" });
+    vi.advanceTimersByTime(GARANTIE_MS);
+    const troisieme = preparer("a");
+    vi.advanceTimersByTime(PREPARATION_MS - GARANTIE_MS + 1);
+    finir();
+    expect(await Promise.all(longues)).toEqual(["abandon", "abandon"]);
+    expect(await troisieme).toBeTruthy();
+  });
+
+  it("coupe un client qui retient les derniers octets d'un fichier déjà lu", async () => {
+    const archive = prendreExport("a", "s", await preparer("a"))!;
+    const retient = new Writable({ write() { /* jamais confirmé */ } });
+    await expect(envoyerExport("a", archive, retient, rien, { periodeMs: 60_000, octetsParPeriode: 1, totalMs: 200 })).rejects.toThrow();
+    expect(retient.destroyed).toBe(true);
+    expect(await preparer("a")).toBeTruthy();
+  });
+
+  it("referme son dossier s'il est resté ouvert à d'autres utilisateurs", async () => {
+    await preparer("a");
+    chmodSync(RACINE, 0o755);
+    expect(await preparer("a")).toBeTruthy();
+    expect(statSync(RACINE).mode & 0o777).toBe(0o700);
   });
 
   it("compte un réseau IPv6 entier comme une adresse", () => {
@@ -151,7 +219,7 @@ describe("préparation de l'export personnel", () => {
     const mort = spawnSync(process.execPath, ["-e", ""]).pid;
     const reste = (pid: number) => join(RACINE, `${pid}-essai`);
     for (const pid of [mort, process.pid, process.ppid]) {
-      mkdirSync(reste(pid), { recursive: true });
+      mkdirSync(reste(pid), { recursive: true, mode: 0o700 });
       writeFileSync(join(reste(pid), "export.zip"), "x");
     }
     try {

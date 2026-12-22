@@ -77,6 +77,8 @@ describe("noms et colonnes de l'export", () => {
   it("un nom ne trompe ni l'œil ni Windows : sens d'écriture, séparateurs de ligne et point final retirés", () => {
     expect(nomDansArchive("a/b", 1, "plan\u202efdp.exe")).toBe("fichiers/a/b/0001-plan_fdp.exe");
     expect(nomDansArchive("a/b", 2, "a\u0085b\u2028c.pdf. ")).toBe("fichiers/a/b/0002-a_b_c.pdf");
+    // La coupe elle-même ne laisse pas d'espace finale.
+    expect(nomDansArchive("a/b", 3, `${"a".repeat(179)} b`)).toBe(`fichiers/a/b/0003-${"a".repeat(179)}`);
   });
   it("une colonne d'accès est retirée même si l'extrait l'a oubliée", () => {
     expect(sansAcces({ id: "a", jeton: "x", token_hash: "x", password_hash: "x", totp_secret_enc: "x", key_digest: "x", jeton_id: "b" })).toEqual({ id: "a", jeton_id: "b" });

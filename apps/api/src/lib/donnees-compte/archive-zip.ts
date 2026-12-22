@@ -27,22 +27,25 @@ export class ArchiveZip {
   readonly #f: FileHandle;
   readonly #date: Date;
   readonly #seuil: number;
+  readonly #reserver: ((taille: number) => Promise<void>) | undefined;
   readonly #noms = new Set<string>();
   readonly #entrees: Entree[] = [];
   #position = 0;
 
-  private constructor(f: FileHandle, date: Date, seuil: number) {
+  private constructor(f: FileHandle, date: Date, seuil: number, reserver?: (taille: number) => Promise<void>) {
     this.#f = f;
     this.#date = date;
     this.#seuil = seuil;
+    this.#reserver = reserver;
   }
 
-  /** `seuil` : décalage à partir duquel l'index passe en ZIP64 (abaissé par les essais seulement). */
-  static async creer(chemin: string, date: Date, seuil = MAX32): Promise<ArchiveZip> {
-    return new ArchiveZip(await open(chemin, "wx", 0o600), date, seuil);
+  /** `seuil` : décalage à partir duquel l'index passe en ZIP64 (abaissé par les essais seulement) ; `reserver` : reçoit la taille avant chaque écriture. */
+  static async creer(chemin: string, date: Date, seuil = MAX32, reserver?: (taille: number) => Promise<void>): Promise<ArchiveZip> {
+    return new ArchiveZip(await open(chemin, "wx", 0o600), date, seuil, reserver);
   }
 
   async #ecrire(b: Buffer): Promise<void> {
+    await this.#reserver?.(this.#position + b.length);
     await this.#f.write(b, 0, b.length, this.#position);
     this.#position += b.length;
   }

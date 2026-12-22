@@ -13192,6 +13192,8 @@
 "L’export n’a pas pu être préparé.": "The export could not be prepared.",
 "Un export de votre compte est déjà en cours. Réessayez dans 1 minute.": "An export of your account is already in progress. Try again in 1 minute.",
 "D’autres exports sont en cours. Réessayez dans 1 minute.": "Other exports are in progress. Try again in 1 minute.",
+"Le serveur manque de place pour préparer votre archive. Réessayez dans 1 minute.": "The server lacks the space to prepare your archive. Try again in 1 minute.",
+"Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir.": "Your data exceeds the size of one archive (2 GB). Write to the Fadi administrator to receive it.",
 "Cette archive n’est plus disponible : redemandez l’export.": "This archive is no longer available: request the export again.",
 "Supprimer mon compte": "Delete my account",
 "La suppression est programmée à 30 jours : la connexion est bloquée aussitôt, un lien d’annulation vous est envoyé. Ensuite, vos données personnelles sont anonymisées de façon irréversible ; vos commentaires et révisions restent attribués à « Compte supprimé ». Exportez vos données avant.": "Deletion is scheduled after 30 days: sign-in is blocked immediately and a cancellation link is sent to you. Then your personal data is irreversibly anonymised; your comments and revisions stay attributed to “Deleted account”. Export your data first.",
