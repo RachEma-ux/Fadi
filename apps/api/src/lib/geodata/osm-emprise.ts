@@ -147,17 +147,22 @@ export async function lireCorpsBorne(r: Response, max: number): Promise<{ readon
 }
 
 // ——— État du processus : recul et connexions ———
+// Un seul processus d'API sert ces routes : sémaphore et réservations de budget sont tenus en mémoire du processus.
 let reculJusqua = 0;
 let enCours = 0;
+let reservees = 0;
 const attente: (() => void)[] = [];
+/** Prend une connexion : la place libérée par `rendre` passe directement au premier en attente (jamais 3 à la fois). */
 const prendre = async (): Promise<void> => {
   if (enCours < CONNEXIONS_MAX_OSM) { enCours++; return; }
   await new Promise<void>((r) => attente.push(r));
-  enCours++;
 };
-const rendre = (): void => { enCours--; attente.shift()?.(); };
+const rendre = (): void => { const suivant = attente.shift(); if (suivant) suivant(); else enCours--; };
+/** Connexions en cours, et prise / remise directes du sémaphore (tests). */
+export const connexionsOsm = (): number => enCours;
+export const semaphoreOsm = { prendre, rendre } as const;
 /** Remise à zéro de l'état du processus (tests). */
-export const reinitialiserOsm = (): void => { reculJusqua = 0; enCours = 0; attente.length = 0; };
+export const reinitialiserOsm = (): void => { reculJusqua = 0; enCours = 0; reservees = 0; attente.length = 0; };
 
 const debutDuJour = (t: Date): Date => new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
 
@@ -202,7 +207,12 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
       for (const m of aLire) {
         const t = maintenant();
         if (t.getTime() < reculJusqua) { motifs.set(m, MOTIFS_OSM.recul); continue; }
-        if ((await o.stockage.requetesDepuis(debutDuJour(t))) >= o.fournisseur.budgetJour) { motifs.set(m, MOTIFS_OSM.budget); continue; }
+        // Budget atomique : la place est réservée AVANT la lecture du journal, et comptée jusqu'à l'écriture de la requête ;
+        // deux appels simultanés se voient donc l'un l'autre.
+        reservees++;
+        let faites: number;
+        try { faites = await o.stockage.requetesDepuis(debutDuJour(t)); } catch (e) { reservees--; throw e; }
+        if (faites + reservees > o.fournisseur.budgetJour) { reservees--; motifs.set(m, MOTIFS_OSM.budget); continue; }
         await prendre();
         let statut: number | null = null;
         let lecture: LectureMaille;
@@ -223,7 +233,7 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         } catch {
           lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
         } finally { rendre(); }
-        await o.stockage.noterRequete(couche, statut, maintenant(), empreinte);
+        try { await o.stockage.noterRequete(couche, statut, maintenant(), empreinte); } finally { reservees--; }
         if (lecture.etat === "lue") await o.stockage.ecrireLue(couche, m, lecture, maintenant(), empreinte);
         else { await o.stockage.ecrireNonEvaluee(couche, m, lecture.motif, maintenant()); motifs.set(m, lecture.motif); }
       }

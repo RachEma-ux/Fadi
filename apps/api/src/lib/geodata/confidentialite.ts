@@ -6,7 +6,10 @@
  * avant tout appel. Liste des sorties et décision : `SORTIES_RESEAU` et `decisionSortie` du modèle pur.
  *
  * Garanti : aucune requête du serveur vers un fournisseur n'est faite pendant une requête d'un compte dont un site privé
- * est actif — elle ne peut donc pas être paramétrée par la géométrie du site. Non garanti (déclaré à l'interface) : les
+ * est actif — elle ne peut donc pas être paramétrée par la géométrie du site. Seule exception, déclarée (GEO-OSM, sortie
+ * `osm-contexte`) : le geste explicite « Lire par emprise anonymisée » transmet au fournisseur Overpass réglé le seul bloc
+ * de 3 × 3 mailles fixes (0,03°, environ 3,3 km) qui contient la vue, aligné sur la grille, jamais la position exacte ni
+ * le contour du site ; à la vue, rien ne sort. Non garanti (déclaré à l'interface) : les
  * tuiles de fond demandées par le navigateur au fournisseur choisi révèlent la zone affichée ; une lecture déjà en cache
  * côté serveur ne sort pas.
  *

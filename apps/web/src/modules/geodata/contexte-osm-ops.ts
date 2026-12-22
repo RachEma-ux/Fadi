@@ -15,7 +15,7 @@ export interface EtatCoucheOsm {
 export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, lecture: null, chargement: false, erreur: null });
 
 /** Ce qui sort vers le fournisseur quand un site privé est actif (texte arrêté avec la maquette). */
-export const TEXTE_CONFIDENTIALITE_OSM = "Seul le bloc de 3,3 km est transmis à OpenStreetMap, ni la position exacte ni le contour du site.";
+export const TEXTE_CONFIDENTIALITE_OSM = "Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la position exacte ni le contour du site.";
 
 export const zoomSuffisant = (couche: CoucheOsm, zoom: number): boolean => zoom >= COUCHES_OSM_EMPRISE[couche].zoomMin;
 

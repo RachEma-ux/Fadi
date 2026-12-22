@@ -12,7 +12,7 @@ import {
 } from "@parcours/geodata-model";
 import { lireFicheConnecteur } from "./fiche-connecteur.js";
 import {
-  AGENT_OSM, agentOsm, CLE_FICHE_OSM, lireCorpsBorne, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
+  AGENT_OSM, agentOsm, CLE_FICHE_OSM, connexionsOsm, lireCorpsBorne, semaphoreOsm, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
 } from "./osm-emprise.js";
 
 /** Dossier des fiches livrées (dépôt) : la fiche OSM relue en PR. */
@@ -350,5 +350,61 @@ describe("GEO-OSM, corps de réponse borné en octets", () => {
     expect(r.etats[0]).toMatchObject({ etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd });
     expect(etat.tires).toBe(11);
     expect(etat.annule).toBe(true);
+  });
+});
+
+// ——— Revue E-27, P3 : deux connexions au plus, budget du jour jamais dépassé par des appels simultanés ———
+
+describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
+  beforeEach(() => reinitialiserOsm());
+  const bloc = (lon: number) => blocAnonymise([lon, 33.7035, lon + 0.001, 33.7045]).mailles;
+
+  it("jamais plus de deux requêtes en vol, même quand une place se libère pendant qu'une troisième attend", async () => {
+    let enVol = 0, max = 0;
+    const base = transportSynthetique();
+    const lent = (async (url: string, init: Parameters<TransportOsm>[1]) => {
+      enVol++; max = Math.max(max, enVol);
+      await new Promise((r) => setTimeout(r, 2));
+      try { return await base(url, init); } finally { enVol--; }
+    }) as TransportOsm;
+    const st = stockageMemoire();
+    await Promise.all([-7.33, -7.23, -7.13, -7.03].map((lon) =>
+      lireMaillesOsm("voirie", bloc(lon), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 1000 }, transport: lent, maintenant: () => T })));
+    expect(base.appels).toHaveLength(36);
+    expect(max).toBe(2);
+    expect(connexionsOsm()).toBe(0);
+  });
+
+  it("une place rendue passe au premier en attente : un nouvel arrivant dans le même instant attend (jamais 3)", async () => {
+    await semaphoreOsm.prendre();
+    await semaphoreOsm.prendre();
+    let troisieme = false, quatrieme = false;
+    const p3 = semaphoreOsm.prendre().then(() => { troisieme = true; });
+    semaphoreOsm.rendre();
+    const p4 = semaphoreOsm.prendre().then(() => { quatrieme = true; });
+    await p3;
+    await new Promise((r) => setTimeout(r, 1));
+    expect(troisieme).toBe(true);
+    expect(quatrieme).toBe(false);
+    expect(connexionsOsm()).toBe(2);
+    semaphoreOsm.rendre();
+    await p4;
+    expect(connexionsOsm()).toBe(2);
+    semaphoreOsm.rendre(); semaphoreOsm.rendre();
+    expect(connexionsOsm()).toBe(0);
+  });
+
+  it("le budget du jour est réservé avant la lecture du journal : deux appels simultanés ne le dépassent pas", async () => {
+    const st = stockageMemoire();
+    const lire = st.requetesDepuis.bind(st);
+    // Journal lu puis rendu avec retard (latence de la base) : sans réservation, les deux appels liraient le même compte
+    // et partiraient tous les deux.
+    st.requetesDepuis = async (d) => { const n = await lire(d); await new Promise((r) => setTimeout(r, 2)); return n; };
+    const tr = transportSynthetique();
+    const [a, b] = await Promise.all([-7.33, -7.23].map((lon) =>
+      lireMaillesOsm("voirie", bloc(lon), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 5 }, transport: tr, maintenant: () => T })));
+    expect(tr.appels).toHaveLength(5);
+    expect(st.requetes).toHaveLength(5);
+    expect([...a!.etats, ...b!.etats].filter((e) => e.motif === MOTIFS_OSM.budget)).toHaveLength(13);
   });
 });

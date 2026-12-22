@@ -39,7 +39,15 @@ export const stockagePg: StockageOsm = {
   },
 };
 
-/** Mailles lues d'une couche (pour l'emprise couverte annoncée au catalogue). */
+/**
+ * Mailles d'angle (sud-ouest et nord-est) des mailles lues d'une couche : leur emprise est exactement celle de toutes les
+ * mailles lues, calculée en base sans limite de nombre (plus de liste tronquée). Aucune maille lue : liste vide.
+ */
 export async function maillesLues(couche: CoucheOsm): Promise<string[]> {
-  return (await requete<{ maille: string }>(`SELECT maille FROM geodata_osm_mailles WHERE couche = $1 AND etat = 'lue' ORDER BY maille LIMIT 2000`, [couche])).map((l) => l.maille);
+  const [r] = await requete<{ n: string; i0: number | null; j0: number | null; i1: number | null; j1: number | null }>(
+    `SELECT count(*) AS n, min(split_part(maille, '_', 1)::int) AS i0, min(split_part(maille, '_', 2)::int) AS j0,
+       max(split_part(maille, '_', 1)::int) AS i1, max(split_part(maille, '_', 2)::int) AS j1
+     FROM geodata_osm_mailles WHERE couche = $1 AND etat = 'lue'`, [couche]);
+  if (!r || Number(r.n) === 0 || r.i0 === null || r.j0 === null || r.i1 === null || r.j1 === null) return [];
+  return [`${r.i0}_${r.j0}`, `${r.i1}_${r.j1}`];
 }

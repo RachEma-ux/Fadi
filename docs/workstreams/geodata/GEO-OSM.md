@@ -37,7 +37,7 @@ Lot GEO-OSM (22.12.2026). Plan, maquette et retouches visés par le coordinateur
 
 Sortie réseau `osm-contexte` (`SORTIES_RESEAU`). Sans site privé actif, le bloc de la vue est lu. Site privé actif :
 aucune requête n'est paramétrée par la vue, seul le cache est servi. Le geste explicite « Lire par emprise anonymisée »
-demande le bloc entier, maille par maille. Texte affiché : « Seul le bloc de 3,3 km est transmis à OpenStreetMap, ni la
+demande le bloc entier, maille par maille. Texte affiché : « Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la
 position exacte ni le contour du site. »
 
 ## Fournisseur : règles relues à la source

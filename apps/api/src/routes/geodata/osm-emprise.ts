@@ -47,6 +47,8 @@ osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   });
   const objets = objetsDansEmprise(lues, bloc.emprise);
   const faites = await stockagePg.requetesDepuis(DEBUT_JOUR(new Date()));
+  // État lu pour cet appel (budget, mailles, fiche) : jamais mis en cache par le navigateur ni un intermédiaire.
+  res.set("Cache-Control", "no-store");
   res.json({
     couche, coucheId: COUCHES_OSM_EMPRISE[couche].id, bloc: bloc.emprise, mailles: etats,
     sitePriveActif: sitePriveActifCourant(), fournisseurConfigure: fournisseur !== null,
@@ -88,6 +90,7 @@ export async function objetsEmpriseOsm(res: Response, couche: CoucheOsm, version
   stockage: StockageOsm = stockagePg, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<void> {
   const mailles = maillesDeEmprise(emprise, 16) ?? [];
   const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant, fiche);
+  res.set("Cache-Control", "no-store");
   if (r.statut !== 200) return erreur(res, r.statut, r.code, r.message, r.extra);
   res.json(r.corps);
 }
