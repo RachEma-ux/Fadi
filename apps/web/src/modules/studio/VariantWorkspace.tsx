@@ -89,6 +89,7 @@ import { revisionDocument } from "./taches/empreinte";
 import { PanneauCommentaires } from "./commentaires/PanneauCommentaires";
 import { PanneauObservations } from "./observations/PanneauObservations";
 import { PanneauQuantites } from "./quantites/PanneauQuantites";
+import { EtageDuPlan } from "./batiment/EtageDuPlan";
 import { PanneauExigences } from "./exigences/PanneauExigences";
 import { cibleSelection } from "./exigences/exigences-ui";
 import { PanneauOuvrage } from "./ouvrages/PanneauOuvrage";
@@ -901,8 +902,6 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   useEffect(() => { enr.noterApercu(outilApercu); }, [outilApercu]);
   // Document affiché par la planche et la vue 3D : le document entier, ou sa vue par niveau (dérivée, jamais enregistrée).
   const choixNiveau = choixVueValide(drawing ?? null, vueNiveau);
-  // Dit sous le plan seulement : la 3D garde tous les niveaux.
-  const niveauSeul = niveauDuPlanSeul && plan2d ? drawing?.niveaux?.find((n) => n.id === choixNiveau)?.nom : undefined;
   const docVue = (() => {
     if (!drawing || choixNiveau === null) return drawing;
     try { return studioVueNiveau(drawing, choixNiveau, { libres: masquerLibres ? "masquer" : "garder" }); } catch { return drawing; }
@@ -984,7 +983,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
       {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
-      {niveauSeul !== undefined && <p className="studio-info" role="status" data-studio-plan-un-niveau>{`Le plan montre un seul niveau : « ${niveauSeul} » ; l’outil Niveau permet d’en changer.`}</p>}
+      {plan2d && <EtageDuPlan niveaux={drawing.niveaux ?? []} choix={choixNiveau} surChoix={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(true); }} />}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
     </div>
   </div> : null;

@@ -72,7 +72,9 @@ try {
   check("2c. bouton d’au moins 44 px", (cible?.height ?? 0) >= 44);
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   await page.waitForURL(/\/variantes\//);
-  await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).waitFor();
+  const etage = page.locator("[data-studio-etage-plan]"), montre = () => etage.locator("option:checked").textContent();
+  await etage.waitFor();
+  check("2d bis. le plan dit son étage, à portée du doigt", (await montre()) === "Rez" && ((await etage.boundingBox())?.height ?? 0) >= 44);
   check("2d. étude créée et ouverte, plan cadré sur un seul niveau", true);
   const adresse = new URL(page.url()).pathname;
   for (const [i, domaine] of ["dessin", "bim", "visualisation", "documentation"].entries()) {
@@ -91,7 +93,7 @@ try {
       const decompte = page.locator("[data-studio-vue3d-decompte]", { hasText: "mur" });
       await decompte.waitFor();
       check("3c. carte 03 : le décompte nomme murs et ouvrages", /\d+ murs? · .*\d+ ouvrages?/.test(await decompte.innerText()), await decompte.innerText());
-      check("3d. carte 03 : aucune phrase de plan sous la 3D", (await page.locator("[data-studio-plan-un-niveau]").count()) === 0);
+      check("3d. carte 03 : aucun étage du plan sous la 3D", (await page.locator("[data-studio-etage-plan]").count()) === 0);
     }
     await photo(page, `carte-0${i + 1}-390`);
   }
@@ -116,7 +118,7 @@ try {
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   const source = page.locator("[data-studio-source-planche]");
   await source.waitFor();
-  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).count()) === 1);
+  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator("[data-studio-etage-plan] option:checked").textContent()) === "Rez");
   await page.keyboard.press("Control+z");
   await source.waitFor({ state: "detached" });
   check("4d. un seul Annuler retire tout l’import", true);
@@ -220,8 +222,8 @@ try {
   await bouton.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5000 }).catch(() => {}); // Canevas redimensionné ; sinon la mesure le dit.
-  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > .studio-info")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth }; });
-  check("7i bis. les deux messages empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
+  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > :is(.studio-info, .studio-etage-plan)")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth }; });
+  check("7i bis. le message et l’étage du plan empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
   await photo(page, "maj-messages-390");
   await page.setViewportSize({ width: 1280, height: 900 });
   const suite = await api("post", "/studio/api/planches/maison/mise-a-jour/apercu", { ...portee, prendre: [] });
