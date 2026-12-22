@@ -106,7 +106,9 @@
 @media(max-width:900px){.studio-panneaux{width:280px}}
 @media(max-width:540px){
   .studio-barre-espace{flex-wrap:wrap;padding:4px}
-  .studio-barre-espace .studio-domaines{flex:1 1 100%;overflow:visible}
+  .studio-barre-espace .studio-domaines{flex:1 1 100%}
+  /* Seule la forme repliée déborde (son menu) ; la forme large, encore là juste après un rétrécissement, défile dans sa rangée. */
+  .studio-barre-espace .studio-domaines[data-studio-compacte]{overflow:visible}
   .studio-barre-espace-vide{display:none}
   .studio-actions-espace button[data-studio-action-libelle]>span{display:none}
   .studio-actions-espace{flex-wrap:nowrap;overflow-x:auto}

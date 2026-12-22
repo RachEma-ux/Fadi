@@ -102,7 +102,7 @@ try {
     const fichiersSansRelation = lignes.filter(l => l !== cibleRelation[0]).join("\n");
     const cibleRefus = await nouvelleCible("Q11 négatif");
     const negatif = await charger(fichiersSansRelation, "q11-sans-relation.ifc");
-    assert.equal(await negatif.getAttribute("data-studio-import-ifc-objets"), "77");
+    assert.equal(await negatif.getAttribute("data-studio-import-ifc-objets"), "78");
     await page.keyboard.press("Escape");
     await boite.waitFor({ state: "detached" });
     const avantRefus = await objet("get", cibleRefus.api);
@@ -111,7 +111,7 @@ try {
     await charger(fichiersSansRelation, "q11-sans-relation.ifc");
     const refusSauve = await sauver(cibleRefus.api, avantRefus.revision.id);
     const motifRefus = doc => {
-      assert.equal(doc.architecture.length, 77);
+      assert.equal(doc.architecture.length, 78);
       assert(!doc.architecture.some(o => o.id === e.nom));
       const retenu = doc.nonNatifs.filter(o => o.origine.entite === "IfcOpeningElement" && o.origine.identifiant === e.guid);
       assert.equal(retenu.length, 1);

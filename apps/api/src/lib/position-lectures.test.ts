@@ -28,6 +28,7 @@ const LECTURES: Readonly<Record<string, string>> = {
   "lib/sandbox-assistant-stockage.ts situation": EXPORT,
   "lib/studio-delegations.ts delegationEmployable": "droit du délégant sur le projet de sa délégation",
   "lib/studio-delegations.ts delegationsUtilisables": "droit du délégant sur le projet de sa délégation",
+  "lib/studio-planche-maj.ts exigerExport": EXPORT,
   "routes/analyse-economique-etudes.ts projetPermis": "rend un droit ; l'étude appartient au compte, le nom du projet est contrôlé",
   "routes/analyse-sites-publications.ts projetPermis05": "rend un droit ; l'étude appartient au compte, le nom du projet est contrôlé",
   "routes/atelier-versions.ts GET /variantes": "existence et nom contrôlé des variantes et du tronc",
@@ -59,7 +60,7 @@ const NOMS: Readonly<Record<string, string>> = {
   "routes/admin/index.ts": "servi sous /admin",
 };
 const OU = "apps/api/src/lib/position-lectures.test.ts";
-const EXIGE = /"export"|\bsourceExportable\(|\bcontexteFusion\(/, CONTROLE = /\b(nomSansPosition|nomDeProjetPour|nomsDeProjetsPour)\(/;
+const EXIGE = /"export"|\bsourceExportable\(|\bcontexteFusion\(/, CONTROLE = /\b(nomSansPosition|identiteDeProjet|identitesDeProjets)\(/;
 
 describe("lecture d'un autre projet", () => {
   const { autres, noms } = releverLectures(fileURLToPath(new URL("../", import.meta.url)));

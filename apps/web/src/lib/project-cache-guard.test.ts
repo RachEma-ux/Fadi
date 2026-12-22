@@ -44,7 +44,9 @@ describe("cache hors ligne après retrait ou changement d'audience (E7, CR-D5 (a
     expect(lu("editeur")).toBeUndefined();
     expect(lu("lecteur", true)).toBe("hide");
     expect(lu("lecteur", true)).not.toBe("hide");
-    lu("lecteur");
+    // Droit rendu : les écrans ouverts relisent tout, une fois.
+    expect(lu("lecteur")).toBe("hide");
+    expect(lu("lecteur")).toBeUndefined();
     expect(lu("lecteur", true)).toBe("hide");
     // Relu du cache de l'appareil déjà masqué : rien à oublier.
     expect(decide({ status: "success", key: ["project", "p2"], data: { role: "lecteur", positionMasquee: true } }, seen, new Set(["p2"]))?.kind).not.toBe("hide");

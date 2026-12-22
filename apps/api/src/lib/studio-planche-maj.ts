@@ -214,13 +214,21 @@ async function comparer(q: Querier, p: Aujourdhui, studyId: string, tete: string
   catch { throw new StudioRequestError(422, { error: "mise_a_jour_invalide" }); }
 }
 
+/**
+ * Ces routes répondent hors de celles du projet, donc hors de leur garde : aperçu et application demandent le même droit
+ * d'export, avant toute lecture.
+ */
+async function exigerExport(projet: string, compte: string): Promise<void> {
+  const acces = await loadProjectAccess(projet, compte);
+  if (!acces) return notFound();
+  if (!accessAllows(acces, "export")) throw new StudioRequestError(403, { error: EXPORT_DE_LA_SOURCE.erreur, message: "Une mise à jour depuis la Planche compare le contenu du projet : elle demande le droit d’export." });
+}
+
 /** Aperçu : ce qui suivra la Planche, ce qui reste comme dans Studio, ce qui est à trancher. Rien n'est écrit. */
 export async function apercuMajPlanche(plancheId: string, compte: string, corps: unknown) {
-  const { prendre: choix, aVerifier: tous, ...scope } = lire(apercuSchema, corps), p = await plancheConvertie(plancheId, compte);
-  const lu = await readStudioContext(db, scope, compte);
-  // La réponse nomme des objets du projet et leurs valeurs, hors des routes du projet et de leur garde.
-  const acces = await loadProjectAccess(scope.projectId, compte);
-  if (!acces || !accessAllows(acces, "export")) throw new StudioRequestError(403, { error: EXPORT_DE_LA_SOURCE.erreur, message: "La comparaison montre le contenu du projet : elle demande le droit d’export." });
+  const { prendre: choix, aVerifier: tous, ...scope } = lire(apercuSchema, corps);
+  await exigerExport(scope.projectId, compte);
+  const p = await plancheConvertie(plancheId, compte), lu = await readStudioContext(db, scope, compte);
   const { source, sources, nonCopies, manquants, maj: { document: _document, ...maj } } = await comparer(db, p, lu.study.id, lu.revision.id, lu.revision.document, choix, tous);
   return {
     planche: { id: p.planche.id, nom: p.planche.nom, version: p.planche.version, enregistreeLe: p.planche.modifie_le.toISOString() }, copieLe: source?.recuLe ?? null,
@@ -229,13 +237,17 @@ export async function apercuMajPlanche(plancheId: string, compte: string, corps:
   };
 }
 
+/** Ce que l'écran attend : la nouvelle version se relit par la route du projet, le document n'est pas rendu ici. */
+type MajAppliquee = Pick<StudioFusionEcrite, "replayed" | "fusion"> & { revision: { id: string } };
+
 /** Application de l'aperçu accepté : une révision ; refus si la variante ou la Planche a changé depuis (409). */
-export async function appliquerMajPlanche(plancheId: string, compte: string, corps: unknown): Promise<StudioFusionEcrite> {
+export async function appliquerMajPlanche(plancheId: string, compte: string, corps: unknown): Promise<MajAppliquee> {
   const { prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte, ...scope } = lire(appliquerSchema, corps);
+  await exigerExport(scope.projectId, compte);
   // Convertie avant la transaction : le verrou du projet n'attend pas la conversion ; l'empreinte garde l'accord.
   const p = await plancheConvertie(plancheId, compte);
   const payloadHash = empreinteCorps({ operation: "planche", plancheId, ...scope, prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte });
-  return ecrireRevisionFusionStudio(scope, compte, requestId, payloadHash, async (t, tete) => {
+  const ecrite = await ecrireRevisionFusionStudio(scope, compte, requestId, payloadHash, async (t, tete) => {
     if (baseRevisionId !== tete.revisionId) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId });
     const { source, sources, maj, commandes, objets } = await comparer(t, p, scope.studyId, tete.revisionId, tete.document, choix, tous);
     if (maj.empreinte !== empreinte) throw new StudioRequestError(409, { error: "apercu_perime" });
@@ -251,4 +263,5 @@ export async function appliquerMajPlanche(plancheId: string, compte: string, cor
       fusion: { type: "planche", plancheId: p.planche.id, version: p.planche.version, empreinteSource: p.empreinteSource, convertisseur: CONVERTISSEUR_PLANCHE, prendre: choix, desaccords: maj.desaccords.length, empreinte: maj.empreinte, copie: compresser(commandes) },
     };
   });
+  return { replayed: ecrite.replayed, revision: { id: ecrite.revision.id }, fusion: ecrite.fusion };
 }

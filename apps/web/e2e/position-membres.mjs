@@ -9,7 +9,7 @@
  *
  *   BASE_URL=http://localhost:3001 API_LOG=api.log DATABASE_URL=… node apps/web/e2e/position-membres.mjs
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
@@ -63,6 +63,8 @@ ok(await p("POST", "/steps/11/files", Buffer.from("notice"), { "x-file-name": "N
 const POINT = (x, y) => ({ x, y, frame: "local", unit: "m" });
 const MUR = [
   { type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0 } },
+  // Un nom fait d'un seul nombre en degrés : le point déclaré à l'étape 01 suffit à le reconnaître.
+  { type: "niveau.creer", params: { id: "n-degres", nom: String(LON), elevation: 3 } },
   { type: "objet.creer", params: { id: "zone-1", classe: "zone", niveauId: "rdc", params: { contour: [POINT(0, 0), POINT(8, 0), POINT(8, 6), POINT(0, 6)], trous: [], nom: "Séjour" } } },
 ];
 /** Propriétés libres, comme un fichier CSV ou IFC les range : le nom peut être quelconque, l'axe seul, l'identifiant court. */
@@ -301,7 +303,90 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   check("il masque le calque, renvoyé entier : la commande passe, la réponse reste sans position", r.status < 300 && portees(r.texte).length === 0, r.texte.slice(0, 400));
   const garde = await calque(proprio);
   check("le nom de l'auteur est resté, le changement est pris", garde.name === NOM_CALQUE && garde.visible === false, garde);
+  // Son écran reste ouvert, le propriétaire lui rend l'export : ce qu'il renvoie est encore masqué.
+  ok(await p("PATCH", `/members/${lecteur.id}`, { canExport: true }), "export rendu");
+  const tard = await envoyer(lecteur, "studio.calque.modifier", { ...recu, locked: true });
+  const apresRendu = await calque(proprio);
+  check("droit rendu, écran resté ouvert : le nom masqué ne remplace pas celui de l'auteur", tard.status < 300 && apresRendu.name === NOM_CALQUE && apresRendu.locked === true, [tard.status, apresRendu]);
+  ok(await envoyer(proprio, "studio.calque.modifier", { ...apresRendu, locked: false }), "calque déverrouillé");
+  ok(await p("PATCH", `/members/${lecteur.id}`, { canExport: false }), "export retiré");
+  // Mise à jour depuis sa propre Planche : l'aperçu et l'application demandent le même droit, l'écriture seule ne suffit pas.
+  ok(await envoyer(proprio, "studio.calque.creer", { id: "temoin-degres", name: String(LAT), visible: true, locked: false }), "calque en degrés");
+  const PLANCHE = `maj-${T}`, modele = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
+  ok(await lecteur.appel("PUT", `/sandbox/planches/${PLANCHE}`, { nom: "Planche du lecteur", modele, versionBase: 0, operations: [] }), "Planche du lecteur");
+  const portee = { projectId: projet, studyId, variantId }, tete = (await lu(lecteur)).variant.headRevisionId;
+  const essais = [["aperçu", "/mise-a-jour/apercu", { prendre: [] }], ["application", "/mise-a-jour", { prendre: [], requestId: crypto.randomUUID(), baseRevisionId: tete, empreinte: "0".repeat(64) }]];
+  for (const [quoi, suite, corps] of essais) {
+    const x = await lecteur.appel("POST", `/studio/api/planches/${PLANCHE}${suite}`, { ...portee, ...corps });
+    check(`mise à jour depuis sa Planche, ${quoi} : refusée sans droit d'export`, x.status === 403 && x.body?.error === "export-requis" && portees(x.texte).length === 0, [x.status, x.texte.slice(0, 300)]);
+  }
+  const derivee = ok(await proprio.appel("POST", `${P}/studio/studies/${studyId}/variants`, { name: "Dérivée", fromVariantId: variantId, fromRevisionId: tete }), "variante dérivée").variant.id;
+  const dansDerivee = { contractVersion: "studio-commands/1", requestId: crypto.randomUUID(), baseRevisionId: ok(await p("GET", `/studio/studies/${studyId}/variants/${derivee}`), "dérivée").variant.headRevisionId, commands: [{ toolId: "studio.calque.creer", params: { id: "de-la-derivee", name: "Ajouté", visible: true, locked: false } }] };
+  ok(await p("POST", `/studio/studies/${studyId}/variants/${derivee}/commands`, dansDerivee), "calque de la dérivée");
+  const fusion = async (qui) => qui.appel("POST", `${P}${VARIANTE_STUDIO}/fusion/apercu`, { sourceVariantId: derivee });
+  const [chezLui, chezProprio] = [await fusion(lecteur), await fusion(proprio)];
+  check("aperçu d'une fusion : rien de situé, et une empreinte qui ne sert qu'à cet aperçu", chezLui.status === 200 && portees(chezLui.texte).length === 0 && chezLui.body.apercu.empreinte !== chezProprio.body.apercu.empreinte, [chezLui.status, chezLui.texte.slice(0, 300)]);
+  const corpsFusion = (a) => ({ requestId: crypto.randomUUID(), sourceVariantId: derivee, sourceRevisionId: a.source.revisionId, baseRevisionId: a.cible.revisionId, empreinte: chezLui.body.apercu.empreinte });
+  const autre = await lecteur.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, { ...corpsFusion(chezLui.body), empreinte: chezProprio.body.apercu.empreinte });
+  check("sans l'export, seul son propre aperçu vaut accord", autre.status === 409 && autre.body?.error === "apercu_perime", [autre.status, autre.texte.slice(0, 300)]);
+  const emprunte = await proprio.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body)), sienne = await lecteur.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body));
+  check("son aperçu ne vaut que pour lui : il fusionne, sans rien lire de situé", emprunte.status === 409 && sienne.status === 200 && portees(sienne.texte).length === 0, [emprunte.status, sienne.status, sienne.texte.slice(0, 300)]);
+  check("la fusion garde les noms de l'auteur", (await lu(proprio)).revision.document.layers.some((c) => c.name === String(LAT)));
+  check("ses lectures de la variante ne portent aucun degré écrit seul", portees(JSON.stringify(await lu(lecteur))).length === 0 && portees(JSON.stringify(await lu(proprio))).length > 0);
   check("un nom qu'il écrit lui-même passe", (await envoyer(lecteur, "studio.calque.modifier", { ...recu, name: "Notes" })).status < 300 && (await calque(proprio)).name === "Notes", await calque(proprio));
+}
+// --- Identité d'un projet hors de ses routes : le code et le nom, champ par champ --------------------------------------------
+{
+  const CODE = `E${E}`, NOM = `Projet ${E}, ${N}`, auteur = await compte("auteur-etudes");
+  const nomme = idDe((await proprio.appel("POST", "/projects", { code: CODE, name: NOM })).body, "id");
+  await partagerEnBase(sql, nomme, auteur.id, "editeur", "Propriétaire");
+  const etude06 = (texte) => ({
+    format: "studio06.etude-economique/1", question: texte, responsable: "valeur-recue", perimetre: texte, usage: null, rattachement: { type: "projet", projectId: nomme },
+    conventions: { devise: "XTS", dateReference: "2026-12-21", taxes: "hors-taxes", montants: "courants", definitionSurface: null, pas: null, horizon: null }, sources: [],
+    scenarios: [{ id: "A", nom: texte, revision: 1, programme: null, hypotheses: [], postes: [{ id: "p1", libelle: texte, categorie: "investissement", couverture: { relation: "autonome" },
+      valorisation: { mode: "unitaire", quantite: { etat: "hypothese", valeur: 2, unite: "m2", justification: texte, auteur: "valeur-recue" }, prixUnitaire: { etat: "hypothese", valeur: 3, unite: "XTS/m2", justification: texte, auteur: "valeur-recue" } } }] }],
+  });
+  const etude05 = {
+    schema: "studio05-brouillon/1", cadre: { nom: "Étude", territoire: "Recette", question: "Recette", scenario: "A", phase: "Opportunité" }, revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true,
+    mode: "Environnemental", vue: "Perspective", couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+  };
+  const publier = async (c, texte) => {
+    const id = ok(await c.appel("POST", "/studio06/api/etudes", { creationId: crypto.randomUUID(), etude: etude06(texte) }), "étude 06").id;
+    const pub = ok(await c.appel("POST", `/studio06/api/etudes/${id}/publications`, { requestId: crypto.randomUUID(), revision: 1, scenarios: ["A"], comparaison: null, conclusion: texte, limites: [] }), "publication 06").id;
+    return { etude: `/studio06/api/etudes/${id}`, transmissions: `/studio06/api/etudes/${id}/publications/${pub}/transmissions` };
+  };
+  const [sienne, duProprietaire] = [await publier(auteur, "Recette"), await publier(proprio, NOM)];
+  const decision = ok(await proprio.appel("POST", duProprietaire.transmissions, { requestId: crypto.randomUUID(), conclusion: true }), "transmission").id;
+  const site = `/studio05/api/studies/${ok(await auteur.appel("POST", "/studio05/api/studies", { creationId: crypto.randomUUID(), configuration: etude05, sources: [] }), "étude 05").id}/rattachement`;
+  ok(await auteur.appel("PUT", site, { projectId: nomme }), "rattachement 05");
+  ok(await auteur.appel("PUT", `/preferences/notifications/projets/${nomme}`, { muet: true }), "sourdine");
+  const projetDe = (b) => [b?.projet?.code, b?.projet?.nom], plats = (b) => [b?.projetCode, b?.projetNom];
+  const LUES = [
+    ["étude économique", auteur, sienne.etude, projetDe], ["version d'une étude économique", auteur, `${sienne.etude}/versions/1`, projetDe], ["transmissions", auteur, sienne.transmissions, projetDe],
+    ["étude de site", auteur, site, plats], ["projets en sourdine", auteur, "/preferences/notifications", (b) => { const x = b?.projets?.find((y) => y.id === nomme); return [x?.code, x?.name]; }],
+  ];
+  for (const [quoi, c, chemin, champs] of LUES) {
+    const r = await c.appel("GET", chemin), [code, nom] = champs(r.body);
+    check(`${quoi} : un éditeur lit le code et le nom du projet`, r.status === 200 && code === CODE && nom === NOM, [r.status, code, nom]);
+  }
+  await partagerEnBase(sql, nomme, auteur.id, "lecteur", "Propriétaire");
+  const DECISIONS = [["file des décisions", support, "/studio06/api/decisions", (b) => plats(b?.decisions?.find((d) => d.id === decision))], ["décision", support, `/studio06/api/decisions/${decision}`, plats]];
+  for (const [quoi, c, chemin, champs] of [...LUES, ...DECISIONS]) {
+    const r = await c.appel("GET", chemin), [code, nom] = champs(r.body);
+    check(`${quoi} : sans l'export, le code du projet est contrôlé`, r.status === 200 && code === "Position non montrée par le propriétaire.", [r.status, code]);
+    check(`${quoi} : sans l'export, le nom du projet est contrôlé`, nom === "Nom non montré" && portees(r.texte).length === 0, [nom, portees(r.texte)]);
+  }
+  // Décision et sa publication, champ par champ : le propriétaire publie des textes situés, l'administration les relit.
+  const feuilles = (v, chemin = "") => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => feuilles(x, `${chemin}.${k}`)) : [[chemin, String(v)]]);
+  const detail = `/studio06/api/decisions/${decision}`, sansAcces = await support.appel("GET", detail);
+  check("décision sans accès au projet : références seules", sansAcces.body?.publication === null && sansAcces.body.conclusions.length === 1 && Object.keys(sansAcces.body.conclusions[0]).sort().join() === "id,source", sansAcces.texte.slice(0, 600));
+  await sql.query("INSERT INTO project_support_grants (id, project_id, admin_id, granted_by, purpose, granted_at, expires_at) VALUES ($1, $2, $3, $4, 'Recette', now(), now() + interval '1 hour')", [`sg2_${T}`, nomme, support.id, proprio.id]);
+  const lue = await support.appel("GET", detail), publication = lue.body?.publication;
+  check("décision avec accès : le rapport est servi", Boolean(publication?.rapport?.scenarios?.[0]?.postes ?? publication?.rapport?.scenarios?.[0]), lue.texte.slice(0, 600));
+  check("décision avec accès : seules les références accompagnent le rapport", Object.keys(publication ?? {}).sort().join() === "empreinte,empreinteControlee,etude,etudeRevision,format,positionRetiree,rapport", Object.keys(publication ?? {}));
+  check("décision avec accès : conclusion contrôlée, sans empreinte de texte", lue.body.conclusions.length === 1 && !("empreinte" in lue.body.conclusions[0]), lue.body.conclusions);
+  const nues = feuilles(lue.body).filter(([, x]) => portees(x).length);
+  check("décision avec accès : chaque champ est contrôlé", nues.length === 0, nues.slice(0, 10));
 }
 // --- Retrait de l'export, onglet ouvert : plus rien de la position dans la page ni dans le navigateur --------------------
 {

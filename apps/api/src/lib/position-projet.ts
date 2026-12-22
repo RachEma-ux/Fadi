@@ -17,8 +17,8 @@ import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcour
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
+import { degresDe } from "./position-degres.js";
 import { requeteDeProjet } from "./requete-projet.js";
-import { toWgs84 } from "./site-context.js";
 
 export type Origine = readonly [number, number];
 type Json = Record<string, unknown>;
@@ -58,6 +58,12 @@ const situe = (t: string): boolean => /[\d:.+]/.test(t) && texteSitue(t.replace(
 
 /** Origine en degrés, rangée à la suite des origines projetées. */
 const enDegres = ([a, b]: Origine): boolean => Math.abs(a) <= 180 && Math.abs(b) <= 90;
+/** Rangée après les origines d'un projet dont les degrés ne sont pas connus : un nombre écrit comme des degrés est alors douteux. */
+const DEGRES_INCONNUS: Origine = [NaN, NaN];
+/** Nombre à `decimales` chiffres après la virgule, sur un axe en degrés connu, ou assez précis pour en être un si aucun ne l'est. */
+const degresEcrits = (n: number, decimales: number, connues: readonly Origine[]): boolean => Math.abs(n) <= 180
+  && ((decimales >= 4 && connues.some((o) => enDegres(o) && o.some((axe) => Math.abs(Math.abs(n) - Math.abs(axe)) < GEOGRAPHIQUE))) || (decimales >= 5 && connues.some(([a]) => Number.isNaN(a))));
+const decimalesDe = (n: number): number => (/\.(\d+)$/.exec(String(n))?.[1] ?? "").length;
 /** Un seul axe suffit à situer : ce nombre est-il à portée de l'un des deux axes d'une origine connue du projet ? */
 const demiCoordonnee = (n: number, connues: readonly Origine[]): boolean =>
   connues.some((o) => o.some((axe) => Math.abs(axe) > 2 * PORTEE && Math.abs(Math.abs(n) - Math.abs(axe)) < PORTEE));
@@ -70,7 +76,7 @@ function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
   if (!connues.length || !/\d{3}/.test(t)) return false;
   return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
     const n = Number(m[1]!.replace(/\D/g, "") + (m[2] ?? "").replace(",", "."));
-    return demiCoordonnee(n, connues) || ((m[2]?.length ?? 0) > 4 && connues.some((o) => enDegres(o) && o.some((axe) => Math.abs(n - Math.abs(axe)) < GEOGRAPHIQUE)));
+    return demiCoordonnee(n, connues) || degresEcrits(n, (m[2]?.length ?? 1) - 1, connues);
   });
 }
 
@@ -86,7 +92,7 @@ function texteSansPosition(t: string, date: string | null, masque = POSITION_MAS
 }
 
 /** Nom de projet montré à un compte dont le droit n'est pas encore connu (invitation, revue externe, courriel). */
-export const nomSansPosition = (nom: string): string => texteSansPosition(nom, null, NOM_MASQUE);
+export const nomSansPosition = (nom: string): string => texteSansPosition(nom, null, NOM_MASQUE, [DEGRES_INCONNUS]);
 
 /** Au-delà, une suite de caractères sans espace est un fichier encodé : sa position éventuelle ne se lit pas. */
 const ENCODE_MAX = 2_000;
@@ -139,16 +145,18 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
       if (v.length > ENCODE_MAX && !/\s/.test(v)) return null;
       return texteSansPosition(v, date, NOMS.has(cle) ? NOM_MASQUE : POSITION_MASQUEE, connues);
     }
-    if (estNombre(v)) return !QUANTITES.test(cle) && demiCoordonnee(v, connues) ? null : v;
+    // Un dessin est fait de mètres à toutes décimales : en degrés, seul un nombre donné pour lui-même est relu.
+    if (estNombre(v)) return (!QUANTITES.test(cle) && demiCoordonnee(v, connues)) || (PORTE_VALEUR.includes(cle) && degresEcrits(v, decimalesDe(v), connues)) ? null : v;
     if (Array.isArray(v)) {
       if ((v.length === 2 || v.length === 3) && v.every(estNombre)) {
         const o = proche(v[0]!, v[1]!, connues);
         if (o) return [v[0]! - o[0], v[1]! - o[1], ...v.slice(2)];
         if (projete(v[0]!, v[1]!) || enDegresProches(v[0]!, v[1]!, connues)) return null;
-      } else if (v.length > 3 && v.length % 2 === 0 && v.every(estNombre)) {
-        // Suite plate `[x1, y1, x2, y2…]` ou emprise `[minx, miny, maxx, maxy]`.
+      } else if (v.length > 3 && (v.length % 2 === 0 || v.length % 3 === 0) && v.every(estNombre)) {
+        // Suite plate `[x1, y1, x2, y2…]`, emprise `[minx, miny, maxx, maxy]`, ou triplets `[x1, y1, z1, x2, y2, z2…]`.
         const o = proche(v[0]!, v[1]!, connues);
-        if (o) return v.map((n, i) => n - o[i % 2]!);
+        const pas = o && [2, 3].find((n) => v.length % n === 0 && proche(v[n]!, v[n + 1]!, [o]));
+        if (o) return pas ? v.map((n, i) => n - (o[i % pas] ?? 0)) : null;
         if (projete(v[0]!, v[1]!) || enDegresProches(v[0]!, v[1]!, connues)) return null;
       }
       return v.map((x) => visiter(x, connues, cle, date));
@@ -175,7 +183,7 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     // Un point dit cadastral est toujours ramené au repère local, même sans origine connue.
     const x = nombre(v["x"]), y = nombre(v["y"]);
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      const o = proche(x, y, ici) ?? (v["frame"] === "cadastral" ? ici[0] ?? [x, y] as const : undefined);
+      const o = proche(x, y, ici) ?? (v["frame"] === "cadastral" ? ici.find((c) => !enDegres(c) && !Number.isNaN(c[0])) ?? [x, y] as const : undefined);
       if (o) Object.assign(copie, { x: x - o[0], y: y - o[1] });
       else if (projete(x, y) || enDegresProches(x, y, ici)) Object.assign(copie, { x: null, y: null });
     }
@@ -192,6 +200,8 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     if ("approachStatus" in v && "note" in v) Object.assign(copie, { source: "", note: "" });
     // Empreinte de la parcelle transmise : elle permettrait d'en vérifier une devinée.
     if (cle === "transmission" && "signature" in copie) copie["signature"] = null;
+    // Empreinte du document entier d'une fusion, valeurs masquées comprises.
+    if (cle === "fusion" && "empreinte" in copie) copie["empreinte"] = null;
     if (cle === "setback") copie["rule"] = "";
     // Une parcelle porte souvent son numéro dans son nom, et une pièce du site son lieu.
     if ("parcelNumber" in v && "boundaryCount" in v) copie["name"] = "Parcelle";
@@ -207,12 +217,14 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
 const objet = (v: unknown): Json => (estObjet(v) ? v : {});
 
 interface Borne { x: unknown; y: unknown; crs?: unknown }
-interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[] }
+interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[]; geographique: { latitude?: unknown; longitude?: unknown } | null }
+const enNombre = (v: unknown): number => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(",", ".")));
 
 /** Droit du compte et repères du projet ; `null` : projet inconnu, la route répond. */
 async function lire(projet: string, compte: string): Promise<{ voit: boolean; origines: Origine[] } | null> {
   const r = await pool.query<Lecture>(
     `SELECT p.owner_id = $2 OR coalesce(a.role = 'editeur' OR a.can_export, false) AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs,
+            p.site_observations -> 'geographic' AS geographique,
             ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
        FROM projects p
        LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $2
@@ -220,15 +232,17 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
       WHERE p.id = $1`, [projet, compte]);
   const l = r.rows[0];
   if (!l) return null;
-  const origines = [l.origine, ...l.bornes].flatMap((q) => {
-    const x = Number(String(q?.x ?? "").replace(",", ".")), y = Number(String(q?.y ?? "").replace(",", "."));
-    return q && Number.isFinite(x) && Number.isFinite(y) ? [[x, y] as const] : [];
+  const points = [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
+    const x = enNombre(q?.x), y = enNombre(q?.y);
+    return q && Number.isFinite(x) && Number.isFinite(y) ? [{ crs: q.crs, point: [x, y] as Origine }] : [];
   });
-  // Les mêmes, en degrés, à la suite : une carte ou un point de repérage peut les porter sous une clé ordinaire.
-  const degres = [l.origine && { ...l.origine, crs: l.crs }, ...l.bornes].flatMap((q) => {
-    const p = q && typeof q.crs === "string" ? toWgs84(q.crs, [Number(String(q.x).replace(",", ".")), Number(String(q.y).replace(",", "."))]) : null;
-    return p ? [[p[0], p[1]] as const] : [];
-  });
+  const origines = points.map((q) => q.point);
+  // Qui voit la position reçoit la réponse d'origine : rien d'autre à chercher pour lui.
+  if (l.voit) return { voit: true, origines };
+  // Les mêmes, en degrés, à la suite, avec le point déclaré à l'étape 01 : une carte ou un nom peut les porter.
+  const declare: Origine = [enNombre(l.geographique?.longitude), enNombre(l.geographique?.latitude)];
+  const degres = [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
+  if (points.length && !degres.length) degres.push(DEGRES_INCONNUS);
   return { voit: l.voit, origines: [...origines, ...degres] };
 }
 
@@ -350,12 +364,25 @@ function projetCite(o: Json, cle: string): string | null {
   return typeof id === "string" && id !== "" ? id : null;
 }
 
-/** Noms de projets, par identifiant, pour un compte qui les lit : tels quels s'il voit la position, contrôlés sinon. */
-export async function nomsDeProjetsPour(compte: string, projets: readonly (readonly [string, string | null])[]): Promise<Map<string, string>> {
-  const ouverts = await ouvertsA(compte, new Set(projets.map(([id]) => id)));
-  return new Map(projets.flatMap(([id, nom]) => (nom === null ? [] : [[id, ouverts.has(id) ? nom : nomSansPosition(nom)] as const])));
+export interface IdentiteDeProjet { readonly id: string; readonly code: string | null; readonly nom: string | null }
+/**
+ * Identité de projets servie hors de leurs routes : code et nom ensemble, tels quels à qui voit la position, relus sinon
+ * avec les mêmes repères que `/projects`. C'est le seul chemin d'un code ou d'un nom de projet lu en SQL
+ * (`position-hors-projet.test.ts`).
+ */
+export async function identitesDeProjets(compte: string, projets: readonly IdentiteDeProjet[]): Promise<Map<string, IdentiteDeProjet>> {
+  const parId = new Map(projets.map(({ id, code, nom }) => [id, { id, code, nom }]));
+  const ouverts = await ouvertsA(compte, new Set(parId.keys()));
+  await Promise.all([...parId.values()].filter((p) => !ouverts.has(p.id)).map(async (p) => {
+    const connues = [...await originesDuProjet(p.id, compte), DEGRES_INCONNUS];
+    parId.set(p.id, {
+      id: p.id, code: p.code === null ? null : texteSansPosition(p.code, null, POSITION_MASQUEE, connues),
+      nom: p.nom === null ? null : texteSansPosition(p.nom, null, NOM_MASQUE, connues),
+    });
+  }));
+  return parId;
 }
-export const nomDeProjetPour = async (projet: string, compte: string, nom: string): Promise<string> => (await nomsDeProjetsPour(compte, [[projet, nom]])).get(projet)!;
+export const identiteDeProjet = async (compte: string, projet: IdentiteDeProjet): Promise<IdentiteDeProjet> => (await identitesDeProjets(compte, [projet])).get(projet.id)!;
 
 /** Manifeste relu champ par champ : une référence d'une autre forme n'est jamais recopiée. */
 function manifesteDe(brut: unknown) {
@@ -363,9 +390,18 @@ function manifesteDe(brut: unknown) {
   return manifesteReferenceSite(recent ? { ...brut, format: "geodata.reference-site/1" } : brut) ?? null;
 }
 
-const sansTexteSitue = <T>(v: T): T => (typeof v === "string" ? texteSansPosition(v, null)
+/** Entrées recopiées en un seul texte JSON : une copie de travail, jamais une lecture ; elle n'est servie en aucun cas. */
+function copieEnTexte(v: string): boolean {
+  if (!v.trimStart().startsWith("{")) return false;
+  try { return estObjet(JSON.parse(v)); } catch { return false; }
+}
+
+const sansTexteSitue = <T>(v: T): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null))
   : Array.isArray(v) ? v.map(sansTexteSitue)
     : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x)])) : v) as T;
+
+/** Champs d'une publication servis à côté de son rapport : des références seulement. Tout autre champ est retiré. */
+const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
 
 /**
  * Publication figée d'une étude, sans le site : de sa référence ne reste que le manifeste des lectures (celui des rapports
@@ -375,7 +411,8 @@ const sansTexteSitue = <T>(v: T): T => (typeof v === "string" ? texteSansPositio
 export function publicationSansSite<T extends { readonly rapport: object }>(publication: T) {
   const rapport = sansTexteSitue(publication.rapport) as Json;
   return {
-    ...publication, positionRetiree: true as const, empreinteControlee: true as const,
+    ...Object.fromEntries(REFERENCES_PUBLICATION.flatMap((c) => (c in publication ? [[c, (publication as Json)[c]]] : []))),
+    positionRetiree: true as const, empreinteControlee: true as const,
     rapport: {
       ...rapport,
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
@@ -385,10 +422,15 @@ export function publicationSansSite<T extends { readonly rapport: object }>(publ
   };
 }
 
+/** Conclusion sans l'empreinte de son texte : elle ne sert qu'à qui peut lire ce texte en entier. */
+export function sansEmpreinte<C extends { readonly empreinte: string }>({ empreinte: _texte, ...reste }: C): Omit<C, "empreinte"> {
+  return reste;
+}
+
 /** Publication et conclusions telles que ce compte peut les lire : l'original s'il voit la position du projet. */
-export async function publicationPour<T extends { readonly rapport: object }, C>(projet: string, compte: string, publication: T, conclusions: C) {
+export async function publicationPour<T extends { readonly rapport: object }, C extends { readonly empreinte: string }>(projet: string, compte: string, publication: T, conclusions: readonly C[]) {
   return (await ouvertsA(compte, new Set([projet]))).size
-    ? { publication, conclusions } : { publication: publicationSansSite(publication), conclusions: sansTexteSitue(conclusions) };
+    ? { publication, conclusions } : { publication: publicationSansSite(publication), conclusions: sansTexteSitue(conclusions.map(sansEmpreinte)) };
 }
 
 /** Copie de `corps` où tout ce qui parle d'un projet dont la position n'est pas ouverte au compte passe par le filtre. */
@@ -399,7 +441,7 @@ export function sansPositionDesProjets(corps: unknown, ouverts: ReadonlySet<stri
     if (!estObjet(v)) return v;
     if (typeof v["toJSON"] === "function") return (v["toJSON"] as () => unknown)();
     const projet = projetCite(v, cle);
-    if (projet !== null && !ouverts.has(projet)) return sansPosition(v, [], forme);
+    if (projet !== null && !ouverts.has(projet)) return sansPosition(v, [DEGRES_INCONNUS], forme);
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visiter(x, k, dansOuvert || projet !== null)]));
   };
   return visiter(corps, "", false);
