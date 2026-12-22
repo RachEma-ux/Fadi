@@ -10,14 +10,23 @@
  * ouvert. Aucun prix, aucune chute ni surcote.
  */
 import { useEffect, useState } from "react";
-import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, COTES_PANNEAU, mmAuDixieme } from "@parcours/sandbox-planche-model";
+import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, type TableauExport, type LigneReservationBois, COTES_PANNEAU, cellulesDebit, cellulesDebitPanneaux, mmAuDixieme } from "@parcours/sandbox-planche-model";
 import { OngletAssemblages, type DonneesDebitAssemblages } from "./onglet-assemblages";
 import { LOCALE } from "../../../lib/i18n";
-import { type CleMessage, t } from "../messages";
+import { type CleMessage, LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DEBIT, type Disponibilite, type IdCommandeDebit } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import type { ReglagesDebit } from "./reglages-debit";
+import { imprimerTableau, type OuvrirFenetre } from "./imprimer-tableau";
+
+const PICTO_IMPRIMER = { source: "tabler", nom: "printer", teinte: "objets" } as const;
+const PICTO_CSV_RESERVATIONS = { source: "tabler", nom: "file-type-csv", teinte: "objets" } as const;
+/** Nombres de réservations par genre (0 si absent). */
+export const comptesReservations = (r: readonly LigneReservationBois[] = []) => ({
+  tringles: String(r.find((x) => x.genre === "tringle")?.nombre ?? 0),
+  coulisses: String(r.find((x) => x.genre === "coulisses")?.nombre ?? 0),
+});
 
 /** Source lisible et traduite : les noms, éditions, pages et lignes sont des données ; seuls les mots sont traduits. */
 function texteSource(s: SourceSection): string {
@@ -76,6 +85,10 @@ export interface DonneesDebitPanneaux {
   readonly totaux: readonly TotalMatiere[];
   readonly chants: readonly TotalChant[];
   readonly nomMatiere: (id: Id) => string;
+  /** Skrine, M2 : réservations de quincaillerie (tringles, coulisses), comptées à part, jamais comme panneaux. */
+  readonly reservations?: readonly LigneReservationBois[];
+  /** Télécharge le CSV des réservations, fichier séparé du gabarit de découpe. */
+  readonly onCsvReservations?: () => void;
   /** Format brut (« longueur × largeur » en mm, vide = effacé) ou source de la matière, saisis dans les totaux. */
   readonly onMatiere: (id: Id, valeurs: { readonly format?: string; readonly source?: string }) => void;
 }
@@ -99,6 +112,55 @@ function ChampValide({ valeur, fige, libelle, aide, onValider, ...data }: { vale
   return <input value={texte} disabled={fige} aria-label={libelle} placeholder={aide} size={11} onChange={(e) => setTexte(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} {...data} />;
 }
 
+/** Fil écrit au débit imprimé : la valeur du CSV, dans la langue de l'écran. */
+const texteFilImprime = (v: string) => (v === "libre" ? t("planche.debit.panneaux.fil.libre") : v === "longueur" ? t("planche.debit.imprimer.fil.longueur") : v === "largeur" ? t("planche.debit.imprimer.fil.largeur") : v);
+const COLONNES_IMPRIMEES_PANNEAUX = ["repere", "designation", "matiere", "epaisseur", "longueur-debit", "largeur-debit", "quantite", "fil", "chant-L1", "chant-L2", "chant-l1", "chant-l2"] as const;
+const COLONNES_IMPRIMEES_PROFILES = ["reperes", "designation", "nombre", "longueur-unitaire", "longueur-totale", "angles", "source", "masse"] as const;
+const entetesImprimes = (cols: readonly string[]) => cols.map((c) => t(`planche.debit.imprimer.col.${c}` as CleMessage));
+const langueImprimee = (): "fr" | "en" => (LANGUE_INTERFACE === "en" ? "en" : "fr");
+
+/**
+ * Skrine : débit imprimable, onglet ouvert. Mêmes cellules et mêmes nombres que le CSV (cellulesDebitPanneaux,
+ * cellulesDebit), même rendu HTML que les nomenclatures (tableauHtml). En-têtes, mots (fil, source, non évaluée, total)
+ * et virgule décimale dans la langue de l'écran ; le CSV garde son gabarit français. Panneaux : la quantité totale s'ajoute
+ * en pied, les pièces mises à l'échelle (écartées du débit) sont comptées et nommées sous le tableau ; profilés : le pied
+ * du CSV.
+ */
+export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles: readonly LigneDebit[], panneaux: Pick<DonneesDebitPanneaux, "lignes" | "nomMatiere" | "reservations">): TableauExport | null {
+  const fr = langueImprimee() === "fr";
+  // Mêmes nombres que le CSV ; en français, la virgule décimale (le CSV garde le point).
+  const nombreImprime = (v: string | number): string | number => (fr && typeof v === "number" ? String(v).replace(".", ",") : v);
+  const texteImprime = (v: string): string => (fr ? v.replace(/(^|\s)(-?\d+)\.(\d+)$/, "$1$2,$3") : v);
+  if (onglet === "panneaux") {
+    const lignes = cellulesDebitPanneaux(panneaux.lignes, panneaux.nomMatiere).map((l) => l.map((c, i) => {
+      const col = COLONNES_IMPRIMEES_PANNEAUX[i]!;
+      if (col === "fil") return texteFilImprime(c);
+      return col === "repere" || col === "designation" || col === "matiere" ? c : texteImprime(c);
+    }));
+    // Pièces mises à l'échelle : écartées comme au CSV (leurs cotes ne sont pas des cotes de découpe), mais comptées et
+    // nommées sous le tableau, à côté du total : la feuille ne se lit jamais comme complète à tort.
+    const ecartees = panneaux.lignes.filter((l) => l.miseAEchelle);
+    if (lignes.length === 0 && ecartees.length === 0) return null;
+    const quantite = COLONNES_IMPRIMEES_PANNEAUX.indexOf("quantite");
+    const pieces = ecartees.reduce((s, l) => s + l.nombre, 0);
+    const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === 1 && pieces ? t(pieces === 1 ? "planche.debit.imprimer.total.ecartees.un" : "planche.debit.imprimer.total.ecartees", { n: String(pieces) }) : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
+    const noms = ecartees.map((l) => [l.reperes.join(", "), l.designation].filter(Boolean).join(" ") + (l.nombre > 1 ? ` × ${l.nombre}` : "")).join(" ; ");
+    const notes = pieces ? [t(pieces === 1 ? "planche.debit.imprimer.ecartees.un" : "planche.debit.imprimer.ecartees", { n: String(pieces), noms })] : [];
+    // Réservations de quincaillerie (M2) : sous le tableau, jamais dans ses lignes.
+    if (panneaux.reservations?.length) notes.push(t("planche.debit.imprimer.reservations", comptesReservations(panneaux.reservations)));
+    return { titre: t("planche.debit.imprimer.titre"), langue: langueImprimee(), entetes: entetesImprimes(COLONNES_IMPRIMEES_PANNEAUX), lignes, total, notes };
+  }
+  if (profiles.length === 0) return null;
+  const c = cellulesDebit(profiles);
+  return {
+    titre: t("planche.debit.imprimer.titre.profiles"),
+    langue: langueImprimee(),
+    entetes: entetesImprimes(COLONNES_IMPRIMEES_PROFILES),
+    lignes: c.lignes.map(([r, d, n, u, lt, a, src, m]) => [r, d, n, nombreImprime(u), nombreImprime(lt), fr ? a.replace(/\./g, ",") : a, texteSource(src), m === null ? t("planche.debit.non-evaluee") : nombreImprime(m)]),
+    total: [t("planche.debit.imprimer.total"), t(c.total.lignes === 1 ? "planche.debit.imprimer.lignes.un" : "planche.debit.imprimer.lignes", { n: String(c.total.lignes) }), c.total.pieces, "", nombreImprime(c.total.longueur), "", "", ""],
+  };
+}
+
 export function PanneauDebit({
   lignes,
   panneaux,
@@ -110,6 +172,7 @@ export function PanneauDebit({
   disponibilite,
   lecture,
   note,
+  ouvrirImpression,
 }: {
   lignes: readonly LigneDebit[];
   panneaux: DonneesDebitPanneaux;
@@ -122,7 +185,11 @@ export function PanneauDebit({
   disponibilite: (id: IdCommandeDebit) => Disponibilite;
   lecture: boolean;
   note: string | null;
+  /** Ouverture de la fenêtre d'impression (essais) ; par défaut, celle du navigateur. */
+  ouvrirImpression?: OuvrirFenetre;
 }) {
+  const [impressionBloquee, setImpressionBloquee] = useState(false);
+  const imprimable = tableauDebitImprimable(reglages.onglet, lignes, panneaux);
   const champ = (cle: keyof ReglagesDebit, libelle: string, attrs: Record<string, string> = {}) => (
     <label className="planche-debit-champ">
       <span>{libelle}</span>
@@ -151,7 +218,11 @@ export function PanneauDebit({
             </button>
           );
         })}
+        <button type="button" disabled={!imprimable} title={t("planche.debit.imprimer")} aria-label={t("planche.debit.imprimer")} onClick={() => imprimable && setImpressionBloquee(!imprimerTableau(imprimable, ouvrirImpression))} data-planche-debit-imprimer>
+          <Pictogramme picto={PICTO_IMPRIMER} /> {t("planche.debit.court.imprimer")}
+        </button>
       </div>
+      {impressionBloquee && <p className="inspecteur-aide" role="alert" data-planche-debit-impression-bloquee>{t("planche.debit.imprimer.bloquee")}</p>}
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
           <span>{t("planche.debit.portee")}</span>
@@ -279,6 +350,16 @@ function OngletPanneaux({ donnees, reglages, onReglages, onLigne, lecture }: { d
         </tfoot>
       </table>
       <p className="inspecteur-aide">{t("planche.debit.panneaux.aide")}</p>
+      {!!donnees.reservations?.length && (
+        <div className="planche-debit-reservations" data-planche-debit-reservations>
+          <p>{t("planche.debit.reservations", comptesReservations(donnees.reservations))}</p>
+          {donnees.onCsvReservations && (
+            <button type="button" onClick={donnees.onCsvReservations} data-planche-debit-reservations-csv>
+              <Pictogramme picto={PICTO_CSV_RESERVATIONS} /> {t("planche.debit.reservations.csv")}
+            </button>
+          )}
+        </div>
+      )}
       <table className="planche-debit-table" data-planche-debit-totaux>
         <thead>
           <tr>

@@ -885,6 +885,7 @@ import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
+import { creerCompteurOccupation, type CompteurOccupation } from "./occupation-extension";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
@@ -946,6 +947,7 @@ import { CurseurDynamique } from "./curseur-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
+import type { BrouillonSchemas } from "./panneau-schemas";
 import { lancerSchemaParametrique,type IssueSchema } from "./schema-parametrique-execution";
 import { type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { lignesApercuSchema } from "./schema-parametrique-apercu";
@@ -1060,12 +1062,13 @@ import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
 import { PanneauConge, type SaisieConge } from "./panneau-conge";
 import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { PanneauArmoire } from "./panneau-armoire";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, recalculVolumeHorsFilRequis, recalculerVolumeHorsFil, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
 import { type DecoupeMatiere, optimiserDecoupe, pagesPlansDecoupe } from "@parcours/sandbox-planche-model";
-import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
+import { chantsParMatiere, csvDebitPanneaux, csvReservationsBois, etiquettesPanneaux, reservationsBoisDuModele, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
@@ -1204,6 +1207,7 @@ interface CrochetRecette {
       etatOutil: () => unknown;
       selection: () => readonly string[];
       pas: () => number;
+      occupationExtensions: () => Record<string, { readonly fenetre: number; readonly total: number; readonly bloque: boolean }>;
       versEcran: (p: { x: number; y: number; z: number }) => { x: number; y: number } | null;
       /** (Cas 4, lot C3, étape 1) Emprise du terrain dessinée dans la vue, ou `null`. */
       empriseTerrain: () => { largeur: number; profondeur: number } | null;
@@ -1341,7 +1345,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "armoire" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1354,7 +1358,7 @@ const COLONNE: readonly { readonly id: Panneau; readonly picto: DescriptionPicto
 /** Pictogramme d'un panneau, lu au registre. */
 const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).pictogramme;
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
-const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
+const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures", "armoire"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
 const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
@@ -4492,6 +4496,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       etatOutil: () => etatMachineRef.current,
       selection: () => selectionRef.current,
       pas: () => histRef.current.passe.length,
+      /** Temps pris à la page par chaque extension dans la fenêtre glissante (ms), et blocage. */
+      occupationExtensions: () => Object.fromEntries([...compteursExtensions.current].map(([id, c]) => [id, { fenetre: c.dansFenetre(), total: c.total(), bloque: c.bloque() }])),
       versEcran: (p) => vueRef.current?.versEcran(p) ?? null,
       empriseTerrain: () => vueRef.current?.empriseTerrainAffichee() ?? null,
       /** (Cas 4, lot C4, étape 7f) Coins de la boîte du nuage à l'écran (px), panneau ouvert. */
@@ -4900,7 +4906,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Le journal de la copie reprend celui de l'original, puis note la copie.
           journalRef.current = ajouterEntree(journalRef.current, { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.copiee", { nom }) });
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
-          // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
+          // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche ; le
+          // brouillon de schéma ouvert aussi.
+          brouillonSchemasDe(idx.courante).current = brouillonSchemasDe(indexRef.current.courante).current;
           await poserIndex(idx);
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
@@ -5687,8 +5695,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const donneesDebitPanneaux = useMemo(() => {
     const m = hist.present.modele;
     const mats = m.annotations?.materiaux ?? {};
+    // Skrine, M2 : réservations de quincaillerie (tringles, coulisses), même portée, comptées à part du débit.
+    const reservations = reservationsBoisDuModele(m, { portee: reglagesDebit.portee, selection: dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1) });
     return {
       lignes: lignesPanneaux,
+      reservations,
+      onCsvReservations: () => telechargerFichier(new Blob([csvReservationsBois(reservations)], { type: "text/csv;charset=utf-8" }), "reservations-quincaillerie.csv"),
       totaux: totauxParMatiere(m, lignesPanneaux),
       chants: chantsParMatiere(lignesPanneaux),
       nomMatiere: (id: string) => mats[id]?.nom ?? id,
@@ -10049,6 +10061,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSaisieCaisson(saisi);
     setEditionCaisson(id);
     choisirOutil("caisson");
+    // Skrine, M2 : une armoire se rouvre avec ses colonnes, dans son panneau.
+    if (saisi.armoire) setPanneau("armoire");
     return true;
   };
   const parametresCaisson = useMemo(() => {
@@ -12264,6 +12278,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [extensionsEnCours, setExtensionsEnCours] = useState<ReadonlySet<string>>(() => new Set());
   const extensionsEnCoursRef = useRef<Set<string>>(new Set());
   const hotesExtensions = useRef(new Map<string, { readonly paquet: PaquetExtension; readonly hote: HoteExtension }>());
+  /**
+   * Compteur d'occupation de chaque extension : gardé par la Planche, il survit à son hôte. Une extension bloquée le reste
+   * jusqu'à ce que la personne la relance ; la désactiver puis la réactiver est aussi un geste de la personne.
+   */
+  const compteursExtensions = useRef(new Map<string, CompteurOccupation>());
+  const compteurExtension = (id: string): CompteurOccupation => {
+    const connu = compteursExtensions.current.get(id) ?? creerCompteurOccupation();
+    compteursExtensions.current.set(id, connu);
+    return connu;
+  };
+  const [extensionsBloquees, setExtensionsBloquees] = useState<ReadonlySet<string>>(() => new Set());
   /** Opérations appliquées au dessin par chaque extension : sert à dire, après un échec, si quelque chose a été gardé. */
   const applicationsExtensions = useRef(new Map<string, number>());
   const cleExtensions = useRef(0);
@@ -12287,6 +12312,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (actives.has(id)) continue;
       hote.arreter();
       hotes.delete(id);
+      compteursExtensions.current.delete(id);
+      setExtensionsBloquees((bloquees) => (bloquees.has(id) ? new Set([...bloquees].filter((x) => x !== id)) : bloquees));
     }
   }, [paquetsInstalles]);
   const poserAvisExtension = (extension: string, texte: string, genre: AvisAffiche["genre"]) => setAvisExtensions((liste) => ajouterAvis(liste, { cle: ++cleExtensions.current, extension, texte, genre }));
@@ -12391,6 +12418,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
     };
   };
+  const relancerExtension = (id: string) => {
+    compteurExtension(id).relancer();
+    setExtensionsBloquees((bloquees) => new Set([...bloquees].filter((x) => x !== id)));
+    setAvisExtensions((liste) => liste.filter((a) => a.bloquee !== id));
+  };
+  /** Extension bloquée : un seul avis à la fois, avec le bouton qui la relance. */
+  const poserAvisBlocage = (p: PaquetExtension) => {
+    const id = p.fiche.id;
+    const texte = t("extensions.avis.plafond", { secondes: String(BORNES_EXTENSION.plafondOccupationMs / 1000), fenetre: String(BORNES_EXTENSION.fenetreOccupationMs / 1000) });
+    setAvisExtensions((liste) => ajouterAvis(liste.filter((a) => a.bloquee !== id), { cle: ++cleExtensions.current, extension: texteFiche(p.fiche.nom), texte, genre: "arret", bloquee: id, relancer: () => relancerExtension(id) }));
+  };
   const hoteExtension = (p: PaquetExtension): HoteExtension => {
     const id = p.fiche.id;
     const connu = hotesExtensions.current.get(id);
@@ -12410,6 +12448,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }),
       surEcheance: (i) => plancheMontee.current && signalerArretReaction(nom, i),
       libelleEcheance: t("extensions.installee.reaction", { extension: nom }),
+      compteur: compteurExtension(id),
+      surBlocage: () => {
+        if (!plancheMontee.current) return;
+        setExtensionsBloquees((bloquees) => new Set([...bloquees, id]));
+        poserAvisBlocage(p);
+        // Son outil, s'il est actif, rend la main.
+        if (lireCleOutilExtension(outilRef.current)?.extension === id) demandeOutilRef.current("selection");
+      },
       surAvis: (a) => plancheMontee.current && poserAvisExtension(nom, a.texte, a.genre),
       panneau: {
         // Données remises à la page du panneau s'il est ouvert ; sinon l'extension apprend qu'elles sont perdues.
@@ -12526,6 +12572,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const lancerCommandeExtension = (p: PaquetExtension, c: EntreeDeclaree) => {
     const id = p.fiche.id;
     if (extensionsEnCoursRef.current.has(id)) return;
+    if (compteurExtension(id).bloque()) return poserAvisBlocage(p);
     const marquer = (enCours: boolean) => {
       if (enCours) extensionsEnCoursRef.current.add(id);
       else extensionsEnCoursRef.current.delete(id);
@@ -12570,6 +12617,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   transmettreOutilRef.current = (cle, nom, donnees) => {
     const x = outilExtensionDe(cle);
     if (!x) return;
+    if (compteurExtension(x.paquet.fiche.id).bloque()) {
+      if (nom !== "activation") return;
+      poserAvisBlocage(x.paquet);
+      return demandeOutilRef.current("selection");
+    }
     const file = deplacementOutilRef.current;
     if (nom === "deplacement") {
       if (file.enVol > 0) return void (file.suivant = donnees);
@@ -16079,6 +16131,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return true;
   };
   const [brouillonSchema,setBrouillonSchema]=useState<SchemaParametrique|null>(null);
+  /** Un brouillon de schéma par Planche : celui d'une Planche ne paraît jamais dans une autre. */
+  const brouillonsSchemas=useRef(new Map<string,{current:BrouillonSchemas|null}>());
+  const brouillonSchemasDe=(planche:string)=>{
+    let garde=brouillonsSchemas.current.get(planche);
+    if(!garde)brouillonsSchemas.current.set(planche,garde={current:null});
+    return garde;
+  };
   const [calculSchema,setCalculSchema]=useState(false);
   const [raisonSchema,setRaisonSchema]=useState<Extract<IssueSchema,{ok:false}>["raison"]|null>(null);
   const [resultatSchema,setResultatSchema]=useState<{base:Modele;produit:Modele;schema:SchemaParametrique;selection:string}|null>(null);
@@ -19619,14 +19678,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </header>
           <div className="canevas-panneau-corps">
             {rendreCarteEscalierBim()}
-            <CadrePanneauExtension
+            {extensionsBloquees.has(panneauExtensionOuvert.paquet.fiche.id) ? (
+              <div className="planche-panneau-extension-bloquee" data-planche-panneau-bloque>
+                <p>{t("extensions.panneau.bloque")}</p>
+                <button type="button" className="planche-bouton-principal" onClick={() => relancerExtension(panneauExtensionOuvert.paquet.fiche.id)} data-planche-panneau-relancer>{t("extensions.avis.relancer")}</button>
+              </div>
+            ) : <CadrePanneauExtension
               key={panneauExtensionOuvert.cle}
               paquet={panneauExtensionOuvert.paquet}
               panneau={panneauExtensionOuvert.id}
               titre={panneauExtensionOuvert.titre}
               appeler={(action, donnees) => appelerPanneauExtension(panneauExtensionOuvert.paquet, panneauExtensionOuvert.id, panneauExtensionOuvert.titre, action, donnees)}
               brancher={brancherPanneau}
-            />
+              porte={compteurExtension(panneauExtensionOuvert.paquet.fiche.id).occuper}
+            />}
           </div>
         </section>
       )}
@@ -20238,6 +20303,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onFermer={() => setPanneau(null)}
               />
             )}
+            {panneau === "armoire" && (outilId === "caisson" && saisieCaisson.armoire ? (
+              <PanneauArmoire
+                saisie={saisieCaisson}
+                onSaisie={setSaisieCaisson}
+                separateur={SEPARATEUR_DECIMAL}
+                lecture={readOnly}
+                valide={parametresCaisson !== null}
+                edition={editionCaisson !== null}
+                onPoser={() => envoyer({ genre: "touche", touche: "Entree", etat: "enfoncee" })}
+              />
+            ) : (
+              <p className="inspecteur-aide" data-planche-armoire-inactif>{t("planche.armoire.inactif")}</p>
+            ))}
             {panneau === "conge" && (
               <PanneauConge
                 mode={modeConge}
@@ -20954,7 +21032,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 portee={porteeMetres} selection={metresMesuresRef.current} chemin={cheminRef.current}
                 visible={vueRef.current?.lireInventaireVisible()} nombreChoisis={metresMesuresRef.current.length}
                 onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
-                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+                onExporter={(contenu,nom,type) => telechargerFichier(new Blob([contenu], { type }), nom)} />
             )}
             {panneau === "metres" && ongletMetres === "metres" && metreCourant && (
               <PanneauMetres
@@ -21069,7 +21147,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
                 schemas={{schemas:hist.present.modele.annotations?.schemasParametriques??{},lecture:readOnly||!!dans,
-                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema}}
+                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema,planche:indexPlanches.courante,brouillonGarde:brouillonSchemasDe(indexPlanches.courante)}}
                 prise={{ active: priseGestes !== null, disponible: !readOnly && !scriptEnCours, note: notePrise, basculer: basculerPrise }}
                 macros={{ choisir: changerMacro, lancer: lancerMacro, disponible: disponibiliteMacroLocale }}
               />
@@ -22190,7 +22268,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {(outilId === "caisson" || outilId === "boite-en-caisson") && (
         <BarreCaisson outilId={outilId} saisie={saisieCaisson} onSaisie={setSaisieCaisson} catalogue={catalogueCaisson}
           matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresCaisson !== null}
-          onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} />
+          onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} onAmenager={() => setPanneau("armoire")} />
       )}
       {(outilId === "facades-tiroirs" || outilId === "lineaire-niche") && (
         <BarreAgencementBois id={outilId} s={saisieAgencement} modifier={setSaisieAgencement} catalogue={catalogueCaisson}

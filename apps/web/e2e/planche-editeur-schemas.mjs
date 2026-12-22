@@ -78,9 +78,128 @@ try{
     const r=await fetch(`/sandbox/planches/${id}`);if(!r.ok)return false;
     const o=await r.json();return Object.values(o.modele?.annotations?.schemasParametriques??{}).some(x=>x.groupe===groupe);
   },{id,groupe:entree.groupe});
+  // Import d'un schéma JSON. Le brouillon ouvert est celui qui vient d'être appliqué : rien à perdre, aucune question.
+  const fichier=(nom,contenu)=>({name:nom,mimeType:"application/json",buffer:Buffer.from(typeof contenu==="string"?contenu:JSON.stringify(contenu))});
+  const importer=f=>panneau.locator('input[type="file"]').setInputFiles(f);
+  const recu=panneau.locator('[data-planche-schema-import="recu"]'),question=panneau.locator("[data-planche-schema-confirmer]");
+  const nomSchema=panneau.getByRole("textbox",{name:"Nom du schéma",exact:true}),apercu=panneau.getByRole("checkbox",{name:"Aperçu dans la vue"});
+  const avantImport=await modele(),pasImport=await pas();
+  await importer(fichier("copie.json",{...entree.schema,nom:"Volume importé"}));
+  await recu.waitFor();
+  assert.match(await recu.innerText(),/Un schéma porte déjà cet identifiant/);
+  assert.equal(await question.count(),0,"Un brouillon déjà appliqué se remplace sans question");
+  assert.equal(await nomSchema.inputValue(),"Volume importé");
+  assert(!await apercu.isChecked(),"L'aperçu reste éteint après un import");
+  // Ce brouillon importé n'est pas appliqué : un fichier refusé le laisse, un fichier valide demande d'abord.
+  await importer(fichier("abime.json","pas du json"));
+  await panneau.locator('[data-planche-schema-import="json"]').waitFor();
+  assert.equal(await nomSchema.inputValue(),"Volume importé");
+  await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
+  await question.waitFor();
+  assert.match(await question.innerText(),/« Volume importé » n’est pas appliqué\. L’import le remplace/);
+  await p.screenshot({path:`${out}/import-confirmation.png`});
+  await panneau.locator("[data-planche-schema-garder]").click();
+  assert.equal(await question.count(),0);
+  assert.equal(await nomSchema.inputValue(),"Volume importé");
+  await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
+  await panneau.locator("[data-planche-schema-remplacer]").click();
+  await recu.waitFor();
+  assert.equal(await nomSchema.inputValue(),"Autre volume");
+  assert.equal(await question.count(),0);
+  // « Exemple », « Nouveau schéma » et la liste posent la même question ; Échap garde le brouillon et le focus reste au panneau.
+  const liste=panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true}),focusAu=sel=>p.evaluate(s=>document.activeElement?.matches(s),sel);
+  for(const [genre,demander] of [["exemple",()=>panneau.locator("[data-planche-schema-exemple]").click()],
+    ["nouveau",()=>panneau.locator("[data-planche-schema-nouveau]").click()],["liste",()=>liste.selectOption(entree.schema.id)]]){
+    await demander();
+    await panneau.locator(`[data-planche-schema-confirmer="${genre}"]`).waitFor();
+    assert(await focusAu("[data-planche-schema-garder]"),`${genre} : « Garder le brouillon » est le choix proposé`);
+    if(genre==="exemple")await p.screenshot({path:`${out}/exemple-confirmation.png`});
+    await p.keyboard.press("Escape");
+    await panneau.locator(`[data-planche-schema-garde="${genre}"]`).waitFor();
+    assert.equal(await question.count(),0);
+    assert.equal(await nomSchema.inputValue(),"Autre volume",`${genre} : brouillon gardé`);
+    assert(await focusAu("[data-planche-schemas] *"),`${genre} : le focus reste dans le panneau`);
+  }
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await panneau.locator("[data-planche-schema-remplacer]").click();
+  assert.equal(await nomSchema.inputValue(),"Nouveau schéma");
+  // Un nouveau schéma seulement renommé est déjà du travail ; l'onglet Scripts puis le panneau fermé le gardent.
+  await nomSchema.fill("Le mien");
+  await panneau.locator("[data-planche-schema-exemple]").click();
+  await panneau.locator("[data-planche-schema-garder]").click();
+  await p.locator(".planche-schema-onglets button").first().click();
+  await panneau.waitFor({state:"detached"});
+  await p.locator("[data-planche-schema-onglet]").click();
+  assert.equal(await nomSchema.inputValue(),"Le mien","Changer d'onglet garde le brouillon");
+  await p.locator('[data-planche-panneau-icone="scripts"]').click();
+  await panneau.waitFor({state:"detached"});
+  await ouvrirSchemas();
+  assert.equal(await nomSchema.inputValue(),"Le mien","Fermer le panneau garde le brouillon");
+  // Un clic sur un onglet, puis Suppr ou une lettre : la sélection et l'outil de la Planche ne bougent pas.
+  const selection=()=>p.evaluate(()=>window.fadiPlanche.selection());
+  for(const onglet of [p.locator("[data-planche-schema-onglet]"),p.locator(".planche-schema-onglets button").first()]){
+    await p.locator("[data-planche-vue]").focus();
+    await p.keyboard.press("p");
+    await p.keyboard.press("Control+a");
+    const outil=()=>p.evaluate(()=>window.fadiPlanche.outil()+JSON.stringify(window.fadiPlanche.etatOutil()));
+    const [m0,s0,o0]=[await modele(),await selection(),await outil()];
+    assert(s0.length>0);
+    await onglet.click();
+    await p.keyboard.press("Delete");await p.keyboard.press("Backspace");await p.keyboard.press("l");
+    await p.keyboard.press("Shift+L");
+    assert.deepEqual(await modele(),m0,"Suppr depuis un onglet n'efface rien");
+    assert.deepEqual(await selection(),s0,"La sélection reste");
+    assert.equal(await outil(),o0,"L'outil et son mode restent");
+    // Le menu par familles, lui, reçoit ses lettres même quand l'onglet a le focus.
+    await p.keyboard.press("Control+Shift+Space");
+    await p.locator("[data-planche-deux-temps]").waitFor();
+    await p.keyboard.press("Shift+B");
+    await p.locator("[data-planche-deux-temps-famille]").waitFor();
+    await p.keyboard.press("Escape");await p.keyboard.press("Escape");
+    await p.locator("[data-planche-deux-temps]").waitFor({state:"detached"});
+  }
+  await ouvrirSchemas();
+  await nomSchema.fill("Nouveau schéma");
+  await panneau.locator("[data-planche-schema-exemple]").click();
+  assert.equal(await question.count(),0,"Un brouillon vide se remplace sans question");
+  await liste.selectOption(entree.schema.id);
+  assert.equal(await question.count(),0,"Un exemple laissé tel quel se remplace sans question");
+  assert.equal(await nomSchema.inputValue(),entree.schema.nom);
+  await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
+  await recu.waitFor();
+  assert.equal(await question.count(),0,"Un schéma repris de la liste, sans changement, se remplace sans question");
+  assert.deepEqual(await modele(),avantImport,"Un import n'écrit rien dans le dessin");
+  assert.equal(await pas(),pasImport);
+  await apercu.check();
+  await panneau.and(p.locator('[data-planche-schema-apercu="pret"]')).waitFor();
+  await appliquer.click();
+  await p.waitForFunction(()=>!!window.fadiPlanche.modele().annotations?.schemasParametriques?.["autre-volume"]);
+  assert.equal(await pas(),pasImport+1);
+  console.log("F18 : import reçu, renommé, refusé, confirmé avant de remplacer un brouillon, appliqué en un pas.");
+  // Le brouillon appartient à sa Planche : une autre, ouverte sans recharger, ne le montre pas ; il attend au retour.
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await nomSchema.fill("Le mien");
+  const autre="recette-editeur-schemas-deux";
+  const rAutre=await ctx.request.put(`${base}/sandbox/planches/${autre}`,{data:{nom:"Éditeur de schémas, deux",modele:fixture.modele,versionBase:0,operations:[]}});
+  assert(rAutre.ok(),`${rAutre.status()} ${await rAutre.text()}`);
+  async function basculer(plancheId,nom){
+    await p.locator("[data-planche-menu-ouvrir]").click();
+    await p.locator("[data-planche-menu-item='ouvrir']").click();
+    await p.locator(`[data-planche-ouvrir-compte='${plancheId}']`).or(p.locator(`[data-planche-ouvrir='${plancheId}']`)).first().click();
+    await p.getByText(`« ${nom} »`).first().waitFor();
+    await ouvrirSchemas();
+  }
+  await basculer(autre,"Éditeur de schémas, deux");
+  assert.equal(await nomSchema.count(),0,"Le brouillon d'une Planche ne paraît pas dans une autre");
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await nomSchema.fill("Celui de deux");
+  await basculer(id,"Éditeur de schémas");
+  assert.equal(await nomSchema.inputValue(),"Le mien","De retour, la première Planche retrouve son brouillon");
   await ouvrir();await ouvrirSchemas();
   await panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true}).selectOption(entree.schema.id);
   await p.setViewportSize({width:412,height:860});
+  // M1 : sur téléphone, la fiche du nœud est une section pliée sous le graphe.
+  await panneau.locator("[data-planche-schema-fiche]").evaluate(d=>{d.open=true;});
   await noeud.selectOption("hauteur");
   await curseur.waitFor();
   assert.equal(await curseur.inputValue(),"3");

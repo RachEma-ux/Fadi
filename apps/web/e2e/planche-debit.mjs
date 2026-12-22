@@ -4,13 +4,15 @@
  * - 2 lignes, total 14 m, angles 45 / 45, masse « non évaluée » ; masse volumique sans source → toujours non évaluée ;
  * - tri par colonne ; clic sur une ligne → exactement ses deux occurrences sélectionnées ;
  * - Renuméroter (Alt+Maj+N) → P1, P2 en un pas ; Étiquettes (Alt+Maj+E) → 4 textes ; Effacer (Alt+Maj+W) ;
- * - Exporter (Alt+Maj+X) → CSV « ; » avec BOM.
+ * - Exporter (Alt+Maj+X) → CSV « ; » avec BOM ;
+ * - dans la Planche du bac à sable, Imprimer → une fenêtre, les mêmes lignes, un seul total général à la fin, puis fermeture.
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/planche-debit.mjs
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { imprimer, releverImpressions } from "./lib-impression.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -157,15 +159,11 @@ function aides(page) {
   return { ecran, etat, survoler, cliquer, saisir, consigne, contient, segment, vider };
 }
 
-{
-  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR", acceptDownloads: true });
-  const s = await preparer(ctx, false);
-  const { page } = s;
-  const { etat, survoler, saisir, ecran } = aides(page);
-  await s.ouvrirPlanche();
+/** Cadre 4 × 3 : quatre arêtes, puis Profilés depuis arêtes (100 × 50 mm saisis), onglets par défaut. Rend la vue. */
+async function poserCadre(page) {
+  const { survoler, saisir, ecran } = aides(page);
   const vue = page.locator("[data-planche-vue]");
   await vue.focus();
-  // Cadre 4 × 3 : quatre arêtes, Profilés depuis arêtes (100 × 50 mm saisis), onglets par défaut.
   await page.keyboard.press("l");
   await survoler({ x: 1, y: 1, z: 0 });
   for (const p of ["[0;0;0]", "[4;0;0]", "[4;3;0]", "[0;3;0]", "[0;0;0]"]) await saisir(p);
@@ -183,6 +181,16 @@ function aides(page) {
   await vue.focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press(" ");
+  return vue;
+}
+
+{
+  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR", acceptDownloads: true });
+  const s = await preparer(ctx, false);
+  const { page } = s;
+  const { etat } = aides(page);
+  await s.ouvrirPlanche();
+  const vue = await poserCadre(page);
   // Panneau par son raccourci.
   await vue.focus();
   await page.keyboard.press("Alt+Shift+T");
@@ -232,6 +240,34 @@ function aides(page) {
   check("Alt+Maj+X : CSV avec BOM et séparateur « ; », total 14 m", csv.startsWith("\uFEFF\"Repère(s)\";") && /"Total";"2 ligne\(s\)";4;;14;/.test(csv), csv.slice(0, 120));
   check("aucune commande envoyée (brouillon local)", s.commandes.length === 0, String(s.commandes.length));
   check("aucune erreur JavaScript", s.erreurs.length === 0, s.erreurs.join(" | "));
+  await ctx.close();
+}
+
+// Impression : bouton de la Planche du bac à sable (/sandbox), absent de celle de l'Atelier.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(30000);
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(page, `debit-imprime-${Date.now()}@example.com`, "planche-pass-123", BASE);
+  await page.waitForURL(/\/(projets|accueil)/);
+  await page.goto(`${BASE}/sandbox`);
+  await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  const vue = await poserCadre(page);
+  await vue.focus();
+  await page.keyboard.press("Alt+Shift+T");
+  await page.waitForSelector("[data-planche-debit]");
+  await page.locator("[data-planche-debit-onglet='profiles']").click();
+  await releverImpressions(page);
+  const feuille = await imprimer(page, page.locator("[data-planche-debit-imprimer]"));
+  check("Imprimer : liste des profilés en français, 2 lignes de 6 m et 8 m", feuille?.langue === "fr" && feuille.titre.length > 0
+    && feuille.entetes.length === 8 && feuille.lignes.length === 2
+    && JSON.stringify(feuille.lignes.map((l) => [l[2], l[3], l[4]]).sort()) === JSON.stringify([["2", "3", "6"], ["2", "4", "8"]]), JSON.stringify(feuille));
+  check("Imprimer : total général 4 pièces, 14 m, jamais répété en bas de page", feuille?.total?.[2] === "4" && feuille.total[4] === "14"
+    && feuille.affichagePied === "table-row-group", JSON.stringify({ total: feuille?.total, pied: feuille?.affichagePied }));
+  check("impression : aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   await ctx.close();
 }
 

@@ -116,6 +116,40 @@ export function panneauxDuModele(m: Modele, o: { readonly portee: "tout" | "sele
   return r;
 }
 
+/**
+ * Réservations de quincaillerie (Skrine, M2 : tringle de penderie, paire de coulisses) : groupes `reservation-bois/1`,
+ * comptés par genre et par occurrence physique, jamais comme panneaux. Référence et prix restent « non évalués ».
+ */
+export interface LigneReservationBois {
+  readonly genre: "tringle" | "coulisses";
+  readonly nombre: number;
+}
+export function reservationsBoisDuModele(m: Modele, o: { readonly portee: "tout" | "selection"; readonly selection?: readonly Id[] } = { portee: "tout" }): LigneReservationBois[] {
+  const n = { tringle: 0, coulisses: 0 };
+  const retenues = o.portee === "selection" ? new Set(o.selection ?? []) : null;
+  const parcourir = (c: Contexte, chemin: number, profondeur: number): void => {
+    if (profondeur > 32) return;
+    for (const occ of Object.values(c.occurrences)) {
+      if (chemin === 0 && retenues && !retenues.has(occ.id)) continue;
+      const d = m.definitions[occ.definition];
+      if (!d || d.panneau) continue;
+      const b = d.donnees?.["bois"] as { readonly format?: unknown; readonly genre?: unknown } | undefined;
+      if (b?.format === "reservation-bois/1" && (b.genre === "tringle" || b.genre === "coulisses")) n[b.genre]++;
+      else parcourir(d.contenu, chemin + 1, profondeur + 1);
+    }
+  };
+  parcourir(m.racine, 0, 0);
+  return (["tringle", "coulisses"] as const).filter((g) => n[g] > 0).map((genre) => ({ genre, nombre: n[genre] }));
+}
+/** En-têtes du CSV des réservations : un fichier à part du gabarit de découpe. */
+export const ENTETES_RESERVATIONS_BOIS: readonly string[] = ["Réservation", "Quantité", "Référence", "Prix"];
+const NOMS_RESERVATIONS_CSV = { tringle: "Tringle de penderie", coulisses: "Paire de coulisses" } as const;
+/** CSV des réservations (BOM, « ; ») : quantités relevées, référence et prix « non évalués ». */
+export function csvReservationsBois(lignes: readonly LigneReservationBois[]): string {
+  const corps = lignes.map((l) => [NOMS_RESERVATIONS_CSV[l.genre], String(l.nombre), NON_EVALUE, NON_EVALUE].map(cellule).join(";"));
+  return "\ufeff" + [ENTETES_RESERVATIONS_BOIS.join(";"), ...corps].join("\r\n") + "\r\n";
+}
+
 const arrondi = (x: number) => Math.round(x / 1e-6) * 1e-6;
 const cleChants = (p: MetadonneesPanneau) => COTES_PANNEAU.map((c) => (p.chants[c] ? [c, arrondi(p.chants[c]!.epaisseur), p.chants[c]!.matiere ?? ""] : [c]));
 
@@ -248,23 +282,29 @@ const texteChant = (l: LignePanneau, c: CotePanneau) => {
  */
 export function csvDebitPanneaux(m: Modele, lignes: readonly LignePanneau[]): string {
   const mats = m.annotations?.materiaux ?? {};
-  const entete = ["Repère", "Désignation", "Matière", "Épaisseur (mm)", "Longueur de débit (mm)", "Largeur de débit (mm)", "Quantité", "Fil", "Chant L1", "Chant L2", "Chant l1", "Chant l2"];
-  const corps = lignesExportables(lignes).map((l) =>
-    [
-      l.reperes.join(", "),
-      l.designation,
-      l.materiau ? (mats[l.materiau]?.nom ?? l.materiau) : "",
-      mm1(l.epaisseur),
-      mm1(l.debit.longueur),
-      mm1(l.debit.largeur),
-      String(l.nombre),
-      l.filVerrouille ? l.fil : "libre",
-      ...COTES_PANNEAU.map((c) => texteChant(l, c)),
-    ]
-      .map(cellule)
-      .join(";"),
-  );
-  return "\ufeff" + [entete.join(";"), ...corps].join("\r\n") + "\r\n";
+  const corps = cellulesDebitPanneaux(lignes, (id) => mats[id]?.nom ?? id).map((l) => l.map(cellule).join(";"));
+  return "\ufeff" + [ENTETES_DEBIT_PANNEAUX.join(";"), ...corps].join("\r\n") + "\r\n";
+}
+
+/** En-têtes du gabarit de découpe (CSV et débit imprimable, Skrine). */
+export const ENTETES_DEBIT_PANNEAUX: readonly string[] = ["Repère", "Désignation", "Matière", "Épaisseur (mm)", "Longueur de débit (mm)", "Largeur de débit (mm)", "Quantité", "Fil", "Chant L1", "Chant L2", "Chant l1", "Chant l2"];
+
+/**
+ * Cellules du gabarit de découpe, une ligne par ligne exportable : source unique du CSV et du débit imprimable (Skrine),
+ * qui portent donc les mêmes lignes et les mêmes nombres. `nomMatiere` : nom affiché d'une matière (son id à défaut).
+ */
+export function cellulesDebitPanneaux(lignes: readonly LignePanneau[], nomMatiere: (id: Id) => string): string[][] {
+  return lignesExportables(lignes).map((l) => [
+    l.reperes.join(", "),
+    l.designation,
+    l.materiau ? nomMatiere(l.materiau) : "",
+    mm1(l.epaisseur),
+    mm1(l.debit.longueur),
+    mm1(l.debit.largeur),
+    String(l.nombre),
+    l.filVerrouille ? l.fil : "libre",
+    ...COTES_PANNEAU.map((c) => texteChant(l, c)),
+  ]);
 }
 
 /** Lignes du CSV de découpe : celles dont les cotes sont évaluées (aucune mise à l'échelle). */

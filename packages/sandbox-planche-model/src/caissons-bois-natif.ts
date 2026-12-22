@@ -1,10 +1,10 @@
 /** Raccord à la scène native. Une commande produit un modèle complet, sans écriture intermédiaire. */
 import { poserFacadesNatives, type ParametresFacadesNatives } from "./facades-caisson-natif.js";
 import { definirDynamique } from "./composants-dynamiques.js";
-import { appliquer, contexte, definirDonneesDefinition, effacerEntites, grouperVide, inverserMatrice, remplacerContenuDefinition, remplacerFaces, transformer, type FaceExplicite, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { ajouterSegments, appliquer, contexte, definirDonneesDefinition, effacerEntites, grouperVide, inverserMatrice, remplacerContenuDefinition, remplacerFaces, transformer, type FaceExplicite, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { analyserBoite, poserPanneau } from "./panneaux-bois.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
-import { planCaisson, type CotesCaisson, type PanneauCaisson } from "./caissons-bois.js";
+import { planCaisson, type CotesCaisson, type PanneauCaisson, type ReservationCaisson } from "./caissons-bois.js";
 
 export interface RepereCaisson {
   readonly origine: Vec3;
@@ -21,11 +21,26 @@ export interface MatiereCaisson {
 }
 export type PoseCaisson =
   | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly definition: Id }
-  | { readonly ok: false; readonly motif: "cotes" | "fond" | "repartition" | "assise" | "repere" | "matiere" | "selection" | "assemblage" | "percages" };
+  | { readonly ok: false; readonly motif: "cotes" | "fond" | "repartition" | "assise" | "amenagement" | "repere" | "matiere" | "selection" | "assemblage" | "percages"; readonly colonne?: number };
 
 const NOMS: Readonly<Record<PanneauCaisson["role"], string>> = {
   "joue-gauche": "Joue gauche", "joue-droite": "Joue droite", bas: "Dessous", haut: "Dessus", fond: "Fond", etagere: "Étagère", separation: "Séparation", socle: "Socle", pied: "Pied",
+  "facade-tiroir": "Façade de tiroir", "cote-tiroir": "Côté de tiroir", "arriere-tiroir": "Arrière de tiroir", "fond-tiroir": "Fond de tiroir",
 };
+/** Format des groupes de réservation (Skrine, M2) : quincaillerie non évaluée, comptée à part du débit. */
+export const FORMAT_RESERVATION_BOIS = "reservation-bois/1";
+const NOMS_RESERVATION: Readonly<Record<ReservationCaisson["genre"], string>> = {
+  tringle: "Réservation : tringle (non évaluée)", coulisses: "Réservation : coulisses (non évaluées)",
+};
+/** Arêtes d'une boîte, sans face : une réservation se voit sans masquer les pièces. */
+function aretesBoite(o: readonly [number, number, number], c: readonly [number, number, number]): [Vec3, Vec3][] {
+  const P = (i: number, j: number, k: number) => v3(o[0] + i * c[0], o[1] + j * c[1], o[2] + k * c[2]);
+  const r: [Vec3, Vec3][] = [];
+  for (const a of [0, 1]) for (const b of [0, 1]) {
+    r.push([P(0, a, b), P(1, a, b)], [P(a, 0, b), P(a, 1, b)], [P(a, b, 0), P(a, b, 1)]);
+  }
+  return r;
+}
 const AXES = [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)] as const;
 const QUALIFIE = (x: string, max: number): boolean => x.trim().length > 0 && x.length <= max && !/[\u0000-\u001f\u007f]/.test(x);
 
@@ -88,7 +103,7 @@ export function poserCaissonNatif(
   if (!direct(r)) return { ok: false, motif: "repere" };
   if (!matiereConnue(m, matiere)) return { ok: false, motif: "matiere" };
   const o = dans === undefined ? {} : { dans };
-  const caisson = grouperVide(m, { ...o, genre: "composant", nom: "Caisson" });
+  const caisson = grouperVide(m, { ...o, genre: "composant", nom: c.amenagements ? "Armoire" : "Caisson" });
   let modele = caisson.modele;
   for (const p of plan.panneaux) {
     const e = p.axeEpaisseur;
@@ -101,6 +116,11 @@ export function poserCaissonNatif(
     if (c.fond.mode === "rainure" && (p.role === "joue-gauche" || p.role === "joue-droite" || p.role === "bas" || p.role === "haut")) {
       modele = creuserFond(modele, piece.occurrence, p, c.fond);
     }
+  }
+  for (const r of plan.reservations) {
+    const g = grouperVide(modele, { dans: caisson.occurrence, genre: "groupe", nom: NOMS_RESERVATION[r.genre] });
+    modele = ajouterSegments(g.modele, r.boites.flatMap((b) => aretesBoite(b.origine, b.cotes)), { dans: g.occurrence, sansFaces: true }).modele;
+    modele = definirDonneesDefinition(modele, g.definition, { bois: { format: FORMAT_RESERVATION_BOIS, genre: r.genre, colonne: r.colonne } }).modele;
   }
   const dyn = definirDynamique(modele, caisson.definition, { regles: [], parametres: [
     { nom: "CaissonLargeur", valeur: `${c.largeur} m` }, { nom: "CaissonHauteur", valeur: `${c.hauteur} m` },

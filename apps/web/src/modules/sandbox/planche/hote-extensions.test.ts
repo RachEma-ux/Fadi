@@ -1,9 +1,10 @@
 /** Hôte d'une extension (protocole 1.0, lot 1) : espace isolé durable, limites de temps, arrêt et redémarrage. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, creerExecutantExtension, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
-import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ajouterRectangle, BORNES_EXTENSION, creerExecutantExtension, DEMANDES_EXTENSION, PERMISSIONS_EXTENSION, demandeProtocole, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
+import { creerHoteExtension, type OptionsHoteExtension, type WorkerExtension } from "./hote-extensions";
+import { creerCompteurOccupation, type TempsPage } from "./occupation-extension";
 import type { ExecutionScript, IssueScript } from "./scripts-execution";
 import type { DemandeScript } from "./scripts-planche.worker";
 
@@ -18,6 +19,8 @@ if (!lu3.ok) throw new Error(`extension d'essai du lot 3 refusée : ${lu3.detail
 const ESSAI_COMMANDES: PaquetExtension = lu3.paquet;
 /** Même extension d'essai, avec un autre code (essais des refus). */
 const avecCode = (code: string, permissions = ESSAI_COMMANDES.fiche.permissions): PaquetExtension => ({ ...ESSAI_COMMANDES, fiche: { ...ESSAI_COMMANDES.fiche, permissions }, code });
+/** Un panneau déclaré par la fiche d'essai. */
+const PANNEAU = "releve";
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Fenêtre de saisie de remplacement : retient les demandes, la recette répond ou laisse l'hôte la fermer. */
@@ -133,6 +136,35 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     expect(Date.now() - debut).toBeLessThan(1000);
   });
 
+  it("le temps où la Planche est occupée ne compte pas dans le délai d'une extension qui a répondu", async () => {
+    const occuper = (ms: number) => {
+      for (const fin = Date.now() + ms; Date.now() < fin; );
+    };
+    let muet = false;
+    const creer = (): WorkerExtension => {
+      const w: WorkerExtension = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => {},
+        postMessage: (m) => {
+          const recu = m as { demarrer?: unknown; id?: number };
+          if (recu.demarrer) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } }), 0);
+          // Le dessin occupe le fil plus longtemps que le délai ; la réponse n'est lue que quelques millisecondes après.
+          setTimeout(() => occuper(250), 0);
+          if (!muet) setTimeout(() => setTimeout(() => w.onmessage?.({ data: { protocole: VERSION_PROTOCOLE, sorte: "reponse", id: recu.id, ok: true, resultat: null } }), 5), 0);
+        },
+      };
+      return w;
+    };
+    const h = creerHoteExtension(ESSAI, { creer, delaiEvenementMs: 200 });
+    expect(await h.appeler("evenement", "selection.change", [])).toMatchObject({ genre: "fini" });
+    // Une extension qui ne répond jamais est toujours arrêtée, même si la Planche a été occupée entre-temps.
+    muet = true;
+    const debut = Date.now();
+    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai" });
+    expect(Date.now() - debut).toBeLessThan(1500);
+  });
+
   it("demande sans traitement : erreur nommée du protocole, l'extension reste en marche", async () => {
     const f = faux();
     const h = creerHoteExtension(ESSAI, { creer: f.creer });
@@ -207,6 +239,318 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     expect(await h.appeler("demande", "commande.compter")).toEqual({ genre: "fini", resultat: "fait" });
     await new Promise((r) => setTimeout(r, 5));
     expect(recus).toEqual([{ protocole: VERSION_PROTOCOLE, sorte: "reponse", id: 7, ok: false, resultat: null, erreur: { nom: "demande_inconnue", detail: "serveur.appeler" } }]);
+  });
+});
+
+// Schéma et paramètre de projet de recette (valeurs de test, pas des données de projet).
+const poteaux: SchemaParametrique = { id: "poteaux", nom: "Poteaux (essai)", version: 1, noeuds: [
+  { id: "zero", type: "parametre", valeur: 0 }, { id: "nb", type: "parametre", valeur: 3 }, { id: "pas", type: "parametre", valeur: 2 },
+  { id: "section", type: "parametre", valeur: 0.25 }, { id: "h", type: "lecture", parametre: "Hauteur" },
+  { id: "x", type: "serie", nombre: "nb", debut: "zero", pas: "pas" },
+  { id: "forme", type: "geometrie", forme: "boite", origine: ["x", "zero", "zero"], mesure: ["section", "section", "h"] },
+] };
+const plancheAvecSchema = () => {
+  const p = plancheFausse();
+  const m = modifierAnnotations(modeleVide(), (a) => { a.reglages = { ...REGLAGES_DEFAUT, parametres: { p1: { id: "p1", nom: "Hauteur", valeur: 3 } } }; }).modele;
+  p.etat.modele = enregistrerSchemaParametrique(m, poteaux)!;
+  return p;
+};
+
+/**
+ * Horloge simulée : le temps n'avance que par les minuteurs et par le travail (`travailler`), noté à part. Le compteur
+ * doit retrouver exactement ce travail : une porte qui l'oublie se voit tout de suite.
+ */
+function horloge() {
+  const h = { t: 0, travail: 0 };
+  const vraiImmediat = setImmediate;
+  let n = 0;
+  const file = new Map<number, { quand: number; f: () => void }>();
+  const poser = (f: () => void, ms = 0) => (file.set(++n, { quand: h.t + ms, f }), n);
+  vi.stubGlobal("performance", { now: () => h.t });
+  vi.stubGlobal("setTimeout", poser);
+  vi.stubGlobal("clearTimeout", (id: number) => void file.delete(id));
+  const temps: TempsPage = { maintenant: () => h.t, apresTaches: (f) => void poser(f), image: (f) => void poser(() => f(h.t)) };
+  const travailler = (ms: number) => {
+    h.t += ms;
+    h.travail += ms;
+  };
+  /** Joue les minuteurs jusqu'à `fin`, ou jusqu'à ce que `arret` soit vrai. */
+  const jouer = async (fin: number, arret: () => boolean = () => false) => {
+    while (!arret()) {
+      await new Promise((r) => vraiImmediat(r));
+      let id = 0;
+      for (const [k, x] of file) if (!id || x.quand < file.get(id)!.quand) id = k;
+      const x = file.get(id);
+      if (!x || x.quand > fin) {
+        h.t = Math.max(h.t, fin);
+        return;
+      }
+      file.delete(id);
+      h.t = Math.max(h.t, x.quand);
+      x.f();
+    }
+    await new Promise((r) => vraiImmediat(r));
+  };
+  return { h, temps, travailler, jouer };
+}
+
+/** Extension de remplacement : chaque message met 1 ms à arriver, et sa lecture coûte `lecture` ms à la page. */
+interface Fausse {
+  readonly demander: (nom: string, donnees?: unknown) => void;
+  readonly finir: (id: number) => void;
+}
+function extension(o: { readonly surAppel: (x: Fausse, appel: { id: number; nom: string }) => void; readonly surReponse?: (x: Fausse, reponse: { id: number; resultat: unknown }) => void; readonly lire?: () => void; readonly envoi?: () => void }) {
+  const etat = { crees: 0, demandes: 0, appels: [] as string[] };
+  const creer = (): WorkerExtension => {
+    etat.crees++;
+    let mort = false;
+    const rendre = (data: unknown) => void setTimeout(() => !mort && w.onmessage?.({ get data() { o.lire?.(); return data; } }), 1);
+    const x: Fausse = {
+      demander: (nom, donnees = null) => rendre(demandeProtocole(++etat.demandes, nom, donnees)),
+      finir: (id) => rendre({ protocole: VERSION_PROTOCOLE, sorte: "reponse", id, ok: true, resultat: null }),
+    };
+    const w: WorkerExtension = {
+      onmessage: null,
+      onerror: null,
+      terminate: () => void (mort = true),
+      postMessage: (m) => {
+        const recu = m as { demarrer?: unknown; sorte?: string; id: number; nom: string; resultat: unknown };
+        o.envoi?.();
+        if (recu.demarrer) return rendre({ demarre: true, erreur: null });
+        if (recu.sorte === "reponse") return o.surReponse?.(x, recu);
+        etat.appels.push(recu.nom);
+        o.surAppel(x, recu);
+      },
+    };
+    return w;
+  };
+  return { etat, creer };
+}
+
+describe("compteur d'occupation : rien n'échappe au plafond, à l'horloge simulée", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  const PLAFOND = BORNES_EXTENSION.plafondOccupationMs, FENETRE = BORNES_EXTENSION.fenetreOccupationMs;
+  const TOUTES = [...PERMISSIONS_EXTENSION];
+  const luPanneau = validerPaquetExtension(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../e2e/donnees/essai-panneau.fadi-addon.json", import.meta.url)), "utf8")));
+  if (!luPanneau.ok) throw new Error(luPanneau.detail);
+  const paquet: PaquetExtension = { ...luPanneau.paquet, fiche: { ...luPanneau.paquet.fiche, permissions: TOUTES }, code: "" };
+  const dix = (f: () => void) => { for (let i = 0; i < 10; i++) f(); };
+  const polygone = { polygones: [{ exterieur: [[0, 0], [2, 0], [2, 3], [0, 3]] }] };
+  /** Planche où chaque lecture du modèle, ou chaque calcul géométrique, prend 20 ms. */
+  const planche = (travailler: (ms: number) => void): AccesPlanche => {
+    const plans: AdaptateurPlans = { coupe: () => [], projection: () => [], union: (ps) => (travailler(20), [...ps]) };
+    return { ...plancheFausse().acces, modele: () => (travailler(20), modeleVide()), booleens: () => ({ union: (a) => a, difference: (a) => a, intersection: (a) => a, plans }) };
+  };
+  const monter = (e: ReturnType<typeof extension>, x: ReturnType<typeof horloge>, plus: Partial<OptionsHoteExtension> = {}) => {
+    const compteur = creerCompteurOccupation({ temps: x.temps });
+    const surBlocage = vi.fn();
+    return { compteur, surBlocage, hote: creerHoteExtension(paquet, { creer: e.creer, acces: planche(x.travailler), chargerGeometrie: () => Promise.resolve(), compteur, surBlocage, ...plus }) };
+  };
+  /** Arrêtée une fois, au plafond, et plus aucun appel n'atteint l'extension ensuite. */
+  const arretDefinitif = async (m: ReturnType<typeof monter>, e: ReturnType<typeof extension>, x: ReturnType<typeof horloge>) => {
+    expect(m.surBlocage).toHaveBeenCalledTimes(1);
+    expect(x.h.travail).toBeGreaterThanOrEqual(PLAFOND * 0.98);
+    expect(x.h.travail).toBeLessThan(PLAFOND * 1.02 + 400);
+    expect(m.hote.enMarche()).toBe(false);
+    const { crees } = e.etat, appels = e.etat.appels.length;
+    const issues = [m.hote.appeler("evenement", "modele.change"), m.hote.appeler("demande", "panneau.releve.etat"), m.hote.appeler("demande", "commande.essai")];
+    await x.jouer(x.h.t + 2 * FENETRE);
+    expect(await Promise.all(issues)).toEqual([{ genre: "arrete" }, { genre: "arrete" }, { genre: "arrete" }]);
+    expect([e.etat.crees, e.etat.appels.length]).toEqual([crees, appels]);
+    m.compteur.relancer();
+    void m.hote.appeler("demande", "commande.essai");
+    await x.jouer(x.h.t + 10);
+    expect(e.etat.crees).toBe(crees + 1);
+  };
+
+  for (const sorte of ["evenement", "demande"] as const)
+    for (const [nom, donnees] of [["modele.lire", null], ["geometrie.union", polygone]] as const)
+      it(`rafale de ${nom} dans un appel (${sorte})`, async () => {
+        const x = horloge();
+        const e = extension({ surAppel: (f) => dix(() => f.demander(nom, donnees)), surReponse: (f) => f.demander(nom, donnees) });
+        const m = monter(e, x);
+        void m.hote.appeler(sorte, "essai");
+        await x.jouer(200_000, () => m.compteur.bloque());
+        expect(x.h.t).toBeLessThan(FENETRE);
+        await arretDefinitif(m, e, x);
+      });
+
+  it("rafale pendant une fenêtre de saisie ouverte ; l'attente de la personne, elle, ne compte pas", async () => {
+    const demande = { titre: "T", champs: [{ id: "a", libelle: "A", genre: "case" }] };
+    for (const rafale of [false, true]) {
+      const x = horloge();
+      let appel = 0;
+      const e = extension({ surAppel: (f, a) => { appel = a.id; f.demander("saisie.demander", demande); if (rafale) dix(() => f.demander("modele.lire")); }, surReponse: (f) => (rafale ? f.demander("modele.lire") : f.finir(appel)) });
+      const fermer = vi.fn();
+      const m = monter(e, x, { saisir: () => ({ reponse: new Promise((r) => void setTimeout(() => r({ a: true }), 600_000)), fermer }) });
+      let issue: unknown;
+      void m.hote.appeler("demande", "essai").then((i) => (issue = i));
+      await x.jouer(700_000, () => issue !== undefined);
+      expect(issue).toMatchObject({ genre: rafale ? "arrete" : "fini" });
+      if (rafale) { expect(fermer).toHaveBeenCalled(); await arretDefinitif(m, e, x); }
+      else expect(m.compteur.total()).toBe(0);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("messages lourds hors de tout appel : leur lecture compte en entier", async () => {
+    const x = horloge();
+    const e = extension({ surAppel: (f, a) => { f.finir(a.id); f.demander("journal.afficher", { ligne: "x" }); }, surReponse: (f) => f.demander("journal.afficher", { ligne: "x" }), lire: () => x.travailler(100) });
+    const m = monter(e, x);
+    void m.hote.appeler("demande", "essai");
+    await x.jouer(200_000, () => m.compteur.bloque());
+    await arretDefinitif(m, e, x);
+  });
+
+  it("une page de panneau qui relance son action quel que soit le résultat, avec un redessin de 300 ms : un seul arrêt", async () => {
+    const x = horloge();
+    const e = extension({ surAppel: (f, a) => { f.demander("panneau.ouvrir", { panneau: PANNEAU }); f.finir(a.id); } });
+    // Le redessin que l'action provoque se fait après le message, dans une tâche à part.
+    const m = monter(e, x, { panneau: { envoyer: () => true, ouvrir: () => (setTimeout(() => x.travailler(300), 0), true) } });
+    let encore = true;
+    const relancer = (): unknown => encore && m.hote.appeler("demande", `panneau.${PANNEAU}.etat`).then(() => setTimeout(relancer, 1));
+    relancer();
+    await x.jouer(400_000, () => m.surBlocage.mock.calls.length > 0);
+    const travail = x.h.travail;
+    await x.jouer(x.h.t + 500);
+    expect(x.h.travail - travail).toBeLessThanOrEqual(300);
+    expect(m.surBlocage).toHaveBeenCalledTimes(1);
+    expect(travail).toBeLessThan(PLAFOND * 1.02 + 400);
+    encore = false;
+    await x.jouer(x.h.t + 10);
+  });
+
+  it("les appels déjà en file ne prennent pas le relais de celui qui est arrêté", async () => {
+    const x = horloge();
+    const e = extension({ surAppel: (f) => dix(() => f.demander("modele.lire")), surReponse: (f) => f.demander("modele.lire") });
+    const m = monter(e, x);
+    const issues = Array.from({ length: 8 }, () => m.hote.appeler("evenement", "modele.change"));
+    await x.jouer(400_000, () => m.compteur.bloque());
+    await x.jouer(x.h.t + 100);
+    expect(await Promise.all(issues)).toEqual(issues.map(() => ({ genre: "arrete" })));
+    expect(e.etat.appels).toEqual(["modele.change"]);
+    await arretDefinitif(m, e, x);
+  });
+
+  it("gestes d'outil enchaînés et minuteries enchaînées : même compteur", async () => {
+    for (const nom of ["outil.essai.deplacement", "minuterie"]) {
+      const x = horloge();
+      let appel = 0, reste = 0;
+      const e = extension({ surAppel: (f, a) => { appel = a.id; reste = 100; f.demander("modele.lire"); }, surReponse: (f) => {
+        if (reste-- > 0) return f.demander(reste === 0 && nom === "minuterie" ? "minuterie.armer" : "modele.lire", reste === 0 ? { delaiMs: 0 } : null);
+        f.finir(appel);
+      } });
+      const m = monter(e, x);
+      const bouger = (): unknown => m.hote.appeler("demande", nom).then((i) => i.genre === "fini" && nom !== "minuterie" && bouger());
+      bouger();
+      await x.jouer(400_000, () => m.compteur.bloque());
+      await arretDefinitif(m, e, x);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("une extension ne lance aucune commande, action ou geste elle-même : la demande est refusée, aucun appel ne part", async () => {
+    const x = horloge();
+    const recues: unknown[] = [];
+    let appel = 0;
+    const noms = ["commande.essai", "outil.essai.clic", "panneau.releve.etat"];
+    const e = extension({ surAppel: (f, a) => { appel = a.id; for (const n of noms) f.demander(n); }, surReponse: (f, r) => { if (recues.push((r as { erreur?: unknown }).erreur) === noms.length) f.finir(appel); } });
+    void monter(e, x).hote.appeler("demande", "commande.essai");
+    await x.jouer(30_000);
+    expect(recues).toEqual(noms.map((detail) => ({ nom: "demande_inconnue", detail })));
+    expect(e.etat.appels).toEqual(["commande.essai"]);
+  });
+
+  it("une extension mesurée n'est jamais arrêtée : 200 ms de demandes par seconde pendant cinq minutes", async () => {
+    const x = horloge();
+    let appel = 0, reste = 0;
+    const e = extension({ surAppel: (f, a) => { appel = a.id; reste = 10; f.demander("modele.lire"); }, surReponse: (f) => {
+      if (reste-- > 0) return f.demander(reste === 0 ? "minuterie.armer" : "modele.lire", reste === 0 ? { delaiMs: 1000 } : null);
+      f.finir(appel);
+    } });
+    const surEcheance = vi.fn();
+    const m = monter(e, x, { surEcheance });
+    void m.hote.appeler("evenement", "selection.change");
+    await x.jouer(300_000);
+    expect(m.surBlocage).not.toHaveBeenCalled();
+    expect(surEcheance.mock.calls.length).toBeGreaterThan(200);
+  });
+
+  // ——— Toute porte est reliée au compteur : ce que chacune fait faire à la page est compté, à la milliseconde près.
+  /** Ce que chaque demande du protocole reçoit ici ; une demande nouvelle sans ligne fait échouer l'essai. */
+  const DONNEES: Record<string, unknown> = {
+    "message.afficher": { texte: "a", genre: "info" },
+    "saisie.demander": { titre: "T", champs: [{ id: "a", libelle: "A", genre: "case" }] },
+    "fichiers.ouvrir": { titre: "T", extensions: [".txt"] },
+    "fichiers.enregistrer": { nom: "a.txt", texte: "abc" },
+    "panneau.envoyer": { panneau: PANNEAU, donnees: 1 },
+    "panneau.ouvrir": { panneau: PANNEAU },
+    "minuterie.armer": { delaiMs: 5 },
+    "geometrie.union": polygone,
+    "schemas.executer": { id: "poteaux" },
+    "modele.modifier": { fonction: "ligne", arguments: [[0, 0, 0], [1, 0, 0]] },
+    "journal.afficher": { ligne: "x" },
+  };
+  it.each(Object.keys(DEMANDES_EXTENSION))("porte « %s » : tout le travail est compté", async (nom) => {
+    const x = horloge();
+    const cout = <T,>(v: T): T => (x.travailler(7), v);
+    // Chaque réponse de la personne ou d'un module arrive plus tard ; chaque appel à la Planche coûte 7 ms, ainsi que la lecture d'un message.
+    const plusTard = <T,>(v: T) => new Promise<T>((r) => void setTimeout(() => r(v), 50));
+    const fichier = { nom: "a.txt", get texte() { return cout("abc"); } };
+    // Exhaustif : une option nouvelle de l'hôte (donc une porte nouvelle) doit être ajoutée ici, sinon les types échouent.
+    const options: Required<Omit<OptionsHoteExtension, "creer" | "compteur" | "delaiCommandeMs" | "delaiEvenementMs" | "libelleEcheance" | "surBlocage">> = {
+      acces: new Proxy({ ...plancheAvecSchema().acces, booleens: planche(x.travailler).booleens! }, { get: (cible, cle) => { const v = Reflect.get(cible, cle) as unknown; return typeof v === "function" ? (...a: unknown[]) => cout((v as (...x: unknown[]) => unknown)(...a)) : v; } }),
+      chargerGeometrie: () => plusTard(null),
+      surJournal: () => cout(undefined),
+      surEcheance: () => cout(undefined),
+      surAvis: () => cout(undefined),
+      saisir: () => cout({ reponse: plusTard({ a: true }), fermer: () => undefined }),
+      fichiers: { ouvrir: () => cout({ reponse: plusTard(fichier), fermer: () => undefined }), enregistrer: () => cout({ reponse: plusTard(true), fermer: () => undefined }) },
+      panneau: { envoyer: () => cout(true), ouvrir: () => cout(true) },
+      lancerScript: (d) => {
+        const r = executerScript(d.code, d.modele, d.lectureSchema ? { lectureSchema: d.lectureSchema } : {});
+        return cout({ issue: plusTard<IssueScript>({ genre: "fini", modele: r.erreur ? null : r.modele, journal: r.journal, crees: r.crees, erreur: r.erreur }), arreter: () => undefined });
+      },
+    };
+    let appel = 0, servie = false;
+    const e = extension({ surAppel: (f, a) => { appel = a.id; if (a.nom === "essai") f.demander(nom, DONNEES[nom] ?? null); else f.finir(a.id); }, surReponse: (f, r) => { servie = (r as { ok?: boolean }).ok === true; f.finir(appel); }, lire: () => x.travailler(7), envoi: () => x.travailler(3) });
+    // Sans la sonde qui mesure la suite d'un travail : chaque porte doit compter par elle-même.
+    const compteur = creerCompteurOccupation({ temps: { maintenant: x.temps.maintenant, apresTaches: () => undefined } });
+    const issue = creerHoteExtension(paquet, { creer: () => cout(e.creer()), compteur, ...options }).appeler("demande", "essai");
+    await x.jouer(1000);
+    expect((await issue).genre).toBe("fini");
+    // Les demandes données ci-dessus sont servies jusqu'au bout, leur suite différée comprise.
+    if (nom in DONNEES) expect(servie).toBe(true);
+    expect(x.h.travail).toBeGreaterThanOrEqual(28);
+    expect(compteur.total()).toBe(x.h.travail);
+  });
+
+  it("porte de la panne : ce qui se fait quand l'espace isolé tombe est compté", async () => {
+    const x = horloge();
+    let w: WorkerExtension | null = null;
+    const e = extension({ surAppel: (f) => { f.demander("saisie.demander", DONNEES["saisie.demander"]); setTimeout(() => w!.onerror?.(new Event("error")), 20); } });
+    const compteur = creerCompteurOccupation({ temps: { maintenant: x.temps.maintenant, apresTaches: () => undefined } });
+    const hote = creerHoteExtension(paquet, { creer: () => (w = e.creer()), compteur, saisir: () => ({ reponse: new Promise(() => undefined), fermer: () => x.travailler(40) }) });
+    const issue = hote.appeler("demande", "essai");
+    await x.jouer(1000);
+    expect(await issue).toEqual({ genre: "panne" });
+    expect([x.h.travail, compteur.total()]).toEqual([40, 40]);
+  });
+
+  it("les portes de la Planche elle-même : page du panneau et compteur prêté à chaque hôte", () => {
+    const lire = (f: string) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8");
+    const installees = lire("./extensions-installees.tsx"), hote = lire("./hote-extensions.ts"), page = lire("./Planche.tsx");
+    // Une seule écoute de messages, et elle passe par la porte ; la réponse aussi.
+    expect(installees.match(/addEventListener\("message"/g)).toHaveLength(1);
+    expect(installees).toContain("porte(() => traiter(e.data))");
+    expect(installees.match(/e\.data/g)).toHaveLength(1);
+    // Un message du Worker n'est lu que dans la porte.
+    expect(hote.match(/onmessage = \(e\)/g)).toHaveLength(1);
+    expect(hote).toContain("w.onmessage = (e) => porte(() => recevoir(e.data));");
+    // Un seul endroit crée un hôte, avec le compteur gardé par la Planche ; un seul relance, au bouton.
+    expect(page.match(/creerHoteExtension\(/g)).toHaveLength(1);
+    expect(page).toContain("compteur: compteurExtension(id),");
+    expect(page.match(/\.relancer\(\)/g)).toHaveLength(1);
   });
 });
 
@@ -739,19 +1083,6 @@ planche.sur("commande.autre", () => essayer(() => planche.panneau.envoyer("autre
 });
 
 describe("hôte d'une extension — protocole 1.15 : appel d'un schéma enregistré (A14.3, CG-9)", () => {
-  // Schéma et paramètre de projet de recette (valeurs de test, pas des données de projet).
-  const poteaux: SchemaParametrique = { id: "poteaux", nom: "Poteaux (essai)", version: 1, noeuds: [
-    { id: "zero", type: "parametre", valeur: 0 }, { id: "nb", type: "parametre", valeur: 3 }, { id: "pas", type: "parametre", valeur: 2 },
-    { id: "section", type: "parametre", valeur: 0.25 }, { id: "h", type: "lecture", parametre: "Hauteur" },
-    { id: "x", type: "serie", nombre: "nb", debut: "zero", pas: "pas" },
-    { id: "forme", type: "geometrie", forme: "boite", origine: ["x", "zero", "zero"], mesure: ["section", "section", "h"] },
-  ] };
-  const plancheAvecSchema = () => {
-    const p = plancheFausse();
-    const m = modifierAnnotations(modeleVide(), (a) => { a.reglages = { ...REGLAGES_DEFAUT, parametres: { p1: { id: "p1", nom: "Hauteur", valeur: 3 } } }; }).modele;
-    p.etat.modele = enregistrerSchemaParametrique(m, poteaux)!;
-    return p;
-  };
   /** Worker de script de remplacement : le même code, dans le fil des tests, après `attente` ms ; ou jamais (`muet`). */
   const scripts = (o: { attente?: number; muet?: boolean } = {}) => {
     const lances: DemandeScript[] = [];

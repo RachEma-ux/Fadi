@@ -1,12 +1,38 @@
 import { useEffect, useMemo, useState } from "react";
-import { cleFaceMetre, cleOccurrenceMetre, csvNomenclature, nomenclaturesMetre,
-  type GrouperComposantsMetre, type Id, type Modele, type PorteeMetre } from "@parcours/sandbox-planche-model";
+import { cleFaceMetre, cleOccurrenceMetre, csvNomenclature, nomenclaturesMetre, tableauHtml, tableauMarkdown,
+  type GrouperComposantsMetre, type Id, type Modele, type PorteeMetre, type TableauExport } from "@parcours/sandbox-planche-model";
+import { NOMBRES } from "../../../lib/i18n";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
 
 export type OngletMetres = "metres" | "matieres" | "composants" | "parois" | "enveloppe";
 export type InventaireVisible = { readonly faces: ReadonlySet<string>; readonly occurrences: ReadonlySet<string> };
-const fmt = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-CH" : "en-GB", { maximumFractionDigits: 3 });
-const fmtCsv = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-CH" : "en-GB", { useGrouping: false, maximumFractionDigits: 3 });
+// Écran : nombres en français (NOMBRES), écrits à l'anglaise par la traduction de l'affichage.
+const fmt = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
+// Fichiers (CSV, HTML, Markdown) : jamais relus par la traduction, ils suivent la langue de l'interface.
+const fmtCsv = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-CH" : "en-GB", { useGrouping: false, maximumFractionDigits: 3 }); // nombres-fichier
+const PICTO_CSV = { source: "tabler", nom: "file-type-csv", teinte: "objets" } as const;
+const PICTO_HTML = { source: "tabler", nom: "file-type-html", teinte: "objets" } as const;
+const PICTO_MARKDOWN = { source: "tabler", nom: "file-description", teinte: "objets" } as const;
+export type FormatNomenclature = "csv" | "html" | "markdown";
+const TYPES: Readonly<Record<FormatNomenclature, string>> = {
+  csv: "text/csv;charset=utf-8", html: "text/html;charset=utf-8", markdown: "text/markdown;charset=utf-8",
+};
+const EXTENSIONS: Readonly<Record<FormatNomenclature, string>> = { csv: "csv", html: "html", markdown: "md" };
+
+/** F11 · fichier d'une nomenclature : mêmes lignes et mêmes nombres dans les trois formats (les occurrences d'un composant :
+ * clés de chemin au CSV, noms en HTML et en Markdown). */
+export function fichierNomenclature(format: FormatNomenclature, tableau: TableauExport, onglet: string): { contenu: string; nom: string; type: string } {
+  const contenu = format === "csv" ? csvNomenclature(tableau.entetes, [...tableau.lignes, ...(tableau.total ? [tableau.total] : [])])
+    : format === "html" ? tableauHtml(tableau) : tableauMarkdown(tableau);
+  return { contenu, nom: `${onglet}.${EXTENSIONS[format]}`, type: TYPES[format] };
+}
+/** Occurrences d'une ligne dans un document lu (HTML, Markdown) : les noms affichés à l'écran, les identiques comptés. */
+export function nomsOccurrences(occurrences: readonly { readonly nom: string }[]): string {
+  const parNom = new Map<string, number>();
+  for (const o of occurrences) parNom.set(o.nom, (parNom.get(o.nom) ?? 0) + 1);
+  return [...parNom].map(([nom, n]) => n > 1 ? `${nom} × ${n}` : nom).join(", ");
+}
 const ordre = new Intl.Collator(LANGUE_INTERFACE === "fr" ? "fr" : "en", { numeric: true, sensitivity: "base" });
 const groupement = (v: string): GrouperComposantsMetre => v.startsWith("attr:")
   ? { genre: "attribut", nom: v.slice(5) }
@@ -21,7 +47,7 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
   onglet: "matieres" | "composants"; modele: Modele; portee: "tout" | "selection"; selection: readonly Id[]; chemin: readonly Id[];
   visible: InventaireVisible | undefined; nombreChoisis: number; onPortee: (v: "tout" | "selection") => void;
   onMontrer: (f?: readonly string[], o?: readonly string[]) => void;
-  onExporter: (csv: string, nom: string) => void;
+  onExporter: (contenu: string, nom: string, type: string) => void;
 }) {
   const [seule, setSeule] = useState(false);
   const [groupe, setGroupe] = useState("definition");
@@ -46,14 +72,17 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
   const objetsTotaux = new Set(matieres.flatMap((l)=>l.objets.map(cleOccurrenceMetre))).size;
   const occurrencesTotales = composants.reduce((a,l)=>a+l.occurrences.length,0);
   const definitionsTotales = new Set(composants.flatMap((l)=>l.definitions)).size;
-  const exporte = () => {
+  const exporte = (format: FormatNomenclature) => {
     const data = onglet === "matieres"
       ? matieres.map((l) => [nomMat(l),fmtCsv.format(l.surface),l.faces.length,l.objets.length])
-      : composants.map((l) => [valeurComp(l),l.occurrences.length,l.definitions.length,l.occurrences.map((o) => cleOccurrenceMetre(o.chemin)).join(" | ")]);
+      : composants.map((l) => [valeurComp(l),l.occurrences.length,l.definitions.length,
+        // Le CSV garde ses clés de chemin ; un document fait pour être lu porte les noms.
+        format === "csv" ? l.occurrences.map((o) => cleOccurrenceMetre(o.chemin)).join(" | ") : nomsOccurrences(l.occurrences)]);
     const total = onglet === "matieres"
       ? [t("planche.metres.total"),fmtCsv.format(surfaceTotale),facesTotales,objetsTotaux]
       : [t("planche.metres.total"),occurrencesTotales,definitionsTotales,""];
-    onExporter(csvNomenclature(entetes,[...data,total]), `${onglet}.csv`);
+    const f = fichierNomenclature(format, { titre: t(`planche.f11.lot.titre.${onglet}`), langue: LANGUE_INTERFACE, entetes, lignes: data, total }, onglet);
+    onExporter(f.contenu, f.nom, f.type);
   };
   const ex = onglet === "matieres" ? matieres.length : composants.length;
   return <section data-planche-f11-nomenclature={onglet} className="planche-metres planche-nomenclatures">
@@ -106,6 +135,11 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
         </tbody>
       </table>
     </div>}
-    <button type="button" data-planche-f11-csv onClick={exporte} disabled={!ex || n.tronquee}>{t("planche.metres.csv")}</button>
+    {/* Trois exports sur une seule ligne quand la place le permet (390 px compris), sinon à la ligne. */}
+    <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.f11.lot.exports")} data-planche-f11-exports>
+      <button type="button" data-planche-f11-csv onClick={() => exporte("csv")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_CSV} /> {t("planche.metres.csv")}</button>
+      <button type="button" data-planche-f11-html onClick={() => exporte("html")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_HTML} /> {t("planche.f11.lot.html")}</button>
+      <button type="button" data-planche-f11-markdown onClick={() => exporte("markdown")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_MARKDOWN} /> {t("planche.f11.lot.markdown")}</button>
+    </div>
   </section>;
 }

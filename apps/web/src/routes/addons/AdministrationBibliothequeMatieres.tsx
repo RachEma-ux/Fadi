@@ -18,6 +18,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BORNES_MATIERES } from "@parcours/sandbox-planche-model";
 import { bibliothequeAdminApi, enBase64, matieresAdminApi, refusFichier, type EssaiMatieres, type ImageJointe } from "../../lib/bibliotheque-admin";
+import { NOMBRES } from "../../lib/i18n";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../../modules/sandbox/messages";
 import { produireManquants } from "../../modules/sandbox/planche/producteur-derives";
 import { deposerDerive, lireTexture } from "../../modules/sandbox/planche/textures-client";
@@ -47,7 +48,8 @@ async function empreinteFichier(f: Blob): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()));
   return Array.from(h, (x) => x.toString(16).padStart(2, "0")).join("");
 }
-const mm = (m: number): string => Math.round(m * 1000).toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-CH").replace(/[\u2019']/g, "\u202f");
+// Nombres d'interface en français (NOMBRES) : la traduction de l'affichage les écrit à l'anglaise.
+const mm = (m: number): string => Math.round(m * 1000).toLocaleString(NOMBRES);
 const nomSur = (n: string, defaut: string): string => n.replace(/[\\/\u0000-\u001f]/g, "_").replace(/^\./, "_").slice(0, 80) || defaut;
 const ko = (octets: number): string => (octets < 1024 ? t("extensions.fichier.taille.octets", { n: String(octets) }) : t("extensions.fichier.taille.ko", { n: String(Math.round(octets / 102.4) / 10).replace(".", LANGUE_INTERFACE === "en" ? "." : ",") }));
 

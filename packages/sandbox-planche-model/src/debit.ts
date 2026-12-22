@@ -207,12 +207,30 @@ export function texteSourceDebit(s: SourceSection): string {
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const cellule = (v: string | number | null) => (v === null ? `"${NON_EVALUEE}"` : typeof v === "number" ? String(v) : `"${v.replace(/"/g, '""')}"`);
 
+/** En-têtes du CSV de la liste des profilés (gabarit de fichier, en français). */
+export const ENTETES_DEBIT_PROFILES: readonly string[] = ["Repère(s)", "Désignation", "Nombre (u)", "Longueur unitaire (m)", "Longueur totale (m)", "Angles de coupe (°)", "Source", "Masse (kg)"];
+
+/**
+ * Cellules de la liste des profilés : source unique du CSV et du débit imprimable (Skrine). Les nombres restent des
+ * nombres (arrondis au millième), une masse absente vaut `null` (non évaluée), la source reste structurée pour être
+ * écrite par l'appelant. Pied : nombre de lignes, pièces et longueur totale.
+ */
+export function cellulesDebit(lignes: readonly LigneDebit[]): {
+  readonly lignes: readonly (readonly [string, string, number, number, number, string, SourceSection, number | null])[];
+  readonly total: { readonly lignes: number; readonly pieces: number; readonly longueur: number };
+} {
+  return {
+    lignes: lignes.map((l) => [l.reperes.join(", "), l.designation, l.nombre, r3(l.longueurUnitaire), r3(l.longueurTotale), `${r3(l.angles[0])} / ${r3(l.angles[1])}`, l.source, l.masse === null ? null : r3(l.masse)] as const),
+    total: { lignes: lignes.length, pieces: lignes.reduce((s, l) => s + l.nombre, 0), longueur: r3(lignes.reduce((s, l) => s + l.longueurTotale, 0)) },
+  };
+}
+
 /** CSV de la liste (comme l'Atelier) : BOM, séparateur « ; », point décimal, en-tête avec unités, ligne de total. */
 export function csvDebit(lignes: readonly LigneDebit[]): string {
-  const entete = ["Repère(s)", "Désignation", "Nombre (u)", "Longueur unitaire (m)", "Longueur totale (m)", "Angles de coupe (°)", "Source", "Masse (kg)"];
-  const corps = lignes.map((l) => [l.reperes.join(", "), l.designation, l.nombre, r3(l.longueurUnitaire), r3(l.longueurTotale), `${r3(l.angles[0])} / ${r3(l.angles[1])}`, texteSourceDebit(l.source), l.masse === null ? null : r3(l.masse)].map(cellule).join(";"));
-  const total = ["Total", `${lignes.length} ligne(s)`, lignes.reduce((s, l) => s + l.nombre, 0), "", r3(lignes.reduce((s, l) => s + l.longueurTotale, 0)), "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
-  return "﻿" + [entete.map((c) => cellule(c)).join(";"), ...corps, total].join("\r\n") + "\r\n";
+  const c = cellulesDebit(lignes);
+  const corps = c.lignes.map(([r, d, n, u, lt, a, src, m]) => [r, d, n, u, lt, a, texteSourceDebit(src), m].map(cellule).join(";"));
+  const total = ["Total", `${c.total.lignes} ligne(s)`, c.total.pieces, "", c.total.longueur, "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
+  return "\ufeff" + [ENTETES_DEBIT_PROFILES.map((x) => cellule(x)).join(";"), ...corps, total].join("\r\n") + "\r\n";
 }
 
 /**
