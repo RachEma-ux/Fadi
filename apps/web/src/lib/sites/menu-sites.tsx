@@ -7,6 +7,7 @@
  * Le module fournit ce qu'il sait du lieu (Planche : son Emplacement ; GeoData : le centre de la carte et le contour du
  * site privé actif) par `etatModule` (`contour-site.ts`), et reçoit le site ouvert par `onOuvert`. Rien n'est inventé : ce que le module ne connaît pas reste « non évalué ».
  */
+import { createPortal } from "react-dom";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NATURES_TRAVAUX, type FicheSite, type LienSite, type MotifUniteParcelle, type NatureTravaux } from "@parcours/domain-model";
 import { adresseExport, contenuDe, creerSite, ErreurSites, importerSite, lierSite, lireSite, listerSites, sauvegarderSite, sauvegarderSiteSous, type ContenuSiteTransmis, type ResumeSite, type SiteOuvert } from "./client";
@@ -212,7 +213,8 @@ export function useSitesProjet({ lien, etatModule, onOuvert }: OptionsSitesProje
   const fenetres = (
     <>
       <input ref={fichier} type="file" accept=".json,application/json" hidden onChange={(e) => { lireFichier(e.target.files?.[0]); e.target.value = ""; }} data-sites-fichier />
-      {!dialogue && notification && <p className="sites-notification" role={notification.erreur ? "alert" : "status"} data-sites-motif={notification.motif}>{notification.texte}</p>}
+      {/* Hors de la page hôte : ses barres d'outils flottantes couvraient le message. */}
+      {!dialogue && notification && createPortal(<p className="sites-notification" role={notification.erreur ? "alert" : "status"} data-sites-motif={notification.motif}>{notification.texte}</p>, document.fullscreenElement ?? document.body)}
       {dialogue === "ouvrir" && <DialogueOuvrir occupe={occupe} erreur={note?.erreur ? note : null} onOuvrir={ouvrirId} onFermer={() => ouvrirDialogue(null)} />}
       {(dialogue === "nouveau" || dialogue === "sauvegarder-sous") && (
         <DialogueFiche

@@ -91,6 +91,8 @@ async function attendreMotif(page, langue, motif, historique = false) {
     { selecteur, texte },
   );
   await motifAffiche.dispose();
+  // Posé hors de la page hôte : les barres flottantes de GeoData ne peuvent plus le couvrir.
+  assert.equal(await page.locator(selecteur).evaluate(e => e.parentElement === document.body), true, "message au-dessus des barres d'outils");
 }
 
 async function lireJson(page, chemin) {
