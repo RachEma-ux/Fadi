@@ -48,12 +48,19 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * conventions graphiques indispensables au format (hauteur, rotation et justification d'un texte, qui n'existent pas
  * dans l'exemple) sont nommées dans `conventions` : ce sont des réglages d'affichage, pas des données du projet.
  *
+ * Façades (version 6) : les baies du corpus sont celles du projet retenu (`SOURCE_FACADE_P118`, statut
+ * `STATUT_FACADE_P118`), sur les murs de façade et poteaux du tracé corrigé de 1 cm. Pour un niveau dont les baies portent
+ * la clé `role` de cette source, `rapport.facade` rappelle la source et son statut, liste les motifs écrits par la source
+ * (`roles`), les baies de façade croisées par un bout de mur ou par un poteau de source (signalé, jamais corrigé) et les
+ * éléments de façade du projet retenu que studio-document/1 ne représente pas (`nonRepresentes`). La clé `role` est
+ * déclarée absente avec sa raison.
+ *
  * Version : `VERSION_CONVERSION_P118` change à chaque évolution du résultat d'installation ; le serveur l'inscrit
  * dans les identifiants de requête et dans le marquage de l'étude installée.
  */
 
 /** Version du convertisseur (à incrémenter dès que le résultat d'installation change). */
-export const VERSION_CONVERSION_P118 = 5;
+export const VERSION_CONVERSION_P118 = 6;
 
 /** Familles de l'exemple inventoriées par le rapport. */
 export const FAMILLES_P118 = ["niveau", "layers", "walls", "doors", "windows", "paths", "paths · floor-slab", "paths · holes", "dims", "texts", "rooms", "columns", "stairs"] as const;
@@ -83,6 +90,23 @@ const EXTRUSION = "tracés dessinés en plan seulement : solides, dalles de toit
 /** Rôle des tracés repris en dalles (LOD-S2). */
 export const ROLE_DALLE_P118 = "floor-slab";
 const COULEUR_OBJET = "couleur propre d'un objet non reprise (seule la couleur du calque l'est)";
+/** Projet retenu dont viennent les baies du corpus (Façade P.118), et son statut, tel qu'il l'écrit. */
+export const SOURCE_FACADE_P118 = "P118-retenu-peau-flottante.json (proposition 2 « Peau flottante », retenue par le maître d’ouvrage le 21.12.2026)";
+export const STATUT_FACADE_P118 = "estimé, non vérifié";
+/**
+ * Éléments de façade du projet retenu sans représentation dans studio-document/1 : déclarés, jamais dessinés ni
+ * approchés. Libellés repris des éléments de la source (`elements`, `socle`, `couronnement`).
+ */
+export const NON_REPRESENTES_FACADE_P118 = Object.freeze([
+  "seconde peau métallique des trois plateaux (R+1 à R+3), qui change selon l'orientation : regroupe les claustras et les ailettes ci-dessous",
+  "parements (3) : verre du socle de 0 à 6,40 m, métal de 6,40 à 16,60 m et de 16,60 à 17,50 m",
+  "bandeau à +6,40 m (saillie 1,20 m)",
+  "claustras (3) de la seconde peau, R+1 à R+3 : métal perforé (E), lames horizontales (S), lames verticales (O)",
+  "ailettes verticales (N), de 6,85 à 17,50 m",
+  "socle : boîte de verre de 6,40 m, trumeaux et nez de dalle de la mezzanine habillés de verre émaillé",
+  "couronnement : seconde peau et panneaux montés d'un seul plan jusqu'à +17,50 m, acrotère affleurant",
+] as const);
+const RAISON_ROLE = "motif écrit par le projet retenu (vide quand il n'en donne pas) : les motifs écrits sont listés dans rapport.facade.roles, sans représentation dans studio-document/1";
 /** Raisons propres des clés non consommées connues ; les autres reçoivent la raison générale. */
 const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   niveau: {
@@ -94,8 +118,8 @@ const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   },
   layers: { fill: "studio-document/1 n'a pas de couleur de remplissage de calque" },
   walls: { color: COULEUR_OBJET },
-  doors: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
-  windows: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
+  doors: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris", role: RAISON_ROLE },
+  windows: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris", role: RAISON_ROLE },
   paths: { height: EXTRUSION, thickness: EXTRUSION, baseOffset: EXTRUSION, cadSolid: EXTRUSION, topOffsets: EXTRUSION, vertexOffsets: EXTRUSION, color: COULEUR_OBJET },
   "paths · floor-slab": {
     color: COULEUR_OBJET,
@@ -228,7 +252,28 @@ export interface ConversionNiveauP118 {
     conventions: ConventionConversion[];
     poteaux?: RapportPoteauxP118;
     dalles?: RapportDallesP118;
+    facade?: RapportFacadeP118;
   };
+}
+/** Baie de façade croisée par un bout de mur ou un poteau de source : signalée, jamais corrigée. */
+export interface CroisementBaieP118 {
+  baieId: string;
+  repere: string | null;
+  murHoteId: string;
+  /** Mur dont un bout tombe dans la baie, ou poteau de source. */
+  par: { famille: "walls" | "columns"; id: string };
+  /** Position du bout (ou du centre du poteau) le long du mur hôte, depuis le centre de la baie (m, signe du sens a → b). */
+  distanceCentre: number;
+}
+/** Façades d'un niveau dont les baies viennent de la source d'architecture (version 6). */
+export interface RapportFacadeP118 {
+  source: string;
+  statut: string;
+  /** Motifs écrits par la source (champ `role`), baie par baie. */
+  roles: { baieId: string; repere: string | null; motif: string }[];
+  croisements: CroisementBaieP118[];
+  /** Éléments de façade du projet retenu non représentés (NON_REPRESENTES_FACADE_P118). */
+  nonRepresentes: string[];
 }
 
 const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Array.isArray(v);
@@ -476,6 +521,10 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   convertis.push({ famille: "walls", source: mursBruts.length, cible: comptes.murs, transformations: ["axe a → b, épaisseur et hauteur conservées", `base = altitude du niveau (${elevation} m)`, "lineRef « axe » → justification centrée", ...(lineRefAbsent ? [`lineRef absent (${lineRefAbsent}) → axe centré, même lecture que l'import natif de l'Atelier`] : []), "name, type → propriétés déclarées « Nom », « Type »"] });
 
   // ——— Ouvertures (portes, fenêtres) ———
+  const exterieurs = new Set(Array.isArray(niveau["exteriorWallIds"]) ? (niveau["exteriorWallIds"] as unknown[]).filter((x): x is string => typeof x === "string") : []);
+  let baiesSource = false;
+  const motifsFacade: RapportFacadeP118["roles"] = [];
+  const baiesFacade: { id: string; repere: string | null; hostId: string; centre: number; width: number }[] = [];
   for (const [famille, kind, cle] of [["doors", "porte", "portes"], ["windows", "fenetre", "fenetres"]] as const) {
     const bruts = liste(niveau, famille);
     for (const q of bruts) {
@@ -498,6 +547,12 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
       if (voisine) { refuser(famille, id, `chevauche l'ouverture ${voisine.id} sur le mur ${hostId}`); continue; }
       if (!libre(famille, id)) continue;
       hote.poses.push(o);
+      if (typeof q["role"] === "string") {
+        baiesSource = true;
+        const motif = chaine(q["role"]);
+        if (motif) motifsFacade.push({ baieId: id, repere: chaine(q["mark"]), motif });
+      }
+      if (exterieurs.has(hostId)) baiesFacade.push({ id, repere: chaine(q["mark"]), hostId, centre: t * hote.g.longueur, width });
       commandes.push({ toolId: "studio.architecture.ouverture", params: o });
       comptes[cle]++;
       propriete(id, "Repère", q["mark"]);
@@ -753,12 +808,34 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     );
     if (!nomSource) conventions.push({ nom: "niveau · nom", valeur: niveauDoc.nom, raison: "nom absent dans la source : l'identifiant du niveau sert de nom" });
   }
+  // ——— Façades : baies croisées par un bout de mur ou un poteau de source (dans l'épaisseur du mur hôte) ———
+  let facade: RapportFacadeP118 | undefined;
+  if (baiesSource) {
+    const croisements: CroisementBaieP118[] = [];
+    for (const b of baiesFacade) {
+      const hote = murs.get(b.hostId)!.mur;
+      const [a, z] = hote.axis as [StudioPoint, StudioPoint];
+      const L = Math.hypot(z.x - a.x, z.y - a.y);
+      const ux = (z.x - a.x) / L, uy = (z.y - a.y) / L;
+      const local = (p: StudioPoint) => ({ u: (p.x - a.x) * ux + (p.y - a.y) * uy, v: -(p.x - a.x) * uy + (p.y - a.y) * ux });
+      const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2;
+      const croise = (p: StudioPoint, demi: number, par: CroisementBaieP118["par"]) => {
+        const { u, v } = local(p);
+        if (Math.abs(v) <= hote.thickness / 2 + demi && u + demi > debut + 1e-6 && u - demi < fin - 1e-6) {
+          croisements.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, par, distanceCentre: Math.round((u - b.centre) * 1000) / 1000 });
+        }
+      };
+      for (const [murId, { mur }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId });
+      for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id });
+    }
+    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
+  }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
     vides: videsDalles, videsConvertis: dalles.reduce((n, d) => n + d.vides.length, 0),
     epaisseursStructurellesNonEvaluees: dalles.length, materiauxNonEvalues: dalles.length, dalles,
   } : undefined;
-  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}) }) };
+  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}), ...(facade ? { facade } : {}) }) };
 }
 
 export interface ConversionExempleP118 {

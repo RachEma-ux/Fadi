@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { convertirExempleP118, NON_REPRESENTES_FACADE_P118, SOURCE_FACADE_P118, STATUT_FACADE_P118, VERSION_CONVERSION_P118 } from "./p118.js";
 
 type Pt = [number, number];
 interface Objet { id: string; [k: string]: unknown }
@@ -106,5 +107,42 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     expect(texte.split(JSON.stringify(H01)).length).toBe(2);
     const empreinte = createHash("sha256").update(texte.replace(JSON.stringify(H01), '"H01"')).digest("hex").slice(0, 16);
     expect(empreinte).toBe(EMPREINTE_HORS_REPRISE);
+  });
+
+  it("conversion v6 : source et statut rappelés, 5 motifs écrits, 11 baies croisées listées sans correction, éléments non représentés déclarés, aucune baie refusée", () => {
+    expect(VERSION_CONVERSION_P118).toBe(6);
+    expect(STATUT_FACADE_P118).toBe("estimé, non vérifié");
+    const conversion = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign });
+    expect(conversion.niveauxRefuses).toEqual([]);
+    const facades = Object.fromEntries(conversion.niveaux.map((n) => [n.niveauId, n.rapport.facade]));
+    expect(Object.keys(facades).filter((k) => facades[k])).toHaveLength(6);
+    for (const f of Object.values(facades)) expect(f).toMatchObject({ source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] });
+    expect(NON_REPRESENTES_FACADE_P118).toHaveLength(7);
+    expect(NON_REPRESENTES_FACADE_P118[0]).toMatch(/^seconde peau /);
+    for (const n of conversion.niveaux) expect(n.rapport.refus.filter((r) => r.famille === "doors" || r.famille === "windows")).toEqual([]);
+    // Motifs : ceux écrits par le retenu (champ role non vide), baie par baie.
+    const roles = Object.values(facades).flatMap((f) => f!.roles).map((r) => r.baieId).sort();
+    expect(roles).toEqual(retenu.ouvertures.filter((b) => b.role !== "").map((b) => b.id).sort());
+    expect(roles).toEqual(["EX118-RAMP-PORTAL", "EX118-rdc-doors-10", "EX118-rdc-doors-11", "EX118-rdc-doors-12", "EX118-rdc-doors-9"]);
+    // Liste exacte : un douzième croisement serait vu. Signalés, jamais corrigés dans ce lot.
+    const croisements = Object.values(facades).flatMap((f) => f!.croisements.map((c) => `${c.baieId} · ${c.par.famille} ${c.par.id} · ${c.distanceCentre}`));
+    expect(croisements).toEqual([
+      "EX118-mezz-windows-12 · walls EX118-mezz-V819-GARDE-FRONT · 1.026",
+      "EX118-mezz-windows-21 · walls EX118-mezz-V819-GARDE-VIDE-TRANS · -1.209",
+      "EX118-r1-windows-16 · walls EX118-r1-W-020 · 0.584",
+      "EX118-r1-windows-20 · walls EX118-r1-W-018 · 0.673",
+      "EX118-r1-windows-22 · walls EX118-r1-W-019 · 0.179",
+      "EX118-r1-windows-24 · walls EX118-r1-W-021 · 0.745",
+      "EX118-r2-windows-24 · walls EX118-r2-W-018 · 0.745",
+      "EX118-r3-windows-16 · walls EX118-r3-W-020 · 0.584",
+      "EX118-r3-windows-20 · walls EX118-r3-W-018 · 0.673",
+      "EX118-r3-windows-22 · walls EX118-r3-W-019 · 0.179",
+      "EX118-r3-windows-24 · walls EX118-r3-W-021 · 0.745",
+    ]);
+    expect(croisements.some((c) => c.includes("-doors-") || c.includes("PORTAL"))).toBe(false);
+    // Clé role : déclarée absente avec sa raison (portes et fenêtres).
+    const absents = conversion.niveaux.find((n) => n.niveauId === "rdc")!.rapport.absents.map((a) => a.famille);
+    expect(absents).toContain("windows · role");
+    expect(absents).toContain("doors · role");
   });
 });
