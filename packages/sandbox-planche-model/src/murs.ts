@@ -370,6 +370,9 @@ export function mursDuModele(m: Modele): Mur[] {
 /** Mur dont le groupe est donné. */
 export const murDeOccurrence = (m: Modele, occurrence: Id): Mur | null => mursDuModele(m).find((w) => w.occurrence === occurrence) ?? null;
 
+/** Forme d'un groupe signé : ses sommets et ceux de ses pièces, sans la place du groupe, les matières ni le verrou. */
+export const formeSignee = (signature: string): string => geometrieSeule(sansTransformation(signature));
+
 /** Le groupe du mur est-il encore celui qui a été posé ? */
 export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.occurrence) === w.signature;
 

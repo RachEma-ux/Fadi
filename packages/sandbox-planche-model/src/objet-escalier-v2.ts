@@ -4,7 +4,7 @@ import { escalierIntact, niveauFini, type Escalier } from "./escaliers.js";
 import type { ParametresGardeEtudeV2, RiveGardeEscalierV2 } from "./escaliers-garde-corps-v2.js";
 import { construireGeometrieEscalierV2, type ImplantationEscalierV2, type ResultatGeometrieEscalierV2 } from "./escaliers-geometrie-v2.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
+import { composer, modifierAnnotations, rotation, translation, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { signatureGroupe } from "./murs.js";
 
 export interface ObjetEscalierV2 {
@@ -235,6 +235,15 @@ export function ouvrirObjetEscalierV2(m: Modele, occurrence: Id): Readonly<{
     gardeEtude: gardeLue === undefined ? "absent" : intact ? "pose-etude" : "modifiee", supports: intact && liaison ? "geometrie-declaree" : "non-evalues", tremie: "non-proposee" };
 }
 
+
+/** Les pièces de l'escalier sont encore celles que la Planche a construites, même s'il a été déplacé, verrouillé ou groupé. */
+export function piecesEscalierV2Conservees(m: Modele, objet: ObjetEscalierV2, o: Occurrence): boolean {
+  const signe = (x: Occurrence): boolean => signatureNatif({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o.id]: x } } }, o.id, objet.version, objet) === objet.signature;
+  if (signe(o)) return true;
+  // Sans le verrou, à la place où il a été posé : seules ses pièces sont comparées.
+  const { verrouille: _verrou, ...libre } = o, { depart, xM, yM, angleRad } = objet.pose, z = niveauFini(m.annotations?.niveaux?.[depart]) ?? 0;
+  return signe({ ...libre, transformation: composer(translation({ x: xM, y: yM, z }), rotation({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, angleRad)) });
+}
 
 /** Point de lecture unique pour les consommateurs : aucune reclassification des groupes SDK et aucun fallback ambigu. */
 export function lireEscalierNatifParOccurrence(m: Modele, occurrence: Id):

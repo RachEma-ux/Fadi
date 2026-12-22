@@ -613,7 +613,7 @@ try {
     return { largeur: c.width, hauteur: c.height, couleurs: vus.size };
   });
   check("Vue 3D : un canevas WebGL rendu (non vide)", couleurs.largeur > 0 && couleurs.hauteur > 0 && couleurs.couleurs > 3 && (await panneaux3d.locator("[data-studio-vue3d-indisponible]").count()) === 0, JSON.stringify(couleurs));
-  check("Vue 3D : un volume, les autres objets visibles comptés « non extrudés »", (await vue3d.getAttribute("data-studio-volumes")) === "1" && (await vue3d.getAttribute("data-studio-non-extrudes")) === String(formesVisibles - 1) && (await panneaux3d.locator("[data-studio-vue3d-decompte]").textContent()).includes(`${formesVisibles - 1} objet(s) non extrudé(s)`), `${await vue3d.getAttribute("data-studio-non-extrudes")} / ${formesVisibles - 1}`);
+  check("Vue 3D : un volume, les autres objets visibles comptés « dessinés à plat »", (await vue3d.getAttribute("data-studio-volumes")) === "1" && (await vue3d.getAttribute("data-studio-non-extrudes")) === String(formesVisibles - 1) && (await panneaux3d.locator("[data-studio-vue3d-decompte]").textContent()).includes(formesVisibles - 1 > 1 ? `1 volume extrudé · ${formesVisibles - 1} objets dessinés à plat` : "1 volume extrudé · 1 objet dessiné à plat"), `${await vue3d.getAttribute("data-studio-non-extrudes")} / ${formesVisibles - 1}`);
   const avantVolume = envois.length;
   await page.keyboard.press("Control+s");
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor();

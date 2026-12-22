@@ -24,7 +24,7 @@ describe("Barre compacte — familles", () => {
     expect(ELEMENTS_FAMILLE.get("selection")?.map((e) => e.id)).toEqual(["studio.dessin.selection", "tout-selectionner"]);
     expect(ELEMENTS_FAMILLE.get("vue")?.map((e) => e.id)).toContain("accrochage-grille");
     // Lot F3 : les deux outils des éléments non natifs (registre) en tête, puis Importer IFC et Modèles externes.
-    expect(ELEMENTS_FAMILLE.get("echanges")?.map((e) => e.id)).toEqual(["studio.nonnatif.conserver", "studio.nonnatif.retirer", "studio.source.declarer", "importer-dxf", "importer-ifc", "modeles-externes", "exporter-svg", "exporter-dxf", "exporter-ifc", "exporter-obj", "exporter-stl", "exporter-step", "echanges"]);
+    expect(ELEMENTS_FAMILLE.get("echanges")?.map((e) => e.id)).toEqual(["studio.nonnatif.conserver", "studio.nonnatif.retirer", "studio.source.declarer", "importer-dxf", "importer-ifc", "importer-planche", "modeles-externes", "exporter-svg", "exporter-dxf", "exporter-ifc", "exporter-obj", "exporter-stl", "exporter-step", "echanges"]);
     expect(familleDeOutil("studio.dessin.cote")).toBe("annotation");
     expect(familleDeOutil("studio.objet.extruder")).toBe("volume");
   });
@@ -45,8 +45,9 @@ describe("Barre compacte — disposition en une rangée", () => {
       expect(largeurRangee(d, m), active).toBeLessThanOrEqual(1300);
       const a = d.rangee.find((e) => e.id === active)!;
       // « Vue / Accrochage » (vue, 3D, accrochages aux objets, repérage) dépasse la place : ses premiers éléments en
-      // rangée, le reste dans son menu « ▾ » ; les autres familles actives se déplient entièrement.
-      if (active === "vue") expect(a.menu && a.enLigne > 0 && a.enLigne < ELEMENTS_FAMILLE.get(active)!.length, active).toBe(true);
+      // rangée, le reste dans son menu « ▾ » ; « Échanges » aussi depuis l'import de la Planche (IP-1b) ; les autres
+      // familles actives se déplient entièrement.
+      if (active === "vue" || active === "echanges") expect(a.menu && a.enLigne > 0 && a.enLigne < ELEMENTS_FAMILLE.get(active)!.length, active).toBe(true);
       else expect(a.enLigne, active).toBe(ELEMENTS_FAMILLE.get(active)!.length);
       expect(d.plus, active).toEqual([]);
       // L'ordre affiché ne change pas avec la famille active.
