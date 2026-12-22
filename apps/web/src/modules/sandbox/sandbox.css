@@ -10017,6 +10017,30 @@
     height: 1.25rem;
   }
 }
+/* M3-r1 : une ligne par calque (case, nom entier, nombre d'entités), cible de 44 px. */
+.sandbox-planche .planche-murs-dxf-calque {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.sandbox-planche .planche-murs-dxf-calque-nom {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-murs-dxf-calque-nombre {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+/* M3-r1 : sur téléphone, le panneau se range en bas (au-dessus du volet) ; la vue cadrée reste visible au-dessus. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="murs-dxf"] {
+    top: auto;
+    bottom: calc(var(--volet-h, 15rem) + 0.5rem);
+    max-height: 45%;
+    overflow: auto;
+  }
+}
 /* Armoire en colonnes (Skrine, M2) : croquis de face qui sert à choisir, jamais à déplacer. */
 .sandbox-planche .planche-armoire-croquis {
   display: block;

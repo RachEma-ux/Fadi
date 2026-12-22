@@ -15,6 +15,16 @@
  *   sinon ;
  * - chaque bout de mur va jusqu'à l'axe du mur non parallèle qu'il touche ;
  * - les murs courbes ne sont pas proposés (D-M3-4).
+ * Corrections M3-r1 (avis du 22.12.2026) :
+ * - lecture linéaire, annulable et bornée (`MAX_ENTITES_LUES_DXF_MURS`) ; un fichier sans « 0 EOF » est refusé ;
+ *   l'espace papier (67 = 1), les entités invisibles (60 = 1), les coordonnées vides et les entités hors du plan sont
+ *   écartées et comptées ; l'extrusion (0, 0, −1) est appliquée (miroir en x) ;
+ * - la recherche travaille dans un repère recentré sur le dessin ; une interruption plus large que la largeur maximale
+ *   d'une baie (réglage saisi) sépare deux murs ; un trumeau court entre deux baies est gardé ; une fenêtre à traits
+ *   d'appui et de vitrage reste une fenêtre (pas de faux murs minces, un mur contenu dans la bande d'un mur plus épais
+ *   est écarté) ; un mur à plus de deux traits propose ses épaisseurs possibles, à choisir avant la pose ;
+ * - le sens d'une porte est lu sur son arc (cercle exclu), sinon « non évalué » et la porte est posée en ouverture ;
+ * - à la pose, l'allège n'est demandée qu'avec une fenêtre, et une baie refusée ne bloque pas le mur (motif rendu).
  * Rien n'est posé ici : chaque proposition est acceptée une à une (`poserPropositionDxf`), ou les restantes en un pas.
  */
 import type { Id, Modele } from "./geometrie-libre.js";
@@ -47,6 +57,8 @@ export interface ArcDxf {
   readonly centre: PointDxfMurs;
   readonly rayon: number;
   readonly calque: string;
+  /** Angles de début et de fin (radians, sens direct) ; absents pour un cercle, qui ne qualifie jamais une porte. */
+  readonly angles?: readonly [number, number];
 }
 /** Entités d'un calque : segments droits retenus, arcs (qui ne qualifient que les portes) et entités ignorées. */
 export interface CalqueDxfMurs {
@@ -57,29 +69,51 @@ export interface CalqueDxfMurs {
   readonly blocs: number;
   readonly autres: number;
 }
+/** Entités écartées à la lecture, comptées : espace papier (67), invisibles (60), coordonnée vide, hors du plan (210-230). */
+export interface EcarteesDxfMurs {
+  readonly papier: number;
+  readonly invisibles: number;
+  readonly incompletes: number;
+  readonly horsPlan: number;
+}
 export interface LectureDxfMurs {
   /** Unité déclarée par `$INSUNITS`, `null` si elle manque ou n'est pas une longueur reconnue. */
   readonly unite: UniteDxfMurs | null;
   readonly calques: readonly CalqueDxfMurs[];
   readonly segments: readonly SegmentDxf[];
   readonly arcs: readonly ArcDxf[];
+  readonly ecartees: EcarteesDxfMurs;
 }
-export type RefusLectureDxfMurs = "binaire" | "taille" | "illisible" | "vide";
+export type RefusLectureDxfMurs = "binaire" | "taille" | "illisible" | "vide" | "tronque" | "trop";
+/** Borne de lecture : entités et sommets lus au plus, tous calques confondus (la borne D-M3-3 vaut pour les calques cochés). */
+export const MAX_ENTITES_LUES_DXF_MURS = 400_000;
 
 const entitesDuCalque = (c: CalqueDxfMurs) => c.segments + c.arcs + c.textes + c.blocs + c.autres;
+/** Nombre d'un groupe DXF ; une valeur vide n'est jamais 0. */
+const nombreDxf = (v: string | undefined): number => (v === undefined || v.trim() === "" ? Number.NaN : Number(v));
 
-/** Lit un DXF ASCII ; un fichier binaire, trop lourd, illisible ou sans entité est refusé avec son motif. */
-export function lireDxfMurs(texte: string): { readonly ok: true; readonly lecture: LectureDxfMurs } | { readonly ok: false; readonly raison: RefusLectureDxfMurs } {
+/**
+ * Lit un DXF ASCII, en un seul passage (linéaire). Refus avec motif : binaire, trop lourd, illisible, tronqué (sans
+ * `EOF`), trop d'entités, sans entité. `arret` interrompt la lecture (travailleur annulé) : rendu `null`.
+ */
+export function lireDxfMurs(texte: string, arret: ArretDxfMurs = () => false): { readonly ok: true; readonly lecture: LectureDxfMurs } | { readonly ok: false; readonly raison: RefusLectureDxfMurs } | null {
   if (texte.length > MAX_OCTETS_DXF_MURS) return { ok: false, raison: "taille" };
   if (texte.startsWith("AutoCAD Binary DXF")) return { ok: false, raison: "binaire" };
   const l = texte.split(/\r?\n/);
   if (l.length < 4) return { ok: false, raison: "illisible" };
-  const paires: (readonly [number, string])[] = [];
+  const codes: number[] = [];
+  const valeurs: string[] = [];
   for (let i = 0; i + 1 < l.length; i += 2) {
-    const code = Number(l[i]!.trim());
+    const brut = l[i]!.trim();
+    const code = brut === "" ? Number.NaN : Number(brut);
     if (!Number.isInteger(code)) return { ok: false, raison: "illisible" };
-    paires.push([code, l[i + 1]!.trim()]);
+    codes.push(code);
+    valeurs.push(l[i + 1]!.trim());
   }
+  // Un fichier complet se termine par « 0 EOF » : sans lui, il est tronqué.
+  let dernier = codes.length - 1;
+  while (dernier >= 0 && codes[dernier] === 0 && valeurs[dernier] === "") dernier--;
+  if (dernier < 0 || codes[dernier] !== 0 || valeurs[dernier] !== "EOF") return { ok: false, raison: "tronque" };
   let unite: UniteDxfMurs | null = null;
   const calques = new Map<string, { segments: number; arcs: number; textes: number; blocs: number; autres: number }>();
   const compter = (nom: string, genre: "segments" | "arcs" | "textes" | "blocs" | "autres", n = 1) => {
@@ -87,81 +121,135 @@ export function lireDxfMurs(texte: string): { readonly ok: true; readonly lectur
     if (!c) calques.set(nom, (c = { segments: 0, arcs: 0, textes: 0, blocs: 0, autres: 0 }));
     c[genre] += n;
   };
+  const ecartees = { papier: 0, invisibles: 0, incompletes: 0, horsPlan: 0 };
   const segments: SegmentDxf[] = [];
   const arcs: ArcDxf[] = [];
   let section = "";
-  let dansEntites = false;
+  let lues = 0;
   const fini = (x: number) => Number.isFinite(x);
-  for (let i = 0; i < paires.length; i++) {
-    const [code, val] = paires[i]!;
+  const N = codes.length;
+  for (let i = 0; i < N; i++) {
+    if ((i & 0xffff) === 0 && arret()) return null;
+    const code = codes[i]!;
+    const val = valeurs[i]!;
     if (code === 9 && val === "$INSUNITS") {
-      const v = paires.slice(i + 1, i + 3).find(([c]) => c === 70)?.[1];
-      unite = v !== undefined ? (INSUNITS[v] ?? null) : null;
+      for (let j = i + 1; j < Math.min(N, i + 3); j++) if (codes[j] === 70) unite = INSUNITS[valeurs[j]!] ?? null;
+      continue;
     }
-    if (code === 0 && val === "SECTION") section = paires[i + 1]?.[0] === 2 ? paires[i + 1]![1] : "";
-    dansEntites = section === "ENTITIES";
-    if (code === 0 && val === "ENDSEC") section = "";
-    if (!dansEntites || code !== 0 || val === "SECTION" || val === "ENDSEC") continue;
-    const g: (readonly [number, string])[] = [];
+    if (code !== 0) continue;
+    if (val === "SECTION") {
+      section = codes[i + 1] === 2 ? valeurs[i + 1]! : "";
+      continue;
+    }
+    if (val === "ENDSEC") {
+      section = "";
+      continue;
+    }
+    if (section !== "ENTITIES" || val === "VERTEX" || val === "SEQEND") continue;
+    if (++lues > MAX_ENTITES_LUES_DXF_MURS) return { ok: false, raison: "trop" };
+    // Groupes de l'entité : de i + 1 au prochain code 0 ; une seule lecture, valeurs gardées par code (la dernière).
     let k = i + 1;
-    for (; k < paires.length && paires[k]![0] !== 0; k++) g.push(paires[k]!);
-    const num = (c: number) => Number(g.find(([x]) => x === c)?.[1]);
-    const calque = g.find(([x]) => x === 8)?.[1] ?? "0";
+    while (k < N && codes[k] !== 0) k++;
+    const g = new Map<number, string>();
+    for (let j = i + 1; j < k; j++) g.set(codes[j]!, valeurs[j]!);
+    const num = (c: number) => nombreDxf(g.get(c));
+    const calque = g.get(8) ?? "0";
+    const debut = i + 1;
+    const suite = k;
+    i = k - 1;
+    if (g.get(67) === "1") {
+      ecartees.papier++;
+      continue;
+    }
+    if (g.get(60) === "1") {
+      ecartees.invisibles++;
+      continue;
+    }
+    // Repère d'objet (OCS) : normale (210, 220, 230), (0, 0, 1) si absente ; (0, 0, -1) est un miroir en x.
+    const ex = g.has(210) ? num(210) : 0;
+    const ey = g.has(220) ? num(220) : 0;
+    const ez = g.has(230) ? num(230) : 1;
+    const ocs = val === "LWPOLYLINE" || val === "ARC" || val === "CIRCLE";
+    let miroir = false;
+    if (ocs && !(Math.abs(ex) < 1e-9 && Math.abs(ey) < 1e-9 && Math.abs(Math.abs(ez) - 1) < 1e-9)) {
+      ecartees.horsPlan++;
+      continue;
+    }
+    if (ocs && ez < 0) miroir = true;
+    const X = (x: number) => (miroir ? -x : x);
     if (val === "LINE") {
       const a = { x: num(10), y: num(20) };
       const b = { x: num(11), y: num(21) };
-      if ([a.x, a.y, b.x, b.y].every(fini)) {
-        segments.push({ a, b, calque });
-        compter(calque, "segments");
-      } else compter(calque, "autres");
+      if (![a.x, a.y, b.x, b.y].every(fini)) {
+        ecartees.incompletes++;
+        continue;
+      }
+      segments.push({ a, b, calque });
+      compter(calque, "segments");
     } else if (val === "LWPOLYLINE" || val === "POLYLINE") {
-      // Sommets (10, 20) et renflements (42) ; un segment renflé est un arc : compté, ignoré (D-M3-4).
-      const sommets: { p: PointDxfMurs; renfle: number }[] = [];
-      let ferme = (Number(g.find(([x]) => x === 70)?.[1] ?? 0) & 1) === 1;
+      // Sommets (10, 20) et renflements (42), lus en un passage ; un segment renflé est un arc : compté, ignoré (D-M3-4).
+      const sommets: { x: number; y: number; renfle: number }[] = [];
+      const ferme = (Number(g.get(70) ?? 0) & 1) === 1;
       if (val === "LWPOLYLINE") {
-        for (let j = 0; j < g.length; j++) {
-          if (g[j]![0] !== 10) continue;
-          const y = g.slice(j + 1).find(([x]) => x === 20);
-          const suivant = g.slice(j + 1).findIndex(([x]) => x === 10);
-          const bloc = suivant < 0 ? g.slice(j + 1) : g.slice(j + 1, j + 1 + suivant);
-          sommets.push({ p: { x: Number(g[j]![1]), y: Number(y?.[1]) }, renfle: Number(bloc.find(([x]) => x === 42)?.[1] ?? 0) });
+        for (let j = debut; j < k; j++) {
+          const c = codes[j]!;
+          if (c === 10) sommets.push({ x: X(nombreDxf(valeurs[j])), y: Number.NaN, renfle: 0 });
+          else if (c === 20 && sommets.length) sommets[sommets.length - 1]!.y = nombreDxf(valeurs[j]);
+          else if (c === 42 && sommets.length) sommets[sommets.length - 1]!.renfle = nombreDxf(valeurs[j]);
         }
       } else {
         // POLYLINE : sommets VERTEX jusqu'à SEQEND.
-        for (let v = k; v < paires.length && !(paires[v]![0] === 0 && paires[v]![1] === "SEQEND"); v++) {
-          if (!(paires[v]![0] === 0 && paires[v]![1] === "VERTEX")) continue;
-          const h: (readonly [number, string])[] = [];
-          for (let w = v + 1; w < paires.length && paires[w]![0] !== 0; w++) h.push(paires[w]!);
-          const n = (c: number) => Number(h.find(([x]) => x === c)?.[1] ?? (c === 42 ? 0 : NaN));
-          sommets.push({ p: { x: n(10), y: n(20) }, renfle: n(42) });
+        let v = suite;
+        for (; v < N && !(codes[v] === 0 && valeurs[v] === "SEQEND"); v++) {
+          if (!(codes[v] === 0 && valeurs[v] === "VERTEX")) continue;
+          const s = { x: Number.NaN, y: Number.NaN, renfle: 0 };
+          let w = v + 1;
+          for (; w < N && codes[w] !== 0; w++) {
+            if (codes[w] === 10) s.x = nombreDxf(valeurs[w]);
+            else if (codes[w] === 20) s.y = nombreDxf(valeurs[w]);
+            else if (codes[w] === 42) s.renfle = nombreDxf(valeurs[w]);
+          }
+          sommets.push(s);
+          v = w - 1;
         }
-        ferme = ferme || false;
+        i = v - 1;
+      }
+      if (sommets.length > MAX_ENTITES_LUES_DXF_MURS) return { ok: false, raison: "trop" };
+      if (!sommets.every((s) => fini(s.x) && fini(s.y) && fini(s.renfle)) || sommets.length < 2) {
+        ecartees.incompletes++;
+        continue;
       }
       const n = sommets.length;
       for (let j = 0; j < (ferme ? n : n - 1); j++) {
         const s = sommets[j]!;
         const t = sommets[(j + 1) % n]!;
-        if (![s.p.x, s.p.y, t.p.x, t.p.y, s.renfle].every(fini)) compter(calque, "autres");
-        else if (s.renfle !== 0) compter(calque, "arcs");
+        if (s.renfle !== 0) compter(calque, "arcs");
         else {
-          segments.push({ a: s.p, b: t.p, calque });
+          segments.push({ a: { x: s.x, y: s.y }, b: { x: t.x, y: t.y }, calque });
           compter(calque, "segments");
         }
       }
-      if (n < 2) compter(calque, "autres");
     } else if (val === "ARC" || val === "CIRCLE") {
-      const centre = { x: num(10), y: num(20) };
+      const centre = { x: X(num(10)), y: num(20) };
       const rayon = num(40);
-      if (fini(centre.x) && fini(centre.y) && fini(rayon) && rayon > 0) arcs.push({ centre, rayon, calque });
+      const deg = Math.PI / 180;
+      const a0 = num(50) * deg;
+      const a1 = num(51) * deg;
+      if (!(fini(centre.x) && fini(centre.y) && fini(rayon) && rayon > 0) || (val === "ARC" && !(fini(a0) && fini(a1)))) {
+        ecartees.incompletes++;
+        continue;
+      }
+      // Miroir : un angle θ devient π − θ et le sens direct s'inverse (début et fin échangés).
+      const angles: readonly [number, number] | undefined = val === "ARC" ? (miroir ? [Math.PI - a1, Math.PI - a0] : [a0, a1]) : undefined;
+      arcs.push({ centre, rayon, calque, ...(angles ? { angles } : {}) });
       compter(calque, "arcs");
     } else if (val === "TEXT" || val === "MTEXT" || val === "ATTRIB" || val === "ATTDEF") compter(calque, "textes");
     else if (val === "INSERT") compter(calque, "blocs");
-    else if (val !== "VERTEX" && val !== "SEQEND") compter(calque, "autres");
-    i = k - 1;
+    else compter(calque, "autres");
   }
   if (calques.size === 0) return { ok: false, raison: "vide" };
   const liste = [...calques].map(([nom, c]) => ({ nom, ...c })).sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }));
-  return { ok: true, lecture: { unite, calques: liste, segments, arcs } };
+  return { ok: true, lecture: { unite, calques: liste, segments, arcs, ecartees } };
 }
 
 /** Entités des calques cochés (D-M3-3) et entités ignorées par genre. */
@@ -177,15 +265,29 @@ export interface ReglagesDxfMurs {
   readonly epaisseurMax: number;
   /** Écart admis entre les distances des deux bouts d'une paire (m) : tolérance de parallélisme. */
   readonly ecartMax: number;
-  /** Recouvrement au moins (m). */
+  /** Recouvrement au moins (m) ; un trumeau plus court est gardé s'il prolonge un mur plus long. */
   readonly longueurMin: number;
+  /** Largeur maximale d'une baie (m), saisie : au-delà, deux tronçons alignés restent deux murs. */
+  readonly largeurBaieMax: number;
 }
 export type GenreBaieDxf = "porte" | "fenetre" | "non-qualifiee";
+/** Sens d'une porte, lu dans son arc : côté de poussée (gauche = à gauche de l'axe a → b) et main (charnière). */
+export interface SensPorteDxf {
+  readonly cote: "gauche" | "droite";
+  readonly main: "gauche" | "droite";
+}
 export interface BaieDxf {
   readonly genre: GenreBaieDxf;
   /** Distance du début de l'axe au bord de la baie (m). */
   readonly distance: number;
   readonly largeur: number;
+  /** Porte : sens lu dans l'arc, `null` s'il n'a pas pu l'être (« sens non évalué »). */
+  readonly sens?: SensPorteDxf | null;
+}
+/** Épaisseur possible d'un mur à plusieurs traits : écart entre deux traits, axe décalé de `decalage` (m, vers la gauche). */
+export interface EpaisseurPossibleDxf {
+  readonly epaisseur: number;
+  readonly decalage: number;
 }
 export interface PropositionDxf {
   readonly id: string;
@@ -198,6 +300,8 @@ export interface PropositionDxf {
   /** Plus grand écart relevé entre les distances aux bouts des paires du mur (m). */
   readonly ecart: number;
   readonly baies: readonly BaieDxf[];
+  /** Mur à plus de deux traits : épaisseurs possibles, à choisir avant la pose (rien n'est tranché seul). */
+  readonly epaisseurs?: readonly EpaisseurPossibleDxf[];
 }
 export type ErreurDxfMurs = "reglage" | "unite" | "calques" | "trop" | "aucun" | "annule";
 
@@ -217,7 +321,9 @@ interface Troncon {
   s1: number;
   t: number;
   ecart: number;
-  baies: { s0: number; s1: number; genre: GenreBaieDxf }[];
+  baies: { s0: number; s1: number; genre: GenreBaieDxf; sens?: SensPorteDxf | null }[];
+  /** Plus court que la longueur cherchée : gardé seulement s'il prolonge un mur plus long. */
+  court: boolean;
 }
 
 const dot = (a: PointDxfMurs, b: PointDxfMurs) => a.x * b.x + a.y * b.y;
@@ -236,19 +342,22 @@ export function detecterMursDxf(
   metresParUnite: number,
   r: ReglagesDxfMurs,
   arret: ArretDxfMurs = () => false,
-): { readonly ok: true; readonly propositions: readonly PropositionDxf[] } | { readonly ok: false; readonly erreur: ErreurDxfMurs } {
-  const { epaisseurMin: eMin, epaisseurMax: eMax, ecartMax, longueurMin } = r;
-  if (![eMin, eMax, ecartMax, longueurMin].every(Number.isFinite) || eMin <= 0 || eMax < eMin || ecartMax < 0 || longueurMin <= 0) return { ok: false, erreur: "reglage" };
+): { readonly ok: true; readonly propositions: readonly PropositionDxf[]; readonly arcsPortes: number } | { readonly ok: false; readonly erreur: ErreurDxfMurs } {
+  const { epaisseurMin: eMin, epaisseurMax: eMax, ecartMax, longueurMin, largeurBaieMax } = r;
+  if (![eMin, eMax, ecartMax, longueurMin, largeurBaieMax].every(Number.isFinite) || eMin <= 0 || eMax < eMin || ecartMax < 0 || longueurMin <= 0 || largeurBaieMax <= 0) return { ok: false, erreur: "reglage" };
   if (!Number.isFinite(metresParUnite) || metresParUnite <= 0) return { ok: false, erreur: "unite" };
   if (coches.length === 0) return { ok: false, erreur: "calques" };
   if (resumeCalquesDxf(l, coches).entites > MAX_ENTITES_DXF_MURS) return { ok: false, erreur: "trop" };
   const pris = new Set(coches);
   const k = metresParUnite;
+  // Repère recentré sur le premier point retenu : loin de l'origine, les calculs gardent leur précision.
+  const premier = l.segments.find((x) => pris.has(x.calque))?.a ?? l.arcs.find((x) => pris.has(x.calque))?.centre ?? { x: 0, y: 0 };
+  const O = { x: premier.x * k, y: premier.y * k };
   const segs: Seg[] = [];
   for (const s of l.segments) {
     if (!pris.has(s.calque)) continue;
-    let a = { x: s.a.x * k, y: s.a.y * k };
-    let b = { x: s.b.x * k, y: s.b.y * k };
+    let a = { x: s.a.x * k - O.x, y: s.a.y * k - O.y };
+    let b = { x: s.b.x * k - O.x, y: s.b.y * k - O.y };
     let angle = Math.atan2(b.y - a.y, b.x - a.x);
     if (angle < 0) angle += Math.PI;
     if (angle >= Math.PI) angle -= Math.PI;
@@ -259,7 +368,10 @@ export function detecterMursDxf(
     const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
     segs.push({ a, u, n: { x: -u.y, y: u.x }, L, angle });
   }
-  const arcs = l.arcs.filter((x) => pris.has(x.calque)).map((x) => ({ centre: { x: x.centre.x * k, y: x.centre.y * k }, rayon: x.rayon * k }));
+  // Un cercle (sans angles) ne qualifie jamais une porte.
+  const arcs = l.arcs.filter((x) => pris.has(x.calque) && x.angles).map((x) => ({ centre: { x: x.centre.x * k - O.x, y: x.centre.y * k - O.y }, rayon: x.rayon * k, angles: x.angles! }));
+  // Trumeau : un recouvrement plus court que la longueur cherchée est gardé s'il prolonge un mur plus long.
+  const recouvrementMin = Math.min(longueurMin, eMin);
   if (arret()) return { ok: false, erreur: "annule" };
 
   // 1. Paires : par secteur de direction (1°), puis par position perpendiculaire triée.
@@ -293,7 +405,7 @@ export function detecterMursDxf(
     const pb = pa + B.L * dot(B.u, A.u);
     const s0 = Math.max(0, Math.min(pa, pb));
     const s1 = Math.min(A.L, Math.max(pa, pb));
-    if (s1 - s0 < longueurMin) return null;
+    if (s1 - s0 < recouvrementMin) return null;
     const da = dot(sub(B.a, A.a), A.n);
     const db = da + B.L * dot(B.u, A.n);
     const at = (s: number) => (pb === pa ? da : da + ((s - pa) / (pb - pa)) * (db - da));
@@ -326,14 +438,14 @@ export function detecterMursDxf(
     const sens = dot(B.u, A.u);
     const surA = pris2[c.j]!.map(([x, y]) => [pa + x * sens, pa + y * sens].sort((m, n) => m - n) as [number, number]);
     for (const [s0, s1] of restes(c.s0, c.s1, [...pris2[c.i]!, ...surA])) {
-      if (s1 - s0 < longueurMin) continue;
+      if (s1 - s0 < recouvrementMin) continue;
       const d = (s: number) => c.d0 + ((s - c.s0) / (c.s1 - c.s0 || 1)) * (c.d1 - c.d0);
       const e0 = d(s0);
       const e1 = d(s1);
       const t = (Math.abs(e0) + Math.abs(e1)) / 2;
       // Axe au milieu des deux faces, dans le sens de A.
       const p0 = { x: A.a.x + A.u.x * s0 + A.n.x * (e0 / 2), y: A.a.y + A.u.y * s0 + A.n.y * (e0 / 2) };
-      troncons.push({ u: A.u, n: A.n, c: dot(A.n, p0), s0: dot(A.u, p0), s1: dot(A.u, p0) + (s1 - s0), t: Math.round(t * ARRONDI) / ARRONDI, ecart: Math.abs(Math.abs(e0) - Math.abs(e1)), baies: [] });
+      troncons.push({ u: A.u, n: A.n, c: dot(A.n, p0), s0: dot(A.u, p0), s1: dot(A.u, p0) + (s1 - s0), t: Math.round(t * ARRONDI) / ARRONDI, ecart: Math.abs(Math.abs(e0) - Math.abs(e1)), baies: [], court: s1 - s0 < longueurMin });
       pris2[c.i]!.push([s0, s1]);
       pris2[c.j]!.push([(s0 - pa) / (sens || 1), (s1 - pa) / (sens || 1)].sort((m, n) => m - n) as [number, number]);
     }
@@ -377,23 +489,45 @@ export function detecterMursDxf(
     }
     return r;
   };
-  const faceContinue = (w: Troncon, g0: number, g1: number) =>
-    parallelesDans(w, g0, g1, (d) => Math.abs(Math.abs(d) - w.t / 2) <= Math.max(ecartMax, 1e-6)).some(([a, b]) => a <= g0 + 1e-6 && b >= g1 - 1e-6);
-  const qualifier = (w: Troncon, g0: number, g1: number): GenreBaieDxf => {
+  const tolFace = (_w: Troncon) => Math.max(ecartMax, 1e-6);
+  /** Une face (côté +1 ou −1 de l'axe) continue sur [g0, g1]. */
+  const faceCote = (w: Troncon, g0: number, g1: number, cote: 1 | -1) =>
+    parallelesDans(w, g0, g1, (d) => Math.abs(d - (cote * w.t) / 2) <= tolFace(w)).some(([a, b]) => a <= g0 + 1e-6 && b >= g1 - 1e-6);
+  /** Longueur couverte, sur [g0, g1], par des traits strictement entre les deux faces (vitrage). */
+  const vitrage = (w: Troncon, g0: number, g1: number) =>
+    parallelesDans(w, g0, g1, (d) => Math.abs(d) < w.t / 2 - tolFace(w)).reduce((m, [a, b]) => Math.max(m, Math.min(b, g1) - Math.max(a, g0)), 0);
+  const arcsPortes = new Set<number>();
+  /** Porte : arc (non cercle) centré sur un tableau, de rayon compatible ; son sens est lu dans l'arc. */
+  const porte = (w: Troncon, g0: number, g1: number): { readonly sens: SensPorteDxf | null } | null => {
     const largeur = g1 - g0;
-    for (const j of [pt(w, g0), pt(w, g1)])
+    for (const [j, charniereDebut] of [[pt(w, g0), true], [pt(w, g1), false]] as const)
       for (const i of grilleArcs.autour(j, j)) {
         const x = arcs[i]!;
-        if (Math.hypot(x.centre.x - j.x, x.centre.y - j.y) <= w.t / 2 + ecartMax && x.rayon >= largeur / 2 - w.t && x.rayon <= largeur + w.t) return "porte";
+        if (!(Math.hypot(x.centre.x - j.x, x.centre.y - j.y) <= w.t / 2 + ecartMax && x.rayon >= largeur / 2 - w.t && x.rayon <= largeur + w.t)) continue;
+        arcsPortes.add(i);
+        // Bout ouvert : celui des deux bouts de l'arc le plus loin de l'axe ; son côté donne la poussée.
+        const bouts = x.angles.map((a) => dot(w.n, { x: x.centre.x + x.rayon * Math.cos(a), y: x.centre.y + x.rayon * Math.sin(a) }) - w.c);
+        const ouvert = Math.abs(bouts[0]!) >= Math.abs(bouts[1]!) ? bouts[0]! : bouts[1]!;
+        if (Math.abs(ouvert) < x.rayon / 2) return { sens: null };
+        const cote = ouvert > 0 ? "gauche" : "droite";
+        const autre = cote === "gauche" ? "droite" : "gauche";
+        return { sens: { cote, main: charniereDebut ? cote : autre } };
       }
-    const couvert = parallelesDans(w, g0, g1, (d) => Math.abs(d) <= w.t / 2).reduce((m, [a, b]) => Math.max(m, Math.min(b, g1) - Math.max(a, g0)), 0);
-    return couvert >= largeur / 2 ? "fenetre" : "non-qualifiee";
+    return null;
   };
+  const qualifier = (w: Troncon, g0: number, g1: number): Troncon["baies"][number] => {
+    const p = porte(w, g0, g1);
+    if (p) return { s0: g0, s1: g1, genre: "porte", sens: p.sens };
+    const couvert = parallelesDans(w, g0, g1, (d) => Math.abs(d) <= w.t / 2).reduce((m, [a, b]) => Math.max(m, Math.min(b, g1) - Math.max(a, g0)), 0);
+    return { s0: g0, s1: g1, genre: couvert >= (g1 - g0) / 2 ? "fenetre" : "non-qualifiee" };
+  };
+  /** Étendue d'un tronçon le long de w (sens quelconque : un mur proche de 180° peut être tracé à l'envers). */
   function projection(w: Troncon, x: Troncon): [number, number] {
     const a = dot(pt(x, x.s0), w.u);
     const b = dot(pt(x, x.s1), w.u);
     return [Math.min(a, b), Math.max(a, b)];
   }
+  const versW = (w: Troncon, x: Troncon, s: number) => dot(pt(x, s), w.u);
   // Index des tronçons par secteur de direction, triés par position perpendiculaire dans le repère du secteur.
   const secteurDe = (u: PointDxfMurs) => {
     let a = Math.atan2(u.y, u.x);
@@ -433,6 +567,8 @@ export function detecterMursDxf(
     fait.add(w0);
     const w = troncons[w0]!;
     let cur: Troncon = { ...w, baies: [...w.baies] };
+    // Morceaux du mur (le long de cur) : un morceau vitré entre deux morceaux pleins est une fenêtre.
+    const morceaux: { s0: number; s1: number; court: boolean }[] = [{ s0: w.s0, s1: w.s1, court: w.court }];
     for (;;) {
       const q = secteurDe(cur.u);
       // Fenêtre perpendiculaire : tolérance du mur, plus l'écart d'un degré sur l'étendue du dessin.
@@ -460,18 +596,61 @@ export function detecterMursDxf(
       const sv = troncons[suivant]!;
       const [x0, x1] = projection(cur, sv);
       let baie: Troncon["baies"][number] | null = null;
-      if (x0 > cur.s1 + 1e-6 && !faceContinue(cur, cur.s1, x0)) {
-        if (traverse(cur, cur.s1, x0)) break;
-        baie = { s0: cur.s1, s1: x0, genre: qualifier(cur, cur.s1, x0) };
+      if (x0 > cur.s1 + 1e-6) {
+        const g0 = cur.s1;
+        const g1 = x0;
+        if (vitrage(cur, g0, g1) >= (g1 - g0) / 2) {
+          // Fenêtre dessinée avec ses traits d'appui et son vitrage : une baie, jamais deux faux murs.
+          if (g1 - g0 > largeurBaieMax) break;
+          baie = { s0: g0, s1: g1, genre: "fenetre" };
+        } else if (!faceCote(cur, g0, g1, 1) && !faceCote(cur, g0, g1, -1)) {
+          if (traverse(cur, g0, g1) || g1 - g0 > largeurBaieMax) break;
+          baie = qualifier(cur, g0, g1);
+        }
+        // Une face continue (jonction en T) ou les deux (mur continu) : pas de baie.
       }
       fait.add(suivant);
       const lc = cur.s1 - cur.s0;
       const ls = x1 - x0;
       const cs = dot(cur.n, milieu(sv));
-      cur = { ...cur, c: (cur.c * lc + cs * ls) / (lc + ls), s1: Math.max(cur.s1, x1), ecart: Math.max(cur.ecart, sv.ecart), baies: [...cur.baies, ...(baie ? [baie] : []), ...sv.baies.map((b) => ({ ...b, s0: b.s0 - sv.s0 + x0, s1: b.s1 - sv.s0 + x0 }))] };
+      const reportees = sv.baies.map((b) => {
+        const [p0, p1] = [versW(cur, sv, b.s0), versW(cur, sv, b.s1)].sort((m, n) => m - n);
+        return { ...b, s0: p0!, s1: p1! };
+      });
+      morceaux.push({ s0: x0, s1: x1, court: sv.court });
+      cur = { ...cur, c: (cur.c * lc + cs * ls) / (lc + ls), s1: Math.max(cur.s1, x1), ecart: Math.max(cur.ecart, sv.ecart), court: cur.court && sv.court, baies: [...cur.baies, ...(baie ? [baie] : []), ...reportees] };
     }
-    murs.push(cur);
+    // Un tronçon plein de même épaisseur mais vitré à l'intérieur, entre des morceaux qui ne le sont pas : une fenêtre.
+    const vitres = morceaux.map((x) => x.s1 - x.s0 > 0 && vitrage(cur, x.s0, x.s1) >= (x.s1 - x.s0) / 2);
+    if (vitres.some((v) => !v))
+      morceaux.forEach((x, i) => {
+        if (vitres[i] && i > 0 && i < morceaux.length - 1 && x.s1 - x.s0 <= largeurBaieMax) cur.baies.push({ s0: x.s0, s1: x.s1, genre: "fenetre" });
+      });
+    cur.baies.sort((a, b) => a.s0 - b.s0);
+    // Un mur fait seulement de trumeaux trop courts n'est pas proposé.
+    if (!cur.court) murs.push(cur);
   }
+  if (arret()) return { ok: false, erreur: "annule" };
+  // Un mur mince contenu dans la bande d'un mur plus épais (traits d'appui et vitrage d'une fenêtre) n'est pas un mur.
+  const grilleLarges = new Grille(maille);
+  murs.forEach((w, i) => grilleLarges.ajouter(i, pt(w, w.s0), pt(w, w.s1)));
+  const contenus = new Set<number>();
+  murs.forEach((x, i) => {
+    for (const j of grilleLarges.autour(pt(x, x.s0), pt(x, x.s1))) {
+      const y = murs[j]!;
+      if (j === i || y.t <= x.t + 1e-6 || Math.abs(dot(x.u, y.n)) >= PARALLELE) continue;
+      const [a, b] = projection(y, x);
+      if (Math.abs(dot(y.n, milieu(x)) - y.c) + x.t / 2 <= y.t / 2 + Math.max(ecartMax, 1e-6) && a >= y.s0 - 1e-6 && b <= y.s1 + 1e-6) {
+        contenus.add(i);
+        break;
+      }
+    }
+  });
+  const gardes = murs.filter((_, i) => !contenus.has(i));
+  murs.length = 0;
+  murs.push(...gardes);
+  if (murs.length === 0) return { ok: false, erreur: "aucun" };
+
   if (arret()) return { ok: false, erreur: "annule" };
 
   // 3. Bouts jusqu'à l'axe du mur non parallèle touché (grille des murs, même maille).
@@ -502,60 +681,114 @@ export function detecterMursDxf(
     return { s0: prolonger(w.s0, -1), s1: prolonger(w.s1, 1) };
   });
 
+  /**
+   * Mur à plus de deux traits (maçonnerie et isolant, par exemple) : traits parallèles qui longent au moins la moitié du
+   * mur dans la plage d'épaisseur ; chaque paire de traits d'écart dans la plage est une épaisseur possible.
+   */
+  const epaisseursPossibles = (w: Troncon): EpaisseurPossibleDxf[] => {
+    const L = w.s1 - w.s0;
+    const couverture = new Map<number, number>();
+    for (const i of grilleSegs.autour(pt(w, w.s0), pt(w, w.s1))) {
+      const x = segs[i]!;
+      if (Math.abs(dot(x.u, w.n)) > PARALLELE) continue;
+      const d = dot(w.n, x.a) - w.c;
+      if (Math.abs(d) > eMax + ecartMax) continue;
+      const a = dot(x.a, w.u);
+      const b = a + x.L * dot(x.u, w.u);
+      const recouvre = Math.min(Math.max(a, b), w.s1) - Math.max(Math.min(a, b), w.s0);
+      if (recouvre <= 0) continue;
+      const cle = Math.round(d * ARRONDI);
+      couverture.set(cle, (couverture.get(cle) ?? 0) + recouvre);
+    }
+    const traits = [...couverture].filter(([, c]) => c >= L / 2).map(([d]) => d / ARRONDI).sort((a, b) => a - b);
+    if (traits.length < 3) return [];
+    const r: EpaisseurPossibleDxf[] = [];
+    for (let i = 0; i < traits.length; i++)
+      for (let j = i + 1; j < traits.length; j++) {
+        const e = Math.round((traits[j]! - traits[i]!) * ARRONDI) / ARRONDI;
+        if (e >= eMin - 1e-9 && e <= eMax + 1e-9) r.push({ epaisseur: e, decalage: (traits[i]! + traits[j]!) / 2 });
+      }
+    return r.length > 1 ? r.sort((a, b) => a.epaisseur - b.epaisseur) : [];
+  };
+  const remis = (p: PointDxfMurs): PointDxfMurs => ({ x: p.x + O.x, y: p.y + O.y });
   const propositions = murs
     .map((w, i) => {
       const { s0, s1 } = bouts[i]!;
+      const epaisseurs = epaisseursPossibles(w);
       return {
-        a: pt(w, s0),
-        b: pt(w, s1),
+        a: remis(pt(w, s0)),
+        b: remis(pt(w, s1)),
         epaisseur: w.t,
         longueur: s1 - s0,
         ecart: w.ecart,
-        baies: w.baies.map((b) => ({ genre: b.genre, distance: b.s0 - s0, largeur: b.s1 - b.s0 })),
+        baies: w.baies.map((b) => ({ genre: b.genre, distance: b.s0 - s0, largeur: b.s1 - b.s0, ...(b.genre === "porte" ? { sens: b.sens ?? null } : {}) })),
+        ...(epaisseurs.length ? { epaisseurs } : {}),
       };
     })
     .sort((p, q) => Math.max(q.a.y, q.b.y) - Math.max(p.a.y, p.b.y) || Math.min(p.a.x, p.b.x) - Math.min(q.a.x, q.b.x))
     .map((p, i) => ({ id: `d${i + 1}`, ...p }));
-  return { ok: true, propositions };
+  return { ok: true, propositions, arcsPortes: arcsPortes.size };
 }
 
 export interface ParametresAcceptationDxf {
   /** Hauteur des murs (m), saisie dans le panneau. */
   readonly hauteur: number;
-  /** Hauteur des baies et allège des fenêtres (m) ; exigées seulement pour une proposition qui a des baies. */
-  readonly baie: { readonly hauteur: number; readonly allege: number } | null;
+  /** Hauteur des baies (exigée s'il y a une baie) et allège des fenêtres (exigée seulement s'il y a une fenêtre), en m. */
+  readonly baie: { readonly hauteur: number; readonly allege: number | null } | null;
+  /** Mur à plusieurs traits : l'épaisseur choisie parmi `epaisseurs`, exigée dans ce cas. */
+  readonly epaisseur?: EpaisseurPossibleDxf;
   /** Altitude de pose (m) : celle du niveau de travail, 0 sans niveau. */
   readonly altitude: number;
   readonly niveau: Id | null;
 }
-export type ErreurAcceptationDxf = "hauteur" | "baie-saisie" | "mur" | "baie";
+export type ErreurAcceptationDxf = "hauteur" | "baie-saisie" | "allege" | "epaisseur" | "mur";
+/** Champs que la pose d'une proposition exige : rien de plus (l'allège seulement s'il y a une fenêtre). */
+export function exigencesPropositionDxf(p: PropositionDxf): { readonly hauteurBaie: boolean; readonly allege: boolean; readonly epaisseur: boolean } {
+  return { hauteurBaie: p.baies.length > 0, allege: p.baies.some((b) => b.genre === "fenetre"), epaisseur: (p.epaisseurs?.length ?? 0) > 1 };
+}
 
 /**
  * Pose une proposition acceptée : un mur dans l'axe relevé (repère du fichier = repère du modèle, origine commune), marqué
- * « proposé depuis un DXF », et ses baies : porte, fenêtre, ou ouverture pour une baie non qualifiée.
+ * « proposé depuis un DXF », et ses baies : porte (sens lu dans l'arc), fenêtre, ou ouverture pour une baie non qualifiée
+ * ou une porte dont le sens n'a pas pu être lu. Une baie refusée n'empêche pas la pose du mur : elle est rendue avec son
+ * motif (`refusees`).
  */
-export function poserPropositionDxf(m: Modele, p: PropositionDxf, q: ParametresAcceptationDxf): { readonly ok: true; readonly modele: Modele; readonly mur: Id; readonly baies: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurAcceptationDxf; readonly detail?: string } {
+export function poserPropositionDxf(m: Modele, p: PropositionDxf, q: ParametresAcceptationDxf): { readonly ok: true; readonly modele: Modele; readonly mur: Id; readonly baies: readonly Id[]; readonly refusees: readonly { readonly genre: GenreBaieDxf; readonly erreur: string }[]; readonly sansSens: number } | { readonly ok: false; readonly erreur: ErreurAcceptationDxf; readonly detail?: string } {
+  const exige = exigencesPropositionDxf(p);
   if (!(Number.isFinite(q.hauteur) && q.hauteur > 0)) return { ok: false, erreur: "hauteur" };
-  if (p.baies.length && !(q.baie && Number.isFinite(q.baie.hauteur) && q.baie.hauteur > 0 && Number.isFinite(q.baie.allege) && q.baie.allege >= 0)) return { ok: false, erreur: "baie-saisie" };
+  if (exige.hauteurBaie && !(q.baie && Number.isFinite(q.baie.hauteur) && q.baie.hauteur > 0)) return { ok: false, erreur: "baie-saisie" };
+  if (exige.allege && !(q.baie?.allege !== null && q.baie?.allege !== undefined && Number.isFinite(q.baie.allege) && q.baie.allege >= 0)) return { ok: false, erreur: "allege" };
+  const choix = exige.epaisseur ? p.epaisseurs!.find((x) => q.epaisseur && Math.abs(x.epaisseur - q.epaisseur.epaisseur) < 1e-9 && Math.abs(x.decalage - q.epaisseur.decalage) < 1e-9) : undefined;
+  if (exige.epaisseur && !choix) return { ok: false, erreur: "epaisseur" };
   const z = q.altitude;
-  const w = poserMurs(m, [[{ x: p.a.x, y: p.a.y, z }, { x: p.b.x, y: p.b.y, z }]], { epaisseur: p.epaisseur, hauteur: q.hauteur, reference: "axe" });
+  const L = Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y) || 1;
+  const n = { x: -(p.b.y - p.a.y) / L, y: (p.b.x - p.a.x) / L };
+  const dec = choix?.decalage ?? 0;
+  const w = poserMurs(m, [[{ x: p.a.x + n.x * dec, y: p.a.y + n.y * dec, z }, { x: p.b.x + n.x * dec, y: p.b.y + n.y * dec, z }]], { epaisseur: choix?.epaisseur ?? p.epaisseur, hauteur: q.hauteur, reference: "axe" });
   if (!w.ok) return { ok: false, erreur: "mur", detail: w.erreur };
   const mur = w.ids[0]!;
   let modele = modifierAnnotations(w.modele, (a) => {
     a.murs![mur] = { ...a.murs![mur]!, provenance: "dxf" };
   }).modele;
   const baies: Id[] = [];
+  const refusees: { genre: GenreBaieDxf; erreur: string }[] = [];
+  let sansSens = 0;
   for (const x of p.baies) {
     const b = q.baie!;
-    const linteau = b.allege + b.hauteur;
     const fenetre = x.genre === "fenetre";
-    const r = poserBaie(modele, mur, { genre: x.genre === "porte" ? "porte" : fenetre ? "fenetre" : "ouverture", distance: x.distance, largeur: x.largeur, hauteur: fenetre ? b.hauteur : linteau, allege: fenetre ? b.allege : 0, vantaux: 1, main: "gauche", cote: "gauche" });
-    if (!r.ok) return { ok: false, erreur: "baie", detail: r.erreur };
+    const sens = x.genre === "porte" ? (x.sens ?? null) : null;
+    if (x.genre === "porte" && !sens) sansSens++;
+    const genre = fenetre ? "fenetre" : sens ? "porte" : "ouverture";
+    const r = poserBaie(modele, mur, { genre, distance: x.distance, largeur: x.largeur, hauteur: b.hauteur, allege: fenetre ? b.allege! : 0, vantaux: 1, main: sens?.main ?? "gauche", cote: sens?.cote ?? "gauche" });
+    if (!r.ok) {
+      refusees.push({ genre: x.genre, erreur: r.erreur });
+      continue;
+    }
     modele = r.modele;
     baies.push(r.id);
   }
   if (q.niveau) modele = rattacherOccurrencesNiveau(modele, [modele.annotations!.murs![mur]!.occurrence], q.niveau).modele;
-  return { ok: true, modele, mur, baies };
+  return { ok: true, modele, mur, baies, refusees, sansSens };
 }
 
 /** Grille de mailles carrées : chaque objet est inscrit dans les mailles le long de son segment. */

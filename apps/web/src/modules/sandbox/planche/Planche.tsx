@@ -22395,12 +22395,14 @@ function margesVue(racine: HTMLElement | null): { gauche: number; droite: number
   const panneau = boite(".planche-panneau");
   const haut = boite(".planche-haut");
   const pied = boite(".planche-pied");
+  const bas = boite('.planche-panneau[data-planche-panneau="murs-dxf"]');
   const etroit = (racine.ownerDocument.defaultView ?? window).matchMedia("(max-width: 760px)").matches;
   return {
     gauche: etroit || !outils ? 0 : Math.max(0, outils.right - r.left),
     droite: etroit ? 0 : Math.max(colonne ? r.right - colonne.left : 0, panneau ? r.right - panneau.left : 0),
     haut: haut ? Math.max(0, haut.bottom - r.top) : 0,
-    bas: pied ? Math.max(0, r.bottom - pied.top) : 0,
+    // Téléphone : un panneau rangé en bas (murs depuis un DXF) réduit la vue par le bas, le mur cadré reste visible au-dessus.
+    bas: Math.max(pied ? r.bottom - pied.top : 0, etroit && bas ? r.bottom - bas.top : 0, 0),
   };
 }
 

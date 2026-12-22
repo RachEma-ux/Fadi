@@ -2,6 +2,8 @@
  * Extension plomada, M3 : murs depuis un DXF vectoriel. Menu Importer, fichier lu, calques cochés à la main, recherche
  * hors du fil principal, champs de pose vides qui bloquent avec leur motif, acceptation une à une (un pas chacune),
  * annulation qui remet la proposition en attente, « Accepter les restantes » confirmé, puis téléphone 390 px.
+ * M3-r1 : Ctrl+Z juste après « Accepter », porte trouvée en naviguant, largeur maximale d'une baie, allège seulement
+ * avec une fenêtre, mur en cours visible au-dessus du panneau à 390 px.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -58,38 +60,53 @@ try {
   await panneau.locator("input[type=file]").setInputFiles({ name: "plan-rdc.dxf", mimeType: "application/dxf", buffer: Buffer.from(dxf()) });
   await panneau.locator("[data-planche-murs-dxf-nom]").filter({ hasText: "plan-rdc.dxf · mm" }).waitFor();
 
-  // Rien n'est coché : la recherche est bloquée avec son motif.
+  // Rien n'est coché : la recherche est bloquée avec son motif. Une ligne par calque : case, nom entier, nombre.
   assert.equal(await panneau.locator("[data-planche-murs-dxf-chercher]").isDisabled(), true);
   await panneau.locator("[data-planche-murs-dxf-section='calques'] summary").click();
+  const ligneMur = panneau.locator("label.planche-murs-dxf-calque").filter({ has: p.locator("[data-planche-murs-dxf-calque='A-MUR']") });
+  await ligneMur.filter({ hasText: "A-MUR" }).waitFor();
+  assert.equal((await ligneMur.locator(".planche-murs-dxf-calque-nombre").innerText()).trim(), "11");
   await panneau.locator("[data-planche-murs-dxf-calque='A-MUR']").check();
   await panneau.locator("[data-planche-murs-dxf-ignorees]").filter({ hasText: "arcs 1" }).waitFor();
-  // L'écart s'ouvre vide (réglage de recherche, non deviné).
-  assert.equal(await panneau.locator("[data-planche-murs-dxf-saisie='ecart']").inputValue(), "");
+  // L'écart et la largeur maximale d'une baie s'ouvrent vides (réglages de recherche, non devinés) et bloquent.
   await panneau.locator("[data-planche-murs-dxf-section='recherche'] summary").click();
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-saisie='ecart']").inputValue(), "");
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-saisie='baieMax']").inputValue(), "");
   await panneau.locator("[data-planche-murs-dxf-saisie='ecart']").fill("5");
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-chercher]").isDisabled(), true);
+  await panneau.locator("[data-planche-murs-dxf-saisie='baieMax']").fill("1,5");
   await panneau.locator("[data-planche-murs-dxf-chercher]").click();
   await panneau.locator("[data-planche-murs-dxf-propositions]").waitFor();
   const proposes = Number(await panneau.locator("[data-planche-murs-dxf-propositions]").getAttribute("data-planche-murs-dxf-propositions"));
   assert.equal(proposes, 3);
-  await panneau.locator("[data-planche-murs-dxf-baie='porte']").waitFor();
+  // L'arc qui qualifie la porte n'est plus compté « ignoré ».
+  await panneau.locator("[data-planche-murs-dxf-ignorees]").filter({ hasText: "arcs 0" }).waitFor();
+
+  // La porte n'est pas forcément la première proposition : on la cherche avec « suivante ».
+  const porte = panneau.locator("[data-planche-murs-dxf-courante] [data-planche-murs-dxf-baie='porte']");
+  for (let i = 0; i < proposes && !(await porte.count()); i++) await panneau.locator("[data-planche-murs-dxf-suivante]").click();
+  await porte.waitFor();
+  assert.notEqual(await porte.getAttribute("data-planche-murs-dxf-sens"), "non-evalue", "le sens de la porte est lu sur l'arc");
   await p.screenshot({ path: `${out}/bureau-propositions.png` });
 
-  // Hauteur vide : Accepter bloqué avec son motif.
+  // Hauteur vide : Accepter bloqué avec son motif. Sans fenêtre, l'allège n'est pas demandée.
   assert.equal(await panneau.locator("[data-planche-murs-dxf-accepter]").isDisabled(), true);
   await panneau.locator("[data-planche-murs-dxf-motif-pose]").waitFor();
   await panneau.locator("[data-planche-murs-dxf-section='pose'] summary").click();
   await panneau.locator("[data-planche-murs-dxf-saisie='hauteur']").fill("2,6");
   await panneau.locator("[data-planche-murs-dxf-saisie='baieHauteur']").fill("2,1");
-  await panneau.locator("[data-planche-murs-dxf-saisie='baieAllege']").fill("0");
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-saisie='baieAllege']").inputValue(), "");
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-motif-pose]").count(), 0);
   const avant = (await murs()).length;
   await panneau.locator("[data-planche-murs-dxf-accepter]").click();
   await p.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === n + 1, avant);
   assert.ok((await murs()).some((m) => m.provenance === "dxf"), "le mur accepté garde « proposé depuis un DXF »");
 
-  // Annuler : la proposition repasse en attente.
+  // Ctrl+Z juste après « Accepter » (le focus est sur le bouton) : le mur est annulé, la saisie garde sa valeur.
   await p.keyboard.press("Control+z");
   await p.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === n, avant);
   await panneau.locator("[data-planche-murs-dxf-compte]").filter({ hasText: "acceptées : 0" }).waitFor();
+  assert.equal(await panneau.locator("[data-planche-murs-dxf-saisie='hauteur']").inputValue(), "2,6");
 
   // Accepter les restantes : un seul pas.
   await panneau.locator("[data-planche-murs-dxf-restantes]").click();
@@ -97,17 +114,27 @@ try {
   await p.keyboard.press("Control+z");
   await p.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === n, avant);
 
-  // Téléphone, 390 px : sections pliées, grands boutons, confirmation de « Accepter les restantes ».
+  // Téléphone, 390 px : sections pliées, panneau rangé en bas, le mur en cours reste visible dans la vue au-dessus.
   await p.setViewportSize({ width: 390, height: 844 });
+  for (const s of await panneau.locator("details[open] > summary").all()) await s.click();
+  await panneau.locator("[data-planche-murs-dxf-suivante]").click();
+  await p.waitForTimeout(400);
   const h = await panneau.locator("[data-planche-murs-dxf-accepter]").evaluate((b) => b.getBoundingClientRect().height);
   assert.ok(h >= 44, `bouton Accepter de ${h} px`);
+  const [mx, my, mz] = (await panneau.locator("[data-planche-murs-dxf-courante]").getAttribute("data-planche-murs-dxf-milieu")).split(" ").map(Number);
+  const canevas = p.locator("[data-planche-vue] canvas").first();
+  const bo = await canevas.boundingBox();
+  const e = await p.evaluate((c) => window.fadiPlanche.versEcran(c), { x: mx, y: my, z: mz });
+  assert.ok(e && bo && e.x >= 0 && e.y >= 0 && e.x < bo.width && e.y < bo.height, `mur en cours hors de la vue : ${JSON.stringify(e)}`);
+  assert.ok(await canevas.evaluate((cv, q) => document.elementFromPoint(q.x, q.y) === cv, { x: bo.x + e.x, y: bo.y + e.y }), "le mur en cours est caché par le panneau");
+  await p.screenshot({ path: `${out}/telephone-mur-visible.png` });
   await panneau.locator("[data-planche-murs-dxf-restantes]").click();
   await panneau.locator("[data-planche-murs-dxf-confirmer]").waitFor();
   await p.screenshot({ path: `${out}/telephone-confirmer.png` });
   await panneau.locator("[data-planche-murs-dxf-confirmer-non]").click();
   assert.equal((await murs()).length, avant);
   assert.deepEqual(erreurs, []);
-  console.log("M3 : murs depuis un DXF, calques cochés, champs vides bloquants, un pas par mur, annulation, restantes, 390 px.");
+  console.log("M3-r1 : murs depuis un DXF, calques en liste, largeur de baie bloquante, porte cherchée et son sens, allège non demandée, Ctrl+Z après Accepter, restantes, mur visible à 390 px.");
 } finally {
   await navigateur.close();
 }

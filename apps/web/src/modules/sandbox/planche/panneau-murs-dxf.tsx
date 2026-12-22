@@ -7,9 +7,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  lireDxfMurs,
+  exigencesPropositionDxf,
   lireNombreSaisi,
   MAX_ENTITES_DXF_MURS,
+  MAX_ENTITES_LUES_DXF_MURS,
   MAX_OCTETS_DXF_MURS,
   poserPropositionDxf,
   resumeCalquesDxf,
@@ -19,12 +20,13 @@ import {
   type Modele,
   type PropositionDxf,
   type RefusLectureDxfMurs,
+  type BaieDxf,
   type UniteDxfMurs,
   type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { calculerMursDxf, type CalculDxf, type IssueDxf } from "./murs-dxf-hors-fil";
+import { calculerMursDxf, lireDxfHorsFil, type CalculDxf, type IssueDxf, type IssueLectureDxf, type TravailDxf } from "./murs-dxf-hors-fil";
 
 const picto = (nom: string) => ({ source: "tabler", nom, teinte: "objets" }) as const;
 const PICTO_FICHIER = picto("folder-open");
@@ -69,6 +71,14 @@ export function decisionsVivantes(decisions: Readonly<Record<string, "accepte" |
   for (const [id, g] of Object.entries(decisions)) if (g === "ecarte" || (murs[id] !== undefined && poses[murs[id]!] !== undefined)) r[id] = g;
   return r;
 }
+/** Au-delà de ce nombre de calques, un champ filtre la liste par nom. */
+export const SEUIL_RECHERCHE_CALQUES = 12;
+/** Calques dont le nom contient le filtre (casse et accents ignorés). */
+export function filtrerCalques<T extends { readonly nom: string }>(calques: readonly T[], filtre: string): readonly T[] {
+  const plat = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const f = plat(filtre.trim());
+  return f ? calques.filter((c) => plat(c.nom).includes(f)) : calques;
+}
 /** « Accepter les restantes » demande confirmation sur téléphone, et partout si une baie non qualifiée en fait partie. */
 export function confirmationRestantes(restantes: readonly PropositionDxf[], mobile: boolean): boolean {
   return mobile || restantes.some((p) => p.baies.some((b) => b.genre === "non-qualifiee"));
@@ -84,28 +94,32 @@ export function contourProposition(p: PropositionDxf, z: number, d0 = 0, d1 = p.
   return [q(d0, -1), q(d1, -1), q(d1, 1), q(d0, 1)];
 }
 
-/** Lit un fichier DXF ; la borne de taille est vérifiée avant toute lecture. */
-export async function lireFichierDxf(f: { readonly size: number; text(): Promise<string> }): Promise<ReturnType<typeof lireDxfMurs>> {
+/** Lit un fichier DXF ; la borne de taille est vérifiée avant toute lecture, la lecture se fait hors du fil principal. */
+export async function lireFichierDxf(f: { readonly size: number; text(): Promise<string> }): Promise<{ readonly ok: false; readonly raison: "taille" } | TravailDxf<IssueLectureDxf>> {
   if (f.size > MAX_OCTETS_DXF_MURS) return { ok: false, raison: "taille" };
-  return lireDxfMurs(await f.text());
+  return lireDxfHorsFil(await f.text());
 }
 
-type Saisie = "epaisseurMin" | "epaisseurMax" | "ecart" | "longueur" | "hauteur" | "baieHauteur" | "baieAllege";
-/** Saisies : épaisseurs et longueur en m, écart en mm, hauteurs en m. */
-const ECHELLES: Readonly<Record<Saisie, number>> = { epaisseurMin: 1, epaisseurMax: 1, ecart: 0.001, longueur: 1, hauteur: 1, baieHauteur: 1, baieAllege: 1 };
+type Saisie = "epaisseurMin" | "epaisseurMax" | "ecart" | "longueur" | "baieMax" | "hauteur" | "baieHauteur" | "baieAllege";
+/** Saisies : épaisseurs, longueur et largeur de baie en m, écart en mm, hauteurs en m. */
+const ECHELLES: Readonly<Record<Saisie, number>> = { epaisseurMin: 1, epaisseurMax: 1, ecart: 0.001, longueur: 1, baieMax: 1, hauteur: 1, baieHauteur: 1, baieAllege: 1 };
+const CODES_BAIE_CONNUS = ["mur-absent", "mur-modifie", "largeur", "hauteur", "allege", "distance", "chevauchement", "trop-haute", "percement"];
 
 export function PanneauMursDxf(p: PropsPanneauMursDxf) {
   const champFichier = useRef<HTMLInputElement>(null);
   const [fichier, setFichier] = useState<string | null>(null);
   const [lu, setLu] = useState<LectureDxfMurs | null>(null);
-  const [refus, setRefus] = useState<RefusLectureDxfMurs | null>(null);
+  const [refus, setRefus] = useState<RefusLectureDxfMurs | "trop-long" | "erreur" | null>(null);
+  const [lecture, setLecture] = useState<TravailDxf<IssueLectureDxf> | null>(null);
   const [coches, setCoches] = useState<readonly string[]>([]);
+  const [filtre, setFiltre] = useState("");
   const [unite, setUnite] = useState<UniteDxfMurs | "">("");
   const [saisies, setSaisies] = useState<Record<Saisie, string>>({
     epaisseurMin: p.reglagesScan.epaisseurMin,
     epaisseurMax: p.reglagesScan.epaisseurMax,
     longueur: p.reglagesScan.longueur,
     ecart: "",
+    baieMax: "",
     hauteur: "",
     baieHauteur: "",
     baieAllege: "",
@@ -113,8 +127,10 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
   const [calcul, setCalcul] = useState<CalculDxf | null>(null);
   const [issue, setIssue] = useState<IssueDxf | null>(null);
   const [propositions, setPropositions] = useState<readonly PropositionDxf[] | null>(null);
+  const [arcsPortes, setArcsPortes] = useState(0);
   const [decisions, setDecisions] = useState<Readonly<Record<string, "accepte" | "ecarte">>>({});
   const [murs, setMurs] = useState<Readonly<Record<string, Id>>>({});
+  const [epaisseurs, setEpaisseurs] = useState<Readonly<Record<string, number>>>({});
   const [curseur, setCurseur] = useState<string | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -141,26 +157,40 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     : coches.length === 0 ? "planche.murs-dxf.motif.calques"
     : (resume?.entites ?? 0) > MAX_ENTITES_DXF_MURS ? "planche.murs-dxf.erreur.trop"
     : !Number.isFinite(metres) ? "planche.murs-dxf.motif.unite"
-    : !(["epaisseurMin", "epaisseurMax", "ecart", "longueur"] as const).every((k) => Number.isFinite(valeur(k))) ? "planche.murs-dxf.motif.reglages"
+    : !(["epaisseurMin", "epaisseurMax", "ecart", "longueur", "baieMax"] as const).every((k) => Number.isFinite(valeur(k))) ? "planche.murs-dxf.motif.reglages"
     : null;
-  // Motif qui bloque la pose de la proposition en cours.
-  const motifPose = (x: PropositionDxf | null): CleMessage | null => !x ? null
-    : !(valeur("hauteur") > 0) ? "planche.murs-dxf.motif.hauteur"
-    : x.baies.length && !(valeur("baieHauteur") > 0 && valeur("baieAllege") >= 0) ? "planche.murs-dxf.motif.baies"
-    : null;
+  // Motif qui bloque la pose d'une proposition : seulement ce qu'elle exige (allège s'il y a une fenêtre).
+  const motifPose = (x: PropositionDxf | null): CleMessage | null => {
+    if (!x) return null;
+    const e = exigencesPropositionDxf(x);
+    return !(valeur("hauteur") > 0) ? "planche.murs-dxf.motif.hauteur"
+      : e.epaisseur && epaisseurs[x.id] === undefined ? "planche.murs-dxf.motif.epaisseur"
+      : e.hauteurBaie && !(valeur("baieHauteur") > 0) ? "planche.murs-dxf.motif.baies"
+      : e.allege && !(valeur("baieAllege") >= 0) ? "planche.murs-dxf.motif.allege"
+      : null;
+  };
 
   const lireFichier = async (f: File | undefined) => {
     if (!f) return;
     setFichier(f.name);
     annulerCalcul();
+    lecture?.annuler();
     setPropositions(null);
     setIssue(null);
     setLu(null);
+    setRefus(null);
     setCoches([]);
+    setFiltre("");
     setUnite("");
     const r = await lireFichierDxf(f);
-    setRefus(r.ok ? null : r.raison);
-    if (r.ok) setLu(r.lecture);
+    if ("ok" in r) return setRefus(r.raison);
+    setLecture(r);
+    const x = await r.issue;
+    setLecture((en) => (en === r ? null : en));
+    if (!x) return;
+    if (x.genre !== "fini") return setRefus(x.genre);
+    if (!x.resultat.ok) return setRefus(x.resultat.raison);
+    setLu(x.resultat.lecture);
   };
   function annulerCalcul() {
     calcul?.annuler();
@@ -169,24 +199,39 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
   const chercher = () => {
     if (!lu || motifRecherche) return;
     annulerCalcul();
-    const c = calculerMursDxf(lu, coches, metres, { epaisseurMin: valeur("epaisseurMin"), epaisseurMax: valeur("epaisseurMax"), ecartMax: valeur("ecart"), longueurMin: valeur("longueur") });
+    const c = calculerMursDxf(lu, coches, metres, { epaisseurMin: valeur("epaisseurMin"), epaisseurMax: valeur("epaisseurMax"), ecartMax: valeur("ecart"), longueurMin: valeur("longueur"), largeurBaieMax: valeur("baieMax") });
     setCalcul(c);
     setIssue(null);
     setPropositions(null);
     setDecisions({});
     setMurs({});
+    setEpaisseurs({});
     setCurseur(null);
     setConfirmer(false);
     void c.issue.then((x) => {
       setCalcul((en) => (en === c ? null : en));
       if (!x) return;
       setIssue(x);
-      if (x.genre === "fini" && x.resultat.ok) setPropositions(x.resultat.propositions);
+      if (x.genre === "fini" && x.resultat.ok) {
+        setPropositions(x.resultat.propositions);
+        setArcsPortes(x.resultat.arcsPortes);
+      }
     });
   };
   useEffect(() => () => calcul?.annuler(), [calcul]);
+  useEffect(() => () => lecture?.annuler(), [lecture]);
 
-  const parametres = () => ({ hauteur: valeur("hauteur"), baie: Number.isFinite(valeur("baieHauteur")) && Number.isFinite(valeur("baieAllege")) ? { hauteur: valeur("baieHauteur"), allege: valeur("baieAllege") } : null, altitude: p.altitude, niveau: p.niveau });
+  const parametres = (x: PropositionDxf) => {
+    const choix = epaisseurs[x.id];
+    const allege = valeur("baieAllege");
+    return {
+      hauteur: valeur("hauteur"),
+      baie: Number.isFinite(valeur("baieHauteur")) ? { hauteur: valeur("baieHauteur"), allege: Number.isFinite(allege) ? allege : null } : null,
+      ...(choix !== undefined && x.epaisseurs?.[choix] ? { epaisseur: x.epaisseurs[choix]! } : {}),
+      altitude: p.altitude,
+      niveau: p.niveau,
+    };
+  };
   const numero = (x: PropositionDxf) => x.id.slice(1);
   const suite = (dec: Readonly<Record<string, string>>, apres: PropositionDxf): PropositionDxf | null => {
     const l = propositions ?? [];
@@ -194,15 +239,21 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     return [...l.slice(i + 1), ...l.slice(0, i + 1)].find((x) => !dec[x.id]) ?? null;
   };
   const texteSuite = (x: PropositionDxf | null) => (x ? t("planche.murs-dxf.suivante-n", { n: numero(x) }) : t("planche.murs-dxf.fini"));
-  const motifErreur = (r: { erreur: string; detail?: string }) => t(`planche.murs-dxf.erreur.pose.${r.erreur}` as CleMessage, { motif: r.detail ?? "" });
+  const motifErreur = (r: { erreur: string; detail?: string }) => t(`planche.murs-dxf.erreur.pose.${r.erreur}` as CleMessage, { motif: motifBaie(r.detail ?? "") });
+  const motifBaie = (code: string) => (CODES_BAIE_CONNUS.includes(code) ? t(`planche.murs-dxf.baie-refusee.${code}` as CleMessage) : code);
+  /** Ce que la pose a laissé de côté : baies refusées (avec leur motif), portes au sens non évalué. */
+  const reserves = (r: { refusees: readonly { genre: BaieDxf["genre"]; erreur: string }[]; sansSens: number }) => [
+    ...r.refusees.map((b) => t("planche.murs-dxf.baie-refusee", { genre: t(`planche.murs-dxf.genre.${b.genre}` as CleMessage), motif: motifBaie(b.erreur) })),
+    ...(r.sansSens ? [t("planche.murs-dxf.sans-sens", { n: String(r.sansSens) })] : []),
+  ];
   const accepter = () => {
     const x = courante;
     if (!x || p.lecture || motifPose(x)) return;
-    const r = poserPropositionDxf(p.modele, x, parametres());
+    const r = poserPropositionDxf(p.modele, x, parametres(x));
     if (!r.ok) return setNote(motifErreur(r));
     const dec = { ...vivantes, [x.id]: "accepte" as const };
     const ensuite = suite(dec, x);
-    p.poser(r.modele, t("planche.murs-dxf.operation"), `${t("planche.murs-dxf.accepte", { n: numero(x) })} · ${texteSuite(ensuite)}.`);
+    p.poser(r.modele, t("planche.murs-dxf.operation"), [t("planche.murs-dxf.accepte", { n: numero(x) }), ...reserves(r), texteSuite(ensuite)].join(" · ") + ".");
     setDecisions(dec);
     setMurs({ ...murs, [x.id]: r.mur });
     setCurseur(ensuite?.id ?? null);
@@ -228,17 +279,19 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     if (p.lecture || restantes.length === 0 || motifRestantes) return;
     if (!confirme && confirmationRestantes(restantes, p.mobile)) return setConfirmer(true);
     setConfirmer(false);
-    // Un seul pas : toutes les restantes, ou aucune si l'une est refusée (motif dit).
+    // Un seul pas : tous les murs restants ; un mur refusé arrête tout (motif dit), une baie refusée est seulement signalée.
     let m = p.modele;
     const poses: Record<string, Id> = {};
+    const laisses: string[] = [];
     for (const x of restantes) {
-      const r = poserPropositionDxf(m, x, parametres());
+      const r = poserPropositionDxf(m, x, parametres(x));
       if (!r.ok) return setNote(`${t("planche.murs-dxf.mur", { n: numero(x) })} : ${motifErreur(r)}`);
       m = r.modele;
       poses[x.id] = r.mur;
+      for (const q of reserves(r)) laisses.push(`${t("planche.murs-dxf.mur", { n: numero(x) })} : ${q}`);
     }
     const baies = restantes.reduce((s, x) => s + x.baies.length, 0);
-    p.poser(m, t("planche.murs-dxf.operation-restantes"), t("planche.murs-dxf.restantes-posees", { murs: String(restantes.length), baies: String(baies) }));
+    p.poser(m, t("planche.murs-dxf.operation-restantes"), [t("planche.murs-dxf.restantes-posees", { murs: String(restantes.length), baies: String(baies) }), ...laisses].join(" · "));
     setDecisions({ ...vivantes, ...Object.fromEntries(restantes.map((x) => [x.id, "accepte" as const])) });
     setMurs({ ...murs, ...poses });
     setCurseur(null);
@@ -274,6 +327,7 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     p.cadrer({ x: Math.min(...xs) - marge, y: Math.min(...ys) - marge, z: p.altitude }, { x: Math.max(...xs) + marge, y: Math.max(...ys) + marge, z: p.altitude });
   }, [courante?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Les touches ne sont arrêtées que dans les champs : Ctrl+Z, Échap et les raccourcis de la Planche restent actifs.
   const champ = (k: Saisie, unite2: string) => (
     <label className="planche-debit-champ">
       <span>{t(`planche.murs-dxf.saisie.${k}` as CleMessage)}</span>
@@ -284,28 +338,52 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
   );
   const resumeVal = (k: Saisie, d: number, unite2: string, facteur = 1) => (Number.isFinite(valeur(k)) ? `${n(valeur(k) * facteur, d)} ${unite2}` : t("planche.murs-dxf.a-saisir"));
   const ignorees = resume?.ignorees;
-  const etatPanneau = calcul ? "calcul" : refus ? "refuse" : !lu ? "fichier" : courante ? "pret" : propositions ? "fini" : "reglages";
+  const ec = lu?.ecartees;
+  const exige = courante ? exigencesPropositionDxf(courante) : null;
+  const etatPanneau = lecture ? "lecture" : calcul ? "calcul" : refus ? "refuse" : !lu ? "fichier" : courante ? "pret" : propositions ? "fini" : "reglages";
+  const visibles = lu ? filtrerCalques(lu.calques, filtre) : [];
+  const texteBaie = (b: BaieDxf) =>
+    b.genre === "porte"
+      ? b.sens
+        ? t("planche.murs-dxf.baie.porte-sens", { l: n(b.largeur), cote: t(`planche.murs-dxf.cote.${b.sens.cote}` as CleMessage), main: t(`planche.murs-dxf.cote.${b.sens.main}` as CleMessage) })
+        : t("planche.murs-dxf.baie.porte-sans-sens", { l: n(b.largeur) })
+      : t(`planche.murs-dxf.baie.${b.genre}` as CleMessage, { l: n(b.largeur) });
 
   return (
-    <div className="planche-controle planche-scinder planche-murs-dxf" data-planche-murs-dxf={etatPanneau} onKeyDown={arreter}>
+    <div className="planche-controle planche-scinder planche-murs-dxf" data-planche-murs-dxf={etatPanneau}>
       <div className="planche-debit-barre">
-        <button type="button" disabled={p.lecture} onClick={() => champFichier.current?.click()} data-planche-murs-dxf-fichier>
+        <button type="button" disabled={p.lecture || !!lecture} onClick={() => champFichier.current?.click()} data-planche-murs-dxf-fichier>
           <Pictogramme picto={PICTO_FICHIER} /> {t("planche.murs-dxf.choisir")}
         </button>
         <input ref={champFichier} type="file" accept=".dxf,application/dxf,image/vnd.dxf" hidden aria-label={t("planche.murs-dxf.choisir")} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void lireFichier(f); }} />
         {fichier && <span className="inspecteur-aide" translate="no" data-planche-murs-dxf-nom>{fichier}{lu?.unite ? ` · ${lu.unite}` : ""}</span>}
       </div>
-      {refus && <p role="alert" data-planche-murs-dxf-refus={refus}>{t(`planche.murs-dxf.refus.${refus}` as CleMessage, { n: String(MAX_OCTETS_DXF_MURS / 1024 / 1024) })}</p>}
+      {lecture && (
+        <div className="planche-debit-barre">
+          <span role="status" data-planche-murs-dxf-lecture>{t("planche.murs-dxf.lecture")}</span>
+          <button type="button" onClick={() => { lecture.annuler(); setLecture(null); setFichier(null); }} data-planche-murs-dxf-arreter-lecture>
+            <Pictogramme picto={PICTO_ARRETER} /> {t("planche.murs-dxf.arreter")}
+          </button>
+        </div>
+      )}
+      {refus && <p role="alert" data-planche-murs-dxf-refus={refus}>{t(`planche.murs-dxf.refus.${refus}` as CleMessage, { n: String(MAX_OCTETS_DXF_MURS / 1024 / 1024), max: String(MAX_ENTITES_LUES_DXF_MURS) })}</p>}
       {lu && (
         <>
           <details data-planche-murs-dxf-section="calques">
             <summary>{t("planche.murs-dxf.calques.resume", { n: String(coches.length), total: String(lu.calques.length) })}</summary>
+            {lu.calques.length > SEUIL_RECHERCHE_CALQUES && (
+              <label className="planche-debit-champ">
+                <span>{t("planche.murs-dxf.calques.filtre")}</span>
+                <input type="search" value={filtre} onKeyDown={arreter} onChange={(e) => setFiltre(e.target.value)} data-planche-murs-dxf-filtre />
+              </label>
+            )}
             <ul className="planche-murs-dxf-calques">
-              {lu.calques.map((c) => (
+              {visibles.map((c) => (
                 <li key={c.nom}>
-                  <label>
-                    <input type="checkbox" checked={coches.includes(c.nom)} disabled={p.lecture} onChange={(e) => setCoches((l) => (e.target.checked ? [...l, c.nom] : l.filter((x) => x !== c.nom)))} data-planche-murs-dxf-calque={c.nom} />{" "}
-                    <span translate="no">{c.nom}</span> · {t("planche.murs-dxf.calques.entites", { n: String(c.segments + c.arcs + c.textes + c.blocs + c.autres) })}
+                  <label className="planche-murs-dxf-calque">
+                    <input type="checkbox" checked={coches.includes(c.nom)} disabled={p.lecture} onKeyDown={arreter} onChange={(e) => setCoches((l) => (e.target.checked ? [...l, c.nom] : l.filter((x) => x !== c.nom)))} data-planche-murs-dxf-calque={c.nom} />
+                    <span className="planche-murs-dxf-calque-nom" translate="no">{c.nom}</span>
+                    <span className="planche-murs-dxf-calque-nombre">{c.segments + c.arcs + c.textes + c.blocs + c.autres}</span>
                   </label>
                 </li>
               ))}
@@ -313,19 +391,25 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
           </details>
           {ignorees && coches.length > 0 && (
             <p className="inspecteur-aide" data-planche-murs-dxf-ignorees>
-              {t("planche.murs-dxf.ignorees", { arcs: String(ignorees.arcs), textes: String(ignorees.textes), blocs: String(ignorees.blocs), autres: String(ignorees.autres) })}
+              {t("planche.murs-dxf.ignorees", { arcs: String(Math.max(0, ignorees.arcs - (propositions ? arcsPortes : 0))), textes: String(ignorees.textes), blocs: String(ignorees.blocs), autres: String(ignorees.autres) })}
+              {propositions && arcsPortes > 0 ? ` ${t("planche.murs-dxf.arcs-portes", { n: String(arcsPortes) })}` : ""}
+            </p>
+          )}
+          {ec && ec.papier + ec.invisibles + ec.incompletes + ec.horsPlan > 0 && (
+            <p className="inspecteur-aide" data-planche-murs-dxf-ecartees>
+              {t("planche.murs-dxf.ecartees", { papier: String(ec.papier), invisibles: String(ec.invisibles), incompletes: String(ec.incompletes), horsPlan: String(ec.horsPlan) })}
             </p>
           )}
           <details data-planche-murs-dxf-section="recherche">
             <summary>
               {t("planche.murs-dxf.recherche.resume", {
-                min: resumeVal("epaisseurMin", 0, "cm", 100), max: resumeVal("epaisseurMax", 0, "cm", 100), ecart: resumeVal("ecart", 0, "mm", 1000),
+                min: resumeVal("epaisseurMin", 0, "cm", 100), max: resumeVal("epaisseurMax", 0, "cm", 100), ecart: resumeVal("ecart", 0, "mm", 1000), baie: resumeVal("baieMax", 2, "m"),
               })}
             </summary>
             {!lu.unite && (
               <label className="planche-debit-champ">
                 <span>{t("planche.murs-dxf.unite")}</span>
-                <select value={unite} disabled={p.lecture} onChange={(e) => setUnite(e.target.value as UniteDxfMurs | "")} data-planche-murs-dxf-unite>
+                <select value={unite} disabled={p.lecture} onKeyDown={arreter} onChange={(e) => setUnite(e.target.value as UniteDxfMurs | "")} data-planche-murs-dxf-unite>
                   <option value="">{t("planche.murs-dxf.unite.choisir")}</option>
                   {(["m", "cm", "mm"] as const).map((u) => <option key={u} value={u}>{u}</option>)}
                 </select>
@@ -336,6 +420,7 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
               {champ("epaisseurMax", "m")}
               {champ("ecart", "mm")}
               {champ("longueur", "m")}
+              {champ("baieMax", "m")}
             </div>
           </details>
           <details data-planche-murs-dxf-section="pose">
@@ -369,17 +454,26 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
             {t("planche.murs-dxf.compte", { proposes: String(propositions.length), acceptes: String(Object.values(vivantes).filter((g) => g === "accepte").length), ecartes: String(Object.values(vivantes).filter((g) => g === "ecarte").length) })}
           </p>
           {courante && (
-            <p data-planche-murs-dxf-courante={courante.id}>
+            <p data-planche-murs-dxf-courante={courante.id} data-planche-murs-dxf-milieu={`${(courante.a.x + courante.b.x) / 2} ${(courante.a.y + courante.b.y) / 2} ${p.altitude}`}>
               {t("planche.murs-dxf.courante", { n: numero(courante), total: String(propositions.length), e: n(courante.epaisseur * 100, 1), l: n(courante.longueur), ecart: String(Math.round(courante.ecart * 1000)) })}
               {courante.baies.map((b, i) => (
-                <span key={i} data-planche-murs-dxf-baie={b.genre}>
+                <span key={i} data-planche-murs-dxf-baie={b.genre} data-planche-murs-dxf-sens={b.genre === "porte" ? (b.sens ? `${b.sens.cote}-${b.sens.main}` : "non-evalue") : undefined}>
                   {" + "}
-                  {t(`planche.murs-dxf.baie.${b.genre}` as CleMessage, { l: n(b.largeur) })}
+                  {texteBaie(b)}
                 </span>
               ))}
             </p>
           )}
-          {courante && motifPose(courante) && <p className="inspecteur-aide" data-planche-murs-dxf-motif-pose>{t(motifPose(courante)!)}</p>}
+          {courante && exige?.epaisseur && (
+            <label className="planche-debit-champ">
+              <span>{t("planche.murs-dxf.epaisseur-choix")}</span>
+              <select value={epaisseurs[courante.id] ?? ""} disabled={p.lecture} onKeyDown={arreter} onChange={(e) => setEpaisseurs((s) => { const r = { ...s }; if (e.target.value === "") delete r[courante.id]; else r[courante.id] = Number(e.target.value); return r; })} data-planche-murs-dxf-epaisseur>
+                <option value="">{t("planche.murs-dxf.a-choisir")}</option>
+                {courante.epaisseurs!.map((x, i) => <option key={i} value={i}>{`${n(x.epaisseur * 100, 1)} cm`}</option>)}
+              </select>
+            </label>
+          )}
+          {courante && motifPose(courante) && <p className="inspecteur-aide" data-planche-murs-dxf-motif-pose={motifPose(courante)!}>{t(motifPose(courante)!)}</p>}
           <div className="planche-debit-barre planche-murs-dxf-decision">
             <button type="button" disabled={restantes.length < 2} aria-label={t("planche.murs-dxf.precedente")} title={t("planche.murs-dxf.precedente")} onClick={() => deplacer(-1)} data-planche-murs-dxf-precedente>
               <Pictogramme picto={PICTO_PRECEDENTE} />
@@ -401,6 +495,7 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
               </button>
             </div>
           )}
+          {restantes.length > 1 && motifRestantes && <p className="inspecteur-aide" data-planche-murs-dxf-motif-restantes>{t("planche.murs-dxf.motif.restantes", { motif: t(motifRestantes) })}</p>}
           {confirmer && (
             <div role="alertdialog" aria-labelledby="planche-murs-dxf-confirmer" data-planche-murs-dxf-confirmer>
               <p id="planche-murs-dxf-confirmer">

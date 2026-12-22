@@ -16,10 +16,10 @@ const dxf = (entites: readonly string[], insunits: number | null = 6) =>
   ].join("\n");
 const lire = (texte: string): LectureDxfMurs => {
   const r = lireDxfMurs(texte);
-  if (!r.ok) throw new Error(r.raison);
+  if (!r?.ok) throw new Error(r?.raison ?? "annulé");
   return r.lecture;
 };
-const R: ReglagesDxfMurs = { epaisseurMin: 0.08, epaisseurMax: 0.5, ecartMax: 0.005, longueurMin: 0.5 };
+const R: ReglagesDxfMurs = { epaisseurMin: 0.08, epaisseurMax: 0.5, ecartMax: 0.005, longueurMin: 0.5, largeurBaieMax: 3 };
 const detecter = (l: LectureDxfMurs, calques = ["MUR", "PORTE", "FENETRE"], r = R) => {
   const d = detecterMursDxf(l, calques, 1, r);
   if (!d.ok) throw new Error(d.erreur);
@@ -181,5 +181,119 @@ describe("pose d'une proposition", () => {
     const r = poserPropositionDxf(modeleVide(), p!, { hauteur: 2.5, baie: { hauteur: 1.2, allege: 0.9 }, altitude: 0, niveau: null });
     if (!r.ok) throw new Error(r.erreur + (r.detail ?? ""));
     expect(r.modele.annotations!.murs![r.mur]!.baies?.map((b) => b.genre)).toEqual(["ouverture"]);
+  });
+});
+
+describe("M3-r1 · lecture", () => {
+  it("fichier tronqué (sans EOF) : refusé avec son motif", () => {
+    expect(lireDxfMurs(dxf([ligne([0, 0, 5, 0])]).replace("\n0\nEOF", ""))).toEqual({ ok: false, raison: "tronque" });
+  });
+  it("coordonnée vide : jamais lue 0 ; l'entité est ignorée et comptée", () => {
+    const l = lire(dxf([ligne([0, 0, 5, 0]), "0\nLINE\n8\nMUR\n10\n\n20\n0\n11\n5\n21\n0.2"]));
+    expect(l.segments).toHaveLength(1);
+    expect(l.ecartees.incompletes).toBe(1);
+  });
+  it("espace papier (67) et entités invisibles (60) : exclues et comptées", () => {
+    const l = lire(dxf([ligne([0, 0, 5, 0]), "0\nLINE\n8\nMUR\n67\n1\n10\n0\n20\n0\n11\n5\n21\n0", "0\nLINE\n8\nMUR\n60\n1\n10\n0\n20\n0\n11\n5\n21\n0"]));
+    expect(l.segments).toHaveLength(1);
+    expect(l.ecartees).toMatchObject({ papier: 1, invisibles: 1 });
+  });
+  it("extrusion (0, 0, −1) : polyligne et arc remis en miroir ; autre extrusion ignorée et comptée", () => {
+    const poly = (z: string) => `0\nLWPOLYLINE\n8\nMUR\n90\n2\n70\n0\n10\n1\n20\n2\n10\n3\n20\n2\n210\n0\n220\n0\n230\n${z}`;
+    const l = lire(dxf([poly("-1"), poly("0.7071"), "0\nARC\n8\nPORTE\n10\n1\n20\n0\n40\n1\n50\n0\n51\n90\n230\n-1"]));
+    expect(l.segments).toEqual([{ a: { x: -1, y: 2 }, b: { x: -3, y: 2 }, calque: "MUR" }]);
+    expect(l.ecartees.horsPlan).toBe(1);
+    expect(l.arcs[0]!.centre).toEqual({ x: -1, y: 0 });
+    expect(l.arcs[0]!.angles![0]).toBeCloseTo(Math.PI / 2, 9);
+    expect(l.arcs[0]!.angles![1]).toBeCloseTo(Math.PI, 9);
+  });
+  it("lecture linéaire : une polyligne de 160 000 sommets est lue vite ; au-delà de la borne, refus", () => {
+    const n = 160_000;
+    const sommets = Array.from({ length: n }, (_, k) => `10\n${k}\n20\n${k % 2}`).join("\n");
+    const t0 = performance.now();
+    const l = lire(dxf([`0\nLWPOLYLINE\n8\nMUR\n90\n${n}\n70\n0\n${sommets}`]));
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(l.segments).toHaveLength(n - 1);
+    expect(lireDxfMurs(dxf([`0\nLWPOLYLINE\n8\nMUR\n70\n0\n${Array.from({ length: 400_001 }, (_, k) => `10\n${k}\n20\n0`).join("\n")}`]))).toEqual({ ok: false, raison: "trop" });
+  });
+  it("lecture annulée : rien n'est rendu", () => {
+    expect(lireDxfMurs(dxf([ligne([0, 0, 5, 0])]), () => true)).toBeNull();
+  });
+});
+
+describe("M3-r1 · recherche", () => {
+  it("largeur maximale d'une baie : au-delà, deux murs séparés", () => {
+    const l = lire(dxf(murAvecVide(2, 14).map((x) => x.replace("\n10\n10\n", "\n10\n16\n"))));
+    const deux = detecter(l, ["MUR"], { ...R, largeurBaieMax: 3 });
+    expect(deux).toHaveLength(2);
+    expect(detecter(l, ["MUR"], { ...R, largeurBaieMax: 13 })).toHaveLength(1);
+    expect(detecterMursDxf(l, ["MUR"], 1, { ...R, largeurBaieMax: NaN })).toEqual({ ok: false, erreur: "reglage" });
+  });
+  it("un trumeau plus court que la longueur cherchée reste, entre deux baies du même mur", () => {
+    const faces = (y: number) => [ligne([0, y, 2, y]), ligne([3, y, 3.3, y]), ligne([4.3, y, 8, y])];
+    const [p, ...reste] = detecter(lire(dxf([...faces(0), ...faces(0.2)])), ["MUR"]);
+    expect(reste).toEqual([]);
+    expect(p!.longueur).toBeCloseTo(8, 6);
+    expect(p!.baies.map((b) => [b.distance, b.largeur].map((x) => Math.round(x * 1000) / 1000))).toEqual([[2, 1], [3.3, 1]]);
+  });
+  it("fenêtre dessinée avec ses traits d'appui et son vitrage : une baie, aucun faux mur", () => {
+    const fenetre = [...murAvecVide(4, 5.2), ligne([4, 0, 5.2, 0], "FENETRE"), ligne([4, 0.2, 5.2, 0.2], "FENETRE"), ligne([4, 0.1, 5.2, 0.1], "FENETRE")];
+    for (const eMin of [0.08, 0.12]) {
+      const p = detecter(lire(dxf(fenetre)), ["MUR", "FENETRE"], { ...R, epaisseurMin: eMin });
+      expect(p).toHaveLength(1);
+      expect(p[0]!.epaisseur).toBe(0.2);
+      expect(p[0]!.baies.map((b) => b.genre)).toEqual(["fenetre"]);
+      expect(p[0]!.baies[0]!.largeur).toBeCloseTo(1.2, 6);
+    }
+  });
+  it("mur à trois traits : les épaisseurs possibles sont proposées, rien n'est tranché seul", () => {
+    const [p] = detecter(lire(dxf([ligne([0, 0, 6, 0]), ligne([0, 0.2, 6, 0.2]), ligne([0, 0.3, 6, 0.3])])), ["MUR"]);
+    expect(p!.epaisseurs?.map((x) => x.epaisseur)).toEqual([0.1, 0.2, 0.3]);
+    const q = { hauteur: 2.5, baie: null, altitude: 0, niveau: null };
+    expect(poserPropositionDxf(modeleVide(), p!, q)).toEqual({ ok: false, erreur: "epaisseur" });
+    const choix = p!.epaisseurs!.find((x) => x.epaisseur === 0.3)!;
+    const r = poserPropositionDxf(modeleVide(), p!, { ...q, epaisseur: choix });
+    if (!r.ok) throw new Error(r.erreur);
+    const w = r.modele.annotations!.murs![r.mur]!;
+    expect(w.epaisseur).toBe(0.3);
+    expect(w.axe[0]!.y).toBeCloseTo(0.15, 6);
+  });
+  it("sens de la porte lu dans l'arc ; un cercle ne qualifie pas une porte", () => {
+    const [p] = detecter(lire(dxf([...murAvecVide(4, 5), arc(4, 0.2, 0.9)])));
+    expect(p!.baies[0]).toMatchObject({ genre: "porte", sens: { cote: "gauche", main: "gauche" } });
+    // Charnière sur l'autre tableau, battant vers le bas : poussée à droite, main gauche.
+    const bas = "0\nARC\n8\nPORTE\n10\n5\n20\n0\n40\n0.9\n50\n180\n51\n270";
+    expect(detecter(lire(dxf([...murAvecVide(4, 5), bas])))[0]!.baies[0]).toMatchObject({ genre: "porte", sens: { cote: "droite", main: "gauche" } });
+    const cercle = "0\nCIRCLE\n8\nPORTE\n10\n4\n20\n0.2\n40\n0.9";
+    expect(detecter(lire(dxf([...murAvecVide(4, 5), cercle])))[0]!.baies.map((b) => b.genre)).toEqual(["non-qualifiee"]);
+    const d = detecterMursDxf(lire(dxf([...murAvecVide(4, 5), arc(4, 0.2, 0.9)])), ["MUR", "PORTE"], 1, R);
+    expect(d.ok && d.arcsPortes).toBe(1);
+  });
+  it("autour de 180° : deux tronçons tracés en sens opposés, à moins d'un degré, forment un mur", () => {
+    const p = detecter(lire(dxf([ligne([0, 0, 4, 0.001]), ligne([0, 0.2, 4, 0.201]), ligne([9, -0.002, 5, 0.001]), ligne([9, 0.198, 5, 0.201])])), ["MUR"]);
+    expect(p).toHaveLength(1);
+    expect(p[0]!.baies).toHaveLength(1);
+  });
+  it("loin de l'origine : mêmes murs, mêmes cotes", () => {
+    const X = 2_600_000;
+    const Y = 1_200_000;
+    const deplace = murAvecVide(4, 5).map((x) => x.replace(/\n10\n([\d.]+)\n20\n([\d.]+)\n11\n([\d.]+)\n21\n([\d.]+)/, (_, a, b, c, d) => `\n10\n${+a + X}\n20\n${+b + Y}\n11\n${+c + X}\n21\n${+d + Y}`));
+    const [p] = detecter(lire(dxf([...deplace, arc(4 + X, 0.2 + Y, 0.9)])));
+    expect(p!.epaisseur).toBe(0.2);
+    expect(p!.a.x - X).toBeCloseTo(0, 6);
+    expect(p!.a.y - Y).toBeCloseTo(0.1, 6);
+    expect(p!.baies[0]!.distance).toBeCloseTo(4, 6);
+  });
+});
+
+describe("M3-r1 · pose", () => {
+  it("allège demandée seulement s'il y a une fenêtre ; une porte refusée n'empêche pas le mur", () => {
+    const [p] = detecter(lire(dxf([...murAvecVide(4, 5), arc(4, 0.2, 0.9)])));
+    const r = poserPropositionDxf(modeleVide(), p!, { hauteur: 2.5, baie: { hauteur: 2.8, allege: null }, altitude: 0, niveau: null });
+    if (!r.ok) throw new Error(r.erreur);
+    expect(r.refusees).toEqual([{ genre: "porte", erreur: "trop-haute" }]);
+    expect(r.modele.annotations!.murs![r.mur]).toBeDefined();
+    const [f] = detecter(lire(dxf([...murAvecVide(4, 5), ligne([4, 0.08, 5, 0.08], "FENETRE"), ligne([4, 0.12, 5, 0.12], "FENETRE")])));
+    expect(poserPropositionDxf(modeleVide(), f!, { hauteur: 2.5, baie: { hauteur: 1.2, allege: null }, altitude: 0, niveau: null })).toEqual({ ok: false, erreur: "allege" });
   });
 });
