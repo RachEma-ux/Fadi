@@ -221,6 +221,8 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.studio_variants": projet(STUDIO),
 
   // --- Études de site et études économiques ---------------------------------------------------------------------------
+  "public.studio05_contours": exporte("etudes/site-contours", "Contours des variantes, copiés avec les comparaisons",
+    "SELECT to_jsonb(t) AS ligne FROM studio05_contours t JOIN studio05_etudes e ON e.id = t.etude_id WHERE e.utilisateur_id = $1 ORDER BY t.etude_id, t.zone_id, t.revision", 20),
   "public.studio05_etudes": exporte("etudes/site", "Études de site",
     "SELECT to_jsonb(t) - 'creation_id' AS ligne FROM studio05_etudes t WHERE t.utilisateur_id = $1 ORDER BY t.id"),
   "public.studio05_etudes_versions": exporte("etudes/site-versions", "Versions des études de site",

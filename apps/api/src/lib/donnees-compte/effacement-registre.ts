@@ -269,6 +269,7 @@ export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
   "public.sites_parcelles": avec("public.sites_projet", (t, p) => `${t}.site_id = ${p}.id`),
   "public.sites_projet": efface("sites", (t, c) => `${t}.proprietaire_id = ${c}`),
   "public.step_files": sans(PROJET),
+  "public.studio05_contours": avec("public.geodata_zones", (t, p) => `${t}.zone_id = ${p}.id`),
   "public.studio05_decisions_k5": avec("public.studio05_publications", (t, p) => `${t}.publication_id = ${p}.id`, garde("contributions", "demandeur_id", "decide_par")),
   "public.studio05_etudes": efface("etudes", (t, c) => `${t}.utilisateur_id = ${c} AND ${sansPublication("studio05", t)}`, garde("etudes", "utilisateur_id")),
   "public.studio05_etudes_sources": avec("public.studio05_etudes_versions", (t, p) => `(${t}.etude_id, ${t}.revision) = (${p}.etude_id, ${p}.revision)`),

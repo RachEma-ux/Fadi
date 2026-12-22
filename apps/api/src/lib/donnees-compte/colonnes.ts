@@ -46,6 +46,7 @@ export const COLONNES_RELUES: Readonly<Record<string, string>> = {
   "public.studio_agent_proposals": "agent_key_id base_revision_id created_at decided_at envelope expires_at failure id payload_hash preview project_id request_id revision_id status study_id user_id variant_id",
   "public.studio_agent_events": "action actor_id actor_kind agent_key_id created_at id project_id proposal_id revision_id tool",
   "public.studio_approval_delegations": "created_at delegate_id delegator_id ends_at id project_id reason request_id revoke_reason revoked_at revoked_by scope_id scope_type starts_at",
+  "public.studio05_contours": "cree_le etude_id geom revision zone_id",
   "public.studio05_etudes": "archivee creation_id id projet_id revision utilisateur_id",
   "public.studio05_etudes_versions": "configuration enregistre_le etude_id nombre_sources requete_id revision",
   "public.studio05_etudes_sources": "empreinte etude_id position revision version_id",

@@ -95,6 +95,8 @@ async function semer(a: Compte, b: Compte) {
   await etude05(a, version, "EFFACE étude", null, false);
   await etude05(a, citee, "EFFACE étude rattachée", autrui, false);
   const gardee = await etude05(a, citee, "RESTE étude", autrui, true);
+  // Contour copié dans l'étude gardée : il part avec la zone, l'étude reste.
+  await pool.query("INSERT INTO studio05_contours (etude_id, zone_id, revision, geom) SELECT $1, id, 1, geom FROM geodata_zones WHERE id = $2", [gardee, zone.body.id]);
   await pool.query("INSERT INTO studio06_etudes (utilisateur_id, revision, creation_id) VALUES ($1, 1, gen_random_uuid())", [a.id]);
 
   const site = `site${randomUUID()}`;
@@ -262,6 +264,7 @@ describe("suppression d'un compte", () => {
     // L'étude publiée garde sa source et sa décision ; la Planche émise n'est plus qu'une ligne vide.
     expect((await pool.query("SELECT id::text FROM studio05_etudes WHERE utilisateur_id = $1", [a.id])).rows).toEqual([{ id: gardee }]);
     expect(await un("SELECT version_id FROM studio05_etudes_sources WHERE etude_id = $1", [gardee])).toEqual({ version_id: citee });
+    expect(await un("SELECT count(*)::int AS n FROM studio05_contours WHERE etude_id = $1", [gardee])).toEqual({ n: 0 });
     expect(await un("SELECT count(*)::int AS n FROM studio05_decisions_k5 WHERE demandeur_id = $1", [a.id])).toEqual({ n: 1 });
     expect((await pool.query("SELECT id, nom, modele, operations, taille FROM sandbox_planches WHERE proprietaire_id = $1", [a.id])).rows)
       .toEqual([{ id: "emise", nom: PLANCHE_EFFACEE, modele: {}, operations: [], taille: 0 }]);
