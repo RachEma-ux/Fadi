@@ -19458,6 +19458,8 @@
 "Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées)": "Doors that would open onto the basement ramp opening (flagged, not corrected)",
 "Aucune porte sur la trémie de la rampe.": "No door onto the ramp opening.",
 "à {0} du bord de la trémie de la rampe": "{0} from the edge of the ramp opening",
+"Portes près de la fosse de la rampe, sans ouvrir dessus (information)": "Doors near the ramp pit, not opening onto it (information)",
+"à {0} du bord de la fosse, protection à prévoir (estimé)": "{0} from the edge of the pit, protection to be provided (estimated)",
 "P118-retenu-peau-flottante.json (proposition 2 « Peau flottante », retenue par le maître d’ouvrage le 21.12.2026)": "P118-retenu-peau-flottante.json (proposal 2 “Floating skin”, retained by the client on 21.12.2026)",
 "estimé, non vérifié": "estimated, not verified",
 "seconde peau métallique des trois plateaux (R+1 à R+3), qui change selon l'orientation : regroupe les claustras et les ailettes ci-dessous": "metal second skin of the three floors (R+1 to R+3), varying with orientation: groups the screens and fins below",

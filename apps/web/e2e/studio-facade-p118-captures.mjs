@@ -40,8 +40,9 @@ try {
   const installe = await api("post", `${studio(pid)}/exemple`);
   check("étude exemple installée", installe.status === 200 || installe.status === 201, `${installe.status} · version ${installe.body?.rapport?.version}`);
   const sid = installe.body.etude.study.id;
-  // Après la reprise (APRES=1) : conversion 6, rapport des façades (source retenue, statut « estimé », 5 motifs écrits,
-  // 11 croisements signalés, 2 portes sur la trémie de la rampe, 7 éléments non représentés, la seconde peau en tête).
+  // Après la reprise (APRES=1, projet retenu révision 1) : conversion 6, rapport des façades (source retenue, statut
+  // « estimé », 8 motifs écrits, 11 croisements signalés, aucune porte sur la trémie de la rampe, la porte 12 près de la
+  // fosse en information, 7 éléments non représentés, la seconde peau en tête).
   const APRES = Boolean(process.env.APRES);
   if (APRES) {
     const niveaux = installe.body?.rapport?.niveaux ?? [];
@@ -50,9 +51,10 @@ try {
     check("rapport des façades : source « Peau flottante » et statut « estimé, non vérifié » sur chaque niveau à baies",
       facades.length > 0 && facades.every((f) => f.statut === "estimé, non vérifié" && f.source.includes("« Peau flottante »")), String(facades.length));
     const motifs = facades.flatMap((f) => f.roles).length, croisements = facades.flatMap((f) => f.croisements).length;
-    check("5 motifs écrits par la source, 11 baies croisées signalées", motifs === 5 && croisements === 11, `${motifs} · ${croisements}`);
+    check("8 motifs écrits par la source, 11 baies croisées signalées", motifs === 8 && croisements === 11, `${motifs} · ${croisements}`);
     const conflits = facades.flatMap((f) => f.conflitsRampe).map((c) => c.baieId).join(", ");
-    check("2 portes sur la trémie de la rampe signalées (RDC, portes 11 et 12)", conflits === "EX118-rdc-doors-11, EX118-rdc-doors-12", conflits);
+    const proches = facades.flatMap((f) => f.prochesFosse).map((c) => `${c.baieId} ${c.distanceBord}`).join(", ");
+    check("aucune porte sur la trémie de la rampe ; la porte 12 près de la fosse, en information", conflits === "" && proches === "EX118-rdc-doors-12 0.539", `${conflits} | ${proches}`);
     check("7 éléments non représentés, la seconde peau en tête", facades.every((f) => f.nonRepresentes.length === 7 && f.nonRepresentes[0].startsWith("seconde peau ")));
   }
   const vRdc = (await api("get", `${studio(pid)}/studies/${sid}/variants`)).body.variants.find((v) => v.name === "RDC");
@@ -106,16 +108,17 @@ try {
       await rapportUi.locator(":scope > summary").click();
       const facadeUi = rapportUi.locator("[data-studio-facade-source]");
       const resume = (await facadeUi.locator("[data-studio-facade-resume]").textContent())?.trim();
-      check(`${largeur} : « Façades du projet retenu » replié, résumé « 11 croisements signalés · 2 portes sur la rampe · 7 éléments non représentés »`,
-        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements signalés · 2 portes sur la rampe · 7 éléments non représentés", resume);
+      check(`${largeur} : « Façades du projet retenu » replié, résumé « 11 croisements signalés · 7 éléments non représentés »`,
+        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements signalés · 7 éléments non représentés", resume);
       await facadeUi.scrollIntoViewIfNeeded();
       await blur(p);
       if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
       await facadeUi.locator(":scope > summary").click();
-      check(`${largeur} : statut « estimé, non vérifié », 11 croisements et 2 portes sur la rampe listés, seconde peau en tête des non représentés`,
+      check(`${largeur} : statut « estimé, non vérifié », 11 croisements listés, aucune porte sur la rampe, la porte 12 près de la fosse, seconde peau en tête des non représentés`,
         (await facadeUi.locator("[data-studio-facade-statut]").textContent())?.trim() === "estimé, non vérifié"
         && (await facadeUi.locator("[data-studio-facade-croisement]").count()) === 11
-        && (await facadeUi.locator("[data-studio-facade-conflit-rampe]").count()) === 2
+        && (await facadeUi.locator("[data-studio-facade-conflit-rampe]").count()) === 0
+        && (await facadeUi.locator("[data-studio-facade-proche-fosse]").count()) === 1
         && ((await facadeUi.locator("[data-studio-facade-non-representes] > li").first().textContent()) ?? "").startsWith("seconde peau "));
       await blur(p);
       if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });

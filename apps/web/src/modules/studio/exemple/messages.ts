@@ -68,6 +68,8 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   conflitsRampe: "Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées)",
   aucunConflitRampe: "Aucune porte sur la trémie de la rampe.",
   conflitRampeDistance: "à {0} du bord de la trémie de la rampe",
+  prochesFosse: "Portes près de la fosse de la rampe, sans ouvrir dessus (information)",
+  procheFosseDistance: "à {0} du bord de la fosse, protection à prévoir (estimé)",
 } as const;
 
 export const LIBELLES_REFUS_DALLES = {

@@ -22,7 +22,7 @@ const horodatage = "2026-12-20T00:00:00Z"; // Horloge de recette Q01.
 
 function importerP118() {
   const brut = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
-  assert.equal(createHash("sha256").update(brut).digest("hex"), "cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
+  assert.equal(createHash("sha256").update(brut).digest("hex"), "c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
   const jeu = JSON.parse(brut.toString("utf8")) as Exemple;
   assert(jeu.nativeId && jeu.nativeId === jeu.registry.id);
   assert.equal(jeu.sourceVersion, "8.19.0");
@@ -294,7 +294,7 @@ it("refuse les surfaces des espaces dont le placement de l'étage manque", () =>
 
 it.each(SCHEMAS_IFC)("P.118 %s : le doublon de l'agrégation ne refuse que la mezzanine", schema => {
   const { source } = exemple;
-  const relation = source.contenu.match(/^#25714=IFCRELAGGREGATES\(.*;$/m)?.[0];
+  const relation = source.contenu.match(/^#25740=IFCRELAGGREGATES\(.*;$/m)?.[0];
   assert(relation && relation.includes(",#42,("));
   const autre = relation.replace(",#42,(", ",#34,(");
   const mezzanine = source.espaces.find(e => e.id === "EX118-mezz-BAND-0")!.niveauGlobalId;

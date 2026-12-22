@@ -19,7 +19,7 @@ const horodatage = "2026-12-20T00:00:00Z"; // Même horloge de recette que Q01.
 
 function importerP118() {
   const source = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(source).digest("hex")).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
+  expect(createHash("sha256").update(source).digest("hex")).toBe("c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
   const jeu = JSON.parse(source.toString("utf8")) as Exemple;
   // La suite Q01 vérifie l'égalité des modèles qualifié et public sur cette même pièce.
   // Avant l'import public, contrôler les deux listes brutes sans profiter des replis de l'importeur.
@@ -82,7 +82,7 @@ function importerP118() {
   });
   assert.equal(new Set(preuves.map(p => p.niveauId)).size, 6);
   const temoins = preuves.flatMap(p => p.temoins);
-  assert.equal(temoins.length, 1420);
+  assert.equal(temoins.length, 1421);
   assert.equal(new Set(temoins).size, temoins.length);
   const pans = new Map(Object.values(atelier.objets).filter(o => o.classe === "toiture")
     .map(o => [guidAtelier(`${projet.id}|pan|${o.id}`), o.niveauId]));
@@ -145,7 +145,7 @@ it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conserv
   assert(niveau);
   const agregations = (lu: typeof lecture) => (lu.pansToiture ?? []).filter(p => p.lien).map(p => p.pan).sort();
   const pans = agregations(lecture);
-  assert.equal(lecture.objets.length, 1420);
+  assert.equal(lecture.objets.length, 1421);
   assert.equal(pans.length, 2);
   assert.equal(new Set(pans).size, 2);
   assert(lecture.pansToiture?.some(p => p.pan === pan && p.lien?.relation === relation));

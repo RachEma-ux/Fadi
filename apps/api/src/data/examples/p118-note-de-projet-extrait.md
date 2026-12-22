@@ -30,3 +30,20 @@ corpus sont ensuite celles du projet retenu (section 9).
 > - **Tableau définitif.** Le tableau des baies contient maintenant la version retenue.
 >
 > Tout reste estimé et non vérifié.
+
+## Révision 1 des baies (22.12.2026) : rampe du sous-sol dégagée
+
+Extrait de la note de révision du projet retenu (statut : estimé, non vérifié). 132 baies au lieu de 131, cinq lignes
+changent, dont une nouvelle ; une porte reste une porte, une fenêtre reste une fenêtre.
+
+> | Baie | Identifiant | Genre | Avant | Révision 1 |
+> |---|---|---|---|---|
+> | P-11 | `EX118-rdc-doors-11` | porte | EXT-1, centre 30,825, t 0,816968, 1,40 × 2,95 | EXT-2, centre 2,990, t 0,154400, 1,40 × 2,95 |
+> | P-12 | `EX118-rdc-doors-12` | porte | EXT-1, centre 20,035, t 0,530998, 1,40 × 2,95 | EXT-1, centre 9,600, t 0,254431, 1,40 × 2,95 |
+> | F-6 | `EX118-rdc-windows-6` | fenêtre | EXT-1, centre 10,025, t 0,265700, 2,40 × 2,95 | EXT-1, centre 20,035, t 0,530998, 1,40 × 2,95 |
+> | F-12 | `EX118-rdc-windows-12` | fenêtre | EXT-2, centre 2,240, t 0,115671, 2,90 × 2,95 | EXT-2, centre 1,465, t 0,075651, 1,35 × 2,95 |
+> | vitrage nouveau | `EX118-rdc-windows-22` | fenêtre | — | EXT-1, centre 30,825, t 0,816968, 1,40 × 2,95 |
+>
+> - **P-12** n'est pas centrée comme l'était F-6 (9,600 au lieu de 10,025) : le dégagement R08 s'arrête à la cloison des sanitaires.
+> - **F-6** prend la largeur de l'ancienne porte, 1,40 m au lieu de 2,40 m.
+> - **P-11** est séparée de F-12 par un trumeau de 0,15 m (estimé).

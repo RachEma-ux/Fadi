@@ -35,7 +35,7 @@ const EMPREINTES_RETOUR_COMPLET = {
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
 function preparerP118() {
-  expect(revisionSource).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
+  expect(revisionSource).toBe("c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
   const dalles = Object.values(jeu.domains.floorDesign.levels).flatMap(niveau => niveau.paths
     .filter(p => p.role === "floor-slab").map(p => ({ dalle: p, niveau })));
   expect(dalles.length).toBe(6);

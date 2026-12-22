@@ -125,6 +125,7 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   // Rapport v6 antérieur au contrôle de la rampe : aucun conflit affiché, jamais un zéro inventé.
   const rampeEvaluee = parNiveau.every(({ facade }) => Array.isArray(facade.conflitsRampe));
   const conflits = rampeEvaluee ? parNiveau.flatMap(({ nom, facade }) => facade.conflitsRampe.map((c) => ({ nom, ...c }))) : [];
+  const proches = rampeEvaluee ? parNiveau.flatMap(({ nom, facade }) => (facade.prochesFosse ?? []).map((c) => ({ nom, ...c }))) : [];
   const resume = [
     compte(croisements.length, messages.resumeCroisement, messages.resumeCroisements),
     ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
@@ -158,6 +159,18 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
           ))}
         </ul>
       ) : <p>{messages.aucunConflitRampe}</p>}
+      {proches.length > 0 && (
+        <>
+          <p>{messages.prochesFosse}</p>
+          <ul data-studio-facade-proches-fosse>
+            {proches.map((c) => (
+              <li key={`${c.nom}-${c.baieId}`} data-studio-facade-proche-fosse={c.baieId}>
+                <span translate="no">{c.nom}</span> · <code translate="no">{c.repere ?? c.baieId}</code> <code translate="no">{c.baieId}</code> · {messages.procheFosseDistance.replace("{0}", metres(c.distanceBord))}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p>{messages.nonRepresentes}</p>
       <ul data-studio-facade-non-representes>
         {nonRepresentes.map((x) => <li key={x}>{x}</li>)}

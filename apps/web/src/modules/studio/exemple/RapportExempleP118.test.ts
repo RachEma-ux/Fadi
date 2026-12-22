@@ -105,9 +105,10 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
       roles: [{ baieId: "rdc-doors-9", repere: null, motif: "porte de service" }],
       croisements: [{ baieId: "rdc-windows-3", repere: "F-03", murHoteId: "W1", par: { famille: "walls" as const, id: "W7" }, distanceCentre: -0.4 }],
       conflitsRampe: [{ baieId: "rdc-doors-11", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.354 }],
+      prochesFosse: [{ baieId: "rdc-doors-12", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.539 }],
       nonRepresentes: ["seconde peau métallique des trois plateaux (R+1 à R+3)", "socle"],
     };
-    const html = render(6, niveau({ facade }), { ...niveau({ facade: { ...facade, roles: [], conflitsRampe: [], croisements: [{ ...facade.croisements[0]!, baieId: "r1-windows-1", repere: null, par: { famille: "columns" as const, id: "C-2" }, distanceCentre: 0.25 }] } }), niveauId: "r1", nom: "R+1" });
+    const html = render(6, niveau({ facade }), { ...niveau({ facade: { ...facade, roles: [], conflitsRampe: [], prochesFosse: [], croisements: [{ ...facade.croisements[0]!, baieId: "r1-windows-1", repere: null, par: { famille: "columns" as const, id: "C-2" }, distanceCentre: 0.25 }] } }), niveauId: "r1", nom: "R+1" });
     expect(html).toContain('<details data-studio-facade-source="true"><summary><span>Façades du projet retenu</span> <span data-studio-facade-resume="true">2 croisements signalés · 1 porte sur la rampe · 2 éléments non représentés</span></summary>');
     expect(html).not.toMatch(/data-studio-facade-source="true" open/);
     expect(html).toContain('data-studio-facade-statut="true">estimé, non vérifié</dd>');
@@ -121,6 +122,9 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     const sans = render(6, niveau({ facade: { ...facade, conflitsRampe: [] } }));
     expect(sans).toContain('data-studio-facade-resume="true">1 croisement signalé · 2 éléments non représentés</span>');
     expect(sans).toContain("Aucune porte sur la trémie de la rampe.");
+    // Information distincte du conflit : la porte près de la fosse, sans ouvrir dessus.
+    expect(sans).toContain('<code translate="no">rdc-doors-12</code> · à 0,539 m du bord de la fosse, protection à prévoir (estimé)');
+    expect(render(6, niveau({ facade: { ...facade, conflitsRampe: [], prochesFosse: [] } }))).not.toContain("data-studio-facade-proches-fosse");
     // Sans rapport de façade (conversion antérieure), aucun volet.
     expect(render(5, niveau())).not.toContain("data-studio-facade-source");
   });

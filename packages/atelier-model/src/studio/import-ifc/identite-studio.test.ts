@@ -88,9 +88,9 @@ it.each(["relation", "host", "global", "occupe", "dimension"] as const)(
   },
 );
 
-it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
+it("qualifie les 431 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
   const fichier = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(fichier).digest("hex")).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
+  expect(createHash("sha256").update(fichier).digest("hex")).toBe("c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
   const entree = JSON.parse(fichier.toString("utf8")).domains;
   const { niveaux } = convertirExempleP118({ levels: entree.levels, floorDesign: entree.floorDesign });
   const es = 1e-8; // 10 valeurs au nm au plus par reconstruction géométrique locale ; aucun écart global n'est comparé.
@@ -106,7 +106,7 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("2f85e61e0dd201bd03f65906eea42c18c66a64c5b6a8af6f3edfe727feabd1fc");
+      .toBe("4c816ecb1671eb295d57f0a6deb1fc7e5817846fb71842472b256321e0e4c75e");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
@@ -168,7 +168,7 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
       expect(idIfc(donnees), niveau.niveauId + " cycle " + cycle).toEqual(identites);
     }
   }
-  expect([totalMurs, totalBaies, totalPortes, totalFenetres]).toEqual([220, 210, 84, 126]);
+  expect([totalMurs, totalBaies, totalPortes, totalFenetres]).toEqual([220, 211, 84, 127]);
   expect(totalDalles).toBe(6);
 });
 
@@ -192,8 +192,8 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
-  // Façade P.118 : murs de façade (tracé corrigé de 1 cm) et baies du projet retenu « Peau flottante » (corpus
-  // cbbcfcc0). Le même convertisseur appliqué au corpus d'avant la reprise (160c8566) redonne octet pour octet les trois
+  // Façade P.118 : murs de façade (tracé corrigé de 1 cm) et baies du projet retenu « Peau flottante », révision 1
+  // (corpus c577f1b3 ; une fenêtre de plus au RDC, d'où 431 occurrences et 39 baies). Le même convertisseur appliqué au corpus d'avant la reprise (160c8566) redonne octet pour octet les trois
   // empreintes d'avant (b9ff693b, 5d37f90e, 0d5b52fb) : seules les valeurs reprises changent l'export.
   // LOD-S3 : le niveau de document « RDC » (cote 0) ajoute un IfcBuildingStorey nommé et son placement, l'agrégation
   // bâtiment → deux étages, la contenance déplacée de « Niveau de référence » vers « RDC », DeclaredLevels = 1, et
@@ -207,7 +207,7 @@ function temoinRdcQ11() {
   expect(rdc.commandes.length - sansNiveau.length).toBe(1);
   let docS2 = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(sansNiveau)) docS2 = applyStudioCommands(docS2, lot);
-  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("2475c29f4c03dcb2f4be771f715af403a63743240cf010df017d2501f99d7d92");
+  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("e075437aef536dba40e7a131397c4d137b20557c55d006e3d847b4c128781b51");
   // LOD-S2 : la dalle percée EX118-rdc-SLAB-0 (IfcSlab, profil à vides, pset Fadi_StudioSlab, propriété « Nom ») remplace
   // ses cinq polylignes non extrudées d'avant (contour et quatre vides). Sans elle, l'export d'avant LOD-S2 se retrouve
   // octet pour octet, au seul compte NonExtrudedObjects près (moins ces cinq polylignes) : murs et baies inchangés.
@@ -221,8 +221,8 @@ function temoinRdcQ11() {
     && !(c.toolId === "studio.propriete.definir" && dalles.has((c.params as { cibleId: string }).cibleId)));
   for (const lot of lotsDeCommandes(commandesSansDalle)) sansDalle = applyStudioCommands(sansDalle, lot);
   const avant = exportStudioIfc(sansDalle, meta).replace(/('NonExtrudedObjects',\$,IFCINTEGER\()(\d+)/, (_, t: string, n: string) => t + String(Number(n) + polylignesAvant));
-  expect(createHash("sha256").update(avant).digest("hex")).toBe("6b45e1c53205a1470df5cae63a649ba0052f19a6400bafcd104449168f5003ad");
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("2f85e61e0dd201bd03f65906eea42c18c66a64c5b6a8af6f3edfe727feabd1fc");
+  expect(createHash("sha256").update(avant).digest("hex")).toBe("db85e1a07dcff0f0ac0682586e6d3cdf27bcd295fa25a22a41a7fbf7852c5864");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("4c816ecb1671eb295d57f0a6deb1fc7e5817846fb71842472b256321e0e4c75e");
   return { ifc, doc, meta };
 }
 
@@ -286,11 +286,11 @@ it("ne rétrograde pas un IFC Studio privé du lien projet vers son marqueur", (
   const r = lireIfcStudio(partiel, { document: doc });
   let retour = doc;
   for (const lot of lotsDeCommandes(r.commandes)) retour = applyStudioCommands(retour, lot);
-  expect(doc.architecture?.filter(o => o.type === "wall" || o.type === "opening")).toHaveLength(77);
+  expect(doc.architecture?.filter(o => o.type === "wall" || o.type === "opening")).toHaveLength(78);
   expect(doc.architecture?.filter(o => o.type === "slab")).toHaveLength(1);
   expect(retour.architecture).toEqual(doc.architecture);
   expect(studioQuantitesArchitecture(retour.architecture ?? [])).toEqual(studioQuantitesArchitecture(doc.architecture ?? []));
-  expect(retour.nonNatifs?.filter(o => o.origine.entite === "IfcOpeningElement")).toHaveLength(38);
+  expect(retour.nonNatifs?.filter(o => o.origine.entite === "IfcOpeningElement")).toHaveLength(39);
 });
 
 it("refuse un StudioId qui entre en collision avec la clé dérivée d'un remplissage", () => {
@@ -337,7 +337,7 @@ it("RDC sans #61 : indique exactement la relation native manquante avant recharg
   expect(sansLien).not.toBe(ifc);
   let copie = newStudioDocument("q11-sans-lien");
   for (const lot of lotsDeCommandes(lireIfcStudio(sansLien).commandes)) copie = applyStudioCommands(copie, lot);
-  expect(copie.architecture).toHaveLength(77);
+  expect(copie.architecture).toHaveLength(78);
   // La relation absente ne touche que sa baie et son remplissage : la dalle percée (LOD-S2) reste native.
   expect(copie.nonNatifs).toHaveLength(2);
   expect(copie.architecture?.filter(o => o.type === "slab").map(o => o.id)).toEqual(["EX118-rdc-SLAB-0"]);
@@ -384,7 +384,7 @@ it.each(["pset|structure|p1", "rel-pset|structure|p1", "pset|ladder|e1", "rel-ps
     let relue = newStudioDocument("q11-relecture");
     for (const lot of lotsDeCommandes(lireIfcStudio(sortie).commandes)) relue = applyStudioCommands(relue, lot);
     const baies = (d: typeof copie) => d.architecture?.filter(o => o.type === "opening").map(o => o.id).sort();
-    expect(baies(copie)).toHaveLength(37);
+    expect(baies(copie)).toHaveLength(38);
     expect(baies(relue)).toEqual(baies(copie));
     verifierGuidDuFichier(exportStudioIfc(relue, meta));
   },
@@ -408,7 +408,7 @@ it("garde un StudioId natif égal à la clé dérivée d'un produit converti par
 
 it.each([
   ["pset", "source"], ["rel-pset", "source"], ["pset", "cible"], ["rel-pset", "cible"],
-] as const)("RDC : %s du prisme issu de la dalle en %s, 38 baies sur deux cycles", (prefixe, emplacement) => {
+] as const)("RDC : %s du prisme issu de la dalle en %s, 39 baies sur deux cycles", (prefixe, emplacement) => {
   const { doc, meta } = temoinRdcQ11();
   const dalle = { id: "d1", type: "slab", thickness: 0.2, base: 3,
     contour: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }, { x: 0, y: 5 }] };
@@ -419,7 +419,7 @@ it.each([
   const origine = validateStudioDocument(JSON.parse(JSON.stringify(doc).replaceAll("EX118-rdc-D-002", idBaie)));
   const baies = (d: typeof doc) => d.architecture?.filter(o => o.type === "opening").map(o => o.id).sort();
   const attendues = baies(origine);
-  expect(attendues).toHaveLength(38);
+  expect(attendues).toHaveLength(39);
   const enSource = emplacement === "source";
   let fichier = exportStudioIfc(enSource ? avecDalle(origine) : origine, { ...meta, key: cleDalle });
   if (enSource) fichier = sansPreuveDalle(fichier, "d1");

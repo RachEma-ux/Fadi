@@ -266,18 +266,19 @@ export interface CroisementBaieP118 {
   distanceCentre: number;
 }
 /**
- * Porte de façade dont la face tombe à moins de SEUIL_RAMPE_P118 du bord de la trémie de la rampe du sous-sol, au niveau
- * où la rampe part : elle ouvrirait sur la rampe. Signalée, jamais déplacée (positions lues dans la source, faciles à changer).
+ * Porte de façade qui ouvrirait sur la trémie de la rampe du sous-sol : au niveau où la rampe part, la trémie entre dans la
+ * bande de SEUIL_RAMPE_P118 devant la porte (sur sa largeur, depuis la face du mur hôte, d'un côté ou de l'autre).
+ * Signalée, jamais déplacée (positions lues dans la source, faciles à changer).
  */
 export interface ConflitRampeP118 {
   baieId: string;
   repere: string | null;
   murHoteId: string;
   rampeId: string;
-  /** Plus courte distance entre les faces de la porte (largeur × épaisseur du mur hôte) et le bord de la trémie (m). */
+  /** Distance de la face de la porte au bord de la trémie, dans la bande devant la porte (m). */
   distanceBord: number;
 }
-/** Seuil de signalement d'une porte proche de la trémie de la rampe (m) : un repère de contrôle, pas une règle. */
+/** Profondeur de la bande contrôlée devant une porte, et distance d'information au bord de la fosse (m) : un repère de contrôle, pas une règle. */
 export const SEUIL_RAMPE_P118 = 1;
 /** Rampe du sous-sol telle que l'exemple la déclare (`floorDesign.meta.basementAccess`). */
 interface RampeP118 { id: string; niveauDepart: number; tremie: StudioPoint[] }
@@ -290,6 +291,11 @@ export interface RapportFacadeP118 {
   croisements: CroisementBaieP118[];
   /** Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées). */
   conflitsRampe: ConflitRampeP118[];
+  /**
+   * Information, distincte des conflits : portes qui n'ouvrent pas sur la trémie mais dont une face est à moins de
+   * SEUIL_RAMPE_P118 de son bord (plus courte distance, toutes directions) : protection à prévoir (estimé).
+   */
+  prochesFosse: ConflitRampeP118[];
   /** Éléments de façade du projet retenu non représentés (NON_REPRESENTES_FACADE_P118). */
   nonRepresentes: string[];
 }
@@ -435,6 +441,28 @@ function distanceSegments(p: StudioPoint, q: StudioPoint, r: StudioPoint, s: Stu
     return Math.hypot(m.x - a.x - t * dx, m.y - a.y - t * dy);
   };
   return Math.min(point(p, r, s), point(q, r, s), point(r, p, q), point(s, p, q));
+}
+
+/** Polygone découpé par le rectangle [u0, u1] × [v0, v1] (Sutherland-Hodgman, rectangle convexe) ; vide s'ils sont disjoints. */
+function decoupeRectangle(poly: readonly StudioPoint[], u0: number, u1: number, v0: number, v1: number): StudioPoint[] {
+  let res = [...poly];
+  const bords: [(p: StudioPoint) => number, (a: StudioPoint, b: StudioPoint) => StudioPoint][] = [
+    [(p) => p.x - u0, (a, b) => ({ x: u0, y: a.y + ((u0 - a.x) / (b.x - a.x)) * (b.y - a.y) })],
+    [(p) => u1 - p.x, (a, b) => ({ x: u1, y: a.y + ((u1 - a.x) / (b.x - a.x)) * (b.y - a.y) })],
+    [(p) => p.y - v0, (a, b) => ({ x: a.x + ((v0 - a.y) / (b.y - a.y)) * (b.x - a.x), y: v0 })],
+    [(p) => v1 - p.y, (a, b) => ({ x: a.x + ((v1 - a.y) / (b.y - a.y)) * (b.x - a.x), y: v1 })],
+  ];
+  for (const [dedans, coupe] of bords) {
+    const entree = res;
+    res = [];
+    for (const [i, b] of entree.entries()) {
+      const a = entree[(i + entree.length - 1) % entree.length]!;
+      if (dedans(b) >= 0) { if (dedans(a) < 0) res.push(coupe(a, b)); res.push(b); }
+      else if (dedans(a) >= 0) res.push(coupe(a, b));
+    }
+    if (res.length === 0) break;
+  }
+  return res;
 }
 
 function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string, rampe: RampeP118 | null = null): ConversionNiveauP118 {
@@ -866,24 +894,31 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
       for (const [murId, { mur }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId });
       for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id });
     }
-    // Portes du niveau de départ de la rampe dont une face tombe près du bord de la trémie : elles ouvriraient sur la rampe.
+    // Portes du niveau de départ de la rampe dont la bande de dégagement (largeur de la porte × SEUIL_RAMPE_P118 depuis la
+    // face) reçoit la trémie : elles ouvriraient sur la rampe. Repère local du mur hôte : u le long de l'axe, v vers sa gauche.
     const conflitsRampe: ConflitRampeP118[] = [];
+    const prochesFosse: ConflitRampeP118[] = [];
     if (rampe && elevation === rampe.niveauDepart) {
       for (const b of baiesFacade.filter((x) => x.famille === "doors")) {
         const hote = murs.get(b.hostId)!.mur;
         const [a, z] = hote.axis as [StudioPoint, StudioPoint];
         const L = Math.hypot(z.x - a.x, z.y - a.y);
         const ux = (z.x - a.x) / L, uy = (z.y - a.y) / L;
-        const en = (u: number, v: number): StudioPoint => ({ x: a.x + u * ux - v * uy, y: a.y + u * uy + v * ux });
-        const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2;
+        const local = rampe.tremie.map((p): StudioPoint => ({ x: (p.x - a.x) * ux + (p.y - a.y) * uy, y: -(p.x - a.x) * uy + (p.y - a.y) * ux }));
+        const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2, face = hote.thickness / 2;
         let d = Infinity;
-        for (const v of [hote.thickness / 2, -hote.thickness / 2]) {
-          for (const [i, sommet] of rampe.tremie.entries()) d = Math.min(d, distanceSegments(en(debut, v), en(fin, v), rampe.tremie[(i + rampe.tremie.length - 1) % rampe.tremie.length]!, sommet));
+        for (const [v0, v1] of [[face, face + SEUIL_RAMPE_P118], [-face - SEUIL_RAMPE_P118, -face]] as const) {
+          for (const p of decoupeRectangle(local, debut, fin, v0, v1)) d = Math.min(d, Math.abs(p.y) - face);
         }
-        if (d < SEUIL_RAMPE_P118) conflitsRampe.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(d * 1000) / 1000 });
+        if (d < Infinity) { conflitsRampe.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(d * 1000) / 1000 }); continue; }
+        // Hors de la bande : plus courte distance des faces de la porte au bord de la fosse, pour information.
+        const n = local.length;
+        let proche = Infinity;
+        for (const v of [face, -face]) for (const [i, q] of local.entries()) proche = Math.min(proche, distanceSegments({ x: debut, y: v }, { x: fin, y: v }, local[(i + n - 1) % n]!, q));
+        if (proche < SEUIL_RAMPE_P118) prochesFosse.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(proche * 1000) / 1000 });
       }
     }
-    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, conflitsRampe, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
+    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, conflitsRampe, prochesFosse, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
   }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
