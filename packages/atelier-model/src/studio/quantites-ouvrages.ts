@@ -13,7 +13,7 @@ import { studioSuperpositions, type StudioCorpsFerme, type StudioRechercheSuperp
  *   total de sa classe.
  * - Les superpositions **entre ouvrages** sont signalées, rien n'est corrigé ni déduit.
  */
-export interface QuantiteOuvrage { objetId: string; nom: string; classe: string | null; type: string | null; calqueId: string; niveauId: string | null; volume: number; estime: boolean }
+export interface QuantiteOuvrage { objetId: string; nom: string; classe: string | null; origineClasse?: "ifc"; type: string | null; calqueId: string; niveauId: string | null; volume: number; estime: boolean }
 export interface GroupeOuvrages {
   classe: string | null;
   nombre: number;

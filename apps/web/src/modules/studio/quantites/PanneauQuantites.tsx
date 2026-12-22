@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  appliquerAjustementsEnregistres, controlerSaisieAjustement, evaluerAjustementsQuantites, GRANDEUR_CUMULABLE, GRANDEURS_QUANTITE, quantitesStudio, UNITE_GRANDEUR,
+  appliquerAjustementsEnregistres, controlerSaisieAjustement, evaluerAjustementsQuantites, GRANDEUR_CUMULABLE, GRANDEURS_QUANTITE, quantitesStudio, studioLocauxMesures, UNITE_GRANDEUR,
   type AjustementQuantiteEnregistre, type EvaluationAjustementsQuantites, type GrandeurQuantite, type NatureQuantite, type QuantitesStudio, type StudioDocument,
   type TotalAjusteEnregistre, type ValeurAjusteeEnregistree,
 } from "@parcours/atelier-model";
@@ -32,6 +32,7 @@ import {
 import { NomObjet } from "../NomObjet";
 import { nomObjet, nomsObjets } from "../noms-objets";
 import { SectionOuvrages } from "./SectionOuvrages";
+import { SectionLocaux } from "../locaux/SectionLocaux";
 import "./quantites.css";
 
 export interface PanneauQuantitesProps {
@@ -48,6 +49,8 @@ export interface PanneauQuantitesProps {
   nonEnregistre: boolean;
   /** Montre un ouvrage dans la vue 3D (IP-4a). */
   surMontrer?: (id: string) => void;
+  /** Montre un local dans le plan de son niveau (IP-4b). */
+  surMontrerLocal?: (id: string) => void;
 }
 
 /** Sous `translate="no"` : la langue de l'écran. Dans un texte traduit : `NOMBRES`. */
@@ -103,7 +106,7 @@ function useLienCsv(contenu: string): string | null {
 
 const EVALUATION_VIDE: EvaluationAjustementsQuantites = { journal: [], objets: [], calques: [], aRevoir: [] };
 
-export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer }: PanneauQuantitesProps) {
+export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer, surMontrerLocal }: PanneauQuantitesProps) {
   const { user } = useAuth();
   const auteur = user ? (user.displayName?.trim() || user.email) : "";
   const client = useQueryClient();
@@ -131,7 +134,8 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   }, [aJour, doc, brut, journal]);
   const vue = useMemo(() => appliquerAjustementsEnregistres(filtrerQuantites(brut, filtre), evaluation, { calques: filtre.nature === null }), [brut, filtre, evaluation]);
   const noms = useMemo(() => nomsObjets(doc), [doc]);
-  const csv = useMemo(() => csvQuantites(vue, { decimal, noms }), [vue, decimal, noms]);
+  const locaux = useMemo(() => studioLocauxMesures(doc), [doc]);
+  const csv = useMemo(() => csvQuantites(vue, { decimal, noms, locaux }), [vue, decimal, noms, locaux]);
   const lienCsv = lienCsvExportable(useLienCsv(csv), aJour);
   // Formes sans déclaration d'ouvrage : aucune quantité ; les ouvrages ont leur section, à part (IP-4a).
   const formes = doc.subdivisions?.filter((x) => !x.ouvrage).length ?? 0;
@@ -191,6 +195,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     {(brut.nonNatifsExclus ?? 0) > 0 && <p data-studio-metre-non-natifs={brut.nonNatifsExclus}>{`${brut.nonNatifsExclus} élément(s) non natif(s) exclu(s) du métré (importés sans équivalent natif).`}</p>}
     {formes > 0 && <p role="note" data-studio-metre-sans-quantites={formes}><strong>{formes > 1 ? `${formes} formes sans quantités` : "1 forme sans quantités"}</strong> — <span>ces volumes (surfaces de subdivision) n’entrent dans aucun total.</span></p>}
     {brut.ouvrages && <SectionOuvrages q={brut.ouvrages} {...(surMontrer ? { surMontrer } : {})} />}
+    <SectionLocaux locaux={locaux} niveaux={doc.niveaux} {...(surMontrerLocal ? { surMontrer: surMontrerLocal } : {})} />
     {brut.nonPrisEnCharge > 0 && <p role="note" data-studio-quantites-inconnus>{`${brut.nonPrisEnCharge} objet(s) d’un type non pris en charge : non évalué(s).`}</p>}
     {evaluation.aRevoir.length > 0 && <p role="note" className="studio-quantites-revoir" data-studio-quantites-a-revoir={evaluation.aRevoir.length}>
       {`${evaluation.aRevoir.length} ajustement(s) à revoir : leur cible a changé depuis leur révision ; ils ne sont pas appliqués.`}

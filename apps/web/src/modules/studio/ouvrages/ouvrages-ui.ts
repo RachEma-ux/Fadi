@@ -12,6 +12,8 @@ const CLASSES: Readonly<Record<string, string>> = {
   IfcBuildingElementPart: "Partie d’ouvrage", IfcElementAssembly: "Assemblage", IfcFurnishingElement: "Ameublement", IfcFurniture: "Meuble", IfcTransportElement: "Appareil de transport",
 };
 export const CLASSE_NON_DECLAREE = "Classe non déclarée";
+/** Classe que personne n'a choisie à la main : la Planche l'a lue dans le fichier importé. */
+export const CLASSE_LUE = "lue dans l’IFC";
 export const CLASSE_SANS_LIBELLE = "Classe sans libellé";
 export const libelleClasse = (classe: string | null): string => (classe === null ? CLASSE_NON_DECLAREE : CLASSES[classe] ?? CLASSE_SANS_LIBELLE);
 /** Code tel que la Planche le déclare, à montrer dans les détails quand la classe n'a pas de libellé ; `null` : inutile. */

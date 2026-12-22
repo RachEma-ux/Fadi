@@ -95,3 +95,28 @@ Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, 
 ### Preuves
 
 `packages/atelier-model/src/studio/ouvrages.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/quantites/csv-quantites.test.ts`, étapes 3b, 3c et 8a à 8c de la recette.
+
+## IP-4b — Locaux et classe lue dans l'IFC
+
+Un local de la Planche arrive dans Studio comme **local** : contour et vides, numéro, nom, usage, niveau, hauteur. C'est une polyligne fermée non extrudée qui porte la déclaration `local` ; la Planche n'est pas modifiée.
+
+### Règles
+
+- La surface est calculée par Studio sur le contour, vides déduits. Celle de la Planche est gardée à côté ; un écart se dit, il n'est jamais corrigé.
+- La hauteur est « saisie » ou « mesurée » dans la Planche. Absente, elle est « Non évalué » et comptée dans le bilan de l'import. Un usage absent est « Non déclaré ».
+- Les locaux sont comptés à part, dans une section pliée des quantités, avec un total par niveau. Ils ne s'ajoutent jamais aux murs, dalles, poteaux ni ouvrages.
+- Dans le plan, seuls le contour et le nom se cliquent. Le nom garde 11 px à l'écran : numéro, nom et surface s'ils tiennent dans la pièce, sinon le numéro, sinon rien. Il revient en zoomant.
+- Un local se modifie dans la Planche, puis par « Mettre à jour », champ par champ.
+- SVG et DXF portent le contour, les vides et le nom du local.
+- Classe d'un ouvrage lue dans un fichier IFC : dite « lue dans l'IFC ». Une classe posée à la main l'emporte. Jamais déduite du nom.
+- Dans un dessin qui a contenu un site importé, les locaux restent à vérifier : comptés, décochés.
+
+### Limites
+
+- Le DXF et le SVG écrivent le nom à une taille fixe du dessin (0,25 m au plus), réduite à la largeur de la pièce.
+- Un fichier IFC importé en entier forme un seul groupe : Studio en fait un seul ouvrage sans classe, tant que ses objets ne sont pas dégroupés.
+- Avec le rendu accéléré, le plan écrit le nom à la taille des exports.
+
+### Preuves
+
+`packages/atelier-model/src/studio/locaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/locaux/locaux-ui.test.ts`, étapes 9a à 9j de la recette.

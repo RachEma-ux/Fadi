@@ -67,9 +67,10 @@ export function importInterrompu(doc: Pick<StudioDocument, "sources">, commandes
   return commandes.some((c) => la.has(String((c.params as { id?: unknown }).id)));
 }
 
-/** Niveau montré en plan après l'import : celui qui porte des ouvrages et dont la cote est la plus proche de zéro. */
-export function niveauDAccueil(doc: Pick<StudioDocument, "niveaux" | "architecture">): string | null {
-  const portes = new Set((doc.architecture ?? []).flatMap((x) => ("niveauId" in x && x.niveauId ? [x.niveauId] : [])));
+/** Niveau montré en plan après l'import : celui qui porte des ouvrages (à défaut, des locaux) et dont la cote est la plus proche de zéro. */
+export function niveauDAccueil(doc: Pick<StudioDocument, "niveaux" | "architecture" | "objects">): string | null {
+  const de = (l: readonly object[]) => l.flatMap((x) => ("niveauId" in x && typeof x.niveauId === "string" ? [x.niveauId] : [])), ouvrages = de(doc.architecture ?? []);
+  const portes = new Set(ouvrages.length ? ouvrages : de(doc.objects));
   return (doc.niveaux ?? []).filter((n) => portes.has(n.id)).sort((a, b) => Math.abs(a.cote) - Math.abs(b.cote) || b.cote - a.cote)[0]?.id ?? null;
 }
 
@@ -112,7 +113,9 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "formes-autres": ["n autre objet : devient une forme visible en 3D, sans quantités", "n autres objets : deviennent des formes visibles en 3D, sans quantités"],
   "couleurs-principales": ["n objet à plusieurs matières : couleur de la plus grande", "n objets à plusieurs matières : couleur de la plus grande"],
   transparences: ["n transparence rendue par la finition verre, sans sa valeur", "n transparences rendues par la finition verre, sans leur valeur"],
-  locaux: ["n local : devient un contour et un texte avec son nom, sur un calque masqué au départ", "n locaux : deviennent des contours et des textes avec leur nom, sur des calques masqués au départ"],
+  locaux: ["n local : contour, vides, numéro, nom, usage et hauteur ; surface identique à la Planche", "n locaux : contours, vides, numéros, noms, usages et hauteurs ; surfaces identiques à la Planche"],
+  "locaux-surface": ["n local dont la surface change : l’écart est dit dans les quantités", "n locaux dont la surface change : l’écart est dit dans les quantités"],
+  "hauteurs-locaux": ["Hauteur de n local : non évaluée dans la Planche", "Hauteur de n locaux : non évaluée dans la Planche"],
   "sens-ouverture": ["Vantaux, sens d’ouverture et repère de n baie", "Vantaux, sens d’ouverture et repère de n baies"],
   "baies-mur-forme": ["n baie d’un mur importé comme forme", "n baies de murs importés comme formes"],
   "couches-mur": ["Couches de n mur", "Couches de n murs"],
@@ -163,14 +166,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
-      ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("ouvrages", ["ouvrage", "ouvrages"]), ...r("scenes", ["scène", "scènes"])],
+      ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("ouvrages", ["ouvrage", "ouvrages"]), ...r("locaux", ["local", "locaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x === "ouvrages-dalles", ["dalle devient un ouvrage", "dalles deviennent des ouvrages"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
-      ...c((x) => x === "locaux", ["local devient un contour avec son nom", "locaux deviennent des contours avec leur nom"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+      ...c((x) => x === "locaux-surface", ["local à la surface changée", "locaux à la surface changée"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
+    absent: [...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "hauteurs-locaux", ["hauteur de local non évaluée", "hauteurs de locaux non évaluées"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

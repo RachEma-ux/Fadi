@@ -20,7 +20,7 @@ const retry = (n: number, e: unknown) => !refused(e) && n < 1;
 
 const ETATS = { ajoute: "Ajouté", supprime: "Supprimé", modifie: "Modifié", identique: "Identique" } as const;
 const PROPRIETES: Record<string, string> = {
-  geometrie: "géométrie", calque: "calque", extrusion: "extrusion", nom: "nom", visible: "visibilité", verrouille: "verrou", liens: "liens",
+  geometrie: "géométrie", calque: "calque", extrusion: "extrusion", nom: "nom", visible: "visibilité", verrouille: "verrou", liens: "liens", local: "déclaration du local",
 };
 const TYPES: Record<string, string> = { line: "Ligne", rectangle: "Rectangle" };
 const metres = (v: number) => `${v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m`;

@@ -56,7 +56,7 @@ const egal = (a: unknown, b: unknown): boolean => {
 const idDe = (cle: string): string => cle.slice(cle.indexOf(":") + 1);
 /** Un ouvrage change de nom, de classe ou de type : chacun se dit à part, avec l'ancien et le nouveau. */
 const declarations = (studio: unknown, planche: unknown): StudioProprieteMaj[] => {
-  const lire = (x: unknown, k: string) => simple(estObjet(x) ? x[k] ?? null : null), l = ["nom", "classe", "type"].map((k) => ({ nom: `ouvrage-${k}`, studio: lire(studio, k), planche: lire(planche, k) }));
+  const lire = (x: unknown, k: string) => simple(estObjet(x) ? x[k] ?? null : null), l = ["nom", "classe", "origineClasse", "type"].map((k) => ({ nom: `ouvrage-${k}`, studio: lire(studio, k), planche: lire(planche, k) }));
   return l.filter((p) => p.studio !== p.planche);
 };
 /** Un local : ce qui change dans sa déclaration se dit à part ; un contour importé avant IP-4b en reçoit une. */

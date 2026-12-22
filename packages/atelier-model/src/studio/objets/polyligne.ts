@@ -1,6 +1,6 @@
 import { studioPolylinePath, studioPolylineSegmentCount, studioPolylineSegments, studioRingSimple, studioSegmentMid, studioSvgPath } from "../courbes.js";
 import { prism, stripSurface } from "../exporteurs/maillage.js";
-import { nb, xml } from "../exporteurs/texte.js";
+import { nb, svgY, xml } from "../exporteurs/texte.js";
 import { STUDIO_INDEXED_ANCHOR } from "../noyau/ancres.js";
 import { STUDIO_BULGE_MAX, STUDIO_LIMITS } from "../noyau/limites.js";
 import { array, boolean, extrusionRef, fail, finite, identifier, layerRef, point, record, REFUS_EPAISSEUR_COURBE, same } from "../noyau/validation.js";
@@ -8,6 +8,7 @@ import type { StudioExtrusion, StudioPoint } from "../noyau/types.js";
 import type { StudioShape } from "./formes.js";
 import { id, layerId, point as pointSchema, rectangleExtrusion } from "../registre/schemas-base.js";
 import { SCHEMA_LOCAL, transformerLocal, validerLocal, type StudioLocal } from "./local.js";
+import { studioHauteurNomLocal, studioPlaceNomLocal } from "./local-dessin.js";
 import type { StudioTypeObjet } from "./type.js";
 
 /**
@@ -108,9 +109,24 @@ export const POLYLIGNE: StudioTypeObjet<StudioPolyline> = {
     return i < studioPolylineSegmentCount(target) ? studioSegmentMid(studioPolylineSegments(target)[i]!) : null;
   },
   translater: (o, t) => ({ ...o, points: o.points.map(t), ...(o.local ? { local: transformerLocal(o.local, t) } : {}) }),
-  svg: (o) => `<path data-id="${xml(o.id)}" data-type="${o.type}" d="${studioSvgPath(o, true, nb)}" vector-effect="non-scaling-stroke"/>`,
+  /** Un local porte aussi ses vides et son nom. */
+  svg(o) {
+    const trace = (x: Pick<StudioPolyline, "points" | "closed" | "bulges">, attributs: string) => `<path ${attributs} d="${studioSvgPath({ id: o.id, type: "polyline", ...x }, true, nb)}" vector-effect="non-scaling-stroke"/>`;
+    const contour = trace(o, `data-id="${xml(o.id)}" data-type="${o.type}"`), l = o.local;
+    if (!l || o.extrusion) return contour;
+    const nom = `${l.numero} ${l.nom}`, { position: p, largeur } = studioPlaceNomLocal(o);
+    return [contour, ...l.vides.map((points) => trace({ points, closed: true }, `data-local-vide="${xml(o.id)}"`)),
+      `<text data-local="${xml(o.id)}" x="${nb(p.x)}" y="${svgY(p.y)}" font-size="${nb(studioHauteurNomLocal(largeur, nom.length))}" font-family="sans-serif" text-anchor="middle" fill="#000" stroke="none">${xml(nom)}</text>`].join("\n");
+  },
   /** POLYLINE (70 = 1 si fermée) ; chaque VERTEX porte le renflement de son segment (code 42, omis s'il est nul). */
-  dxf: (o, layer, w) => w.polyline(layer, o.points, o.closed, o.bulges),
+  dxf(o, layer, w) {
+    w.polyline(layer, o.points, o.closed, o.bulges);
+    const l = o.local;
+    if (!l || o.extrusion) return;
+    for (const v of l.vides) w.polyline(layer, v, true);
+    const nom = `${l.numero} ${l.nom}`, { position, largeur } = studioPlaceNomLocal(o);
+    w.text(layer, position, studioHauteurNomLocal(largeur, nom.length), nom, 0);
+  },
   ifc(o, e, c) {
     const placement = c.placed(0, 0, e.base);
     if (o.closed) {

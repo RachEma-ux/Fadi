@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { comparerDocumentsStudio } from "./comparaison.js";
 import { applyStudioCommands, newStudioDocument, validateStudioDocument, type StudioCommand, type StudioDocument, type StudioPolyline } from "./document-2d.js";
+import { exportStudioDxf, exportStudioSvg } from "./export.js";
 import { exportStudioIfc } from "./ifc.js";
 import { studioLocauxMesures, studioNomLocalImporte, studioSurfaceLocal } from "./locaux-importes.js";
 import { studioMettreAJourDepuisPlanche } from "./mise-a-jour-planche.js";
+import { studioPlaceNomLocal } from "./objets/local-dessin.js";
 import type { StudioLocal } from "./objets/local.js";
 import { quantitesStudio } from "./quantites.js";
 import { studioVueNiveau } from "./vue-niveau.js";
@@ -135,5 +137,19 @@ describe("mise à jour d'une étude importée avant IP-4b", () => {
     const suite = etude(poser(declare({ nom: "Salon", hauteur: 2.8 })));
     const r = studioMettreAJourDepuisPlanche(planche, suite, planche);
     expect(r.suivra[0]!.proprietes).toEqual([{ nom: "local-nom", studio: "Séjour", planche: "Salon" }, { nom: "local-hauteur", studio: 2.5, planche: 2.8 }]);
+  });
+});
+
+describe("local : plans exportés", () => {
+  it("le nom reste dans la pièce, hors de ses vides ; SVG et DXF portent le contour, le vide et le nom", () => {
+    const enL = { points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 2 }, { x: 2, y: 2 }, { x: 2, y: 10 }, { x: 0, y: 10 }], closed: true };
+    const { position: p, largeur } = studioPlaceNomLocal(enL);
+    expect(p.x > 0 && p.y > 0 && (p.y < 2 ? p.x < 10 : p.x < 2 && p.y < 10)).toBe(true);
+    expect(largeur).toBe(10);
+    const d = etude(poser()), svg = exportStudioSvg(d), dxf = exportStudioDxf(d);
+    expect(svg).toContain(">01 Séjour</text>");
+    expect(svg.match(/data-local-vide=/g)).toHaveLength(1);
+    expect(dxf.match(/^POLYLINE\r?$/gm)).toHaveLength(2);
+    expect(dxf).toMatch(/01 S.*jour/);
   });
 });

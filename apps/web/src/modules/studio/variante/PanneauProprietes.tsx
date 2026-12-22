@@ -7,6 +7,8 @@ import { formatStudioAngle, studioAngularValue, type StudioAnnotation, type Stud
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { NomObjet } from "../NomObjet";
+import { decompteDessin } from "../vue3d/decompte-3d";
+import { FicheLocal } from "../locaux/FicheLocal";
 import { nomsObjets } from "../noms-objets";
 import { formaterMetres, valeurCote } from "../planche2d/geometrie-2d";
 import type { ValeursExtrusion } from "../vue3d/extrusion";
@@ -34,7 +36,7 @@ export interface PropsPanneauProprietes {
 
 export function PanneauProprietes({ titre, drawing, selectionIds, selected, writable, formesChoisies, extrusion, surExtrusion, surExtruder, surAplatir, surSupprimer, formulaire, calques, architecture }: PropsPanneauProprietes) {
   const noms = useMemo(() => nomsObjets(drawing), [drawing]);
-  return <aside className="studio-properties" aria-label="Propriétés du dessin"><h2>{titre}</h2><p>{`${drawing.objects.length} objets · ${drawing.dimensions?.length ?? 0} cotes`}</p>
+  return <aside className="studio-properties" aria-label="Propriétés du dessin"><h2>{titre}</h2><p data-studio-decompte-dessin>{decompteDessin(drawing).map((t, i) => <span key={t}>{i > 0 ? " · " : ""}<span>{t}</span></span>)}</p>
     {selectionIds.length > 0 && <div className="studio-selection" data-studio-selection={selected?.id} data-studio-selection-compte={selectionIds.length}>
       {selected ? <p>Objet sélectionné : <NomObjet noms={noms} id={selected.id} /></p> : <p>{`${selectionIds.length} objets sélectionnés`}</p>}
       {selected?.type === "dimension" && (selected.toResolve
@@ -45,6 +47,7 @@ export function PanneauProprietes({ titre, drawing, selectionIds, selected, writ
         : <p data-studio-cote-statut={selected.links.first ? "liee" : "libre"}>Angle mesuré : <span translate="no" data-studio-angle-mesure>{formatStudioAngle(studioAngularValue(selected) ?? 0, LOCALE)}</span> · {selected.links.first ? "Associée : suit les segments." : "Libre."}</p>)}
       <button type="button" disabled={!writable} onClick={surSupprimer} data-studio-supprimer-selection><Icon name="studio-delete" size={18} /> Supprimer la sélection</button>
     </div>}
+    {selected?.type === "polyline" && selected.local && <FicheLocal doc={drawing} id={selected.id} />}
     {formesChoisies.length > 0 && <FormulaireExtrusion valeurs={extrusion} modifiable={writable} formes={formesChoisies.length} extrudes={formesChoisies.filter(o => o.extrusion).length}
       surValeurs={surExtrusion} surExtruder={surExtruder} surAplatir={surAplatir} />}
     {formulaire}

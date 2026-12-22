@@ -368,6 +368,20 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     ouvrir3d();
     setDemande3d(d => ({ action: `cadrer:${id}`, n: (d?.n ?? 0) + 1 }));
   }
+  /** Montre un local : Planche 2D, plan de son niveau, le local choisi ; sa fiche s'ouvre avec lui. */
+  function montrerLocal(id: string) {
+    const o = drawing?.objects.find(x => x.id === id);
+    if (o?.type !== "polyline") return;
+    setSolide3d(null);
+    setVueNiveau(o.niveauId ?? null);
+    setNiveauDuPlanSeul(true);
+    setTool("studio.dessin.selection");
+    cancelTrace();
+    select([id]);
+    if (domaineActif !== "dessin" || modePlanche === "3d") choisirPlanche("2d");
+    // Au téléphone, la page garde la hauteur où étaient les quantités : le plan revient à l'écran, après son affichage.
+    requestAnimationFrame(() => requestAnimationFrame(() => shell.current?.querySelector("[data-studio-canevas]")?.scrollIntoView({ block: "nearest" })));
+  }
   /** Commentaires : leur panneau appartient à Documentation, métrés et collaboration ; l'ouvrir y conduit. */
   function basculerCommentaires() {
     if (commentaires && domaineActif === "documentation") { ecrireAdresse({ domaine: "documentation", planche: null, commentaires: false }, true); return; }
@@ -950,7 +964,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <PanneauObservations projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} revision={context.revision.document} selection={selectionIds}
           vue={vue3d ? "3d" : "plan"} surSelection={ids => { setTool("studio.dessin.selection"); cancelTrace(); select(ids); }} /></div>;
       case "revisions": return <RevisionsPanel projectId={projectId} studyId={studyId} variantId={variantId} headRevisionId={context.variant.headRevisionId} shownRevisionId={context.revision.id} adresse={adresseDomaine} />;
-      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrage} />;
+      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrage} surMontrerLocal={montrerLocal} />;
     }
   }
   /** Canevas : Planche 2D, Planche 3D ou les deux (Double vue) ; la vue 3D garde sa place (même moteur d'un domaine à l'autre). */

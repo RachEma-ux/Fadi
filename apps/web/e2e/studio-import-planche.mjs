@@ -15,6 +15,7 @@
  *      un import coupé se termine depuis sa ligne, sans doublon, ses éléments à vérifier n'entrent que cochés, et une
  *      seconde ligne « Source » est refusée ;
  *   8. deux ouvrages au même endroit : la carte 04 signale la superposition, « Montrer » ouvre la fiche de l'ouvrage ;
+ *   9. trois locaux : plan de leur niveau, fiche, section « Locaux » pliée des quantités, mise à jour d'un nom et d'une hauteur ;
  *   6. la Planche n'est pas modifiée, et aucune position ne figure dans la réponse.
  *
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
@@ -27,6 +28,7 @@ import { inscrireAvecContexte } from "./lib-inscription.mjs";
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""), OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const MAISON = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
+const LOCAUX = JSON.parse(readFileSync(new URL("./fixtures/planche-locaux-studio.json", import.meta.url), "utf8"));
 const VIDE = { ...MAISON, racine: { ...MAISON.racine, sommets: {}, aretes: {}, faces: {}, occurrences: {} }, definitions: {}, annotations: undefined };
 const erreurs = [];
 let echecs = 0;
@@ -301,6 +303,68 @@ try {
   await enregistree;
   const recue = (await b.api("get", "/studio/api/planches")).body.planches.find((x) => x.nom === "Maison reçue");
   check("5c. un fichier .planche importé apparaît seul dans la liste de Studio", !!recue && (await b.api("get", `/studio/api/planches/${recue.id}/import`)).body?.statut === "pret");
+  // 9. Locaux (IP-4b) : trois pièces, un vide, une hauteur saisie, deux inconnues.
+  const planL = page.locator("[data-studio-local-plan]"), ficheL = page.locator("[data-studio-fiche-local]"), texteDe = async (l) => (await l.innerText()).replace(/\s+/g, " ");
+  const langue = (l) => a.context.addInitScript((x) => localStorage.setItem("fadi.langue", x), l);
+  const v0 = (await api("put", "/sandbox/planches/locaux", { nom: "Logement", modele: LOCAUX, versionBase: 0, operations: [] })).body;
+  await langue("fr");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio`);
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite.locator('[data-studio-planche="locaux"]').check();
+  await boite.locator('[data-studio-bilan="repris"]').waitFor();
+  check("9a. locaux repris, hauteurs inconnues dites", /3 locaux/.test(await boite.locator('[data-studio-bilan="repris"]').innerText()) && /2 hauteurs de locaux non évaluées/.test(await boite.locator('[data-studio-bilan="absent"]').innerText()));
+  await boite.locator("[data-studio-import-planche-ajouter]").click();
+  await page.waitForURL(/\/variantes\//);
+  const L = new URL(page.url()).pathname, etageL = page.locator("[data-studio-etage-plan]");
+  await etageL.waitFor();
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Bureau" }).waitFor();
+  check("9b. le plan ne montre que les locaux de son niveau, avec leur surface", (await planL.count()) === 2 && /01 Séjour\s*23,00 m²/.test((await planL.filter({ hasText: "Séjour" }).textContent()).replace(/\u00a0|\u202f/g, " ")), (await planL.allTextContents()).join(" | "));
+  await photo(page, "locaux-plan-390");
+  await planL.filter({ hasText: "Séjour" }).locator("text").click();
+  await ficheL.waitFor();
+  const ficheSejour = await texteDe(ficheL);
+  check("9c. fiche du local : ce que la Planche déclare, surface identique, vide déduit", /Usage Habitation/.test(ficheSejour) && /Surface 23,00 m² 1 vide déduit/.test(ficheSejour) && /identique/.test(ficheSejour) && /2,50 m saisie dans la Planche/.test(ficheSejour), ficheSejour);
+  await page.goto(`${BASE}${L}?domaine=documentation`);
+  const section = page.locator("[data-studio-locaux]");
+  await section.waitFor();
+  const resumeL = await texteDe(section.locator("summary").first());
+  check("9d. section « Locaux » pliée, résumée en une fois", !(await section.evaluate((e) => e.open)) && /3 locaux, 47,00 m², comptés à part · 2 hauteurs non évaluées/.test(resumeL), resumeL);
+  await section.locator("summary").first().click();
+  for (const x of await section.locator("[data-studio-locaux-niveau] > summary").all()) await x.click();
+  check("9e. un total par niveau, chaque local avec sa hauteur ou « non évaluée »", (await section.locator("[data-studio-locaux-niveau]").count()) === 2 && (await section.locator("[data-studio-local]").count()) === 3 && ((await section.innerText()).match(/hauteur non évaluée/g) ?? []).length === 2);
+  check("9f. aucun débordement à 390 px", (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  await section.scrollIntoViewIfNeeded();
+  await photo(page, "locaux-quantites-390");
+  const nomBureau = section.locator("[data-studio-local]", { hasText: "02 Bureau" }).locator("button");
+  check("9g. nom du local au doigt : 44 px", ((await nomBureau.boundingBox())?.height ?? 0) >= 44);
+  await nomBureau.click();
+  await ficheL.waitFor();
+  check("9h. un local choisi dans les quantités se montre dans le plan de son niveau", /Nom dans la Planche Bureau/.test(await texteDe(ficheL)) && (await etageL.locator("option:checked").textContent()) === "Rez" && (await planL.locator("xpath=self::*[@aria-pressed='true']").count()) === 1);
+  const choisi = page.locator("[data-studio-local-plan][aria-pressed='true'] text");
+  await page.waitForFunction(() => scrollY === (window.dernierY ?? -1) || ((window.dernierY = scrollY), false), null, { polling: 150 });
+  const boiteChoisi = await choisi.boundingBox();
+  check("9h bis. au téléphone, le plan revient à l’écran avec ce local", !!boiteChoisi && boiteChoisi.y > 0 && boiteChoisi.y + boiteChoisi.height < 780, JSON.stringify(boiteChoisi));
+  // La Planche renomme un local et lui donne une hauteur : la mise à jour les dit, sans toucher au contour.
+  const bureau = Object.values(LOCAUX.annotations.locaux).find((x) => x.nom === "Bureau");
+  await api("put", "/sandbox/planches/locaux", { nom: "Logement", modele: { ...LOCAUX, annotations: { ...LOCAUX.annotations, locaux: { ...LOCAUX.annotations.locaux, [bureau.id]: { ...bureau, nom: "Atelier", hauteur: 2.7 } } } }, versionBase: v0.version ?? v0.planche?.version ?? 1, operations: [] });
+  await page.goto(`${BASE}${L}?domaine=dessin`);
+  await bouton.click();
+  await maj.locator('[data-studio-maj="suivra"]').waitFor();
+  check("9i. mise à jour : « 1 local modifié », rien à trancher", /1 local modifié/.test(await lisible()) && (await maj.locator('[data-studio-maj-choix="planche"]').count()) === 0, await lisible());
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").click();
+  await maj.waitFor({ state: "detached" });
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Atelier" }).waitFor();
+  await langue("en");
+  await page.goto(`${BASE}${L}?domaine=documentation`);
+  await section.waitFor();
+  await section.locator("summary").evaluateAll((l) => l.forEach((x) => x.click()));
+  const locauxEn = await section.innerText(), resteL = locauxEn.match(/[^\n]*\b(Locaux|locaux|hauteur|hauteurs|niveau|saisie|mesurée|Usage non|vides|Pièces)\b[^\n]*/g) ?? [];
+  check("9j. section « Locaux » en anglais", resteL.length === 0 && /3 rooms/.test(locauxEn) && locauxEn.includes("23.00 m²"), resteL.join(" | "));
+  await photo(page, "locaux-en-390");
+  await langue("fr");
   // Le même groupe posé deux fois au même endroit : rien n'est corrigé, tout est dit.
   const [pose] = Object.values(MAISON.racine.occurrences).filter((o) => !Object.values(MAISON.annotations ?? {}).some((f) => Object.values(f ?? {}).some((x) => x?.occurrence === o.id)));
   const double = { ...MAISON, racine: { ...MAISON.racine, occurrences: { ...MAISON.racine.occurrences, o990001: { ...pose, id: "o990001" } } }, prochainId: Math.max(MAISON.prochainId, 990002) };

@@ -102,16 +102,18 @@ describe("convertirPlanche", () => {
     expect(apres.filter((x) => !avant.includes(x))).toHaveLength(1);
   });
 
-  it("local fermé : contour et nom sur un calque masqué ; scène reprise ; surface libre comptée", () => {
+  it("local fermé : contour et déclaration, avec son niveau ; scène reprise ; surface libre comptée", () => {
     const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
     const avec = oui(creerLocal(a, Object.keys(a.racine.faces)[0]!, { numero: "01", nom: "Séjour" } as never)).modele;
     const b = ajouterRectangle(avec, v3(10, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
     const m = ajouterScenes(b, [{ nom: "Entrée", position: v3(5, -5, 2), cible: v3(2, 1, 1), champDeVision: 40, projection: "perspective" }]).modele;
     const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
-    expect([nombre(r.bilan.converti, "locaux"), nombre(r.bilan.repris, "scenes"), nombre(r.bilan.absent, "surfaces-libres")]).toEqual([1, 1, 1]);
+    expect([nombre(r.bilan.repris, "locaux"), nombre(r.bilan.repris, "scenes"), nombre(r.bilan.absent, "surfaces-libres")]).toEqual([1, 1, 1]);
     expect(doc.objects.map((o) => o.type)).toEqual(["polyline"]);
-    expect(doc.annotations).toMatchObject([{ type: "text", content: "01 Séjour" }]);
-    expect(doc.layers?.filter((l) => l.name.startsWith("Locaux")).map((l) => l.visible)).toEqual([false]);
+    // Une hauteur que la Planche ne connaît pas reste non évaluée, et se compte ; l'usage n'est pas tiré du nom.
+    expect(doc.objects[0]).toMatchObject({ local: { numero: "01", nom: "Séjour", usage: null, vides: [], surfaceSource: 12, hauteur: null, origineHauteur: null } });
+    expect(nombre(r.bilan.absent, "hauteurs-locaux")).toBe(1);
+    expect([doc.annotations, doc.layers?.some((l) => l.name.startsWith("Locaux"))]).toEqual([undefined, undefined]);
     expect(doc.scenes).toHaveLength(1);
   });
 
@@ -257,6 +259,22 @@ describe("convertirPlanche", () => {
     expect(nombre(r.bilan.absent, "objets-site")).toBe(2);
     expect(nombre(r.bilan.absent, "objets-ifc")).toBe(0);
     expect(JSON.stringify(r)).not.toMatch(/SECRET|61\.616|52\.525|Adresse/);
+  });
+
+  it("la classe lue dans le fichier arrive avec l'objet, dite « ifc » ; celle posée à la main reste prioritaire", () => {
+    const texte = fichierIfc([["IFCSLAB", "Palier", "etage"], ["IFCSTAIRFLIGHT", "Volée", "etage"], ["IFCRAILING", "Garde-corps", "etage"], ["IFCSLAB", "Dalle", "etage"]])
+      .replace(/(=IFCSLAB\([^;]*'Palier'[^;]*),\$\);/, "$1,.LANDING.);");
+    expect(texte).toContain(".LANDING.");
+    const lus = (m: Modele) => Object.fromEntries((ouvrir(pret(convertirPlanche(m, "pl-a"))).subdivisions ?? []).map((s) => [s.ouvrage?.nom, [s.ouvrage?.classe, s.ouvrage?.origineClasse]]));
+    const m = structure(maison(), texte);
+    expect(lus(m)).toEqual({ Palier: ["IfcSlab.LANDING", "ifc"], "Volée": ["IfcStairFlight", "ifc"], "Garde-corps": ["IfcRailing", "ifc"], Dalle: ["IfcSlab", "ifc"] });
+    const palier = Object.values(m.racine.occurrences).find((o) => (o.nom ?? m.definitions[o.definition]!.nom) === "Palier")!;
+    const d = m.definitions[palier.definition]!, main = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, classeIfc: { classe: "IfcRamp" } } } } as Modele;
+    expect(lus(main).Palier).toEqual(["IfcRamp", undefined]);
+    // Import complet, rangé fichier, étage puis classe : dégroupé, chaque objet garde la classe du fichier.
+    let c = complet(modeleVide(), texte);
+    for (let k = 0; k < 3; k++) for (const o of Object.values(c.racine.occurrences)) if (!c.definitions[o.definition]!.donnees?.ifc) c = eclater(c, o.id).modele;
+    expect(lus(c)).toMatchObject({ Palier: ["IfcSlab.LANDING", "ifc"], Dalle: ["IfcSlab", "ifc"] });
   });
 
   it("renommé, reclassé, imbriqué ou éclaté, l'objet du site importé ne passe pas davantage", () => {
@@ -486,7 +504,7 @@ describe("convertirPlanche", () => {
         expect(JSON.stringify([r.commandes, r.bilan])).not.toMatch(/61\.616|71\.717|41\.414|52\.525|Jardin/);
         expect(r.aVerifier!.noms.some((n) => n.includes("Jardin"))).toBe(true);
         expect(outils(r.aVerifier!.commandes)).toContain("studio.dessin.polyligne");
-        expect(nombre(r.aVerifier!.bilan.converti, "locaux")).toBe(1);
+        expect(nombre(r.aVerifier!.bilan.repris, "locaux")).toBe(1);
         // Coché, le tout est accepté par Studio.
         expect(applyStudioCommands(newStudioDocument("d"), [...r.commandes, ...r.aVerifier!.commandes]).layers!.length).toBeGreaterThan(0);
       }

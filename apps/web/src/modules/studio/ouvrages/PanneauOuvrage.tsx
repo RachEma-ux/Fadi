@@ -5,7 +5,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { studioQuantitesOuvrages, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { codeClasse, entreGuillemets, etendueVue, libelleClasse, m3, nonEvaluees, superpositionsDe } from "./ouvrages-ui";
+import { CLASSE_LUE, codeClasse, entreGuillemets, etendueVue, libelleClasse, m3, nonEvaluees, superpositionsDe } from "./ouvrages-ui";
 import "./ouvrages.css";
 
 export function PanneauOuvrage({ doc, id, affiche, modifiable, surCommandes, surMontrer }: {
@@ -32,7 +32,7 @@ export function PanneauOuvrage({ doc, id, affiche, modifiable, surCommandes, sur
   const niveau = doc.niveaux?.find((n) => n.id === o.niveauId), liens = superpositionsDe(q, id);
   return <section ref={fiche} className="studio-ouvrage" aria-labelledby="studio-ouvrage-titre" data-studio-ouvrage={id}>
     <h3 id="studio-ouvrage-titre"><Icon name="studio-view-3d" size={18} />Ouvrage</h3>
-    <p className="studio-ouvrage-classe" data-studio-ouvrage-classe={o.classe ?? ""}>{libelleClasse(o.classe)}</p>
+    <p className="studio-ouvrage-classe" data-studio-ouvrage-classe={o.classe ?? ""}>{libelleClasse(o.classe)}{o.origineClasse && <>, <span data-studio-ouvrage-origine-classe>{CLASSE_LUE}</span></>}</p>
     {liens.map(({ autre, s }) => {
       const x = q.ouvrages.find((y) => y.objetId === autre)!;
       return <div key={autre} className="studio-import-message" role="note" data-studio-ouvrage-superposition={s.etendue}><Icon name="studio-copy" size={20} />

@@ -28,7 +28,7 @@ import {
   type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
-  choixClasseIfc, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
@@ -80,7 +80,7 @@ export const GENRES_COMMANDES: Readonly<Record<string, "ouvrage" | "contenant" |
   "studio.niveau.definir": "contenant", "studio.calque.creer": "contenant",
   "studio.architecture.mur": "ouvrage", "studio.architecture.ouverture": "ouvrage", "studio.structure.element": "ouvrage", "studio.subdivision.creer": "ouvrage",
   "studio.apparence.definir": "suite",
-  "studio.dessin.polyligne": "jamais", "studio.dessin.texte": "jamais", "studio.scene.creer": "jamais",
+  "studio.dessin.polyligne": "jamais", "studio.scene.creer": "jamais",
 };
 /** Un élément de la Planche prêt à sortir : ses commandes, sa preuve, son nom et ses lignes de bilan. */
 interface Element { commandes: StudioCommand[]; prouve?: boolean; nom?: string; lignes: [section: keyof BilanPlanche, code: string, ecart?: number][] }
@@ -237,6 +237,16 @@ const CHAMPS_DEFINITION: Record<keyof Modele["definitions"][Id], true> = {
   id: true, nom: true, genre: true, contenu: true, description: true, provenanceMetre: true, donnees: true, collerA: true, decouperOuverture: true, faceCamera: true, piece: true,
   dynamique: true, composantAgence: true, volumeCompose: true, classeIfc: true, proprietesIfc: true, panneau: true, classifications: true, calepinage: true,
 };
+/**
+ * Classe lue dans le fichier IFC d'où vient l'objet, quand personne ne l'a choisie à la main ; un palier garde son type.
+ * Une classe que Studio ne lit pas reste non déclarée : elle n'est ni remplacée ni devinée.
+ */
+function classeDuFichier(m: Modele, o: Occurrence): string | null {
+  const d = donneesIfcDe(m, o), piece = o.ifc?.escalier && "type" in o.ifc.escalier ? o.ifc.escalier.type : null;
+  const classe = o.ifc?.classe ?? d?.classe;
+  if (!classe || classe.length > STUDIO_LIMITES_OUVRAGES.classe || !/^Ifc[A-Z][A-Za-z0-9]*$/.test(classe)) return null;
+  return classe === "IfcSlab" && (piece === "LANDING" || d?.predefini === "LANDING") ? choixClasseIfc({ classe, predefini: "LANDING" }) : classe;
+}
 type Motif = MotifOrigine | "inconnu" | null;
 /** Numéro de création d'un objet (« o350 » : 350) ; illisible : NaN. */
 const numeroId = (id: string): number => Number(/^[a-z]+(\d+)$/.exec(id)?.[1] ?? NaN);
@@ -409,7 +419,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   for (const g of objetsMailles) {
     const occ = g.id as Id, o = occurrences[occ];
     if (poses.has(occ) || !o) continue;
-    const declaree = m.definitions[o.definition]?.classeIfc, classe = declaree && choixClasseIfc(declaree), cible = id(occ), corps = souder(g);
+    const declaree = m.definitions[o.definition]?.classeIfc, classe = declaree && choixClasseIfc(declaree), lue = classe ? null : classeDuFichier(m, o), cible = id(occ), corps = souder(g);
     if (classe === "IfcColumn") {
       const s = sectionPoteau(corps);
       if (s && typer(occ, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "column", ...lieu(o), ...s } }], "poteaux")) continue;
@@ -422,13 +432,13 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     // Ouvrage (IP-4a) : volume fermé, avec le nom, la classe et le type que la Planche déclare. La classe n'est jamais
     // déduite du nom ; seule une dalle, dessinée comme telle dans la Planche, a la sienne.
     const L = STUDIO_LIMITES_OUVRAGES, type = declaree?.type?.trim();
-    const ouvrage = poser({ nom: (nom || "Ouvrage sans nom").slice(0, L.nom), classe: classe ?? (dalle ? "IfcSlab" : null), type: type ? type.slice(0, L.type) : null });
+    const ouvrage = poser({ nom: (nom || "Ouvrage sans nom").slice(0, L.nom), classe: classe ?? lue ?? (dalle ? "IfcSlab" : null), ...(lue ? { origineClasse: "ifc" as const } : {}), type: type ? type.slice(0, L.type) : null });
     const c = ouvrage ?? poser(null);
     if (!c) { absent.nommer("formes-refusees", nom); continue; }
     poses.set(occ, cible);
     const lignes: Element["lignes"] = !ouvrage
-      ? [["converti", dalle ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres"]]
-      : dalle ? [["converti", "ouvrages-dalles"]] : [["repris", "ouvrages"], ...(classe ? [] : ([["repris", "ouvrages-sans-classe"]] satisfies Element["lignes"]))];
+      ? [["converti", dalle ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : NATURES[classe ?? lue ?? ""] ?? "formes-autres"]]
+      : dalle ? [["converti", "ouvrages-dalles"]] : [["repris", "ouvrages"], ...(classe || lue ? [] : ([["repris", "ouvrages-sans-classe"]] satisfies Element["lignes"]))];
     // Pourquoi cette forme n'est pas un ouvrage : Studio ne compte qu'un volume fermé, au nom et à la classe lisibles.
     if (!ouvrage) lignes.push(["converti", (studioVolumeSubdivision(c.params as unknown as StudioSurfaceSubdivision) ?? 0) > 0 ? "declaration-refusee" : "sans-volume"]);
     const element: Element = { commandes: [c], prouve: prouve(o), nom, lignes };

@@ -26,6 +26,8 @@ export type ValeurStep = null | number | string | RefStep | EnumStep | TypeStep 
 
 export interface EntiteStep { readonly id: number; readonly type: string; readonly args: readonly ValeurStep[] }
 
+const estPalier = (v: ValeurStep | undefined): boolean => typeof v === "object" && v !== null && "enum" in v && v.enum === "LANDING";
+
 /** Décodage des chaînes STEP : apostrophe doublée, `\X2\…\X0\` (UTF-16), `\X\hh` (ISO 8859-1), `\S\c`. */
 export function decoderChaineStep(s: string): string {
   return s
@@ -142,6 +144,8 @@ export interface ObjetIfc {
   readonly globalId: string | null;
   /** Classe IFC telle qu'écrite (IfcWall…). */
   readonly classe: string;
+  /** Palier : IfcSlab de PredefinedType LANDING. Aucun autre type prédéfini n'est retenu. */
+  readonly predefini?: "LANDING";
   readonly nom: string | null;
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier. */
@@ -684,6 +688,7 @@ export function lireIfcComplet(texte: string): LectureIfc {
     objets.push({
       globalId: typeof x.args[0] === "string" ? x.args[0] : null,
       classe: classeIfc(x.type),
+      ...(x.type === "IFCSLAB" && estPalier(x.args[8]) ? { predefini: "LANDING" as const } : {}),
       nom: typeof x.args[2] === "string" ? x.args[2] : null,
       etage,
       origine: origineDe(x.id),

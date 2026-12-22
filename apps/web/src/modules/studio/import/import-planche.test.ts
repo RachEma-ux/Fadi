@@ -73,5 +73,8 @@ describe("Importer depuis la Planche", () => {
     const doc = applyStudioCommands(newStudioDocument("d"), [n("fondations", 0), n("rez", 0.2), n("etage", 3.2), mur("m1", "rez"), mur("m2", "etage")]);
     expect(niveauDAccueil(doc)).toBe("rez");
     expect(niveauDAccueil(newStudioDocument("d"))).toBeNull();
+    const local = { id: "l1", type: "polyline" as const, points: [], closed: true, niveauId: "etage" };
+    expect(niveauDAccueil({ niveaux: doc.niveaux!, objects: [local] })).toBe("etage");
+    expect(niveauDAccueil({ niveaux: doc.niveaux!, architecture: doc.architecture!, objects: [{ ...local, niveauId: "fondations" }] })).toBe("rez");
   });
 });
