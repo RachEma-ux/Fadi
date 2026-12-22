@@ -215,6 +215,7 @@ export async function confirmerEssaiStudio(scope: StudioScope, actorId: string, 
   const row = await jobEssai(db, scope, jobId);
   assertAccess(await loadProjectAccess(scope.projectId, actorId), actorId, "read", { studyId: scope.studyId, variantIds: [scope.variantId] });
   if (row.status === "abandonne") throw new StudioRequestError(409, { error: "essai_abandonne", message: "Prévisualisation abandonnée : elle ne peut plus être confirmée." });
+  if (row.status === "en-calcul") throw new StudioRequestError(409, { error: "essai_en_calcul", message: "Cet essai est encore en calcul : attendez son résultat pour le confirmer." });
   if (row.status === "echec") throw new StudioRequestError(409, { error: "essai_echec", message: "Cet essai a échoué : rien à confirmer." });
   try {
     const r = await submitStudioCommands(scope, actorId, row.payload as StudioEnvelope, "modify", {

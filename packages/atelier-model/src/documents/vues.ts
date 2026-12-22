@@ -8,6 +8,7 @@
  * et même empreinte (reproductibilité). Rien n'est inventé : une hauteur absente ne produit aucun volume, un sens
  * d'ouverture de porte non renseigné est dessiné selon la convention de l'Atelier et signalé ; renseigné, il est suivi (D-037).
  */
+import { accord } from "../accord.js";
 import { pointsPolyligne, aireNette, centroide, facesMur, hoteOuverture, longueurAxeMur, normalise, perp, pointsArc, pointsEllipse, pointsSpline, sub, type Vec } from "../geometrie.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
@@ -581,7 +582,7 @@ function genererPlan(c: Collecteur, etat: ModeleAtelier, v: ParamsVue, options: 
   marquesDeCentre(c, objets, v.echelle);
   if (!v.hauteurCoupe) c.avertissements.add(`Hauteur de coupe : ${fmt(h)} m au-dessus du niveau (convention de dessin par défaut, réglable).`);
   const sansHauteur = objets.filter((o) => o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId).length;
-  if (sansHauteur) c.avertissements.add(`${sansHauteur} mur(s) sans hauteur renseignée : non coupés, dessinés en contour seulement.`);
+  if (sansHauteur) c.avertissements.add(`${accord(sansHauteur, "mur")} sans hauteur renseignée : ${sansHauteur < 2 ? "non coupé, dessiné" : "non coupés, dessinés"} en contour seulement.`);
   for (const o of objets) if (o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId) c.poly(polygoneMurRaccorde(etat, o), true, "cache", null, o.id);
   c.mesures.triangles += r.triangles;
 }
@@ -714,7 +715,7 @@ function genererCoupeOuFacade(c: Collecteur, etat: ModeleAtelier, v: ParamsVue):
   const b = bornesPrimitives(c.primitives);
   if (b && v.type !== "axonometrie") reperesNiveaux(c, etat, b.min.x, b.max.x);
   const sansVolume = objets.filter((o) => !garde.has(o.id)).length;
-  if (sansVolume) c.avertissements.add(`${sansVolume} objet(s) sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absents de la vue.`);
+  if (sansVolume) c.avertissements.add(`${accord(sansVolume, "objet")} sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : ${sansVolume < 2 ? "absent" : "absents"} de la vue.`);
   c.mesures.triangles += r.triangles;
 }
 

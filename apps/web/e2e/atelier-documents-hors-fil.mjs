@@ -99,8 +99,9 @@ try {
     const message = page.locator("[data-generation-erreur]");
     // La première vue (coupe) est choisie à l'ouverture : premier échec.
     await message.waitFor();
-    verifier("panne dite dans l'aperçu", (await message.textContent()) === "Génération du document interrompue : réessayez, elle sera relancée.");
+    verifier("panne dite dans l'aperçu", (await message.textContent()) === "Génération du document interrompue.");
     verifier("aucun aperçu de repli sur le fil principal", (await page.locator(".docs-svg").count()) === 0);
+    verifier("bouton « Réessayer » proposé", await page.locator("[data-generation-reessayer='apercu']").isVisible());
     await page.locator("[data-vue='v-facade']").click();
     await page.waitForFunction(() => document.querySelector(".docs-detail[data-detail='vue'] h2")?.textContent === "Façade sud" && document.querySelector("[data-generation-erreur]"));
     await page.locator("[data-vue='v-plan']").click();
@@ -111,6 +112,14 @@ try {
     await page.waitForFunction(() => document.querySelector(".docs-detail[data-detail='vue'] h2")?.textContent === "Coupe AA" && document.querySelector("[data-generation-erreur]")?.textContent?.startsWith("Génération des documents indisponible"));
     verifier("indisponible à la demande qui suit le troisième échec", true);
     verifier("toujours aucun aperçu calculé", (await page.locator(".docs-svg").count()) === 0);
+    // « Réessayer » relance sur place : la page n'est pas rechargée, la section dépliée le reste.
+    await page.locator("[data-section-docs='reglages'] > summary").click();
+    await page.evaluate(() => { window.__memePage = true; });
+    await page.unroute("**/generation.worker.ts**");
+    await page.locator("[data-generation-reessayer='apercu']").click();
+    await page.locator(".docs-detail[data-detail='vue'] .docs-apercu .docs-svg svg").waitFor();
+    verifier("« Réessayer » affiche la vue sans recharger la page", (await page.evaluate(() => window.__memePage === true)) && (await message.count()) === 0);
+    verifier("section dépliée gardée", await page.locator("[data-section-docs='reglages']").evaluate((d) => d.open));
     await page.close();
   }
 } finally {

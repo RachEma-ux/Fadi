@@ -21,7 +21,9 @@ Mis à jour : 2026-12-21 (UTC).
 
 - Branche `claude/project-thread-md3w9j`, au-dessus du groupe B (#914), un commit par lot : B9, B8.0, B8.1, B8.2c à B8.2e, B8.3, B3-b, B8.4, B8.2f, B5-b (0101, 0102), index 0105. PR ouverte par le fil d'intégration.
 - Abandonné : mémoire de mesures B8.4b, remplacée par `lectureDalles` du lot « la vue ne refait que les objets changés » ; rejouer `scripts/bench/planche-visite-bench.mts` après sa fusion.
-- Prochaine action : B8.2b (émission C5) et la borne de corps STEP (B8.3b), à poser sur les lectures en processus séparés (`executerAPart`). [Fiche B8](ce-08/B8-CADRAGE.md), [fiche B5-b](ce-05/B5B-FILES-STUDIO-COURRIELS.md), [fiche B3-b](ce-03/B3B-SCAN-ENVELOPPE.md)
+- B8.2b livré : l'émission C5 se régénère dans les processus séparés de `executerAPart`, entre deux transactions courtes. B8.3b abandonné, couvert par la lecture des fichiers à part.
+- Volet Documents : sections pliées avec résumé, « Réessayer » relance le calcul sur place, empreinte sous « Références techniques ».
+- Prochaine action : relecture, puis PR d'intégration (la CI joue les suites DB-3, dont `sandbox-planches-c5-hors-fil.db3.test.ts`). [Fiche B8](ce-08/B8-CADRAGE.md), [fiche B5-b](ce-05/B5B-FILES-STUDIO-COURRIELS.md), [fiche B3-b](ce-03/B3B-SCAN-ENVELOPPE.md)
 
 ## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)
 

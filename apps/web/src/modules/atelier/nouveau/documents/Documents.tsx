@@ -5,9 +5,10 @@
  * produits par le serveur à la révision courante et inscrits au catalogue des documents. Chaque vue affiche sa
  * fraîcheur : non produite, à jour, ou périmée — en distinguant « dessin modifié » de « modèle modifié ailleurs ».
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  accord,
   csvTableau,
   ECHELLES,
   empreinteAvecSousSections,
@@ -42,7 +43,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, empreintesDocumentsHorsFil, genererVueHorsFil, genererVueVersionHorsFil, messageGeneration } from "./generation-client";
+import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, empreintesDocumentsHorsFil, genererVueHorsFil, genererVueVersionHorsFil, MESSAGE_GENERATION_IMPOSSIBLE, messageGeneration, relancerGeneration } from "./generation-client";
 import type { EmpreintesDocuments } from "./generation-traitements";
 
 export interface PropsDocuments {
@@ -66,6 +67,8 @@ const LIBELLES_TYPE: Record<TypeVue, string> = { plan: "Plan", coupe: "Coupe", f
 const ORIENTATION_LIBELLE: Record<Orientation, string> = { nord: "nord", sud: "sud", est: "est", ouest: "ouest" };
 const PHASE_LIBELLE: Record<FiltrePhase, string> = { existant: "Existant", nouveau: "Nouveau", "a-demolir": "À démolir", "sans-phase": "Sans phase" };
 const fmt = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+/** Nombre et nom accordés, milliers séparés (« 1 404 objets ») ; même règle qu'`accord`. */
+const compte = (n: number, singulier: string, pluriel?: string) => accord(n, singulier, pluriel).replace(String(n), n.toLocaleString("fr-FR"));
 const nouvelId = (prefixe: string) => `${prefixe}-${Math.random().toString(36).slice(2, 10)}`;
 const estVue = (d: Definition) => d.classe === ("vue" as Definition["classe"]);
 const estFeuille = (d: Definition) => d.classe === ("feuille" as Definition["classe"]);
@@ -127,37 +130,38 @@ function Telechargements({ href, formats, onProduit }: { href: (f: string) => st
 
 /** Aperçu SVG généré hors du rendu (la façade d'un grand modèle prend une à deux secondes). */
 /** `cle` null : rien à générer (aucune demande, ni « en cours »). */
-function useGeneration<T>(cle: string | null, calcul: () => Promise<T>, attente = false): { valeur: T | null; cleValeur: string | null; enCours: boolean; erreur: string | null } {
-  const [etat, setEtat] = useState<{ cle: string; valeur: T | null; erreur: string | null } | null>(null);
+function useGeneration<T>(cle: string | null, calcul: () => Promise<T>, attente = false, relance = 0): { valeur: T | null; cleValeur: string | null; enCours: boolean; erreur: string | null } {
+  const [etat, setEtat] = useState<{ cle: string; relance: number; valeur: T | null; erreur: string | null } | null>(null);
   useEffect(() => {
     if (cle === null) return;
     let annule = false;
     calcul().then(
-      (valeur) => !annule && setEtat({ cle, valeur, erreur: null }),
+      (valeur) => !annule && setEtat({ cle, relance, valeur, erreur: null }),
       (err: unknown) => {
         // Compute B8.2c : une génération écartée (remplacée par une plus récente) n'est jamais affichée ; une panne est
         // dite dans l'aperçu, sans rejeu sur le fil principal.
         const message = messageGeneration(err);
-        if (!annule && message !== null) setEtat({ cle, valeur: null, erreur: message });
+        if (!annule && message !== null) setEtat({ cle, relance, valeur: null, erreur: message });
       },
     );
     return () => {
       annule = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle]);
+    // `relance` (« Réessayer ») : la même clé redemandée après un échec ; un résultat déjà rendu est repris sans recalcul.
+  }, [cle, relance]);
+  // Un échec relancé n'est plus affiché : le calcul est « en cours » jusqu'à sa réponse.
+  const aJour = etat?.cle === cle && (etat.erreur === null || etat.relance === relance);
   // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »). Clé encore inconnue en attente
   // (B8.2e : empreinte en calcul) : de même, le résultat précédent reste affiché, « en cours ».
   if (cle === null) return attente ? { valeur: etat?.valeur ?? null, cleValeur: etat?.cle ?? null, enCours: true, erreur: null } : { valeur: null, cleValeur: null, enCours: false, erreur: null };
-  return { valeur: etat?.valeur ?? null, cleValeur: etat?.cle ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
+  return { valeur: etat?.valeur ?? null, cleValeur: etat?.cle ?? null, enCours: !aJour, erreur: aJour ? etat.erreur : null };
 }
 
-/** Empreintes du modèle affiché ; pendant un nouveau calcul, celles du modèle précédent restent affichées. */
+/** Empreintes du modèle affiché ; pendant un nouveau calcul, la fraîcheur est « en cours d'évaluation », jamais celle du modèle précédent. */
 interface Empreintes {
   /** Empreintes du modèle affiché, `null` tant qu'elles ne sont pas calculées. */
   readonly courantes: EmpreintesDocuments | null;
-  /** Dernières empreintes connues (éventuellement du modèle précédent), pour l'affichage pendant le calcul. */
-  readonly affichees: EmpreintesDocuments | null;
   readonly enCours: boolean;
   readonly erreur: string | null;
 }
@@ -187,7 +191,7 @@ function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: st
     // échec n'est pas mémorisé) ; des empreintes déjà calculées pour ce modèle sont reprises sans nouvelle demande.
   }, [projectId, etat, projet, tentative]);
   const aJour = e?.etat === etat;
-  return { courantes: aJour ? e.valeur : null, affichees: e?.erreur ? null : (e?.valeur ?? null), enCours: !aJour, erreur: aJour ? e.erreur : null };
+  return { courantes: aJour ? e.valeur : null, enCours: !aJour, erreur: aJour ? e.erreur : null };
 }
 
 export function Documents({ projectId, code, nomProjet, etat, revision, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
@@ -205,7 +209,23 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
     setChoix(c);
     setTentative((n) => n + 1);
   };
+  /** « Réessayer » : relance la génération, sans toucher aux saisies en cours. */
+  const reessayer = () => {
+    relancerGeneration();
+    setTentative((n) => n + 1);
+  };
   const empreintes = useEmpreintes(projectId, etat, projet, tentative);
+  // Sections pliées à l'ouverture de l'Atelier ; dépliées, elles le restent d'une vue à l'autre.
+  const [ouvertes, setOuvertes] = useState<ReadonlySet<SectionDocuments>>(new Set());
+  const sections: Sections = {
+    ouvertes,
+    basculer: (s, ouverte) => setOuvertes((o) => {
+      if (o.has(s) === ouverte) return o;
+      const suite = new Set(o);
+      if (ouverte) suite.add(s); else suite.delete(s);
+      return suite;
+    }),
+  };
   const niveaux = niveauxOrdonnes(etat);
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
@@ -300,7 +320,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <ul>
             {vues.map((d) => {
               const p = paramsDeDefinition(d);
-              const f = fraicheur(catalogue.data?.documents, `atelier-vue-${d.id}-`, empreintes.affichees?.vues[d.id] ?? null, revision, !!empreintes.erreur);
+              const f = fraicheur(catalogue.data?.documents, `atelier-vue-${d.id}-`, empreintes.courantes?.vues[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "vue" && choix.id === d.id ? "true" : undefined} data-vue={d.id} onClick={() => choisir({ type: "vue", id: d.id })}>
@@ -335,12 +355,12 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <ul>
             {feuilles.map((d) => {
               const p = d.params as unknown as ParamsFeuille;
-              const f = fraicheur(catalogue.data?.documents, `atelier-feuille-${d.id}-`, empreintes.affichees?.feuilles[d.id] ?? null, revision, !!empreintes.erreur);
+              const f = fraicheur(catalogue.data?.documents, `atelier-feuille-${d.id}-`, empreintes.courantes?.feuilles[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "feuille" && choix.id === d.id ? "true" : undefined} data-feuille={d.id} onClick={() => choisir({ type: "feuille", id: d.id })}>
                     <span className="docs-item-titre">{p.numero} · {p.titre}</span>
-                    <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {p.vues.length} vue(s)</span>
+                    <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {compte(p.vues.length, "vue")}</span>
                     <span className={`docs-fraicheur fr-${f.etat}`} aria-busy={empreintes.enCours || undefined}>{LIBELLE_FRAICHEUR[f.etat]}</span>
                   </button>
                 </li>
@@ -366,10 +386,10 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
       <div className="docs-contenu">
         {erreur && <p className="docs-erreur" role="alert">{erreur}</p>}
         {choix?.type === "vue" && etat.definitions[choix.id] && (
-          <VueDetail key={choix.id} empreintes={empreintes} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
+          <VueDetail key={choix.id} empreintes={empreintes} relance={tentative} onReessayer={reessayer} sections={sections} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
         )}
         {choix?.type === "feuille" && etat.definitions[choix.id] && (
-          <FeuilleDetail key={choix.id} empreintes={empreintes} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
+          <FeuilleDetail key={choix.id} empreintes={empreintes} relance={tentative} onReessayer={reessayer} sections={sections} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
         )}
         {choix?.type === "tableau" && <TableauDetail type={choix.id} etat={etat} base={base} onProduit={produit} />}
       </div>
@@ -389,8 +409,54 @@ const nombre = (t: string) => {
   return Number.isFinite(v) && t.trim() !== "" ? v : null;
 };
 
+type SectionDocuments = "annotations" | "reglages" | "references";
+interface Sections {
+  readonly ouvertes: ReadonlySet<SectionDocuments>;
+  readonly basculer: (section: SectionDocuments, ouverte: boolean) => void;
+}
+
+/** Section pliée du détail d'une vue : son titre et son résumé d'une ligne restent visibles. */
+function SectionDocs({ id, titre, resume, sections, children }: { id: SectionDocuments; titre: string; resume: string; sections: Sections; children: ReactNode }) {
+  return (
+    <details className="docs-section" data-section-docs={id} open={sections.ouvertes.has(id)} onToggle={(e) => { if (e.target === e.currentTarget) sections.basculer(id, e.currentTarget.open); }}>
+      <summary>
+        <span className="docs-section-titre">{titre}</span>
+        <span className="docs-section-resume">{resume}</span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/** Empreinte du dessin : utile au contrôle, repliée à l'écran ; elle reste imprimée sur le document. */
+function ReferencesTechniques({ empreinte, sections }: { empreinte: string | null; sections: Sections }) {
+  return (
+    <details className="docs-references" data-section-docs="references" open={sections.ouvertes.has("references")} onToggle={(e) => sections.basculer("references", e.currentTarget.open)}>
+      <summary>Références techniques</summary>
+      <p className="docs-meta">Empreinte du dessin <code>{empreinte ?? "…"}</code></p>
+    </details>
+  );
+}
+
+/** Résumé d'une ligne des réglages enregistrés d'une vue. */
+function resumeReglages(p: ParamsVue, etat: ModeleAtelier): string {
+  const niveau = p.niveauId ? etat.niveaux[p.niveauId]?.nom : undefined;
+  const lieu = p.type === "facade" && p.orientation ? `façade ${ORIENTATION_LIBELLE[p.orientation]}` : niveau;
+  return [`1:${p.echelle}`, lieu, p.phases === null ? "toutes les phases" : compte(p.phases.length, "phase")].filter(Boolean).join(" · ");
+}
+
+/** Échec d'une génération ; « Réessayer » la relance sur place. Un modèle qui ne se dessine pas ne se relance pas. */
+function ErreurGeneration({ message, portee, onReessayer }: { message: string; portee: "apercu" | "comparaison"; onReessayer: () => void }) {
+  return (
+    <div className="docs-echec">
+      <p className="docs-erreur" role="alert" data-generation-erreur={portee}>{message}</p>
+      {message !== MESSAGE_GENERATION_IMPOSSIBLE && <button type="button" data-generation-reessayer={portee} onClick={onReessayer}>Réessayer</button>}
+    </div>
+  );
+}
+
 /** Comparaison de la vue avec son dessin dans une version nommée (lot 7) : traits retirés / ajoutés. */
-function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: string; p: ParamsVue; defId: string; vue: VueGeneree | null; revision: number }) {
+function ComparaisonVue({ relance, onReessayer, projectId, p, defId, vue, revision }: { relance: number; onReessayer: () => void; projectId: string; p: ParamsVue; defId: string; vue: VueGeneree | null; revision: number }) {
   const versions = useQuery({ queryKey: ["atelier-versions", projectId, revision], queryFn: () => api.getAtelierVersions(projectId), retry: false });
   const [versionId, setVersionId] = useState("");
   const version = useQuery({ queryKey: ["atelier-version", projectId, versionId], queryFn: () => api.getAtelierVersion(projectId, versionId), enabled: !!versionId, retry: false, staleTime: Infinity });
@@ -405,6 +471,8 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   const { valeur: avant, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(
     modeleVersion && revisionVersion !== undefined ? `${defId}:${versionId}:${revisionVersion}:${cleParams}` : null,
     () => genererVueVersionHorsFil(modeleVersion!, JSON.parse(cleParams) as ParamsVue, defId, { id: versionId, revision: revisionVersion! }, { projetId: projectId, canal: CANAL_COMPARAISON }),
+    false,
+    relance,
   );
   const cmp = useMemo(() => {
     if (!vue || !avant || !version.data) return null;
@@ -426,11 +494,11 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
       </label>
       {version.isLoading && <p role="status">Chargement de la version…</p>}
       {enCours && <p role="status" className="docs-generation">Génération de la vue de la version…</p>}
-      {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur="comparaison">{erreurGeneration}</p>}
+      {!enCours && erreurGeneration && <ErreurGeneration message={erreurGeneration} portee="comparaison" onReessayer={onReessayer} />}
       {!enCours && cmp && (
         <>
           <p className="docs-meta" data-comparaison-resultat={`${cmp.retirees}:${cmp.ajoutees}`}>
-            {cmp.retirees || cmp.ajoutees ? `${cmp.retirees} trait(s) retiré(s) (rouge), ${cmp.ajoutees} ajouté(s) (vert) depuis cette version.` : "Dessin identique à celui de cette version."}
+            {cmp.retirees || cmp.ajoutees ? `${compte(cmp.retirees, "trait retiré", "traits retirés")} (rouge), ${compte(cmp.ajoutees, "ajouté")} (vert) depuis cette version.` : "Dessin identique à celui de cette version."}
           </p>
           <div className="docs-svg docs-svg-comparaison" aria-label="Comparaison de la vue" dangerouslySetInnerHTML={{ __html: cmp.svg }} />
         </>
@@ -439,22 +507,22 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   );
 }
 
-function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { empreintes: Empreintes; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
+function VueDetail({ empreintes, relance, onReessayer, sections, projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { empreintes: Empreintes; relance: number; onReessayer: () => void; sections: Sections; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
   // B8.2e : empreinte calculée hors du fil principal ; la génération attend celle du modèle affiché.
   const empreinte = empreintes.courantes?.vues[def.id] ?? null;
-  const empreinteAffichee = empreintes.affichees?.vues[def.id] ?? null;
   // La clé porte l'empreinte des traits externes : des traits relus régénèrent l'aperçu (avant B8.2c : seule leur présence).
   const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
   const generation = useGeneration<VueGeneree>(
     empreinte !== null ? `${def.id}:${empreinte}:${cleExternes}` : null,
     () => genererVueHorsFil(etat, p, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_VUE }),
     empreintes.enCours,
+    relance,
   );
   const { valeur: vue, enCours } = generation;
   const erreurGeneration = generation.erreur ?? empreintes.erreur;
   const svg = useMemo(() => (vue ? svgVue(vue, revision) : ""), [vue, revision]);
-  const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinteAffichee, revision, !!empreintes.erreur);
+  const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinte, revision, !!empreintes.erreur);
   const [form, setForm] = useState(() => ({
     titre: p.titre,
     echelle: String(p.echelle),
@@ -509,7 +577,7 @@ function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catal
   };
   const surFeuilles = feuilles.filter((fe) => (fe.params as unknown as ParamsFeuille).vues.some((v) => v.vueId === def.id));
   const supprimer = () => {
-    if (surFeuilles.length && !window.confirm(`Cette vue est placée sur ${surFeuilles.length} feuille(s) : la retirer de ces feuilles et la supprimer ?`)) return;
+    if (surFeuilles.length && !window.confirm(`Cette vue est placée sur ${compte(surFeuilles.length, "feuille")} : la retirer ${surFeuilles.length < 2 ? "de cette feuille" : "de ces feuilles"} et la supprimer ?`)) return;
     void onCommandes([{ type: "vue.supprimer", params: { id: def.id, retirerDesFeuilles: surFeuilles.length > 0 } }], `Vue supprimée : ${p.titre}`, null);
   };
   return (
@@ -518,25 +586,26 @@ function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catal
         <div>
           <h2>{p.titre}</h2>
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
-          <p className="docs-meta">Empreinte du dessin <code>{empreinteAffichee ?? "…"}</code> · révision du modèle {revision}{vue ? ` · ${vue.objets.length} objet(s) lus` : ""}</p>
+          <p className="docs-meta">Révision du modèle {revision}{vue ? ` · ${compte(vue.objets.length, "objet lu", "objets lus")}` : ""}</p>
+          <ReferencesTechniques empreinte={empreinte} sections={sections} />
         </div>
         <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
       </header>
       <div className="docs-apercu" aria-busy={enCours} aria-label={`Aperçu : ${p.titre}`}>
         {enCours && <p role="status" className="docs-generation">Génération de la vue…</p>}
-        {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur>{erreurGeneration}</p>}
+        {!enCours && erreurGeneration && <ErreurGeneration message={erreurGeneration} portee="apercu" onReessayer={onReessayer} />}
         {!enCours && vue && <div className="docs-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
       </div>
-      <ComparaisonVue projectId={projectId} p={p} defId={def.id} vue={vue} revision={revision} />
+      <ComparaisonVue relance={relance} onReessayer={onReessayer} projectId={projectId} p={p} defId={def.id} vue={vue} revision={revision} />
       {vue && vue.avertissements.length > 0 && (
         <ul className="docs-avertissements" aria-label="Conventions et limites de la vue">
           {vue.avertissements.map((a) => <li key={a}>{a}</li>)}
         </ul>
       )}
-      <AnnotationsVue defId={def.id} p={p} vue={vue} readOnly={readOnly} onCommandes={onCommandes} />
+      <AnnotationsVue sections={sections} defId={def.id} p={p} vue={vue} readOnly={readOnly} onCommandes={onCommandes} />
       <form className="docs-reglages" onSubmit={(e) => { e.preventDefault(); appliquer(); }}>
-        <fieldset disabled={readOnly}>
-          <legend>Réglages de la vue</legend>
+        <SectionDocs id="reglages" titre="Réglages de la vue" resume={resumeReglages(p, etat)} sections={sections}>
+        <fieldset disabled={readOnly} aria-label="Réglages de la vue">
           <label>Titre<input value={form.titre} onChange={(e) => setForm({ ...form, titre: e.target.value })} /></label>
           <label>Échelle 1:
             <select value={form.echelle} onChange={(e) => setForm({ ...form, echelle: e.target.value })}>
@@ -608,6 +677,7 @@ function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catal
             <button type="button" onClick={supprimer}>Supprimer la vue</button>
           </div>
         </fieldset>
+        </SectionDocs>
       </form>
     </div>
   );
@@ -615,10 +685,9 @@ function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catal
 
 // --- Feuille -------------------------------------------------------------------------------------------------------
 
-function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { empreintes: Empreintes; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
+function FeuilleDetail({ empreintes, relance, onReessayer, sections, projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { empreintes: Empreintes; relance: number; onReessayer: () => void; sections: Sections; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreintes.courantes?.feuilles[def.id] ?? null;
-  const empreinteAffichee = empreintes.affichees?.feuilles[def.id] ?? null;
   const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
   // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
   const cleDessin = empreinte !== null ? `${def.id}:${empreinte}:${cleExternes}` : null;
@@ -626,6 +695,7 @@ function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, p
     cleDessin !== null ? `${cleDessin}:${revision}` : null,
     () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_FEUILLE }),
     empreintes.enCours,
+    relance,
   );
   const { valeur: feuille, cleValeur, enCours } = generation;
   const erreurGeneration = generation.erreur ?? empreintes.erreur;
@@ -633,7 +703,7 @@ function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, p
   const dessinChange = cleDessin !== null ? !cleValeur?.startsWith(`${cleDessin}:`) : !feuille;
   // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
   const svg = useMemo(() => (feuille ? svgFeuille(feuille, { apercu: true }) : ""), [feuille]);
-  const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinteAffichee, revision, !!empreintes.erreur);
+  const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision, !!empreintes.erreur);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
   // Les places libres se calculent sur la composition de la feuille telle qu'elle est enregistrée, jamais sur une composition en retard.
@@ -647,6 +717,8 @@ function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, p
     if (!d) return;
     const pd = paramsDeDefinition(d);
     // Sans canal : la taille d'une vue à placer n'écarte jamais l'aperçu affiché. Une panne est dite, rien n'est placé.
+    // Geste de la personne : il relance aussi une génération devenue indisponible.
+    relancerGeneration();
     let vuePlacee: VueGeneree;
     try {
       // B8.2e : l'empreinte de la vue vient du calcul hors fil (mémorisé par modèle), jamais d'un hachage ici.
@@ -692,13 +764,14 @@ function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, p
         <div>
           <h2>{p.numero} · {p.titre}</h2>
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
-          <p className="docs-meta">{FORMATS[p.format].largeur} × {FORMATS[p.format].hauteur} mm · empreinte <code>{empreinteAffichee ?? "…"}</code></p>
+          <p className="docs-meta">{FORMATS[p.format].largeur} × {FORMATS[p.format].hauteur} mm</p>
+          <ReferencesTechniques empreinte={empreinte} sections={sections} />
         </div>
         <Telechargements href={(fo) => `${base}/feuilles/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
       </header>
       <div className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
         {enCours && dessinChange && <p role="status" className="docs-generation">Composition de la feuille…</p>}
-        {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur>{erreurGeneration}</p>}
+        {!enCours && erreurGeneration && <ErreurGeneration message={erreurGeneration} portee="apercu" onReessayer={onReessayer} />}
         {/* La feuille précédente reste en place, saisissable, jusqu'à la suivante : un glissement en cours n'est pas coupé. */}
         {feuille && (
           <FeuilleInteractive
@@ -757,7 +830,7 @@ function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, p
           {(p.tableaux ?? []).map((t) => (
             <li key={t.type} data-tableau-place={t.type}>
               <span>{TABLEAUX[t.type]}</span>
-              <span className="docs-meta">coin haut gauche {fmt(t.x)} ; {fmt(t.y)} mm{feuille?.tableaux.find((x) => x.type === t.type)?.omises ? ` · ${feuille.tableaux.find((x) => x.type === t.type)!.omises} ligne(s) hors feuille` : ""}</span>
+              <span className="docs-meta">coin haut gauche {fmt(t.x)} ; {fmt(t.y)} mm{feuille?.tableaux.find((x) => x.type === t.type)?.omises ? ` · ${feuille.tableaux.find((x) => x.type === t.type)!.omises} ${feuille.tableaux.find((x) => x.type === t.type)!.omises < 2 ? "ligne" : "lignes"} hors feuille` : ""}</span>
               {!readOnly && <button type="button" onClick={() => void onCommandes([{ type: "feuille.retirerTableau", params: { id: def.id, type: t.type } }], `Tableau retiré de la feuille ${p.numero}`)}>Retirer</button>}
             </li>
           ))}
@@ -839,7 +912,7 @@ function HistoriqueIndices({ historique, readOnly, onChanger }: { historique: No
  * Annotations propres à la vue (coupes et façades surtout) : textes et cotes dans le repère du dessin, en mètres
  * (abscisse le long de la vue, ordonnée = altitude pour une coupe ou une façade). Rien n'est ajouté au modèle 3D.
  */
-function AnnotationsVue({ defId, p, vue, readOnly, onCommandes }: { defId: string; p: ParamsVue; vue: VueGeneree | null; readOnly: boolean; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void> }) {
+function AnnotationsVue({ sections, defId, p, vue, readOnly, onCommandes }: { sections: Sections; defId: string; p: ParamsVue; vue: VueGeneree | null; readOnly: boolean; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void> }) {
   const [type, setType] = useState<"texte" | "cote">("texte");
   const [champs, setChamps] = useState({ position: "", texte: "", a: "", b: "", decalage: "0,5" });
   const [erreur, setErreur] = useState<string | null>(null);
@@ -864,7 +937,7 @@ function AnnotationsVue({ defId, p, vue, readOnly, onCommandes }: { defId: strin
   };
   return (
     <section className="docs-placements docs-annotations" aria-label="Annotations de la vue">
-      <h3>Annotations de la vue</h3>
+      <SectionDocs id="annotations" titre="Annotations de la vue" resume={annotations.length ? compte(annotations.length, "annotation") : "Aucune annotation"} sections={sections}>
       <p className="docs-note">
         Repère du dessin, en mètres{p.type === "coupe" || p.type === "facade" ? " : abscisse le long de la vue, ordonnée = altitude" : " : repère local du projet"}
         {b ? ` · étendue x ${fmt(b.min.x)} → ${fmt(b.max.x)}, y ${fmt(b.min.y)} → ${fmt(b.max.y)}` : ""}.
@@ -903,6 +976,7 @@ function AnnotationsVue({ defId, p, vue, readOnly, onCommandes }: { defId: strin
           {erreur && <p className="docs-erreur" role="alert">{erreur}</p>}
         </form>
       )}
+      </SectionDocs>
     </section>
   );
 }
@@ -1064,7 +1138,7 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
       <header className="docs-entete">
         <div>
           <h2>{t.titre}</h2>
-          <p className="docs-meta">{t.lignes.length} ligne(s) · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
+          <p className="docs-meta">{compte(t.lignes.length, "ligne")} · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
           {sousSections.length > 0 && (
             <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`}, empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
           )}

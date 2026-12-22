@@ -15,7 +15,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 - **Implémenté, non fusionné** : `claude/project-thread-md3w9j`, au-dessus du groupe B (#914).
 - **Vérifié localement** : types, construction, essais du navigateur et des paquets touchés ; soleil comparé avant et après (246 960 positions et 840 silhouettes identiques ; seules changent les positions au pôle et au zénith, corrigées, et un mur isolé ouvert sous un soleil rasant, 0,25 h par jour au plus) ; neuf imports de la Planche identiques ; migrations 0101, 0102 et 0105 appliquées sur une base neuve ; huit recettes Chromium vertes.
-- **Non vérifié** : suites DB-3 (`studio-jobs-bail.db3.test.ts`, `outbox-bail.db3.test.ts`), jouées par la CI seulement.
+- **Non vérifié** : suites DB-3 (`studio-jobs-bail.db3.test.ts`, `outbox-bail.db3.test.ts`, `sandbox-planches-c5-hors-fil.db3.test.ts`), jouées par la CI seulement.
 
 ## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
 

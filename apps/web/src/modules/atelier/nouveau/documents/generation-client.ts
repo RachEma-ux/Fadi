@@ -4,7 +4,7 @@
  *
  * - Un hôte pour la page, créé à la première demande (le Worker naît alors, jamais à l'ouverture de l'Atelier).
  * - Délai par demande (`DELAI_GENERATION_MS`) ; une panne arrête le Worker (`interrompu`), recréé à la demande suivante ;
- *   après trois échecs consécutifs, la génération est `indisponible` pour la session.
+ *   après trois échecs consécutifs, la génération est `indisponible` jusqu'à ce que la personne la relance (« Réessayer »).
  * - Avec Worker, jamais de repli sur le fil principal (règle de B3-b et B8.1) : une panne est dite dans l'aperçu. Sans
  *   Worker module (essais, navigateur qui ne sait pas en lancer, détecté au départ par `workerModuleDisponible`,
  *   B8.2c-R) : les mêmes traitements, directement, dès la première demande.
@@ -43,8 +43,8 @@ export const CANAL_COMPARAISON = "atelier.documents.comparaison";
 export const CANAL_EMPREINTES = "atelier.documents.empreinte";
 
 /** Messages d'interface (français source, traduits par le dictionnaire). */
-export const MESSAGE_GENERATION_INTERROMPUE = "Génération du document interrompue : réessayez, elle sera relancée.";
-export const MESSAGE_GENERATION_INDISPONIBLE = "Génération des documents indisponible : trois échecs consécutifs. Rechargez la page pour réessayer.";
+export const MESSAGE_GENERATION_INTERROMPUE = "Génération du document interrompue.";
+export const MESSAGE_GENERATION_INDISPONIBLE = "Génération des documents indisponible : trois échecs consécutifs.";
 export const MESSAGE_GENERATION_IMPOSSIBLE = "Le document n'a pas pu être généré à partir du modèle.";
 
 /** Message d'un échec de génération ; `null` pour un résultat simplement écarté (annulé ou remplacé). */
@@ -101,6 +101,8 @@ export interface CalculGeneration {
   vue(cle: CleCalcul, demande: DemandeVue, c: ContexteGeneration): Promise<VueGeneree>;
   feuille(cle: CleCalcul, demande: DemandeFeuille, c: ContexteGeneration): Promise<FeuilleComposee>;
   arreter(): void;
+  /** Relance demandée par la personne après l'indisponibilité : la demande suivante recrée un Worker. */
+  relancer(): void;
   /** Diagnostic et essais : Workers créés, calculs réellement lancés. */
   readonly diagnostic: { readonly creations: number; readonly calculs: number };
 }
@@ -151,6 +153,7 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
     vue: (cle, d, c) => demander(NATURE_VUE, cle, d, c, (r: ReponseVue) => r.vue),
     feuille: (cle, d, c) => demander(NATURE_FEUILLE, cle, d, c, (r: ReponseFeuille) => r.feuille),
     arreter: () => hote.arreter(),
+    relancer: () => hote.relancer(),
     get diagnostic() { return { creations: hote.creations, calculs }; },
   };
 }
@@ -158,6 +161,8 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
 /** Calcul de la page, créé à la première demande. */
 let calcul: CalculGeneration | null = null;
 const calculDeLaPage = (): CalculGeneration => (calcul ??= creerCalculGeneration());
+/** « Réessayer » : la génération de la page redevient possible après trois échecs. */
+export const relancerGeneration = (): void => calcul?.relancer();
 
 export function genererVueHorsFil(etat: ModeleAtelier, params: ParamsVue, definitionId: string, empreinte: string, options: OptionsGeneration, c: ContexteGeneration): Promise<VueGeneree> {
   return calculDeLaPage().vue(cleGeneration(NATURE_VUE, c.projetId, definitionId, empreinte, null, options), { etat, params, definitionId, options }, c);

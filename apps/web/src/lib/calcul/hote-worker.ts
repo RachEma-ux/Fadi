@@ -186,6 +186,16 @@ export class HoteWorker {
   }
 
   /**
+   * Relance demandée par la personne : un hôte devenu indisponible recrée un Worker à la demande suivante, avec un compte
+   * d'échecs remis à zéro. Sans effet sur un hôte encore utilisable. Jamais appelée d'office.
+   */
+  relancer(): void {
+    if (this.fil !== null) return;
+    this.fil = undefined;
+    this.echecs = 0;
+  }
+
+  /**
    * Envoie (ou renvoie) une demande ; son délai repart de zéro à chaque envoi. Copie, sauf les tampons déclarés
    * `transfert` ; une demande transférée n'est envoyée qu'une fois.
    */

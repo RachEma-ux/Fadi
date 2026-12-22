@@ -177,6 +177,10 @@ describe("B8.2c : génération des documents de l'Atelier hors du fil principal"
     expect(crees).toHaveLength(3);
     // Aucun résultat retenu : la même clé redemande (et reste indisponible).
     expect(calcul.diagnostic.calculs).toBe(4);
+    // « Réessayer » : un Worker neuf est créé, avec trois nouveaux essais avant l'indisponibilité.
+    calcul.relancer();
+    expect(await code(calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE }))).toBe("interrompu");
+    expect(crees).toHaveLength(4);
   });
 
   it("réponse forgée refusée (EX-063) : jamais rendue, Worker arrêté", async () => {

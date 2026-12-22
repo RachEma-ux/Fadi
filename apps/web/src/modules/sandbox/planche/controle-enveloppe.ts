@@ -11,6 +11,7 @@
  */
 import type { Modele, ResultatControleEnveloppe } from "@parcours/sandbox-planche-model";
 import { estEcartee, HoteWorker } from "../../../lib/calcul/hote-worker";
+import { messageCalcul } from "./message-calcul";
 import { NATURE_ENVELOPPE, type DemandeControleEnveloppe, type ReponseControleEnveloppe } from "./enveloppe-traitements";
 
 const creerTravailleur = (): Worker => new Worker(new URL("./enveloppe-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-enveloppe" });
@@ -36,7 +37,7 @@ export function creerControleurEnveloppe(rendre: (r: ResultatControleEnveloppe |
       const demande: DemandeControleEnveloppe = { modele: m };
       hote.demander<ReponseControleEnveloppe>(NATURE_ENVELOPPE, demande, { canal: CANAL }).then(
         (r) => rendre(r.resultat, null),
-        (e: unknown) => { if (!estEcartee(e)) rendre(null, e instanceof Error ? e.message : String(e)); },
+        (e: unknown) => { if (!estEcartee(e)) rendre(null, messageCalcul(e)); },
       );
     },
     arreter() {

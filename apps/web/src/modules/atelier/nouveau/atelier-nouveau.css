@@ -1312,6 +1312,49 @@
   background: #fff;
   pointer-events: none;
 }
+.docs-echec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem;
+}
+.docs-echec .docs-erreur {
+  margin: 0;
+}
+.docs-echec button {
+  min-height: 34px;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+.docs-section {
+  border-top: 1px solid var(--atelier-ligne);
+}
+.docs-section > summary {
+  min-height: 34px;
+  padding: 0.4rem 0;
+  cursor: pointer;
+}
+.docs-section-titre {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.docs-section-resume {
+  margin-left: 0.6rem;
+  font-size: 0.82rem;
+  color: var(--atelier-doux);
+}
+.docs-references {
+  font-size: 0.78rem;
+  color: var(--atelier-doux);
+}
+.docs-references > summary {
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
 .docs-avertissements {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;
@@ -1490,8 +1533,15 @@
   .docs-item,
   .doc-bouton,
   .docs-nouvelle > summary,
-  .docs-gabarits > summary {
+  .docs-gabarits > summary,
+  .docs-echec button {
     min-height: 44px;
+  }
+  .docs-section > summary,
+  .docs-references > summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding-block: 0.75rem;
   }
 }
 
