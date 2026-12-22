@@ -9,7 +9,7 @@ import { lireModelePlanche } from "./delta.js";
 import { globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { type Modele, modeleVide } from "./geometrie-libre.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure } from "./ifc-structure.js";
-import { ajouterNiveau, estNiveau, modifierNiveau, niveauxTries, objetsDuNiveau } from "./niveaux.js";
+import { ajouterNiveau, estNiveau, modifierNiveau, niveauxTries, objetsDuNiveau, supprimerNiveau } from "./niveaux.js";
 
 const DATE = new Date("2026-12-20T00:00:00Z");
 const GID = { ss: "3GRavxdLR3f3H7DUhY06wh", rdc: "2YN8r82kK5e6XXgIljUrzc", r1: "0f0doFU8AizDTwZkPdKsrF" } as const;
@@ -129,6 +129,39 @@ describe("Q15 · niveau Planche : étage IFC d'origine", () => {
     const ids = globalIdsNiveaux([{ ...n, id: "importe" }, { id: natif.id }]);
     expect(ids.get("importe")).toBe(source);
     expect(ids.get(natif.id)).not.toBe(source);
+  });
+
+  it("réimporter son propre export après un étage ajouté : chaque étage garde une identité, l'export reste possible", () => {
+    const ajouter = (m: Modele, nom: string, altitude: number) => {
+      const r = ajouterNiveau(m, { nom, altitude, hauteur: 3 });
+      if (!r.ok) throw new Error(r.erreur);
+      return r;
+    };
+    const contenu = (m: Modele) => exporterIfcStructure(m, { schema: "IFC4", georef: false, nom: "Retour", maintenant: DATE, reference: null }).contenu;
+    const recevoir = (m: Modele, c: string) => importerIfcStructure(m, lireIfcStructure(c), { niveaux: true, trame: false, georef: false }, "retour.ifc").modele;
+    // Planche A : le premier niveau est supprimé, le suivant s'appelle n2. Planche B l'importe puis ajoute son propre n2.
+    const essai = ajouter(modeleVide(), "Essai", 0);
+    const vide = supprimerNiveau(essai.modele, essai.id);
+    if (!vide.ok) throw new Error(vide.erreur);
+    const a = ajouter(vide.modele, "Rez", 0).modele;
+    let b = ajouter(recevoir(modeleVide(), contenu(a)), "R+1", 3).modele;
+    for (let tour = 1; tour <= 3; tour++) {
+      b = recevoir(b, contenu(b));
+      const ids = lireIfcStructure(contenu(b)).etages.map((e) => e.globalId);
+      expect(ids).toHaveLength(2 ** (tour + 1));
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it("une identité prise n'est jamais réattribuée, quel que soit l'ordre des niveaux", () => {
+    const derive = guidIfc("niveau|n2");
+    const second = guidIfc("niveau|n2|planche");
+    const niveaux = [{ id: "n1", ifc: { globalId: derive } }, { id: "n2" }, { id: "n3", ifc: { globalId: second } }];
+    const ids = globalIdsNiveaux(niveaux);
+    expect(ids.get("n1")).toBe(derive);
+    expect(ids.get("n3")).toBe(second);
+    expect(new Set(ids.values()).size).toBe(3);
+    expect(Object.fromEntries(globalIdsNiveaux([...niveaux].reverse()))).toEqual(Object.fromEntries(ids));
   });
 
   it("modifier un niveau importé garde son étage ; une hauteur changée devient déclarée", () => {

@@ -615,7 +615,9 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   if (choix.niveaux) {
     const pris = new Set(Object.values(modele.annotations?.niveaux ?? {}).map((n) => n.nom.toLocaleLowerCase("fr")));
     // Q15 : GlobalId d'étage déjà portés par un niveau du document (un second import du même fichier ne rattache pas deux fois le même GlobalId ; le niveau dupliqué reste sans étage d'origine).
-    const globalIds = new Set(Object.values(modele.annotations?.niveaux ?? {}).map(globalIdNiveau));
+    // Sont prises l'identité de chaque niveau pris seul et celle que l'export lui écrit : elles diffèrent quand un étage importé porte déjà la première.
+    const existants = Object.values(modele.annotations?.niveaux ?? {});
+    const globalIds = new Set([...existants.map(globalIdNiveau), ...globalIdsNiveaux(existants).values()]);
     l.etages.forEach((e, k) => {
       let nom = e.nom.trim().slice(0, 60) || `Niveau ${k + 1}`;
       for (let j = 2; pris.has(nom.toLocaleLowerCase("fr")); j++) nom = `${e.nom.trim().slice(0, 55) || "Niveau"} (${j})`;

@@ -1426,16 +1426,52 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* Même présentation des listes et des champs d'un groupe ; l'unité est dans le champ, à droite. */
+.sandbox-planche .planche-champs select,
+.sandbox-planche .planche-champs input:not([type="checkbox"]):not([type="radio"]),
+.sandbox-planche .planche-champ-unite > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-champ-unite {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.sandbox-planche .planche-champs .planche-champ-unite > input,
+.sandbox-planche .planche-champ-unite > input {
+  padding-right: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-champ-unite > span {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  color: var(--atelier-texte-faible, #556);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
 /* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
 .sandbox-planche [data-planche-transformation-objet] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem 0.25rem;
 }
-.sandbox-planche .planche-info [data-planche-transformation-objet] input {
-  padding-inline: 2px;
-  font: 13px Arial, sans-serif;
-  font-variant-numeric: tabular-nums;
+/* Téléphone : un axe par ligne, son nom à gauche, pour qu'une coordonnée longue se lise en entier. */
+@media (max-width: 760px) {
+  .sandbox-planche [data-planche-transformation-objet] > label:not(:first-child) {
+    grid-column: 1 / -1;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    align-items: center;
+  }
 }
 .sandbox-planche [data-planche-transformation-objet] > :not(label),
 .sandbox-planche [data-planche-transformation-objet] > label:first-child {
@@ -4831,6 +4867,12 @@
   gap: 0.4rem;
   white-space: nowrap;
 }
+@media (max-width: 760px) {
+  .sandbox-planche .planche-niveaux .planche-niveaux-reference label {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-niveaux .planche-niveaux-reference input {
   width: 5.5rem;
   min-width: 0;
@@ -4842,6 +4884,24 @@
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-choisi {
   background: rgba(26, 95, 214, 0.14);
+}
+/* Le nom reste en place quand le tableau défile ; fond opaque, teinté comme sa ligne quand elle est choisie. */
+.sandbox-planche .planche-niveaux-table .planche-niveaux-nom {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  min-width: 6.5rem;
+  background: var(--flottant-fond, #ffffff);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+.sandbox-planche .planche-niveaux-table tbody tr.est-choisi > .planche-niveaux-nom {
+  background: linear-gradient(rgba(26, 95, 214, 0.14), rgba(26, 95, 214, 0.14)), var(--flottant-fond, #ffffff);
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-niveaux-table .planche-niveaux-nom {
+    min-width: 5.5rem;
+  }
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-travail td:first-child {
   font-weight: 700;
@@ -4955,6 +5015,14 @@
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;
+}
+/* Q15 : le motif d'une hauteur importée passe sous la hauteur, sur plusieurs lignes au besoin. */
+.sandbox-planche .planche-niveaux-arase.planche-niveaux-motif {
+  display: block;
+  width: max-content;
+  max-width: 9rem;
+  margin-left: 0;
+  white-space: normal;
 }
 .sandbox-planche .planche-niveaux-arase-formulaire > p,
 .sandbox-planche .planche-niveaux-arase-formulaire .planche-niveaux-arase-points {
@@ -10106,8 +10174,45 @@
 .sandbox-planche .planche-murs-scan fieldset {
   min-width: 0;
 }
-.sandbox-planche .planche-murs-scan fieldset select {
-  max-width: 9rem;
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+  width: 38%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+/* Téléphone : chaque libellé sur sa ligne, son champ dessous sur toute la largeur. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tbody,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tr,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tbody,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tr,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs th,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    display: block;
+    width: auto;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td {
+    padding-block: 0.15rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+    width: auto;
+  }
 }
 .sandbox-planche .planche-murs-scan fieldset li {
   overflow-wrap: anywhere;
@@ -10387,6 +10492,60 @@
 }
 .sandbox-planche .planche-garde-corps-actions {
   margin: 0.5rem 0 0.25rem;
+}
+/* Profil le long d'un chemin (F07, lot 7) : libellé et valeur alignés ; au téléphone, le libellé au-dessus. */
+.sandbox-planche .planche-profil-chemin p {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-profil-chemin-champs {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+.sandbox-planche .planche-profil-chemin-champs > p {
+  margin: 0;
+}
+.sandbox-planche .planche-profil-chemin-champs > label {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  align-items: center;
+}
+.sandbox-planche .planche-profil-chemin-champs > button {
+  justify-self: start;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-champ-unite {
+  width: 5.2rem;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ select {
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ .planche-champ-unite > input {
+  width: 100%;
+  padding-right: 1.5rem;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profil-chemin-champs > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ {
+    display: grid;
+    flex-basis: 100%;
+    justify-items: start;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > select,
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > .planche-champ-unite {
+    width: 100%;
+  }
 }
 /* Rampe (famille F07, lot 3, point 94 ; maquettes f07-lot3a-trace.png et f07-lot3b-rouverte.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="rampe"] {

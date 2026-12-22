@@ -20984,7 +20984,6 @@
   "Hauteur des fenêtres": "Window height",
   "Allège des fenêtres": "Window sill height",
   "Poser le lot de cet étage": "Place this storey batch",
-  "Rapport des sources ({n} éléments)": "Source report ({n} items)",
   "Validez ou rejetez les propositions avant de poser. Annuler retire tout le lot de cet étage.": "Accept or reject the proposals before placing them. Undo removes the whole batch for this storey.",
   "Entrée accepter · Suppr rejeter · Tab suivante · l’aperçu ne modifie rien": "Enter accept · Delete reject · Tab next · preview changes nothing",
   "DXF": "DXF",
@@ -21011,5 +21010,9 @@
   "Lot non posé. Vérifiez les réglages et le rapport.": "Batch not placed. Check the settings and the report.",
   "Mur {n} retenu en aperçu.": "Wall {n} selected in the preview.",
   "Mur {n} rejeté en aperçu.": "Wall {n} rejected in the preview.",
-  "Lot déjà posé pour cet étage.": "Batch already placed for this storey."
+  "Lot déjà posé pour cet étage.": "Batch already placed for this storey.",
+  "Rapport des sources": "Source report",
+  "Éléments : {n}": "Items: {n}",
+  "Étages : {etages} · Murs : {murs} · Dalles : {dalles} · Poteaux : {poteaux}": "Storeys: {etages} · Walls: {murs} · Slabs: {dalles} · Columns: {poteaux}",
+  "{genre} · {points} points · {longueur} m en plan": "{genre} · {points} points · {longueur} m in plan"
 }

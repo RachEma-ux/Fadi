@@ -32,13 +32,15 @@ profilés (contour saisi ou ligne de catalogue sourcé), l'élément répété e
 
 ## § 2 — Suivi et réouverture
 
-- À chaque opération, dans le même pas d'annulation, le profil est **régénéré** si son chemin a changé (rive de dalle,
-  escalier ou rampe modifiés) ; il est **retiré** si son chemin devient illisible (escalier ou rampe supprimés) ou si son
+- À chaque opération, dans le même pas d'annulation, le profil est **régénéré** si son chemin a changé (escalier ou
+  rampe modifiés) ; une **rive de dalle est copiée à la pose** et ne suit pas la dalle : le panneau le dit, et
+  **Modifier le chemin** la reprend ; il est **retiré** si son chemin devient illisible (escalier ou rampe supprimés) ou si son
   groupe a été effacé.
 - Un **double-clic** sur le profil ouvre le panneau : chemin lu (genre, points, longueur en plan, **Modifier le
   chemin**), sections (désignation, pose, hauteur, **Retirer** au-delà de la première), source, élément (composant,
   répartition, valeur, nombre posé), bouts (onglet, extrémités droites), état, **Régénérer**, **Retirer le profil**.
-  Une valeur changée régénère en un pas.
+  Une valeur changée régénère en un pas. Un composant ou une répartition choisis sans valeur attendent leur valeur, champ
+  vide ; un pas en mètres n'est jamais repris comme un nombre. L'unité est écrite dans le champ.
 - Profil **modifié à la main** (groupe ouvert) : il n'est plus suivi ni régénéré, le panneau le dit et ses champs sont
   figés.
 - Échange et enregistrement : la table `profilsChemin` (préfixe « u ») est validée à la lecture, jamais crue sur parole ;

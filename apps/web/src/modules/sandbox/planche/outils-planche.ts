@@ -123,7 +123,9 @@ export function raccourciOutil(o: Pick<Outil, "id" | "raccourci">): string | nul
  * Planche détachée (autre document) garde ainsi ses noms dans la langue choisie.
  */
 export function nomOutil(o: Pick<Outil, "libelle" | "libelleSketchUp">, langue: Langue = LANGUE_INTERFACE): string {
-  return langue === "en" ? o.libelleSketchUp : o.libelle;
+  if (langue !== "en") return o.libelle;
+  // Un outil propre à Fadi n'a pas de nom de référence (« — ») : son libellé français, traduit à l'affichage.
+  return o.libelleSketchUp === "—" ? o.libelle : o.libelleSketchUp;
 }
 
 /** Raccourci affiché dans la langue de l'interface : notation canonique française (`Maj+L`), en anglais `Shift+L`. */
