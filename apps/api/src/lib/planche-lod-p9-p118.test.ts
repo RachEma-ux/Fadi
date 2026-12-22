@@ -81,10 +81,10 @@ it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, d�
   const volees = r.lignes.filter((l) => l.genre === "volee" && l.statut !== "hors décompte physique");
   expect(volees).toHaveLength(27);
   for (const l of volees) {
-    expect.soft(l, l.sourceId).toMatchObject({ classe: "IFCSTAIR", corps: true, zLocal: true, conserve: true, decomposition: null });
-    expect.soft(l.etage, l.sourceId).not.toBeNull();
-    expect.soft(l.altitudeEtage, l.sourceId).toBe(p.altitudes[l.niveau]);
-    expect.soft(l.motifs, l.sourceId).toContain("decomposition-absente");
+    expect.soft(l, l.sourceId ?? "sans identifiant").toMatchObject({ classe: "IFCSTAIR", corps: true, zLocal: true, conserve: true, decomposition: null });
+    expect.soft(l.etage, l.sourceId ?? "sans identifiant").not.toBeNull();
+    expect.soft(l.altitudeEtage, l.sourceId ?? "sans identifiant").toBe(p.altitudes[l.niveau]);
+    expect.soft(l.motifs, l.sourceId ?? "sans identifiant").toContain("decomposition-absente");
   }
   // Les 12 volées non évaluées au relevé le restent, même relues dans l'IFC.
   expect(volees.filter((l) => l.statut === "non évaluée").every((l) => l.motifs.includes("releve-non-documente"))).toBe(true);
@@ -96,8 +96,8 @@ it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, d�
   const paliers = r.lignes.filter((l) => l.genre === "palier");
   expect(paliers).toHaveLength(13);
   for (const l of paliers) {
-    expect.soft(l, l.sourceId).toMatchObject({ classe: "IFCBUILDINGELEMENTPROXY", corps: true, zLocal: true, conserve: true, statut: "non évaluée" });
-    expect.soft(l.motifs, l.sourceId).toEqual(expect.arrayContaining(["palier-sans-classe-landing", "parente-palier-non-declaree"]));
+    expect.soft(l, l.sourceId ?? "sans identifiant").toMatchObject({ classe: "IFCBUILDINGELEMENTPROXY", corps: true, zLocal: true, conserve: true, statut: "non évaluée" });
+    expect.soft(l.motifs, l.sourceId ?? "sans identifiant").toEqual(expect.arrayContaining(["palier-sans-classe-landing", "parente-palier-non-declaree"]));
   }
 // Deux exports et trois lectures de P.118 : 23 à 31 s sur un banc chargé, au-delà du délai commun de 20 s.
 }, 120_000);
