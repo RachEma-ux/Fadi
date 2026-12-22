@@ -66,7 +66,7 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false }) 
   const studio = page.locator(".analyse-sites");
   const t = fr => langue === "en" ? EN[fr] ?? assert.fail("Sans traduction : " + fr) : fr;
   const onglet = nom => studio.locator("nav a").filter({ hasText: nom }).click();
-  const vers = { globe: () => onglet(/Globe-Map/), cadrer: () => onglet(new RegExp(t("Cadrer"))), livrer: () => onglet(new RegExp(t("Livrer"))) };
+  const vers = { globe: () => onglet(/Globe-Map/), cadrer: () => onglet(new RegExp(t("Cadrer" + (langue === "en" ? " [étape]" : "")))), livrer: () => onglet(new RegExp(t("Livrer"))) };
   const bouton = (nom, traduit = true) => studio.getByRole("button", { name: traduit ? t(nom) : nom, exact: true });
   const canvas = studio.locator("canvas");
   /** Globe tel que l'étude le porte : lu dans le brouillon exporté, donc après un changement d'onglet, puis de retour. */

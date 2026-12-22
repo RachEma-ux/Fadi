@@ -60,3 +60,12 @@ describe("L16-4 · Studio 05 en anglais : Globe, Cadrer, Données, Livrer", () =
     expect(chainesModule(lire("messages.ts")).length).toBeGreaterThan(100);
   });
 });
+
+describe("L16-4 · un mot, deux contextes", () => {
+  it("« Cadrer » est une étape de Studio 05 (Frame) et reste un geste de la vue ailleurs (Fit)", () => {
+    expect(t.enContexte("Cadrer", "étape")).toBe("Frame");
+    expect(t.traduire("Cadrer")).toBe("Fit");
+    expect(t.enContexte("Livrer", "étape")).toBeNull();
+    expect(lire("AnalyseSites.tsx")).toContain('<span data-contexte="étape">{label}</span>');
+  });
+});

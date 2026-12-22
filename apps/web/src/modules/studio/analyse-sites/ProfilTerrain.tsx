@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../../../lib/api";
 import { lireTransect, qualifierProfilTerrain, type ProfilTerrainRecu } from "./contexte-terrain";
-import { CalculAnnule } from "./CalculAnnule";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
 import { DemandeCourante } from "./demande-courante";
-import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 
 const coordonnees = [
@@ -77,11 +76,7 @@ export function ProfilTerrain() {
           <button type="submit">{M.lireProfil}</button>
         </fieldset>
       </form>
-      {charge && (
-        <p role="status"><span>{M.chargement}</span>{" "}
-          <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
-        </p>
-      )}
+      {charge && <CalculEnCours texte={M.chargement} annuler={annuler} />}
       {annule && <CalculAnnule />}
       {erreur && <p role="alert">{erreur}</p>}
       {profil && (

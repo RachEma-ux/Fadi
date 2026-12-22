@@ -43,11 +43,11 @@ const TEXTES = {
     exporter: "Export draft as JSON", etudes: "Studies", choisirEtude: "Choose a study", ouvrir: "Open",
     regles: null, eau: null, couche: "Document layer", date: "Review date", examiner: "Examine sources",
     resumeClause: "Non-compensable: 1 · Findings read: 1 · References set aside: 2",
-    sansZone: "Retain a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
+    sansZone: "Keep a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
     dure: "Non-compensable constraint declared by the source", sansFin: "No declared end", ecartes: "References set aside", masquees: "End of validity not viewable",
     vide: "No qualified finding for this perimeter and date.", preuve: "An empty list does not prove that there is no constraint.",
     nonEvalue: "Not evaluated", refus: "Reading unavailable for this revision and these rights.",
-    large: "The perimeter overlaps too many references for a complete reading. Retain a smaller perimeter.",
+    large: "The perimeter overlaps too many references for a complete reading. Keep a smaller perimeter.",
     hydro: "Reading of risk documents. Hydrological simulation is unavailable.", chargement: "Loading findings", provenance: "Source of the findings",
   },
 };
@@ -62,7 +62,7 @@ async function services(page, journal) {
     "/geodata/api/registre-sources": { registre: null },
     "/studio05/api/catalogues/actif": { catalogue: null },
     "/sites/api/sites": { sites: [] },
-    "/geodata/api/zones": { zones: [] },
+    "/geodata/api/zones": { zones: [{ id: ZONE.id, nom: "Zone de recette" }] },
     "/geodata/api/colorgram/palettes": { palettes: [], limite: 200 },
     "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
   };
@@ -185,7 +185,7 @@ async function recette(browser, langue, viewport) {
     await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
     for (const texte of [t.dure, t.sansFin, t.ecartes, t.masquees]) await resultat.getByText(texte, { exact: true }).waitFor();
     assert.equal(await resume(1).textContent(), t.resumeClause);
-    assert.equal(await resume(2).textContent(), "source-recette / v-doc");
+    assert.equal(await resume(2).textContent(), "Documents de recette · Version de recette");
     await photo("2-clause-deplie");
     await basculer();
     await photo("1-clause-plie");

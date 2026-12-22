@@ -59,7 +59,7 @@ async function services(page, etat) {
     "/auth/me": { id: "recette-05", email: "studio@example.invalid", displayName: "Studio", emailVerified: true },
     "/notifications": { seenAt: null, items: [] }, "/projects": [],
     "/geodata/api/territoires": { pays: [] }, "/geodata/api/registre-sources": { registre: null },
-    "/studio05/api/catalogues/actif": { catalogue: null }, "/sites/api/sites": { sites: [] }, "/sites/api/sites/s-recette": SITE, "/geodata/api/zones": { zones: [] },
+    "/studio05/api/catalogues/actif": { catalogue: null }, "/sites/api/sites": { sites: [] }, "/sites/api/sites/s-recette": SITE, "/geodata/api/zones": { zones: [{ id: ZONE.id, nom: "Zone de recette" }] },
     "/geodata/api/colorgram/palettes": { palettes: [], limite: 200 }, "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
   };
   for (const [p, json] of Object.entries(lectures)) await page.route((u) => u.pathname === p, (r) => r.request().resourceType() === "document" ? r.fallback() : r.fulfill({ json }));
@@ -128,8 +128,8 @@ async function recette(browser, langue, viewport) {
   const demande = async (n) => { for (let i = 0; i < 100 && etat.attente.length < n; i++) await page.waitForTimeout(50); assert.equal(etat.attente.length, n); };
 
   /** Annuler, relancer, puis laisser la réponse annulée arriver APRÈS la nouvelle ; enfin une réponse illisible. */
-  async function eprouver({ nom, racine, lancer, valeur, motif, pliee }) {
-    const annuler = bouton(racine, "Annuler le calcul"), annule = racine.getByRole("status").filter({ hasText: t("Calcul annulé : aucune valeur n’est retenue.") });
+  async function eprouver({ nom, racine, lancer, valeur, motif, pliee, alerte = true }) {
+    const annuler = bouton(racine, "Annuler le calcul"), annule = racine.getByRole("status").filter({ hasText: t("Non évalué : calcul annulé, aucune valeur n’est retenue.") });
     etat.attente.length = 0;
     // Une première valeur est à l'écran : elle ne doit plus se lire pendant la demande suivante ni après son annulation.
     await lancer.click();
@@ -149,7 +149,7 @@ async function recette(browser, langue, viewport) {
     await photo(racine, `${nom}-2-annule`);
     if (pliee) {
       await pliee.locator("summary").click();
-      assert.match(await pliee.locator(".as-section-ligne").textContent(), new RegExp(t("Calcul annulé : aucune valeur n’est retenue.").replace(/[.()]/g, "\\$&")));
+      assert.match(await pliee.locator(".as-section-ligne").textContent(), new RegExp(t("Non évalué : calcul annulé, aucune valeur n’est retenue.").replace(/[.()]/g, "\\$&")));
       await photo(racine, `${nom}-3-annule-plie`);
       await pliee.locator("summary").click();
     }
@@ -166,7 +166,7 @@ async function recette(browser, langue, viewport) {
       await lancer.click();
       await demande(4);
       await etat.attente[3].repondre(null);
-      await racine.getByRole("alert").getByText(t(motif), { exact: true }).waitFor();
+      await (alerte ? racine.getByRole("alert") : racine).getByText(t(motif), { exact: true }).waitFor();
       assert.equal(await annuler.count(), 0, `${nom} : une réponse illisible met fin au calcul`);
     }
   }
@@ -186,7 +186,7 @@ async function recette(browser, langue, viewport) {
   await trajet.locator('select[name="equipements"] option[value="equip"]').waitFor({ state: "attached" });
   await deplier(trajet);
   await trajet.locator('input[name="code"]').fill("001");
-  await eprouver({ nom: "mobilite", racine: trajet, lancer: bouton(trajet, "Calculer le trajet"), valeur: (n) => new RegExp(`^${n} m$`), pliee: trajet.locator("details.as-section-pliee").nth(1) });
+  await eprouver({ nom: "mobilite", racine: trajet, lancer: bouton(trajet, "Calculer le trajet"), valeur: (n) => new RegExp(`^${n} m$`), motif: "Réponse du calcul illisible.", alerte: false, pliee: trajet.locator("details.as-section-pliee").nth(1) });
 
   await famille("13");
   const contraintes = studio.getByTestId("studio05-contraintes");

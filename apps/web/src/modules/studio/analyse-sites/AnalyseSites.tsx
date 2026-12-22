@@ -436,7 +436,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             to={adresseAnalyse(id as Onglet)}
           >
             <small>0{i}</small>
-            {label}
+            <span data-contexte="étape">{label}</span>
           </Link>
         ))}
       </nav>

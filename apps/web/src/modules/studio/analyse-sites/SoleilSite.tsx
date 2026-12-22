@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { emplacementDepuisSite, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_SOLEIL as M } from "./messages-soleil";
+import { versionDe } from "./NomsContexte";
 import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
 import { bornesJournee, dateLocale, etiquettesAzimut, fuseauValide, joursDansAnnee, lectureAnimee, minuteCurseur, minuteSuivante, segmentsCourse } from "./course-affichage";
@@ -127,7 +128,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
   }
   const position = heure?.position ?? null;
   const resumeEmplacement = !lieuValide ? M.nonEvalue
-    : `${site ? `${site.id} / ${site.revision} · ` : ""}${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
+    : `${site ? `${site.fiche.nom}, ${versionDe(site.revision)} · ` : ""}${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
   const resumeDate = `${date} · ${texteMinute(minute)} · ${fuseauSaisi ? fuseau.trim() : M.fuseauNonEvalueCourt}`;
   const motifNonEvalue = !lieuValide ? M.controlesNonEvalues : !fuseauSaisi ? M.fuseauNonEvalue : M.instantNonEvalue;
   const resumeCourse = position ? `${M.hauteurCourte} ${degres(position.hauteur)}° · ${M.azimutCourt} ${degres(position.azimut)}°` : M.nonEvalue;
@@ -139,7 +140,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
         {site?.position && (
           <p>
             <strong>{M.siteContexte}</strong>{" "}
-            <code translate="no">{site.id} / {site.revision}</code>{" "}· {M.positionSite} : <span translate="no">{site.position.source}</span>
+            <span translate="no">{site.fiche.nom}</span>, <span>{versionDe(site.revision)}</span>{" "}· {M.positionSite} : <span translate="no">{site.position.source}</span>
             {site.position.hypothese && <> · {M.hypothese}</>}
           </p>
         )}

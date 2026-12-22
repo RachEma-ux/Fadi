@@ -4,8 +4,9 @@ import {
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { CalculAnnule } from "./CalculAnnule";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
 import { DemandeCourante } from "./demande-courante";
+import { distinguer, NomZone } from "./NomsContexte";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_RATIOS as M } from "./messages-ratios";
 import { MESSAGES_RECIT as R, remplir } from "./messages-recit";
@@ -308,7 +309,7 @@ export default function RatiosSpatiaux({
             {zones.map(item => <option key={cleZone(item)} value={cleZone(item)}>{roles[item.role]}</option>)}
           </select>
         </label>
-        {zone && <p><code translate="no">{zone.id} / {zone.revision}</code></p>}
+        {zone && <p><NomZone zone={zone} /></p>}
         <label>{M.sourceRetenue}
           <select aria-label={M.sourceRetenue} value={source ? selectionSource : ""} onChange={event => {
             choisirSource(event.target.value);
@@ -316,18 +317,14 @@ export default function RatiosSpatiaux({
             definirCatalogue(null);
           }}>
             <option value="">{M.choisirSource}</option>
-            {liaisons.sources.map(item => {
-              const declaration = liaisons.references.find(ref => ref.id === item.id && ref.empreinte === item.revision);
-              return <option key={cleSource(item)} value={cleSource(item)} translate="no">
-                {declaration ? declaration.titre + " / " + item.id : item.id}
-              </option>;
-            })}
+            {distinguer(liaisons.sources.map(item => liaisons.references.find(ref => ref.id === item.id && ref.empreinte === item.revision)?.titre ?? P.sourceSansNom))
+              .map((titre, i) => <option key={cleSource(liaisons.sources[i]!)} value={cleSource(liaisons.sources[i]!)} translate="no">{titre}</option>)}
           </select>
         </label>
         <label>{M.coucheQualifiee}
           <select aria-label={M.coucheQualifiee} value={couche?.id ?? ""} disabled={couches.length === 0} onChange={event => choisirCouche(event.target.value)}>
             <option value="">{M.choisirCouche}</option>
-            {couches.map(item => <option key={item.id} value={item.id} translate="no">{item.titre} / {item.id}</option>)}
+            {distinguer(couches.map(item => item.titre)).map((titre, i) => <option key={couches[i]!.id} value={couches[i]!.id} translate="no">{titre}</option>)}
           </select>
         </label>
         {source && (!catalogueCourant || catalogueCourant.etat === "chargement") && <p role="status">{T.chargement}</p>}
@@ -339,11 +336,7 @@ export default function RatiosSpatiaux({
         {catalogueCourant?.etat === "pret" && catalogueCourant.couches.length === 0 && <p>{M.aucuneCouche}</p>}
         <button type="submit" disabled={!choix || calculCourant?.etat === "chargement"}>{M.calculer}</button>
       </form>
-      {calculCourant?.etat === "chargement" && (
-        <p role="status"><span>{M.calculEnCours}</span>{" "}
-          <button type="button" onClick={annulerCalcul}>{P.annulerCalcul}</button>
-        </p>
-      )}
+      {calculCourant?.etat === "chargement" && <CalculEnCours texte={M.calculEnCours} annuler={annulerCalcul} />}
       {calculCourant?.etat === "annule" && <CalculAnnule />}
       {calculCourant?.etat === "erreur" && <p role="alert">{calculCourant.message}</p>}
       {calculCourant?.etat === "pret" && <ResultatRatio mesure={calculCourant.mesure} />}

@@ -121,6 +121,10 @@ async function jouer(largeur, langue) {
   await servir("/geodata/api/territoires/XX/unites", { unites: [{ code: "X-1", nom: "Province d’essai", rang: 1, emprise: [-60, 17, -50, 27] }] });
   await servir("/geodata/api/territoires/XX/unites/X-1", { attribution: "Contour d’essai", contour: { type: "Polygon", coordinates: [[[-60, 17], [-50, 17], [-50, 27], [-60, 27], [-60, 17]]] } });
   await servir("/studio05/api/catalogues/actif", { catalogue });
+  // Une référence sans espace, plus longue que l'écran d'un téléphone : elle se coupe, la page ne s'élargit pas.
+  await servir("/geodata/api/registre-sources", { registre: { sources: [{ id: "R-1", producteur: "Producteur d’essai", niveau_preuve: "D",
+    jeu_ou_service: "Jeu d’essai (DOI 10.0000/ESSAI/REFERENCE_LONGUE_SANS_ESPACE/REFERENCE_LONGUE_SANS_ESPACE.001)",
+    licence_indicative: "https://example.invalid/licence/reference-longue-sans-espace/reference-longue-sans-espace" }] } });
   await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogue);
   await page.goto(`${BASE}/studio/analyse-sites`);
   const studio = page.locator(".analyse-sites");

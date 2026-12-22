@@ -172,7 +172,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
             <option value="">{M.choisirVersion}</option>
             {page?.couches.map(couche => (
               <option key={couche.id} value={couche.id} translate="no">
-                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle} / {couche.version.id}
+                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle}
               </option>
             ))}
           </select>

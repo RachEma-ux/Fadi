@@ -278,7 +278,7 @@ try {
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
     // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4).
-    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 492.2, 326] }[width];
+    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 459.4, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
@@ -2230,7 +2230,7 @@ try {
       json: { sites: [{ id: site.id, revision: 4, nom: "Site du contexte" }] },
     }));
     await contextePage.route("**/sites/api/sites/site-contexte", r => r.fulfill({
-      json: { id: site.id, revision: 4, parcelle, position: { longitude: 1, latitude: 2, source: "Recette", hypothese: false } },
+      json: { id: site.id, revision: 4, fiche: { nom: "Site du contexte" }, parcelle, position: { longitude: 1, latitude: 2, source: "Recette", hypothese: false } },
     }));
     await contextePage.route("**/geodata/api/zones", r => r.fulfill({
       json: { zones: [{
@@ -2338,7 +2338,7 @@ try {
     await parr.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     await zoneEtude.getByRole("combobox").selectOption({ label: "Zone du contexte / 8" });
     await zoneEtude.getByRole("button", { name: "Retenir la référence", exact: true }).click();
-    await retenu.getByText(zone.id + " / 8", { exact: true }).waitFor();
+    await retenu.getByRole("listitem").filter({ hasText: "Zone du contexte, version 8" }).waitFor();
     await onglet(/Cadrer/);
     const enregistree = await sauvegarde("PUT");
     assert.equal(enregistree.status(), 200);
@@ -2366,7 +2366,7 @@ try {
     assert.deepEqual(await contextePage.evaluate(() => window.dossiersStudio05), []);
 
     await onglet(/Analyser/);
-    await retenu.getByText(zone.id + " / 8", { exact: true }).waitFor();
+    await retenu.getByRole("listitem").filter({ hasText: "Zone du contexte, version 8" }).waitFor();
     await contextePage.emulateMedia({ media: "print" });
     await contextePage.waitForFunction(() => {
       const contexte = document.querySelector('.as-page[data-onglet="analyser"] section[aria-label="Contexte"]');
@@ -2565,7 +2565,7 @@ try {
     const perimetre = panneauRatio.getByLabel("Périmètre de mesure", { exact: true });
     await perimetre.selectOption({ label: "Zone d’étude" });
     await panneauRatio.getByLabel("Source retenue", { exact: true }).selectOption({
-      label: "Source polygonale épinglée / " + source.id,
+      label: "Source polygonale épinglée",
     });
     await panneauRatio.getByLabel("Couche polygonale qualifiée", { exact: true }).selectOption(couche);
     assert.deepEqual(lectures, [source.id]);

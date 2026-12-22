@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
-import { CalculAnnule } from "./CalculAnnule";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
+import { versionDe } from "./NomsContexte";
 import { SectionPliee } from "./SectionPliee";
 import { lectureSite } from "./SoleilSite";
 import "./mobilite.css";
@@ -199,10 +200,10 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
           {!offreSeule && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
           {reseau && !site && <p role="status">{M.reseauSansSite}</p>}
-          {!offreSeule && !reseau && positionSite && site && (
+          {!offreSeule && !reseau && positionSite && site && lecture.etat === "prete" && (
             <p>
               <strong>{M.departSite}</strong>{" "}
-              <code translate="no">{site.id} / {site.revision}</code>{" "}·{" "}
+              <span translate="no">{lecture.valeur.fiche.nom}</span>, <span>{versionDe(site.revision)}</span>{" "}·{" "}
               <span translate="no">{positionSite.latitude}, {positionSite.longitude}</span>{" "}·{" "}
               <span translate="no">{positionSite.source}</span>
               {positionSite.hypothese && <> · {M.hypothese}</>}
@@ -229,7 +230,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
                   ? <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></>
                   : typeof resultat.valeur === "number" && resultat.unite
                     ? <output translate="no">{texteValeur(resultat.valeur, resultat.unite)}</output>
-                    : M.nonEvalue}</dd></div>
+                    : <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE["reponse-illisible"]}</span></>}</dd></div>
               )}
               {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}
               {resultat.offre && ([[M.equipement, resultat.offre.nom], [M.categorie, resultat.offre.categorie], [M.portee, resultat.offre.portee],
@@ -248,11 +249,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             )}
           </section>
         )}
-        {attente && (
-          <p role="status"><span>{M.calculEnCours}</span>{" "}
-            <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
-          </p>
-        )}
+        {attente && <CalculEnCours texte={M.calculEnCours} annuler={annuler} />}
         {annule && <CalculAnnule />}
         {!resultat && !attente && !annule && <p role="status">{M.aucunResultat}</p>}
       </div>

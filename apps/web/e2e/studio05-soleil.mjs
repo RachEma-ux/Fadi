@@ -135,7 +135,7 @@ try {
     await studio.getByRole("combobox", { name: "Site", exact: true }).selectOption({ label: "Site de recette / 4" });
     await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     await ouvrir(/Trajectoires solaires/);
-    await resume("Emplacement").filter({ hasText: /^site-soleil \/ 4 · 39[.,]74 ; -105[.,]18 · nord non renseigné$/ }).waitFor();
+    await resume("Emplacement").filter({ hasText: /^Site de recette, version 4 · 39[.,]74 ; -105[.,]18 · nord non renseigné$/ }).waitFor();
     assert.equal(await soleil.locator("details.as-section-pliee[open]").count(), 0);
     // Le site n'a pas de fuseau connu : non évalué, aucun défaut.
     assert.match(await resume("Date et heure").textContent(), / · fuseau non évalué$/);

@@ -117,6 +117,11 @@ export class Traducteur {
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
 
+  /** Traduction propre à un contexte (clé « mot [contexte] ») ; null si le dictionnaire n'en donne pas. */
+  enContexte(texte: string, contexte: string): string | null {
+    return this.exact.get(`${texte.trim()} [${contexte}]`) ?? null;
+  }
+
   /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
   traduire(texte: string): string {
     if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;

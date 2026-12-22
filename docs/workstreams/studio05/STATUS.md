@@ -96,6 +96,11 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   motif, la palette suit la révision rouverte, le focus passe au message d'annulation.
 - `apps/web/e2e/studio05-calculs-annules.mjs` : quatre calculs, FR et EN, 1 280 et 390 px. L'interruption des requêtes y
   est neutralisée pour que la réponse tardive arrive vraiment.
-- Globe : titre français « Données du monde entier », ligne technique retirée (repères de recette remontés de 21 px). Le repère
-  à 360 px est calculé, pas mesuré sur la police de la CI : la CI le confirme.
+- Globe : titre français « Données du monde entier », ligne technique retirée (repères de recette remontés de 21 px). Les
+  repères à 360, 390 et 1 920 px sont mesurés avec la police de la CI (sans Inter).
 - Contrat du catalogue (L16-1) : `globe.categorie` devient facultative dans l'étude ; sans elle, toutes les notices se lisent.
+- Retouches de la visite : « Non évalué : calcul annulé, aucune valeur n’est retenue. » partout, « Annuler le calcul » sous le
+  texte. À l'écran, la zone, le site et la couche se lisent par leur nom et leur version ; l'identifiant reste au détail d'une
+  source et dans le dossier exporté. Le champ d'environnement n'a que des identifiants dans la donnée : il les montre encore.
+- Anglais : l'étape « Cadrer » se lit « Frame » (clé « Cadrer [étape] », attribut `data-contexte`), l'autre « Cadrer » reste
+  « Fit ». Une référence longue se coupe ; une réponse de mobilité illisible donne son motif.

@@ -16,6 +16,10 @@
 .analyse-sites a {
   color: inherit;
 }
+/* Une référence longue (DOI, empreinte, adresse) se coupe au lieu d'élargir la page. */
+.analyse-sites :is(h2, h3, p, li, dd, code, small, summary, figcaption) {
+  overflow-wrap: anywhere;
+}
 .analyse-sites header,
 .analyse-sites nav,
 .as-context,
@@ -69,6 +73,9 @@
 }
 .analyse-sites .as-paper small {
   color: var(--muted);
+}
+.as-calcul-en-cours > p {
+  margin-bottom: 8px;
 }
 .as-context {
   padding: 11px 28px;

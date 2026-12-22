@@ -64,7 +64,7 @@ async function servicesDeRecette(page, journal) {
   await page.route((url) => url.pathname === "/sites/api/sites", (r) => r.fulfill({ json: { sites: [] } }));
   // Scénarios de site (L11), lus à l'ouverture d'une étude : servis vides, sinon le 401 du vrai serveur ferme la session.
   await page.route((url) => /^\/studio05\/api\/scenarios\/sources\/0[01]$/.test(url.pathname), (r) => r.fulfill({ json: { sources: [] } }));
-  await page.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [] } }));
+  await page.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [{ id: ZONE.id, nom: "Zone de recette" }] } }));
   await page.route((url) => url.pathname === "/geodata/api/colorgram/palettes", (r) => r.fulfill({ json: { palettes: [], limite: 200 } }));
   await page.route((url) => url.pathname === "/geodata/api/catalogue", (r) => {
     const version = new URL(r.request().url()).searchParams.get("version");
