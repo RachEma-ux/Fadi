@@ -3,6 +3,7 @@
  * zones et annotations, analyse « superficie et unités intersectées »), Import GeoJSON personnel et Export. Chaque action
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
+import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
@@ -306,10 +307,10 @@ function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue
   return (
     <article className="gd-analyse" data-gd-analyse={a.id} data-a-recalculer={a.aRecalculer ? "" : undefined}>
       <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? "Zone archivée"} × ${r.couche.titre}`}</h4>
-      <p className="gd-discret">{`Calculée le ${new Date(a.creeLe).toLocaleString()} · méthode ${a.methode} v${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
+      <p className="gd-discret">{`Calculée le ${heureSuisse(a.creeLe)} (heure suisse) · méthode ${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
       {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
-      <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unité(s) intersectée(s)`}</p>
+      <p>{r.unitesIntersectees > 1 ? `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unités intersectées` : r.unitesIntersectees === 1 ? `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · une unité intersectée` : `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · aucune unité intersectée`}</p>
       {r.aireHorsCouvertureM2 === null && <p className="gd-alerte" data-gd-couverture="non-evaluee">Hors de la couverture de la couche : non évalué. Le calcul dépasse le délai accordé ; réduisez la zone ou choisissez une couche moins détaillée.</p>}
       {r.aireHorsCouvertureM2 !== null && r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
       {(r.aireSuperposeeM2 ?? 0) > 1 && <p className="gd-discret">{`Unités superposées sur ${libelleSurface(r.aireSuperposeeM2!)} : cette surface ne compte qu'une fois dans la couverture.`}</p>}
