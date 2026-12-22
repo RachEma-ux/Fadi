@@ -23,6 +23,7 @@ import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { SoleilSite } from "./SoleilSite";
+import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
@@ -563,10 +564,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   contexteIndisponible={contexte.indisponible}
                 />
               )}
+              {(famille === 6 || famille === 7) && (
+                <MobiliteServices key={famille} selectionContexte={contexte.selection} offreSeule={famille === 7} />
+              )}
               {(famille === 8 || famille === 9) && (
                 <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
               )}
-              {((famille > 5 && famille < 8) || famille > 12) && (
+              {famille > 12 && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>

@@ -113,3 +113,13 @@ it("limite L07 à la lecture du site retenu et au calcul solaire en mémoire", (
   expect(soleil + noyau).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
   expect(soleil + noyau).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api/);
 });
+
+it("limite L08 au client API partagé, à la lecture du site retenu et à la route de mobilité", () => {
+  const mobilite = lire("./MobiliteServices.tsx");
+  expect(mobilite).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(mobilite).toContain('import { lireSite, type SiteOuvert } from "../../../lib/sites/client";');
+  expect(mobilite).toContain('"/geodata/api/studio05/mobilite"');
+  expect(mobilite).toContain("/geodata/api/catalogue?debut=");
+  expect(mobilite).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
+  expect(mobilite).not.toMatch(/\/projects|\/studio05\/api/);
+});
