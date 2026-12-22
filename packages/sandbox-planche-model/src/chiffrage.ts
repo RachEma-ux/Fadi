@@ -2,7 +2,7 @@
 import { listeDebit } from "./debit.js";
 import { listeDebitPanneaux, totauxParMatiere } from "./debit-panneaux.js";
 import { tableauLocaux } from "./locaux.js";
-import { inventorierOccurrencesMetrees, metrePourAgent } from "./metres.js";
+import { BUDGET_METRE_AGENT, inventorierOccurrencesMetrees, metrePourAgent } from "./metres.js";
 import { calculerMetreClasse, surfaceClassee, type MotifQuantiteClassee } from "./metre-classe.js";
 import { REGLE_SURFACE } from "./surface-definition.js";
 import type { Modele } from "./geometrie-libre.js";
@@ -66,7 +66,8 @@ export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: numb
 /** null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet). */
 export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): readonly LigneChiffrable[] | null {
   if (portee === "metre-classe") {
-    const resultat = calculerMetreClasse(modele, { portee: "tout" });
+    // Le chiffrage se calcule dans l'API : il garde la garde de l'agent tant qu'il n'a pas son processus séparé.
+    const resultat = calculerMetreClasse(modele, { portee: "tout" }, BUDGET_METRE_AGENT);
     if (!resultat.ok) return null;
     const lignes: LigneChiffrable[] = [];
     for (const lot of resultat.lots) for (const l of lot.lignes) {
@@ -109,7 +110,7 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
     }));
   } else {
     // Le prix d'une surface porte sur la surface définie de chaque objet, jamais sur la somme de ses faces.
-    const inventaire = inventorierOccurrencesMetrees(modele, { portee: "tout" });
+    const inventaire = inventorierOccurrencesMetrees(modele, { portee: "tout" }, BUDGET_METRE_AGENT);
     const surfaces = new Map(inventaire.ok ? inventaire.objets.filter(o => o.chemin.length === 1).map(o => [o.chemin[0]!, surfaceClassee(o)]) : []);
     lignes = metrage.mesures.lignes.filter(l => l.genre !== "geometrie").map((l, i) => {
       const s = l.occurrences.map(x => surfaces.get(x));
