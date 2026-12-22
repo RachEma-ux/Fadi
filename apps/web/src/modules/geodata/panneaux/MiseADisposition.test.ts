@@ -58,11 +58,15 @@ describe("T12-3 r1 · carte d'une couche", () => {
 
 describe("T12-3 r1 · légende du bornage (maquette v2)", () => {
   it("« Bornage du jeu », « Zone non lue · Non évalué », attribution seulement avec une couche OSM", () => {
-    const avec = renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, bornage: { zonesNonLues: true, osm: true } }));
+    // Attribution et liens de la fiche de source rendus par une lecture (GEO-OSM P3-1 : aucune valeur de repli dans le code).
+    const fiche = { attribution: "© contributeurs OpenStreetMap (ODbL)", liens: { copyright: "https://www.openstreetmap.org/copyright", correction: "https://www.openstreetmap.org/fixthemap" } };
+    const avec = renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, bornage: { zonesNonLues: true, osm: true }, ...fiche }));
     expect(avec).toContain("Bornage du jeu");
     expect(avec).toContain("Zone non lue · Non évalué");
     expect(avec).toContain("data-gd-attribution-osm");
-    const sans = renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, bornage: { zonesNonLues: false, osm: false } }));
+    // Sans fiche rendue par une lecture : aucune attribution inventée.
+    expect(renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, bornage: { zonesNonLues: true, osm: true } }))).not.toContain("data-gd-attribution-osm");
+    const sans = renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, bornage: { zonesNonLues: false, osm: false }, ...fiche }));
     expect(sans).toContain("Bornage du jeu");
     expect(sans).not.toContain("Zone non lue");
     expect(sans).not.toContain("data-gd-attribution-osm");
