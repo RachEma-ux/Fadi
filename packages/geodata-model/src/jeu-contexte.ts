@@ -1,0 +1,295 @@
+/**
+ * T12-1 · Jeu de contexte (logique pure). Un jeu de contexte est préparé dans l'onglet Cartes de GeoData : un bornage
+ * (carré centré sur l'emplacement du site ou sur la vue), des couches consultables, et pour chacune un plafond d'objets.
+ * Studio 05 l'importe. L'administrateur GeoData crée des gabarits qui préremplissent un jeu.
+ *
+ * Règles tenues ici :
+ * - les limites du serveur (côté et nombre d'objets d'une lecture par emprise, F09.9) ne sont jamais dépassées ; un
+ *   gabarit ou un jeu peut seulement les abaisser ;
+ * - une couche dont les objets disponibles dépassent son plafond n'est pas importable : aucun objet n'est retiré en
+ *   silence ; trois gestes sont proposés (réduire le côté, filtrer par classe, relever le plafond sous la limite) ;
+ * - un nombre d'objets inconnu est « non évalué », jamais zéro ;
+ * - le centre d'un jeu posé sur un site privé n'est rendu qu'au compte propriétaire.
+ *
+ * Aucune donnée ici : gabarits, jeux et comptes vivent en base et passent par l'API (T12-2).
+ */
+import { z } from "zod";
+
+// ——— Choix provisoires du coordinateur (22.12.2026), modifiables par le maître d'ouvrage ———
+
+/**
+ * Les neuf choix de T12, adoptés provisoirement sur recommandation. Ils sont regroupés ici pour être changés en un seul
+ * endroit ; les fonctions ci-dessous les lisent, aucune ne les recopie.
+ */
+export const CHOIX_JEU_CONTEXTE = Object.freeze({
+  /** 1. Nom de l'objet préparé dans GeoData. */
+  nom: "jeu de contexte",
+  /** 2. Limites du serveur : celles de la lecture par emprise (objets-emprise), gardées jusqu'à une mesure. */
+  limites: Object.freeze({ coteMaxDegres: 0.02, objetsMax: 5000 }),
+  /** 3. Couche au-delà de son plafond : refusée, jamais tronquée. */
+  depassement: "refuser" as "refuser",
+  /** 4. Gabarits gérés par le seul administrateur GeoData. */
+  gabaritsPar: Object.freeze(["administrateur"] as const),
+  /** 5. Gabarit facultatif : un jeu libre est permis. */
+  gabaritObligatoire: false,
+  /** 6. Bornage : carré centré, sur l'emplacement du site ou sur la vue. */
+  formeBornage: "carre-centre" as "carre-centre",
+  /** 7. Portée d'un jeu : l'espace personnel du compte. */
+  portee: "espace" as "espace",
+  /** 8. La Planche C3 pourra lire un jeu en plus de son côté libre (dernier lot). */
+  plancheLitUnJeu: true,
+  /** 9. Une seule migration pour les trois tables (numéro donné par le coordinateur). */
+  migrationUnique: true,
+});
+
+/** Marge d'arrondi sur la limite de côté (1e-6°, environ 0,1 m), la même que la lecture par emprise. */
+export const MARGE_DEGRES_CONTEXTE = 1e-6;
+/** Mètres par degré de latitude (sphère de rayon moyen 6 371 008,8 m), pour un bornage indicatif en WGS 84. */
+export const METRES_PAR_DEGRE = (Math.PI * 6_371_008.8) / 180;
+
+// ——— Bornage ———
+
+export type EmpriseContexte = readonly [number, number, number, number];
+export interface CentreContexte { readonly longitude: number; readonly latitude: number }
+export const ORIGINES_CENTRE = ["site", "vue"] as const;
+export type OrigineCentre = (typeof ORIGINES_CENTRE)[number];
+
+export type MotifBornage = "centre-invalide" | "cote-invalide" | "cote-au-dela-du-gabarit" | "cote-au-dela-de-la-limite";
+
+/**
+ * Emprise [ouest, sud, est, nord] d'un carré de `coteM` mètres centré sur `centre`, et sa validité contre la limite du
+ * serveur (côté en degrés sur les deux axes) et le côté maximal du gabarit. Rien n'est réduit ni recadré : un côté trop
+ * grand est refusé avec son motif.
+ */
+export function bornageCarre(centre: CentreContexte, coteM: number, coteMaxGabaritM: number | null = null):
+  { readonly ok: true; readonly emprise: EmpriseContexte } | { readonly ok: false; readonly motif: MotifBornage } {
+  const { longitude: x, latitude: y } = centre;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < -180 || x > 180 || y < -85 || y > 85) return { ok: false, motif: "centre-invalide" };
+  if (!Number.isFinite(coteM) || coteM <= 0) return { ok: false, motif: "cote-invalide" };
+  if (coteMaxGabaritM !== null && coteM > coteMaxGabaritM) return { ok: false, motif: "cote-au-dela-du-gabarit" };
+  const dLat = coteM / METRES_PAR_DEGRE;
+  const dLon = dLat / Math.cos((y * Math.PI) / 180);
+  const limite = CHOIX_JEU_CONTEXTE.limites.coteMaxDegres + MARGE_DEGRES_CONTEXTE;
+  if (dLat > limite || dLon > limite) return { ok: false, motif: "cote-au-dela-de-la-limite" };
+  const arrondi = (v: number) => Math.round(v * 1e7) / 1e7;
+  const emprise: EmpriseContexte = [arrondi(x - dLon / 2), arrondi(y - dLat / 2), arrondi(x + dLon / 2), arrondi(y + dLat / 2)];
+  if (emprise[0] < -180 || emprise[2] > 180) return { ok: false, motif: "centre-invalide" };
+  return { ok: true, emprise };
+}
+
+/** Plus grand côté (m) permis par la limite du serveur à cette latitude (l'axe est-ouest est le plus contraint). */
+export function coteMaxAuCentre(latitude: number): number | null {
+  if (!Number.isFinite(latitude) || latitude < -85 || latitude > 85) return null;
+  return Math.floor(CHOIX_JEU_CONTEXTE.limites.coteMaxDegres * METRES_PAR_DEGRE * Math.cos((latitude * Math.PI) / 180));
+}
+
+// ——— Gabarits ———
+
+export const GEOMETRIES_CONTEXTE = ["ligne", "polygone", "point"] as const;
+export type GeometrieContexte = (typeof GEOMETRIES_CONTEXTE)[number];
+
+const nom = z.string().trim().min(1).max(120);
+const plafond = z.number().int().positive();
+const critere = z.strictObject({
+  /** Propriété que la couche doit exposer (`highway`, `building`…) : la couche n'est jamais choisie par son nom. */
+  propriete: z.string().trim().min(1).max(64),
+  geometrie: z.enum(GEOMETRIES_CONTEXTE),
+  plafond,
+});
+
+export const schemaGabaritContexte = z.strictObject({
+  nom,
+  description: z.string().max(2000).default(""),
+  couches: z.array(critere).min(1).max(20),
+  coteDefautM: z.number().positive(),
+  coteMaxM: z.number().positive(),
+});
+export type GabaritContexteSaisi = z.input<typeof schemaGabaritContexte>;
+export type GabaritContexte = z.output<typeof schemaGabaritContexte> & {
+  readonly id: string; readonly etat: "actif" | "archive"; readonly revision: number;
+};
+
+export type MotifGabarit = "saisie-invalide" | "plafond-au-dela-de-la-limite" | "cote-defaut-au-dela-du-maximum" | "cote-au-dela-de-la-limite"
+  | "critere-en-double";
+
+/**
+ * Valide la saisie d'un gabarit. Le côté maximal est contrôlé contre la limite du serveur sur l'axe nord-sud (le seul
+ * qui ne dépend pas de la latitude) ; l'axe est-ouest l'est à la pose du jeu, au centre réel (`bornageCarre`).
+ */
+export function validerGabarit(x: unknown):
+  { readonly ok: true; readonly gabarit: z.output<typeof schemaGabaritContexte> } | { readonly ok: false; readonly motifs: readonly MotifGabarit[] } {
+  const lu = schemaGabaritContexte.safeParse(x);
+  if (!lu.success) return { ok: false, motifs: ["saisie-invalide"] };
+  const g = lu.data;
+  const motifs: MotifGabarit[] = [];
+  if (g.couches.some((c) => c.plafond > CHOIX_JEU_CONTEXTE.limites.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
+  if (g.coteDefautM > g.coteMaxM) motifs.push("cote-defaut-au-dela-du-maximum");
+  if (g.coteMaxM / METRES_PAR_DEGRE > CHOIX_JEU_CONTEXTE.limites.coteMaxDegres + MARGE_DEGRES_CONTEXTE) motifs.push("cote-au-dela-de-la-limite");
+  const cles = g.couches.map((c) => `${c.propriete}|${c.geometrie}`);
+  if (new Set(cles).size !== cles.length) motifs.push("critere-en-double");
+  return motifs.length ? { ok: false, motifs } : { ok: true, gabarit: g };
+}
+
+/** Gabarits proposés à l'utilisateur : les actifs seulement ; un gabarit archivé reste lisible dans les jeux existants. */
+export const gabaritsProposes = (gabarits: readonly GabaritContexte[]): GabaritContexte[] => gabarits.filter((g) => g.etat === "actif");
+
+// ——— Couches candidates (entrées du catalogue) ———
+
+export interface CoucheCandidate {
+  readonly coucheId: string;
+  readonly versionId: string;
+  readonly titre: string;
+  readonly geometrie: GeometrieContexte;
+  readonly attribution: string | null;
+}
+
+const objet = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
+
+/**
+ * Une entrée du catalogue (forme `/catalogue`) peut-elle entrer dans un jeu ? Vectorielle, de géométrie connue, version
+ * qualifiée, droits `consultation` et `export` autorisés (les objets sortent de GeoData), propriétés exposées lues.
+ * Rien n'est supposé : une entrée incomplète n'est pas candidate.
+ */
+export function coucheCandidate(entree: unknown): (CoucheCandidate & { readonly proprietes: readonly string[] }) | null {
+  const r = objet(entree), v = objet(r["version"]), droits = objet(v["droits"]);
+  const id = texte(r["id"]), versionId = texte(v["id"]);
+  const geometrie = r["typeGeometrie"];
+  if (!id || !versionId || !(GEOMETRIES_CONTEXTE as readonly unknown[]).includes(geometrie)) return null;
+  if (r["raster"] !== null && r["raster"] !== undefined) return null;
+  if (objet(v["qualification"])["etat"] !== "qualifiee") return null;
+  if (droits["consultation"] !== "autorise" || droits["export"] !== "autorise") return null;
+  const proprietes = Array.isArray(r["proprietesExposees"]) ? r["proprietesExposees"].filter((p): p is string => typeof p === "string") : [];
+  return { coucheId: id, versionId, titre: texte(r["titre"]) ?? id, geometrie: geometrie as GeometrieContexte, attribution: texte(v["attribution"]), proprietes };
+}
+
+// ——— Jeux ———
+
+export const schemaCoucheJeu = z.strictObject({
+  coucheId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+  versionId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+  plafond,
+  /** Classes retenues (filtre par classe, par exemple de voirie) ; `null` = toutes. */
+  filtre: z.array(z.string().trim().min(1).max(64)).min(1).max(20).nullable().default(null),
+});
+export const schemaJeuContexte = z.strictObject({
+  nom,
+  gabaritId: z.string().min(1).max(64).nullable(),
+  centre: z.strictObject({ longitude: z.number(), latitude: z.number() }),
+  origineCentre: z.enum(ORIGINES_CENTRE),
+  coteM: z.number().positive(),
+  couches: z.array(schemaCoucheJeu).max(20),
+});
+export type CoucheJeu = z.output<typeof schemaCoucheJeu>;
+export type JeuContexte = z.output<typeof schemaJeuContexte>;
+
+export type MotifJeu = "saisie-invalide" | "gabarit-requis" | "gabarit-introuvable" | "gabarit-archive" | "couche-en-double" | "plafond-au-dela-de-la-limite" | MotifBornage;
+
+/**
+ * Valide un jeu saisi, avec son gabarit s'il en a un. Le gabarit borne le côté (son côté maximal) ; le plafond d'une
+ * couche reste libre sous la limite du serveur. Un gabarit archivé ne peut plus préparer un nouveau jeu.
+ */
+export function validerJeu(x: unknown, gabarit: GabaritContexte | null, nouveau = true):
+  { readonly ok: true; readonly jeu: JeuContexte; readonly emprise: EmpriseContexte } | { readonly ok: false; readonly motifs: readonly MotifJeu[] } {
+  const lu = schemaJeuContexte.safeParse(x);
+  if (!lu.success) return { ok: false, motifs: ["saisie-invalide"] };
+  const jeu = lu.data;
+  const motifs: MotifJeu[] = [];
+  if (CHOIX_JEU_CONTEXTE.gabaritObligatoire && jeu.gabaritId === null) motifs.push("gabarit-requis");
+  if (jeu.gabaritId !== null && (!gabarit || gabarit.id !== jeu.gabaritId)) motifs.push("gabarit-introuvable");
+  if (gabarit && nouveau && gabarit.etat === "archive") motifs.push("gabarit-archive");
+  const cles = jeu.couches.map((c) => c.coucheId);
+  if (new Set(cles).size !== cles.length) motifs.push("couche-en-double");
+  if (jeu.couches.some((c) => c.plafond > CHOIX_JEU_CONTEXTE.limites.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
+  const b = bornageCarre(jeu.centre, jeu.coteM, gabarit && gabarit.id === jeu.gabaritId ? gabarit.coteMaxM : null);
+  if (!b.ok) motifs.push(b.motif);
+  return motifs.length || !b.ok ? { ok: false, motifs } : { ok: true, jeu, emprise: b.emprise };
+}
+
+/**
+ * Préremplit un jeu depuis un gabarit : côté par défaut, et pour chaque critère toutes les couches candidates qui
+ * exposent la propriété avec la bonne géométrie (aucune n'est choisie par son nom). Un critère sans candidate est rendu
+ * dans `critereSansCouche`, pour que l'interface le dise.
+ */
+export function preremplirJeu(gabarit: GabaritContexte, entrees: readonly unknown[], centre: CentreContexte, origineCentre: OrigineCentre):
+  { readonly jeu: JeuContexte; readonly critereSansCouche: readonly string[] } {
+  const candidates = entrees.map(coucheCandidate).filter((c): c is NonNullable<typeof c> => c !== null);
+  const couches: CoucheJeu[] = [];
+  const critereSansCouche: string[] = [];
+  for (const c of gabarit.couches) {
+    const trouvees = candidates.filter((k) => k.geometrie === c.geometrie && k.proprietes.includes(c.propriete));
+    if (!trouvees.length) critereSansCouche.push(`${c.propriete}|${c.geometrie}`);
+    for (const k of trouvees) {
+      if (!couches.some((x) => x.coucheId === k.coucheId)) couches.push({ coucheId: k.coucheId, versionId: k.versionId, plafond: c.plafond, filtre: null });
+    }
+  }
+  return { jeu: { nom: gabarit.nom, gabaritId: gabarit.id, centre, origineCentre, coteM: gabarit.coteDefautM, couches }, critereSansCouche };
+}
+
+// ——— État d'une couche dans le bornage ———
+
+/**
+ * Compte rendu par l'API (T12-2) : il s'arrête à la limite plus un (`auDela`), sans rendre d'objet. `non-evalue` porte
+ * son motif (maille OSM non lue, droit inconnu, compte non demandé…).
+ */
+export type CompteObjets =
+  | { readonly etat: "compte"; readonly nombre: number; readonly auDela: boolean }
+  | { readonly etat: "non-evalue"; readonly motif: string };
+
+/** Lit un compte reçu ; toute forme inattendue est « non évalué », jamais zéro. */
+export function lireCompteObjets(x: unknown): CompteObjets {
+  const r = objet(x);
+  if (r["etat"] === "compte" && typeof r["nombre"] === "number" && Number.isSafeInteger(r["nombre"]) && r["nombre"] >= 0 && typeof r["auDela"] === "boolean") {
+    return { etat: "compte", nombre: r["nombre"], auDela: r["auDela"] };
+  }
+  return { etat: "non-evalue", motif: texte(r["motif"]) ?? "compte-illisible" };
+}
+
+export const GESTES_DEPASSEMENT = ["reduire-cote", "filtrer-classe", "relever-plafond"] as const;
+export type GesteDepassement = (typeof GESTES_DEPASSEMENT)[number];
+
+export type EtatCoucheJeu =
+  | { readonly etat: "prete"; readonly disponibles: number; readonly retenus: number; readonly plafond: number }
+  | { readonly etat: "depassement"; readonly disponibles: number | null; readonly retenus: 0; readonly plafond: number; readonly gestes: readonly GesteDepassement[] }
+  | { readonly etat: "non-evaluee"; readonly disponibles: null; readonly retenus: null; readonly plafond: number; readonly motif: string };
+
+/**
+ * État d'une couche : prête si ses objets disponibles tiennent sous son plafond (tous retenus) ; en dépassement sinon
+ * (aucun retenu, gestes proposés ; « relever le plafond » seulement s'il reste sous la limite du serveur) ; non évaluée si
+ * le compte est inconnu. Un compte arrêté à la limite (`auDela`) n'a pas de nombre exact : `disponibles` est `null`.
+ */
+export function etatCoucheJeu(couche: Pick<CoucheJeu, "plafond" | "filtre">, compte: CompteObjets): EtatCoucheJeu {
+  const { plafond } = couche;
+  if (compte.etat === "non-evalue") return { etat: "non-evaluee", disponibles: null, retenus: null, plafond, motif: compte.motif };
+  if (!compte.auDela && compte.nombre <= plafond) return { etat: "prete", disponibles: compte.nombre, retenus: compte.nombre, plafond };
+  const gestes: GesteDepassement[] = ["reduire-cote", "filtrer-classe"];
+  if (plafond < CHOIX_JEU_CONTEXTE.limites.objetsMax && (compte.auDela ? false : compte.nombre <= CHOIX_JEU_CONTEXTE.limites.objetsMax)) gestes.push("relever-plafond");
+  return { etat: "depassement", disponibles: compte.auDela ? null : compte.nombre, retenus: 0, plafond, gestes };
+}
+
+/** Résumé d'une ligne d'un jeu : couches prêtes, en dépassement, non évaluées. */
+export function resumeJeu(etats: readonly EtatCoucheJeu[]): { readonly pretes: number; readonly depassement: number; readonly nonEvaluees: number } {
+  return {
+    pretes: etats.filter((e) => e.etat === "prete").length,
+    depassement: etats.filter((e) => e.etat === "depassement").length,
+    nonEvaluees: etats.filter((e) => e.etat === "non-evaluee").length,
+  };
+}
+
+/**
+ * Couches importables à l'instant de l'import : seules les prêtes, recomptées par l'appelant juste avant. Une couche
+ * passée en dépassement ou devenue non évaluée depuis l'ouverture n'est pas importée (jamais d'import partiel).
+ */
+export function couchesImportables<T extends { readonly coucheId: string }>(couches: readonly T[], etats: readonly EtatCoucheJeu[]): T[] {
+  return couches.filter((_, i) => etats[i]?.etat === "prete");
+}
+
+// ——— Site privé ———
+
+/**
+ * Centre d'un jeu tel que rendu à un compte : un jeu posé sur un site privé ne rend son centre qu'à son propriétaire.
+ * Le site privé n'est jamais désactivé par un jeu.
+ */
+export function centreRendu(jeu: Pick<JeuContexte, "centre">, surSitePrive: boolean, estProprietaire: boolean): CentreContexte | null {
+  return surSitePrive && !estProprietaire ? null : jeu.centre;
+}
