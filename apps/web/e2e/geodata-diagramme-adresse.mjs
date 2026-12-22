@@ -58,8 +58,22 @@ async function api(page, methode, chemin, data) {
 }
 const avis = (page) => page.locator("[data-gd-diagramme-adresse]");
 const dialogue = (page) => page.locator("dialog.gd-diagramme");
+// La carte est cachée par une feuille de style, pas par un masque : un masque se peint par-dessus le panneau Études
+// et la barre du bas, qui recouvrent la carte sur téléphone (captures 390 « zone » et « absent » du 22.12).
 async function capturer(page, nom) {
-  if (OUT) await page.screenshot({ path: join(OUT, nom), mask: [page.locator("canvas, .maplibregl-map, dialog.gd-diagramme svg")] });
+  if (OUT) await page.screenshot({ path: join(OUT, nom), style: "canvas, .maplibregl-map, dialog.gd-diagramme svg { visibility: hidden !important; }" });
+}
+/** Le motif est à l'écran, sans défilement, et rien ne le recouvre (contrôle à 390 comme à 1280). */
+async function motifVisible(page, texte) {
+  const motif = avis(page).getByText(texte, { exact: true });
+  await motif.waitFor();
+  const visible = await motif.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return false;
+    const dessus = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!dessus && (el === dessus || el.contains(dessus) || dessus.contains(el));
+  });
+  assert.ok(visible, `motif visible à l'écran : ${texte}`);
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -119,6 +133,7 @@ try {
     assert.equal(await avis(b.page).getAttribute("data-gd-diagramme-adresse"), "acces");
     assert.equal(await dialogue(b.page).count(), 0, "aucun dialogue pour un lecteur sans droit");
     assert.ok(!b.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas demandé sans zone lisible");
+    await motifVisible(b.page, T.acces);
     await capturer(b.page, `l12d-${largeur}-droits.png`);
     // Zone illisible pour ce lecteur : l'adresse garde le diagramme, y compris après un rechargement (relecture E-27 de L12d-r1).
     const diagrammeDe = (url) => { const h = new URLSearchParams(new URL(url).hash.slice(1)); return [h.get("z"), h.get("d")].join(" "); };
@@ -147,6 +162,7 @@ try {
     assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue quand la zone a changé");
     assert.ok(!a.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas relu sur une autre zone");
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await motifVisible(a.page, T.zone);
     await capturer(a.page, `l12d-${largeur}-zone.png`);
 
     // 5. Diagramme absent, zone lisible à sa révision : même avis que les droits (on ne révèle pas lequel), aucun dialogue.
@@ -157,6 +173,7 @@ try {
     assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "acces");
     assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue pour un diagramme absent");
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await motifVisible(a.page, T.acces);
     await capturer(a.page, `l12d-${largeur}-absent.png`);
     await a.contexte.close();
 
