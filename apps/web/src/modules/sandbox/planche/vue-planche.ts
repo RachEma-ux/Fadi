@@ -3,6 +3,7 @@ import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
+import { apparenceProfilPlanche, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -639,6 +640,8 @@ export class VuePlanche {
   private readonly sol: THREE.Mesh;
   private readonly soleil: THREE.DirectionalLight;
   private options: OptionsAffichage = OPTIONS_AFFICHAGE_DEFAUT;
+  private apparenceProfil: ReturnType<typeof apparenceProfilPlanche> = null;
+  private profilSuspendu = false;
   /** (Cas 2, lot 1) Précision d'affichage (préférence de l'appareil) et séparateur décimal des cotes. */
   private precisionCotes = 2;
   private separateurCotes: "." | "," = ",";
@@ -781,12 +784,11 @@ export class VuePlanche {
    */
   capture(): Promise<Blob | null> {
     const { prefs } = this.triade;
-    if (!prefs.visible || !prefs.export) {
-      this.rendre();
-      return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
-    }
+    // Rendu synchrone juste avant la lecture : le tampon WebGL (sans preserveDrawingBuffer) est vidé après chaque image
+    // présentée ; un rendu différé à l'image suivante donnait une image entièrement transparente.
     this.camera.updateMatrixWorld();
     this.moteur.render(this.scene, this.cameraRendue());
+    if (!prefs.visible || !prefs.export) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
     c.height = this.canvas.height;
@@ -848,6 +850,7 @@ export class VuePlanche {
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
     const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
     this.eclate=null;
+    const reprendreProfil=this.suspendreProfilRendu();
     try {
       this.appliquerScene(scene);
       this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
@@ -861,6 +864,7 @@ export class VuePlanche {
       return this.captureDefinition(largeur,hauteur,transparent);
     } finally {
       this.eclate=eclate;
+      reprendreProfil();
       this.appliquerScene(camera);
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
@@ -1546,7 +1550,7 @@ export class VuePlanche {
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
     const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
-    const o = this.options;
+    const o = this.optionsDessinees();
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     this.geometrieComplete = this.geometrie;
@@ -3410,7 +3414,8 @@ export class VuePlanche {
   }
 
   private rangerOccultation(): void {
-    const caches = this.options.modeFace === "filaire" || this.options.rayonsX ? [] : [this.facesRecto, ...this.facesTexturees, ...this.groupeModele.children.filter((x): x is THREE.Mesh => x instanceof THREE.Mesh && matiereCache((x.userData["opacite"] as number | undefined) ?? 0))];
+    const o = this.optionsDessinees();
+    const caches = o.modeFace === "filaire" || o.rayonsX ? [] : [this.facesRecto, ...this.facesTexturees, ...this.groupeModele.children.filter((x): x is THREE.Mesh => x instanceof THREE.Mesh && matiereCache((x.userData["opacite"] as number | undefined) ?? 0))];
     // Vue éclatée : les groupes d'un même maillage partagent leurs sommets, rangés une seule fois.
     this.occultation = creerOccultation([...new Set(caches.flatMap((m) => (m ? [m.geometry.getAttribute("position").array] : [])))]);
     this.occultationPerimee = false;
@@ -4389,6 +4394,27 @@ export class VuePlanche {
       p = this.cible.clone().add(direction.normalize().multiplyScalar(d));
     }
     return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective" };
+  }
+
+  /** Applique un profil de rendu : l'affichage change, jamais les options de la vue, la caméra ni la sélection. Dit si le modèle est redessiné. */
+  poserProfilRendu(profil: ProfilRendu, analyseQualifiee: boolean): boolean {
+    const apparence = apparenceProfilPlanche(profil, analyseQualifiee);
+    if (this.apparenceProfil === apparence) return false;
+    this.apparenceProfil = apparence;
+    if (this.modeleSource) this.majModele(this.modeleSource);
+    return true;
+  }
+
+  /** Une image de document (façade, scène) garde son propre style : le profil reprend au rappel rendu, au dessin suivant. */
+  suspendreProfilRendu(): () => void {
+    const avant = this.profilSuspendu;
+    this.profilSuspendu = true;
+    return () => void (this.profilSuspendu = avant);
+  }
+
+  /** Options telles que dessinées : celles de la vue, avec l'apparence du profil de rendu quand il y en a un. */
+  private optionsDessinees(): OptionsAffichage {
+    return this.apparenceProfil && !this.profilSuspendu ? { ...this.options, ...this.apparenceProfil } : this.options;
   }
 
   /** Options d'affichage (Styles, Affichage, Ombres) : état de vue, jamais une donnée. */
