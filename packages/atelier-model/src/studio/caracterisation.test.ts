@@ -462,6 +462,8 @@ const AJOUTS = {
     "additionnesDuCalque", "horsLocaux", "studioLocalImporte", "studioNomLocalImporte", "totaliserLocaux",
     // IP-4b : locaux déclarés (`objets/local.ts`, `locaux-importes.ts`), extension additive.
     "nomLocal", "STUDIO_ECART_SURFACE_LOCAL", "studioLocauxMesures", "studioSurfaceLocal", "studioHauteurNomLocal", "studioPlaceNomLocal",
+    // Atelier O60 / O61 (22.12.2026) : modèles vides des catalogues sourcés (`catalogues/gabarits.ts`), nom de paramètre de famille.
+    "DOMAINES_CATALOGUE", "ENTETES_CATALOGUE", "FICHIER_GABARIT", "modeleCatalogueVide", "estNomParametre",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
