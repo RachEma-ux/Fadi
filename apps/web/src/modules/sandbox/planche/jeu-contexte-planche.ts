@@ -14,7 +14,6 @@
 import type { ContexteLu, EmpriseWgs84 } from "@parcours/sandbox-planche-model";
 import { lireContexte } from "./contexte-geodata";
 import { appel } from "./terrain-geodata";
-import { LOCALE } from "../../../lib/i18n";
 
 export const ADRESSE_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
 
@@ -105,7 +104,8 @@ export function couchesParRole(e: EtatJeuPlanche, choix: Readonly<Record<string,
   return r;
 }
 
-const nombre = (n: number) => n.toLocaleString(LOCALE);
+// Nombres écrits en français, langue source (D-163) : la traduction de l'affichage les met à l'anglaise.
+const nombre = (n: number) => n.toLocaleString("fr-FR");
 const ROLE_TEXTE: Readonly<Record<RolePlanche, string>> = { voirie: "Voirie", bati: "Bâti" };
 export const texteRole = (r: RolePlanche): string => ROLE_TEXTE[r];
 

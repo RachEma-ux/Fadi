@@ -52,6 +52,9 @@ describe("traduction de l'interface (D-163)", () => {
     expect(t.traduire("Valeur 1 234 567")).toBe("Valeur 1,234,567");
     expect(t.traduire("Parcelle B265 268")).toBe("Parcelle B265 268");
     expect(t.traduire("Année 2026 · lot 12")).toBe("Année 2026 · lot 12");
+    // Valeur déjà traduite dans un motif composé (résumé du jeu « Mixte ») : jamais repassée, « 1,000 » reste « 1,000 ».
+    expect(t.traduire("1 couche prête · 1 refusée · 1 non évaluée · Carré de 1\u202f000 m centré sur la vue")).not.toContain("1.000");
+    expect(t.traduire("Carré de 1\u202f000 m centré sur la vue · 1 couche prête · 1 refusée · 1 non évaluée")).not.toContain("1.000");
   });
 
   it("nombres décimaux d'un texte inconnu passés au point", () => {

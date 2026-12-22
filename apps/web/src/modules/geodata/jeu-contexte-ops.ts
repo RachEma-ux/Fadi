@@ -147,7 +147,8 @@ export function anneauBornage(centre: CentreContexte | null, coteM: number, cote
 }
 
 /** Étiquette du bornage sur la carte (maquette v2) : « Bornage · côté 1 000 m ». */
-export const etiquetteBornage = (coteM: number): string => `Bornage · côté ${nombreFr(coteM)} m`;
+// Espace insécable pleine sur la carte : l'espace fine n'y était pas visible (« côté 1000 m », visa du 22.12.2026).
+export const etiquetteBornage = (coteM: number): string => `Bornage · côté ${nombreFr(coteM).replace(/\u202f/g, "\u00a0")} m`;
 
 /** Limite du serveur en mots (visa du 22.12.2026 : « environ 2 km », jamais en mètres), à la latitude du centre. */
 export const texteLimiteCote = (coteMaxM: number): string =>

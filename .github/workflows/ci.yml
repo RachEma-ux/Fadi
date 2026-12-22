@@ -1549,6 +1549,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

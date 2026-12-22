@@ -122,7 +122,7 @@ describe("T12-3 r1 · comptes, zones, plafond et brouillon", () => {
     expect(texteZones(etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue" }))).toBeNull();
   });
   it("étiquette du bornage et limite en kilomètres", () => {
-    expect(etiquetteBornage(1000)).toBe(`Bornage · côté 1${NB}000 m`);
+    expect(etiquetteBornage(1000)).toBe("Bornage · côté 1\u00a0000 m"); // espace insécable pleine, visible sur la carte
     expect(texteLimiteCote(1531)).toBe("Limite du serveur : côté d'environ 2 km au plus.");
     expect(texteLimiteCote(300)).toBe("Limite du serveur : côté d'environ 1 km au plus.");
   });

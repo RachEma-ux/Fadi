@@ -136,17 +136,22 @@ export const couchesPretes = (e: EtatJeu): CoucheEtat[] => e.couches.filter((c) 
 const pluriel = (n: number, un: string, plusieurs: string) => (n === 1 ? un : plusieurs.replace("{0}", nombreFr(n)));
 
 /** Bornage d'un jeu en une phrase (le centre n'est jamais rendu à Studio 05). */
+// Espace insécable pleine (et non fine) dans le résumé : visible dans la police de Studio, comme « 1 000 » dans la Planche.
 export const texteBornage = (j: Pick<JeuListe, "coteM" | "origineCentre">): string =>
-  `Carré de ${nombreFr(j.coteM)} m centré sur ${j.origineCentre === "site" ? "le site" : "la vue"}`;
+  `Carré de ${nombreFr(j.coteM).replace(/\u202f/g, "\u00a0")} m centré sur ${j.origineCentre === "site" ? "le site" : "la vue"}`;
 
-/** Résumé d'une ligne d'un jeu : avant ouverture, son nombre de couches ; ouvert, les états recomptés. */
+/**
+ * Résumé d'une ligne d'un jeu, l'essentiel d'abord (coupé à 390 px, visa du 22.12.2026) : avant ouverture, son nombre
+ * de couches ; ouvert, les états recomptés ; le bornage ensuite.
+ */
 export function sommaireJeu(j: JeuListe, e: EtatJeu | null): string {
-  if (!e) return `${texteBornage(j)} · ${pluriel(j.couches, "1 couche", "{0} couches")}`;
+  if (!e) return `${pluriel(j.couches, "1 couche", "{0} couches")} · ${texteBornage(j)}`;
   const pretes = e.couches.filter((c) => c.etat.etat === "prete").length;
   const refusees = e.couches.filter((c) => c.etat.etat === "depassement").length;
   const non = e.couches.filter((c) => c.etat.etat === "non-evaluee").length;
-  return [texteBornage(j), pretes === 0 ? "aucune couche prête" : pluriel(pretes, "1 couche prête", "{0} couches prêtes"),
-    ...(refusees ? [pluriel(refusees, "1 refusée", "{0} refusées")] : []), ...(non ? [pluriel(non, "1 non évaluée", "{0} non évaluées")] : [])].join(" · ");
+  return [pretes === 0 ? "aucune couche prête" : pluriel(pretes, "1 couche prête", "{0} couches prêtes"),
+    ...(refusees ? [pluriel(refusees, "1 refusée", "{0} refusées")] : []), ...(non ? [pluriel(non, "1 non évaluée", "{0} non évaluées")] : []),
+    texteBornage(j)].join(" · ");
 }
 
 const MOTIFS: Readonly<Record<string, string>> = {

@@ -85,7 +85,8 @@ export class Traducteur {
         const vt = v.trim();
         if (!vt) return v;
         const tr = this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
-        return decimales(tr !== null && tr !== undefined ? v.replace(vt, tr) : v);
+        // Une valeur déjà traduite a déjà ses nombres à l'anglaise : la repasser changerait « 1,000 » en « 1.000 ».
+        return tr !== null && tr !== undefined ? v.replace(vt, tr) : decimales(v);
       });
     }
     return null;

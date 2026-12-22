@@ -56,10 +56,11 @@ describe("T12-5 · lecture des réponses de GeoData", () => {
 
 describe("T12-5 · mise en mots (maquette, écran 5)", () => {
   it("sommaire d'une ligne : nombre de couches avant ouverture, états recomptés après", () => {
-    expect(ops.sommaireJeu(jeu, null)).toBe(`Carré de 1${NB}000 m centré sur le site · 4 couches`);
-    expect(ops.sommaireJeu(jeu, etat)).toBe(`Carré de 1${NB}000 m centré sur le site · 2 couches prêtes · 1 refusée · 1 non évaluée`);
+    // L'essentiel d'abord (visa du 22.12.2026 : coupé à 390 px), bornage ensuite, espace insécable pleine.
+    expect(ops.sommaireJeu(jeu, null)).toBe("4 couches · Carré de 1\u00a0000 m centré sur le site");
+    expect(ops.sommaireJeu(jeu, etat)).toBe("2 couches prêtes · 1 refusée · 1 non évaluée · Carré de 1\u00a0000 m centré sur le site");
     expect(ops.sommaireJeu({ ...jeu, origineCentre: "vue", coteM: 2000, couches: 1 }, { revision: 1, couches: [etat.couches[0]!] }))
-      .toBe(`Carré de 2${NB}000 m centré sur la vue · 1 couche prête`);
+      .toBe("1 couche prête · Carré de 2\u00a0000 m centré sur la vue");
   });
   it("lignes de couche : prête, refusée avec l'écart et les gestes, non évaluée avec son motif", () => {
     expect(etat.couches.map(ops.ligneCouche)).toEqual([

@@ -115,7 +115,11 @@ export function CarteRetenue({ reference, lecture, enCours, annonce, importe, re
   const e = lecture.etat === "prete" ? etatRetenu(reference, lecture.valeur) : null;
   return (
     <li className="as-contexte-retenu" data-cas={e?.cas ?? "chargement"}>
-      <strong translate="no">{e ? titreRetenu(reference, e) : reference.nom ?? "Jeu de contexte non accessible"}</strong>
+      {/* Le nom d'un jeu est une donnée (non traduite) ; le libellé de repli est un texte d'interface (traduit). */}
+      {(() => {
+        const t = e ? titreRetenu(reference, e) : reference.nom ?? "Jeu de contexte non accessible";
+        return t === reference.nom ? <strong translate="no">{t}</strong> : <strong>{t}</strong>;
+      })()}
       {e ? <span>{texteRetenu(reference, e)}</span> : lecture.etat === "erreur"
         ? <span role="alert">Relecture du jeu impossible pour le moment.</span> : <span role="status">Relecture du jeu dans GeoData…</span>}
       {e?.cas === "couches" && <ul className="as-contexte-couches">{e.lignes.map((l) => <li key={l}><IconeAnalyse nom="alert-triangle" taille={18} />{l}</li>)}</ul>}
