@@ -34,11 +34,21 @@ describe("Skrine · débit imprimable", () => {
     const tableau = tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!;
     const csv = csvDebitPanneaux(modele, lignes).slice(1).trim().split("\r\n").map((l) => l.split(";"));
     expect(tableau.entetes).toEqual(csv[0]);
-    expect(tableau.lignes).toEqual(csv.slice(1));
+    // Mêmes nombres que le CSV, écrits avec la virgule en français.
+    expect(tableau.lignes.map((l) => l.map((c) => String(c).replace(",", ".")))).toEqual(csv.slice(1));
+    expect(tableau.lignes[0]!.slice(3, 6)).toEqual(["19,0", "798,4", "398,0"]);
+    expect(tableau.lignes[0]![8]).toBe("Chêne <massif> 2,0");
     expect(tableau.lignes.map((l) => l[1])).toEqual(["Dessus", "Joue <b>"]);
     expect(tableau.total?.[0]).toBe("Total");
     expect(tableau.total?.[tableau.entetes.indexOf("Quantité")]).toBe("3");
-    expect(tableauDebitImprimable("panneaux", [], { lignes: [lignes[2]!], nomMatiere })).toBeNull();
+    // La pièce mise à l'échelle n'est pas débitée, mais la feuille la compte et la nomme, à côté du total.
+    expect(tableau.total?.[1]).toBe("+ 1 pièce(s) non évaluée(s), voir sous le tableau");
+    expect(tableau.notes).toEqual(["Non débité : 1 ligne(s), 1 pièce(s) mise(s) à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré."]);
+    const seule = tableauDebitImprimable("panneaux", [], { lignes: [lignes[2]!], nomMatiere })!;
+    expect(seule.lignes).toEqual([]);
+    expect(seule.notes).toHaveLength(1);
+    expect(tableauDebitImprimable("panneaux", [], { lignes: [], nomMatiere })).toBeNull();
+    expect(tableauDebitImprimable("panneaux", [], { lignes: [ligne("Dessus", 1)], nomMatiere })!.notes).toEqual([]);
   });
   it("impression : HTML commun écrit dans une fenêtre dédiée, imprimée puis refermée, textes échappés", () => {
     const f = fenetre();
@@ -46,8 +56,9 @@ describe("Skrine · débit imprimable", () => {
     const html = f.ecrit.join("");
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("Joue &lt;b&gt;");
-    expect(html).toContain("Chêne &lt;massif&gt; 2.0");
-    expect(html).not.toContain("Plateau");
+    expect(html).toContain("Chêne &lt;massif&gt; 2,0");
+    expect(html).not.toContain("<td>Plateau");
+    expect(html).toContain("<p>Non débité : 1 ligne(s), 1 pièce(s) mise(s) à l’échelle, cotes de découpe non évaluées : P1 Plateau étiré.</p>");
     expect(f.print).toHaveBeenCalledOnce();
     expect(f.close).toHaveBeenCalledOnce();
     expect(imprimerTableau(tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!, () => null)).toBe(false);
@@ -56,8 +67,10 @@ describe("Skrine · débit imprimable", () => {
     const tableau = tableauDebitImprimable("profiles", profiles, { lignes: [], nomMatiere })!;
     const csv = csvDebit(profiles).slice(1).trim().split("\r\n").map((l) => l.split(";").map((c) => c.replace(/^"|"$/g, "")));
     expect(tableau.entetes).toEqual(csv[0]);
-    expect(tableau.lignes.map((l) => l.map(String))).toEqual(csv.slice(1, -1));
-    expect(tableau.total?.map(String)).toEqual(csv.at(-1)!.map((c) => c));
+    const point = (c: string | number, i: number) => (i >= 3 ? String(c).replace(/,/g, ".") : String(c));
+    expect(tableau.lignes.map((l) => l.map(point))).toEqual(csv.slice(1, -1));
+    expect(tableau.total?.map((c) => String(c).replace(/,/g, "."))).toEqual(csv.at(-1)!.map((c) => c));
+    expect(tableau.lignes[0]!.slice(3, 5)).toEqual(["1,235", "2,469"]);
     expect(tableauDebitImprimable("profiles", [], { lignes, nomMatiere })).toBeNull();
   });
   it("en anglais : en-têtes, fil et pied dans la langue de l'écran, nombres inchangés", () => {
@@ -71,7 +84,7 @@ describe("Skrine · débit imprimable", () => {
       onReglages: vi.fn(), onLigne: vi.fn(), executer: vi.fn(), disponibilite: () => ({ disponible: true, motif: null }), lecture: false, note: null,
     }));
     expect(rendre("panneaux", lignes)).toMatch(/<button type="button" title="Imprimer le débit"[^>]*data-planche-debit-imprimer[^>]*>[\s\S]*?printer[\s\S]*?Imprimer</);
-    expect(rendre("panneaux", [lignes[2]!])).toMatch(/<button type="button" disabled=""[^>]*data-planche-debit-imprimer/);
+    expect(rendre("panneaux", [])).toMatch(/<button type="button" disabled=""[^>]*data-planche-debit-imprimer/);
     expect(rendre("profiles", lignes, profiles)).toMatch(/<button type="button" title="Imprimer le débit"[^>]*data-planche-debit-imprimer/);
     expect(rendre("profiles", lignes)).toMatch(/<button type="button" disabled=""[^>]*data-planche-debit-imprimer/);
   });

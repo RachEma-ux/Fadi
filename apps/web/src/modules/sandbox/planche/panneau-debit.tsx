@@ -108,17 +108,32 @@ const langueImprimee = (): "fr" | "en" => (LANGUE_INTERFACE === "en" ? "en" : "f
 
 /**
  * Skrine : débit imprimable, onglet ouvert. Mêmes cellules et mêmes nombres que le CSV (cellulesDebitPanneaux,
- * cellulesDebit : lignes mises à l'échelle écartées), même rendu HTML que les nomenclatures (tableauHtml). En-têtes et
- * mots (fil, source, non évaluée, total) dans la langue de l'écran ; le CSV garde son gabarit français. Panneaux : la
- * quantité totale s'ajoute en pied ; profilés : le pied du CSV.
+ * cellulesDebit), même rendu HTML que les nomenclatures (tableauHtml). En-têtes, mots (fil, source, non évaluée, total)
+ * et virgule décimale dans la langue de l'écran ; le CSV garde son gabarit français. Panneaux : la quantité totale s'ajoute
+ * en pied, les pièces mises à l'échelle (écartées du débit) sont comptées et nommées sous le tableau ; profilés : le pied
+ * du CSV.
  */
 export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles: readonly LigneDebit[], panneaux: Pick<DonneesDebitPanneaux, "lignes" | "nomMatiere">): TableauExport | null {
+  const fr = langueImprimee() === "fr";
+  // Mêmes nombres que le CSV ; en français, la virgule décimale (le CSV garde le point).
+  const nombreImprime = (v: string | number): string | number => (fr && typeof v === "number" ? String(v).replace(".", ",") : v);
+  const texteImprime = (v: string): string => (fr ? v.replace(/(^|\s)(-?\d+)\.(\d+)$/, "$1$2,$3") : v);
   if (onglet === "panneaux") {
-    const lignes = cellulesDebitPanneaux(panneaux.lignes, panneaux.nomMatiere).map((l) => l.map((c, i) => (COLONNES_IMPRIMEES_PANNEAUX[i] === "fil" ? texteFilImprime(c) : c)));
-    if (lignes.length === 0) return null;
+    const lignes = cellulesDebitPanneaux(panneaux.lignes, panneaux.nomMatiere).map((l) => l.map((c, i) => {
+      const col = COLONNES_IMPRIMEES_PANNEAUX[i]!;
+      if (col === "fil") return texteFilImprime(c);
+      return col === "repere" || col === "designation" || col === "matiere" ? c : texteImprime(c);
+    }));
+    // Pièces mises à l'échelle : écartées comme au CSV (leurs cotes ne sont pas des cotes de découpe), mais comptées et
+    // nommées sous le tableau, à côté du total : la feuille ne se lit jamais comme complète à tort.
+    const ecartees = panneaux.lignes.filter((l) => l.miseAEchelle);
+    if (lignes.length === 0 && ecartees.length === 0) return null;
     const quantite = COLONNES_IMPRIMEES_PANNEAUX.indexOf("quantite");
-    const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
-    return { titre: t("planche.debit.imprimer.titre"), langue: langueImprimee(), entetes: entetesImprimes(COLONNES_IMPRIMEES_PANNEAUX), lignes, total };
+    const pieces = ecartees.reduce((s, l) => s + l.nombre, 0);
+    const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === 1 && pieces ? t("planche.debit.imprimer.total.ecartees", { n: String(pieces) }) : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
+    const noms = ecartees.map((l) => [l.reperes.join(", "), l.designation].filter(Boolean).join(" ") + (l.nombre > 1 ? ` × ${l.nombre}` : "")).join(" ; ");
+    const notes = ecartees.length ? [t("planche.debit.imprimer.ecartees", { n: String(ecartees.length), pieces: String(pieces), noms })] : [];
+    return { titre: t("planche.debit.imprimer.titre"), langue: langueImprimee(), entetes: entetesImprimes(COLONNES_IMPRIMEES_PANNEAUX), lignes, total, notes };
   }
   if (profiles.length === 0) return null;
   const c = cellulesDebit(profiles);
@@ -126,8 +141,8 @@ export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles
     titre: t("planche.debit.imprimer.titre.profiles"),
     langue: langueImprimee(),
     entetes: entetesImprimes(COLONNES_IMPRIMEES_PROFILES),
-    lignes: c.lignes.map(([r, d, n, u, lt, a, src, m]) => [r, d, n, u, lt, a, texteSource(src), m === null ? t("planche.debit.non-evaluee") : m]),
-    total: [t("planche.debit.imprimer.total"), t("planche.debit.imprimer.lignes", { n: String(c.total.lignes) }), c.total.pieces, "", c.total.longueur, "", "", ""],
+    lignes: c.lignes.map(([r, d, n, u, lt, a, src, m]) => [r, d, n, nombreImprime(u), nombreImprime(lt), fr ? a.replace(/\./g, ",") : a, texteSource(src), m === null ? t("planche.debit.non-evaluee") : nombreImprime(m)]),
+    total: [t("planche.debit.imprimer.total"), t("planche.debit.imprimer.lignes", { n: String(c.total.lignes) }), c.total.pieces, "", nombreImprime(c.total.longueur), "", "", ""],
   };
 }
 

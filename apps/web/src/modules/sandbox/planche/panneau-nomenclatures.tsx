@@ -126,7 +126,8 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
         </tbody>
       </table>
     </div>}
-    <div className="planche-debit-reglages">
+    {/* Trois exports sur une seule ligne quand la place le permet (390 px compris), sinon à la ligne. */}
+    <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.f11.lot.exports")} data-planche-f11-exports>
       <button type="button" data-planche-f11-csv onClick={() => exporte("csv")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_CSV} /> {t("planche.metres.csv")}</button>
       <button type="button" data-planche-f11-html onClick={() => exporte("html")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_HTML} /> {t("planche.f11.lot.html")}</button>
       <button type="button" data-planche-f11-markdown onClick={() => exporte("markdown")} disabled={!ex || n.tronquee}><Pictogramme picto={PICTO_MARKDOWN} /> {t("planche.f11.lot.markdown")}</button>
