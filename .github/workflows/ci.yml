@@ -1108,6 +1108,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData G22-c — rapport territorial privé, période de l'indicateur, refus 403 et impression (apps/web/e2e/geodata-g22-rapport.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-g22-rapport.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)

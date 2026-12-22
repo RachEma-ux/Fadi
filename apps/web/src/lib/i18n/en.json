@@ -1,4 +1,24 @@
 {
+"La zone ou sa version a changé. Relisez la fiche avant de préparer le rapport.": "The area or its version has changed. Reload the record before preparing the report.",
+"Les droits de consultation et d’export doivent être explicitement autorisés.": "Explicit permission to view and export is required.",
+"La qualification de la source n’est pas établie.": "The source has not been verified.",
+"La source, sa version ou ses conditions de réutilisation sont incomplètes.": "The source, version or terms of reuse are incomplete.",
+"Rapport privé": "Private report",
+"Lecture du": "Read on",
+"Données synthétiques": "Synthetic data",
+"Indicateurs du territoire": "Area indicators",
+"Motif non fourni": "No reason given",
+"Période et limites": "Period and limitations",
+"Période de référence": "Reference period",
+"Géométrie réparée à l’import.": "Geometry repaired on import.",
+"La fenêtre d’impression a été bloquée par le navigateur.": "The browser blocked the print window.",
+"Impossible de vérifier ou d’imprimer le rapport. Réessayez.": "The report could not be verified or printed. Try again.",
+"Rapport territorial": "Area report",
+"Privé, sans publication automatique": "Private, no automatic publication",
+"Le rapport reprend les indicateurs autorisés de cette fiche et leurs sources.": "The report includes permitted indicators from this record and their sources.",
+"Certaines valeurs sont absentes. Le rapport en précise les limites.": "Some values are missing. The report explains the limitations.",
+"Version courante et impression autorisée.": "Current version, printing permitted.",
+"Imprimer le rapport": "Print report",
 "Visée masquée": "Line of sight blocked",
 "Visée non évaluée": "Line of sight not assessed",
 "ciel visible {0} %": "visible sky {0}%",
@@ -20951,5 +20971,6 @@
 "Zone d’étude renseignée par la source": "Study area covered by the source",
 "Projection à surfaces égales": "Equal-area projection",
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
-"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}"
+"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
+  "Références techniques": "Technical references"
 }
