@@ -10,6 +10,8 @@
  * - (22.12.2026) navigateur neuf : la feuille vide jamais touchée prend la version du compte, sans dialogue ni écriture ;
  *   le dialogue dit ce que contient chaque version (« vide » compris) et leur date ; « Garder la mienne » et « Prendre celle
  *   du serveur » rangent d'abord l'autre version dans « Versions et jalons », d'où elle se rouvre ;
+ * - (22.12.2026) page rechargée pendant l'envoi : le serveur a écrit, la réponse est perdue ; au retour la page reconnaît
+ *   son dessin et reprend, sans dialogue ; si un autre appareil a écrit entre-temps, le dialogue s'ouvre ;
  * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
  *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT.
  *
@@ -245,6 +247,58 @@ try {
   await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nbCompte);
   check("la version mise de côté se rouvre avec son dessin", true, `${nbCompte} faces, ${nbIci} ici avant`);
   await neuf.close();
+
+  // ——— 7. Page rechargée pendant l'envoi : la réponse du serveur, retenue ici, n'arrive jamais à la page.
+  const recharge = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", storageState: await context.storageState() });
+  const p3 = await recharge.newPage();
+  p3.setDefaultTimeout(30000);
+  p3.on("pageerror", (e) => erreurs.push(e.message));
+  const ouverte = (faces) => p3.waitForFunction((k) => document.querySelector("[data-planche-serveur-conflit]") || (window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.faces).length === k && document.querySelector("[data-planche-brouillon][data-sauvegarde]")?.getAttribute("data-serveur") === "enregistre"), faces);
+  const facesP3 = () => p3.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  const duCompteP3 = () => p3.evaluate(async () => (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json());
+  const conflitP3 = p3.locator("[data-planche-serveur-conflit]");
+  /** Un rectangle dont l'envoi est écrit par le serveur mais dont la réponse est retenue ; rend la version écrite. */
+  const tracerSansReponse = async (fx, fy) => {
+    let ecrite;
+    const envoi = new Promise((ok) => { ecrite = ok; });
+    await p3.route("**/sandbox/planches/brouillon", async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      const r = await route.fetch();
+      ecrite((await r.json()).version);
+    });
+    const c = await p3.locator("[data-planche-vue] canvas").boundingBox();
+    await p3.locator("[data-planche-vue]").focus();
+    await p3.keyboard.press("r");
+    await p3.mouse.move(c.x + c.width * fx, c.y + c.height * fy, { steps: 4 });
+    await p3.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+    await p3.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
+    await p3.keyboard.type("2;1");
+    await p3.keyboard.press("Enter");
+    const version = await envoi;
+    await p3.unroute("**/sandbox/planches/brouillon");
+    return version;
+  };
+  await p3.goto(`${BASE}/sandbox`);
+  await p3.waitForFunction(() => !!window.fadiPlanche);
+  await ouverte(Object.keys((await duCompteP3()).modele.racine.faces).length);
+  const versionAvant = (await duCompteP3()).version;
+  const versionEcrite = await tracerSansReponse(0.3, 0.3);
+  check("rechargement pendant l'envoi : le serveur a écrit la version suivante, la page ne le sait pas", versionEcrite === versionAvant + 1 && (await p3.locator("[data-planche-brouillon][data-sauvegarde]").getAttribute("data-serveur")) === "envoi", `${versionAvant} → ${versionEcrite}`);
+  const facesEcrites = Object.keys((await duCompteP3()).modele.racine.faces).length;
+  await p3.reload();
+  await ouverte(facesEcrites);
+  check("rechargement pendant l'envoi : la page reconnaît son dessin, sans dialogue", (await conflitP3.count()) === 0 && (await facesP3()) === facesEcrites);
+  check("rechargement pendant l'envoi : aucune version de plus", (await duCompteP3()).version === versionEcrite, String((await duCompteP3()).version));
+  await tracerSansReponse(0.5, 0.3);
+  const autre = await p3.evaluate(async (m) => {
+    const g = await (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json();
+    return (await fetch("/sandbox/planches/brouillon", { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: g.nom, modele: m, versionBase: g.version, operations: [] }) })).status;
+  }, VIDE);
+  await p3.reload();
+  await conflitP3.waitFor();
+  check("rechargement pendant l'envoi, puis écriture d'un autre appareil : le dialogue s'ouvre, rien n'est remplacé", autre === 200 && Object.keys((await duCompteP3()).modele.racine.faces).length === 0);
+  await p3.screenshot({ path: `${OUT}/8-vrai-conflit-apres-rechargement.png` });
+  await recharge.close();
 
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

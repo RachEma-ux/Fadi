@@ -10,6 +10,9 @@
  *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
  *  - un dessin vide jamais modifié, pas encore connu du serveur, n'écrit rien par-dessus celui du compte : la version du
  *    serveur est prise d'office (`reprendreVierge`), sans envoi ni dialogue ;
+ *  - un envoi parti sans que sa réponse soit lue (page rechargée, réseau coupé) a pu être écrit : la version suivante du
+ *    serveur, si elle porte exactement un dessin écrit par cet onglet et pas encore accepté, est reconnue comme la sienne
+ *    et l'envoi reprend dessus, sans dialogue ; toute autre version reste un conflit (`ecrits`) ;
  *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
  */
 import { texteCanonique, type Modele, type OperationDeclaree, type OperationRefusee } from "@parcours/sandbox-planche-model";
@@ -31,6 +34,28 @@ export type IssueReprise =
   | { readonly genre: "modifiee" }
   | { readonly genre: "hors-ligne" };
 
+/** Dessin d'une Planche du compte, relu sur le serveur. */
+export interface DessinServeur {
+  readonly nom: string;
+  readonly modele: Modele;
+  readonly version: number;
+  readonly modifieLe: string;
+  readonly incarnation?: string;
+}
+
+/**
+ * Empreintes des dessins que CET ONGLET a écrits et que le serveur n'a pas encore acceptés. Gardées par onglet, jamais
+ * partagées : le dessin d'un autre onglet du même navigateur doit rester un conflit.
+ */
+export interface EcritsOnglet {
+  readonly empreinte: (nom: string, modele: Modele) => Promise<string>;
+  readonly lire: (id: string) => readonly string[];
+  readonly ecrire: (id: string, empreintes: readonly string[]) => void;
+  readonly lireServeur: (id: string) => Promise<DessinServeur | null>;
+}
+/** Les plus anciennes sortent de la liste : au pire, le dialogue de conflit s'ouvre. */
+const ECRITS_MAX = 40;
+
 export interface DependancesSynchro {
   readonly envoyer: (id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]) => Promise<IssueEnvoi>;
   readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
@@ -42,6 +67,7 @@ export interface DependancesSynchro {
   readonly vierge?: (id: string, modele: Modele) => boolean;
   /** Lit la Planche du compte et la pose ici à la place de la Planche vierge ; n'écrit rien sur le serveur. */
   readonly reprendreVierge?: (id: string) => Promise<IssueReprise>;
+  readonly ecrits?: EcritsOnglet;
 }
 
 interface Demande {
@@ -49,6 +75,16 @@ interface Demande {
   readonly modele: Modele;
   readonly operations: readonly OperationDeclaree[];
   readonly accepte?: () => void;
+  /** Empreinte notée pour cet onglet ; `null` si elle n'a pas pu l'être. */
+  readonly empreinte: Promise<string | null>;
+}
+
+/** Ce que l'onglet sait d'une Planche : écrits de la page précédente (avant un rechargement) et de celle-ci. */
+interface EcritsPlanche {
+  avant: readonly string[];
+  ici: readonly string[];
+  /** Le premier dessin de cette page vient bien de l'onglet : lui seul peut suivre un écrit d'avant le rechargement. */
+  suite: boolean | null;
 }
 
 export function creerSynchroServeur(d: DependancesSynchro) {
@@ -65,6 +101,52 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   let file = Promise.resolve();
   const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
 
+  const ecrits = new Map<string, EcritsPlanche>();
+  const ecritsDe = (id: string): EcritsPlanche => {
+    let e = ecrits.get(id);
+    if (!e) ecrits.set(id, (e = { avant: d.ecrits?.lire(id) ?? [], ici: [], suite: null }));
+    return e;
+  };
+  const garderEcrits = (id: string, e: EcritsPlanche) => d.ecrits?.ecrire(id, [...e.avant, ...e.ici].slice(-ECRITS_MAX));
+  const noterEcrit = async (id: string, nom: string, modele: Modele): Promise<string | null> => {
+    if (!d.ecrits) return null;
+    try {
+      const empreinte = await d.ecrits.empreinte(nom, modele);
+      const e = ecritsDe(id);
+      e.suite ??= e.avant.includes(empreinte);
+      e.ici = [...e.ici.filter((x) => x !== empreinte), empreinte].slice(-ECRITS_MAX);
+      garderEcrits(id, e);
+      return empreinte;
+    } catch {
+      return null;
+    }
+  };
+  /** Le serveur a ce dessin : seuls ceux écrits après lui restent sans réponse. */
+  const ecritAccepte = (id: string, empreinte: string | null) => {
+    const e = ecritsDe(id);
+    if (empreinte !== null && !e.ici.includes(empreinte) && e.avant.includes(empreinte)) e.avant = e.avant.slice(e.avant.indexOf(empreinte) + 1);
+    else {
+      e.avant = [];
+      e.ici = empreinte === null ? [] : e.ici.slice(e.ici.indexOf(empreinte) + 1);
+    }
+    garderEcrits(id, e);
+  };
+  /** Dessin de la Planche remplacé par celui du serveur, ou Planche retirée : aucun écrit d'avant ne compte plus. */
+  const oublierEcrits = (id: string) => {
+    ecrits.set(id, { avant: [], ici: [], suite: false });
+    d.ecrits?.ecrire(id, []);
+  };
+  /** La version refusée est-elle un envoi de cet onglet dont la réponse n'a pas été lue ? La rend, sinon `null`. */
+  const envoiReconnu = async (id: string, base: number, serveur: PlancheServeur | null) => {
+    if (!d.ecrits || !serveur || serveur.version !== base + 1) return null;
+    const s = await d.ecrits.lireServeur(id).catch(() => null);
+    if (!s || s.version !== serveur.version) return null;
+    const empreinte = await d.ecrits.empreinte(s.nom, s.modele).catch(() => null);
+    const e = ecritsDe(id);
+    if (empreinte === null || !(e.ici.includes(empreinte) || (e.suite === true && e.avant.includes(empreinte)))) return null;
+    return { serveur: s, empreinte };
+  };
+
   const envoyerUne = async (id: string) => {
     const demande = enAttente.get(id);
     if (!demande || bloquees.has(id) || oubliees.has(id)) return;
@@ -79,6 +161,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
       if (r.genre === "reprise") {
         v[id] = r.version;
+        oublierEcrits(id);
         // Un second envoi du même dessin vide a pu arriver pendant la lecture : il ne doit jamais partir sur cette version.
         const suivante = enAttente.get(id);
         if (suivante && d.vierge(id, suivante.modele)) enAttente.delete(id);
@@ -101,21 +184,39 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         return;
       }
     }
+    const empreinte = await demande.empreinte;
     const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
     switch (issue.genre) {
       case "enregistre":
         v[id] = issue.version;
+        ecritAccepte(id, empreinte);
         demande.accepte?.();
         d.envoye?.(id, demande.nom, demande.modele);
         await d.ecrireVersions(v).catch(() => undefined);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
         if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe, ...(issue.incarnation ? { incarnation: issue.incarnation } : {}) });
         break;
-      case "conflit":
+      case "conflit": {
+        const reconnu = await envoiReconnu(id, base, issue.serveur);
+        if (oubliees.has(id)) return;
+        if (reconnu) {
+          const s = reconnu.serveur;
+          v[id] = s.version;
+          ecritAccepte(id, reconnu.empreinte);
+          // Un dessin plus ancien que le nôtre : le nôtre repart sur cette version, sauf s'il est déjà dépassé.
+          if (reconnu.empreinte === empreinte) {
+            demande.accepte?.();
+            d.envoye?.(id, demande.nom, demande.modele);
+          } else if (!enAttente.has(id)) enAttente.set(id, demande);
+          await d.ecrireVersions(v).catch(() => undefined);
+          if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) });
+          break;
+        }
         bloquees.set(id, "conflit");
         enAttente.delete(id);
         d.annoncer(id, { genre: "conflit", serveur: issue.serveur, versionBase: base });
         break;
+      }
       case "refus":
         bloquees.set(id, "refus");
         enAttente.delete(id);
@@ -143,7 +244,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enregistre(id: string, nom: string, modele: Modele, operations: readonly OperationDeclaree[] = [], accepte?: () => void) {
       if (bloquees.get(id) === "refus") bloquees.delete(id);
       oubliees.delete(id);
-      const demande: Demande = { nom, modele, operations, ...(accepte ? { accepte } : {}) };
+      const demande: Demande = { nom, modele, operations, empreinte: noterEcrit(id, nom, modele), ...(accepte ? { accepte } : {}) };
       derniers.set(id, demande);
       enAttente.set(id, demande);
       return planifier(id);
@@ -166,6 +267,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       derniers.delete(id);
       bloquees.delete(id);
       delete v[id];
+      oublierEcrits(id);
       await d.ecrireVersions(v).catch(() => undefined);
       return avant;
     },
@@ -184,6 +286,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         const v = await lesVersions();
         if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
         v[id] = version;
+        oublierEcrits(id);
         await d.ecrireVersions(v).catch(() => undefined);
         return true;
       });
@@ -200,10 +303,17 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
+      oublierEcrits(id);
       await d.ecrireVersions(v).catch(() => undefined);
       if (choix.genre === "garderLaMienne") {
         const dernier = derniers.get(id);
         if (dernier) enAttente.set(id, dernier);
+        // Ce dessin repart : lui seul compte encore parmi les écrits de l'onglet.
+        const empreinte = await dernier?.empreinte;
+        if (empreinte && !ecritsDe(id).ici.includes(empreinte)) {
+          ecritsDe(id).ici = [empreinte, ...ecritsDe(id).ici];
+          garderEcrits(id, ecritsDe(id));
+        }
         return planifier(id);
       }
       return file;
