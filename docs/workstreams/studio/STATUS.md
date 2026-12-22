@@ -5,6 +5,13 @@
 - **Implémenté.** Prise courte, calcul hors transaction, issue écrite par le seul détenteur du jeton, reprise des baux échus. `REVUE-G1-03.md` régénérée.
 - **Vérifié localement.** Types, essais purs, migrations sur base neuve, recette `studio-cmd.mjs`.
 - **Non vérifié.** Suites DB-3 (CI seulement).
+## Groupe B — Mise à jour depuis la Planche, Studio 05, façade P.118 · 2026-12-22 (heure suisse 16:30)
+
+PR #914 (`claude/project-thread-1sgn9b-groupe-b3`), sur le groupe A (#913).
+
+- **Implémenté.** IP-2, suite Studio 05 (soleil, Comparer 1 à 8c, contours lot A), façade P.118 révision 1, déplacement d'un mur, feuille vide.
+- **Vérifié localement.** Types (web, API, modèles), suite API sans base, suite web, modèle GeoData, contrôles de continuité et du registre.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
 
 ## IP-1b — Importer une Planche dans Studio 01 à 04 · 2026-12-22 (heure suisse 13:45)
 
