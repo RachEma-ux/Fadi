@@ -132,7 +132,8 @@ import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio"
 import { memoriserContexte } from "./accueil/dernier-contexte";
 import "./studio.css";
 import "./planche2d/planche2d.css";
-import { NomRevision } from "./variante/NomRevision";
+import { NomRevision, NomsRevisions, useNomsRevisions } from "./variante/NomRevision";
+import { useNomVariante } from "./variante/nom-variante";
 
 /** Clé de version de la projection du plan 2D du brouillon (lot C.2) : révision de session et empreinte du contenu lu (les aperçus de geste, transitoires, ne sont pas versionnés). */
 function versionPlan(doc: StudioDocument): string {
@@ -313,6 +314,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const projet = useQuery({ queryKey: ["project", projectId], queryFn: () => api.getProject(projectId), staleTime: 30_000, retry: (n, e) => !refused(e) && n < 1, enabled: !!context && !autonome });
   // Catalogue autorisé (B.2-06) : motif réel d'un refus d'écriture (rôle, référence protégée, verrou), lecture seule.
   const catalogueAutorise = useQuery({ queryKey: ["studio-catalogue-outils", projectId], queryFn: () => api.studioCatalogueOutils(projectId), staleTime: 30_000, retry: (n, e) => !refused(e) && n < 1, enabled: !!context && !autonome });
+  const nommerRevision = useNomsRevisions(autonome ? "" : projectId, studyId, [variantId]);
+  const nommerVariante = useNomVariante(autonome ? "" : projectId, studyId);
   const revisionsFeuille = useQuery({ queryKey: ["studio-revisions", projectId, studyId, variantId], queryFn: () => api.studioRevisions(projectId, studyId, variantId), retry: (n, e) => !refused(e) && n < 1, enabled: dialogue === "feuille" && !autonome });
   const revisionAffichee = revisionsFeuille.data?.revisions.find(r => r.id === context?.revision.id);
 
@@ -1028,7 +1031,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   </aside> : null;
   const barreEtat = context && drawing ? <BarreEtat aide={hint} coordonnees={plan2d ? survol?.point ?? null : null} accrochages={accrochagesActifs} pas={pas} pasAffiche={pasAffiche}
     planche={libelleModePlanche(affichage)} sousTitre={SOUS_TITRE_PLANCHE[affichage]} enAttente={commands.length} horsHistorique={brouillon ? pasHorsHistorique(brouillon) : 0} etat={etat} lectureSeule={!context.canWrite} revision={context.revision.id}
-    nomRevision={autonome ? undefined : <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={context.revision.id} />} variante={telephone && !autonome ? context.variant.name : undefined}
+    nomRevision={autonome ? undefined : <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={context.revision.id} />} variante={telephone && !autonome ? nommerVariante(variantId, context.variant.name) : undefined}
     connexion={!historical && !autonome ? <EtatConnexionStudio etat={enr.horsLigne} /> : undefined} /> : null;
   /**
    * Session en direct : afficher la révision qu'elle montre, sur demande explicite. Tête de la variante : relue sur place
@@ -1055,7 +1058,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       setError("Serveur injoignable : réessayez.");
     }
   }
-  return <section className="studio-workspace" ref={shell} aria-label="Studio" data-studio-variante={autonome ? undefined : variantId} data-studio-console-outil={autonome ? "" : undefined} data-studio-revision-vue={historical ? revisionId : undefined}
+  return <NomsRevisions.Provider value={nommerRevision}><section className="studio-workspace" ref={shell} aria-label="Studio" data-studio-variante={autonome ? undefined : variantId} data-studio-console-outil={autonome ? "" : undefined} data-studio-revision-vue={historical ? revisionId : undefined}
     data-studio-domaine-affiche={domaineActif} data-studio-affichage={affichage} data-studio-telephone={telephone ? "" : undefined}>
     <TitreEspace context={context} />
     {drawing && <SourcePlanche doc={drawing} misesAJour={plusRecentes} surMettreAJour={(id) => { setPlancheMaj(id); setDialogue("maj-planche"); }} />}
@@ -1068,7 +1071,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <span className="studio-barre-espace-vide" />
         {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
           compacte={actionsRepliees} enSession={tr.etat.connexion !== "hors-session"}>{!autonome && <>
-            <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
+            <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={nommerVariante(variantId, context.variant.name)} affichageLocal={affichage}
           surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />
             <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} />{actionsRepliees && <span>Commentaires</span>}</button>
           </>}</ActionsEspace>}
@@ -1076,7 +1079,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
           onClick={() => void document.exitFullscreen()} data-studio-quitter-plein-ecran><Icon name="studio-fullscreen" size={18} /></button>}
       </div>
       <AlerteStudio error={error} blocked={blocked && !enr.horsLigne.conflit} surRecharger={() => void enr.rechargerServeur()} />
-      {context && drawing && !autonome && <BandeauSession emplacement="bandeau" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
+      {context && drawing && !autonome && <BandeauSession emplacement="bandeau" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={nommerVariante(variantId, context.variant.name)} affichageLocal={affichage}
         surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />}
       <AvisFileLocale cle={user && !historical && !autonome ? cleVariante(user.id, projectId, studyId, variantId) : null} />
       {loading && <p role="status">Chargement de la planche…</p>}
@@ -1115,5 +1118,5 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       enregistrementConsole={autonome ? { commandes: commands, surEnregistre: (c) => { dirty.current = false; surEnregistreVersProjet?.(c, { domaine: domaineActif, planche: domaineActif === "dessin" ? modePlanche : null }); } } : undefined}
       surAppliquer={writable ? (cs) => apply(cs) : undefined} calqueActif={actif?.id} selection={selectionIds} />
     {rapportExport && liens[rapportExport] && <RapportExport format={FORMATS_RAPPORT[rapportExport]!} urlExport={liens[rapportExport]!} exportId={`${context?.revision.id ?? ""}#${exportsLances}`} surFermer={() => setRapportExport(null)} />}</>}
-  </section>;
+  </section></NomsRevisions.Provider>;
 }

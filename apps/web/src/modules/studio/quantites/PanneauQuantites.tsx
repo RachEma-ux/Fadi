@@ -34,6 +34,7 @@ import { nomObjet, nomsObjets } from "../noms-objets";
 import { SectionOuvrages } from "./SectionOuvrages";
 import { SectionLocaux } from "../locaux/SectionLocaux";
 import "./quantites.css";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauQuantitesProps {
   projectId: string;
@@ -108,6 +109,7 @@ const EVALUATION_VIDE: EvaluationAjustementsQuantites = { journal: [], objets: [
 
 export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer, surMontrerLocal }: PanneauQuantitesProps) {
   const { user } = useAuth();
+  const nommer = useNommeRevision();
   const auteur = user ? (user.displayName?.trim() || user.email) : "";
   const client = useQueryClient();
   const cle = ["studio-ajustements-quantites", projectId, studyId, variantId] as const;
@@ -125,7 +127,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   }, [metre.valeur, doc.id]);
   const aJour = metre.valeur !== undefined && metre.revision === empreinte.revision;
   // EX-016 : l'un des cinq états du contenu dérivé (le métré précédent reste affiché pendant le calcul suivant).
-  const fraicheur = etatMetre({ revisionId, nonEnregistre, courante: empreinte.revision, affichee: metre.valeur === undefined ? null : metre.revision, tache: metre.etat, message: metre.message, objets: brut.objets.length });
+  const fraicheur = etatMetre({ revisionId, nonEnregistre, courante: empreinte.revision, affichee: metre.valeur === undefined ? null : metre.revision, tache: metre.etat, message: metre.message, objets: brut.objets.length }, nommer);
   // Statuts évalués sur le document dont le métré est issu : pendant un calcul, l'évaluation précédente reste affichée.
   const derniere = useRef<EvaluationAjustementsQuantites>(EVALUATION_VIDE);
   const evaluation = useMemo(() => {
@@ -227,7 +229,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
 
     {metre.valeur !== undefined && vue.calques.length === 0 && <p role="status">Aucun objet à métrer.</p>}
     {vue.calques.map((c) => <div key={c.calqueId} className="studio-quantites-calque" data-studio-quantites-calque={c.calqueId} data-masque={c.masque || undefined}>
-      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.objets.length > 0 && c.objets.every((o) => o.local) ? <> <span className="studio-quantites-masque">(locaux : comptés à part)</span></> : c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</h3>
+      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.objets.length > 0 && c.objets.every((o) => o.local) ? <> <span className="studio-quantites-masque">(locaux : comptés à part)</span></> : <>{c.objets.some((o) => o.local) && <> <span className="studio-quantites-masque" data-studio-quantites-calque-locaux>(ses locaux : hors du total)</span></>}{c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</>}</h3>
       <div className="studio-quantites-defile" tabIndex={0} role="region" aria-label="Tableau défilant des quantités">
         <table>
           <thead><tr><th scope="col">Objet</th><th scope="col">Nature</th>{grandeurs.map((g) => <th key={g} scope="col">{LIBELLE_GRANDEUR[g]} <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[g]]})</span></th>)}</tr></thead>

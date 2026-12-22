@@ -14,6 +14,7 @@ import { cheminComparaisonStudio, cheminEtudeStudio, valeurCoteStudio, type Cote
 import { StudioRefus } from "../studio-ecrans";
 import { superposition, type TraceSuperposition } from "./superposition";
 import "./comparaison.css";
+import { nomVariante, useNomVariante } from "../variante/nom-variante";
 
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const retry = (n: number, e: unknown) => !refused(e) && n < 1;
@@ -44,7 +45,7 @@ export function PageComparaison({ projectId, studyId, de, a }: PageComparaisonPr
   if (!etude.data || refused(etude.error)) return etude.isError && !refused(etude.error) ? <p role="alert">Étude indisponible. <button type="button" onClick={() => void etude.refetch()}>Réessayer</button></p> : <StudioRefus quoi="etude" />;
   const choisir = (cote: "de" | "a", valeur: CoteComparaisonStudio) =>
     navigate(cheminComparaisonStudio(projectId, studyId, cote === "de" ? valeur : deEff, cote === "a" ? valeur : aEff), { replace: true });
-  const nomVariante = (id: string) => variants.find((v) => v.id === id)?.name ?? id;
+  const nomDe = (id: string) => { const v = variants.find((x) => x.id === id); return v ? nomVariante(v, initial) : id; };
   const d = comparaison.data?.difference;
   return (
     <section className="studio-welcome studio-comparaison" data-studio-comparaison={studyId}>
@@ -62,9 +63,9 @@ export function PageComparaison({ projectId, studyId, de, a }: PageComparaisonPr
         : <p role="alert">Comparaison indisponible. <button type="button" onClick={() => void comparaison.refetch()}>Réessayer</button></p>)}
       {d && comparaison.data && <>
         <p className="studio-comparaison-resolu">
-          <span translate="no">{nomVariante(comparaison.data.from.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.from.variantId} id={comparaison.data.from.revisionId} /></span>
+          <span translate="no">{nomDe(comparaison.data.from.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.from.variantId} id={comparaison.data.from.revisionId} /></span>
           {" → "}
-          <span translate="no">{nomVariante(comparaison.data.to.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.to.variantId} id={comparaison.data.to.revisionId} /></span>
+          <span translate="no">{nomDe(comparaison.data.to.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.to.variantId} id={comparaison.data.to.revisionId} /></span>
         </p>
         <Resume titre="Objets" c={d.resume.objets} attr="objets" />
         <Resume titre="Calques" c={d.resume.calques} attr="calques" />
@@ -158,6 +159,7 @@ function SelecteurCote({ titre, cle, projectId, studyId, variants, valeur, onCha
     queryKey: ["studio-revisions", projectId, studyId, valeur.variantId],
     queryFn: () => api.studioRevisions(projectId, studyId, valeur.variantId), retry,
   });
+  const nommerVariante = useNomVariante(projectId, studyId);
   const liste: StudioRevisionSummary[] = revisions.data?.revisions ?? [];
   const connue = variants.some((v) => v.id === valeur.variantId);
   return (
@@ -166,7 +168,7 @@ function SelecteurCote({ titre, cle, projectId, studyId, variants, valeur, onCha
       <label htmlFor={`studio-cmp-${cle}-variante`}>Variante</label>
       <select id={`studio-cmp-${cle}-variante`} value={valeur.variantId} onChange={(e) => onChange({ variantId: e.target.value, revisionId: null })}>
         {!connue && <option value={valeur.variantId}>Variante inconnue</option>}
-        {variants.map((v) => <option key={v.id} value={v.id} translate="no">{v.name}</option>)}
+        {variants.map((v) => <option key={v.id} value={v.id} translate="no">{nommerVariante(v.id, v.name)}</option>)}
       </select>
       <label htmlFor={`studio-cmp-${cle}-revision`}>Révision</label>
       <select id={`studio-cmp-${cle}-revision`} value={valeur.revisionId ?? ""} onChange={(e) => onChange({ variantId: valeur.variantId, revisionId: e.target.value || null })}>

@@ -23,6 +23,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { nommeRevision } from "./lib-nom-revision.mjs";
 
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -111,7 +112,7 @@ try {
 
   // 2. Toujours affichés.
   const texteB = await bandeau(B.page).innerText();
-  check("portée, révision, audience et connexion affichées", texteB.includes("Variante") && texteB.includes(r1.revision.id.slice(-8)) && texteB.includes("Visible par") && texteB.includes("Connecté"), texteB);
+  check("portée, révision, audience et connexion affichées", texteB.includes("Variante") && (await nommeRevision(bandeau(B.page).locator("[data-tr-portee]"), r1.revision.id, "révision ")) && texteB.includes("Visible par") && texteB.includes("Connecté"), texteB);
 
   // 3. Suivre puis naviguer librement.
   const planA = A.page.getByRole("group", { name: "Planche de dessin 2D", exact: true });

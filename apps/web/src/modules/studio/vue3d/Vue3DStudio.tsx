@@ -101,6 +101,7 @@ import {
 } from "./scenes/scenes-ui";
 import "./vue3d.css";
 import { choisirMoteur3d, texteMoteur3d, type AccesGpu, type ChoixMoteur3d } from "./moteur-3d";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export type Navigation3d = "orbite" | "plan";
 
@@ -503,10 +504,11 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   // EX-008 : la scène est invalidée quand sa révision source canonique change (mutation accusée par le serveur).
   const revisionCanonique = provenance && !provenance.nonEnregistre ? provenance.revisionId : null;
   useEffect(() => { if (revisionCanonique) traceGeste.noter("scene", { revision: revisionCanonique }); }, [revisionCanonique]);
+  const nommerRevision = useNommeRevision();
   const etatProjection = etatProjection3d({
     indisponible, echec: maillage.message, tache: maillage.etat, courante: sourceCourante, affichee: sourceAffichee,
     docCourant: docMaillage, docAffiche: assemble?.cache.doc ?? null,
-  });
+  }, nommerRevision);
   const scenes = studioScenes(doc);
   const calquesVue = calquesMontres ?? calquesVisualisation(doc).filter((c) => c.visible).map((c) => c.id);
   suiviCamera.current = sceneChoisie !== null && calquesMontres !== null;
@@ -1181,8 +1183,8 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
       data-studio-source-revision={etatProjection.sourceRevisionId ?? ""} data-studio-revision-serveur-courante={provenance?.revisionId ?? ""} data-studio-etat-derive={etatProjection.etat.etat}
       data-studio-domaines-perimes={etatProjection.domainesPerimes.join(" ")}>
       <p className="studio-vue3d-projection" role="status" data-studio-vue3d-projection>
-        <span>Révision source</span>{" : "}{sourceAffichee ? <><span translate="no" data-studio-source-revision-texte>{sourceAffichee.revisionServeur.slice(-8)}</span>{sourceAffichee.brouillon && <>{" "}<span>(brouillon non enregistré)</span></>}</> : <span>aucune</span>}
-        {" · "}<span data-studio-etat-derive-libelle>{etatProjection.libelle}</span>
+        <span>Révision source</span>{" : "}{sourceAffichee ? <><span translate="no" title={sourceAffichee.revisionServeur} data-studio-source-revision-texte>{nommerRevision(sourceAffichee.revisionServeur)}</span>{sourceAffichee.brouillon && <>{" "}<span>(brouillon non enregistré)</span></>}</> : <span>aucune</span>}
+        {" · "}<span title={etatProjection.etat.etat === "a-jour" ? sourceCourante.revisionServeur : undefined} data-studio-etat-derive-libelle>{etatProjection.libelle}</span>
         {etatProjection.domainesPerimes.length > 0 && <>{" · "}<span data-studio-perimes><span>Données périmées</span>{" : "}{etatProjection.domainesPerimes.map((d, i) => <span key={d}>{i > 0 ? ", " : ""}<span>{LIBELLES_DOMAINES[d]}</span></span>)}</span></>}
       </p>
       <div className="studio-vue3d-bandeau">

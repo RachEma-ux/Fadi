@@ -27,6 +27,7 @@ import {
   saisieDe, uniteAffichee, uniteImposee, valeurAffichee, type SaisieExigence, type SaisiePropriete, type TypeValeur,
 } from "./exigences-ui";
 import "./exigences.css";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauExigencesProps {
   projectId: string;
@@ -49,7 +50,6 @@ export interface PanneauExigencesProps {
 }
 
 const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
-const court = (id: string) => id.slice(-8);
 const date = (iso: string) => new Date(iso).toLocaleString(LOCALE);
 
 function TableEcarts({ ecarts, exigences }: { ecarts: readonly EcartExigence[]; exigences: readonly ExigenceStudio[] }) {
@@ -168,10 +168,11 @@ const LIBELLE_NORMATIVE: Readonly<Record<string, string>> = { conforme: "conform
 const DELAI_CONTROLE_MS = 30_000;
 
 function Controle({ c, exigences, ouvert }: { c: ControleLu; exigences: readonly ExigenceStudio[]; ouvert: boolean }) {
+  const nommer = useNommeRevision();
   return <li data-studio-controle={c.id} data-studio-controle-version={c.version ?? "aucune"} data-studio-controle-revision={c.revisionId}>
     <details open={ouvert}>
       <summary>
-        {"Révision "}<code translate="no">{court(c.revisionId)}</code>{" · "}
+        {"Révision "}<span translate="no" title={c.revisionId}>{nommer(c.revisionId)}</span>{" · "}
         {c.version === null ? "aucun jeu" : `exigences v${c.version}`}{" · "}{date(c.creeLe)}{c.auteurEmail ? <>{" · "}<span translate="no">{c.auteurEmail}</span></> : null}
       </summary>
       <EtatControle r={c.resultat} />
