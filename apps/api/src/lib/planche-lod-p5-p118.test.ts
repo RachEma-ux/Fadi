@@ -72,7 +72,8 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
     const stock = exporterIfcStructure(m, options);
     expect(stock.renouveles).toBe(0);
     expect(stock.objets).toBe(1421);
-    expect(stock.triangles).toBe(58456);
+    // (LOD-V) 58 456 + 740 : les trous relus de cinq dalles (144 triangles chacune) et de l'acrotère (20).
+    expect(stock.triangles).toBe(59196);
     const entites = [...lireStep(stock.contenu).entites.values()];
     const contenances = entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
     const preuve = capturerToituresIfc(m, options, entree, sources);
@@ -107,10 +108,9 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
       const motifs = r.motifs.filter(x => x.toit === s.toit).map(x => x.motif);
       expect(motifs).toEqual(expect.arrayContaining(["corps-absent", "pente-absente"]));
       for (const perte of ["parent-perdu", "agregation-perdue", "type-roof-perdu"]) expect(motifs).not.toContain(perte);
-      if (s.usage === "acrotère") {
-        expect(pan.surface).toBeNull();
-        expect(motifs).toEqual(expect.arrayContaining(["projection-divergente", "evidement-perdu"]));
-      } else expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
+      // (LOD-V) L'évidement de l'acrotère revient : même surface que la source, comme la toiture.
+      expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
+      for (const perte of ["projection-divergente", "evidement-perdu"]) expect(motifs).not.toContain(perte);
     }
     expect(exporterIfcStructure(m, options).contenu).toBe(stock.contenu);
     expect(JSON.stringify(m)).toBe(avant);

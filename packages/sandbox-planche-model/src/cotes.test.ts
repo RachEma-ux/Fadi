@@ -13,6 +13,7 @@ import {
   nouvellesSortiesDePlage,
   piloterCote,
   pointsCote,
+  reglagesDe,
   styleEffectif,
   texteCote,
   valeurCote,
@@ -104,6 +105,19 @@ describe("Cotes de niveau, de pente, angulaire (n° 3, 30, 107)", () => {
     expect(texteCote(m, z1!, 2, ",").texte).toBe("+6,10");
     expect(valeurCote(m, ngf!)).toBeNull();
     expect(texteCote(m, ngf!, 2, ",").texte).toBe("altitude non évaluée");
+    // Le ±0,00 du projet, rangé hors du modèle, est lu à chaque dessin avec son système et son statut.
+    const lue = (altitude: number | null, systemeVertical: string, statut: "declaree" | "estimee" | null, dans = m, c = ngf!) => texteCote(dans, c, 2, ",", undefined, { altitude, systemeVertical, statut }).texte;
+    expect(lue(42.84, "EGM2008", "estimee")).toBe("+42,84 EGM2008, estimé");
+    expect(lue(0, "NGM", "declaree")).toBe("±0,00 NGM, déclaré");
+    expect(lue(42.84, "NGM", null)).toBe("+42,84 NGM, statut non précisé");
+    expect(lue(42.84, "", "estimee")).toBe("+42,84 (système non évalué, estimé)");
+    expect(lue(null, "EGM2008", "estimee")).toBe("altitude non évaluée");
+    // Il prime sur l'altitude d'un ancien Emplacement, qui reste lue sans système quand il n'est pas déclaré.
+    const ancien = { ...m, annotations: { ...m.annotations!, reglages: { ...reglagesDe(m), emplacement: { latitude: 0, longitude: 0, nord: 0, altitude: 7 } } } };
+    expect(lue(42.84, "EGM2008", "estimee", ancien)).toBe("+42,84 EGM2008, estimé");
+    expect(lue(null, "EGM2008", "estimee", ancien)).toBe("+7,00 (système non évalué)");
+    // Posée sur le terrain, une cote garde le zéro et le système de la pose.
+    expect(lue(42.84, "EGM2008", "estimee", m, { ...ngf!, altitudeZero: 30, systeme: "NGF-IGN69" } as Cote)).toBe("+30,00 NGF-IGN69");
     m = avecReglages(m, { emplacement: { latitude: 46, longitude: 7, nord: 0, altitude: 152.25 } });
     expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 (système non évalué)");
     m = avecReglages(m, { pointDeBase: { e: 0, n: 0, systeme: "EPSG:26191", systemeVertical: "EGM2008", rotation: 0 } });

@@ -8,6 +8,7 @@
  *   rétablir, reprise) ne sont pas concernées : elles restaurent un état déjà validé.
  */
 import type { ModeleAtelier, OccurrenceQuelconque } from "../modele.js";
+import { objetsSuivis } from "../suivis.js";
 import { ErreurCommande, effetsVides, lire, type ResultatCommande } from "./base.js";
 
 type Brut = Record<string, unknown>;
@@ -47,7 +48,8 @@ export function controlerVerrous(avant: ModeleAtelier, apres: ModeleAtelier, typ
   if (avant.objets === apres.objets) return;
   const groupesVerrouilles = Object.values(avant.groupes).some((g) => g.verrouille);
   const calquesGeles = Object.values(avant.calques).some((c) => c.gele);
-  for (const o of Object.values(avant.objets)) {
+  // Sans groupe verrouillé ni calque gelé, seuls les objets verrouillés sont tenus.
+  for (const o of groupesVerrouilles || calquesGeles ? Object.values(avant.objets) : objetsSuivis(avant.objets).verrouilles) {
     if (!o.verrouille && !(groupesVerrouilles && o.groupeId && avant.groupes[o.groupeId]?.verrouille) && !(calquesGeles && o.calqueId && avant.calques[o.calqueId]?.gele)) continue;
     const n = apres.objets[o.id];
     if (n === o || (n && egaux(n, o))) continue;

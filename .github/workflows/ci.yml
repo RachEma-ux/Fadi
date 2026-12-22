@@ -2177,6 +2177,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fiche-calage node apps/web/e2e/planche-fiche-calage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la cote d'altitude (IFC-GEO) — cote posée à la main, ±0,00 du projet lu avec son système et son statut, suivi des changements, rechargement (apps/web/e2e/planche-cote-altitude.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cote-altitude node apps/web/e2e/planche-cote-altitude.mjs 2>&1 | tee -a e2e.log
       - name: Recette des références verrouillées (cas 4, lot C4, étape 3) — raccourcis en deux temps, maquette reçue archivée, verrou, récolement, rechargement (apps/web/e2e/planche-references.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

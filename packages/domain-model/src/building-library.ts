@@ -598,7 +598,7 @@ export function linkProgrammeRoom(
   const rooms = clone(roomData);
   if (options.remove) {
     next.roomLinks[spaceId] = (next.roomLinks[spaceId] ?? []).filter((x) => x !== roomId);
-    const rd = rooms[roomId];
+    const rd = Object.hasOwn(rooms, roomId) ? rooms[roomId] : undefined;
     if (rd?.programmeSpaceId === spaceId) {
       delete rd.programmeSpaceId;
       delete rd.programmeTargetArea;
@@ -608,7 +608,8 @@ export function linkProgrammeRoom(
     if (!options.roomExists) throw new Error("Zone absente du modèle");
     if (Object.entries(next.roomLinks).some(([id, arr]) => id !== spaceId && arr.includes(roomId))) throw new Error("Zone déjà affectée à une autre ligne");
     next.roomLinks[spaceId] = [...new Set([...(next.roomLinks[spaceId] ?? []), roomId])];
-    const rd = (rooms[roomId] ??= {});
+    const rd: HarmonyRoomRecord = Object.hasOwn(rooms, roomId) ? rooms[roomId]! : {};
+    Object.defineProperty(rooms, roomId, { value: rd, enumerable: true, configurable: true, writable: true });
     if ((!rd.type || rd.type === "auto") && space.harmonyType) rd.type = space.harmonyType;
     rd.programmeSpaceId = spaceId;
     rd.programmeTargetArea = space.quantity * space.unitArea;
