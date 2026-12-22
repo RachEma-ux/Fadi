@@ -1,10 +1,11 @@
 /** Catalogue du globe (ASP-L16-1) : chargement sans base, contenus d'essai fictifs. */
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import type { CatalogueGlobe } from "@parcours/geodata-model";
+import { ContenuCatalogueGlobeSchema, type CatalogueGlobe } from "@parcours/geodata-model";
 import { CHEMIN_CATALOGUE_GLOBE, chargerCatalogueGlobe, ligneBilanCatalogueGlobe, restreindreCatalogue } from "./studio05-catalogues.js";
 
 const racine = mkdtempSync(join(tmpdir(), "catalogue-globe-"));
@@ -79,4 +80,30 @@ it("réduire à des sources garde leurs seuls pays et producteurs, sans changer 
   expect(reduit.fournisseurs.map((f) => f.id)).toEqual(["f2"]);
   expect(restreindreCatalogue(c, new Set()).notices).toEqual([]);
   expect(c.notices).toHaveLength(2);
+});
+
+describe("catalogue livré", () => {
+  const sources = fileURLToPath(new URL("../../../../docs/geodata/sources/", import.meta.url));
+  const livre = ContenuCatalogueGlobeSchema.parse(JSON.parse(readFileSync(join(sources, CHEMIN_CATALOGUE_GLOBE), "utf8")));
+
+  it("compte 1 pays et 64 sources, sans catégorie devinée", () => {
+    expect(livre.pays).toEqual([{ id: "MA", nom: "Maroc", marqueur: null }]);
+    expect(livre.notices).toHaveLength(64);
+    expect(livre.notices.filter((n) => n.lien === null)).toHaveLength(41);
+    expect(livre.notices.every((n) => n.categories.length === 0 && n.derive === null)).toBe(true);
+  });
+
+  it("chaque notice reprend sa fiche qualifiée, rien d'autre", () => {
+    for (const n of livre.notices) {
+      const chemin = join(sources, `${n.id}.json`);
+      expect(existsSync(chemin), n.id).toBe(true);
+      const texte = readFileSync(chemin, "utf8");
+      const fiche = JSON.parse(texte) as { cle: string; titre: string; producteur: string; theme: string; version: { licence: string; periode: string | null; droits: { consultation: string } } };
+      expect({ cle: n.id, titre: n.titre, producteur: livre.fournisseurs.find((f) => f.id === n.fournisseurId)?.nom, theme: n.theme, licence: n.licenceDeclaree, periode: n.periodeDeclaree })
+        .toEqual({ cle: fiche.cle, titre: fiche.titre, producteur: fiche.producteur, theme: fiche.theme, licence: fiche.version.licence, periode: fiche.version.periode ?? null });
+      expect(fiche.version.droits.consultation, n.id).toBe("autorise");
+      if (n.anneeDeclaree !== null) expect(String(n.anneeDeclaree)).toBe(fiche.version.periode);
+      if (n.lien !== null) expect(texte, n.id).toContain(n.lien);
+    }
+  });
 });

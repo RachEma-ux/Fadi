@@ -92,7 +92,7 @@ export function reduireReferenceSite(value: unknown): ReferenceSiteGeoData {
 
 export const ReferenceCatalogueGlobeSchema = z.strictObject({
   format: z.literal("studio.globe-catalogue-reference/1"), catalogue: revision,
-  geometrieAffichage: revision, dateInstantane: z.iso.date(), attribution: texte,
+  geometrieAffichage: revision.nullable(), dateInstantane: z.iso.date(), attribution: texte,
 });
 const identifiantsUniques = (items: readonly { id: string }[]) => new Set(items.map(i => i.id)).size === items.length;
 /** Fichier de catalogue relu ; « null » se lit « non renseigné », une notice sans catégorie garde un tableau vide. */
