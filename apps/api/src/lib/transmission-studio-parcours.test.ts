@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationHandoffK5,
+  FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationEconomique, type PublicationHandoffK5,
 } from "@parcours/domain-model";
 import type { Tx } from "./step-rows.js";
 import {
@@ -186,5 +186,68 @@ describe("S04 : qualification des sources du Portfolio", () => {
     expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, reference: voisin } }, decisionK4, droitsK4))).toBeNull();
     const chemin = "https://exemple.test/fichier.pdf";
     expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, chemin } }, decisionK4, droitsK4))).toMatchObject({ chemin: null });
+  });
+});
+
+// ECO-L08b-3 : réception d'une publication figée de Studio 06 (aucune remise Studio, aucun montant).
+const pub06 = {
+  format: "studio06.publication-economique/1", etude: "12", etudeRevision: 3,
+  rattachement: { type: "projet", projectId: "A" }, empreinte: h("1"), cles: [],
+  rapport: { question: "Question de recette", conclusion: "Conclusion de recette." },
+} as unknown as PublicationEconomique;
+const ref06 = { projet: "A", etude: "12", variante: "40", revision: "3" };
+const conclusion06 = { id: "conclusion-40", source: ref06, texte: "Conclusion de recette.", empreinte: h("2") };
+const contenu06: ContenuK5 = { dossier: "A", projetStudio: "A", decision: "7", etudes: [{ ref: ref06, empreinte: h("1") }], conclusions: [conclusion06] };
+const id06 = { famille: "k5", decision: "7" } as const;
+const source06 = { famille: "k5", origine: "studio06", publicationId: "40", publication: pub06, contenu: contenu06 } satisfies SourcePortfolio;
+const decision06 = {
+  famille: "k5", origine: "studio06",
+  decision: { id: "7", etat: "approuvee", dossier: "A", projetStudio: "A", etudes: contenu06.etudes, conclusions: contenu06.conclusions },
+} satisfies DecisionPortfolio;
+const droits06 = {
+  famille: "k5", origine: "studio06", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures,
+} satisfies DroitsPortfolio;
+const lire06 = (source: SourcePortfolio | null = source06, decision: DecisionPortfolio | null = decision06, droits: DroitsPortfolio | null = droits06) =>
+  qualifierElementPortfolio(tx, { ...autoriteDeRecette(source, decision, droits), familles: ["k5"] }, contexte, id06);
+
+describe("ECO-L08b-3 : publication Studio 06 reçue par le Portfolio", () => {
+  it("reçoit la référence approuvée, avec la question pour titre, sans lien fabriqué ni montant", async () => {
+    const element = await lire06();
+    expect(element).toEqual({
+      ref: { famille: "k5", decision: "7", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      titre: "Question de recette", revision: "3", chemin: null, conclusions: ["Conclusion de recette."],
+    });
+    expect(await lire06()).toEqual(element);
+  });
+
+  it("refuse une décision non approuvée, retirée ou d'un autre dossier", async () => {
+    for (const etat of ["non-validee", "retiree", "perimee"] as const) {
+      expect(await lire06(source06, { ...decision06, decision: { ...decision06.decision, etat } })).toBeNull();
+    }
+    expect(await lire06(source06, { ...decision06, decision: { ...decision06.decision, id: "8" } })).toBeNull();
+    expect(await lire06(source06, decision06, { ...droits06, contexte: { dossier: "B", projetStudio: "B" } })).toBeNull();
+  });
+
+  it("refuse un autre lecteur et des droits retirés au demandeur ou au lecteur", async () => {
+    expect(await lire06(source06, decision06, { ...droits06, lecteur: "autre" })).toBeNull();
+    expect(await lire06(source06, decision06, { ...droits06, droitsK5: { ...relectures, auteur: () => null } })).toBeNull();
+    expect(await lire06(source06, decision06, { ...droits06, droitsK5: { ...relectures, destinataire: () => null } })).toBeNull();
+    expect(await lire06(source06, decision06, { ...droits06, droitsK5: null })).toBeNull();
+  });
+
+  it("vérifie memePublication à la réception : autre empreinte, autre révision ou autre publication refusées", async () => {
+    expect(await lire06({ ...source06, publication: { ...pub06, empreinte: h("9") } })).toBeNull();
+    expect(await lire06({ ...source06, publication: { ...pub06, etudeRevision: 4 } })).toBeNull();
+    expect(await lire06({ ...source06, publicationId: "41" })).toBeNull();
+    expect(await lire06({ ...source06, publication: { ...pub06, rattachement: { type: "autonome" } } as unknown as PublicationEconomique })).toBeNull();
+    const intrus = { ref: { ...ref06, etude: "13" }, empreinte: h("1") };
+    const etudes = [...contenu06.etudes, intrus];
+    expect(await lire06({ ...source06, contenu: { ...contenu06, etudes } }, { ...decision06, decision: { ...decision06.decision, etudes } })).toBeNull();
+  });
+
+  it("ne mélange jamais une source Studio 06 avec une décision ou des droits de remise Studio", async () => {
+    expect(await lire06(source06, decisionK5, droits06)).toBeNull();
+    expect(await lire06(source06, decision06, droitsK5)).toBeNull();
+    expect(await lire06(sourceK5, decision06, droits06)).toBeNull();
   });
 });

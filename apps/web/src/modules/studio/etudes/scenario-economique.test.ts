@@ -54,3 +54,33 @@ describe("S02 : flux hypothétiques uniquement", () => {
     expect(evaluerScenario(scenario([-100, 110], -100)).van).toBeNull();
   });
 });
+
+/**
+ * ECO-L07 : corpus numérique de référence VAN / TRI. Chaque attendu vient d'une solution fermée calculée
+ * indépendamment de l'implémentation (rente constante, racine d'un trinôme), jamais d'une exécution précédente.
+ */
+describe("ECO-L07 : corpus de référence VAN / TRI", () => {
+  const rente = (a: number, r: number, n: number) => (a * (1 - (1 + r) ** -n)) / r;
+  it("rente constante : VAN = -P + A(1 - (1+r)^-n)/r", () => {
+    const r = evaluerScenario(scenario([-1000, 300, 300, 300, 300], 5));
+    expect(r.van).toBeCloseTo(-1000 + rente(300, 0.05, 4), 9);
+  });
+  it("rente dont le prix vaut la valeur à 8 % : TRI = 8 %, VAN nulle à 8 %", () => {
+    const prix = rente(250, 0.08, 6);
+    const r = evaluerScenario(scenario([-prix, 250, 250, 250, 250, 250, 250], 8));
+    expect(r.triPourcent).toBeCloseTo(8, 7);
+    expect(r.van).toBeCloseTo(0, 7);
+  });
+  it("deux périodes : TRI racine de 60x² + 60x - 100 = 0, x = 1/(1+r)", () => {
+    const x = (-1 + Math.sqrt(1 + 20 / 3)) / 2;
+    expect(evaluerScenario(scenario([-100, 60, 60])).triPourcent).toBeCloseTo((1 / x - 1) * 100, 7);
+  });
+  it("paiement unique différé : 1 210 en période 2 pour 1 000 : TRI 10 %", () => {
+    expect(evaluerScenario(scenario([-1000, 0, 1210])).triPourcent).toBeCloseTo(10, 7);
+  });
+  it("exemple de la maquette ECO-L07 : flux -720 000, -1 680 000, 1 200 000, 1 800 000 à 5 %", () => {
+    const flux = [-720000, -1680000, 1200000, 1800000];
+    const attendu = flux.reduce((t, f, i) => t + f / 1.05 ** i, 0);
+    expect(evaluerScenario(scenario(flux, 5)).van).toBeCloseTo(attendu, 6);
+  });
+});

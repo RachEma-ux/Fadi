@@ -32,6 +32,8 @@ import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./interse
 import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./maillage.js";
 import { lireTerrainFiniPinceau, releverTerrainFiniPinceau } from "./terrain-fini-extensions.js";
 import type { AdaptateurBooleens, PointPlan, PolygonePlan } from "./outils/machine.js";
+import { listerSchemasExtension, poserSchemaExtension, preparerSchemaExtension, type MotifRefusSchema, type PreparationSchemaExtension } from "./schemas-extensions.js";
+import { versionAlgorithmeSchema } from "./schema-parametrique.js";
 
 /** Ce que la Planche prête à une extension. Les lectures rendent l'état courant à chaque appel. */
 export interface AccesPlanche {
@@ -345,6 +347,14 @@ export interface ServicesExtension {
   /** Abandonne l'opération ouverte, sans rien appliquer (arrêt ou désinstallation de l'extension). */
   readonly abandonner: () => void;
   readonly operationOuverte: () => boolean;
+  /**
+   * (1.15) `schemas.executer`, servi par l'hôte en deux temps autour du Worker de script : préparation (schéma enregistré,
+   * surcharge contrôlée, instantané isolé), puis pose du dessin généré dans l'opération de l'extension. Rien n'est
+   * appliqué avant la fin de la commande ; un refus n'ouvre aucune opération.
+   */
+  readonly preparerSchema: (donnees: unknown) => { readonly ok: true; readonly preparation: PreparationSchemaExtension; readonly selection: readonly Id[] } | Extract<ReponseService, { ok: false }>;
+  /** `genere` : modèle rendu par le Worker, ou motif de l'échec de l'exécution. */
+  readonly poserSchema: (preparation: PreparationSchemaExtension, genere: Modele | MotifRefusSchema) => ReponseService;
 }
 
 interface Operation {
@@ -567,7 +577,7 @@ function aireContour(exterieur: readonly (readonly [number, number, number])[], 
   return Math.max(0, aire(exterieur) - trous.reduce((s, t) => s + aire(t), 0));
 }
 
-export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions" | "id">, acces: AccesPlanche): ServicesExtension {
+export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions" | "id"> & Partial<Pick<FicheExtension, "version">>, acces: AccesPlanche): ServicesExtension {
   let operation: Operation | null = null;
   let appel: string | null = null;
   let optionsAppel: OptionsAppel = {};
@@ -1347,6 +1357,11 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
             }),
           });
         }
+        case "schemas.lister":
+          return rendu(listerSchemasExtension(vue().modele()));
+        case "schemas.executer":
+          // Asynchrone (Worker de script) : l'hôte la sert par `preparerSchema` et `poserSchema`, jamais par ce chemin.
+          return refus("argument_invalide", "schemas.executer : servie par l'hôte de la Planche, pendant une commande");
         case "calage.lire": {
           // (1.10) Point de base déclaré, tel quel ; `null` s'il ne l'est pas (rien n'est deviné).
           const pb = reglagesDe(vue().modele()).pointDeBase;
@@ -1360,5 +1375,28 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
       operation = null;
     },
     operationOuverte: () => operation !== null,
+    preparerSchema: (donnees) => {
+      const jugement = jugerDemandeExtension(fiche, "schemas.executer");
+      if (!jugement.ok) return { ok: false, erreur: jugement.erreur, detail: jugement.detail };
+      if (!estObjet(donnees)) return { ok: false, erreur: "argument_invalide", detail: "{ id, parametres } attendu" };
+      // La pose F18.6 se fait à la racine : pas pendant l'édition d'un groupe.
+      if ((operation ? operation.dans : acces.dans()) !== undefined) return { ok: false, erreur: "argument_invalide", detail: "schemas.executer : à la racine seulement, hors de l'édition d'un groupe" };
+      const f = vue();
+      const p = preparerSchemaExtension(f.modele(), donnees["id"], donnees["parametres"]);
+      if (!p.ok) return p;
+      return { ok: true, preparation: p.preparation, selection: (operation?.selection ?? acces.selection()).filter((id) => f.existe(id)) };
+    },
+    poserSchema: (p, genere) => {
+      if (typeof genere === "string") return refus("schema_refuse", genere);
+      // L'instantané de l'appel doit être encore celui que lit l'extension (CG-6 : révision périmée refusée).
+      if (vue().modele() !== p.instantane) return refus("schema_refuse", "perime");
+      const r = poserSchemaExtension(p, genere);
+      if (!r.ok) return refus("schema_refuse", r.motif);
+      const op = operation ?? ouvrir(appel ?? "extension", true);
+      op.travail.appliquer({ modele: r.modele, rapport: r.rapport });
+      // D3 (revue F2 #877) : la trace associe la version du schéma à celle du paquet appelant, sans changer le format du schéma.
+      const paquet = fiche.version === undefined ? fiche.id : `${fiche.id}@${fiche.version}`;
+      return rendu({ groupe: r.groupe, schema: { id: p.schema.id, version: `schema-v${p.schema.version}`, paquet, versionAlgorithme: versionAlgorithmeSchema(paquet, p.schema.version) }, parametres: p.parametres, crees: r.rapport.crees });
+    },
   };
 }

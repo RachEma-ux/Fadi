@@ -71,9 +71,14 @@ export interface DetailTrousDalle {
     empreinteContour: string;
     aireProjetee: number | null;
     anomalies: AnomalieTrouDalle[];
-    /** LOD-4 ne qualifie aucune fonction sans preuve persistante. */
-    fonction: null;
+    /** LOD-4b : seule une déclaration persistée (trémie d'escalier, même contour) qualifie un trou ; sinon null, non évalué. */
+    fonction: FonctionTrou | null;
   }[];
+}
+
+export interface FonctionTrou {
+  nature: "tremie-escalier";
+  escalierId: string;
 }
 
 export type AnomalieTrouDalle = "hote-invalide" | "contour-invalide" | "hors-dalle" | "recouvrement";
@@ -126,8 +131,14 @@ export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
         }
       }
     }
+    const empreintes = trous.map((trou) => empreinteDe(trou));
+    // Une déclaration ne qualifie qu'un contour unique dans la dalle, déclaré une seule fois : rien n'est déduit.
+    const fonctionDe = (e: string): FonctionTrou | null => {
+      const decl = (dalle.params.fonctionsTrous ?? []).filter((f) => f.empreinteContour === e);
+      return decl.length === 1 && etat.objets[decl[0]!.escalierId]?.classe === "escalier" && empreintes.filter((x) => x === e).length === 1 ? { nature: decl[0]!.nature, escalierId: decl[0]!.escalierId } : null;
+    };
     const details = candidats.map(({ trou, anomalies }, i) => ({
-      rang: i + 1, empreinteContour: empreinteDe(trou), aireProjetee: anomalies.length ? null : aire(trou), anomalies, fonction: null,
+      rang: i + 1, empreinteContour: empreintes[i]!, aireProjetee: anomalies.length ? null : aire(trou), anomalies, fonction: fonctionDe(empreintes[i]!),
     }));
     const decompositionValide = details.every((d) => !d.anomalies.length);
     return [{

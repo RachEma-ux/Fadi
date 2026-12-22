@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { PREFIXES_DONNEES_COMPTE, purgerStockageCompte } from "./purge-stockage-compte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { maptilerKey, useMaptilerKey } from "./maptiler";
+import { PREFIXE_CLE_MAPTILER_CONSERVEE, PREFIXES_DONNEES_COMPTE, oublierStockageCompte, purgerStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
 
 function stockage(entrees: Record<string, string>) {
   const m = new Map(Object.entries(entrees));
@@ -42,5 +43,78 @@ describe("BD-1.7 — purge des données du compte dans le stockage local", () =>
 
   it("la liste couvre la clé de session MapTiler", () => {
     expect(PREFIXES_DONNEES_COMPTE).toContain("fadi.maptiler.session-key");
+  });
+});
+
+describe("Clé MapTiler conservée à la demande de l'utilisateur", () => {
+  const CLE = "parcelle-maptiler-key-v1";
+  const complet = (m: Map<string, string>) => ({
+    get length() { return m.size; },
+    key: (i: number) => [...m.keys()][i] ?? null,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => { m.set(k, v); },
+    removeItem: (k: string) => { m.delete(k); },
+  });
+  let local: Map<string, string>;
+  let session: Map<string, string>;
+  beforeEach(() => {
+    local = new Map([[CLE, "secret"], ["fadi.atelier.prefs", "{}"]]);
+    session = new Map([["fadi.maptiler.session-key", "secret"]]);
+    vi.stubGlobal("window", { localStorage: complet(local), sessionStorage: complet(session), dispatchEvent: () => true });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const deCote = (compte: string) => PREFIXE_CLE_MAPTILER_CONSERVEE + compte;
+
+  it("départ du compte : la clé est mise de côté et revient au même compte, le reste est purgé", () => {
+    oublierStockageCompte("a");
+    expect([...local]).toEqual([[deCote("a"), "secret"]]);
+    expect(session.size).toBe(0);
+    rendreCleMaptiler("a");
+    expect([...local]).toEqual([[CLE, "secret"]]);
+  });
+  it("page de connexion rechargée sans session (compte inconnu) : la clé mise de côté reste à son compte", () => {
+    oublierStockageCompte("a");
+    oublierStockageCompte(null);
+    expect([...local]).toEqual([[deCote("a"), "secret"]]);
+  });
+  it("chaque compte retrouve sa clé, jamais celle d'un autre", () => {
+    oublierStockageCompte("a");
+    rendreCleMaptiler("b");
+    expect(local.get(CLE)).toBeUndefined();
+    local.set(CLE, "secret-b");
+    oublierStockageCompte("b");
+    rendreCleMaptiler("a");
+    expect(local.get(CLE)).toBe("secret");
+    oublierStockageCompte("a");
+    rendreCleMaptiler("b");
+    expect(local.get(CLE)).toBe("secret-b");
+  });
+  it("clé oubliée par l'utilisateur : rien ne revient à la connexion suivante", () => {
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
+    local.delete(CLE);
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
+    expect(local.size).toBe(0);
+  });
+  it("clé remplacée sans conservation : elle vaut pour la session, et l'ancienne ne revient pas", () => {
+    vi.stubGlobal("localStorage", complet(local));
+    vi.stubGlobal("sessionStorage", complet(session));
+    useMaptilerKey("nouvelle-cle", false);
+    expect(maptilerKey()).toBe("nouvelle-cle");
+    expect(local.get(CLE)).toBeUndefined();
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
+    expect(maptilerKey()).toBe("");
+  });
+  it("compte inconnu : la clé active est effacée, sans être mise de côté", () => {
+    oublierStockageCompte(null);
+    expect(local.size).toBe(0);
+  });
+  it("sans conservation demandée, la clé de session est oubliée", () => {
+    local.delete(CLE);
+    oublierStockageCompte("a");
+    expect(local.size + session.size).toBe(0);
   });
 });

@@ -1,0 +1,71 @@
+/** F18.5 : saisie native, graphe, refus expliqué, clavier et affichage étroit. */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdirSync,readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
+const out=process.env.OUT??"atelier-captures/planche-formules-aidees";
+const f=JSON.parse(readFileSync(new URL("./fixtures/planche-ajuster-dynamique.json",import.meta.url),"utf8"));
+const id="recette-formules-aidees";
+const def=f.modele.racine.occurrences[f.source].definition;
+f.modele.definitions[def].dynamique.parametres.push({nom:"A",valeur:"1"},{nom:"B",valeur:"=A"});
+// Annotations complètes (comme ANNOTATIONS_VIDES) : un objet partiel fait échouer l'ouverture du Sandbox.
+f.modele.annotations??={guides:{},cotes:{},textes:{},plansDeCoupe:{},materiaux:{},balises:{}};
+f.modele.annotations.reglages={...(f.modele.annotations.reglages??{}),parametres:{pModule:{id:"pModule",nom:"Module",valeur:1.5}}};
+mkdirSync(out,{recursive:true});
+const navigateur=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
+try{
+  const ctx=await navigateur.newContext({viewport:{width:1440,height:960},locale:"fr-CH"});
+  const p=await ctx.newPage(), erreurs=[];
+  p.on("pageerror",e=>erreurs.push(e.message));
+  await inscrireDansLaPage(p,`formules-${Date.now()}@example.com`,randomBytes(18).toString("hex")+"A9!",base);
+  await p.waitForURL(/\/(accueil|projets)$/);
+  const r=await ctx.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:"Formules F18.5",modele:f.modele,versionBase:0,operations:[]}});
+  assert(r.ok(),`${r.status()} ${await r.text()}`);
+  await p.goto(`${base}/sandbox`);
+  await p.waitForFunction(()=>!!window.fadiPlanche);
+  await p.locator("[data-planche-menu-ouvrir]").click();await p.locator("[data-planche-menu-item='ouvrir']").click();
+  await p.locator(`[data-planche-ouvrir-compte='${id}']`).click();
+  await p.waitForFunction(s=>!!window.fadiPlanche?.modele().racine.occurrences[s],f.source);
+  await p.locator("[data-planche-menu-ouvrir]").click();await p.locator('[data-planche-menu-item="extensions"]').click();
+  await p.locator('[data-planche-extensions] [data-planche-extension-interrupteur="dynamiques"]').click();
+  await p.keyboard.press("Escape");await p.keyboard.press("Escape");
+  await p.evaluate(id=>window.fadiPlanche.choisir([id]),f.source);
+  await p.locator('[data-planche-panneau-icone="dynamique"]').click();
+  const dyn=p.locator('[data-planche-panneau="dynamique"]');
+  const modele=()=>p.evaluate(()=>window.fadiPlanche.modele());
+  const param=nom=>dyn.locator(`[data-planche-dynamique-parametre="${nom}"] [data-planche-aide-formule="parametre"]`);
+  await dyn.locator("[data-planche-dynamique-parametres] summary").click();
+  const largeur=param("LenX"), avant=await modele();
+  await largeur.fill("=Projet!Mo+0.5");
+  await largeur.evaluate(x=>x.setSelectionRange(10,10));await largeur.press("ArrowRight");await largeur.press("ArrowLeft");
+  await dyn.locator('[data-formule-proposition="Projet!Module"]').waitFor();
+  await largeur.press("Enter");
+  assert.equal(await largeur.inputValue(),"=Projet!Module+0.5");
+  assert.deepEqual(await modele(),avant,"La complétion ne persiste pas la formule avant validation.");
+  await largeur.press("Enter");
+  await p.waitForFunction(d=>window.fadiPlanche.modele().definitions[d].dynamique.parametres.find(p=>p.nom==="LenX").valeur==="=Projet!Module+0.5",def);
+  const pas=await p.evaluate(()=>window.fadiPlanche.pas());
+  const a=param("A");
+  await a.fill("=1/0");
+  const diag=dyn.locator('[data-planche-dynamique-parametre="A"] [data-planche-formule-diagnostic]');
+  await diag.waitFor();assert.match(await diag.innerText(),/Division par zéro/);
+  assert.equal(await p.evaluate(()=>window.fadiPlanche.pas()),pas);
+  await a.fill("=B");await diag.filter({hasText:/circulaire/}).waitFor();
+  // Entrée prendrait la première proposition (« Balise ») : la validation passe par la sortie du champ.
+  await a.blur();
+  await p.waitForFunction(d=>window.fadiPlanche.modele().definitions[d].dynamique.parametres.find(p=>p.nom==="A").valeur==="=B",def);
+  const graphe=dyn.locator("[data-planche-graphe-formules]");
+  await graphe.locator("summary").click();
+  await graphe.locator("[data-planche-graphe-cycles]").waitFor();
+  assert.match(await graphe.innerText(),/Projet!Module/);
+  await p.screenshot({path:`${out}/bureau.png`});
+  await p.setViewportSize({width:412,height:860});
+  await graphe.waitFor();
+  assert(await graphe.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"Le graphe ne doit pas déborder horizontalement.");
+  await p.screenshot({path:`${out}/telephone.png`});
+  assert.deepEqual(erreurs,[]);
+  console.log("F18.5 : complétion de Projet! au curseur sans publication, diagnostic à la frappe, boucle visible, graphe bureau et mobile.");
+}finally{await navigateur.close();}

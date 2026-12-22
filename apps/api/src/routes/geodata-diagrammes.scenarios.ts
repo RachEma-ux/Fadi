@@ -14,7 +14,9 @@ import {
 } from "@parcours/geodata-model";
 import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
-import { diagrammesRouter } from "./geodata/diagrammes.js";
+import { ReferenceDiagrammeEtudeSchema } from "@parcours/domain-model";
+import { diagrammesRouter, MAX_PUBLIES } from "./geodata/diagrammes.js";
+import { empreinteDiagramme } from "../lib/geodata/reference-diagramme.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
 import { objetsEmpriseRouter, OBJETS_MAX_EMPRISE } from "./geodata/objets-emprise.js";
 
@@ -501,4 +503,87 @@ export const scenariosDiagrammes: Scenario[] = [
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T08' WHERE id=$1", [versionId]);
     assert.equal((await appel("/"+note.id+"/2")).status,404);
   }, false, true) },
+  { nom: "référence d'étude GDE-L12b-0 : publiée relue, brouillon, empreinte, zone, autre auteur, preuve illisible, feuille, droit retiré", executer: pool => contexte(pool, async (appel, { auteur, espace, zoneId, saisie, carte, versionId }) => {
+    const brouillon = await appel("", saisie);
+    assert.equal(brouillon.status, 200, JSON.stringify(brouillon));
+    const id = brouillon.id as string;
+    assert.deepEqual((await appel(`/publies?zoneId=${zoneId}`)).publies, []);
+    const { rows: [ligne] } = await pool.query("SELECT definition FROM geodata_diagrammes WHERE id=$1 AND revision=1", [id]);
+    const refBrouillon = { format: FORMAT_DIAGRAMME, id, revision: 1, zone: { id: zoneId, revision: 1 }, empreinte: empreinteDiagramme(ligne.definition) };
+    const relire = (ref: unknown, autre = false) => appel("/relecture", ref, autre);
+    assert.deepEqual(await relire(refBrouillon), { status: 200, etat: "indisponible", motif: "non_publie" });
+
+    assert.equal((await appel(`/${id}/publier`, { attendue: 1 })).status, 200);
+    const { publies } = await appel(`/publies?zoneId=${zoneId}`);
+    assert.equal(publies.length, 1);
+    assert.equal(publies[0].nom, saisie.nom);
+    // Le contrat Studio (domain-model) accepte telle quelle la référence produite par GeoData.
+    const ref = ReferenceDiagrammeEtudeSchema.parse(publies[0].reference);
+    assert.deepEqual([ref.id, ref.revision, ref.zone], [id, 2, { id: zoneId, revision: 1 }]);
+    const lue = await relire(ref);
+    assert.equal(lue.status, 200, JSON.stringify(lue));
+    assert.equal(lue.etat, "disponible");
+    assert.deepEqual(lue.reference, ref);
+    assert.deepEqual([lue.diagramme.id, lue.diagramme.revision, lue.diagramme.etat], [id, 2, "publie"]);
+    // L'empreinte est stable d'une lecture à l'autre (jsonb réordonne les clés, la forme canonique non).
+    assert.deepEqual((await appel(`/publies?zoneId=${zoneId}`)).publies[0].reference, ref);
+
+    // D1 : un autre compte ne lit rien et n'apprend pas l'existence de la révision.
+    assert.deepEqual(await relire(ref, true), { status: 200, etat: "indisponible", motif: "absent" });
+    assert.equal((await appel(`/publies?zoneId=${zoneId}`, undefined, true)).status, 404);
+    assert.equal((await relire({ ...ref, empreinte: "0".repeat(64) })).motif, "empreinte_divergente");
+    assert.equal((await relire({ ...ref, zone: { id: zoneId, revision: 2 } })).motif, "zone_divergente");
+    assert.equal((await relire({ ...ref, revision: 9 })).motif, "absent");
+    for (const invalide of [{ ...ref, projet: "p" }, { ...ref, empreinte: "x" }, { ...ref, format: "geospatial-diagram-reference/1" }])
+      assert.equal((await relire(invalide)).status, 400);
+
+    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal((await relire(ref)).motif, "actualisation_requise");
+    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    assert.equal((await relire(ref)).etat, "disponible");
+
+    // Suite P3 de #879 : une révision publiée dont la définition ne se relit plus est « preuve_alteree », sans contenu.
+    const illisible = randomUUID();
+    await pool.query(`INSERT INTO geodata_diagrammes(espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
+      VALUES ($1,$2,$3,1,$4,'Illisible','publie',$5,'[{"type":"contour","visible":true,"opacite":1},{"type":"sommets","visible":true,"opacite":1}]'::jsonb)`,
+      [espace, auteur, illisible, zoneId, JSON.stringify({ id: illisible, revision: 1, format: FORMAT_DIAGRAMME, demande: { zone: { zoneId } } })]);
+    const refIllisible = { ...ref, id: illisible, revision: 1 };
+    assert.deepEqual(await relire(refIllisible), { status: 200, etat: "indisponible", motif: "preuve_alteree" });
+    assert.deepEqual(await relire(refIllisible, true), { status: 200, etat: "indisponible", motif: "absent" });
+    // La liste ne l'omet plus en silence : elle la compte, sans nom ni identifiant.
+    const avecIllisible = await appel(`/publies?zoneId=${zoneId}`);
+    assert.deepEqual(avecIllisible.publies, [publies[0]]);
+    assert.equal(avecIllisible.suite, false);
+    assert.deepEqual(avecIllisible.indisponibles, { nombre: 1, motif: "preuve_alteree" });
+    assert.equal(JSON.stringify(avecIllisible).includes(illisible), false);
+    assert.equal(JSON.stringify(avecIllisible).includes("Illisible"), false);
+
+    // Une page de plan publiée dont le repère de zone devient indisponible est relue « feuille_indisponible ».
+    const feuille = { gabarit: "situation", version: "1", orientation: "portrait", legende: "dessous", terrain: null };
+    const page = await appel("", { ...saisie, nom: "Page", carte: { ...carte, couches: [{ ...carte.couches[0], visible: true }] }, feuille });
+    assert.equal(page.status, 200, JSON.stringify(page));
+    assert.equal((await appel(`/${page.id}/publier`, { attendue: 1 })).status, 200);
+    const refPage = (await appel(`/publies?zoneId=${zoneId}`)).publies.find((x: any) => x.reference.id === page.id)?.reference;
+    assert.ok(refPage);
+    assert.equal((await relire(refPage)).etat, "disponible");
+    await pool.query("UPDATE geodata_zones SET geometrie_reparee=true WHERE id=$1", [zoneId]);
+    const sansRepere = await relire(refPage);
+    assert.deepEqual([sansRepere.status, sansRepere.etat, sansRepere.motif, sansRepere.diagramme], [200, "indisponible", "feuille_indisponible", undefined]);
+    await pool.query("UPDATE geodata_zones SET geometrie_reparee=false WHERE id=$1", [zoneId]);
+    assert.equal((await relire(refPage)).etat, "disponible");
+
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
+    const retiree = await relire(ref);
+    assert.deepEqual([retiree.status, retiree.etat, retiree.motif, retiree.diagramme], [200, "indisponible", "indisponible", undefined]);
+
+    // Au-delà de MAX_PUBLIES révisions publiées, la liste bornée le dit (`suite`) au lieu de tronquer en silence.
+    await pool.query(`INSERT INTO geodata_diagrammes(espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
+      SELECT $1,$2,'masse-'||g,1,$3,'Masse','publie',
+        jsonb_build_object('id','masse-'||g,'revision',1,'format',$4::text,'demande',jsonb_build_object('zone',jsonb_build_object('zoneId',$3::text))),
+        '[{"type":"contour","visible":true,"opacite":1},{"type":"sommets","visible":true,"opacite":1}]'::jsonb
+        FROM generate_series(1,$5::int) g`, [espace, auteur, zoneId, FORMAT_DIAGRAMME, MAX_PUBLIES]);
+    const bornee = await appel(`/publies?zoneId=${zoneId}`);
+    assert.equal(bornee.suite, true);
+    assert.deepEqual([bornee.publies.length, bornee.indisponibles], [0, { nombre: MAX_PUBLIES, motif: "preuve_alteree" }]);
+  }) },
 ];

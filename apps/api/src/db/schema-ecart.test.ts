@@ -14,6 +14,7 @@ import * as schema from "./schema.js";
 
 /** Tables présentes seulement dans le SQL (relevé du 2026-11-02). */
 const TABLES_SQL_SEULEMENT = [
+  "public.sandbox_assistant_reglages", "public.sandbox_assistant_projets", "public.sandbox_assistant_consentements",
   "public.archive_signing_keys", "public.geodata_analyses", "public.geodata_cartes", "public.geodata_categories",
   "public.geodata_categories_sources", "public.geodata_collection_cartes", "public.geodata_collections",
   "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
@@ -114,6 +115,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
+  // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.
+  "public.studio06_etudes", "public.studio06_etudes_sources", "public.studio06_etudes_versions", "public.studio06_publications", "public.studio06_decisions_k5",
   // P01 : versions privées du Portfolio d’un dossier Parcours.
   "public.portfolio_projet_versions",
 ];

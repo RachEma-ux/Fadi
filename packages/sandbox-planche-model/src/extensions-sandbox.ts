@@ -83,12 +83,12 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
   {
     // D'après les Dynamic Components de SketchUp : paramètres, options et règles par formules, sans code.
     id: "dynamiques",
-    version: "1.0.0",
+    version: "1.1.0",
     libelle: "Composants dynamiques",
     description: "Composants paramétrés : options à choisir, tailles, positions et répétitions calculées par formules.",
     pictogramme: "commande:composant-dynamique",
     activeParDefaut: false,
-    entrees: ["outil:interagir", "commande:composant-dynamique", "commande:redessiner-composant", "panneau:dynamique"],
+    entrees: ["outil:interagir", "commande:composant-dynamique", "commande:redessiner-composant", "commande:disperser-faces", "commande:varier-hasard", "commande:varier-loi", "commande:ajuster-face-dynamique", "panneau:dynamique"],
   },
   {
     // D'après Add Location et Solar North de SketchUp, fusionnés (décision du 25 novembre 2026).
