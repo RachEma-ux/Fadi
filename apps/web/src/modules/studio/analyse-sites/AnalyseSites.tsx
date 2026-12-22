@@ -273,8 +273,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     .map(declaration => [declaration.id, declaration]));
 
   const sessionOuverte = useMemo(() => nouvelleSessionPalette(couleurs, revision),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- une session neuve par étude quittée, pas à chaque couleur appliquée
-    [idEtude, paletteRetenue.etude]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une session neuve par étude ou révision ouverte, pas à chaque couleur appliquée
+    [idEtude, paletteRetenue]);
   const palette = paletteDeLEtude(paletteRetenue, idEtude, () => sessionOuverte);
   const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
