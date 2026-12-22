@@ -6,6 +6,8 @@ Mis à jour : 2026-12-08 (UTC).
 
 Comparer les régions stables à la maquette et compléter les contrôles des lots suivants.
 
+Backlog, lot séparé (décision du coordinateur, 22.12.2026) : déclarer l’emprise couverte d’une version GeoData déjà publiée, une seule fois, dans un enregistrement à part, en ajout seul, lié à la version et à son empreinte. La version publiée n’est pas modifiée.
+
 ## En cours
 
 Revue de la première paire L00 et L01 sous #788.

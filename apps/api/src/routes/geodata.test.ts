@@ -205,6 +205,73 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     await pool.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [etudeId, revision]);
   }
 
+  it("Comparer, étape 2 : mesure une variante de la zone d'étude, sa couverture vient de l'emprise déclarée", async () => {
+    const auteur = await compte("gd-variante@example.com");
+    const poser = async (nom: string, wkt: string) => {
+      const { body } = await auteur.client.post(API + "/zones").send({ nature: "zone", nom, geometrie: await projectionRatio(wkt) }).expect(201);
+      return { id: body.id as string, revision: body.revision as number };
+    };
+    const perimetre = await poser("Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const trouee = await poser("Variante trouée", "POLYGON((0 0,10 0,10 10,0 10,0 0),(4 4,4 6,6 6,6 4,4 4))");
+    const contact = await poser("Variante au contact", "POLYGON((10 0,20 0,20 10,10 10,10 0))");
+    const dehors = await poser("Variante hors zone", "POLYGON((15 0,25 0,25 10,15 10,15 0))");
+
+    // La source couvre 0 à 5 ; son emprise déclarée couvre les trois quarts de la zone d'étude.
+    const objet = await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))");
+    const bord = await projectionRatio("POLYGON((8 -1,10 -1,10 11,8 11,8 -1))");
+    const publiee = await publierReference({ cle: "variante", polygones: [objet.coordinates, bord.coordinates], publier: false });
+    await pool.query(`UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)),
+      emprise_couverte_base = 'Emprise de test', etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1`,
+    [publiee.versionId, JSON.stringify(await projectionRatio("POLYGON((-1 -1,15 -1,15 11,-1 11,-1 -1))"))]);
+    const sans = await publierReference({ cle: "variante-sans-emprise", polygones: [objet.coordinates] });
+    const couche = async (c: { coucheId: string; versionId: string }) => ({
+      id: c.coucheId, version: c.versionId,
+      empreinte: (await auteur.client.get(API + "/couches/" + c.coucheId).expect(200)).body.version.empreinte as string,
+    });
+
+    const etude = await auteur.client.post("/studio05/api/studies").send({
+      creationId: randomUUID(),
+      configuration: {
+        schema: "studio05-brouillon/1",
+        cadre: { nom: "Variantes", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+        revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+      },
+    }).expect(201);
+    await retenirZones(etude.body.id, 2, [perimetre]);
+    const route = "/studio05/api/studies/" + etude.body.id + "/versions/2/mesures-variantes";
+    const envoyer = async (variante: { id: string; revision: number }, source = publiee, client = auteur.client) =>
+      client.post(route).send({ requeteId: randomUUID(), entrees: { perimetre, variante, couche: await couche(source) } });
+    const valeur = (r: request.Response, grandeur: string) =>
+      r.body.resultat.valeurs.find((v: { grandeur: string }) => v.grandeur === grandeur).valeur as number;
+
+    const a = await envoyer(trouee);
+    expect(a.status).toBe(201);
+    // 50 + 20 couverts, moins la moitié du trou (4 à 5), sur 96 m².
+    expect(valeur(a, "numerateur")).toBeCloseTo(68, 5);
+    expect(valeur(a, "denominateur")).toBeCloseTo(96, 5);
+    expect(a.body.resultat.couverture).toBeCloseTo(0.75, 8);
+    // Contact de bord : la limite commune n'a pas d'aire.
+    const b = await envoyer(contact);
+    expect(b.status).toBe(201);
+    expect(valeur(b, "pourcentage")).toBeCloseTo(0, 6);
+    expect(b.body.resultat.couverture).toBe(a.body.resultat.couverture);
+    // Les mêmes entrées rendent le même résultat ; sans emprise déclarée, la couverture reste non évaluée.
+    const repris = await envoyer(trouee);
+    expect(repris.status).toBe(200);
+    expect(repris.body.resultat).toEqual(a.body.resultat);
+    expect((await envoyer(trouee, sans)).body.resultat.couverture).toBeNull();
+
+    expect((await envoyer(dehors)).body).toMatchObject({ error: "result_unavailable", message: "La variante sort de la zone d’étude." });
+    const autre = await compte("gd-variante-autre@example.com");
+    expect((await envoyer(trouee, publiee, autre.client)).status).toBe(404);
+    await auteur.client.put(API + "/zones/" + trouee.id).send({ revisionAttendue: trouee.revision, nom: "Renommée" }).expect(200);
+    expect((await envoyer(trouee)).body).toMatchObject({ error: "revision_conflict", message: "La variante a changé depuis sa sélection." });
+    const { rows } = await pool.query("SELECT methode, zone_id, variante_id FROM studio05_resultats WHERE etude_id = $1 ORDER BY enregistre_le", [etude.body.id]);
+    expect(rows.map(r => [r.methode, r.zone_id, r.variante_id])).toEqual([trouee, contact, trouee]
+      .map(v => ["emprise-couche-sur-variante/1", perimetre.id, v.id]));
+  });
+
   it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {
     const auteur = await compte("gd-ratio-resultat@example.com");
     const zone = await auteur.client.post(API + "/zones").send({

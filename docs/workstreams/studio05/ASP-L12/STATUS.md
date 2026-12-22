@@ -18,6 +18,13 @@ Une saisie modifiée s’enregistre en `studio.comparison-intent/2`, dont le cri
 
 Limites : ni les variantes ni les contraintes ne se définissent encore dans l’interface, donc aucun score n’est produit à partir d’une saisie seule. Le brouillon JSON exporté ne contient pas les critères en cours de saisie.
 
+## Mesures sur des variantes (22.12)
+
+- **Étape 1, emprise couverte (0129).** L’administrateur GeoData déclare, à la publication, la zone que la source renseigne et ce qui la fonde. Rien par défaut.
+- **Étape 2, mesure par variante (0130).** `POST /studio05/api/studies/:id/versions/:revision/mesures-variantes` reçoit les seules entrées : zone d’étude de la révision courante, variante (zone GeoData du compte), version exacte de couche. Le serveur mesure la part de la variante couverte par la couche (`emprise-couche-sur-variante`, révision 1) et écrit une ligne figée. La couverture est la part de la zone d’étude comprise dans l’emprise déclarée, ou nulle. Une variante qui sort de la zone d’étude est refusée. Aucune représentation n’est créée : ce résultat ne se cite pas dans un récit.
+- Le contexte de site n’admet qu’une zone par rôle. Les variantes sont donc portées par l’intention de comparaison, avec l’identifiant et la révision de leur zone.
+- La méthode n’est pas encore admise : une décision écrite suivra la relecture et les essais sur des formes connues.
+
 ## Preuves
 
 Contrôle des types, tests unitaires du modèle, de l’API et du web, et recette Chromium `studio05-analyse-sites.mjs` en français et en anglais à 1280 et 390 px, avec un service HTTP de recette. En local, la recette a été jouée sans le contrôle du repère Globe à 360 px, dont l’écart local est connu ; la CI joue la recette entière. Les suites DB-3 n’ont pas été jouées en local.
