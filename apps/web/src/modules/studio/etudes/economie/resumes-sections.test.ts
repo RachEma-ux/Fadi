@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nouvelleSaisieCadre } from "./cadre-etude";
 import { TEXTES_SECTIONS_STUDIO06 } from "./messages";
 import {
-  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeDemande, resumeFlux, resumePostes, resumeResultat, resumeSources,
+  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeComparerScenarios, resumeDemande, resumeEcartsPostes, resumeFlux, resumePostes, resumeResultat, resumeSensibilite, resumeSources,
 } from "./resumes-sections";
 
 const saisie = { ...nouvelleSaisieCadre(), question: "Comparer deux variantes", perimetre: "Hors foncier" };
@@ -68,6 +68,25 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeFlux(null, null, "fr").texte).toBe("Non évaluées : VAN, TRI");
     expect(resumeFlux("1 200 XTS", "4,5 %", "fr").texte).toBe("VAN 1 200 XTS · TRI 4,5 %");
     expect(resumeFlux("1,200 XTS", null, "en").texte).toBe("Not evaluated: IRR · NPV 1,200 XTS");
+  });
+
+  it("Comparer : catégories non évaluées en tête, écart par catégorie, postes en écart, plage refusée bloquante", () => {
+    expect(resumeComparerScenarios(null, "fr").texte).toBe("Indisponible : 2 scénarios requis");
+    expect(resumeComparerScenarios([
+      { categorie: "investissement", ecart: "+0 XTS", nul: true }, { categorie: "exploitation", ecart: null, nul: false },
+    ], "fr").texte).toBe("Non évaluée : exploitation · écart nul");
+    expect(resumeComparerScenarios([
+      { categorie: "investissement", ecart: "+54 000 XTS", nul: false }, { categorie: "recette", ecart: "-1 000 XTS", nul: false },
+    ], "fr").texte).toBe("écart investissement +54 000 XTS, recettes -1 000 XTS");
+    expect(resumeComparerScenarios([{ categorie: "investissement", ecart: null, nul: false }, { categorie: "recette", ecart: null, nul: false }], "en").texte)
+      .toBe("Not evaluated: investment, revenue · no difference");
+    expect(resumeEcartsPostes(0, [], "fr").texte).toBe("Aucun écart");
+    expect(resumeEcartsPostes(3, ["Aléas"], "fr").texte).toBe("Non évalué : Aléas · 3 postes en écart");
+    expect(resumeSensibilite({ valeurs: 0, plages: 0, refus: null, plage: null }, "fr").texte).toBe("Aucune valeur à faire varier");
+    expect(resumeSensibilite({ valeurs: 4, plages: 0, refus: null, plage: null }, "fr").texte).toBe("Aucune plage");
+    expect(resumeSensibilite({ valeurs: 4, plages: 1, refus: null, plage: ["2 280 000", "2 520 000 XTS"] }, "fr").texte).toBe("1 plage · 2 280 000 à 2 520 000 XTS");
+    expect(resumeSensibilite({ valeurs: 4, plages: 0, refus: "bornes inversées", plage: null }, "fr"))
+      .toEqual({ texte: "Bloquant : plage refusée (bornes inversées)", bloquant: true });
   });
 
   it("textes français et anglais aux mêmes clés", () => {

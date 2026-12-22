@@ -158,3 +158,35 @@ export function resumeFlux(van: string | null, tri: string | null, langue: Langu
   if (tri === null) return resume(joindre([gabarit(T.nonEvalue, T.triSeul), gabarit(T.van, van)], langue));
   return resume(joindre([gabarit(T.van, van), gabarit(T.tri, tri)], langue));
 }
+
+type Categorie = "investissement" | "exploitation" | "recette" | "ajustement";
+
+/**
+ * Comparaison de deux scénarios : catégories non évaluées en tête, puis l'écart de chaque catégorie évaluée qui
+ * change (« écart nul » si aucune). Montants déjà écrits dans le format de la langue.
+ */
+export function resumeComparerScenarios(ecarts: readonly { categorie: Categorie; ecart: string | null; nul: boolean }[] | null, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (ecarts === null) return resume(T.indisponible);
+  const nonEvaluees = ecarts.filter((e) => e.ecart === null).map((e) => T.categories[e.categorie]);
+  const changes = ecarts.filter((e) => e.ecart !== null && !e.nul);
+  return resume(joindre([
+    nonEvaluees.length > 0 && gabarit(nonEvaluees.length > 1 ? T.nonEvaluees : T.nonEvaluee, nonEvaluees.join(T.liste)),
+    changes.length === 0 ? T.ecartNul : gabarit(T.ecart, changes.map((e) => gabarit(T.ecartCategorie, T.categories[e.categorie], e.ecart!)).join(T.liste)),
+  ], langue));
+}
+
+/** Écarts par poste : postes dont l'écart n'est pas évalué en tête, puis le nombre de postes en écart. */
+export function resumeEcartsPostes(postes: number, nonEvalues: readonly string[], langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (postes === 0) return resume(T.aucunEcartPoste);
+  return resume(joindre([nonEvalues.length > 0 && gabarit(T.nonEvalue, nonEvalues.join(T.liste)), compter(T.postesEcart, postes)], langue));
+}
+
+/** Sensibilité : plage refusée (bloquant, avec son motif), sinon le nombre de plages et la plage affichée. */
+export function resumeSensibilite(etat: { valeurs: number; plages: number; refus: string | null; plage: [string, string] | null }, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (etat.valeurs === 0) return resume(T.aucuneValeur);
+  if (etat.refus !== null) return resume(joindre([gabarit(T.bloquant, gabarit(T.plageRefusee, etat.refus)), etat.plages > 0 && compter(T.plages, etat.plages)], langue), true);
+  return resume(joindre([compter(T.plages, etat.plages), etat.plage && gabarit(T.plage, ...etat.plage)], langue));
+}
