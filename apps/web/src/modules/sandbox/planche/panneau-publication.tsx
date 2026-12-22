@@ -232,7 +232,7 @@ export function PanneauPublication({
           {publiees.map((p) => (
             <li key={p.jeton} className={active(p) ? undefined : "est-inactive"} data-planche-publication-item={p.jeton} data-actif={active(p) ? "oui" : "non"} aria-current={choisie === p.jeton ? "true" : undefined}>
               <span>
-                <b>{p.nom}</b>{" "}
+                <b translate="no">{p.nom}</b>{" "}
                 <span className={`planche-publication-audience-badge${p.audience === "organisations" ? " est-organisations" : ""}`} data-planche-publication-audience-ligne={p.audience}>
                   <Pictogramme picto={pictoAudience(p.audience)} /> {t(p.audience === "moi" ? "planche.publication.audience.badge.moi" : "planche.publication.audience.badge.organisations")}
                 </span>
