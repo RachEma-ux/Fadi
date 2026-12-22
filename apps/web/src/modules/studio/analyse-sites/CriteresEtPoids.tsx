@@ -1,3 +1,4 @@
+import type { RevisionEtude } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
@@ -7,7 +8,7 @@ import {
   type ChampCritere, type LigneCritere, type SaisieCriteres,
 } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
-import { coucheDe, definitionDeCouche, type LectureSources } from "./variantes-client";
+import { coucheDe, definitionDeCouche, type CoucheMesurable, type LectureSources } from "./variantes-client";
 import "./criteres-et-poids.css";
 
 const M = MComparaison.criteres;
@@ -77,9 +78,40 @@ function TotalJeu({ titre, lignes, jeu }: { titre: string; lignes: readonly Lign
   </div>;
 }
 
-function EditeurMesure({ ligne, id, sources, relire, couverte, changer }: {
+/** Choix d'une couche à sa version exacte. Une version retenue et devenue illisible reste affichée, sans être remplacée. */
+export function ChoixCouche({ definition, couches, couverte, absence, erreur, changer }: {
+  definition: RevisionEtude | undefined;
+  couches: readonly CoucheMesurable[];
+  /** Une preuve scellée a constaté que la source renseigne toute la zone d'étude. */
+  couverte: boolean;
+  absence: string;
+  erreur: string | undefined;
+  changer: (definition: RevisionEtude | undefined) => void;
+}) {
+  const D = MComparaison.mesure;
+  const id = useId();
+  const couche = coucheDe(definition, couches);
+  return <>
+    <label>
+      {D.couche}
+      <select value={couche?.id ?? (definition ? "retenue" : "")}
+        {...(erreur ? { "aria-invalid": true, "aria-describedby": id } : {})}
+        onChange={event => {
+          const choisie = couches.find(c => c.id === event.target.value);
+          changer(choisie && definitionDeCouche(choisie));
+        }}>
+        <option value="">{D.choisirCouche}</option>
+        {definition && !couche && <option value="retenue">{D.coucheRetenue}</option>}
+        {couches.map(c => <option key={c.id} value={c.id} translate="no">{c.titre} · {c.libelle}</option>)}
+      </select>
+    </label>
+    {erreur && <small className="as-critere-erreur" id={id}>{erreur}</small>}
+    {couche && <small>{couverte ? D.couvertureComplete : couche.couverte ? D.couvertureDeclaree : absence}</small>}
+  </>;
+}
+
+function EditeurMesure({ ligne, sources, relire, couverte, changer }: {
   ligne: LigneCritere;
-  id: string;
   sources: LectureSources;
   relire: () => void;
   couverte: boolean;
@@ -94,7 +126,6 @@ function EditeurMesure({ ligne, id, sources, relire, couverte, changer }: {
   }
   const { couches, methodes } = sources.sources;
   const admise = methodes.includes(METHODE_PART_COUVERTE);
-  const couche = coucheDe(ligne.definition, couches);
   const erreur = controlerLigne(ligne).couche;
   const { definition: _definition, ...sansDefinition } = ligne;
   return <div className="as-critere-champs">
@@ -110,21 +141,8 @@ function EditeurMesure({ ligne, id, sources, relire, couverte, changer }: {
       {!admise && <small>{D.aideIndisponible}</small>}
     </div>
     {ligne.mesure && <div>
-      <label>
-        {D.couche}
-        <select value={couche?.id ?? (ligne.definition ? "retenue" : "")}
-          {...(erreur ? { "aria-invalid": true, "aria-describedby": `${id}-couche` } : {})}
-          onChange={event => {
-            const choisie = couches.find(c => c.id === event.target.value);
-            changer({ ...sansDefinition, ...(choisie ? { definition: definitionDeCouche(choisie) } : {}) });
-          }}>
-          <option value="">{D.choisirCouche}</option>
-          {ligne.definition && !couche && <option value="retenue">{D.coucheRetenue}</option>}
-          {couches.map(c => <option key={c.id} value={c.id} translate="no">{c.titre} · {c.libelle}</option>)}
-        </select>
-      </label>
-      {erreur && <small className="as-critere-erreur" id={`${id}-couche`}>{M.erreurs[erreur]}</small>}
-      {couche && <small>{couverte ? D.couvertureComplete : couche.couverte ? D.couvertureDeclaree : D.couvertureAbsente}</small>}
+      <ChoixCouche definition={ligne.definition} couches={couches} couverte={couverte} absence={D.couvertureAbsente}
+        erreur={erreur && M.erreurs[erreur]} changer={definition => changer({ ...sansDefinition, ...(definition ? { definition } : {}) })} />
     </div>}
   </div>;
 }
@@ -179,7 +197,7 @@ function EditeurCritere({ ligne, nouveau, lecture, sources, relire, changer }: {
     </div>
     {(ligne.mesure || !ligne.definition) && <fieldset className="as-critere-large">
       <legend>{MComparaison.mesure.titre}</legend>
-      <EditeurMesure ligne={ligne} id={id} sources={sources} relire={relire} changer={changer} couverte={lecture?.couverte ?? false} />
+      <EditeurMesure ligne={ligne} sources={sources} relire={relire} changer={changer} couverte={lecture?.couverte ?? false} />
     </fieldset>}
     {poids(0)}
     {poids(1)}

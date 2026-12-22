@@ -95,7 +95,8 @@ const preuve = z.strictObject({ resultat: reference, sources: references, qualit
 const quantite = { valeur: nombre, unite: identifiant };
 const identiteCritere = { critereId: identifiant, definition: reference };
 /** `precision` : écart que la mesure ne distingue pas, dans son unité. Absente, la valeur est lue comme exacte. */
-const preuveMesure = { ...quantite, precision: nombre.nonnegative().optional(), preuve, base: assise };
+const quantitePrecise = { ...quantite, precision: nombre.nonnegative().optional() };
+const preuveMesure = { ...quantitePrecise, preuve, base: assise };
 function sourcesCouvertes(mesure: { base: { sources: RevisionEtude[] }; preuve: { sources: RevisionEtude[] } }): boolean {
   const sources = new Set(mesure.preuve.sources.map(cleReference));
   return mesure.base.sources.every(source => sources.has(cleReference(source)));
@@ -110,9 +111,11 @@ const preuveCritere = z.discriminatedUnion("etat", [
 
 const identiteContrainte = { contrainteId: identifiant, definition: reference };
 const preuveControle = { preuve, portee: reference };
+/** `exacte` : valeur que la géométrie établit sans erreur d'arrondi, quand l'autorité peut la prouver. */
+const quantiteControlee = { ...quantitePrecise, exacte: nombre.optional() };
 const etatControle = z.enum(["satisfaite", "echouee", "sans_objet"]);
 const preuveContrainte = z.discriminatedUnion("etat", [
-  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantite, etat: z.literal("mesuree") }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("mesuree") }),
   z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
   z.strictObject({ ...identiteContrainte, ...nonEvaluee }),
 ]);
@@ -137,7 +140,7 @@ const motifCritere = z.enum(motifsCritere);
 const motifVariante = z.enum([...motifsPreuve, "contrainte_echouee", "contrainte_non_evaluee"]);
 const motifProfil = z.enum(["aucun_critere_declare", "poids_absent", "total_nul", "variantes_insuffisantes"]);
 const motifScore = z.enum([...motifVariante.options, ...motifProfil.options, "critere_non_evalue"]);
-const motifControle = z.enum([...motifsPreuve, "unite_incompatible", "controle_incompatible"]);
+const motifControle = z.enum([...motifsPreuve, "unite_incompatible", "controle_incompatible", "seuil_indistinct"]);
 
 const critereEvalue = z.union([
   z.strictObject({ ...identiteCritere, ...preuveMesure, etat: z.literal("evaluee"), normalisee: fraction })
@@ -150,7 +153,9 @@ const critereEvalue = z.union([
 ]);
 const contrainteEvaluee = z.union([
   z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
-  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantite, etat: etatControle }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: etatControle }),
+  // La mesure reste lisible quand sa précision ne permet pas de trancher.
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("non_evaluee"), motif: z.literal("seuil_indistinct") }),
   z.strictObject({ ...identiteContrainte, etat: z.literal("non_evaluee"), motif: motifControle }),
 ]);
 const axesVariante = {
@@ -287,6 +292,13 @@ function normaliser(valeur: number, repere: NonNullable<ChoixCritere["repere"]>)
   return reduire(n * echelle, d * amplitude);
 }
 
+/** Le seuil est à portée de la précision : la mesure ne dit pas de quel côté elle tombe. Une valeur exacte tranche toujours. */
+function seuilIndistinct(valeur: number, precision: number, limite: number): boolean {
+  if (precision === 0) return false;
+  const [n, d] = difference(decimale(valeur), decimale(limite));
+  return comparerFractions([n < 0 ? -n : n, d], decimale(precision)) <= 0;
+}
+
 function satisfait(valeur: number, controle: z.infer<typeof seuil>): boolean {
   switch (controle.comparateur) {
     case "<": return valeur < controle.seuil;
@@ -307,7 +319,10 @@ function evaluerContrainte(choix: ChoixContrainte, source?: PreuveContrainteComp
   }
   if (source.etat !== "mesuree") return { ...identite, motif: "controle_incompatible" };
   if (source.unite !== choix.controle.unite) return { ...identite, motif: "unite_incompatible" };
-  return { ...source, etat: satisfait(source.valeur, choix.controle) ? "satisfaite" : "echouee" };
+  if (source.exacte === undefined && seuilIndistinct(source.valeur, source.precision ?? 0, choix.controle.seuil)) {
+    return { ...source, etat: "non_evaluee", motif: "seuil_indistinct" };
+  }
+  return { ...source, etat: satisfait(source.exacte ?? source.valeur, choix.controle) ? "satisfaite" : "echouee" };
 }
 
 function estDefini(choix: ChoixCritere): choix is ChoixCritereDefini {

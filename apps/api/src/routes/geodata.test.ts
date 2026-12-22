@@ -356,6 +356,45 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await relire(autre.id)).toEqual({ etat: "non_evaluee", motif: "droit_indisponible" });
   });
 
+  it("Comparer, étape 6 : une contrainte tranche 0 % et 100 % par la distance, jamais au contact", async () => {
+    const auteur = await compte("gd-contrainte@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const variantes = [
+      await poser(auteur.client, "Séparée", "POLYGON((0 0,10 0,10 10,0 10,0 0))"),
+      await poser(auteur.client, "Au contact", "POLYGON((2 0,12 0,12 10,2 10,2 0))"),
+      await poser(auteur.client, "Contenue", "POLYGON((13 1,19 1,19 9,13 9,13 1))"),
+    ];
+    // Deux morceaux joints : leur limite commune, à 16, n'est pas un bord de la couche.
+    const polygones = [(await projectionRatio("POLYGON((12 -1,16 -1,16 11,12 11,12 -1))")).coordinates,
+      (await projectionRatio("POLYGON((16 -1,21 -1,21 11,16 11,16 -1))")).coordinates];
+    const v = await publierReference({ cle: "contrainte", polygones, publier: false });
+    await publierAvecEmprise(v.versionId, "POLYGON((-1 -1,21 -1,21 11,-1 11,-1 -1))");
+    const { body: fiche } = await auteur.client.get(API + "/couches/" + v.coucheId).expect(200);
+    const couche = { id: v.coucheId, version: v.versionId, empreinte: fiche.version.empreinte as string };
+    const id = await etudeVide(auteur.client);
+    await retenirZones(id, 2, [perimetre]);
+    for (const variante of variantes) {
+      await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")
+        .send({ requeteId: randomUUID(), entrees: { perimetre, variante, couche } }).expect(201);
+    }
+    const definition = definitionDeCritere(couche);
+    const intention: IntentionComparaison = {
+      format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante), criteres: [], profils: [],
+      contraintes: [
+        { id: "aucun", definition, controle: { type: "seuil", comparateur: "<=", seuil: 0, unite: "%" } },
+        { id: "tout", definition, controle: { type: "seuil", comparateur: ">=", seuil: 100, unite: "%" } },
+      ],
+    };
+    const { rows: [version] } = await pool.query("SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 2", [id]);
+    const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]));
+    const sceau = await transaction(ex => scellerComparaisonStudio05(ex, auteur.id,
+      { etudeId: id, revision: 3, configuration: version.configuration, sources: [] }, intention, admise));
+    expect(sceau.evaluation.variantes.map(x => x.contraintes.map(c => "motif" in c ? c.motif : c.etat))).toEqual([
+      ["satisfaite", "echouee"], ["seuil_indistinct", "echouee"], ["echouee", "satisfaite"],
+    ]);
+    expect(await transaction(ex => relireComparaisonStudio05(ex, auteur.id, sceau, "consultation", admise))).toEqual(sceau);
+  });
+
   it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {
     const auteur = await compte("gd-ratio-resultat@example.com");
     const zone = await auteur.client.post(API + "/zones").send({

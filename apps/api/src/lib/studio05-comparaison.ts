@@ -111,6 +111,7 @@ function detailsIssusDesPreuves(evaluation: ComparaisonEvaluee, preuves: Preuves
         return source !== undefined && source.etat !== "non_evaluee" && isDeepStrictEqual(ligne.preuve, source.preuve)
           && isDeepStrictEqual(ligne.portee, source.portee) && (!("valeur" in ligne) || (
             source.etat === "mesuree" && ligne.valeur === source.valeur && ligne.unite === source.unite
+              && ligne.precision === source.precision && ligne.exacte === source.exacte
           ));
       });
   });

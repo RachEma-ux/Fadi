@@ -40,7 +40,7 @@ export const definitionRatioVariante = {
 } as const;
 
 /** Polygone admis à la mesure, gardé en longitude et latitude : ses côtés y sont droits, comme dans GeoData. */
-const polygoneGeographique = (g: string) => `CASE WHEN (${polygoneMetrique(g)}) IS NOT NULL THEN ${g} END`;
+export const polygoneGeographique = (g: string) => `CASE WHEN (${polygoneMetrique(g)}) IS NOT NULL THEN ${g} END`;
 /** Aire de `a` au-delà du bord de `b` : un écart de l'ordre de l'arrondi des sommets ne compte pas. */
 const aireAuDela = (a: string, b: string) =>
   `ST_Area(ST_Transform(ST_Difference(${a}, ST_Buffer(${b}, ${definitionRatioVariante.ecartBordDegres})), 6933))`;

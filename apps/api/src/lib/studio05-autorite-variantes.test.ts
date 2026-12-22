@@ -3,6 +3,7 @@ import {
 } from "@parcours/domain-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Executeur } from "./geodata/acces.js";
+import type { BordVariante } from "./geodata/contrainte-variante.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05, type ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (Comparer, étape 3).
@@ -37,10 +38,12 @@ const resultat = (id: string, couverture: number | null = 1) => resultatDepuisRa
   entrees: { perimetre: { id: "p", revision: 2 }, variante: { id, revision: 1 }, couche }, mesure: mesureDe(VALEURS[id]!, couverture),
 });
 
+const BORDS: Record<string, BordVariante> = {};
 const query = vi.fn();
 const ex = { query } as unknown as Executeur;
 function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", couverture = 1 as number | null } = {}) {
   query.mockImplementation(async (sql: string, args: unknown[] = []) => {
+    if (sql.includes("distanceBord")) return { rows: [BORDS[String(args[1])] ?? { refuses: 0, distance: 0, contenue: false, distanceBord: 0 }] };
     if (sql.includes("geodata_espaces")) return { rows: [{ id: "esp" }] };
     if (sql.includes("geodata_zones")) {
       const id = String(args[0]);
@@ -50,7 +53,7 @@ function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", c
     return { rows: id === sans ? [] : [{ id: uuid[id], version_id: "v1", empreinte, resultat: resultat(id, couverture), emprise: "e".repeat(64) }] };
   });
 }
-const sceller = (autorite = admise, saisie = intention) => scellerComparaisonStudio05(ex, "a", contexte, saisie, autorite);
+const sceller = (autorite = admise, saisie: IntentionComparaison = intention) => scellerComparaisonStudio05(ex, "a", contexte, saisie, autorite);
 const motifs = async (...args: Parameters<typeof sceller>) =>
   (await sceller(...args)).evaluation.variantes.map(v => v.criteres[0] && "motif" in v.criteres[0] ? v.criteres[0].motif : v.criteres[0]?.etat ?? ("motif" in v ? v.motif : v.etat));
 
@@ -148,6 +151,60 @@ describe("autorité native des variantes", () => {
     pilote.couche.mockResolvedValue(ligneCouche);
     base({ sans: "vb" });
     expect(await relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).toEqual(occultee);
+  });
+
+  describe("contraintes dures", () => {
+    const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]));
+    const seuil = (comparateur: "<=" | ">=", valeur: number): IntentionComparaison => ({
+      ...intention, format: "studio.comparison-intent/2", criteres: [critere],
+      contraintes: [{ id: "k", definition: critere.definition, controle: { type: "seuil", comparateur, seuil: valeur, unite: "%" } }],
+    });
+    const lus = async (saisie: IntentionComparaison, autorite = admise) => (await sceller(autorite, saisie)).evaluation.variantes
+      .map(v => [v.etat, v.contraintes[0]!.etat, "motif" in v.contraintes[0]! ? v.contraintes[0].motif : null]);
+
+    it("écarte la variante au-delà du seuil, garde sa mesure et ne mesure qu'une fois pour le critère et la contrainte", async () => {
+      const { preuves, evaluation } = await sceller(admise, seuil("<=", 30));
+      expect(evaluation.variantes.map(v => [v.etat, v.contraintes[0]])).toEqual([
+        ["admissible", expect.objectContaining({ etat: "satisfaite", valeur: 20, precision: 0.03 })],
+        ["ecartee", expect.objectContaining({ etat: "echouee", valeur: 60, precision: 0.03, portee: { id: "p", revision: "2" } })],
+      ]);
+      expect(evaluation.profils[0]).toMatchObject({ classement: [], scores: [{ etat: "evaluee" }, { motif: "contrainte_echouee" }] });
+      expect(pilote.calcul).toHaveBeenCalledTimes(2);
+      expect(preuves[0]).toMatchObject({ contraintes: [{ preuve: { resultat: { id: uuid["va"], revision: "1" } } }] });
+    });
+
+    it("ne tranche pas dans la précision, sauf quand la géométrie établit 0 % ou 100 %", async () => {
+      expect(await lus(seuil("<=", 60.03))).toEqual([["admissible", "satisfaite", null], ["non_evaluee", "non_evaluee", "seuil_indistinct"]]);
+      VALEURS["va"] = 0; VALEURS["vb"] = 100;
+      try {
+        expect(await lus(seuil("<=", 0))).toEqual([["non_evaluee", "non_evaluee", "seuil_indistinct"], ["ecartee", "echouee", null]]);
+        BORDS["va"] = { refuses: 0, distance: null, contenue: false, distanceBord: null };
+        BORDS["vb"] = { refuses: 0, distance: 0, contenue: true, distanceBord: 1e-5 };
+        expect(await lus(seuil("<=", 0))).toEqual([["admissible", "satisfaite", null], ["ecartee", "echouee", null]]);
+        expect(await lus(seuil(">=", 100))).toEqual([["ecartee", "echouee", null], ["admissible", "satisfaite", null]]);
+      } finally { VALEURS["va"] = 20; VALEURS["vb"] = 60; delete BORDS["va"]; delete BORDS["vb"]; }
+    });
+
+    it("reste non évaluée sans méthode admise, sans mesure, ou pour une règle documentaire", async () => {
+      const refus = (motif: string) => ["non_evaluee", "non_evaluee", motif];
+      // La mesure admise ne suffit pas : le contrôle d'un seuil a sa propre admission.
+      expect(await lus(seuil("<=", 30), autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"])))).toEqual([refus("methode_indisponible"), refus("methode_indisponible")]);
+      const documentaire = { ...seuil("<=", 30), contraintes: [{ id: "k", definition: critere.definition, controle: { type: "documentaire" } }] } as IntentionComparaison;
+      expect(await lus(documentaire)).toEqual([refus("methode_indisponible"), refus("methode_indisponible")]);
+      base({ sans: "vb" });
+      expect(await lus(seuil("<=", 30))).toEqual([["admissible", "satisfaite", null], refus("resultat_introuvable")]);
+    });
+
+    it("relit une contrainte sans critère sous les droits courants, et refuse une mesure falsifiée", async () => {
+      const seule = { ...seuil("<=", 30), criteres: [], profils: [] };
+      const sceau = await sceller(admise, seule);
+      expect(await relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).toEqual(sceau);
+      const occultee = { etat: "non_evaluee", motif: "droit_indisponible" };
+      const falsifie = JSON.parse(JSON.stringify(sceau).replaceAll('"valeur":20', '"valeur":21'));
+      expect(await relireComparaisonStudio05(ex, "a", falsifie, "consultation", admise)).toEqual(occultee);
+      pilote.couche.mockResolvedValue(null);
+      expect(await relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).toEqual(occultee);
+    });
   });
 
   it("ne scelle aucune valeur quand un droit manque", async () => {

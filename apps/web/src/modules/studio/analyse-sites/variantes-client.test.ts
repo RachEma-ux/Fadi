@@ -4,7 +4,8 @@ const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 vi.mock("../../../lib/api", async importer => ({ ...await importer<typeof import("../../../lib/api")>(), ...api }));
 import { IntentionComparaisonSchema } from "@parcours/domain-model";
 import { ApiError } from "../../../lib/api";
-import { intentionDeSaisie, ligneVide, METHODE_PART_COUVERTE, ouvrirSaisie, saisieModifiee, saisieValide } from "./saisie-criteres";
+import { resumeContraintes } from "./ContraintesDures";
+import { CONTROLE_SEUIL, contrainteVide, intentionDeSaisie, ligneVide, METHODE_PART_COUVERTE, ouvrirSaisie, saisieModifiee, saisieValide } from "./saisie-criteres";
 import {
   controlerVariantes, definitionDeCouche, lancerMesures, mesuresDe, varianteDeZone, variantesActuelles, zoneEtudeDe, type MesureRefusee, type SourcesVariantes,
 } from "./variantes-client";
@@ -95,6 +96,29 @@ it("garde le motif de chaque refus et lance les mesures suivantes", async () => 
   ]);
   expect(api.apiRequest).toHaveBeenCalledTimes(2);
   expect(api.apiRequest.mock.calls[0]![0]).toBe("/studio05/api/studies/7/versions/4/mesures-variantes");
+});
+
+const contrainte = { ...contrainteVide("s"), definition: definitionDeCouche(couche), condition: "<=", seuil: "30" } as const;
+
+it("mesure une contrainte une fois son contrôle admis, sans relancer la mesure d'un critère sur la même couche", async () => {
+  const intention = intentionDeSaisie({ ...saisie, contraintes: [contrainte] });
+  expect(mesuresDe(intention, perimetre, sources).every(m => m.critereId === "k")).toBe(true);
+  const mesures = mesuresDe(intention, perimetre, { ...sources, methodes: [METHODE_PART_COUVERTE, CONTROLE_SEUIL] });
+  expect(mesures.map(m => m.critereId ?? m.contrainteId)).toEqual(["k", "k", "s", "s"]);
+  api.apiRequest.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiError(409, "variant_outside_study", "Dehors."));
+  const refus = await lancerMesures({ id: "7", revision: 4 }, mesures, new AbortController().signal);
+  expect(api.apiRequest).toHaveBeenCalledTimes(2);
+  expect(refus.map(r => [r.critereId ?? r.contrainteId, r.entrees.variante.id, r.motif])).toEqual([["k", "vb", "Dehors."], ["s", "vb", "Dehors."]]);
+});
+
+it("résume d'abord les contraintes à corriger, puis ce qui n'est pas respecté", () => {
+  const lecture = (...etats: ("echouee" | "non_evaluee" | "satisfaite")[]) => new Map([["s", { etats, resultats: [], couverte: true }]]);
+  expect(resumeContraintes([], new Map())).toBe("Aucune contrainte saisie");
+  expect(resumeContraintes([{ ...contrainte, retire: true }], new Map())).toBe("Aucune contrainte saisie");
+  expect(resumeContraintes([contrainte, contrainteVide("v")], lecture("echouee"))).toBe("À corriger : 1");
+  expect(resumeContraintes([contrainte], new Map())).toBe("Non évaluées : 1");
+  expect(resumeContraintes([contrainte], lecture("satisfaite", "echouee", "satisfaite"))).toBe("Non respectées : 1 · Respectées : 2");
+  expect(resumeContraintes([contrainte], lecture("satisfaite", "echouee", "non_evaluee"))).toBe("Non respectées : 1 · Non évaluées : 1");
 });
 
 it("lit la zone d'étude retenue, jamais une autre zone du contexte", () => {

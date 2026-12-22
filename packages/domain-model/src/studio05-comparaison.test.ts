@@ -416,6 +416,36 @@ it("évalue une contrainte dure numérique dans son unité, y compris au seuil d
     .toMatchObject({ etat: "ecartee", motif: "contrainte_echouee" });
 });
 
+it("ne tranche pas une contrainte dont le seuil reste dans la précision de la mesure", () => {
+  const [a, b] = preuves();
+  const lire = (comparateur: "<=" | ">=", valeur: number, precision?: number, seuil = 30, exacte?: number) => {
+    const contrainte = { ...contrainteDocumentaire, controle: { type: "seuil", comparateur, unite: "%", seuil } } as const;
+    const mesure = { ...decisionSatisfaite, etat: "mesuree", valeur, unite: "%", ...(precision === undefined ? {} : { precision }), ...(exacte === undefined ? {} : { exacte }) } as const;
+    const { variantes: lues } = evaluerComparaison(intention({ contraintes: [contrainte] }), [{ ...a, contraintes: [mesure] }, b]);
+    const lue = lues.find(({ scenario }) => scenario.id === a.scenario.id)!;
+    const [controle] = lue.contraintes;
+    return [lue.etat, controle!.etat, "motif" in controle! ? controle.motif : null, "valeur" in controle! ? controle.valeur : null];
+  };
+  const respectee = (valeur: number) => ["admissible", "satisfaite", null, valeur];
+  const refusee = (valeur: number) => ["ecartee", "echouee", null, valeur];
+  const indistincte = (valeur: number) => ["non_evaluee", "non_evaluee", "seuil_indistinct", valeur];
+  // La frontière est exacte : 30,02 et 29,98 sont à 0,02 du seuil, ce que l'addition flottante ne garantit pas.
+  expect(lire("<=", 29.97, 0.02)).toEqual(respectee(29.97));
+  expect(lire("<=", 29.98, 0.02)).toEqual(indistincte(29.98));
+  expect(lire("<=", 30.02, 0.02)).toEqual(indistincte(30.02));
+  expect(lire("<=", 30.0201, 0.02)).toEqual(refusee(30.0201));
+  expect(lire(">=", 30.0201, 0.02)).toEqual(respectee(30.0201));
+  expect(lire(">=", 29.97, 0.02)).toEqual(refusee(29.97));
+  // Un seuil nul ne se prouve pas avec une mesure arrondie ; une valeur exacte tranche.
+  expect(lire("<=", 0, 0.02, 0)).toEqual(indistincte(0));
+  expect(lire("<=", 0, 0, 0)).toEqual(respectee(0));
+  expect(lire("<=", 0, undefined, 0)).toEqual(respectee(0));
+  // Une valeur établie par la géométrie tranche aussi, malgré la précision de la mesure.
+  expect(lire("<=", 0, 0.02, 0, 0)).toEqual(respectee(0));
+  expect(lire(">=", 99.99, 0.02, 100, 100)).toEqual(respectee(99.99));
+  expect(lire(">=", 0, 0.02, 0.01, 0)).toEqual(refusee(0));
+});
+
 it("regroupe les ex æquo au même rang, sans départage par l’ordre d’affichage", () => {
   const resultat = evaluerComparaison(intention({ profils: [profil("uniforme", 50, 50)] }), preuves());
   expect(resultat.profils[0]?.classement).toHaveLength(1);

@@ -194,10 +194,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const mesures = useMemo(() => mesuresDe(intentionCourante, zoneEtude, sourcesVariantes),
     [intentionCourante, zoneEtude, sourcesVariantes]);
   // Seule une preuve absente se relance ; un refus déjà motivé attend un changement.
-  const mesuresManquantes = !criteresAEnregistrer && !contexte.modifie && mesures.some(({ critereId, entrees }) =>
-    sceauLu?.evaluation.variantes.some(({ scenario, criteres }) => scenario.id === entrees.variante.id
-      && criteres.some(c => c.critereId === critereId && c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
-    && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId
+  const mesuresManquantes = !criteresAEnregistrer && !contexte.modifie && mesures.some(({ critereId, contrainteId, entrees }) =>
+    sceauLu?.evaluation.variantes.some(({ scenario, criteres, contraintes }) => scenario.id === entrees.variante.id
+      && [...criteres.filter(c => c.critereId === critereId), ...contraintes.filter(c => c.contrainteId === contrainteId)]
+        .some(c => c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
+    && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId && refus.contrainteId === contrainteId
       && refus.entrees.variante.id === entrees.variante.id));
   const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
   const commandeEnregistrer = useRef<(() => void) | null>(null);

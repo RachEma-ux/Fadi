@@ -589,13 +589,13 @@ try {
     await sections.first().locator(".as-section-ligne").filter({ hasText: "À corriger" }).waitFor();
     assert.deepEqual(await sections.locator(":scope > summary .as-section-ligne").allTextContents(), [
       "À corriger : 2", "Évalués : 1 · Total 60 points", "Évalués : 2", "Résultats qualifiés : 2",
-      "Aucune contrainte vérifiée", "Sensibilité non évaluée", "Classement, pas conformité",
+      "Aucune contrainte saisie", "Sensibilité non évaluée", "Classement, pas conformité",
     ]);
     assert.deepEqual(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
       lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).map(ligne => ligne.textContent)), [],
     "Aucun résumé coupé à 390 px.");
     assert.equal(await scores.getByText("Admissibilité : Non évaluée", { exact: true }).count(), 2);
-    assert.equal(await panneau.getByText("Variante admissible", { exact: true }).count(), 0,
+    assert.equal(await panneau.getByText(/^(?:Variante admissible|Contraintes dures : )/).count(), 0,
       "Aucune admissibilité affirmée sans contrainte vérifiée.");
     const photos = async nom => {
       if (!OUT) return;
@@ -886,7 +886,12 @@ try {
     const ref = (id, revision = "1") => ({ id, revision });
     const sceller = intention => {
       const preuves = intention.variantes.map(choix => ({
-        ...choix, etat: "qualifiee", titre: zones.find(z => z.id === choix.scenario.id).nom, contraintes: [],
+        ...choix, etat: "qualifiee", titre: zones.find(z => z.id === choix.scenario.id).nom,
+        contraintes: intention.contraintes.map(({ id: contrainteId, definition }) => ({
+          contrainteId, definition, etat: "mesuree", valeur: mesurees.get(choix.scenario.id), unite: "%", precision: PRECISION,
+          preuve: { resultat: ref(`mesure-${choix.scenario.id}`), sources: [ref("source")], qualite: ref("qualite"), droits: [ref("droits")] },
+          portee: ref("z-etude", "2"),
+        })),
         criteres: intention.criteres.filter(c => c.definition).map(({ id: critereId, definition }) => {
           const valeur = mesurees.get(choix.scenario.id);
           return valeur === undefined ? { critereId, definition, etat: "non_evaluee", motif: "resultat_introuvable" } : {
@@ -1095,8 +1100,94 @@ try {
     assert.deepEqual(envois.map(e => e.mesure ? [e.mesure.variante.id, e.mesure.variante.revision] : "révision"), [["z-ouest", 3], ["z-est", 3], "révision"]);
     assert.equal(JSON.stringify(etudes.get("79").at(-2)), avant);
     assert.equal(await cartes.getByText(/^Zone révisée depuis/).count(), 0);
+
+    // Contraintes dures : un contrôle admis à part, un seuil saisi par la personne, jamais proposé.
+    const contraintes = panneau.getByTestId("studio05-contraintes-dures");
+    const ajouterContrainte = contraintes.getByRole("button", { name: "Ajouter une contrainte", exact: true });
+    await exact(resumeDe(contraintes), "Aucune contrainte saisie");
+    await deplier(contraintes);
+    await contraintes.getByText("Le contrôle des contraintes dures n’est pas encore admis.", { exact: true }).waitFor();
+    assert.equal(await ajouterContrainte.isDisabled(), true);
+    methodes = [...methodes, "seuil-emprise-couche-sur-variante/1"];
+    zones.push(zoneGeoData("z-sud", 1, "Implantation d’exemple sud"));
+    for (const [id, valeur] of [["z-ouest", 62.4], ["z-est", 12.5], ["z-sud", 21.07]]) valeurs.set(id, valeur);
+    await relire();
+    await deplier(contraintes);
+    await ajouterContrainte.click();
+    await exact(resumeDe(contraintes), "À corriger : 1");
+    await exact(resumeDe(criteres), "Évalués : 1 · Total 50 points");
+    const plis = contraintes.locator("details");
+    const deplierContrainte = async () => {
+      await deplier(contraintes);
+      if (!(await plis.first().evaluate(e => e.open))) await plis.first().locator(":scope > summary").click();
+    };
+    const seuil = contraintes.getByLabel("Seuil en %", { exact: true });
+    const condition = contraintes.getByRole("combobox", { name: "Condition", exact: true });
+    assert.deepEqual([await condition.inputValue(), await seuil.inputValue()], ["", ""], "Aucune condition ni aucun seuil proposé.");
+    for (const motif of ["Choisissez une couche, ou retirez cette contrainte.", "Choisissez « Au plus » ou « Au moins ».", "Saisissez un nombre de 0 à 100."]) {
+      await contraintes.getByText(motif, { exact: true }).waitFor();
+    }
+    assert.equal(await enregistrer(contraintes).isDisabled(), true);
+    await sansDebord();
+    await photos("17-contrainte-a-corriger");
+    await contraintes.getByRole("combobox", { name: "Couche et version", exact: true }).selectOption("couche-a");
+    await condition.selectOption("<=");
+    await seuil.fill("0");
+    await contraintes.getByText("Une variante qui touche la couche, ou presque, reste « Non évaluée ».", { exact: true }).waitFor();
+    await seuil.fill("30");
+    await exact(resumeDe(contraintes), "Non évaluées : 1");
+    await deplier(variantes);
+    await ajouter.click();
+    await choisir("C", "z-sud");
+    envois.length = 0;
+    await enregistrer(contraintes).click();
+    await panneau.getByText("Révision lue 8", { exact: true }).waitFor();
+    // Le critère et la contrainte lisent la même couche : trois mesures, pas six.
+    assert.equal(envois.filter(e => e.mesure).length, 3);
+    assert.deepEqual(envois.at(-1).comparaison.contraintes.map(c => c.controle), [{ type: "seuil", comparateur: "<=", seuil: 30, unite: "%" }]);
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
+    const carte = nom => cartes.locator("article").filter({ hasText: nom });
+    const lignesDe = async nom => (await carte(nom).locator("p").allTextContents()).map(t => t.replace(/\s/g, " "));
+    assert.deepEqual(await lignesDe("Implantation d’exemple ouest"), ["Écartée par une contrainte", "Couche d’exemple : 62,40 %, au plus 30 %"]);
+    assert.deepEqual(await lignesDe("Implantation d’exemple est"), ["Contraintes dures : respectées", "Score : 12,5 %", "Rang sur les critères : 2"]);
+    await deplierContrainte();
+    await contraintes.getByText("Non respectée. Cette variante est écartée.", { exact: true }).waitFor();
+    await contraintes.getByText("La source renseigne toute la zone d’étude.", { exact: true }).waitFor();
+    await sectionDe(variantes).evaluate(e => { e.open = false; });
+    await sansDebord();
+    await photos("18-variante-ecartee");
+
+    // Trop proche du seuil : ni écartée ni validée, et son classement reste suspendu.
+    const reprendre = async (nouveau, revision, ...lues) => {
+      for (const [id, valeur] of lues) valeurs.set(id, valeur);
+      await deplierContrainte();
+      await seuil.fill(nouveau);
+      await enregistrer(contraintes).click();
+      await panneau.getByText(`Révision lue ${revision}`, { exact: true }).waitFor();
+    };
+    await reprendre("30,5", 9, ["z-ouest", 25], ["z-est", 30.52], ["z-sud", 60]);
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Non évaluées : 1");
+    assert.deepEqual(await lignesDe("Implantation d’exemple est"),
+      ["Admissibilité : Non évaluée", "Une contrainte dure reste non évaluée.", "Couche d’exemple : 30,52 %, au plus 30,5 %"]);
+    await deplierContrainte();
+    await contraintes.getByText("La mesure est trop proche du seuil pour trancher.", { exact: true }).waitFor();
+    await sansDebord();
+    await photos("19-trop-proche-du-seuil");
+    await reprendre("30", 10, ["z-est", 25.06]);
+    // À la relecture, la section et chacune de ses contraintes sont pliées, avec leur résumé.
+    await ouvrir("79", "Étude des variantes");
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
+    assert.equal(await contraintes.locator("details[open]").count(), 0);
+    await deplier(contraintes);
+    await exact(contraintes.locator("details .as-section-ligne"), "Au plus 30 % · Non respectées : 1");
+    // Un retrait s'annule jusqu'à l'enregistrement.
+    await deplierContrainte();
+    await contraintes.getByRole("button", { name: "Retirer cette contrainte", exact: true }).click();
+    await exact(resumeDe(contraintes), "Aucune contrainte saisie");
+    await contraintes.getByRole("button", { name: "Rétablir cette contrainte", exact: true }).click();
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
     zones[1] = zoneGeoData("z-ouest", 4, "Implantation d’exemple ouest");
-    console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus et zone révisée vérifiés.");
+    console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus, zone révisée et contraintes dures vérifiés.");
 
     // Même écran en anglais, sans texte d'interface resté en français.
     await variantesPage.evaluate(() => localStorage.setItem("fadi.langue", "en"));
@@ -1110,12 +1201,15 @@ try {
     await variantes.getByText("This area is now at revision 4.", { exact: true }).waitFor();
     await panneau.getByRole("button", { name: "Compare with the current area", exact: true }).waitFor();
     await criteres.getByText("Measurement, optional", { exact: true }).waitFor();
+    await panneau.getByText("Ruled out by a constraint", { exact: true }).waitFor();
+    await deplierContrainte();
+    await contraintes.getByText("Not met. This variant is ruled out.", { exact: true }).waitFor();
     const interfaceAnglaise = await panneau.evaluate(element => {
       const copie = element.cloneNode(true);
       for (const donnee of copie.querySelectorAll('[translate="no"]')) donnee.remove();
       return copie.textContent;
     });
-    assert.doesNotMatch(interfaceAnglaise, /variantes? |mesures? |précision|égalité|révision|repère|poids/i);
+    assert.doesNotMatch(interfaceAnglaise, /variantes? |mesures? |précision|égalité|révision|repère|poids|contrainte|seuil/i);
     if (OUT) for (const width of [1280, 390]) await photo(variantesPage, "15-anglais", "en", width);
   } finally {
     await variantesPage.close();

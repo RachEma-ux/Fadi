@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { ZoneGeoData } from "./contexte-terrain";
 import { MComparaison as M } from "./messages";
-import type { SaisieCriteres, VarianteChoisie } from "./saisie-criteres";
+import { CONTROLE_SEUIL, type SaisieCriteres, type VarianteChoisie } from "./saisie-criteres";
 
 /** Couche surfacique publiée et qualifiée, à une version exacte. */
 export interface CoucheMesurable {
@@ -104,31 +104,31 @@ export function zoneEtudeDe(selection: SelectionContexteStudio05 | null): ZoneEt
   return zone && Number.isSafeInteger(revision) && revision > 0 ? { id: zone.id, revision } : null;
 }
 
-/** Une mesure à lancer, et ce qu'elle renseigne. */
-export interface MesureDemandee {
-  critereId: string;
-  entrees: EntreesRatioVariante;
-}
+/** Une mesure à lancer, et le critère ou la contrainte qu'elle renseigne. */
+export type MesureDemandee = { entrees: EntreesRatioVariante }
+  & ({ critereId: string; contrainteId?: never } | { contrainteId: string; critereId?: never });
 
-export interface MesureRefusee extends MesureDemandee {
-  /** `null` : le serveur n'a pas répondu de motif. */
-  code: string | null;
-  motif: string;
-}
+/** `code` : `null` quand le serveur n'a pas répondu de motif. */
+export type MesureRefusee = MesureDemandee & { code: string | null; motif: string };
 
 const memeReference = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
 
-/** Mesures d'une intention : chaque critère relié à une couche consultable, sur chaque variante. */
+/** Mesures d'une intention : chaque critère et chaque contrainte reliés à une couche consultable, sur chaque variante. */
 export function mesuresDe(
   intention: IntentionComparaison | null | undefined, perimetre: ZoneEtude | null, sources: SourcesVariantes | null,
 ): MesureDemandee[] {
   if (!intention || !perimetre || !sources) return [];
-  return intention.criteres.flatMap(({ id: critereId, definition }) => {
+  const demandeurs = [
+    ...intention.criteres.map(({ id, definition }) => ({ demandeur: { critereId: id }, definition })),
+    ...intention.contraintes.filter(({ controle }) => controle.type === "seuil" && sources.methodes.includes(CONTROLE_SEUIL))
+      .map(({ id, definition }) => ({ demandeur: { contrainteId: id }, definition })),
+  ];
+  return demandeurs.flatMap(({ demandeur, definition }) => {
     const cible = definition && coucheDuCritere(definition);
     const couche = cible && sources.couches.find(c => c.id === cible.id && c.empreinte === cible.empreinte);
     if (!couche || !definition || !sources.methodes.some(methode => definition.id.startsWith(methode + ":"))) return [];
     return intention.variantes.map(({ scenario }) => ({
-      critereId,
+      ...demandeur,
       entrees: {
         perimetre: { id: perimetre.id, revision: perimetre.revision },
         variante: { id: scenario.id, revision: Number(scenario.revision) },
@@ -138,12 +138,23 @@ export function mesuresDe(
   });
 }
 
-/** Lance les mesures sur la révision enregistrée. Une mesure refusée garde son motif et n'arrête pas les autres. */
+/**
+ * Lance les mesures sur la révision enregistrée. Une mesure refusée garde son motif et n'arrête pas les autres. La même
+ * mesure, demandée par un critère et par une contrainte, part une seule fois.
+ */
 export async function lancerMesures(
   etude: { id: string; revision: number }, mesures: readonly MesureDemandee[], signal: AbortSignal,
 ): Promise<MesureRefusee[]> {
   const refus: MesureRefusee[] = [];
+  const parEntrees = new Map<string, Pick<MesureRefusee, "code" | "motif"> | null>();
   for (const mesure of mesures) {
+    const cle = JSON.stringify(mesure.entrees);
+    const connu = parEntrees.get(cle);
+    if (connu !== undefined) {
+      if (connu) refus.push({ ...mesure, ...connu });
+      continue;
+    }
+    parEntrees.set(cle, null);
     try {
       await apiRequest<unknown>(
         "/studio05/api/studies/" + encodeURIComponent(etude.id) + "/versions/" + etude.revision + "/mesures-variantes", {
@@ -153,7 +164,9 @@ export async function lancerMesures(
     } catch (erreur) {
       signal.throwIfAborted();
       const connue = erreur instanceof ApiError && erreur.status >= 400 && erreur.status < 500 ? erreur : null;
-      refus.push({ ...mesure, code: connue?.code ?? null, motif: connue?.serverMessage ?? M.mesure.echec });
+      const refuse = { code: connue?.code ?? null, motif: connue?.serverMessage ?? M.mesure.echec };
+      parEntrees.set(cle, refuse);
+      refus.push({ ...mesure, ...refuse });
     }
   }
   return refus;

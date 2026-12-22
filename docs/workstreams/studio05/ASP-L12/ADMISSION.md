@@ -13,6 +13,6 @@ Limites de l’admission :
 - ce n’est ni un contrôle du règlement, ni une conformité ;
 - toute modification du calcul ou de la définition exige une révision 2 et une nouvelle décision.
 
-Depuis l’étape 4b, la définition a reçu une seule phrase, dans `egalite` : la preuve que deux variantes nettement distinctes n’ont jamais le même rang (étape 5b). Elle ne change ni la règle ni le calcul.
+Depuis l’étape 4b, la définition a reçu une seule phrase, dans `egalite` : la preuve que deux variantes nettement distinctes n’ont jamais le même rang (étape 5b). Elle ne change ni la règle ni le calcul. Le coordinateur du projet a confirmé le 22 décembre 2026, à 8 h 28 (Zurich), que l’admission porte sur ce texte de l’étape 5b (arbre `e971b609a92d789a73244ee1409cad372249a11e`).
 
 Le texte admis est `definitionRatioVariante` (`apps/api/src/lib/geodata/ratio-variante.ts`). Un essai en fige l’empreinte.

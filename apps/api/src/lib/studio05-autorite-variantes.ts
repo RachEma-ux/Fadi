@@ -1,6 +1,6 @@
 import {
-  choixDeVariante, coucheDuCritere, mesureDeVariante, METHODE_RATIO_VARIANTE,
-  type IntentionComparaison, type MesureRatioVariante, type PreuveCritereComparaison, type PreuvesComparaison,
+  choixDeVariante, coucheDuCritere, mesureDeVariante, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE,
+  type IntentionComparaison, type MesureRatioVariante, type PreuveContrainteComparaison, type PreuveCritereComparaison, type PreuvesComparaison,
   type ResultatEtude, type RevisionEtude,
 } from "@parcours/domain-model";
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import { calculerRatioVariante } from "../routes/geodata/ratio-variante.js";
 import { requete, type Executeur } from "./geodata/acces.js";
+import { lirePartCertaine } from "./geodata/contrainte-variante.js";
 import { definitionRatioSpatial, toleranceAire } from "./geodata/ratio-spatial.js";
 import type { AutoriteComparaisonStudio05, ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
@@ -20,9 +21,11 @@ type MotifCritere = Extract<PreuveCritereComparaison, { etat: "non_evaluee" }>["
 type Zone = { id: string; revision: number };
 
 const METHODE = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}`;
+const CONTROLE_SEUIL = `${METHODE_SEUIL_VARIANTE.id}/${METHODE_SEUIL_VARIANTE.revision}`;
 
 /**
- * Méthodes admises à départager des variantes. Chaque ajout suit une décision écrite, après relecture et essais.
+ * Méthodes admises à départager des variantes ou à contrôler une contrainte dure. Chaque ajout suit une décision écrite,
+ * après relecture et essais.
  * Une méthode absente rend ses critères « non évalués » avec le motif « méthode indisponible ».
  */
 export const METHODES_ADMISES: ReadonlySet<string> = new Set([
@@ -130,15 +133,38 @@ async function capturer(
       preuves.push({ ...choix, etat: "non_evaluee", motif: "revision_incompatible" });
       continue;
     }
+    // Un critère et une contrainte sur la même couche lisent la même mesure, recalculée une seule fois.
+    const lues = new Map<string, Mesure | MotifCritere>();
+    const lire = async (definition: RevisionEtude) => {
+      const cle = JSON.stringify([definition.id, definition.revision]);
+      const lue = lues.get(cle) ?? await lireMesure(ex, utilisateur, contexte.etudeId, perimetre, zone, definition, admises);
+      lues.set(cle, lue);
+      return lue;
+    };
     const criteres: PreuveCritereComparaison[] = [];
     for (const { id: critereId, definition } of intention.criteres) {
       if (!definition) continue;
-      const mesure = await lireMesure(ex, utilisateur, contexte.etudeId, perimetre, zone, definition, admises);
+      const mesure = await lire(definition);
       criteres.push(typeof mesure === "string"
         ? { critereId, definition, etat: "non_evaluee", motif: mesure }
         : { critereId, definition, ...mesure });
     }
-    preuves.push({ ...choix, etat: "qualifiee", titre: zone.nom.trim() || zone.id, criteres, contraintes: [] });
+    const contraintes: PreuveContrainteComparaison[] = [];
+    for (const { id: contrainteId, definition, controle } of intention.contraintes) {
+      // Le contrôle d'un seuil s'admet à part de sa mesure ; une règle documentaire n'a pas encore d'autorité.
+      const mesure = controle.type === "seuil" && admises.has(CONTROLE_SEUIL) ? await lire(definition) : "methode_indisponible";
+      if (typeof mesure === "string") {
+        contraintes.push({ contrainteId, definition, etat: "non_evaluee", motif: mesure });
+        continue;
+      }
+      const { valeur, unite, precision, preuve, base } = mesure;
+      const exacte = await lirePartCertaine(ex, espace, zone, coucheDuCritere(definition)!.id, mesure);
+      contraintes.push({
+        contrainteId, definition, etat: "mesuree", valeur, unite, precision, ...(exacte === null ? {} : { exacte }),
+        preuve, portee: base.perimetre,
+      });
+    }
+    preuves.push({ ...choix, etat: "qualifiee", titre: zone.nom.trim() || zone.id, criteres, contraintes });
   }
   return preuves;
 }
@@ -153,19 +179,22 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
      * comparaison scellée reste lisible à la révision qu'elle désigne.
      */
     async autoriser(ex, utilisateur, preuve, usages) {
-      const mesures = preuve.criteres.filter(c => c.etat === "qualifiee");
+      const mesures = [
+        ...preuve.criteres.filter(c => c.etat === "qualifiee").map(c => ({ ...c, perimetre: c.base.perimetre })),
+        ...preuve.contraintes.filter(c => c.etat === "mesuree").map(c => ({ ...c, perimetre: c.portee })),
+      ];
       if (mesures.length === 0) return true;
       const espace = await espacePersonnel(ex, utilisateur);
       if (!espace) return false;
       for (const mesure of mesures) {
         const cible = coucheDuCritere(mesure.definition);
-        const [source] = mesure.base.sources;
+        const [source] = mesure.preuve.sources;
         if (!cible || !source) return false;
         const [ligne] = await requete<{ resultat: ResultatEtude }>(`
           SELECT r.resultat FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
            WHERE r.id::text = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4 AND r.zone_revision::text = $5
              AND r.variante_id = $6 AND r.variante_revision::text = $7 AND r.couche_id = $8 AND r.version_id = $9 AND r.empreinte = $10`,
-        [mesure.preuve.resultat.id, utilisateur, METHODE, mesure.base.perimetre.id, mesure.base.perimetre.revision,
+        [mesure.preuve.resultat.id, utilisateur, METHODE, mesure.perimetre.id, mesure.perimetre.revision,
           preuve.scenario.id, preuve.scenario.revision, cible.id, source.id, source.revision], ex);
         const lue = ligne && mesureDeVariante(ligne.resultat);
         if (!lue || lue.pourcentage !== mesure.valeur || lue.precision !== mesure.precision) return false;

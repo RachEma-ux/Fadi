@@ -6,6 +6,6 @@
 
 Les variantes, les couches et les mesures passent par `variantes-client.ts` et `VariantesEtude.tsx`.
 
-La méthode `emprise-couche-sur-variante/1` est admise ([décision](ADMISSION.md)) : modifier son calcul ou sa définition demande une révision 2. Suite : définir les contraintes dures.
+La méthode `emprise-couche-sur-variante/1` est admise ([décision](ADMISSION.md)) : modifier son calcul ou sa définition demande une révision 2. Les contraintes dures (`ContraintesDures.tsx`, `contrainte-variante.ts`) attendent leur propre décision : ajouter `seuil-emprise-couche-sur-variante/1` à `METHODES_ADMISES`, après relecture, et figer sa définition par un essai.
 
 Missions : [serveur](../../../../analyses/missions/voie-d-asp-l12-contrat-serveur-mission.md) et [web](../../../../analyses/missions/voie-d-asp-l12-web-mission.md) · [État](STATUS.md)

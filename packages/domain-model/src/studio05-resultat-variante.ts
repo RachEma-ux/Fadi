@@ -7,6 +7,8 @@ import { EntreesRatioSchema, MesureRatioSchema, valeursDuRatio } from "./studio0
  * est une zone GeoData ; le périmètre d'étude est commun à toutes. Le client désigne des révisions, jamais une valeur.
  */
 export const METHODE_RATIO_VARIANTE: RevisionEtude = { id: "emprise-couche-sur-variante", revision: "1" };
+/** Contrôle d'une contrainte dure par un seuil sur cette mesure. Il a sa propre définition et sa propre admission. */
+export const METHODE_SEUIL_VARIANTE = { id: "seuil-emprise-couche-sur-variante", revision: "1" } as const;
 
 const { zone, couche } = EntreesRatioSchema.shape;
 export const EntreesRatioVarianteSchema = z.strictObject({ perimetre: zone, variante: zone, couche })
