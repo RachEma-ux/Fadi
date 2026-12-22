@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { changerModeEtVue, changerPalette } from "./lib-studio05-presentation.mjs";
+import { listeFamilles, ouvrirAuPassage, ouvrirSection } from "./lib-sections-pliees.mjs";
 const OUT = process.env.OUT ?? "";
 /** Modèle Studio 05 du dépôt : les comparaisons simulées sont évaluées par lui, sans copie de ses règles. */
 const chargerModele = async () => {
@@ -41,6 +42,8 @@ try {
     return true;
   };
   const servicesDeRecette = async (p) => {
+    // Sections pliées de Cadrer et Données (règle du 22.12.2026) : la recette y agit, elle les ouvre à leur apparition.
+    await ouvrirAuPassage(p, "details[data-cadrer-section], details[data-donnees-section]");
     // ASP-L11 : le panneau Études liste aussi les sources de scénarios (Sandbox, Dessin) ; aucune ici.
     await p.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
     await p.route("**/auth/me", (r) =>
@@ -116,12 +119,6 @@ try {
   assert.deepEqual(lecturesProjet, [], "Une ouverture directe doit rester indépendante du projet.");
   await direct.close();
 
-/** Ouvre une section pliée (SectionPliee) avant d'y agir ; sans effet si elle l'est déjà. */
-async function ouvrirSection(section) {
-  await section.waitFor();
-  if (!await section.evaluate((d) => d.open)) await section.locator(":scope > summary").click();
-}
-
   await page.goto(
     (process.env.BASE_URL ?? "http://localhost:3001") + "/studio/console",
   );
@@ -170,7 +167,12 @@ async function ouvrirSection(section) {
   await tabs.getByRole("link", { name: /Présenter/ }).click();
   const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
   const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
-  await panneauModes.getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
+  // Représentation est pliée par défaut ; son résumé dit l'état (règle du 22.12.2026), le corps se lit une fois ouvert.
+  const representationModes = panneauModes.locator('details[data-presenter-section="representation"]');
+  assert.equal(await representationModes.locator(":scope > summary .as-section-ligne").innerText(), "Aucun résultat disponible pour cette étude.");
+  assert.equal(await representationModes.evaluate((d) => d.open), false);
+  await ouvrirSection(representationModes);
+  await representationModes.locator(".as-section-corps").getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
   const texteLegendeNonQualifiee = "Légende analytique non qualifiée";
   await panneauModes.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
   assert.equal(await panneauModes.locator("li").count(), 10);
@@ -182,7 +184,11 @@ async function ouvrirSection(section) {
   const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
   // GDE-L12b : sans zone d'étude retenue, Vues renvoie à Cadrer ; aucune vue ni diagramme n'est proposé, et la
   // légende analytique n'est pas annoncée sans diagramme (maquette v2 visée le 22.12.2026).
-  await panneauVues.getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  const representationVues = panneauVues.locator('details[data-presenter-section="representation"]');
+  await representationVues.locator(":scope > summary .as-section-ligne").getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  assert.equal(await representationVues.evaluate((d) => d.open), false);
+  await representationVues.evaluate((d) => { d.open = true; });
+  await representationVues.locator(".as-section-corps").getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
   assert.equal(await panneauVues.getByRole("link", { name: "Aller à Cadrer", exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=cadrer");
   assert.equal(await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
   assert.equal(await panneauVues.locator("select").count(), 0);
@@ -293,15 +299,26 @@ async function ouvrirSection(section) {
     }
     await tabs.getByRole("link", { name: /Analyser/ }).click();
     await module.locator(".as-analysis h1").waitFor();
-    const toggle = module.getByRole("button", { name: "Familles d’analyse" });
+    // Règle du 22.12.2026 : la liste des familles est une section pliée par défaut, son résumé dit la famille courante.
+    const section = module.locator('details[data-analyser-section="familles"]');
+    const toggle = section.locator(":scope > summary");
+    const resumeFamille = toggle.locator(".as-section-ligne");
     const list = module.locator("#as-liste-familles");
+    const ouverte = () => section.evaluate((d) => d.open);
+    assert.equal(await ouverte(), false);
+    assert.equal(await list.isVisible(), false);
+    assert.match(await resumeFamille.innerText(), /^\d\d · \S/);
     if (width > 850) {
-      assert.equal(await toggle.isVisible(), false);
+      await toggle.click();
+      await list.waitFor();
       assert.equal(await list.getByRole("button").count(), 16);
+      // Sur écran large, un choix laisse la liste ouverte ; le résumé suit la famille choisie.
+      await list.getByRole("button").last().click();
+      assert.equal(await module.locator("h1").innerText(), "Synthèse et rapport");
+      assert.equal(await ouverte(), true);
+      assert.equal(await resumeFamille.innerText(), "16 · Synthèse et rapport");
       continue;
     }
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(await list.isVisible(), false);
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
@@ -319,9 +336,12 @@ async function ouvrirSection(section) {
     assert.equal(await list.getByRole("button").count(), 16);
     await list.getByRole("button").last().tap();
     assert.equal(await module.locator("h1").innerText(), "Synthèse et rapport");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    // Sur écran étroit, un choix replie la liste (la scène redevient visible) et rend le focus au résumé.
+    assert.equal(await ouverte(), false);
+    assert.equal(await resumeFamille.innerText(), "16 · Synthèse et rapport");
     assert.ok(await toggle.evaluate((el) => el === document.activeElement));
     await page.keyboard.press("Space");
+    assert.equal(await ouverte(), true);
     await page.keyboard.press("Tab");
     assert.ok(
       await list
@@ -331,7 +351,9 @@ async function ouvrirSection(section) {
     );
     await page.keyboard.press("Enter");
     assert.equal(await module.locator("h1").innerText(), "Sources et qualité");
+    assert.equal(await ouverte(), false);
     await toggle.press("Enter");
+    assert.equal(await ouverte(), true);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     assert.equal(await list.isVisible(), false);
@@ -1746,7 +1768,7 @@ async function ouvrirSection(section) {
     const copiesHistoriques = [];
     for (const indice of [0, 1]) {
       await navigation.getByRole("link", { name: /Analyser/ }).click();
-      await cadrer.locator("#as-liste-familles").getByRole("button").nth(indice).click();
+      await (await listeFamilles(cadrer)).getByRole("button").nth(indice).click();
       await navigation.getByRole("link", { name: /Cadrer/ }).click();
       await choisir.selectOption(id);
       await revision.fill("1");
@@ -2364,7 +2386,7 @@ async function ouvrirSection(section) {
     ]).then(([r]) => r);
     async function parcelles() {
       await onglet(/Analyser/);
-      await studio.locator("#as-liste-familles").getByRole("button", { name: /Parcelles et repères/ }).click();
+      await (await listeFamilles(studio)).getByRole("button", { name: /Parcelles et repères/ }).click();
       await parr.getByRole("combobox", { name: "Site", exact: true }).selectOption({ label: "Site du contexte / 4" });
       await parr.getByRole("button", { name: "Retenir la référence", exact: true }).waitFor();
     }
@@ -2420,7 +2442,6 @@ async function ouvrirSection(section) {
     });
     await contextePage.emulateMedia({ media: null });
 
-    const famillesSituation = studio.locator("#as-liste-familles");
     const situation = studio.getByRole("region", { name: "Situation", exact: true });
     const etatSituation = situation.getByRole("status");
     const vueSituation = studio.locator('.as-page[data-onglet="analyser"] .as-controls label')
@@ -2431,7 +2452,7 @@ async function ouvrirSection(section) {
     const tracesSituation = () => contoursSituation.locator("path").evaluateAll(traces =>
       traces.map(trace => trace.getAttribute("d")),
     );
-    await famillesSituation.getByRole("button", { name: /^01\b/ }).click();
+    await (await listeFamilles(studio)).getByRole("button", { name: /^01\b/ }).click();
     await imageSituation.waitFor({ state: "visible" });
     assert.equal(await vueSituation.inputValue(), "Plan 2D");
     assert.equal(await contoursSituation.getAttribute("data-zone"), zone.id);
@@ -2480,7 +2501,7 @@ async function ouvrirSection(section) {
     await etatSituation.filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
     assert.equal(await imageSituation.count(), 0);
     assert.equal(await legendeSituation.count(), 0);
-    await famillesSituation.getByRole("button", { name: /Parcelles et repères/ }).click();
+    await (await listeFamilles(studio)).getByRole("button", { name: /Parcelles et repères/ }).click();
     await onglet(/Cadrer/);
     await nom.fill("Saisie locale conservée");
     assert.equal((await sauvegarde("PUT")).status(), 422);

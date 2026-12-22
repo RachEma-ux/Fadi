@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { listeFamilles, ouvrirSection } from "./lib-sections-pliees.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -35,15 +36,18 @@ try {
     await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=analyser");
     const studio = page.locator(".analyse-sites");
     const ouvrir = async nom => {
-      const bascule = studio.locator(".as-familles-bascule");
-      if (await bascule.isVisible() && await bascule.getAttribute("aria-expanded") === "false") await bascule.click();
-      await studio.locator("#as-liste-familles").getByRole("button", { name: nom }).click();
+      await (await listeFamilles(studio)).getByRole("button", { name: nom }).click();
+      // Les familles du soleil remontent la carte, pliée : la rouvrir avant d'y agir.
+      if (/Trajectoires|Ombres/.test(String(nom))) await ouvrirSection(carte);
     };
     const soleil = studio.locator('article[aria-label="Emplacement de calcul"]');
     const capture = async nom => { if (OUT) await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); if (OUT) await page.screenshot({ path: `${OUT}/${nom}-${largeur}.png`, fullPage: true }); };
 
     // Motif plié (maquette validée le 22.12.2026) : sections pliées par défaut, résumé d'une ligne toujours visible.
-    const section = titre => soleil.locator("details.as-section-pliee").filter({ has: page.locator("summary .as-section-titre", { hasText: new RegExp("^" + titre + "$") }) });
+    // La carte elle-même est une section pliée (règle du 22.12.2026) ; ses sections internes sont comptées à part.
+    const carte = soleil.locator('details[data-analyser-section="emplacement"]');
+    const internes = carte.locator(".as-section-corps details.as-section-pliee");
+    const section = titre => internes.filter({ has: page.locator("summary .as-section-titre", { hasText: new RegExp("^" + titre + "$") }) });
     const deplier = async titre => { if (await section(titre).getAttribute("open") === null) await section(titre).locator("summary").click(); };
     const replier = async titre => { if (await section(titre).getAttribute("open") !== null) await section(titre).locator("summary").click(); };
     const resume = titre => section(titre).locator("summary .as-section-ligne");
@@ -52,9 +56,12 @@ try {
     const lignes = soleil.getByRole("table").locator("tbody tr");
 
     // Saisie libre sans emplacement : tout est plié, contrôles désactivés et « Non évalué ».
-    await soleil.getByText("Coordonnées saisies, sans site de l’étude.", { exact: true }).waitFor();
-    assert.equal(await soleil.locator("details.as-section-pliee").count(), 4);
-    assert.equal(await soleil.locator("details.as-section-pliee[open]").count(), 0);
+    await carte.locator(":scope > summary .as-section-ligne").filter({ hasText: /^Coordonnées saisies, sans site de l’étude\.$/ }).waitFor();
+    assert.equal(await carte.getAttribute("open"), null);
+    await ouvrirSection(carte);
+    await carte.locator(".as-section-corps > p").filter({ hasText: /^Coordonnées saisies, sans site de l’étude\.$/ }).waitFor();
+    assert.equal(await internes.count(), 4);
+    assert.equal(await internes.and(page.locator("[open]")).count(), 0);
     assert.equal(await resume("Emplacement").textContent(), "Non évalué");
     assert.equal(await resume("Course du soleil").textContent(), "Non évalué");
     assert.equal(await soleil.getByRole("button", { name: "Calculer la trajectoire sur une heure" }).count(), 0);
@@ -136,7 +143,7 @@ try {
     await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     await ouvrir(/Trajectoires solaires/);
     await resume("Emplacement").filter({ hasText: /^Site de recette, version 4 · 39[.,]74 ; -105[.,]18 · nord non renseigné$/ }).waitFor();
-    assert.equal(await soleil.locator("details.as-section-pliee[open]").count(), 0);
+    assert.equal(await internes.and(page.locator("[open]")).count(), 0);
     // Le site n'a pas de fuseau connu : non évalué, aucun défaut.
     assert.match(await resume("Date et heure").textContent(), / · fuseau non évalué$/);
     assert.equal(await resume("Course du soleil").textContent(), "Non évalué");

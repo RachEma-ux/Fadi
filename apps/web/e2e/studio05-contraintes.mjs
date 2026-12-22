@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { changerModeEtVue } from "./lib-studio05-presentation.mjs";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -128,10 +129,7 @@ async function ouvrirEtude(page, module, t, journal) {
 
 async function famille(module, numero) {
   await module.locator('nav a[href*="onglet=analyser"]').click();
-  const bouton = module.locator("#as-liste-familles button").filter({ hasText: numero + " · " });
-  await bouton.or(module.locator(".as-familles-bascule:visible")).first().waitFor();
-  if (!(await bouton.isVisible())) await module.locator(".as-familles-bascule").click();
-  await bouton.click();
+  await (await listeFamilles(module)).locator("button").filter({ hasText: numero + " · " }).click();
 }
 
 async function recette(browser, langue, viewport) {
