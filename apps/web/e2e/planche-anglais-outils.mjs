@@ -2,6 +2,7 @@
  * Planche en anglais, lot A : captures de la barre d'aide et du panneau Instructeur, en anglais, à 390 px (téléphone)
  * et à 1280 px (bureau), pour une dizaine d'outils. Vérifie que rien n'est coupé : la consigne de la barre d'aide et
  * chaque ligne de l'Instructeur tiennent dans leur boîte (pas de débordement horizontal, pas de points de suspension).
+ * En-tête commun des panneaux flottants : titre sur la marge du contenu, croix de 44 px à droite, dans le panneau.
  * À jouer sur une instance locale jetable.
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/planche-anglais-outils.mjs
@@ -46,6 +47,22 @@ const coupes = (page, zone) =>
     return out;
   }, zone);
 
+/** En-tête d'un panneau : même marge que le contenu à gauche et à droite, croix de 44 px entièrement dans le panneau. */
+async function tete(page, largeur, id, bouton = page.locator(`[data-planche-panneau-icone="${id}"]`)) {
+  const panneau = page.locator(`[data-planche-panneau="${id}"]`);
+  if ((await panneau.count()) === 0) await bouton.click();
+  await panneau.waitFor({ timeout: 5000 });
+  const m = await panneau.evaluate((p) => {
+    const boite = (e) => e.getBoundingClientRect();
+    const t = p.querySelector(":scope > .canevas-panneau-tete"), croix = t.querySelector(".canevas-fermer");
+    const marge = parseFloat(getComputedStyle(t).paddingLeft);
+    return { marge, titre: boite(t.querySelector("h3")).left - boite(t).left, icone: boite(t).right - boite(croix.querySelector("svg")).right, bouton: boite(t).right - boite(croix).right, l: boite(croix).width, h: boite(croix).height };
+  });
+  check(`${largeur} px · en-tête « ${id} » : titre et croix sur la marge du contenu, cible de 44 px`,
+    Math.abs(m.titre - m.marge) <= 1 && Math.abs(m.icone - m.marge) <= 1 && m.bouton >= 0 && m.l >= 44 && m.h >= 44, JSON.stringify(m));
+  await panneau.locator(".canevas-fermer").first().click();
+}
+
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   for (const l of LARGEURS) {
@@ -82,6 +99,12 @@ try {
       await page.screenshot({ path: `${OUT}/${l.nom}-${id}.png` });
       await page.locator('[data-planche-panneau-icone="instructeur"]').click();
     }
+    // Au téléphone, les options d'un outil (Décalage) recouvrent le bouton Agents : revenir à la sélection d'abord.
+    await page.locator('[data-planche-outil="selection"]').first().click();
+    await page.waitForFunction(() => window.fadiPlanche.outil() === "selection", null, { timeout: 5000 });
+    await tete(page, l.nom, "instructeur");
+    await tete(page, l.nom, "info-entite");
+    await tete(page, l.nom, "agents", page.locator("[data-planche-bouton-agents]"));
     await ctx.close();
   }
 } finally {
