@@ -20,6 +20,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -34,7 +35,7 @@ const check = (nom, ok, detail = "") => {
 const EMAIL = `designer-presentation-${Date.now()}@example.com`;
 const MOT_DE_PASSE = "planche-designer-presentation-ci-123";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
