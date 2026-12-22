@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { affectationsMetreClasse, calculerMetreClasse, chiffrer, lignesChiffrables } from "@parcours/sandbox-planche-model";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-chiffrage-classe";
@@ -32,8 +33,8 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 try {
   const langue = process.env.FADI_METRE_LANG === "en" ? "en" : "fr";
   const largeur = process.env.FADI_METRE_LARGEUR === "390" ? 390 : 1280;
-  const context = await navigateur.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390, isMobile: largeur === 390,
-    locale: langue === "en" ? "en-GB" : "fr-FR", serviceWorkers: "block" });
+  const context = await sectionsOuvertes(navigateur.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390, isMobile: largeur === 390,
+    locale: langue === "en" ? "en-GB" : "fr-FR", serviceWorkers: "block" }));
   await context.addInitScript(l => localStorage.setItem("fadi.langue", l), langue);
   const page = await context.newPage(), erreurs = [];
   page.on("pageerror", e => erreurs.push(e.message));

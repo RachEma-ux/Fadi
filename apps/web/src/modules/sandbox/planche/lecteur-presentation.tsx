@@ -10,7 +10,7 @@
 import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
@@ -24,7 +24,7 @@ type Version = "complete" | "allegee";
 const PAR_PIXEL_MOLETTE = 0.0006;
 const PAR_PIXEL_DOIGT = 0.002;
 
-const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");
@@ -528,13 +528,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
-          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} data-planche-lecteur-etiquette={e.numero}>
+          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
             <b>{e.niveau ? t("planche.lecteur.etiquette.local", { niveau: e.niveau, numero: e.numero }) : t("planche.lecteur.etiquette.local-sans-niveau", { numero: e.numero })}</b>
-            {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: deux(e.surface) })}
+            {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: nombreEcran(deux(e.surface)) })}
           </div>
         ))}
       </div>
-      <div className="planche-lecteur-marque">{scene?.nom}</div>
+      <div className="planche-lecteur-marque" translate="no">{scene?.nom}</div>
       <div className="planche-lecteur-haut">
         {avecSon && (
           <button type="button" aria-pressed={sonActif} aria-label={t(sonActif ? "planche.lecteur.couper-son" : "planche.lecteur.activer-son")} onClick={() => setSonActif(!sonActif)} data-planche-lecteur-son={sonActif ? "actif" : "coupe"}>
@@ -567,7 +567,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature}>
           {plan === 0 && p.nature === "arrivee" ? (
             <>
-              <h2 className="planche-lecteur-nom">{scene.nom}</h2>
+              <h2 className="planche-lecteur-nom" translate="no">{scene.nom}</h2>
               {chiffres && chiffres.locaux > 0 && <p data-planche-lecteur-chiffres>{texteChiffres(chiffres)}</p>}
             </>
           ) : (

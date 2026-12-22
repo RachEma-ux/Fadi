@@ -260,7 +260,7 @@ export function SurcoucheEtages({ vue, analyse, etat, pris, marges, onPrendre, o
       {groupes.map((g) => (
         <button key={g.id} type="button" className={`planche-etages-pastille${g.id === pris ? " est-pris" : ""}`} aria-pressed={g.id === pris} title={t("planche.etages-eclates.prendre", { etage: g.nom })} onClick={() => onPrendre(g.id === pris ? null : g.id)} data-etage-pastille={g.id}>
           <IconeSandbox nom="poignee" />
-          <span><b>{g.nom}</b>{g.altitude === null ? String(analyse.traversants.size) : texteAltitude(g.altitude, SEPARATEUR)}</span>
+          <span><b translate="no">{g.nom}</b>{g.altitude === null ? String(analyse.traversants.size) : texteAltitude(g.altitude, SEPARATEUR)}</span>
         </button>
       ))}
       {pris && (
@@ -342,7 +342,7 @@ export function BandeauEtages({ vue, analyse, eclatee, onRegler, onPrendre, onAn
                   const d = e.deplacements[g.id];
                   return (
                     <tr key={g.id} className={g.id === pris ? "est-pris" : undefined} data-etage-ligne={g.id}>
-                      <th scope="row"><button type="button" onClick={() => onPrendre(g.id)}>{g.nom}</button></th>
+                      <th scope="row"><button type="button" onClick={() => onPrendre(g.id)} translate="no">{g.nom}</button></th>
                       <td>{d && deCote(d) > 0 ? `${nombre(deCote(d))} m` : "0"}</td>
                       <td>{d && d.z !== 0 ? `${signe(d.z)} m` : "0"}</td>
                       <td>{d && <button type="button" onClick={() => onRegler(deplacerEtage(e, g.id, NUL))} title={t("planche.etages-eclates.remettre", { etage: g.nom })} aria-label={t("planche.etages-eclates.remettre", { etage: g.nom })} data-etage-remettre={g.id}><IconeSandbox nom="etageRemettre" /></button>}</td>

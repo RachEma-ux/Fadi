@@ -76,7 +76,7 @@ import { traceGeste } from "../taches/trace-geste";
 import { architectureDesignable, estOuverture, solidesDesignables } from "./designation";
 import { Icon } from "../../../components/Icon";
 import { estSelectionnable } from "../planche2d/calques";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import {
   AXES_PIVOT, auCentimetre, BOITE_VIDE, commandeBoite, commandeCoteFace, commandeDeplacementSolide, commandeDivision, descriptionCoteFace, commandeEchelle3d, commandeFace, commandePivot, commandePrisme, commandeResolution, DEPLACEMENT_VIDE,
   type AxePivot,
@@ -198,7 +198,7 @@ const CAPACITES_RENDU: CapacitesRendu = Object.freeze({ ombres: false, antiCrene
 const TEINTES_PRESENCE = ["#b4005a", "#005fb4", "#007a3d", "#8a4b00", "#5a2db4", "#00707a"];
 const teintePresence = (userId: string) => TEINTES_PRESENCE[[...userId].reduce((n, c) => n + c.charCodeAt(0), 0) % TEINTES_PRESENCE.length]!;
 
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 
 /** Maillage affiché tant que le premier calcul n'est pas rendu (rien n'est cadré dessus). */
 const MAILLAGE_VIDE: StudioMesh3d = Object.freeze({

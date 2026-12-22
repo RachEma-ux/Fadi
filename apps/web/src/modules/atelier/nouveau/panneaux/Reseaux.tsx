@@ -6,9 +6,9 @@
 import { useState } from "react";
 import { connexionDuPort, designationReseau, incompatibilites, longueurSegment, portsDe, specifications, supportsDe, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, type PortAbsolu } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });

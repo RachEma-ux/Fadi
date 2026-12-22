@@ -8,9 +8,9 @@ import { useState } from "react";
 import { champObjet, LIBELLES_CARACTERISTIQUE, LIBELLES_CORDON, texteAnnotation, texteCotation, texteEtiquette, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { api, ApiError } from "../../../../lib/api";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 type Props = { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: OnCommandes };
