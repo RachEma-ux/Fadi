@@ -130,16 +130,46 @@ export async function enregistrerSuiviServeur(s: SuiviServeur): Promise<void> {
   await localStore.setValueChecked(CLE_SERVEUR, JSON.stringify(s));
 }
 
+type CarteSuivi = Readonly<Record<string, unknown>>;
+const CARTES_SUIVI = ["versions", "envois", "empreintes", "acceptes"] as const;
+
+/** Suivi enregistré après un changement de cet onglet : ses Planches changées ici, celles des autres onglets telles quelles. */
+function joindreSuivi(enregistre: SuiviServeur, ici: SuiviServeur, changees: ReadonlySet<string>): SuiviServeur {
+  const joint = CARTES_SUIVI.map((c) => {
+    const garde = ([id]: [string, unknown], deIci: boolean) => changees.has(`${c}/${id}`) === deIci;
+    return [c, Object.fromEntries([
+      ...Object.entries((enregistre[c] ?? {}) as CarteSuivi).filter((x) => garde(x, false)),
+      ...Object.entries((ici[c] ?? {}) as CarteSuivi).filter((x) => garde(x, true)),
+    ])];
+  });
+  return Object.fromEntries(joint) as unknown as SuiviServeur;
+}
+
+/** Relire puis écrire le suivi sans qu'un autre onglet s'intercale (navigateurs sans verrous : comme un seul onglet). */
+const seulOnglet = <T>(faire: () => Promise<T>): Promise<T> => {
+  const verrous = globalThis.navigator?.locks;
+  return verrous ? verrous.request(CLE_SERVEUR, faire) as Promise<T> : faire();
+};
+
 /**
  * Suivi du serveur tenu en mémoire par la Planche : lu une seule fois, puis changé et écrit dans l'ordre. Chaque
  * changement part du suivi tel qu'il est au moment de le changer, jamais d'une copie lue avant une attente : deux
  * changements demandés dans le même instant (empreinte acceptée, puis version) se suivent, aucun n'efface l'autre.
+ * À l'écriture, seules les Planches changées par cet onglet sont remplacées : ce qu'un autre onglet a noté reste.
  */
 export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = chargerSuiviServeur, enregistrer: (s: SuiviServeur) => Promise<void> = enregistrerSuiviServeur) {
   let suivi: SuiviServeur = { versions: {}, envois: {} };
+  const changees = new Set<string>();
   let lecture: Promise<void> | null = null;
   let ecriture: Promise<void> = Promise.resolve();
   const lu = () => (lecture ??= charger().then((s) => void (suivi = s), () => undefined));
+  const noterChangees = (avant: SuiviServeur, apres: SuiviServeur) => {
+    for (const c of CARTES_SUIVI) {
+      const a = (avant[c] ?? {}) as CarteSuivi;
+      const b = (apres[c] ?? {}) as CarteSuivi;
+      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[id] !== b[id]) changees.add(`${c}/${id}`);
+    }
+  };
   return {
     async lire(): Promise<SuiviServeur> {
       await lu();
@@ -147,8 +177,13 @@ export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = charger
     },
     async ecrire(change: (s: SuiviServeur) => SuiviServeur): Promise<void> {
       await lu();
-      const ecrit = (suivi = change(suivi));
-      ecriture = ecriture.then(() => enregistrer(ecrit)).catch(() => undefined);
+      const avant = suivi;
+      const ici = (suivi = change(avant));
+      noterChangees(avant, ici);
+      const siennes = new Set(changees);
+      ecriture = ecriture
+        .then(() => seulOnglet(async () => enregistrer(joindreSuivi(await charger().catch(() => ici), ici, siennes))))
+        .catch(() => undefined);
       await ecriture;
     },
   };

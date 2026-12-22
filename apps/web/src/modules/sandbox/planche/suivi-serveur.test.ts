@@ -87,17 +87,32 @@ describe("suivi du serveur tenu en mémoire", () => {
     expect(ecrits.at(-1)).toMatchObject(attendu);
   });
 
-  it("changé pendant la première lecture : le suivi lu est gardé, il est lu une seule fois", async () => {
+  it("changé pendant la première lecture : le suivi lu est gardé", async () => {
     let lectures = 0;
     const suivi = creerSuiviServeur(async () => { lectures++; await new Promise((f) => setTimeout(f, 5)); return { versions: { q: 4 }, envois: {} }; }, async () => undefined);
     await Promise.all([suivi.lire(), suivi.ecrire(empreinte), suivi.lire(), suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } }))]);
     expect(await suivi.lire()).toMatchObject({ versions: { q: 4, p: 1 }, empreintes: { p: E } });
-    expect(lectures).toBe(1);
+    expect(lectures).toBe(3); // une fois pour cet onglet, puis à chaque écriture pour garder ce que les autres ont noté
   });
 
   it("stockage illisible ou refusé : le suivi reste tenu en mémoire", async () => {
     const suivi = creerSuiviServeur(async () => { throw new Error("illisible"); }, async () => { throw new Error("refusé"); });
     await suivi.ecrire(empreinte);
     expect((await suivi.lire()).empreintes).toEqual({ p: E });
+  });
+
+  it("deux onglets : chacun écrit ses Planches, aucun ne rend une vieille version à celles de l'autre", async () => {
+    let range: SuiviServeur = { versions: { p: 1, q: 1, r: 1 }, envois: {} };
+    const onglet = () => creerSuiviServeur(async () => lireSuiviServeur(JSON.stringify(range)), async (s) => { range = s; });
+    const [a, b] = [onglet(), onglet()];
+    await Promise.all([a.lire(), b.lire()]);
+    await a.ecrire((x) => ({ ...empreinte(x), versions: { ...x.versions, p: 2 } }));
+    await b.ecrire((x) => ({ ...x, versions: { ...x.versions, q: 5 } }));
+    expect(range).toMatchObject({ versions: { p: 2, q: 5, r: 1 }, empreintes: { p: E } });
+    // Une Planche retirée par un onglet le reste.
+    await a.ecrire((x) => ({ ...x, versions: { p: 2, q: 1 } }));
+    expect(range.versions).toEqual({ p: 2, q: 5 });
+    // L'onglet garde la version sur laquelle son dessin a été fait : une Planche avancée ailleurs reste un conflit.
+    expect((await a.lire()).versions["q"]).toBe(1);
   });
 });
