@@ -182,7 +182,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
               {segmentsCourse(jour, x, y).map((points, i) => <polyline key={i} className="as-soleil-courbe" points={points} />)}
               {position && position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
             </svg>
-            <figcaption>{M.legendeDiagramme}</figcaption>
+            {position && position.hauteur > 0 && <figcaption>{M.legendeDiagramme}</figcaption>}
           </figure>
         ) : <p role="status">{motifNonEvalue}</p>}
         {journee && !position && <p role="status" className="as-soleil-sans-point">{M.instantNonEvalue}</p>}

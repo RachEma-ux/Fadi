@@ -104,6 +104,7 @@ try {
     await page.mouse.up();
     const matin = await sortieHeure.textContent();
     assert.ok(matin < "12:00" && matin > "05:00", `heure désignée ${matin}`);
+    await soleil.locator(".as-soleil-diagramme figcaption").filter({ hasText: /^Faites glisser le point le long de la course pour changer l’heure\.$/ }).waitFor();
 
     // Lecture / Pause : l'heure avance par pas de dix minutes, puis s'arrête.
     await soleil.getByRole("button", { name: "Lecture" }).click();
@@ -122,6 +123,8 @@ try {
     assert.equal(await soleil.getByRole("table").count(), 0);
     // Le point manque : le motif est écrit juste sous le diagramme, pour qu'un point absent ne ressemble pas à une panne.
     await soleil.locator(".as-soleil-sans-point").filter({ hasText: /^Non évalué : instant invalide ou ambigu\.$/ }).waitFor();
+    // Sans point à faire glisser, la consigne du diagramme n'est pas affichée.
+    assert.equal(await soleil.locator(".as-soleil-diagramme figcaption").count(), 0);
     // Lien d'évitement et barre du bas (position fixe) masqués le temps de cette capture : ils recouvriraient le motif.
     const masque = OUT ? await page.addStyleTag({ content: ".fadi-skip,.fd-barre-bas{visibility:hidden}" }) : null;
     await capture("soleil-sans-point");
