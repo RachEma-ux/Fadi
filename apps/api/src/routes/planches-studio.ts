@@ -19,20 +19,20 @@
  * Le propriétaire seul importe sa Planche. La réponse ne porte ni Emplacement, ni point de base, ni parcelle
  * (`lib/planche-vers-studio.ts`).
  */
-import { createHash } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { IDENTIFIANT_PLANCHE, lireModelePlanche } from "@parcours/sandbox-planche-model";
+import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { CONVERTISSEUR_PLANCHE, convertirPlanche } from "../lib/planche-vers-studio.js";
+import { calculerPlanche } from "../lib/planche-a-part.js";
+import { CONVERTISSEUR_PLANCHE } from "../lib/planche-vers-studio.js";
+import { signalDepart } from "../lib/reception-fichier.js";
 import { avecContrat, contratRoute } from "../lib/studio-contrats.js";
 import { StudioRequestError } from "../lib/studio-commands.js";
 import { apercuMajPlanche, appliquerMajPlanche, marquePlanche, planchesAMettreAJour } from "../lib/studio-planche-maj.js";
 
 interface Ligne { id: string; nom: string; version: number; modifie_le: Date }
 const fiche = (l: Ligne) => ({ id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() });
-const sha256 = (texte: string): string => createHash("sha256").update(texte).digest("hex");
 
 const ficheReponse = { id: z.string(), nom: z.string(), version: z.number().int(), enregistreeLe: z.string() };
 const ligneBilan = z.strictObject({ code: z.string(), nombre: z.number().int(), noms: z.array(z.string()).optional(), ecart: z.number().optional() });
@@ -87,24 +87,20 @@ planchesStudioRouter.get("/", avecContrat(CONTRAT_PLANCHES_LISTER), async (req, 
 planchesStudioRouter.get("/:id/import", avecContrat(CONTRAT_PLANCHE_IMPORT), async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
-  const l = (await pool.query<Ligne & { modele: unknown }>(
-    "SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rows[0];
+  const l = (await pool.query<Ligne & { modele: string }>(
+    "SELECT id, nom, version, modifie_le, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rows[0];
   if (!l) return introuvable(res);
-  const entete = { planche: fiche(l), convertisseur: CONVERTISSEUR_PLANCHE };
-  const modele = lireModelePlanche(l.modele);
-  if (!modele) return void res.json({ ...entete, statut: "refuse", motif: "illisible" });
   // Identifiants Studio stables d'un import à l'autre, sans recopier l'identifiant de la Planche dans chaque objet.
-  const r = convertirPlanche(modele, marquePlanche(l.id));
-  if (r.statut === "refuse") return void res.json({ ...entete, statut: "refuse", motif: r.motif });
-  const { elements: _elements, ...aVerifier } = r.aVerifier ?? {};
-  res.json({ ...entete, statut: "pret", empreinteSha256: sha256(JSON.stringify(l.modele)), commandes: r.commandes, objets: r.objets, bilan: r.bilan, ...(r.aVerifier ? { aVerifier } : {}) });
+  const r = await calculerPlanche({ genre: "convertir", modele: l.modele, marque: marquePlanche(l.id) }, req.user!.id, signalDepart(res));
+  if (r.statut === "occupe") return void res.status(429).setHeader("Retry-After", "1").json({ error: "planche_occupee" });
+  res.json({ planche: fiche(l), convertisseur: CONVERTISSEUR_PLANCHE, ...r });
 });
 
 // Mise à jour d'une variante depuis sa Planche (IP-2). Refus de Studio (droits, archive, tête changée) rendus tels quels.
-const studio = (rendre: (req: Request) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
-  try { res.json(await rendre(req)); }
+const studio = (rendre: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  try { res.json(await rendre(req, res)); }
   catch (e) { if (e instanceof StudioRequestError) res.status(e.status).json(e.body); else next(e); }
 };
 planchesStudioRouter.get("/mises-a-jour", avecContrat(CONTRAT_PLANCHES_MISES_A_JOUR), studio(async (req) => ({ planches: await planchesAMettreAJour(req.user!.id, req.query) })));
-planchesStudioRouter.post("/:id/mise-a-jour/apercu", avecContrat(CONTRAT_PLANCHE_MAJ_APERCU), studio((req) => apercuMajPlanche(String(req.params["id"]), req.user!.id, req.body)));
+planchesStudioRouter.post("/:id/mise-a-jour/apercu", avecContrat(CONTRAT_PLANCHE_MAJ_APERCU), studio((req, res) => apercuMajPlanche(String(req.params["id"]), req.user!.id, req.body, signalDepart(res))));
 planchesStudioRouter.post("/:id/mise-a-jour", avecContrat(CONTRAT_PLANCHE_MAJ), studio((req) => appliquerMajPlanche(String(req.params["id"]), req.user!.id, req.body)));

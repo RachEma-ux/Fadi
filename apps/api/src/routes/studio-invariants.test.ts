@@ -348,11 +348,13 @@ describe("INV-010 — une requête IA ou extension passe par les mêmes validati
     // passe par `submitStudioCommands`.
     // Exception déclarée (IP-1b) : `lib/planche-vers-studio.ts` essaie **à blanc**, sur un document neuf, les commandes
     // qu'il propose à l'import ; il ne lit aucune variante et n'écrit rien : l'envoi passe par `submitStudioCommands`.
-    expect(ecrivains).toEqual(["lib/planche-vers-studio.ts", "lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts", "lib/studio-planche-maj.ts"]);
-    // IP-2 : la mise à jour depuis la Planche recompose deux copies **en mémoire** pour les comparer ; sa révision passe par `ecrireRevisionFusionStudio` (`lib/studio-commands.ts`).
+    expect(ecrivains).toEqual(["lib/planche-calculs.ts", "lib/planche-vers-studio.ts", "lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts", "lib/studio-planche-maj.ts"]);
+    // IP-2 : la mise à jour depuis la Planche recompose deux copies **en mémoire** pour les comparer (`lib/planche-calculs.ts`,
+    // pur : ni base, ni réseau, joué au besoin dans un autre processus) ; sa révision passe par `ecrireRevisionFusionStudio` (`lib/studio-commands.ts`).
     const maj = readFileSync(`${racine}lib/studio-planche-maj.ts`, "utf8");
     expect(maj).not.toMatch(/\binsert\(|update\(studio|INSERT\s+INTO|UPDATE\s/);
     expect(maj).toMatch(/ecrireRevisionFusionStudio\(/);
+    for (const pur of ["planche-calculs", "planche-a-part.worker"]) expect(readFileSync(`${racine}lib/${pur}.ts`, "utf8"), pur).not.toMatch(/db\/|drizzle|\bpool\b|insert\(|update\(studio|fetch\(|INSERT\s+INTO|UPDATE\s/);
     expect(readFileSync(`${racine}lib/planche-vers-studio.ts`, "utf8")).not.toMatch(/db\/client|insert\(|update\(|INSERT\s+INTO|UPDATE\s/);
     const agents = readFileSync(`${racine}lib/studio-agents.ts`, "utf8");
     expect(agents).not.toMatch(/insert\(studioRevisions\)|update\(studioVariants\)|INSERT\s+INTO\s+"?studio_revisions/i);

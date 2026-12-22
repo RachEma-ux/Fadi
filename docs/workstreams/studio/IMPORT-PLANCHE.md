@@ -177,3 +177,15 @@ Le plan 2D de Studio se lit comme la Planche, la 3D et les exports : y du docume
 rendu, à un seul endroit (`REPERE_DOCUMENT`, `planche2d/geometrie-2d.ts`) ; tout ce qui convertit un point de l'écran passe
 par `matriceDocument` ou `ecranVersPlanche`, tout texte tracé passe par `aLEndroit`. Aucune donnée ne change : la révision,
 le SVG, le DXF, l'IFC et le PDF sont identiques avant et après. Essai : `planche2d/orientation.test.ts`.
+
+## Grande Planche : calcul à part
+
+La conversion et la comparaison de « Mettre à jour » (`lib/planche-calculs.ts`) tournent sur place jusqu'à 64 000
+caractères, puis dans un processus à part, avec la file et les bornes des fichiers IFC et STEP (`lib/lecture-a-part.ts`) :
+les autres comptes n'attendent pas. Les demandes d'un même compte se suivent. Au-delà de 30 s ou de la mémoire admise, la
+Planche est dite trop grande ; si trop de fichiers attendent, l'écran propose de réessayer. La mise à jour se compare
+avant la transaction, sur la révision acceptée ; sous le verrou, une révision remplacée est refusée comme avant.
+
+Mesuré sur un poste de développement : 5 000 volumes distincts en 2,9 s ; 10 000 et 19 000 volumes répétés en 4,5 et 10 s ; pendant ce
+temps, la plus longue attente d'une autre demande est de 63 ms. Restent dans le serveur principal : l'écriture d'une
+révision et la relecture du document, communes à toute étude Studio.

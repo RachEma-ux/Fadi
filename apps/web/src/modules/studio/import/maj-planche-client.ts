@@ -4,6 +4,7 @@
  * identifiant. Les libellés sont rendus par morceaux courts, que chaque langue traduit seuls. Pur hors des appels réseau.
  */
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
+import { PLANCHE_OCCUPEE } from "./planche-client";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { entreGuillemets } from "../ouvrages/ouvrages-ui";
@@ -98,6 +99,7 @@ export function messageRefusMaj(e: unknown): string {
   if (!(e instanceof ApiError)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
   if (e.status === 403) return "Vous ne pouvez pas modifier cette variante.";
   if (e.status === 404) return "Cette Planche n’est plus sur votre compte.";
+  if (e.status === 429) return PLANCHE_OCCUPEE;
   if (e.status === 423) return "Un autre compte modifie ce projet en ce moment.";
   switch ((e.body as { error?: unknown } | null)?.error) {
     case "archived": return "Cette variante est archivée : elle ne se modifie plus.";

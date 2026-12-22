@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
+  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, messageLectureImpossible, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
   type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte,
 } from "./planche-client";
 import { ElementsSansClasse } from "./ElementsSansClasse";
@@ -40,7 +40,7 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
   const [choix, setChoix] = useState<string | null>(null);
   const choisie = planches.find((p) => p.id === choix) ?? planches.find((p) => !p.vide) ?? planches[0];
   const lecture = useQuery({
-    queryKey: ["studio-planche-import", choisie?.id, choisie?.version], queryFn: () => lireImportPlanche(choisie!.id), enabled: !!choisie, staleTime: 0, gcTime: 0, retry: 1,
+    queryKey: ["studio-planche-import", choisie?.id, choisie?.version], queryFn: ({ signal }) => lireImportPlanche(choisie!.id, signal), enabled: !!choisie, staleTime: 0, gcTime: 0, retry: 1,
   });
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState("");
@@ -72,7 +72,7 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
         </label></li>)}</ul>}
         {liste.data && <p className="studio-dialogue-aide" data-studio-import-planche-absente><span>Une Planche ouverte en ligne s’enregistre seule sur votre compte, aussi après l’import d’un fichier .planche.</span> <span>Il en manque une ?</span> <a href="/sandbox" target="_blank" rel="noopener">Ouvrir la Planche</a><span>, attendre « Enregistré dans ce navigateur et sur le serveur » dans ses Informations, puis revenir ici.</span></p>}
         {choisie && lecture.isPending && <div className="studio-import-en-cours" role="status"><progress aria-label="Lecture de la Planche en cours" /><span>Lecture de la Planche…</span></div>}
-        {lecture.isError && <p role="alert">Cette Planche n’a pas pu être lue. <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
+        {lecture.isError && <p role="alert"><span>{messageLectureImpossible(lecture.error)}</span> <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
         {r?.statut === "refuse" && <Message alerte={r.motif}><b>Rien à importer.</b> <span>{MESSAGES_REFUS_PLANCHE[r.motif]}</span>{doc && <> <span>La variante reste inchangée.</span></>}</Message>}
         {maj && <><h3 className="studio-import-titre">{interrompu ? "Terminer l’import" : "Mettre à jour depuis la Planche"}</h3>{maj}</>}
         {deja && !maj && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}

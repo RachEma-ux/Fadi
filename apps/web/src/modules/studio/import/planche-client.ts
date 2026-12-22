@@ -4,7 +4,7 @@
  * est repris, converti ou laissé. Pur hors des deux lectures réseau.
  */
 import type { StudioCommand, StudioDocument, StudioSourceExterne } from "@parcours/atelier-model";
-import { apiRequest } from "../../../lib/api";
+import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 
 export interface PlancheDuCompte { id: string; nom: string; version: number; enregistreeLe: string; niveaux: number; vide: boolean }
@@ -19,7 +19,10 @@ export type ImportPlanche = ImportPret | (Entete & { statut: "refuse"; motif: Mo
 
 const RACINE = "/studio/api/planches";
 export const lirePlanches = (): Promise<{ planches: PlancheDuCompte[] }> => apiRequest(RACINE);
-export const lireImportPlanche = (id: string): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`);
+export const lireImportPlanche = (id: string, signal?: AbortSignal): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`, signal ? { signal } : {});
+/** Une grande Planche attend son tour parmi les fichiers lus par le serveur ; trop d'attente : la demande est à refaire. */
+export const PLANCHE_OCCUPEE = "Le serveur lit déjà d’autres fichiers. Réessayez dans un instant.";
+export const messageLectureImpossible = (e: unknown): string => (e instanceof ApiError && e.status === 429 ? PLANCHE_OCCUPEE : "Cette Planche n’a pas pu être lue.");
 
 export const NOM_PLANCHE_VIDE = "Planche sans titre";
 export const dateCourte = (iso: string): string => new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** Lecture des Planches par Studio (IP-1b), routes réelles, base simulée : sans PostgreSQL, elle tourne à chaque CI. */
 const planches = vi.hoisted(() => ({ lignes: [] as { id: string; proprietaire_id: string; nom: string; version: number; modifie_le: Date; modele: unknown }[] }));
 vi.mock("../db/client.js", () => ({
-  pool: { query: vi.fn(async (_sql: string, [compte, id]: [string, string?]) => ({ rows: planches.lignes.filter((l) => l.proprietaire_id === compte && (id === undefined || l.id === id)).map((l) => ({ ...l, niveaux: 0, vide: false })) })) },
+  pool: { query: vi.fn(async (_sql: string, [compte, id]: [string, string?]) => ({ rows: planches.lignes.filter((l) => l.proprietaire_id === compte && (id === undefined || l.id === id)).map((l) => ({ ...l, modele: JSON.stringify(l.modele), niveaux: 0, vide: false })) })) },
 }));
 vi.mock("../middleware/require-auth.js", async () => (await import("../testing/studio-base-simulee.js")).authSimulee());
 

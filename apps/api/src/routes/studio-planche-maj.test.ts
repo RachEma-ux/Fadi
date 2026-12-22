@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const planches = vi.hoisted(() => ({ lignes: [] as Record<string, unknown>[] }));
 vi.mock("../db/client.js", async () => ({
   db: (await import("../testing/studio-base-simulee.js")).baseSimulee(),
-  pool: { query: vi.fn(async (_sql: string, [compte, id]: [string, string?]) => ({ rows: planches.lignes.filter((l) => l["proprietaire_id"] === compte && (id === undefined || l["id"] === id)) })) },
+  pool: { query: vi.fn(async (_sql: string, [compte, id]: [string, string?]) => ({ rows: planches.lignes.filter((l) => l["proprietaire_id"] === compte && (id === undefined || l["id"] === id)).map((l) => ({ ...l, modele: JSON.stringify(l["modele"]) })) })) },
 }));
 vi.mock("../middleware/require-auth.js", async () => (await import("../testing/studio-base-simulee.js")).authSimulee());
 vi.mock("../lib/owned-project.js", async (original) => (await import("../testing/studio-base-simulee.js")).accesSimule(await original<typeof import("../lib/owned-project.js")>()));

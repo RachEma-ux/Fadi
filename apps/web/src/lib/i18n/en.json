@@ -21905,5 +21905,6 @@
   "La flèche posée sur l’ouverture donne le sens de l’axe du mur : du bord de début au bord de fin.": "The arrow on the opening shows the direction of the wall axis: from the start edge to the end edge.",
   "Laisser non déclarés": "Leave undeclared",
   "Prendre la Planche, puis vérifier le côté": "Take the Planche, then check the side",
-  "Côté à vérifier : le mur a été déplacé ou retourné dans Studio, les vantaux pourraient s’ouvrir du mauvais côté.": "Side to check: the wall was moved or flipped in Studio, the leaves could open on the wrong side."
+  "Côté à vérifier : le mur a été déplacé ou retourné dans Studio, les vantaux pourraient s’ouvrir du mauvais côté.": "Side to check: the wall was moved or flipped in Studio, the leaves could open on the wrong side.",
+  "Le serveur lit déjà d’autres fichiers. Réessayez dans un instant.": "The server is already reading other files. Try again in a moment."
 }
