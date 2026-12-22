@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, plisGabarit, relireApercuPatron, tailleGabarit } from "@parcours/sandbox-planche-model";
-import { t, type CleMessage } from "../messages";
+import { t, tn, type CleMessage } from "../messages";
 import { SectionInfo } from "./section-info";
 import { PanneauPatronComplet, type CommandesEditionPatron } from "./panneau-patron-complet";
 
@@ -38,7 +38,7 @@ export function SectionDecoupe({ modele, definition, separateur, onExporter, com
     parProfondeur.set(k, (parProfondeur.get(k) ?? 0) + 1);
   }
   return (
-    <SectionInfo nom="decoupe" titre={t("planche.fabrication.info.titre")} resultat={`${definition}|${commandesPatron?.focusLanguette ?? ""}`} resume={t("planche.info.resume.contours", { nombre: String(classes.exterieure + classes.interieure + poches.length + classes.gravure) })}>
+    <SectionInfo nom="decoupe" titre={t("planche.fabrication.info.titre")} resultat={`${definition}|${commandesPatron?.focusLanguette ?? ""}`} resume={tn("planche.info.resume.contours", classes.exterieure + classes.interieure + poches.length + classes.gravure)}>
       <dd className="planche-fab-section" data-planche-decoupe>
         <p className="inspecteur-aide">{t("planche.fabrication.info.aide")}</p>
         {ligne("exterieure", t("planche.fabrication.info.exterieure"), classes.exterieure)}

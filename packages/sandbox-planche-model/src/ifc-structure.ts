@@ -798,15 +798,31 @@ export function classerObjetsIfc(m: Modele, occurrences: readonly Id[], classe: 
   return { ok: true, modele: { ...m, definitions }, classes: modifiables.length };
 }
 
+export interface ClasseSelection {
+  readonly classe: string;
+  readonly predefini?: "LANDING";
+  readonly origine: OrigineClasseIfc;
+  readonly nombre: number;
+}
+
 /** (IP-4c) Objets de la sélection dont la classe se choisit, ceux dont elle est fixe, et le choix commun (`null` : plusieurs). */
-export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { readonly modifiables: readonly Id[]; readonly fixes: number; readonly choix: string | null; /** Occurrences hors sélection qui partagent une de ces définitions. */ readonly liees: number } {
+export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { readonly modifiables: readonly Id[]; readonly fixes: number; readonly choix: string | null; /** Occurrences hors sélection qui partagent une de ces définitions. */ readonly liees: number; /** Classes de toute la sélection, avec leur nombre d'objets, dans l'ordre de la sélection. */ readonly classes: readonly ClasseSelection[] } {
   const classeDe = classeurIfc(m);
   const objets = [...new Set(occurrences)].filter((id) => m.racine.occurrences[id]);
-  const lues = objets.map((id) => [id, classeDe(id)] as const).filter(([, c]) => c.origine === "generique" || c.origine === "choisie");
+  const toutes = objets.map((id) => [id, classeDe(id)] as const);
+  const parCode = new Map<string, ClasseSelection>();
+  for (const [, c] of toutes) {
+    const code = choixClasseIfc(c);
+    const deja = parCode.get(code);
+    // Une même classe choisie ici et lue d'un fichier compte une fois, sous l'origine qui a un nom en clair.
+    const { classe, predefini, origine } = deja && deja.origine !== "importee" ? deja : c;
+    parCode.set(code, { classe, ...(predefini ? { predefini } : {}), origine, nombre: (deja?.nombre ?? 0) + 1 });
+  }
+  const lues = toutes.filter(([, c]) => c.origine === "generique" || c.origine === "choisie");
   const choix = new Set(lues.map(([, c]) => choixClasseIfc(c)));
   const definitions = new Set(lues.map(([id]) => m.racine.occurrences[id]!.definition));
   const partagees = Object.values(m.racine.occurrences).filter((o) => definitions.has(o.definition)).length;
-  return { modifiables: lues.map(([id]) => id), fixes: objets.length - lues.length, choix: choix.size === 1 ? [...choix][0]! : null, liees: partagees - lues.length };
+  return { modifiables: lues.map(([id]) => id), fixes: objets.length - lues.length, choix: choix.size === 1 ? [...choix][0]! : null, liees: partagees - lues.length, classes: [...parCode.values()] };
 }
 
 /**

@@ -6475,6 +6475,9 @@
 .sandbox-planche .planche-info .planche-info-section .planche-section-pliable {
   margin: 0;
 }
+.sandbox-planche .planche-info .planche-info-section div + div > .planche-section-pliable {
+  margin-top: 0.4rem;
+}
 .sandbox-planche .planche-info .planche-info-case {
   display: flex;
   flex-direction: row;

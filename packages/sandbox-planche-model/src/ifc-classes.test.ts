@@ -317,7 +317,7 @@ describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
     const deux = copier(type, [armoire], v3(5, 0, 0)).modele;
     const copie = Object.keys(deux.racine.occurrences).find((id) => !avant.has(id))! as Id;
     const ids = [armoire, copie, mur];
-    expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0 });
+    expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0, classes: expect.arrayContaining([{ classe: "IfcColumn", origine: "choisie", nombre: 2 }]) });
     const r = ok(classerObjetsIfc(deux, ids, "IfcRampFlight"));
     expect(r.classes).toBe(2);
     expect([armoire, copie].map((id) => classeurIfc(r.modele)(id))).toEqual(Array(2).fill({ classe: "IfcRampFlight", origine: "choisie", ramenee: false, type: "Type A" }));

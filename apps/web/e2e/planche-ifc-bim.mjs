@@ -177,7 +177,7 @@ check("résumé plié : la classe en clair, « Poteau (IfcColumn) »", resumeBim
 const note = (await page.locator("[data-planche-info-bim-composant]").textContent()) ?? "";
 check("note : les 2 occurrences du composant changent ensemble", note.includes("ses 2 occurrences changent ensemble"), note);
 const blocs = await page.locator("[data-planche-info-bim-proprietes] summary, [data-planche-info-bim-donnees] summary").allTextContents();
-check("propriétés et données attachées repliées, « aucune »", blocs.length === 2 && blocs.every((b) => b.includes("aucune")), blocs.join(" | "));
+check("propriétés et données attachées repliées, « Aucune »", blocs.length === 2 && blocs.every((b) => b.includes("Aucune")), blocs.join(" | "));
 const largeurs = await page.evaluate(() => {
   const r = document.querySelector("[data-planche-info-bim]");
   let p = r?.parentElement;
@@ -212,7 +212,7 @@ const jeuxDef = await page.evaluate((id) => {
 }, poteau);
 check("le jeu va sur la définition du composant", JSON.stringify(jeuxDef) === JSON.stringify([{ nom: "Pset_ColumnCommon", proprietes: [{ nom: "Reference", genre: "texte", valeur: "P-30" }, { nom: "LoadBearing", genre: "booleen", valeur: true }, { nom: "FireRating", genre: "texte", valeur: null }] }]), JSON.stringify(jeuxDef));
 const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] summary").textContent()) ?? "";
-check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu(x), 3 propriété(s)"), resumeProps);
+check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu, 3 propriétés"), resumeProps);
 const nonEvaluee = (await page.locator("[data-planche-info-bim-propriete='FireRating']").textContent()) ?? "";
 check("valeur vide montrée « non évaluée »", nonEvaluee.includes("non évaluée"), nonEvaluee);
 check("jeu marqué « saisi »", (await page.locator("[data-planche-info-bim-origine]").first().textContent())?.trim() === "saisi");

@@ -10,7 +10,7 @@ import { texteSource } from "./sections-planche";
 import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
-import { type CleMessage, t } from "../messages";
+import { type CleMessage, majuscule, t, tn } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { resumeAltitudes, SectionAltitudes } from "./panneaux-l5";
@@ -410,10 +410,10 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
 const texteCouches = (couches: readonly { readonly nom: string | null; readonly epaisseur: number }[] | undefined, separateur: "." | ","): string =>
   (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
 
-/** Nom du type commun aux murs, « sans type » ou « Multiple ». */
+/** Nom du type commun aux murs, « Sans type » ou « Multiple ». */
 function typeDesMurs(modele: Modele, murs: readonly Mur[]): string {
   const noms = new Set(murs.map((w) => (w.type ? modele.annotations?.typesMurs?.[w.type]?.nom : undefined) ?? ""));
-  return noms.size > 1 ? t("planche.info.multiple") : [...noms][0] || t("planche.types-murs.sans-type");
+  return noms.size > 1 ? t("planche.info.multiple") : [...noms][0] || majuscule(t("planche.types-murs.sans-type"));
 }
 
 /**
@@ -493,7 +493,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   const xy = (v: number) => v.toFixed(2).replace(".", separateur);
   const base = baseDesBaies(modele, w);
   return (
-    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={[typeDesMurs(modele, [w]), m(w.epaisseur), t("planche.info.resume.baies", { nombre: String(w.baies?.length ?? 0) })].join(" · ")}>
+    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={[typeDesMurs(modele, [w]), m(w.epaisseur), tn("planche.info.resume.baies", w.baies?.length ?? 0)].join(" · ")}>
       <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
       <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
@@ -599,9 +599,9 @@ function BlocBim({ origine, modifiable, resume, children }: { origine: string; m
 export type NomExtension = (id: string) => string | null;
 
 /** Nom de la classe en clair, son code entre parenthèses ; le code seul pour une classe importée, qui est une donnée. */
-function NomClasseBim({ r }: { r: RubriqueBim }) {
+function NomClasseBim({ r }: { r: Pick<RubriqueBim, "classe" | "predefini" | "origine"> }) {
   const code = r.predefini ? `${r.classe}, ${r.predefini}` : r.classe;
-  const cle: CleMessage | null = r.modifiable ? (`planche.bim.classe.${choixClasseIfc(r)}` as CleMessage)
+  const cle: CleMessage | null = r.origine === "generique" || r.origine === "choisie" ? (`planche.bim.classe.${choixClasseIfc(r)}` as CleMessage)
     : r.origine === "mur" || r.origine === "dalle" || r.origine === "toiture" || r.origine === "escalier" ? `planche.metre-classe.genre.${r.origine}` : null;
   if (!cle) return <span translate="no">{code}</span>;
   const nom = t(cle);
@@ -615,7 +615,7 @@ function ResumeBim({ r }: { r: RubriqueBim }) {
     <span className="est-abregeable">
       <NomClasseBim r={r} />
       {r.classifications.map((c) => <Fragment key={c.table}> · <span translate="no">{c.code}</span></Fragment>)}
-      {nombre > 0 && ` · ${t("planche.bim.nombre-proprietes", { nombre: String(nombre) })}`}
+      {nombre > 0 && ` · ${tn("planche.bim.nombre-proprietes", nombre)}`}
     </span>
   );
 }
@@ -625,16 +625,16 @@ function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; i
   const s = useMemo(() => selectionAClasser(modele, ids), [modele, ids]);
   if (s.modifiables.length + s.fixes < 2) return null;
   return (
-    <BlocBim origine="plusieurs" modifiable={s.modifiables.length > 0} resume={<span className="est-abregeable">{s.modifiables.length === 0 ? t("planche.bim.ensemble.fixes", { nombre: String(s.fixes) }) : s.choix === null ? t("planche.info.multiple") : t(`planche.bim.classe.${s.choix}` as CleMessage)}</span>}>
+    <BlocBim origine="plusieurs" modifiable={s.modifiables.length > 0} resume={s.classes.length > 2 ? t("planche.bim.classes-differentes", { nombre: String(s.classes.length) }) : s.classes.map((x, i) => <span key={choixClasseIfc(x)}>{s.classes.length > 1 && `${x.nombre} `}<NomClasseBim r={x} />{i < s.classes.length - 1 && " · "}</span>)}>
       {s.modifiables.length > 0 && (
         <>
           <dt>{t("planche.bim.classe")}</dt>
           <dd><ChoixClasseIfc choix={s.choix} fige={lecture || !actions.classerPlusieursIfc} choisir={(c) => actions.classerPlusieursIfc?.(ids, c)} /></dd>
           <dd className="planche-info-large planche-info-note" data-planche-info-bim-ensemble={s.modifiables.length}>{t("planche.bim.ensemble", { nombre: String(s.modifiables.length) })}</dd>
-          {s.liees > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-liees={s.liees}>{t("planche.bim.ensemble.liees", { nombre: String(s.liees) })}</dd>}
+          {s.liees > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-liees={s.liees}>{tn("planche.bim.ensemble.liees", s.liees)}</dd>}
         </>
       )}
-      {s.fixes > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-fixes={s.fixes}>{t("planche.bim.ensemble.fixes", { nombre: String(s.fixes) })}</dd>}
+      {s.fixes > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-fixes={s.fixes}>{tn("planche.bim.ensemble.fixes", s.fixes)}</dd>}
     </BlocBim>
   );
 }
@@ -796,7 +796,7 @@ function ClassificationBim({ r, occurrence, fige, actions }: { r: RubriqueBim; o
                   const profond = Math.max(...cs.map((c) => c.niveau));
                   return (
                     <div key={cle} role="group" aria-label={cle}>
-                      <div className="planche-info-codes-tete">{t("planche.bim.classification.resultats", { table: cle, nombre: String(cs.length) })}</div>
+                      <div className="planche-info-codes-tete">{tn("planche.bim.classification.resultats", cs.length, { table: cle })}</div>
                       {cs.map((c) => (
                         <button key={c.code} type="button" role="option" aria-selected={false} className="planche-info-codes-choix" onClick={() => choisir(c)} data-planche-info-bim-classification-choix={c.code}>
                           <span translate="no">{c.code} · {c.libelle}</span>
@@ -811,7 +811,7 @@ function ClassificationBim({ r, occurrence, fige, actions }: { r: RubriqueBim; o
           </>
         )}
       </dd>
-      {!fige && <dd className="planche-info-large planche-info-note" data-planche-info-bim-classification-note>{t("planche.bim.classification.note", { nombre: String(r.occurrences) })}</dd>}
+      {!fige && <dd className="planche-info-large planche-info-note" data-planche-info-bim-classification-note>{tn("planche.bim.classification.note", r.occurrences)}</dd>}
     </>
   );
 }
@@ -842,7 +842,7 @@ function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: Rubriq
   const liste = `planche-info-bim-jeux-${occurrence}`;
   return (
     <div data-planche-info-bim-proprietes={r.proprietes.length}>
-      <PliableInfo nom="bim-proprietes" titre={t("planche.bim.proprietes")} resume={<span className="est-abregeable">{r.proprietes.length === 0 ? t("planche.bim.aucune") : t("planche.bim.resume-proprietes", { jeux: String(r.proprietes.length), proprietes: String(nombre) })}</span>}>
+      <PliableInfo nom="bim-proprietes" titre={t("planche.bim.proprietes")} resume={<span className="est-abregeable">{r.proprietes.length === 0 ? majuscule(t("planche.bim.aucune")) : `${tn("planche.bim.nombre-jeux", r.proprietes.length)}, ${tn("planche.bim.nombre-proprietes", nombre)}`}</span>}>
       {r.proprietes.map((j) => (
         <table key={j.nom} className="planche-info-tableau planche-info-bim-jeu" data-planche-info-bim-jeu={j.nom}>
           <thead>
@@ -911,7 +911,7 @@ function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: Rubriq
 function DonneesBim({ r, separateur, nomExtension }: { r: RubriqueBim; separateur: "." | ","; nomExtension?: NomExtension }) {
   return (
     <div data-planche-info-bim-donnees={r.donnees.length}>
-      <PliableInfo nom="bim-donnees" titre={t("planche.bim.donnees")} resume={<span className="est-abregeable">{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${nomExtension?.(d.extension) ?? t("planche.bim.donnees.absente", { extension: d.extension })} (${d.valeurs.length})`).join(", ") })}</span>}>
+      <PliableInfo nom="bim-donnees" titre={t("planche.bim.donnees")} resume={<span className="est-abregeable">{r.donnees.length === 0 ? majuscule(t("planche.bim.aucune")) : tn("planche.bim.jeux", r.donnees.length, { liste: r.donnees.map((d) => `${nomExtension?.(d.extension) ?? t("planche.bim.donnees.absente", { extension: d.extension })} (${d.valeurs.length})`).join(", ") })}</span>}>
       {r.donnees.map((d) => (
         <div key={d.extension} data-planche-info-bim-extension={d.extension}>
           <table className="planche-info-tableau planche-info-bim-donnees">
@@ -944,7 +944,7 @@ function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { model
     if (epaisseur !== d.epaisseur.toFixed(2).replace(".", separateur)) actions.dalle?.(d.id, { epaisseur });
   };
   return (
-    <SectionInfo nom="dalle" titre={t("planche.info.dalle")} alerte={!intacte} resume={[`${d.epaisseur.toFixed(2).replace(".", separateur)} m`, t(`planche.dalle.usage.${d.usage ?? "aucun"}`), t("planche.info.resume.tremies", { nombre: String(d.tremies.length) })].join(" · ")}>
+    <SectionInfo nom="dalle" titre={t("planche.info.dalle")} alerte={!intacte} resume={[`${d.epaisseur.toFixed(2).replace(".", separateur)} m`, t(`planche.dalle.usage.${d.usage ?? "aucun"}`), tn("planche.info.resume.tremies", d.tremies.length)].join(" · ")}>
       <dd data-planche-info-dalle={intacte ? "intacte" : "modifiee"}>{intacte ? "" : t("planche.info.dalle.modifiee")}</dd>
       <dt>{t("planche.dalle.epaisseur")}</dt>
       <dd>
@@ -1231,7 +1231,7 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
     };
   };
   return (
-    <SectionInfo nom="escalier" titre={t("planche.info.escalier")} alerte={!intact} resume={`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)} · ${t("planche.info.resume.contremarches", { nombre: String(es.contremarches) })}`}>
+    <SectionInfo nom="escalier" titre={t("planche.info.escalier")} alerte={!intact} resume={`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)} · ${tn("planche.info.resume.contremarches", es.contremarches)}`}>
       <dd data-planche-info-escalier={intact ? "intact" : "modifie"}>{intact ? "" : t("planche.info.escalier.modifie")}</dd>
       <dt>{t("planche.info.escalier.niveaux")}</dt>
       <dd data-planche-info-escalier-niveaux translate="no">{`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)}`}</dd>
@@ -1503,7 +1503,7 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
           </>
         )}
         {dans === undefined && resumeAltitudes(modele, ids) !== null && (
-          <SectionInfo nom="niveau" titre={t("planche.info.section.altitudes")} resume={resumeAltitudes(modele, ids)}>
+          <SectionInfo nom="niveau" titre={t("planche.info.section.altitudes")} resume={majuscule(resumeAltitudes(modele, ids)!)}>
             <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} systemeVertical={systemeVertical} />
           </SectionInfo>
         )}

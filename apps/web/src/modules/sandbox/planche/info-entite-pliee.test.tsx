@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { lireModelePlanche } from "@parcours/sandbox-planche-model";
+import { tn } from "../messages";
 import { PanneauInfoEntite, type ActionsInfoEntite, type NomExtension } from "./panneaux-objets";
 
 const vide = () => ({ sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} });
@@ -24,8 +25,8 @@ describe("Info entité : sections pliées", () => {
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html.match(/<details/g)).toHaveLength(html.match(/<details class="planche-section-pliable"/g)!.length);
     expect(resume(html, "bim")).toBe("Poteau (IfcColumn)");
-    expect(resume(html, "bim-proprietes")).toBe("aucune");
-    expect(resume(html, "bim-donnees")).toBe("aucune");
+    expect(resume(html, "bim-proprietes")).toBe("Aucune");
+    expect(resume(html, "bim-donnees")).toBe("Aucune");
   });
 
   it("le résumé BIM dit la pièce, les codes et le nombre de propriétés", () => {
@@ -34,7 +35,7 @@ describe("Info entité : sections pliées", () => {
       classifications: [{ table: "Table", edition: "2026", source: "Essai", code: "B 2.1", libelle: "Essai" }],
       proprietesIfc: [{ nom: "Essai", proprietes: [{ nom: "Repere", genre: "texte", valeur: "A" }, { nom: "Hauteur", genre: "longueur", valeur: null }] }],
     }) });
-    expect(resume(html, "bim")).toBe("Palier (IfcSlab, LANDING) · B 2.1 · 2 propriété(s)");
+    expect(resume(html, "bim")).toBe("Palier (IfcSlab, LANDING) · B 2.1 · 2 propriétés");
     expect(resume(rendu(["o1"], { d1: definition("d1") }), "bim")).toBe("Générique (IfcBuildingElementProxy)");
   });
 
@@ -46,8 +47,8 @@ describe("Info entité : sections pliées", () => {
 
   it("données attachées : le nom de l'extension, ou « non installée » avec son identifiant", () => {
     const d = { d1: definition("d1", { donnees: { "exemple-suivi": { lot: "A" } } }) };
-    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => "Suivi de chantier" }), "bim-donnees")).toBe("1 jeu(x) : Suivi de chantier (1)");
-    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => null }), "bim-donnees")).toBe("1 jeu(x) : extension non installée « exemple-suivi » (1)");
+    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => "Suivi de chantier" }), "bim-donnees")).toBe("1 jeu : Suivi de chantier (1)");
+    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => null }), "bim-donnees")).toBe("1 jeu : extension non installée « exemple-suivi » (1)");
   });
 
   it("Position et Affichage disent l'essentiel pliés ; un nom vide se lit « Sans nom », jamais l'identifiant", () => {
@@ -64,9 +65,16 @@ describe("Info entité : sections pliées", () => {
     expect(resume(rendu(["o1"], { d1: definition("d1") }, { verrouille: true, masquee: true }), "affichage")).toBe("Verrouillé, Masqué");
   });
 
-  it("plusieurs objets : la classe commune, sinon « Multiple »", () => {
+  it("plusieurs objets : la classe commune, sinon toutes, au-delà de deux leur nombre", () => {
     const colonne = { classeIfc: { classe: "IfcColumn" } };
     expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2", colonne) }), "bim")).toBe("Poteau (IfcColumn)");
-    expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2") }), "bim")).toBe("Multiple");
+    expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2") }), "bim")).toBe("1 Poteau (IfcColumn) · 1 Générique (IfcBuildingElementProxy)");
+    const trois = rendu(["o1", "o2", "o3"], { d1: definition("d1", colonne), d2: definition("d2"), d3: definition("d3", { classeIfc: { classe: "IfcBeam" } }) });
+    expect(resume(trois, "bim")).toBe("3 classes différentes");
+  });
+
+  it("les nombres s'accordent, zéro compris", () => {
+    expect([0, 1, 2].map((n) => tn("planche.info.resume.baies", n, {}, "fr"))).toEqual(["0 baie", "1 baie", "2 baies"]);
+    expect([0, 1, 2].map((n) => tn("planche.bim.nombre-proprietes", n, {}, "en"))).toEqual(["0 properties", "1 property", "2 properties"]);
   });
 });

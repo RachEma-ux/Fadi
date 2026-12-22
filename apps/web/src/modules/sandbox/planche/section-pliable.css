@@ -41,7 +41,8 @@
   opacity: 0.8;
 }
 
-@media (hover: none), (pointer: coarse) {
+/* Au doigt ou sur un écran étroit, le raccourci prendrait une ligne et couperait le résumé. */
+@media (hover: none), (pointer: coarse), (max-width: 760px) {
   .planche-section-titre > small {
     display: none;
   }
