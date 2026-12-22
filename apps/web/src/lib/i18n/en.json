@@ -21137,5 +21137,18 @@
 "Aucune rubrique évaluée sur {0}": "No section evaluated out of {0}",
 "{0} rubrique évaluée sur {1}": "{0} section evaluated out of {1}",
 "{0} rubriques évaluées sur {1}": "{0} sections evaluated out of {1}",
-"Par longitude et latitude, sans souris": "By longitude and latitude, without a mouse"
+"Par longitude et latitude, sans souris": "By longitude and latitude, without a mouse",
+"Non évalué : aucune unité du découpage en base à cet endroit": "Not evaluated: no unit of the territorial division in the database at this location",
+"Non évalué : hors emprise ou cellule sans donnée": "Not evaluated: outside the extent or cell without data",
+"Non évalué : couche inaccessible": "Not evaluated: layer not accessible",
+"Non évalué : aucune source de prix publiée pour ce lieu": "Not evaluated: no published price source for this location",
+"Non évalué : terrain indisponible à cet endroit": "Not evaluated: terrain unavailable at this location",
+"Non évalué : source à qualifier": "Not evaluated: source to be qualified",
+"Non évalué : valeur non publiée par le producteur": "Not evaluated: value not published by the producer",
+"Non évalué : indisponible": "Not evaluated: unavailable",
+"Non évalué : valeur couverte par le secret statistique": "Not evaluated: value covered by statistical confidentiality",
+"Non évalué : territoire hors de la couverture de la source": "Not evaluated: territory outside the source's coverage",
+"Non évalué : unité non appariée entre l'indicateur et les limites": "Not evaluated: unit not matched between the indicator and the boundaries",
+"Non évalué : valeur non comparable (définition ou période différente)": "Not evaluated: non-comparable value (different definition or period)",
+"Non évalué : sans objet (n'a pas lieu de figurer)": "Not evaluated: not applicable (no value to report)"
 }

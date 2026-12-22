@@ -17,15 +17,17 @@ if (captures) mkdirSync(captures, { recursive: true });
 const L = {
   fr: {
     titres: ["Territoires", "Indicateurs", "Équipements à 500 m", "Prix publiés", "Grilles", "Altitude", "Parcelle, urbanisme, foncier, risques", "Lire un autre lieu"],
-    nonEvalue: /^Non évalué/, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "4 rubriques évaluées sur 7",
-    terrainVide: "Non évalué · Terrain indisponible à cet endroit", unitesVide: "Non évalué · Aucune unité du découpage en base à cet endroit",
+    nonEvalue: /^Non évalué : \p{Ll}/u, ensembleVide: "Aucune rubrique évaluée sur 7", ensemble: "4 rubriques évaluées sur 7",
+    terrainVide: "Non évalué : terrain indisponible à cet endroit", unitesVide: "Non évalué : aucune unité du découpage en base à cet endroit",
+    altitude: "1\u202f234,6 m", nombreServices: "1\u202f250", distance: "85 m",
     lieu: "Par longitude et latitude, sans souris", erreur: "Erreur · Longitude −180 à 180 et latitude −90 à 90, en degrés décimaux.",
     unites: "Commune fictive · 2 territoires", services: "1\u202f250 équipements dans 500 m", terrain: "Altitude 1\u202f234,6 m", indicateurs: "1 indicateur",
   },
   en: {
     titres: ["Territories", "Indicators", "Facilities within 500 m", "Published prices", "Grids", "Elevation", "Parcel, planning, land, risks", "Read another place"],
-    nonEvalue: /^Not evaluated/, ensembleVide: "No section evaluated out of 7", ensemble: "4 sections evaluated out of 7",
-    terrainVide: "Not evaluated · Terrain unavailable at this location", unitesVide: "Not evaluated · No unit of the territorial division in the database at this location",
+    nonEvalue: /^Not evaluated: \p{Ll}/u, ensembleVide: "No section evaluated out of 7", ensemble: "4 sections evaluated out of 7",
+    terrainVide: "Not evaluated: terrain unavailable at this location", unitesVide: "Not evaluated: no unit of the territorial division in the database at this location",
+    altitude: "1,234.6 m", nombreServices: "1,250", distance: "85 m",
     lieu: "By longitude and latitude, without a mouse", erreur: "Error · Longitude −180 to 180 and latitude −90 to 90, in decimal degrees.",
     unites: "Commune fictive · 2 territories", services: "1,250 facilities within 500 m", terrain: "Elevation 1,234.6 m", indicateurs: "1 indicator",
   },
@@ -70,7 +72,7 @@ try {
       assert.equal(await b.locator('svg[data-tabler="chevron-right"]').count(), 1, "chevron de la bibliothèque d'icônes");
     }
     assert.equal(await page.locator(".gd-pli-corps:visible").count(), 0, "corps cachés quand plié");
-    // Les 7 rubriques non évaluées commencent par « Non évalué », Territoires et Altitude compris.
+    // Les 7 rubriques non évaluées se lisent « Non évalué : motif » (motif en minuscule), Territoires et Altitude compris.
     for (const id of ["unites", "indicateurs", "services", "prix", "grilles", "terrain", "parcelle"]) assert.match(await resume(id), T.nonEvalue, id);
     assert.equal(await resume("unites"), T.unitesVide);
     assert.equal(await resume("terrain"), T.terrainVide);
@@ -124,6 +126,10 @@ try {
     assert.equal((await page.locator("[data-gd-site-ensemble]").innerText()).trim(), T.ensemble);
     assert.equal(await bouton("terrain").getAttribute("aria-expanded"), "true", "sections ouvertes gardées à la relecture");
     assert.equal(await page.locator('[data-gd-site-rubrique="unites"]').getAttribute("data-gd-site-etat"), "evaluee");
+    // Corps des rubriques évaluées : nombres écrits à la française, passés à l'anglaise par le traducteur comme les résumés.
+    await page.waitForFunction((v) => document.querySelector("[data-gd-site-altitude]")?.textContent?.trim() === v, T.altitude);
+    const nombres = await page.locator('[data-gd-site-rubrique="services"] [data-gd-site-nombre]').allTextContents();
+    assert.deepEqual(nombres.map((n) => n.trim()), [T.nombreServices, T.distance]);
     await capturer("site-plis-evalue");
 
     // Accessibilité du volet (sections pliées et ouvertes mêlées) : aucune violation WCAG 2.2 AA.

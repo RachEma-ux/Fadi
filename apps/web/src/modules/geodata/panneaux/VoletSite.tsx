@@ -4,6 +4,7 @@
  * valeur avec sa provenance, ou « non évaluée » avec son motif — jamais zéro. La référence du site (renvoi aux versions
  * lues, aucune valeur) se copie pour être transmise.
  *
+ * Nombres écrits à la française (`formatNombre`), hors `translate="no"` : le traducteur les écrit à l'anglaise.
  * Sections pliables (pliées à l'ouverture) : chaque rubrique et « Lire un autre lieu » gardent une ligne de résumé
  * (`resumes-site.ts`) ; une erreur de saisie passe dans le résumé et ouvre la section sur le champ en cause.
  */
@@ -106,13 +107,13 @@ export function VoletSite(p: {
           <RubriqueSite id="indicateurs" titre="Indicateurs" r={s.lecture.indicateurs} resume={resumes!.indicateurs} plis={plis} rendu={(is) => (
             <dl className="gd-site-valeurs">{is.map((i, k) => (
               <div key={k}><dt translate="no">{`${i.titre}${i.periode ? ` · ${i.periode}` : ""}`}</dt>
-                <dd>{i.valeur.valeur === null ? <><span>Valeur absente</span>{" — "}<span>{libelleAbsence(i.valeur.motifAbsence)}</span></> : <span translate="no">{`${formatNombre(i.valeur.valeur, Math.abs(i.valeur.valeur) >= 100 ? 0 : 2)}${i.unite ? ` ${i.unite}` : ""}`}</span>}</dd></div>
+                <dd>{i.valeur.valeur === null ? <><span>Valeur absente</span>{" — "}<span>{libelleAbsence(i.valeur.motifAbsence)}</span></> : <><span data-gd-site-nombre>{formatNombre(i.valeur.valeur, Math.abs(i.valeur.valeur) >= 100 ? 0 : 2)}</span>{i.unite && <>{" "}<span translate="no">{i.unite}</span></>}</>}</dd></div>
             ))}</dl>
           )} />
           <RubriqueSite id="services" titre={`Équipements à ${formatNombre(p.rayonM, 0)} m`} r={s.lecture.services} resume={resumes!.services} plis={plis} rendu={(ss) => (
             <ul className="gd-liste-simple">{ss.map((x) => (
-              <li key={x.coucheId}><strong translate="no">{x.titre}</strong>{" : "}<span translate="no">{formatNombre(x.nombre, 0)}</span>
-                {x.plusProche && <>{" · "}<span>le plus proche :</span> <span translate="no">{`${x.plusProche.nom} (${formatNombre(x.plusProche.distanceM, 0)} m)`}</span></>}
+              <li key={x.coucheId}><strong translate="no">{x.titre}</strong>{" : "}<span data-gd-site-nombre>{formatNombre(x.nombre, 0)}</span>
+                {x.plusProche && <>{" · "}<span>le plus proche :</span> <span translate="no">{x.plusProche.nom}</span>{" ("}<span data-gd-site-nombre>{`${formatNombre(x.plusProche.distanceM, 0)} m`}</span>{")"}</>}
                 <br /><span className="gd-discret">Couverture du rayon par la couche : non évaluée</span>{x.couvertureDeclaree && <span className="gd-discret">{" · "}<span>couverture déclarée :</span> <span translate="no">{x.couvertureDeclaree}</span></span>}</li>
             ))}</ul>
           )} />
@@ -123,10 +124,11 @@ export function VoletSite(p: {
             <dl className="gd-site-valeurs">{gs.map((g) => (
               <div key={g.coucheId} data-gd-site-grille={g.coucheId}><dt translate="no">{`${g.titre} · ${g.grandeur}`}</dt>
                 <dd>{g.valeur === null ? <span data-gd-site-motif="hors-emprise">{libelleNonEvalue("hors-emprise")}</span>
-                  : <span translate="no">{`${g.classe ?? formatNombre(g.valeur, Math.abs(g.valeur) >= 100 ? 0 : 2)}${!g.classe && g.unite ? ` ${g.unite}` : ""}`}</span>}</dd></div>
+                  : g.classe ? <span translate="no">{g.classe}</span>
+                  : <><span data-gd-site-nombre>{formatNombre(g.valeur, Math.abs(g.valeur) >= 100 ? 0 : 2)}</span>{g.unite && <>{" "}<span translate="no">{g.unite}</span></>}</>}</dd></div>
             ))}</dl>
           )} />
-          <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude translate="no">{`${formatNombre(t.altitude, 1)} m`}</p>} />
+          <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude data-gd-site-nombre>{`${formatNombre(t.altitude, 1)} m`}</p>} />
           <RubriqueSite id="parcelle" titre="Parcelle, urbanisme, foncier, risques" r={s.lecture.parcelle} resume={resumes!.parcelle} plis={plis} rendu={() => null} />
           <div className="gd-actions">
             <button type="button" onClick={() => p.onLire(s.lieu)} data-gd-site-relire>Relire</button>
