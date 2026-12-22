@@ -1064,6 +1064,14 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:3001/health > /dev/null && break; sleep 1; done
           curl -sf http://localhost:3001/health
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/k1-raccord node apps/web/e2e/k1-raccord.mjs 2>&1 | tee -a e2e.log
+      # G21-a : impression 3D du relief d'un site dans la Planche. Même MNT synthétique et même API (relancée à l'étape
+      # précédente avec ce GEODATA_TERRAIN_DIR) ; base jetable exigée, jamais en préproduction (E2E_HORS).
+      - name: Recette G21-a sur base jetable uniquement — impression 3D du relief, lacunes refusées, échelle proposée, droits refusés, STL fermé sans coordonnée du site, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-impression-relief.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-impression-relief node apps/web/e2e/planche-impression-relief.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
