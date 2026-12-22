@@ -99,6 +99,25 @@ try {
     await racine.locator("[data-planche-mesures]").fill("12,345");
     assert.deepEqual((await page.evaluate(mesurer)).recouvrements, []);
     await racine.locator("[data-planche-mesures]").fill("");
+    assert.equal(await racine.locator("[data-planche-mesures]").evaluate((e) => getComputedStyle(e).fontSize), "16px", `${la} : police du champ (pas de zoom à la saisie)`);
+
+    // Clavier qui réduit la fenêtre pendant la saisie : le champ et OK restent entiers et libres ; OK agit au premier appui.
+    await racine.locator("[data-planche-mesures]").tap();
+    await page.setViewportSize({ width: largeur, height: 430 });
+    await racine.locator("[data-planche-mesures]").pressSequentially("1");
+    const clavier = await page.evaluate(() => ["[data-planche-mesures]", ".planche-ok"].map((s) => {
+      const e = document.querySelector(`.planche-pied ${s}`), r = e.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+    }));
+    assert.deepEqual(clavier, [true, true], `${la} : champ et OK visibles, fenêtre de 430 px`);
+    assert.deepEqual((await page.evaluate(mesurer)).recouvrements, []);
+    if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/clavier-${largeur}-${langue}.png` });
+    await racine.locator("[data-planche-mesures]").fill("");
+    await page.evaluate(() => { window.okTouche = 0; document.querySelector(".planche-pied .planche-ok").addEventListener("click", () => { window.okTouche++; }); });
+    await racine.locator(".planche-ok").tap();
+    assert.equal(await page.evaluate(() => window.okTouche), 1, `${la} : OK agit au premier appui`);
+    await page.setViewportSize({ width: largeur, height: 780 });
+    await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
 
     // Langue et périphérique : menu ☰, rubrique « Réglages », libellés visibles, cibles de 44 px, effet gardé.
     await racine.locator("[data-planche-menu-ouvrir]").click();
