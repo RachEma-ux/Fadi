@@ -19,7 +19,8 @@ import {
 const SOURCES = fileURLToPath(new URL("../../../../../docs/geodata/sources/", import.meta.url));
 const FICHE = lireFicheConnecteur(CLE_FICHE_OSM, SOURCES);
 
-function stockageMemoire(): StockageOsm & { mailles: Map<string, MailleStockee>; requetes: Date[]; empreintes: string[] } {
+/** Stockage en mémoire d'un espace ; `journal` partagé entre espaces pour le budget du fournisseur. */
+function stockageMemoire(journal: Date[] = []): StockageOsm & { mailles: Map<string, MailleStockee>; requetes: Date[]; empreintes: string[] } {
   const mailles = new Map<string, MailleStockee>();
   const requetes: Date[] = [];
   const empreintes: string[] = [];
@@ -35,8 +36,9 @@ function stockageMemoire(): StockageOsm & { mailles: Map<string, MailleStockee>;
       mailles.set(cle(c, m), s?.etat === "lue" ? { ...s, tenteeLe: t.toISOString() }
         : { maille: m, etat: "non-evaluee", motif, baseOsm: null, lueLe: null, tenteeLe: t.toISOString(), ficheEmpreinte: null, nbObjets: 0, ecartes: 0, objets: [] });
     },
-    async requetesDepuis(d) { return requetes.filter((t) => t >= d).length; },
-    async noterRequete(_c, _s, t, ficheEmpreinte) { requetes.push(t); empreintes.push(ficheEmpreinte); },
+    async requetesDepuis(d) { return journal.filter((t) => t >= d).length; },
+    async requetesEspaceDepuis(d) { return requetes.filter((t) => t >= d).length; },
+    async noterRequete(_c, _s, t, ficheEmpreinte) { requetes.push(t); journal.push(t); empreintes.push(ficheEmpreinte); },
   };
 }
 

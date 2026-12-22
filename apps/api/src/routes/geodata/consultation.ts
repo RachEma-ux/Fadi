@@ -127,7 +127,7 @@ consultationRouter.get("/catalogue", async (req, res) => {
   // Versions plus récentes publiées pour une même source : signalées, jamais substituées (INV-07).
   // GEO-OSM : les couches OpenStreetMap lues à l'emprise (mailles déjà lues) en tête de la première page, sans recherche
   // ni version demandée ; elles ne sont pas dans les tables des versions (leurs objets vivent dans le cache des mailles).
-  const osm = debut === 0 && q === "" && version === null ? await entreesCatalogueOsm() : [];
+  const osm = debut === 0 && q === "" && version === null ? await entreesCatalogueOsm(espaceId) : [];
   res.json({
     couches: [...osm, ...page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] }))],
     suivant: lignes.length > page.length ? debut + page.length : null,

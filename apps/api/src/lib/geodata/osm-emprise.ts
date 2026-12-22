@@ -96,12 +96,20 @@ export interface MailleStockee {
   readonly objets: readonly ObjetOsm[];
 }
 
+/**
+ * Stockage du cache et du journal **pour un espace** (cache par espace, décision du 22.12.2026) : `lire`, les écritures
+ * et `requetesEspaceDepuis` ne voient que l'espace ; seul `requetesDepuis` compte toutes les requêtes du jour (budget du
+ * fournisseur, jamais affiché tel quel).
+ */
 export interface StockageOsm {
   lire(couche: CoucheOsm, mailles: readonly string[]): Promise<MailleStockee[]>;
   ecrireLue(couche: CoucheOsm, maille: string, l: Extract<LectureMaille, { etat: "lue" }>, maintenant: Date, ficheEmpreinte: string): Promise<void>;
   /** Maille non évaluée : n'écrase jamais une maille déjà lue (seule sa date de tentative change). */
   ecrireNonEvaluee(couche: CoucheOsm, maille: string, motif: string, maintenant: Date): Promise<void>;
+  /** Requêtes de tous les espaces depuis `depuis` (budget du fournisseur). */
   requetesDepuis(depuis: Date): Promise<number>;
+  /** Requêtes de l'espace seul depuis `depuis` (affichage). */
+  requetesEspaceDepuis(depuis: Date): Promise<number>;
   noterRequete(couche: CoucheOsm, statut: number | null, maintenant: Date, ficheEmpreinte: string): Promise<void>;
 }
 

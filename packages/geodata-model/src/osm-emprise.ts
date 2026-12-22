@@ -8,7 +8,8 @@
  * Confidentialité (sortie `osm-contexte`) : sans site privé actif, les mailles de la vue sont lues. Site privé actif :
  * aucune requête n'est paramétrée par la vue ; seule l'**emprise anonymisée** est permise, sur geste explicite : le bloc
  * de 3 × 3 mailles aligné sur une grille de 0,03° (environ 3,3 km) qui contient le centre de la vue, demandé en entier.
- * Une maille déjà en cache ne sort pas.
+ * Une maille déjà en cache pour l'espace ne sort pas ; le cache est tenu par espace (une maille lue par un autre espace
+ * est, pour celui-ci, une maille jamais lue).
  *
  * Rien d'inventé : une maille illisible (fournisseur absent, panne, quota, trop d'objets, réponse trop lourde) est
  * « non évaluée » avec son motif, jamais une maille vide ; rien n'est tronqué. Une voie sans classe connue reste

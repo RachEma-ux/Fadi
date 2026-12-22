@@ -29,6 +29,7 @@ import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../li
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
 import { objetsEmpriseOsm } from "./osm-emprise.js";
+import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 
 export const objetsEmpriseRouter = Router();
 
@@ -78,8 +79,9 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   }
   // GEO-OSM : couche OpenStreetMap lue à l'emprise, servie depuis le cache des mailles (refus motivé si une maille manque).
   const osm = coucheOsmDeId(coucheId.data);
-  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE);
   const espaceId = (await espacePersonnel(req.user!.id)).id;
+  // Cache par espace : une maille lue par un autre espace est « non lue » ici (refus 409 identique).
+  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE, stockagePg(espaceId));
   const c = await coucheConsultable(espaceId, coucheId.data);
   const droits = c ? lireDroits(c["droits"]) : null;
   if (!c || c["version_id"] !== d.data.version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return introuvable(res);

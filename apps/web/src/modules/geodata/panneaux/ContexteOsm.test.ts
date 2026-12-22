@@ -40,7 +40,7 @@ describe("GEO-OSM, carte d'une couche", () => {
   it("détail déplié : base, dates, écartés, confidentialité exacte, budget", () => {
     const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
     expect(html).toContain("Base OpenStreetMap : 2026-12-22T03:00:00Z.");
-    expect(html).toContain("Budget du jour : 12 requête(s) sur 50.");
+    expect(html).toContain("Requêtes de votre espace aujourd&#x27;hui : 12 (quota commun du fournisseur : 50 par jour).");
     expect(html).toContain(TEXTE_CONFIDENTIALITE_OSM);
   });
 

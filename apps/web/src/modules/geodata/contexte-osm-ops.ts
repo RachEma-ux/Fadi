@@ -75,7 +75,7 @@ export function detailOsm(l: LectureOsmRecue | null): string[] {
     `Objets écartés (géométrie illisible ou anneau ouvert, jamais réparés) : ${ecartes}.`,
     ...(lues.some((m) => m.perimee) ? ["Mailles périmées servies : leur relecture a échoué."] : []),
     l.fournisseur?.etat === "refuse" ? `Fournisseur refusé par la configuration : ${l.fournisseur.motif ?? "motif non évalué"}.`
-      : l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Budget du jour : ${l.budget.faites} requête(s) sur ${l.budget.parJour}.`,
+      : l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Requêtes de votre espace aujourd'hui : ${l.budget.faites} (quota commun du fournisseur : ${l.budget.parJour} par jour).`,
   ];
 }
 
