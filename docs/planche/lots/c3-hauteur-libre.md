@@ -34,6 +34,10 @@ le relevé complet prend environ 0,7 s, un local au plus 0,1 s.
 
 ## Limites
 
+- Ce que le dessin ne dit pas au-dessus du point lu rend la hauteur « non évaluée », jamais un chiffre : objet sans classe ou
+  palier au-dessus d'un tuyau au sol, bloc plein posé au sol et plus haut que l'obstacle bas (seuls un mur, un poteau et une
+  fenêtre occupent sûrement leur place), épaisseur de mur qui ne tranche pas, objets imbriqués trop profondément. La surface sous
+  le critère n'est pas donnée non plus si un tel objet passe sous le seuil.
 - Un appareil électrique est un point sans volume : il n'est pas lu.
 - Les réseaux de fluides ne sont pas des volumes du dessin : l'écran dit qu'ils ne sont pas pris en compte.
 - Ce qui n'entre dans le local que d'un millimètre est tenu pour un jeu de dessin contre une paroi.

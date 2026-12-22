@@ -35,7 +35,7 @@ import type { Vec3 } from "./vecteur.js";
 export type NatureObstacle = "dalle" | "faux-plafond" | "plafond" | "poutre" | "gaine" | "tuyau" | "rampant" | "escalier" | "mur" | "poteau" | "objet";
 export type MotifHauteur =
   | "contour" | "niveau" | "sol-fini" | "faux-plafond" | "dalle" | "faux-plafond-sans-dalle" | "sans-couverture"
-  | "couverture-partielle" | "objet-non-classe" | "objet-suspendu" | "escalier" | "sol-dessine" | "reference" | "illisible" | "mur";
+  | "couverture-partielle" | "objet-non-classe" | "objet-suspendu" | "escalier" | "sol-dessine" | "reference" | "illisible" | "mur" | "objet-haut";
 
 export type HauteurLaPlusBasse =
   /** `auSol` : lue au-dessus d'un obstacle bas, celui qui est nommé. */
@@ -77,6 +77,8 @@ const HORS_MATIERE = new Set(["ifcspace", "ifcsite", "ifcopeningelement", "ifcan
 const EQUIPEMENTS = new Set(["ifcfurniture", "ifcfurnishingelement", "ifcsystemfurnitureelement", "ifcsanitaryterminal", "ifcelectricappliance", "ifcrailing", "ifcdoor"]);
 const SOLS = new Set(["ifcslab", "ifccovering"]);
 const MURS = new Set(["ifcwall", "ifccurtainwall"]);
+/** Posés au sol, ils occupent leur place sur toute leur hauteur : rien ne se lit au-dessus d'eux. */
+const DEBOUT = new Set([...MURS, "ifccolumn", "ifcwindow"]);
 const ESCALIERS = new Set(["ifcstair", "ifcstairflight", "ifcramp", "ifcrampflight"]);
 const COUVERTURES = new Set(["ifcroof", "ifcslab", "ifccovering", "ifcplate"]);
 const NATURES: Readonly<Record<string, NatureObstacle>> = {
@@ -170,13 +172,19 @@ function solidesDe(faces: readonly Face[]): readonly { readonly liees: readonly 
   return [...r].map(([t, liees]) => ({ liees, ouvert: ouverts.has(t) }));
 }
 
-const caches = new WeakMap<Modele, readonly FaceMonde[]>();
+interface Dessin {
+  readonly faces: readonly FaceMonde[];
+  /** Objet imbriqué trop profond pour être lu. */
+  readonly nonLu: Noeud | null;
+}
+const caches = new WeakMap<Modele, Dessin>();
 
 /** Faces non verticales du projet, en coordonnées monde, objets masqués compris, variantes inactives et démolitions exclues. */
-function facesDuProjet(m: Modele): readonly FaceMonde[] {
+function facesDuProjet(m: Modele): Dessin {
   const connues = caches.get(m);
   if (connues) return connues;
   const r: FaceMonde[] = [];
+  let nonLu = null as Noeud | null;
   const cachees = entitesCachees(m);
   const annotees = classesAnnotees(m);
   const etendre = (n: Noeud | null, min: number, max: number): void => {
@@ -213,7 +221,7 @@ function facesDuProjet(m: Modele): readonly FaceMonde[] {
   const noeudDe = (parent: Noeud | null, v: Partial<Noeud>): Noeud =>
     ({ parent, id: null, nom: null, classe: null, niveau: undefined, nue: false, ...v, zMin: Infinity, zMax: -Infinity });
   const parcourir = (c: Contexte, M: Matrice4, parent: Noeud | null, statut: StatutTravaux | undefined, profondeur: number): void => {
-    if (profondeur > 32) return;
+    if (profondeur > 32) return void (nonLu ??= Object.keys(c.occurrences).length ? parent : null);
     for (const o of Object.values(c.occurrences)) {
       const d = m.definitions[o.definition];
       if (!d || (!parent && cachees.has(o.id))) continue;
@@ -245,8 +253,9 @@ function facesDuProjet(m: Modele): readonly FaceMonde[] {
   }
   for (const faces of ensembles.values()) lire(m.racine, IDENTITE, faces, noeudDe(null, { nue: true }));
   parcourir(m.racine, IDENTITE, null, undefined, 0);
-  caches.set(m, r);
-  return r;
+  const lu = { faces: r, nonLu };
+  caches.set(m, lu);
+  return lu;
 }
 
 const ancetres = (n: Noeud): Noeud[] => {
@@ -478,10 +487,15 @@ interface Plaque extends Triangle {
   /** Hauteur lue au-dessus d'un obstacle bas : `points` porte sol + hauteur, pas une altitude du dessin. */
   readonly auSol?: true;
 }
+/** Ce que le dessin ne permet pas de trancher : jamais une hauteur, un motif de ne pas la donner. */
+interface Douteuse extends Plaque {
+  readonly motif: MotifHauteur;
+}
 interface Lecture {
   readonly resultat: HauteurLaPlusBasse;
   readonly sol: number;
   readonly plaques: readonly Plaque[];
+  readonly douteuses: readonly Plaque[];
 }
 
 function natureDe(f: FaceMonde): NatureObstacle {
@@ -510,14 +524,14 @@ function plusBas(p: readonly Vec3[]): Vec3 {
 
 function lire(m: Modele, l: Local, niveau: Niveau | null, dalle: number | null): Lecture {
   const refus = (motif: MotifHauteur, point: Vec3 | null = null, n: Noeud | null = null): Lecture =>
-    ({ resultat: { etat: "non-evaluee", motif, point, ...(n ? objetDe(n) : { nom: null, objet: null }) }, sol: 0, plaques: [] });
+    ({ resultat: { etat: "non-evaluee", motif, point, ...(n ? objetDe(n) : { nom: null, objet: null }) }, sol: 0, plaques: [], douteuses: [] });
   const f = m.racine.faces[l.face];
   if (!f) return refus("contour");
   if (!niveau) return refus("niveau");
   if (niveau.solFini === undefined) return refus("sol-fini");
   if (l.fauxPlafond === undefined) return refus("faux-plafond");
   const reference = Object.values(m.annotations?.references ?? {})[0];
-  if (reference) return { resultat: { etat: "non-evaluee", motif: "reference", point: null, nom: reference.nom, objet: null }, sol: 0, plaques: [] };
+  if (reference) return { resultat: { etat: "non-evaluee", motif: "reference", point: null, nom: reference.nom, objet: null }, sol: 0, plaques: [], douteuses: [] };
   const idDessus = etageVoisin(m, niveau.id, 1);
   const dessus = idDessus ? (m.annotations?.niveaux?.[idDessus] ?? null) : null;
   const pos = positionsFace(m.racine, f);
@@ -528,16 +542,18 @@ function lire(m: Modele, l: Local, niveau: Niveau | null, dalle: number | null):
   const surAppui = (z: number): boolean => z >= niveau.altitude - EPS_ANCRAGE && z <= sol + EPS_POSE;
   const boite = boiteDe(pos.exterieur);
   const bas0 = sol + obstacleBasDe(m).hauteur;
-  const toutes = facesDuProjet(m);
+  const { faces: toutes, nonLu } = facesDuProjet(m);
+  if (nonLu) return refus("illisible", null, nonLu);
   const enceinte = toutes.find((x) => x.noeud.nue && x.id === l.face)?.noeud ?? null;
   /** Ce qui couvre le local, linteaux de bordure compris. */
   const couvrantes: Triangle[] = [];
   let certaines: Plaque[] = [];
-  const douteuses: Plaque[] = [];
+  const douteuses: Douteuse[] = [];
+  const douter = (liste: readonly Plaque[], motif: MotifHauteur): number => douteuses.push(...liste.map((p) => ({ ...p, motif })));
   const sansClasse: Plaque[] = [];
-  /** Dessus des obstacles bas, et ceux dont le dessin ne dit pas s'ils comptent. */
+  /** Dessus des obstacles bas, et ce qui est posé au sol sans que le dessin dise si l'on passe dessus. */
   const dessusBas: Plaque[] = [];
-  const dessusDouteux: Plaque[] = [];
+  const dessusDouteux: Douteuse[] = [];
   let dalleLue = false;
   /** Ce que le mur pose au sol, dont l'épaisseur se lit : au contact de la face d'abord, sinon partout. */
   const pieds = new Map<Noeud, readonly FaceMonde[]>();
@@ -573,43 +589,61 @@ function lire(m: Modele, l: Local, niveau: Niveau | null, dalle: number | null):
     }
     if (plaques.length === 0) continue;
     const entree = Math.max(...plaques.map((p) => profondeur(p.points, bords)));
-    // Le dessus d'un objet n'est jamais un obstacle : on ne passe pas dedans. Un sol plus haut que le sol fini saisi se dit.
+    const raison = motifDoute(x.noeud);
+    // Dessus d'un objet : on ne passe pas dedans. Un sol plus haut que le sol fini saisi se dit.
+    const bas1 = x.solide.zMax <= bas0 + 1e-9;
     if (x.noeud !== enceinte && dessousDe(x).pleine) {
-      if (entree > EPS_JEU && classe && SOLS.has(classe) && dessousDe(x).fond <= sol + EPS_POSE) return refus("sol-dessine", plusBas(plaques[0]!.points), x.noeud);
-      if (x.solide.zMax > bas0 + 1e-9) continue;
+      const auSol = dessousDe(x).fond <= sol + EPS_POSE;
+      if (entree > EPS_JEU && classe && SOLS.has(classe) && auSol) return refus("sol-dessine", plusBas(plaques[0]!.points), x.noeud);
+      if (!bas1) {
+        // Plein depuis le sol et trop haut pour un obstacle bas : estrade, coffre, socle ? Seul un mur ou un poteau est sûr.
+        if (entree > EPS_JEU && auSol && !(classe && DEBOUT.has(classe))) dessusDouteux.push(...plaques.map((p) => ({ ...p, motif: classe && !ESCALIERS.has(classe) ? "objet-haut" as const : raison })));
+        continue;
+      }
     }
-    if (x.noeud !== enceinte && x.solide.zMax <= bas0 + 1e-9) {
-      if (entree <= EPS_JEU || passage(x, lignee, classe, entree) === "oui") continue;
-      (classe && !ESCALIERS.has(classe) || x.noeud.nue ? dessusBas : dessusDouteux).push(...plaques);
+    const baie = entree <= EPS_JEU ? "oui" : passage(x, lignee, classe, entree);
+    if (x.noeud !== enceinte && bas1) {
+      if (baie === "oui") continue;
+      if (baie === "non" && (classe && !ESCALIERS.has(classe) || x.noeud.nue)) dessusBas.push(...plaques);
+      else dessusDouteux.push(...plaques.map((p) => ({ ...p, motif: raison })));
       continue;
     }
     couvrantes.push(...plaques);
     if (estDalle) dalleLue = true;
-    if (entree <= EPS_JEU) continue;
-    const pose = x.noeud !== enceinte && lignee.some((n) => surAppui(n.zMin));
-    const baie = passage(x, lignee, classe, entree);
     if (baie === "oui") continue;
-    (baie === "doute" || pose && (!classe || ESCALIERS.has(classe)) ? douteuses : !classe && !estDalle && !x.noeud.nue ? sansClasse : certaines).push(...plaques);
+    const pose = x.noeud !== enceinte && lignee.some((n) => surAppui(n.zMin));
+    // Une face nue liée au sol du local et presque au sol n'est pas son plafond : marche, socle ?
+    if (baie === "doute" || pose && (!classe || ESCALIERS.has(classe)) || x.noeud === enceinte && x.max.z <= bas0 + 1e-9) douter(plaques, raison);
+    else (!classe && !estDalle && !x.noeud.nue ? sansClasse : certaines).push(...plaques);
   }
   // Un objet sans classe est le seul plafond du local, ou bien il pend sous un autre : lampe, tableau, poutre ? Le dessin ne le dit pas.
   if (certaines.length === 0) certaines = sansClasse;
-  else douteuses.push(...sansClasse);
+  else douter(sansClasse, "objet-suspendu");
   // Dalle attendue mais non rattachée au niveau du dessus : seule une couverture déclarée comme telle la remplace.
   if (dessus && dalle === null && !certaines.some((p) => ancetres(p.face.noeud).some((n) => n.classe && COUVERTURES.has(n.classe)))) return refus("dalle");
   if (couvrantes.length === 0) return refus("sans-couverture");
   if (l.fauxPlafond > 0 && !dalleLue) return refus("faux-plafond-sans-dalle");
-  // Hauteur au-dessus de chaque obstacle bas, morceau par morceau de ce qui le surplombe.
-  const surplombs = (liste: readonly Plaque[]): Plaque[] => liste.flatMap((d) => certaines.flatMap((c) => {
-    if (!seTouchent(d.boite, c.boite)) return [];
+  // Hauteur entre ce qui est au sol et tout ce qui le surplombe, morceau par morceau. L'un des deux douteux : l'entre-deux l'est.
+  const entreDeux = (d: Plaque, c: Plaque): { readonly points: readonly Vec3[]; readonly boite: Boite } | null => {
+    if (!seTouchent(d.boite, c.boite)) return null;
     const commun = dedans(d.points, c.points);
-    if (commun.length < 3 || Math.abs(aire(commun)) < 1e-12) return [];
-    const points = commun.map((q) => ({ x: q.x, y: q.y, z: sol + altitudeEn(c.face, q) - c.fauxPlafond - altitudeEn(d.face, q) }));
-    return points.some((q) => q.z <= sol) ? [] : [{ points, boite: boiteDe(points), face: d.face, fauxPlafond: 0, auSol: true as const }];
-  }));
-  const auDessus = surplombs(dessusBas);
-  douteuses.push(...surplombs(dessusDouteux));
+    if (commun.length < 3 || Math.abs(aire(commun)) < 1e-12) return null;
+    const ecarts = commun.map((q) => ({ x: q.x, y: q.y, z: sol + altitudeEn(c.face, q) - c.fauxPlafond - altitudeEn(d.face, q) }));
+    // Là où les deux se touchent, on ne passe pas.
+    const points = decouperPolygone(ecarts, (q) => q.z - sol - EPS_JEU);
+    return points.length < 3 || Math.abs(aire(points)) < 1e-12 ? null : { points, boite: boiteDe(points) };
+  };
+  const dessousSurs = certaines;
+  const dessousDouteux = [...douteuses];
+  const auDessus: Plaque[] = [];
+  for (const d of dessusBas) {
+    for (const c of dessousSurs) { const e = entreDeux(d, c); if (e) auDessus.push({ ...e, face: d.face, fauxPlafond: 0, auSol: true }); }
+    // L'objet nommé est celui dont on doute.
+    for (const c of dessousDouteux) { const e = entreDeux(d, c); if (e) douteuses.push({ ...e, face: c.face, fauxPlafond: 0, auSol: true, motif: c.motif }); }
+  }
+  for (const d of dessusDouteux) for (const c of [...dessousSurs, ...dessousDouteux]) { const e = entreDeux(d, c); if (e) douteuses.push({ ...e, face: d.face, fauxPlafond: 0, auSol: true, motif: d.motif }); }
   certaines = [...certaines, ...auDessus];
-  const bas = (liste: readonly Plaque[]) => liste.reduce<{ z: number; point: Vec3; plaque: Plaque } | null>((r, plaque) => {
+  const bas = <P extends Plaque>(liste: readonly P[]) => liste.reduce<{ z: number; point: Vec3; plaque: P } | null>((r, plaque) => {
     const q = plusBas(plaque.points);
     const z = q.z - plaque.fauxPlafond;
     // À hauteur égale, la plus grande plaque : le point est plus facile à trouver.
@@ -618,14 +652,14 @@ function lire(m: Modele, l: Local, niveau: Niveau | null, dalle: number | null):
   }, null);
   const certain = bas(certaines);
   const doute = bas(douteuses);
-  if (doute && (!certain || doute.z < certain.z - 1e-6)) return refus(sansClasse.includes(doute.plaque) ? "objet-suspendu" : motifDoute(doute.plaque.face.noeud), doute.point, doute.plaque.face.noeud);
+  if (doute && (!certain || doute.z < certain.z - 1e-6)) return refus(doute.plaque.motif, doute.point, doute.plaque.face.noeud);
   const decouvert = pointDecouvert(pos.exterieur, pos.trous, parTaille(couvrantes));
   if (decouvert) return refus("couverture-partielle", { ...decouvert, z: sol });
   if (!certain) return refus("sans-couverture");
   const { point, plaque, z } = certain;
   return {
     resultat: { etat: "evaluee", hauteur: Math.round((z - sol) * 1e9) / 1e9, auSol: plaque.auSol === true, point, nature: plaque.fauxPlafond > 0 ? "faux-plafond" : natureDe(plaque.face), ...objetDe(plaque.face.noeud) },
-    sol, plaques: certaines,
+    sol, plaques: certaines, douteuses,
   };
 }
 
@@ -644,11 +678,13 @@ export const hauteurDejaLue = (m: Modele, l: Local): boolean => lectures.get(m)?
 /** Hauteur libre la plus basse du local, son lieu et ce qui la limite ; sinon le motif qui empêche de la donner. */
 export const hauteurLaPlusBasse = (m: Modele, l: Local, niveau: Niveau | null, dalle: number | null): HauteurLaPlusBasse => lecture(m, l, niveau, dalle).resultat;
 
-/** Surface du local (m²) où la hauteur libre est inférieure au seuil ; `null` si la hauteur n'est pas évaluée. */
+/** Surface du local (m²) où la hauteur libre est inférieure au seuil ; `null` si la hauteur ou cette surface ne l'est pas. */
 export function surfaceSousHauteur(m: Modele, l: Local, niveau: Niveau | null, dalle: number | null, seuil: number): number | null {
   const x = lecture(m, l, niveau, dalle);
   if (x.resultat.etat !== "evaluee" || !Number.isFinite(seuil)) return null;
   if (x.resultat.hauteur >= seuil) return 0;
+  // Un objet dont on doute passe sous le seuil : la surface serait incomplète.
+  if (x.douteuses.some((p) => p.points.some((q) => q.z - p.fauxPlafond < x.sol + seuil - 1e-9))) return null;
   const basses = x.plaques.flatMap((p) => {
     const sous = (q: Vec3): number => x.sol + seuil - (q.z - p.fauxPlafond);
     // Une plaque horizontale exactement au seuil n'est pas sous le seuil.

@@ -100,8 +100,9 @@ describe("hauteur libre la plus basse", () => {
     expect(b.point!.z).toBeCloseTo(0.72, 9);
     expect(mesure(table(), x.local).hauteurLibre).toBeNull();
     expect(verifierProgramme(table(), [critere(x.local, 0.5)])[0]!.etat).toBe("non-evalue");
-    // Un bloc plein posé au sol n'a rien dessous : il ne fait pas de hauteur.
-    expect(bas(boite(x.m, [1, 1, 0], [0.5, 0.5, 1]).m, x.local)).toMatchObject({ hauteur: 2.6 });
+    // Un bloc plein, sans classe : meuble ou estrade ? La hauteur au-dessus de lui n'est ni comptée ni oubliée.
+    expect(bas(boite(x.m, [1, 1, 0], [0.5, 0.5, 1]).m, x.local)).toMatchObject({ etat: "non-evaluee", motif: "objet-non-classe" });
+    expect(bas(boite(x.m, [1, 1, 0], [0.5, 0.5, 1], "IfcFurniture").m, x.local)).toMatchObject({ hauteur: 2.6 });
   });
 
   it("une partie du local sans rien au-dessus : « non évalué », jamais la hauteur du reste", () => {
@@ -261,6 +262,109 @@ describe("obstacle bas : la hauteur se lit au-dessus de lui", () => {
     expect([obstacleBasDe(m), bas(m, x.local)]).toMatchObject([{ hauteur: 0.6, choisi: true }, { hauteur: 2, auSol: true }]);
     expect(obstacleBasDe(reglerObstacleBas(m, null)!)).toEqual({ hauteur: 0.5, choisi: false });
     expect([reglerObstacleBas(m, -0.1), reglerObstacleBas(m, 2.1), reglerObstacleBas(m, NaN)]).toEqual([null, null, null]);
+  });
+  describe("ce que le dessin ne dit pas au-dessus du point lu : « non évalué », jamais un chiffre", () => {
+    const avec = (m: Modele, ids: string[], classe: string): Modele => {
+      const g = grouper(m, ids);
+      return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe } }).modele;
+    };
+    const tuyau = (z = 0.3) => { const x = sejour(); return { x, m: boite(x.m, [1, 1, z], [3, 0.2, 0.2], "IfcPipeSegment").m }; };
+    const refuse = (m: Modele, local: string, motif: string, objet?: string) => {
+      const b = bas(m, local);
+      expect(b).toMatchObject({ etat: "non-evaluee", motif, ...(objet ? { objet } : {}) });
+      expect(b.point!.z).toBeGreaterThan(0);
+      for (const v of [1, 2, 2.5]) expect(verifierProgramme(m, [critere(local, v)])[0]!.etat).toBe("non-evalue");
+    };
+    it("tuyau au sol sous un objet sans classe ou sous un palier : l'objet du dessus est en cause ; classé, l'entre-deux est donné", () => {
+      const { x, m } = tuyau();
+      expect(bas(m, x.local)).toMatchObject({ hauteur: 2.1, auSol: true });
+      const o = boite(m, [1.5, 0.9, 2.3], [0.4, 0.4, 0.2]);
+      refuse(o.m, x.local, "objet-suspendu", o.id);
+      expect(bas(boite(m, [1.5, 0.9, 2.3], [0.4, 0.4, 0.2], "IfcDuctSegment").m, x.local)).toMatchObject({ hauteur: 1.8, auSol: true });
+      const pied = boite(m, [4.2, 0.9, 0], [0.4, 0.4, 2.4]);
+      const palier = boite(pied.m, [1.5, 0.9, 2.2], [2.7, 0.4, 0.2]);
+      refuse(avec(palier.m, [pied.id, palier.id], "IfcStair"), x.local, "escalier");
+    });
+    it("un objet douteux ailleurs que sur le tuyau, et plus haut que la hauteur lue, ne la retire pas", () => {
+      const { x, m } = tuyau();
+      expect(bas(boite(m, [1.5, 3, 2.3], [0.4, 0.4, 0.2]).m, x.local)).toMatchObject({ hauteur: 2.1, auSol: true });
+    });
+    it("tuyau au sol sous le linteau d'un mur d'épaisseur incertaine : le mur est en cause", () => {
+      const x = sejour();
+      const m = boite(x.m, [0, 0, 0], [2, 0.1, 2.6]);
+      const p = boite(m.m, [3, 0, 0], [0.4, 0.4, 2.6]);
+      const t = boite(p.m, [2, 0, 2.3], [1, 0.3, 0.1]);
+      const n = avec(boite(t.m, [2, 0.15, 0.3], [1, 0.1, 0.2], "IfcPipeSegment").m, [m.id, p.id, t.id], "IfcWall");
+      const b = bas(n, x.local);
+      expect(b).toMatchObject({ etat: "non-evaluee", motif: "mur" });
+      expect(verifierProgramme(n, [critere(x.local, 2)])[0]!.etat).toBe("non-evalue");
+    });
+    it("plein depuis le sol et plus haut que 0,50 m : on ne sait pas si l'on passe dessus ; un mur ou un poteau, si", () => {
+      const x = sejour();
+      const bloc = (classe?: string, h = 0.8) => boite(x.m, [1, 1, 0], [1, 1, h], classe);
+      const sans = bloc();
+      refuse(sans.m, x.local, "objet-non-classe", sans.id);
+      const gaine = bloc("IfcDuctSegment");
+      refuse(gaine.m, x.local, "objet-haut", gaine.id);
+      refuse(bloc("IfcStair").m, x.local, "escalier");
+      for (const m of [bloc("IfcWall").m, bloc("IfcColumn").m, bloc("IfcFurniture").m, bloc(undefined, 2.6).m]) expect(bas(m, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.6, auSol: false });
+      // Entre ce bloc et une poutre, il reste moins encore.
+      refuse(boite(sans.m, [1, 1, 2.2], [1, 0.3, 0.3], "IfcBeam").m, x.local, "objet-non-classe", sans.id);
+    });
+    it("bas et de nature inconnue, sous une poutre comme sous la dalle", () => {
+      const x = sejour();
+      const o = boite(x.m, [1, 1, 0], [1, 1, 0.3]);
+      refuse(o.m, x.local, "objet-non-classe", o.id);
+      refuse(boite(o.m, [1, 1, 2.2], [1, 0.3, 0.3], "IfcBeam").m, x.local, "objet-non-classe", o.id);
+      refuse(boite(x.m, [1, 1, 0], [1, 1, 0.3], "IfcStair").m, x.local, "escalier");
+    });
+    it("un seul plafond, sans classe, au-dessus d'un tuyau : c'est lui qui fait la hauteur", () => {
+      const x = sejour({ etage: false });
+      const plafond = boite(x.m, [-1, -1, 2.4], [7, 6, 0.2]).m;
+      expect(bas(plafond, x.local)).toMatchObject({ hauteur: 2.4 });
+      expect(bas(boite(plafond, [1, 1, 0], [3, 0.2, 0.2], "IfcPipeSegment").m, x.local)).toMatchObject({ hauteur: 2.2, auSol: true });
+    });
+    it("surface sous le critère : pas donnée si un objet douteux passe sous le seuil, donnée s'il reste au-dessus", () => {
+      const x = sejour();
+      const poutre = boite(x.m, [0, 0.2, 2.1], [5, 0.3, 0.3], "IfcBeam").m;
+      const surface = (m: Modele, v: number) => verifierProgramme(m, [critere(x.local, v)])[0]!.sousSeuil;
+      expect(surface(poutre, 2.5)).toBeCloseTo(1.5, 6);
+      const lampe = boite(poutre, [2, 2, 2.3], [0.4, 0.4, 0.2]).m;
+      expect(bas(lampe, x.local)).toMatchObject({ hauteur: 2.1 });
+      expect(surface(lampe, 2.5)).toBeNull();
+      expect(surface(lampe, 2.2)).toBeCloseTo(1.5, 6);
+    });
+    it("un chiffre donné malgré un objet sans classe ne dépend jamais de ce qu'il est", () => {
+      // Assemblages tirés au sort (graine fixe) : si la hauteur est donnée, chaque nature possible de l'objet inconnu redonne la même.
+      let graine = 20261222;
+      const tirer = (n: number): number => { graine = (graine * 1103515245 + 12345) % 2147483648; return Math.floor((graine / 2147483648) * n); };
+      const choisir = <T>(l: readonly T[]): T => l[tirer(l.length)]!;
+      const x = sejour();
+      let donnees = 0;
+      let refusees = 0;
+      for (let i = 0; i < 60; i++) {
+        const boites = Array.from({ length: 4 }, () => ({ lieu: [tirer(3), tirer(2), choisir([0, 0, 0.1, 0.3, 0.7, 1.9, 2.2, 2.4])], taille: [1 + tirer(2), 1 + tirer(2), choisir([0.05, 0.2, 0.5, 0.8])], classe: choisir([undefined, "IfcPipeSegment", "IfcBeam", "IfcWall"]) }));
+        const lire = (inconnu?: string) => bas(boites.reduce((m, b) => boite(m, b.lieu, b.taille, b.classe ?? inconnu).m, x.m), x.local);
+        const b = lire();
+        if (b.etat !== "evaluee") { refusees++; continue; }
+        donnees++;
+        for (const nature of ["IfcFurniture", "IfcDuctSegment", "IfcMember"]) {
+          const n = lire(nature);
+          if (n.etat === "evaluee") expect(n.hauteur, JSON.stringify(boites)).toBeCloseTo(b.hauteur, 6);
+        }
+      }
+      expect(donnees).toBeGreaterThan(5);
+      expect(refusees).toBeGreaterThan(5);
+    });
+    it("un toit qui descend sur un socle douteux : l'entre-deux reste lu là où ils ne se touchent pas", () => {
+      const x = sejour({ etage: false });
+      const socle = boite(x.m, [0, 0, 0], [3, 1, 0.8]);
+      const avant = Object.keys(socle.m.racine.faces);
+      const pente = ajouterFaceContour(socle.m, [v3(0, 0, 0.6), v3(5, 0, 2.6), v3(5, 4, 2.6), v3(0, 4, 0.6)], v3(-2, 0, 5));
+      const toit = grouper(pente.modele, Object.keys(pente.modele.racine.faces).filter((f) => !avant.includes(f)));
+      const n = modifierDefinition(toit.modele, toit.modele.racine.occurrences[toit.occurrence]!.definition, { classeIfc: { classe: "IfcRoof" } }).modele;
+      expect(bas(n, x.local)).toMatchObject({ etat: "non-evaluee", motif: "objet-non-classe" });
+    });
   });
   it("un objet bas sans classe : « non évalué », la nature n'est pas devinée", () => {
     const x = sejour();
