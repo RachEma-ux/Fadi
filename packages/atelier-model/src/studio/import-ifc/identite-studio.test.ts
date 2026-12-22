@@ -90,7 +90,7 @@ it.each(["relation", "host", "global", "occupe", "dimension"] as const)(
 
 it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
   const fichier = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(fichier).digest("hex")).toBe("160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
+  expect(createHash("sha256").update(fichier).digest("hex")).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
   const entree = JSON.parse(fichier.toString("utf8")).domains;
   const { niveaux } = convertirExempleP118({ levels: entree.levels, floorDesign: entree.floorDesign });
   const es = 1e-8; // 10 valeurs au nm au plus par reconstruction géométrique locale ; aucun écart global n'est comparé.
@@ -106,7 +106,7 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
+      .toBe("2f85e61e0dd201bd03f65906eea42c18c66a64c5b6a8af6f3edfe727feabd1fc");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
@@ -192,6 +192,9 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
+  // Façade P.118 : murs de façade (tracé corrigé de 1 cm) et baies du projet retenu « Peau flottante » (corpus
+  // cbbcfcc0). Le même convertisseur appliqué au corpus d'avant la reprise (160c8566) redonne octet pour octet les trois
+  // empreintes d'avant (b9ff693b, 5d37f90e, 0d5b52fb) : seules les valeurs reprises changent l'export.
   // LOD-S3 : le niveau de document « RDC » (cote 0) ajoute un IfcBuildingStorey nommé et son placement, l'agrégation
   // bâtiment → deux étages, la contenance déplacée de « Niveau de référence » vers « RDC », DeclaredLevels = 1, et
   // renumérote les lignes suivantes. Sans le niveau ni les rattachements, l'export LOD-S2 se retrouve OCTET POUR OCTET :
@@ -204,7 +207,7 @@ function temoinRdcQ11() {
   expect(rdc.commandes.length - sansNiveau.length).toBe(1);
   let docS2 = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(sansNiveau)) docS2 = applyStudioCommands(docS2, lot);
-  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
+  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("2475c29f4c03dcb2f4be771f715af403a63743240cf010df017d2501f99d7d92");
   // LOD-S2 : la dalle percée EX118-rdc-SLAB-0 (IfcSlab, profil à vides, pset Fadi_StudioSlab, propriété « Nom ») remplace
   // ses cinq polylignes non extrudées d'avant (contour et quatre vides). Sans elle, l'export d'avant LOD-S2 se retrouve
   // octet pour octet, au seul compte NonExtrudedObjects près (moins ces cinq polylignes) : murs et baies inchangés.
@@ -218,8 +221,8 @@ function temoinRdcQ11() {
     && !(c.toolId === "studio.propriete.definir" && dalles.has((c.params as { cibleId: string }).cibleId)));
   for (const lot of lotsDeCommandes(commandesSansDalle)) sansDalle = applyStudioCommands(sansDalle, lot);
   const avant = exportStudioIfc(sansDalle, meta).replace(/('NonExtrudedObjects',\$,IFCINTEGER\()(\d+)/, (_, t: string, n: string) => t + String(Number(n) + polylignesAvant));
-  expect(createHash("sha256").update(avant).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
+  expect(createHash("sha256").update(avant).digest("hex")).toBe("6b45e1c53205a1470df5cae63a649ba0052f19a6400bafcd104449168f5003ad");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("2f85e61e0dd201bd03f65906eea42c18c66a64c5b6a8af6f3edfe727feabd1fc");
   return { ifc, doc, meta };
 }
 
