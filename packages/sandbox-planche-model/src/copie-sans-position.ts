@@ -15,6 +15,7 @@ import type { AnnotationsMutables, Cote, Materiau, Scene, TexteAnnotation } from
 import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
 import { terrainSiteDe } from "./terrain-site.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -123,63 +124,8 @@ export function enBase64(o: Uint8Array): string {
   }
   return morceaux.join("");
 }
-function assembler(parts: readonly Uint8Array[]): Uint8Array {
-  const r = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of parts) {
-    r.set(p, i);
-    i += p.length;
-  }
-  return r;
-}
-
-/** JPEG sans ses segments d'application (EXIF, XMP, IPTC) ni commentaires ; le JFIF et l'Adobe, utiles au rendu, restent. */
-function jpegSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (o[0] !== 0xff || o[1] !== 0xd8) return null;
-  const parts = [o.subarray(0, 2)];
-  let i = 2;
-  while (i + 4 <= o.length) {
-    if (o[i] !== 0xff) return null;
-    const m = o[i + 1]!;
-    if (m === 0xff) {
-      i += 1;
-      continue;
-    }
-    if (m === 0xda) {
-      // Après l'image, tout octet de plus (vignette, seconde image) est laissé.
-      let fin = -1;
-      for (let j = i + 2; j + 1 < o.length; j += 1) if (o[j] === 0xff && o[j + 1] === 0xd9) { fin = j + 2; break; }
-      if (fin < 0) return null;
-      return assembler([...parts, o.subarray(i, fin)]);
-    }
-    const longueur = (o[i + 2]! << 8) | o[i + 3]!;
-    if (longueur < 2 || i + 2 + longueur > o.length) return null;
-    if (!((m >= 0xe1 && m <= 0xed) || m === 0xef || m === 0xfe)) parts.push(o.subarray(i, i + 2 + longueur));
-    i += 2 + longueur;
-  }
-  return null;
-}
-
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Blocs PNG nécessaires au rendu ; les autres (textes, EXIF, date, blocs privés) sont laissés. */
-const BLOCS_PNG = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "pHYs"]);
-function pngSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (!PNG.every((v, k) => o[k] === v)) return null;
-  const parts = [o.subarray(0, 8)];
-  let i = 8;
-  while (i + 12 <= o.length) {
-    const longueur = ((o[i]! << 24) | (o[i + 1]! << 16) | (o[i + 2]! << 8) | o[i + 3]!) >>> 0;
-    const fin = i + 12 + longueur;
-    if (fin > o.length) return null;
-    const type = String.fromCharCode(o[i + 4]!, o[i + 5]!, o[i + 6]!, o[i + 7]!);
-    if (BLOCS_PNG.has(type)) parts.push(o.subarray(i, fin));
-    if (type === "IEND") return assembler(parts);
-    i = fin;
-  }
-  return null;
-}
-
-function imageSansMetadonnees(image: string): string | null {
+/** Image d'un dessin (`data:image/…;base64,`) sans ses métadonnées. */
+export function imageSansMetadonnees(image: string): string | null {
   const virgule = image.indexOf(",");
   const entete = image.slice(0, virgule + 1);
   const o = decoderBase64(image.slice(virgule + 1));
@@ -189,20 +135,34 @@ function imageSansMetadonnees(image: string): string | null {
 
 // ————————————————————————————————————————————————————————————— Ce qui ne sait pas être retiré
 
+/**
+ * Coordonnée projetée : 6 ou 7 chiffres, d'un seul tenant ou par milliers (espace, apostrophe, point suivi d'une virgule).
+ * Suivie d'une monnaie ou d'une unité de mesure, c'est un prix ou une quantité.
+ */
+const ENTIER = String.raw`(?:\d{6,7}|\d{3}[ '’]\d{3}|\d[ '’]\d{3}[ '’]\d{3}|\d{3}\.\d{3}(?=,\d)|\d\.\d{3}\.\d{3})`;
+const DECIMALES = String.raw`[.,]\d+(?!\d)`;
+const PAS_UNE_QUANTITE = String.raw`(?!\s*(?:DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|m[²³]|m[23]\b|ha\b|kg\b|k?Wh?\b|%))`;
+const PROJETEE = String.raw`(?<![\d.,])${ENTIER}(?:${DECIMALES}|(?![.,]?\d|[ '’]\d{3}(?!\d)))${PAS_UNE_QUANTITE}`;
+const AXE = String.raw`(?:(?:[YENX]|Est|Nord|Ouest|Sud)\s*[:=]?\s*)`;
+
 const COORDONNEES: readonly RegExp[] = [
   /\bEPSG\b/i,
   /\b(NGF|NGM|EGM ?\d*|WGS ?84|Lambert|Merchich|UTM)\b/i,
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,
-  /\d{1,3}\s*°\s*\d{1,2}(?:[.,]\d+)?\s*['’′]/,
+  /\d{1,3}\s*(?:°|º|deg\b\.?|degrés?(?!\p{L}))\s*\d{1,2}(?:[.,]\d+)?\s*(?:['’′]|min)/iu,
   /[-−]?\d{1,3}[.,]\d{4,}\s*°?\s*[NSEOW]?[\s,;/|]+[-−]?\d{1,3}[.,]\d{4,}/i,
-  /\b\d{6,7}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{6,7}(?:[.,]\d+)?\b/i,
+  new RegExp(String.raw`${PROJETEE}\s*(?:m\b)?\s*[,;/|]\s*${AXE}?${PROJETEE}`, "i"),
+  new RegExp(String.raw`(?<![\d.,])(?:\d{6,7}|${ENTIER}${DECIMALES})\s*(?:m\b)?\s+${AXE}?(?:\d{6,7}(?!\d)|${ENTIER}${DECIMALES})${PAS_UNE_QUANTITE}`, "i"),
+  new RegExp(String.raw`\b(?:[XYEN]\s*[:=]?|[xyen]\s*[:=]|(?:[Ee]st|[Nn]ord|[Oo]uest|[Ss]ud|EST|NORD|OUEST|SUD|[Aa]bscisse|[Oo]rdonnée)\s*[:=]?)\s*${PROJETEE}`),
   /\b(geo:|maps\.|goo\.gl|openstreetmap|plus\.codes)/i,
-  /\d{1,3}[.,]\d+\s*°?\s*[NS]\b.{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
-  /\d{1,3}(?:['’]\d{3}){1,2}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{1,3}(?:['’]\d{3}){1,2}\b/i,
-  /\b[XYEN]\s*[:=]?\s*\d{6,7}(?:[.,]\d+)?\b/,
+  /\d{1,3}[.,]\d+\s*°?\s*[NS](?![A-Za-z]).{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
+  /\b[NS]\s*\d{1,2}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b).{0,14}?[EWO]\s*\d{1,3}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b)/,
+  /\b\d{1,2}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[NS]\b[\s,;/]*\d{1,3}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[EWO]\b/,
   /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/,
+  // Un titre foncier ou une réquisition d'immatriculation désigne un terrain à lui seul.
+  /(?:\bT\.? ?F\.?|\b[Tt]itres? [Ff]onciers?|\bTITRE FONCIER|\b[Rr]équisition)(?: d.immatriculation)?\s*(?:[Nn](?:°|º|o|uméro)?\.?\s*)?[:#]?\s*[A-Z]?\d(?:[ .]?\d){2,}/,
 ];
-/** Un texte porte-t-il des coordonnées, un système de repérage ou un lien de carte ? */
+/** Un texte porte-t-il des coordonnées, un système de repérage, un lien de carte ou un titre foncier ? */
 export function texteSitue(t: string): boolean {
   // Une suite de blancs vaut un blanc : sinon le temps de lecture croît avec le cube de sa longueur.
   const serre = t.replace(/\s+/g, " ");
