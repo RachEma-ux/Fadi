@@ -6,6 +6,7 @@ import {
 import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { requeteChiffrage } from "./chiffrage-client";
+import { SectionPliable } from "./section-pliable";
 import "./panneau-chiffrage.css";
 
 type Projet = { id: string; code: string; name: string; role: string };
@@ -39,7 +40,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
 });
 const MSG_ERREUR: Record<string, string> = {
   planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible", publication_classee_desactivee: "publication-classee-desactivee",
-  chiffrage_occupe: "serveur-occupe", chiffrage_delai: "calcul-trop-long",
+  chiffrage_occupe: "serveur-occupe", chiffrage_indisponible: "calcul-interrompu", chiffrage_delai: "calcul-trop-long",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
   "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
@@ -79,10 +80,11 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   const [projet, choisirProjet] = useState("");
   const [portee, choisirPortee] = useState<PorteeChiffrage>("debit");
   const [bordereaux, setBordereaux] = useState<Bordereau[]>([]);
+  const [projetLu, setProjetLu] = useState("");
   const [revision, choisirRevision] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
-  const [mesure, setMesure] = useState<"aucune" | "encours" | "faite" | "refusee">("aucune");
+  const [mesure, setMesure] = useState<"aucune" | "encours" | "faite" | { readonly refus: string }>("aucune");
   const [essai, setEssai] = useState(0);
   const [affectations, setAffectations] = useState<Record<string, AffectationChiffrage>>({});
   const [valeurCoef, setValeurCoef] = useState("");
@@ -116,7 +118,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
     if (projet) void Promise.all([
       api<{ bordereaux: Bordereau[] }>(base + "/bordereaux", { signal: controle.signal }),
       api<{ estimatifs: Publie[] }>(base + "/estimatifs", { signal: controle.signal }),
-    ]).then(([b, e]) => { setBordereaux(b.bordereaux); setEstimatifs(e.estimatifs); })
+    ]).then(([b, e]) => { setBordereaux(b.bordereaux); setEstimatifs(e.estimatifs); setProjetLu(projet); })
       .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
     return () => controle.abort();
   }, [base, projet, relecture]);
@@ -134,7 +136,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
     setMesure(demandee ? "encours" : "aucune");
     if (demandee) void post<{ lignes: Ligne[] }>(base + "/estimatifs/lignes", { planche, version, incarnation, portee }, controle.signal)
       .then(r => { setLignes(r.lignes); setMesure("faite"); })
-      .catch(e => { if (!estAnnule(e)) { setErreur(messageErreur(e)); setMesure("refusee"); } });
+      .catch(e => { if (!estAnnule(e)) setMesure({ refus: messageErreur(e) }); });
     return () => controle.abort();
   }, [base, projet, planche, version, incarnation, portee, essai]);
 
@@ -186,6 +188,14 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       formulaire.reset(); setRelecture(n => n + 1); setAvis(mot("importe"));
     });
   };
+  const refusMesure = typeof mesure === "object" ? mesure.refus : null;
+  const sansBordereau = projetLu === projet && bordereaux.length === 0;
+  const revisionLue = bordereaux.find(b => b.revision === revision);
+  const coefficientInvalide = coefficient !== null && !coefficientChiffrageValide(coefficient);
+  // À remplir : le bordereau est choisi et aucun poste n'est encore retenu.
+  const aRetenir = detail !== null && a.length === 0;
+  const abrege = (texte: string) => <span className="est-abregeable">{texte}</span>;
+  const resumeQuantites = <><span>{porteeNom(portee)}, </span><span>{refusMesure !== null ? mot("non-evalue") : mesure === "encours" ? mot("calcul-encours") : mot("postes-retenus", { n: String(a.length), nombre: String(lignes.length) })}</span></>;
   return <section className="panneau-chiffrage" data-planche-chiffrage="">
     <label>{mot("projet")}<select data-chiffrage-projet="" value={projet} disabled={charge} onChange={e => {
       effacerApercu(); setBordereaux([]); setEstimatifs([]); setRetirer(null); setDetail(null);
@@ -194,27 +204,31 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
     {avis && <p role="status">{avis}</p>}
     {erreur && <p role="alert">{erreur}</p>}
     {projet && <>
-      {ecrit && <details className="chiffrage-carte" key={projet}><summary>{mot("importer")}</summary><form onSubmit={importer}>
+      {ecrit && <SectionPliable key={`importer-${projet}`} nom="importer" titre={mot("importer")} resume={abrege(fichier?.name ?? mot("importer.resume"))} resultat={sansBordereau || undefined}><form onSubmit={importer}>
         <label>{mot("csv")}<input type="file" accept=".csv,text/csv" onChange={e => setFichier(e.target.files?.[0] ?? null)} /></label>
         <label>{mot("date")}<input type="date" value={date} required onChange={e => setDate(e.target.value)} /></label>
         <label>{mot("devise")}<input value={devise} required minLength={3} maxLength={3} pattern="[A-Z]{3}" onChange={e => setDevise(e.target.value.toUpperCase())} /></label>
         <button type="submit" disabled={!fichier || !date || devise.length !== 3 || charge}>{mot("charger-csv")}</button>
-      </form></details>}
-      <div className="chiffrage-carte">
+      </form></SectionPliable>}
+      <SectionPliable key={`bordereau-${projet}`} nom="bordereau" titre={mot("bordereau")} alerte={projetLu === projet && !revision}
+        resume={abrege(revisionLue ? mot("revision", { n: revisionLue.revision, date: revisionLue.date, devise: revisionLue.devise }) : mot(sansBordereau ? "sans-bordereau" : "a-choisir"))}
+        resultat={(projetLu === projet && !revision && !sansBordereau) || undefined}>
         <label>{mot("bordereau")}<select data-chiffrage-bordereau="" value={revision} disabled={charge} onChange={e => { effacerApercu(); setAffectations({}); setDetail(null); choisirRevision(e.target.value); }}>
           <option value="">{mot("choisir-bordereau")}</option>{bordereaux.map(b => <option key={b.revision} value={b.revision}>{mot("revision", { n: b.revision, date: b.date, devise: b.devise })}</option>)}
         </select></label>
         {!bordereaux.length && <p>{mot("sans-bordereau")}</p>}
         {detail && <p>{mot("source", { date: detail.date, devise: detail.devise })}</p>}
-      </div>
-      {source ? <div className="chiffrage-carte">
+      </SectionPliable>
+      {source ? <>
+        <SectionPliable key={`quantites-${projet}`} nom="quantites" titre={mot("quantites")} alerte={refusMesure !== null} resume={resumeQuantites}
+          resultat={refusMesure !== null ? mesure : aRetenir || undefined}>
         <p>{mot("version-source", { n: String(source.version) })}</p>
         <label>{mot("portee")}<select value={portee} data-chiffrage-portee="" disabled={charge} onChange={e => { effacerApercu(); choisirPortee(e.target.value as PorteeChiffrage); }}>
           {PORTEES_CHIFFRAGE.map(p => <option key={p} value={p}>{porteeNom(p)}</option>)}
         </select></label>
         {mesure === "encours" && <p role="status" data-chiffrage-mesure="encours">{mot("calcul-encours")}</p>}
-        {mesure === "refusee" && <p data-chiffrage-mesure="refusee">{mot("quantites-non-evaluees")} <button type="button" disabled={charge} onClick={() => { effacerApercu(); setEssai(n => n + 1); }}>{mot("reessayer")}</button></p>}
-        {mesure !== "encours" && mesure !== "refusee" && !lignes.length && <p>{mot("sans-lignes")}</p>}
+        {refusMesure !== null && <p role="alert" data-chiffrage-mesure="refusee">{refusMesure} {mot("quantites-non-evaluees")} <button type="button" disabled={charge} onClick={() => { effacerApercu(); setEssai(n => n + 1); }}>{mot("reessayer")}</button></p>}
+        {mesure === "faite" && !lignes.length && <p>{mot("sans-lignes")}</p>}
         {detail && <datalist id={listeCodesId}>{detail.prix.map(p =>
           <option key={p.code} value={p.code} label={`${p.libelle} ${unite(p.unite)} ${montant(p.prixUnitaire, detail.devise)}`} />
         )}</datalist>}
@@ -251,15 +265,20 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             {x?.unite === "m²" && l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
           </fieldset>;
         })}
+        </SectionPliable>
+        <SectionPliable key={`coefficient-${projet}`} nom="coefficient" titre={mot("coefficient")} alerte={coefficientInvalide} resultat={coefficientInvalide || undefined}
+          resume={abrege(!coefficient ? mot("coefficient.aucun") : coefficientInvalide ? mot("coefficient.a-completer") : `${formatMontantChiffrage(coefficient.valeur, NOMBRES)}, ${coefficient.motif}`)}>
         <label>{mot("coefficient")}<input inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>
         <label>{mot("motif")}<input disabled={charge} value={motifCoef} maxLength={240} onChange={e => { effacerApercu(); setMotifCoef(e.target.value); }} /></label>
-        {coefficient && !coefficientChiffrageValide(coefficient) && <p>{mot("coefficient-invalide")}</p>}
+        {coefficientInvalide && <p>{mot("coefficient-invalide")}</p>}
+        </SectionPliable>
         <button type="button" disabled={charge || !brouillon || a.some(x => !x.unite)} onClick={() => { if (!brouillon) return; void action(async () => {
           setApercu(null); setConfirme(false); setApercu(await post<Apercu>(base + "/estimatifs/apercu", brouillon));
         }); }}>{mot("apercu")}</button>
-      </div> : <p>{mot("sans-source")}</p>}
-      {apercu && <div className="chiffrage-carte" data-chiffrage-apercu="">
-        <h3>{mot("avant-partage")}</h3><p>{mot("perimetre-partage")}</p>
+      </> : <p>{mot("sans-source")}</p>}
+      {apercu && <div data-chiffrage-apercu=""><SectionPliable nom="apercu" titre={mot("avant-partage")} resultat={apercu}
+        resume={<><span>{montant(apercu.vue.calcul.total, apercu.vue.devise)}, </span><span>{couverture(apercu.vue.calcul.evalues, apercu.vue.calcul.nombre)}</span></>}>
+        <p>{mot("perimetre-partage")}</p>
         <Calcul vue={apercu.vue} />
         {ecrit && portee === "metre-classe" && <>
           <p className="chiffrage-avis" data-chiffrage-classe-desactive="">{mot("publication-classee-desactivee")}</p>
@@ -272,9 +291,8 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             effacerApercu(); setRelecture(n => n + 1); setAvis(mot("partage"));
           }); }}>{mot("partager")}</button>
         </>}
-      </div>}
-      <div className="chiffrage-carte">
-        <h3>{mot("partages")}</h3>
+      </SectionPliable></div>}
+      <SectionPliable key={`partages-${projet}`} nom="partages" titre={mot("partages")} resume={estimatifs.length === 0 ? mot("sans-partage") : estimatifs.length === 1 ? mot("partages.un") : mot("partages.nombre", { n: String(estimatifs.length) })}>
         {estimatifs.length === 0 && <p>{mot("sans-partage")}</p>}
         {estimatifs.map(e => <details key={e.id} data-chiffrage-partage={e.id}>
           <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
@@ -296,7 +314,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
               }); }}>{mot("retirer-confirmer")}</button>
             </div>)}
         </details>)}
-      </div>
+      </SectionPliable>
     </>}
   </section>;
 }
