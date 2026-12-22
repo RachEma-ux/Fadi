@@ -60,10 +60,12 @@ try {
     };
     await studio.getByLabel("Nom de l’étude", { exact: true }).fill("Étude de recette");
     await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     await panneau.locator("summary").first().click();
     await panneau.getByRole("button", { name: "Enregistrer", exact: true }).click();
-    await panneau.getByText("Enregistré", { exact: true }).waitFor();
+    await panneau.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
+    // Le résumé du panneau dit aussi l'état du brouillon.
+    await panneau.locator(":scope > summary .as-section-ligne").filter({ hasText: /^Enregistré$/ }).waitFor();
 
     // Section pliée par défaut, avec son résumé d'une ligne.
     const scenarios = panneau.locator("details.as-scenarios");

@@ -36,6 +36,7 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/planche2d/geometrie-2d.ts": { n: 1, motif: PARAMETRE },
   "modules/studio/quantites/quantites-vue.ts": { n: 1, motif: PARAMETRE },
   "modules/sandbox/planche/planche-c3-urbanisme.tsx": { n: 1, motif: `${NON_TRADUIT} (règle et sa source ; nombreBloc)` },
+  "modules/studio/analyse-sites/livrer-client.ts": { n: 1, motif: `${PARAMETRE} (texte du document exporté, écrit dans sa langue)` },
   "modules/studio/analyse-sites/recit-raccord.tsx": { n: 1, motif: NON_TRADUIT },
   "modules/studio/exigences/PanneauExigences.tsx": { n: 2, motif: NON_TRADUIT },
   "modules/studio/quantites/PanneauQuantites.tsx": { n: 1, motif: `${NON_TRADUIT} (fmt ; fmtTexte en NOMBRES ailleurs)` },

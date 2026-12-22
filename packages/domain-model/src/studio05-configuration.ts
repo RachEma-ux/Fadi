@@ -52,7 +52,8 @@ interface EtatGlobeStudio05 {
   camera: { lon: number; lat: number; zoom: number };
   code: string;
   marqueur: string;
-  categorie: "bld" | "geo" | "env";
+  /** Absente tant que la personne n'a rien filtré : aucune source ne déclare sa catégorie d'office. */
+  categorie?: "bld" | "geo" | "env";
   pays: string;
   notice: string;
   catalogue: { id: string; revision: string } | null;
@@ -110,7 +111,7 @@ function estGlobe(raw: unknown): raw is EtatGlobeStudio05 {
     dansIntervalle(raw.camera.lat, -85, 85) &&
     dansIntervalle(raw.camera.zoom, 0.72, 5) &&
     [raw.pays, raw.notice, raw.code, raw.marqueur].every((v) => texte(v, 200)) &&
-    contient(["bld", "geo", "env"], raw.categorie) &&
+    (raw.categorie === undefined || contient(["bld", "geo", "env"], raw.categorie)) &&
     (raw.catalogue === null ||
       (objet(raw.catalogue) &&
         texte(raw.catalogue.id, 200) &&

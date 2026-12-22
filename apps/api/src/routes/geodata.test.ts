@@ -709,12 +709,22 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
       couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [] as unknown[],
     };
+    const site = await auteur.client.post("/sites/api/sites").send({
+      fiche: { nom: "Site de recette" },
+      parcelle: { vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]], crs: "EPSG:26191", units: "m", officialArea: 180 },
+    }).expect(201);
+    // La mesure n'est reçue que sur une zone retenue par la révision courante (L15), et ses valeurs ne se publient que si
+    // la révision retient aussi la couche mesurée.
+    const selectionAvec = (z: { id: string; revision: number }) => ({
+      site: { id: String(site.body.id), revision: String(site.body.revision) },
+      zones: [{ role: "zone-etude", zone: { id: z.id, revision: String(z.revision) } }],
+    });
+    const selectionContexte = selectionAvec(zone.body);
+    const sources = [{ id: v1.versionId, revision: String(fiche.body.version.empreinte) }];
     const etude = await auteur.client.post("/studio05/api/studies")
-      .send({ creationId: "6e4d2c3b-5f7a-4b9c-8d0e-1f2a3b4c5d6e", configuration }).expect(201);
+      .send({ creationId: "6e4d2c3b-5f7a-4b9c-8d0e-1f2a3b4c5d6e", configuration, sources, selectionContexte }).expect(201);
     const id = String(etude.body.id);
-    // La mesure n'est reçue que sur une zone retenue par la révision courante (L15) : la révision 2 la retient.
-    await retenirZones(id, 2, [zone.body]);
-    const cree = await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/resultats").send({
+    const cree = await auteur.client.post("/studio05/api/studies/" + id + "/versions/1/resultats").send({
       requeteId: "7f5e3d4c-6a8b-4c0d-9e1f-2a3b4c5d6e7f",
       zone: { id: zone.body.id, revision: zone.body.revision },
       couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
@@ -722,23 +732,28 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const projet = await auteur.client.post("/projects").send({ code: "P.193", name: "Projet de recette L14b3" }).expect(201);
     await auteur.client.put("/studio05/api/studies/" + id + "/rattachement").send({ projectId: String(projet.body.id) }).expect(200);
 
-    // Révision 3 : une carte « résultat » sans titre (rien n'est inventé à sa place) cite le résultat enregistré.
+    // Révision 2 : une carte « résultat » sans titre (rien n'est inventé à sa place) cite le résultat enregistré.
     const carte = {
       format: "studio05-recit/2", id: "c-resultat", titre: "", legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective",
       reference: { genre: "resultat", resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation },
     };
     await auteur.client.put("/studio05/api/studies/" + id).send({
-      requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 2, configuration: { ...configuration, recit: [carte] }, sources: [],
-      // Le site de la révision 2 est posé en base pour la recette (sans fiche de site) : la révision 3 ne le reprend pas.
-      selectionContexte: null,
+      requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 1, configuration: { ...configuration, recit: [carte] }, sources, selectionContexte,
     }).expect(200);
     const publications = "/studio05/api/studies/" + id + "/publications";
-    const demande = () => ({ requestId: randomUUID(), revision: 3, conclusion: null, limites: [] });
+    const demande = (revision = 2) => ({ requestId: randomUUID(), revision, conclusion: null, limites: [] });
     const pub = await auteur.client.post(publications).send(demande()).expect(201);
     const { rapport } = (await auteur.client.get(publications + "/" + pub.body.id).expect(200)).body.publication;
     expect(rapport.recit).toEqual([carte]);
     // Le récit cite un résultat : la limite « aucun résultat cité » ne s'applique plus.
     expect(rapport.limites.obligatoires).toEqual([]);
+    // ASP-L16-7 : la publication fige les valeurs du résultat cité, avec sa méthode, sa date et ses limites.
+    const mesure = cree.body.resultat;
+    expect(rapport.resultats).toEqual([{
+      carte: "c-resultat", resultat: mesure.resultat, methode: mesure.methode, projection: "EPSG:6933",
+      mesureLe: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sources: mesure.sources, valeurs: mesure.valeurs, limites: mesure.limites,
+      perimetre: "zone-etude", periode: null, couverture: null,
+    }]);
 
     // Une carte citant un résultat d'une autre étude n'est pas relue : elle n'est pas enregistrée pour celle-ci.
     const autreEtude = await auteur.client.post("/studio05/api/studies")
@@ -748,6 +763,26 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       .send({ ...demande(), revision: 1 }).expect(422);
     expect(etrangere.body.cartes).toEqual([{ carte: "c-resultat", genre: "resultat", motif: "resultat_non_enregistre" }]);
 
+    // Révisions 3 et 4 : la couche sort des sources, puis une autre zone devient la zone d'étude. La carte reste au
+    // récit, mais ses valeurs ne se publient plus : le refus nomme la couche.
+    const refusValeurs = async (revision: number) => {
+      const { body } = await auteur.client.post(publications).send(demande(revision)).expect(422);
+      return [body.error, body.cartes];
+    };
+    const couche = "Unités";
+    await auteur.client.put("/studio05/api/studies/" + id).send({
+      requestId: randomUUID(), expectedRevision: 2, configuration: { ...configuration, recit: [carte] }, sources: [], selectionContexte,
+    }).expect(200);
+    expect(await refusValeurs(3))
+      .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "source_non_retenue", couche }]]);
+    const autreZone = await poser(auteur.client, "Autre périmètre", "POLYGON((0 0,8 0,8 8,0 8,0 0))");
+    await auteur.client.put("/studio05/api/studies/" + id).send({
+      requestId: randomUUID(), expectedRevision: 3, configuration: { ...configuration, recit: [carte] }, sources,
+      selectionContexte: selectionAvec(autreZone),
+    }).expect(200);
+    expect(await refusValeurs(4))
+      .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "zone_etude_remplacee", couche }]]);
+
     // La zone change : le résultat ne se relit plus à sa révision, la publication est refusée avec ce motif,
     // et la publication figée reste lisible telle quelle.
     await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
@@ -755,6 +790,49 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect([perimee.body.error, perimee.body.cartes])
       .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "zone_divergente" }]]);
     expect((await auteur.client.get(publications + "/" + pub.body.id).expect(200)).body.publication.rapport.recit).toEqual([carte]);
+  });
+
+  it("ASP-L16-7 : les valeurs d'une couche sans droit d'export ne se publient pas, même quand elle n'est plus une source", async () => {
+    const auteur = await compte("gd-ratio-export@example.com");
+    const zone = await poser(auteur.client, "Périmètre sans export", "POLYGON((0 0,10 0,10 10,0 10,0 0))");
+    const ref = await publierReference({ cle: "ratio-sans-export", droits: { ...TOUT, export: "refuse" },
+      polygones: [(await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))")).coordinates] });
+    const fiche = await auteur.client.get(API + "/couches/" + ref.coucheId).expect(200);
+    const site = await auteur.client.post("/sites/api/sites").send({
+      fiche: { nom: "Site de recette" },
+      parcelle: { vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]], crs: "EPSG:26191", units: "m", officialArea: 180 },
+    }).expect(201);
+    const selectionContexte = {
+      site: { id: String(site.body.id), revision: String(site.body.revision) },
+      zones: [{ role: "zone-etude", zone: { id: zone.id, revision: String(zone.revision) } }],
+    };
+    const sources = [{ id: ref.versionId, revision: String(fiche.body.version.empreinte) }];
+    const etudes = "/studio05/api/studies";
+    const etude = await auteur.client.post(etudes)
+      .send({ creationId: randomUUID(), configuration: configurationVariantes, sources, selectionContexte }).expect(201);
+    const id = String(etude.body.id);
+    const cree = await auteur.client.post(etudes + "/" + id + "/versions/1/resultats").send({
+      requeteId: randomUUID(), zone: { id: zone.id, revision: zone.revision },
+      couche: { id: ref.coucheId, version: ref.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
+    }).expect(201);
+    const projet = await auteur.client.post("/projects").send({ code: "P.194", name: "Projet de recette L16-7" }).expect(201);
+    await auteur.client.put(etudes + "/" + id + "/rattachement").send({ projectId: String(projet.body.id) }).expect(200);
+    const recit = [{
+      format: "studio05-recit/2", id: "c-export", titre: "", legende: "", mode: "Environnemental", vue: "Perspective",
+      reference: { genre: "resultat", resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation },
+    }];
+    // Révision 2 : la couche est encore une source ; révision 3 : elle ne l'est plus, et la carte reste.
+    for (const [expectedRevision, retenues] of [[1, sources], [2, []]] as const) {
+      await auteur.client.put(etudes + "/" + id).send({
+        requestId: randomUUID(), expectedRevision, configuration: { ...configurationVariantes, recit }, sources: retenues, selectionContexte,
+      }).expect(200);
+      const refus = await auteur.client.post(etudes + "/" + id + "/publications")
+        .send({ requestId: randomUUID(), revision: expectedRevision + 1, conclusion: null, limites: [] }).expect(422);
+      expect([refus.body.error, refus.body.cartes])
+        .toEqual(["recit_reference_unavailable", [{ carte: "c-export", genre: "resultat", motif: "export_refuse", couche: "Unités" }]]);
+    }
+    const { rows } = await pool.query("SELECT 1 FROM studio05_publications WHERE etude_id = $1", [id]);
+    expect(rows).toEqual([]);
   });
 
   it("contrôle les usages, la qualification et la disponibilité de l'espace", async () => {

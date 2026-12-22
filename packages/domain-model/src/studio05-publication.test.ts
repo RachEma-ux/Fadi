@@ -6,6 +6,7 @@ import {
   LIMITE_RESULTATS_SITE, limitesObligatoiresSite, memePublicationSite, publierRapportSite, referenceK5PublicationSite,
   type RevisionScelleeSite,
 } from "./studio05-publication.js";
+import { resultatDepuisRatio } from "./studio05-resultat.js";
 import { cleReferenceRecit, type CarteRecit } from "./studio05-recit.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -79,6 +80,34 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     expect(composerRapportSite(illisible, redaction)).toEqual({ ok: false, refus: "reference-site-illisible" });
   });
 
+  it("porte la zone d'étude par son nom et sa surface seulement, et retire du contexte les périmètres de zones GeoData", () => {
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [
+        { role: "parcelle-juridique", geometrie: { id: "s-1", revision: "4" }, repere: { type: "cadastral", crs: "EPSG:26191", unite: "m" },
+          surfaceDeclaree: null, surfaceMesuree: null },
+        { role: "zone-etude", geometrie: { id: "zone-privee-7", revision: "3" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+          surfaceDeclaree: null, surfaceMesuree: { m2: 1234.56, source: { id: "zone-privee-7", revision: "3" } } },
+      ],
+    };
+    const avecZone = { ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite },
+      zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } };
+    const r = composerRapportSite(avecZone, redaction);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(r.rapport.contexteSite?.perimetres.map((p) => p.role)).toEqual(["parcelle-juridique"]);
+    expect(contenuCanoniqueSite(r.rapport)).not.toContain("zone-privee-7");
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    expect(publierRapportSite(r.rapport, empreinte, sha).ok).toBe(true);
+    for (const zoneEtude of [{ nom: "", surfaceM2: 1 }, { nom: "Z", surfaceM2: 1.5 }, { nom: "Z", surfaceM2: -1 },
+      { nom: "Z", surfaceM2: 1, forme: [] }] as never[])
+      expect(composerRapportSite({ ...avecZone, zoneEtude }, redaction)).toEqual({ ok: false, refus: "zone-etude-invalide" });
+    expect(composerRapportSite({ ...avecZone, zoneEtude: { nom: "Z", surfaceM2: null } }, redaction).ok).toBe(true);
+    // Sans zone d'étude : aucune clé ajoutée, le contenu canonique d'avant ne change pas.
+    const sans = composerRapportSite(revision, redaction);
+    expect(sans.ok && "zoneEtude" in sans.rapport).toBe(false);
+  });
+
   it("refuse une révision invalide, une rédaction invalide ou un texte non stockable", () => {
     expect(composerRapportSite({ ...revision, configuration: { schema: "x" } }, redaction)).toEqual({ ok: false, refus: "configuration-invalide" });
     expect(composerRapportSite({ ...revision, etudeRevision: 0 }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });
@@ -148,9 +177,41 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     };
     const avecResultat = { ...revision, configuration: { ...configuration, recit: [carte] } };
     expect(composerRapportSite(avecResultat, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
-    const r = composerRapportSite(avecResultat, redaction, new Set([cleReferenceRecit(carte.reference)]));
+    const relues = new Set([cleReferenceRecit(carte.reference)]);
+    // Relu mais sans ses valeurs : rien n'est publié.
+    expect(composerRapportSite(avecResultat, redaction, relues)).toEqual({ ok: false, refus: "recit-non-relu" });
+    const resultat = resultatDepuisRatio({
+      resultatId: "00000000-0000-4000-8000-000000000001", etude: { id: "7", revision: "2" }, executionId: "e-1", empreinteEntrees: "a".repeat(64),
+      entrees: { zone: { id: "zone-privee", revision: 1 }, couche: { id: "couche-1", version: "gdver_1", empreinte: "b".repeat(64) } },
+      mesure: { etat: "mesure", numerateurM2: 25, denominateurM2: 100, nonClasseM2: 75, pourcentage: 25 }, limites: ["Limite de la méthode."],
+    });
+    const resultats = new Map([[resultat.resultat.id, { resultat, mesureLe: "2026-12-22T15:00:00.000Z", periode: "2024" }]]);
+    const r = composerRapportSite(avecResultat, redaction, relues, resultats);
     if (!r.ok) throw new Error(r.refus);
     expect(r.rapport.recit).toEqual([carte]);
+    // ASP-L16-7 : valeurs, unités, méthode, date et limites figées ; ni la zone ni une position.
+    expect(r.rapport.resultats).toEqual([{
+      carte: "c-res", resultat: { id: "00000000-0000-4000-8000-000000000001", revision: "1" },
+      methode: { id: "emprise-couche-sur-perimetre", revision: "1" }, projection: "EPSG:6933", mesureLe: "2026-12-22T15:00:00.000Z",
+      sources: [{ id: "gdver_1", revision: "b".repeat(64) }],
+      valeurs: [{ grandeur: "pourcentage", unite: "%", valeur: 25 }, { grandeur: "numerateur", unite: "m2", valeur: 25 },
+        { grandeur: "denominateur", unite: "m2", valeur: 100 }, { grandeur: "non-classe", unite: "m2", valeur: 75 }],
+      limites: ["Limite de la méthode."], perimetre: "zone-etude", periode: "2024", couverture: null,
+    }]);
+    expect(JSON.stringify(r.rapport)).not.toContain("zone-privee");
+    const relit = (rapport: unknown) => publierRapportSite(rapport, sha(canoniqueSite(rapport)), sha);
+    // Une mesure illisible reste absente ; une publication d'avant, sans résultats figés, reste lisible.
+    const illisible = composerRapportSite(avecResultat, redaction, relues,
+      new Map([[resultat.resultat.id, { resultat: { ...resultat, valeurs: resultat.valeurs.slice(1) }, mesureLe: "2026-12-22T15:00:00.000Z", periode: null }]]));
+    expect(illisible.ok && illisible.rapport.resultats?.[0]?.valeurs).toBeNull();
+    expect(illisible.ok && relit(illisible.rapport).ok).toBe(true);
+    const { resultats: figes, ...ancien } = r.rapport;
+    expect(relit(ancien).ok).toBe(true);
+    // Un résultat figé suit sa carte : retiré, d'une autre carte ou complété d'un champ, il refuse la publication.
+    for (const altere of [[], [{ ...figes![0], carte: "autre" }], [{ ...figes![0], zone: "zone-privee" }], [{ ...figes![0], valeurs: [] }],
+      [{ ...figes![0], perimetre: "contexte" }], [{ ...figes![0], periode: "" }], [{ ...figes![0], couverture: 2 }]]) {
+      expect(relit({ ...ancien, resultats: altere })).toEqual({ ok: false, refus: "rapport-invalide" });
+    }
     expect(r.rapport.limites.obligatoires).toEqual([]);
     expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), sha(contenuCanoniqueSite(r.rapport)), sha).ok).toBe(true);
     // La limite sur les résultats ne peut pas être ajoutée ni retirée à tort une fois figée.

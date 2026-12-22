@@ -190,6 +190,11 @@ export class Traducteur {
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
 
+  /** Traduction propre à un contexte (clé « mot [contexte] ») ; null si le dictionnaire n'en donne pas. */
+  enContexte(texte: string, contexte: string): string | null {
+    return this.exact.get(`${texte.trim()} [${contexte}]`) ?? null;
+  }
+
   /**
    * Anglais d'un gabarit du code (« « {0} » : couverture incohérente ({1}). ») ou d'un libellé exact, **sans valeurs** :
    * les valeurs (libellés saisis, nombres déjà formatés) y sont posées ensuite telles quelles, jamais relues par le

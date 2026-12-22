@@ -18,6 +18,8 @@ export interface CoucheDocumentaire {
   id: string;
   titre: string;
   version: string;
+  /** Libellé publié de la version : c'est lui que l'écran montre. */
+  libelle: string;
 }
 
 export interface Constat {
@@ -50,9 +52,9 @@ const compte = (v: unknown): v is number => Number.isSafeInteger(v) && (v as num
 function documentaire(v: unknown): CoucheDocumentaire | null {
   if (!objet(v) || !renseigne(v.id) || !renseigne(v.titre) || v.typeGeometrie !== "polygone" ||
       !Array.isArray(v.proprietesExposees) || !v.proprietesExposees.includes("studio05_nature") ||
-      !objet(v.version) || !renseigne(v.version.id) || v.version.etat !== "publiee" ||
+      !objet(v.version) || !renseigne(v.version.id) || !renseigne(v.version.libelle) || v.version.etat !== "publiee" ||
       !objet(v.version.qualification) || v.version.qualification.etat !== "qualifiee") return null;
-  return { id: v.id, titre: v.titre, version: v.version.id };
+  return { id: v.id, titre: v.titre, version: v.version.id, libelle: v.version.libelle };
 }
 
 /** Couches surfaciques publiées et qualifiées qui exposent la nature documentaire de leurs objets. */

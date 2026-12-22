@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { changerModeEtVue } from "./lib-studio05-presentation.mjs";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -42,11 +44,11 @@ const TEXTES = {
     exporter: "Export draft as JSON", etudes: "Studies", choisirEtude: "Choose a study", ouvrir: "Open",
     regles: null, eau: null, couche: "Document layer", date: "Review date", examiner: "Examine sources",
     resumeClause: "Non-compensable: 1 · Findings read: 1 · References set aside: 2",
-    sansZone: "Retain a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
+    sansZone: "Keep a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
     dure: "Non-compensable constraint declared by the source", sansFin: "No declared end", ecartes: "References set aside", masquees: "End of validity not viewable",
     vide: "No qualified finding for this perimeter and date.", preuve: "An empty list does not prove that there is no constraint.",
     nonEvalue: "Not evaluated", refus: "Reading unavailable for this revision and these rights.",
-    large: "The perimeter overlaps too many references for a complete reading. Retain a smaller perimeter.",
+    large: "The perimeter overlaps too many references for a complete reading. Keep a smaller perimeter.",
     hydro: "Reading of risk documents. Hydrological simulation is unavailable.", chargement: "Loading findings", provenance: "Source of the findings",
   },
 };
@@ -61,7 +63,7 @@ async function services(page, journal) {
     "/geodata/api/registre-sources": { registre: null },
     "/studio05/api/catalogues/actif": { catalogue: null },
     "/sites/api/sites": { sites: [] },
-    "/geodata/api/zones": { zones: [] },
+    "/geodata/api/zones": { zones: [{ id: ZONE.id, nom: "Zone de recette" }] },
     "/geodata/api/colorgram/palettes": { palettes: [], limite: 200 },
     "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
   };
@@ -113,7 +115,7 @@ async function ouvrirEtude(page, module, t, journal) {
       transformations: [] },
   } };
   await module.locator('nav a[href*="onglet=cadrer"]').click();
-  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}$`) });
+  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}`) });
   await sommaire.click();
   const panneau = sommaire.locator("xpath=..");
   const choisir = panneau.getByLabel(t.choisirEtude, { exact: true });
@@ -127,10 +129,7 @@ async function ouvrirEtude(page, module, t, journal) {
 
 async function famille(module, numero) {
   await module.locator('nav a[href*="onglet=analyser"]').click();
-  const bouton = module.locator("#as-liste-familles button").filter({ hasText: numero + " · " });
-  await bouton.or(module.locator(".as-familles-bascule:visible")).first().waitFor();
-  if (!(await bouton.isVisible())) await module.locator(".as-familles-bascule").click();
-  await bouton.click();
+  await (await listeFamilles(module)).locator("button").filter({ hasText: numero + " · " }).click();
 }
 
 async function recette(browser, langue, viewport) {
@@ -184,12 +183,16 @@ async function recette(browser, langue, viewport) {
     await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
     for (const texte of [t.dure, t.sansFin, t.ecartes, t.masquees]) await resultat.getByText(texte, { exact: true }).waitFor();
     assert.equal(await resume(1).textContent(), t.resumeClause);
-    assert.equal(await resume(2).textContent(), "source-recette / v-doc");
+    assert.equal(await resume(2).textContent(), "Documents de recette · Version de recette");
     await photo("2-clause-deplie");
     await basculer();
     await photo("1-clause-plie");
     await basculer();
     assert.deepEqual(journal.lectures, [{ zone: ZONE.id, revision: ZONE.revision, couche: "doc", version: "v-doc", famille: "regles", date: CAS.lue }]);
+    // L16-5.2 : changer le mode ou la vue ne relance aucune lecture et garde le constat.
+    await changerModeEtVue(module);
+    await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
+    assert.equal(journal.lectures.length, 1, "Changer le mode ou la vue ne relance aucune lecture des contraintes.");
 
     await date.fill(CAS.vide);
     await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor({ state: "detached" });

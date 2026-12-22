@@ -21,6 +21,10 @@ export interface EnregistrementEtude {
   message: string | null;
   occupe: boolean;
   bloque: boolean;
+  /** Révision enregistrée de l'étude ouverte ; `null` tant qu'elle n'est pas enregistrée. */
+  revision: number | null;
+  /** Le brouillon diffère de cette révision. */
+  modifiee: boolean;
 }
 
 /** Ce que la révision lue sait d'un critère : évalué pour chaque variante, et ses valeurs mesurées. */

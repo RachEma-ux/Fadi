@@ -4,6 +4,7 @@ import { modes } from "./choix";
 import { MESSAGES_GDE as G, MESSAGES_PRESENTER as M } from "./messages";
 import { adresseAnalyse } from "./navigation";
 import { Preferences, VuesRepresentation, type DiagrammeVues } from "./PresenterVues";
+import { SectionPliee } from "./SectionPliee";
 import "./presenter-etude.css";
 
 const onglets = ["modes", "vues", "colorgram", "recit"] as const;
@@ -36,13 +37,14 @@ function CatalogueRepresentation({ choix, mode, vue }: {
         ))}
       </ul>
       <section className="as-presenter-carte" aria-label={M.representation}>
-        <h2>{M.representation}</h2>
+        <SectionPliee titre={M.representation} entier data-presenter-section="representation" resume={M.aucunResultatEtude}>
         <div className="as-presenter-sans-resultat">
           <p>{M.aucunResultatEtude}</p>
           <p>{G.legendeNonQualifiee}</p>
           <Link to={adresseAnalyse("analyser")}>{M.choisirAnalyse}</Link>
         </div>
         <Preferences mode={mode} vue={vue} />
+        </SectionPliee>
       </section>
     </div>
   );

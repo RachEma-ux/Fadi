@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { NOMBRES } from "../../../lib/i18n";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
+import { DemandeCourante } from "./demande-courante";
+import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
+import { versionDe } from "./NomsContexte";
 import { SectionPliee } from "./SectionPliee";
 import { lectureSite } from "./SoleilSite";
 import "./mobilite.css";
@@ -69,7 +73,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [methode, definirMethode] = useState<Methode>("directe");
   const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
   const [attente, definirAttente] = useState(false);
-  const active = useRef<AbortController | undefined>(undefined);
+  const [annule, definirAnnule] = useState(false);
+  const course = useRef(new DemandeCourante());
   const site = selectionContexte?.site ?? null;
   const [lecture, definirLecture] = useState<Lecture>({ etat: "chargement" });
 
@@ -85,7 +90,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
       }
       if (!controleur.signal.aborted) definirCatalogue(couches);
     })().catch(() => { if (!controleur.signal.aborted) definirErreur(true); });
-    return () => { controleur.abort(); active.current?.abort(); };
+    return () => { controleur.abort(); course.current.oublier(); };
   }, []);
 
   useEffect(() => {
@@ -105,7 +110,20 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
   const reseauSansSite = reseau && (!site || !positionSite);
 
-  function effacer() { active.current?.abort(); definirAttente(false); definirResultat(null); }
+  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); }
+
+  // Un autre site, une autre révision ou l'autre usage (trajet / offre) : la demande en cours est interrompue et le
+  // résultat retiré, comme pour les contraintes. Une réponse tardive ne s'affiche jamais sous les nouveaux paramètres.
+  useLayoutEffect(() => {
+    effacer();
+  }, [site?.id, site?.revision, offreSeule]);
+
+  function annuler() {
+    if (!course.current.annuler()) return;
+    definirAttente(false);
+    definirResultat(null);
+    definirAnnule(true);
+  }
 
   async function envoyer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -116,24 +134,19 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
     const corps = offreSeule ? { ...commun, methode: "offre" }
       : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode"), site: { id: site!.id, revision: Number(site!.revision) } }
       : { ...commun, methode, lon: positionSite ? positionSite.longitude : Number(f.get("lon")), lat: positionSite ? positionSite.latitude : Number(f.get("lat")) };
-    const requete = new AbortController();
-    active.current = requete;
     definirAttente(true);
-    try {
-      const r = await apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal: requete.signal });
-      if (!requete.signal.aborted) definirResultat(r);
-    } catch (err) {
-      if (!requete.signal.aborted) definirResultat({ motif: motifErreur(err) });
-    } finally {
-      if (!requete.signal.aborted) definirAttente(false);
-    }
+    const issue = await course.current.lancer(signal => apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal }));
+    // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
+    if (!issue.retenue) return;
+    definirResultat(issue.ok ? issue.valeur : { motif: motifErreur(issue.erreur) });
+    definirAttente(false);
   }
 
   const titre = offreSeule ? M.offre : M.trajet;
   const libelleMethode = { directe: M.distanceDirecte, "distance-reseau": M.distanceReseau, "temps-reseau": M.tempsReseau }[methode];
   const resumeSaisie = erreur ? M.sourcesIndisponibles : !catalogue ? M.chargement : !equipements.length ? M.nonEvalue
     : offreSeule ? M.couchesEquipements.replace("{0}", String(equipements.length)) : `${libelleMethode} · ${M.couchesEquipements.replace("{0}", String(equipements.length))}`;
-  const resumeResultat = attente ? M.calculEnCours : !resultat ? M.aucunResultat : resultat.motif ? M.nonEvalue
+  const resumeResultat = attente ? M.calculEnCours : annule ? P.calculAnnule : !resultat ? M.aucunResultat : resultat.motif ? M.nonEvalue
     : offreSeule ? (resultat.offre?.nom ?? M.nonEvalue)
     : typeof resultat.valeur === "number" && resultat.unite ? texteValeur(resultat.valeur, resultat.unite) : M.nonEvalue;
   return (
@@ -188,10 +201,10 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
           {!offreSeule && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
           {reseau && !site && <p role="status">{M.reseauSansSite}</p>}
-          {!offreSeule && !reseau && positionSite && site && (
+          {!offreSeule && !reseau && positionSite && site && lecture.etat === "prete" && (
             <p>
               <strong>{M.departSite}</strong>{" "}
-              <code translate="no">{site.id} / {site.revision}</code>{" "}·{" "}
+              <span translate="no">{lecture.valeur.fiche.nom}</span>, <span>{versionDe(site.revision)}</span>{" "}·{" "}
               <span translate="no">{positionSite.latitude}, {positionSite.longitude}</span>{" "}·{" "}
               <span translate="no">{positionSite.source}</span>
               {positionSite.hypothese && <> · {M.hypothese}</>}
@@ -218,7 +231,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
                   ? <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></>
                   : typeof resultat.valeur === "number" && resultat.unite
                     ? <output>{texteValeur(resultat.valeur, resultat.unite)}</output>
-                    : M.nonEvalue}</dd></div>
+                    : <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE["reponse-illisible"]}</span></>}</dd></div>
               )}
               {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}
               {resultat.offre && ([[M.equipement, resultat.offre.nom], [M.categorie, resultat.offre.categorie], [M.portee, resultat.offre.portee],
@@ -237,7 +250,9 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             )}
           </section>
         )}
-        {!resultat && <p role="status">{M.aucunResultat}</p>}
+        {attente && <CalculEnCours texte={M.calculEnCours} annuler={annuler} />}
+        {annule && <CalculAnnule />}
+        {!resultat && !attente && !annule && <p role="status">{M.aucunResultat}</p>}
       </div>
       </SectionPliee>
       {!offreSeule && (
