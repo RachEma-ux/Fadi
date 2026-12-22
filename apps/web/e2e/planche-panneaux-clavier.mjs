@@ -112,6 +112,17 @@ const icone = (page, id) => page.locator(`[data-planche-panneau-icone=${id}]`);
   await echap();
   check("saisie appliquée : Échap ferme sans avertir", (await etat(page)).panneau === null || (await echap()).panneau === null);
 
+  // --- Recherche : jamais une saisie à appliquer --------------------------------------------------------------------------
+  for (const [panneau, texte] of [["materiaux", "be"], ["navigateur", "mur"]]) {
+    await icone(page, panneau).click();
+    const recherche = page.locator(`[data-planche-panneau=${panneau}]`).locator("input[type=search], input[role=searchbox]").first();
+    await recherche.fill(texte);
+    e = await echap();
+    check(`${panneau} : Échap vide la recherche, le panneau reste`, e.panneau === panneau && (await recherche.inputValue()) === "", JSON.stringify(e));
+    e = await echap();
+    check(`${panneau} : le deuxième Échap ferme, sans avertir`, e.panneau === null, JSON.stringify(e));
+  }
+
   // --- Le bouton utilisé disparaît ; le menu par familles passe devant ---------------------------------------------------
   await icone(page, "balises").click();
   await page.evaluate(() => {

@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject 
 /** Champs où l'on écrit : au toucher, y poser le focus fait monter le clavier de l'écran. */
 const CHAMP_TEXTE = "input:not([type]), input[type=text], input[type=number], input[type=search], input[type=email], input[type=url], input[type=password], textarea, [contenteditable=true]";
 const champTexte = (e: Element | null): boolean => e?.matches(CHAMP_TEXTE) === true;
+/** Une recherche filtre une liste : elle n'est jamais une saisie à appliquer. */
+const recherche = (e: Element | null): boolean => e?.matches("input[type=search], input[role=searchbox]") === true;
 /** Surfaces qui ont leur propre Échap dans un panneau. */
 const IMBRIQUE = "[role=dialog], [role=menu], [role=listbox]";
 
@@ -29,6 +31,7 @@ type EchapPanneau = Pick<globalThis.KeyboardEvent, "key" | "defaultPrevented" | 
  * - Échap ferme le panneau seulement si le focus y est ; ailleurs il garde son rôle dans le dessin. Un champ
  *   touché répond d'abord et rend la main au panneau ; un champ intact ferme le panneau tout de suite ;
  * - au toucher, l'ouverture ne pose jamais le focus dans un champ : le clavier de l'écran ne monte pas ;
+ * - dans une recherche, Échap vide d'abord le texte, puis ferme le panneau, sans avertir : rien n'est perdu ;
  * - une saisie en cours n'est pas perdue sans être dite : le premier Échap prévient, le second ferme.
  * Rend le gestionnaire `onKeyDown` à poser sur la racine.
  */
@@ -51,7 +54,7 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     // Un champ d'un panneau : sa valeur au premier changement, pour reconnaître une saisie laissée en cours.
     const avant = (e: Event) => {
       const c = e.target as HTMLInputElement;
-      if (champTexte(c) && c.closest(".planche-panneau") && !saisis.current.has(c)) saisis.current.set(c, { avant: c.value, modele: null });
+      if (champTexte(c) && !recherche(c) && c.closest(".planche-panneau") && !saisis.current.has(c)) saisis.current.set(c, { avant: c.value, modele: null });
     };
     const saisie = (e: Event) => {
       prevenu.current = false;
@@ -65,7 +68,7 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     // Échap dans un champ : le champ répond d'abord (il peut rendre sa valeur ou se refermer), puis le panneau prend le focus.
     const echapChamp = (e: globalThis.KeyboardEvent) => {
       const c = e.target as HTMLElement;
-      const p = e.key === "Escape" && champTexte(c) && !c.closest(IMBRIQUE) ? c.closest<HTMLElement>(".planche-panneau") : null;
+      const p = e.key === "Escape" && champTexte(c) && !recherche(c) && !c.closest(IMBRIQUE) ? c.closest<HTMLElement>(".planche-panneau") : null;
       if (!p) return;
       setTimeout(() => {
         const actif = p.ownerDocument.activeElement;
@@ -139,6 +142,7 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     if (imbrique && imbrique !== p && p.contains(imbrique)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (recherche(cible) && (cible as HTMLInputElement).value !== "") return void vider(cible as HTMLInputElement);
     const laissee = (c: Element) => {
       const v = saisis.current.get(c);
       return v !== undefined && c.isConnected && p.contains(c) && !["", v.avant].includes((c as HTMLInputElement).value) && v.modele === lire.current();
@@ -165,4 +169,10 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
 function entrer(p: HTMLElement): void {
   if (!p.hasAttribute("tabindex")) p.tabIndex = -1;
   p.focus({ preventScroll: true });
+}
+
+/** Vide le champ comme le ferait la personne : le panneau reçoit le changement et sa liste revient entière. */
+function vider(champ: HTMLInputElement): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(champ, "");
+  champ.dispatchEvent(new Event("input", { bubbles: true }));
 }
