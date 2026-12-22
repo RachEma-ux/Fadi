@@ -10,6 +10,7 @@ import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
 import { nonEtanchesDe, nonMesurablesDe, omisExport, type ExportMaillage } from "./echanges.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 
 /** Chaîne STEP : apostrophes doublées, caractères hors ASCII en `\X2\…\X0\`. */
 export function chaineIfc(s: string): string {
@@ -98,6 +99,13 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   const placementSite = e(`IFCLOCALPLACEMENT($,#${axes})`);
   const site = e(`IFCSITE('${guidIfc("site")}',$,${fiche.parcelle ? chaineIfc(fiche.parcelle) : "'Sandbox'"},${ou(fiche.adresse)},$,#${placementSite},$,$,.ELEMENT.,$,$,$,$,$)`);
   e(`IFCRELAGGREGATES('${guidIfc("agrege")}',$,$,$,#${projet},(#${site}))`);
+  const credits = mentionsTerrainSite(m);
+  if (credits.length) {
+    // Crédits du relief exigés par sa licence, lisibles dans les propriétés du site.
+    const valeurs = credits.map((c, i) => `#${e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(credits.length > 1 ? `Crédit ${i + 1}` : "Crédit")},$,IFCTEXT(${chaineIfc(c)}),$)`)}`);
+    const jeu = e(`IFCPROPERTYSET('${guidIfc("pset-credits-relief")}',$,'Fadi_CreditsRelief',$,(${valeurs.join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-credits-relief")}',$,$,$,(#${site}),#${jeu})`);
+  }
   const produits: number[] = [];
   // (Cas 4, suite C1, point 2 : D4-F5-004) Mur d'un type : IfcWall rattaché à son IfcWallType, dont les couches sont un
   // IfcMaterialLayerSet ; un mur sans type reste un objet générique. Une couche sans nom n'a pas de matière (rien inventé).

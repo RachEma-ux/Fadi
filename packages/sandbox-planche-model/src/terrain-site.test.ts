@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { contexte, modeleVide } from "./geometrie-libre.js";
+import { contexte, grouper, eclater, effacerEntites, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
+import { exporterIfc } from "./echanges-ifc.js";
+import { exporterObj } from "./echanges.js";
+import { dxfVue } from "./dxf-feuilles.js";
+import { exporterIfcStructure } from "./ifc-structure.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
+import { projeterPlan, svgPlan } from "./plan-vectoriel.js";
 import { texteCote, valeurCote } from "./cotes.js";
 import { exporterGltf } from "./echanges-gltf.js";
 import { ajouterFenetre, composerFeuille, creerFeuille, type LibellesFeuille } from "./feuilles.js";
@@ -10,7 +16,6 @@ import {
   construireTerrainSite,
   controlerReferences,
   depuisDessin,
-  mentionsTerrainSite,
   planTerrainSite,
   replierMention,
   poserGrilleCotesTerrain,
@@ -233,5 +238,39 @@ describe("crédits du relief hors de la Planche (F7R-004)", () => {
     expect(credit(exporterGltf(avecRelief()).octets)).toBeUndefined();
     const p = preparerScenePresentation(m);
     for (const v of [p.complete, p.allegee]) expect((v.json as { asset: { copyright?: string } }).asset.copyright).toBe(MENTION);
+  });
+
+  it("le relief éclaté, puis regroupé, garde son crédit ; le relief effacé ne le porte plus", () => {
+    const m = avecRelief(MENTION);
+    const id = terrainSiteDe(m)!.occurrence;
+    const eclate = eclater(verrouillerOccurrences(m, [id], false).modele, id);
+    expect(terrainSiteDe(eclate.modele)).toBeNull();
+    expect(mentionsTerrainSite(eclate.modele)).toEqual([MENTION]);
+    const faces = Object.keys(eclate.modele.racine.faces);
+    expect(faces.length).toBeGreaterThan(0);
+    const groupe = grouper(eclate.modele, faces, { nom: "Sol" });
+    expect(mentionsTerrainSite(groupe.modele)).toEqual([MENTION]);
+    expect(mentionsTerrainSite(effacerEntites(eclate.modele, [...faces, ...Object.keys(eclate.modele.racine.aretes)]).modele)).toEqual([]);
+  });
+
+  it("écrit le crédit dans l'IFC, le DXF, l'OBJ et le plan SVG, et rien sans crédit", () => {
+    const options = { georef: false, nom: "Essai", maintenant: new Date("2026-12-22T20:00:00Z"), reference: null };
+    const fichiers = (m: ReturnType<typeof avecRelief>) => {
+      const f = creerFeuille(m, { numero: "A1", nom: "Site" });
+      if (!f.ok) throw new Error(f.erreur);
+      const v = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 200, coupe: null, x: 40, y: 30 });
+      if (!v.ok) throw new Error(v.erreur);
+      const feuille = v.modele.annotations!.feuilles![f.id]!;
+      const plan = projeterPlan(m, { direction: { x: 0, y: 0, z: -1 }, haut: { x: 0, y: 1, z: 0 } });
+      return {
+        ifc: exporterIfc(m).contenu, ifc4: exporterIfcStructure(m, { ...options, schema: "IFC4" }).contenu, ifc2x3: exporterIfcStructure(m, { ...options, schema: "IFC2X3" }).contenu,
+        obj: exporterObj(m).contenu, dxf: dxfVue(v.modele, feuille, feuille.fenetres[0]!.id)!,
+        svg: svgPlan(plan, m, { echelle: 200, traits: { vu: 0.18, coupe: 0.5, cache: 0.13 }, cachees: "masquees" }),
+      };
+    };
+    const avec = fichiers(avecRelief(MENTION)), sans = fichiers(avecRelief());
+    for (const [nom, texte] of Object.entries(avec)) expect(texte, nom).toContain("WorldDEM-30");
+    for (const [nom, texte] of Object.entries(sans)) expect(texte, nom).not.toMatch(/WorldDEM|Fadi_CreditsRelief|id="credits"/);
+    expect(avec.ifc4).toContain("'Fadi_CreditsRelief'");
   });
 });

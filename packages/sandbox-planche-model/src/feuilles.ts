@@ -43,7 +43,8 @@ import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
 import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
 import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
-import { mentionsTerrainSite, replierMention } from "./terrain-site.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
+import { replierMention } from "./terrain-site.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };

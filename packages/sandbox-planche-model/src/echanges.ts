@@ -6,6 +6,7 @@
  */
 import type { Modele } from "./geometrie-libre.js";
 import { aretesLibresDe, maillagesPlanche, volumePourImpression, type DonneesImpression, type MaillageImpression, type MaillagePlanche, type OmisExport } from "./representation.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 export type { OmisExport } from "./representation.js";
 
 /** Entités hors maillage : comptées pour prévenir (jamais exportées en silence). */
@@ -78,7 +79,7 @@ export const nonMesurablesDe = (maillages: readonly MaillagePlanche[]): number =
  */
 export function exporterObj(m: Modele, nom = "Planche", coordonnees = "unités : mètres, Z vers le haut"): ExportMaillage {
   const maillages = maillagesPlanche(m);
-  const lignes: string[] = [`# Fadi — Planche « ${nom} » — ${coordonnees}`, "# OBJ écrit par Fadi (sandbox-planche-model), triangles uniquement"];
+  const lignes: string[] = [`# Fadi — Planche « ${nom} » — ${coordonnees}`, "# OBJ écrit par Fadi (sandbox-planche-model), triangles uniquement", ...mentionsTerrainSite(m).map((c) => `# ${c.replace(/\s+/g, " ")}`)];
   let base = 1;
   let triangles = 0;
   for (const mesh of maillages) {

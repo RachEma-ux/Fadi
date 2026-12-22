@@ -52,6 +52,7 @@ import type { GenreBaie } from "./annotations.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 
 export type { OptionsQualificationPoteaux, PoteauIfcQualifie, SectionPoteauPlancheAttestee } from "./qualification-poteaux-ifc.js";
 
@@ -1447,6 +1448,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const valeurs = lignes.map(([nom, v]) => `#${e(`IFCPROPERTYSINGLEVALUE('${nom}',$,IFCLABEL(${chaineIfc(v)}),$)`)}`);
     const jq = e(`IFCPROPERTYSET('${guidIfc("pset-georef-qualite")}',${hist},'${JEU_GEOREF}',$,(${valeurs.join(",")}))`);
     e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-georef-qualite")}',${hist},$,$,(#${site}),#${jq})`);
+  }
+
+  const credits = mentionsTerrainSite(m);
+  if (credits.length) {
+    // Crédits du relief exigés par sa licence, lisibles dans les propriétés du site.
+    const valeurs = credits.map((c, i) => `#${e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(credits.length > 1 ? `Crédit ${i + 1}` : "Crédit")},$,IFCTEXT(${chaineIfc(c)}),$)`)}`);
+    const jeu = e(`IFCPROPERTYSET('${guidIfc("pset-credits-relief")}',${hist},'Fadi_CreditsRelief',$,(${valeurs.join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-credits-relief")}',${hist},$,$,(#${site}),#${jeu})`);
   }
 
   // Étages : un par niveau, par altitude.

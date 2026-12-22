@@ -14,7 +14,7 @@ import { positionsFace } from "./geometrie-libre.js";
 import { triangulerFaceControlee } from "./maillage.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
-import { mentionsTerrainSite } from "./terrain-site.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 
 export interface ExportGltf {
   /** Fichier .glb complet. */
