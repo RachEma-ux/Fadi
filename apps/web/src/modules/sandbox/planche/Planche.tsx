@@ -2043,13 +2043,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Navigateur neuf : le compte a déjà cette Planche, elle remplace ici la feuille vide jamais touchée, sans rien écrire
   // sur le serveur. Un trait posé pendant la lecture arrête tout : il part ensuite normalement et le conflit se choisit.
   reprendreViergeRef.current = async (id) => {
+    // PRJ-284 : liste, dessin et versions du compte partent ensemble (deux allers-retours de moins à l'ouverture) ; les
+    // contrôles gardent leur ordre et rien n'est pris avant le dernier contrôle « encore vierge » ci-dessous.
+    const dessin = lirePlancheServeur(id).then((s) => ({ s }), (erreur: unknown) => ({ erreur }));
+    const versions = versionsCompteRef.current?.tirer(id).catch(() => null);
     const liste = await listerPlanchesServeur();
     if (!liste) return { genre: "hors-ligne" };
     if (!liste.some((p) => p.id === id)) return { genre: "absente" };
-    const s = await lirePlancheServeur(id);
+    const lu = await dessin;
+    if ("erreur" in lu) throw lu.erreur;
+    const s = lu.s;
     // Présente mais non lue : jamais remplacée par la feuille vide, la lecture sera reprise.
     if (!s) return { genre: "hors-ligne" };
-    const infos = (await versionsCompteRef.current?.tirer(id).catch(() => null))?.infos ?? null;
+    const infos = (await versions)?.infos ?? null;
     const encoreVierge = () => plancheVierge(id, modeleVide());
     if (!encoreVierge()) return { genre: "modifiee" };
     if (id === indexRef.current.courante) sauvegarde.invalider();
