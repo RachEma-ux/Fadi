@@ -43,10 +43,10 @@ export interface DependancesSynchro {
   /** Lit la Planche du compte et la pose ici à la place de la Planche vierge ; n'écrit rien sur le serveur. */
   readonly reprendreVierge?: (id: string) => Promise<IssueReprise>;
   /**
-   * Version et date du serveur si le dessin `modele` nommé `nom` est exactement celui qu'il a déjà (empreinte du dernier
-   * envoi accepté ou du dernier dessin repris de lui), sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
+   * Réponse du serveur au dernier envoi accepté (version, date, incarnation) si le dessin `modele` nommé `nom` est
+   * exactement celui qu'il a déjà, sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
    */
-  readonly dejaSurServeur?: (id: string, nom: string, modele: Modele) => Promise<{ readonly version: number; readonly modifieLe: string | null } | null>;
+  readonly dejaSurServeur?: (id: string, nom: string, modele: Modele) => Promise<{ readonly version: number; readonly modifieLe: string; readonly incarnation?: string } | null>;
 }
 
 interface Demande {
@@ -89,9 +89,9 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       verifiees.add(id);
       const s = await d.dejaSurServeur(id, demande.nom, demande.modele).catch(() => null);
       if (s && s.version === base) {
-        // Sans date connue de l'envoi, l'état affiché reste celui d'avant : aucune date n'est inventée.
+        // L'état annoncé est la réponse du serveur au dernier envoi (date et incarnation), jamais une date d'ici.
         if (enAttente.has(id)) await envoyerUne(id);
-        else if (s.modifieLe !== null) d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe });
+        else d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) });
         return;
       }
     }

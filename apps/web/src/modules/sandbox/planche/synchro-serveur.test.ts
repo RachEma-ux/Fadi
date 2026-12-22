@@ -3,7 +3,7 @@ import { dessinVierge, modeleVide, type Modele, type OperationDeclaree } from "@
 import { creerSynchroServeur, type EtatServeur, type IssueReprise } from "./synchro-serveur";
 import type { IssueEnvoi } from "./planches-client";
 
-function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>, dejaSurServeur?: (id: string, nom: string, m: Modele) => Promise<{ version: number; modifieLe: string } | null>) {
+function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>, dejaSurServeur?: (id: string, nom: string, m: Modele) => Promise<{ version: number; modifieLe: string; incarnation?: string } | null>) {
   const envois: { id: string; base: number; ops: readonly OperationDeclaree[] }[] = [];
   const annonces: [string, EtatServeur][] = [];
   let versions: Record<string, number> = {};
@@ -188,6 +188,15 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     await b.s.resoudre("p", { genre: "adopter", version: 3 });
     await b.s.enregistre("p", "P", autre);
     expect(b.envois.map((e) => e.base)).toEqual([3]);
+  });
+
+  it("ouverture sans envoi : l'incarnation et la date données par le serveur au dernier envoi sont annoncées telles quelles", async () => {
+    const b = banc([], undefined, async () => ({ version: 3, modifieLe: "2026-12-22T10:00:00Z", incarnation: "inc-3" }));
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toHaveLength(0);
+    // Le chiffrage, le comparatif et les agents lisent l'incarnation de cet état : elle ne doit pas manquer.
+    expect(b.annonces.at(-1)).toEqual(["p", { genre: "enregistre", version: 3, modifieLe: "2026-12-22T10:00:00Z", incarnation: "inc-3" }]);
   });
 
   it("jamais envoyée (version 0) : part toujours, même si une empreinte est connue", async () => {

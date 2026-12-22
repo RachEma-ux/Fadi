@@ -879,7 +879,7 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
+import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, suiviApresEnregistre, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
@@ -2007,7 +2007,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       annoncer: (id, e) => {
         // Retirée du serveur ailleurs : la copie de ce navigateur y repart comme une nouvelle Planche (rien n'est perdu).
         if (e.genre === "conflit" && e.serveur === null) return void synchroRef.current?.resoudre(id, { genre: "garderLaMienne", version: 0 });
-        if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
+        // La même réponse annoncée de nouveau (réouverture sans envoi) ne change ni l'instant d'envoi ni la réponse gardée.
+        if (e.genre === "enregistre") void ecrireSuivi((x) => suiviApresEnregistre(x, id, e, new Date().toISOString()));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
@@ -2023,9 +2024,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       dejaSurServeur: async (id, nom, modele) => {
         await empreinteEnCoursRef.current.get(id);
         const suivi = await lireSuivi();
-        const version = suivi.versions[id] ?? 0;
-        const connue = suivi.empreintes?.[id];
-        return version > 0 && connue !== undefined && connue === (await empreinteDessin(modele, nom)) ? { version, modifieLe: suivi.envois[id] ?? null } : null;
+        if (!(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
+        const deja = dejaSurServeurSelonSuivi(suivi, id, await empreinteDessin(modele, nom));
+        // Comme après un envoi : jalons et informations restés ici (hors ligne la dernière fois) rejoignent le compte.
+        if (deja) versionsCompteRef.current?.signaler(id);
+        return deja;
       },
     });
     synchroRef.current = s;
