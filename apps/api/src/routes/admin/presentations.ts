@@ -6,8 +6,9 @@
  * `requirePlatformRole("admin")` : 404 pour tout non-administrateur, double authentification exigée.
  *
  *   GET  /admin/addons/presentations/provenance           { presentations: [{ jeton, nom, creeLe, echeance, taille,
- *                                                         compte: { id, nom, adresse } }] } — liens actifs sans
- *                                                         planche_id, du plus ancien au plus récent (500 au plus) ;
+ *                                                         compte: { id, nom, adresse } }], tronquee, limite } — liens
+ *                                                         actifs sans planche_id, du plus ancien au plus récent (500 au
+ *                                                         plus ; `tronquee` dit qu'il en reste d'autres) ;
  *   POST /admin/addons/presentations/:jeton/revoquer      → { presentation } — révoque (définitif), journalisé
  *                                                         (`admin.presentation.revoked`, cible : le compte
  *                                                         propriétaire ; le jeton n'est jamais écrit au journal) ;
@@ -44,10 +45,13 @@ adminPresentationsRouter.get("/addons/presentations/provenance", async (_req, re
       WHERE s.planche_id IS NULL
         AND s.revoque_le IS NULL AND (s.echeance IS NULL OR s.echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
       ORDER BY s.cree_le, s.jeton LIMIT $1`,
-    [PROVENANCE_LISTEE_MAX],
+    // Une ligne de plus que la limite : elle dit seulement que la liste est tronquée (revue de B), jamais affichée.
+    [PROVENANCE_LISTEE_MAX + 1],
   );
+  const tronquee = r.rows.length > PROVENANCE_LISTEE_MAX;
   res.json({
-    presentations: r.rows.map((l) => ({
+    tronquee, limite: PROVENANCE_LISTEE_MAX,
+    presentations: r.rows.slice(0, PROVENANCE_LISTEE_MAX).map((l) => ({
       jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, taille: l.taille,
       compte: { id: l.proprietaire_id, nom: l.display_name, adresse: l.email },
     })),

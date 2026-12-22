@@ -174,6 +174,36 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect(code).not.toMatch(/^\s*(UPDATE\s|DELETE\s+FROM|INSERT\s+INTO)/im);
     expect(code).not.toMatch(/\bDO\s+\$\$/);
     expect(code).not.toMatch(/\bnom\b/);
+    expect(sql).not.toMatch(/déduit plus bas/);
+    // Revue de B (P3) : la validation du contrôle est dans sa propre migration, donc dans sa propre transaction.
+    expect(code).toMatch(/NOT VALID;/);
+    expect(code).not.toMatch(/VALIDATE\s+CONSTRAINT/i);
+    const validation = readFileSync(new URL("../db/migrations/0124_sandbox_presentations_planche_validation.sql", import.meta.url), "utf8")
+      .split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").trim();
+    expect(validation).toBe("ALTER TABLE sandbox_presentations\n  VALIDATE CONSTRAINT sandbox_presentations_planche_id_ck;");
+  });
+
+  it("revue de B : au-delà de 500 liens de provenance non évaluée, la liste de l'administrateur se dit tronquée", async () => {
+    const saved = process.env["FADI_ADMIN_ENABLED"];
+    process.env["FADI_ADMIN_ENABLED"] = "true";
+    try {
+      const a = await compte("pres-k@example.com");
+      const adm = await compte("pres-admin-k@example.com");
+      await pool.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() - interval '1 minute' WHERE id = $1", [adm.id]);
+      await pool.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [adm.id]);
+      await pool.query(
+        `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille)
+         SELECT lpad(i::text, 32, 'a'), $1, 'Ancien ' || i, '\\x00', '\\x00', '{}', 2 FROM generate_series(1, 500) AS i`, [a.id]);
+      const pleine = await adm.client.get("/admin/addons/presentations/provenance");
+      expect(pleine.body.presentations).toHaveLength(500);
+      expect(pleine.body.tronquee).toBe(false);
+      await ancien(a.id, "Le cinq cent unième");
+      const tronquee = await adm.client.get("/admin/addons/presentations/provenance");
+      expect(tronquee.body.presentations).toHaveLength(500);
+      expect(tronquee.body).toMatchObject({ tronquee: true, limite: 500 });
+    } finally {
+      if (saved === undefined) delete process.env["FADI_ADMIN_ENABLED"]; else process.env["FADI_ADMIN_ENABLED"] = saved;
+    }
   });
 
   it("arbitrage : publication concurrente d'un retrait refusée, à la version 0 comme aux suivantes", async () => {
@@ -233,6 +263,7 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
       expect(liste.status).toBe(200);
       expect(liste.body.presentations.map((p: { jeton: string }) => p.jeton)).toEqual([ancienLien]);
       expect(liste.body.presentations[0]).toMatchObject({ nom: "Maison ancienne", compte: { id: a.id, adresse: "pres-j@example.com" } });
+      expect(liste.body).toMatchObject({ tronquee: false, limite: 500 });
       // Un lien rattaché ne se révoque pas par cette voie.
       expect((await adm.client.post(`/admin/addons/presentations/${rattache}/revoquer`).send({})).status).toBe(404);
       const r = await adm.client.post(`/admin/addons/presentations/${ancienLien}/revoquer`).send({});

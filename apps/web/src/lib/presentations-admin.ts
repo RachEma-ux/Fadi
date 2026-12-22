@@ -13,8 +13,15 @@ export interface PresentationProvenanceNonEvaluee {
   readonly compte: { readonly id: string; readonly nom: string | null; readonly adresse: string };
 }
 
+/** Liste lue : au plus `limite` liens ; `tronquee` dit qu'il en reste d'autres, non affichés (revue de B). */
+export interface ListeProvenanceNonEvaluee {
+  readonly presentations: readonly PresentationProvenanceNonEvaluee[];
+  readonly tronquee: boolean;
+  readonly limite: number;
+}
+
 export const presentationsAdminApi = {
-  provenanceNonEvaluee: async (): Promise<readonly PresentationProvenanceNonEvaluee[]> =>
-    (await apiRequest<{ presentations: PresentationProvenanceNonEvaluee[] }>("/admin/addons/presentations/provenance")).presentations,
+  provenanceNonEvaluee: (): Promise<ListeProvenanceNonEvaluee> =>
+    apiRequest<ListeProvenanceNonEvaluee>("/admin/addons/presentations/provenance"),
   revoquer: (jeton: string) => apiRequest<unknown>(`/admin/addons/presentations/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" }),
 };

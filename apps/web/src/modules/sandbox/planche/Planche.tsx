@@ -4546,6 +4546,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
           // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
           await poserIndex(idx);
+          // Revue de B (P2) : sans rechargement, le dessin affiché est désormais celui de la copie ; Publier la publie.
+          plancheAfficheeRef.current = idx.courante;
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
           setMessage(t("planche.sb.copiee", { nom }));

@@ -55,6 +55,10 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
     expect(pub).toContain("publierPresentation(p, echeancePub || null, plancheId, plancheVersion)");
     // La Planche affichée n'est posée qu'à la fin du chargement de son dessin.
     expect(planche).toMatch(/plancheAfficheeRef\.current = idx\.courante;\n\s*setBrouillonCharge\(true\);/);
+    // Revue de B (P2) : « Enregistrer sous » garde le dessin à l'écran sans rechargement ; la copie devient la Planche
+    // affichée dès que l'index la désigne, et Publier la publie.
+    const sous = planche.slice(planche.indexOf("enregistrerSous: async (nom) => {"), planche.indexOf("renommer: async (nom, altitude) => {"));
+    expect(sous).toMatch(/await poserIndex\(idx\);\n(?:\s*\/\/[^\n]*\n)*\s*plancheAfficheeRef\.current = idx\.courante;/);
   });
   it("la publication envoie la version connue de la Planche (0 : jamais envoyée)", async () => {
     repondre(201, { presentation: { jeton: "j" } });

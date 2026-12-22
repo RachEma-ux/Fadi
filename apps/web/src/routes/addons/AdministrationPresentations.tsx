@@ -16,6 +16,7 @@ const date = (iso: string): string => new Date(iso).toLocaleString(LANGUE_INTERF
 export function AdministrationPresentations({ online }: { online: boolean }) {
   const client = useQueryClient();
   const q = useQuery({ queryKey: CLE_PRESENTATIONS_ADMIN, queryFn: presentationsAdminApi.provenanceNonEvaluee });
+  const liste = q.data?.presentations;
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const revoquer = useMutation({
@@ -33,10 +34,12 @@ export function AdministrationPresentations({ online }: { online: boolean }) {
       <p className="h7-muted">{t("extensions.presentations.intro")}</p>
       {q.isError && <p role="alert" className="form-error">{t("extensions.presentations.erreur.lecture")}</p>}
       {erreur && <p role="alert" className="form-error" data-admin-presentations-erreur>{erreur}</p>}
-      {q.data && q.data.length === 0 && <p className="h7-muted" data-admin-presentations-vide>{t("extensions.presentations.vide")}</p>}
-      {q.data && q.data.length > 0 && (
+      {liste && liste.length === 0 && <p className="h7-muted" data-admin-presentations-vide>{t("extensions.presentations.vide")}</p>}
+      {/* Revue de B : la liste est bornée ; au-delà, elle le dit au lieu de paraître complète. */}
+      {q.data?.tronquee && <p role="status" className="h7-muted" data-admin-presentations-tronquee>{t("extensions.presentations.tronquee", { n: String(q.data.limite) })}</p>}
+      {liste && liste.length > 0 && (
         <div className="extensions-table-cadre">
-          <table className="extensions-table" data-admin-presentations-liste={q.data.length}>
+          <table className="extensions-table" data-admin-presentations-liste={liste.length}>
             <thead>
               <tr>
                 <th scope="col">{t("extensions.presentations.col.titre")}</th><th scope="col">{t("extensions.presentations.col.compte")}</th>
@@ -45,7 +48,7 @@ export function AdministrationPresentations({ online }: { online: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {q.data.map((p) => (
+              {liste.map((p) => (
                 <tr key={p.jeton} data-admin-presentations-ligne={p.nom}>
                   <td translate="no"><b>{p.nom}</b></td>
                   <td translate="no">{p.compte.nom ? `${p.compte.nom} · ${p.compte.adresse}` : p.compte.adresse}</td>
