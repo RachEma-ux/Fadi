@@ -100,10 +100,20 @@ export function enveloppeConvexe(points: readonly { x: number; y: number }[]): {
 
 /** Fusionne les sommets confondus (au centième de millimètre) et retire les triangles dégénérés. */
 export function compacterMaillage(positions: readonly number[], indices: readonly number[]): { positions: number[]; indices: number[] } {
+  const etapes = etapesCompacter(positions, indices);
+  for (;;) {
+    const e = etapes.next();
+    if (e.done) return e.value;
+  }
+}
+
+/** `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. */
+function* etapesCompacter(positions: readonly number[], indices: readonly number[]): Generator<void, { positions: number[]; indices: number[] }, void> {
   const cles = new Map<string, number>();
   const sortie: number[] = [];
   const remap: number[] = [];
   for (let i = 0; i < positions.length; i += 3) {
+    if (i % 30_000 === 0) yield;
     const x = r5(positions[i]!);
     const y = r5(positions[i + 1]!);
     const z = r5(positions[i + 2]!);
@@ -118,6 +128,7 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
   }
   const tri: number[] = [];
   for (let k = 0; k + 2 < indices.length; k += 3) {
+    if (k % 300_000 === 0) yield;
     const a = remap[indices[k]!];
     const b = remap[indices[k + 1]!];
     const c = remap[indices[k + 2]!];
@@ -232,7 +243,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       compter(p.classe, false, "sans géométrie lisible : non importé");
       continue;
     }
-    const m = compacterMaillage(p.maillage.positions, p.maillage.indices);
+    const m = yield* etapesCompacter(p.maillage.positions, p.maillage.indices);
     if (!m.indices.length) {
       compter(p.classe, false, "géométrie dégénérée : non importé");
       continue;

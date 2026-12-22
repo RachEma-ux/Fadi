@@ -8,6 +8,8 @@ import { fork, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import { fileURLToPath } from "node:url";
+import { etapesDeballer, type ReponseEmballee } from "./listes-a-part.js";
+import { parEtapes } from "./rendre-la-main.js";
 
 export const DELAI_LECTURE_A_PART_MS = 15_000;
 /** Mémoire d'une lecture (Mo) : objets JavaScript, mémoire d'un moteur de calcul (IFC, STEP), puis tout le processus. */
@@ -81,6 +83,7 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
       return;
     }
     let issue: IssueAPart<T> | null = null;
+    let recue: ReponseEmballee | null = null;
     const finir = (i: IssueAPart<T>) => {
       if (issue) return;
       issue = i;
@@ -91,11 +94,19 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
       else lecteur.kill("SIGKILL");
     };
     // La réponse n'est rendue qu'une fois le processus fini : sa mémoire est alors libre pour la lecture suivante.
-    const finie = () => resolve(issue!);
+    const finie = () => {
+      if (!recue || issue!.etat !== "lue") return resolve(issue!);
+      const emballee = recue;
+      recue = null;
+      parEtapes(etapesDeballer(emballee)).then((r) => resolve({ etat: "lue", reponse: r as T }), () => resolve({ etat: "indisponible" }));
+    };
     const annuler = () => finir({ etat: "indisponible" });
     const minuterie = setTimeout(() => finir({ etat: "interrompue" }), t.delai ?? DELAI_LECTURE_A_PART_MS);
     const cesser = surveillerMemoire(lecteur, memoire.processus, () => finir({ etat: "interrompue" }));
-    lecteur.once("message", (reponse) => finir({ etat: "lue", reponse: reponse as T }));
+    lecteur.once("message", (m) => {
+      recue = m as ReponseEmballee;
+      finir({ etat: "lue", reponse: null as T });
+    });
     lecteur.on("error", annuler);
     lecteur.once("exit", (_code, signal) => {
       // À la limite de ses objets, Node s'arrête par un signal ; le système peut aussi arrêter un processus trop lourd.
