@@ -25,7 +25,9 @@ import { useComparaisonRevision } from "./comparaison-client";
 import { refusDeLEtude, type RefusSignales } from "./demande-courante";
 import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
-import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
+import {
+  couleursInitialesPresentation, creerPalettePresentation, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
+} from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
@@ -175,13 +177,15 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
   const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
   const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
-  const [palette, setPalette] = useState(() => nouvelleSessionPalette(couleursInitialesPresentation, 0));
+  // L16-5.3 : la palette est rattachée à l'étude où elle a été choisie ; une autre étude repart de ses couleurs.
+  const [paletteRetenue, setPaletteRetenue] = useState<PaletteEtude>(() => ({
+    etude: undefined, session: nouvelleSessionPalette(couleursInitialesPresentation, 0),
+  }));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
-  const etudePalette = useRef<string | undefined>(undefined);
   const idEtude = versionLiee?.id;
   // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
   // une mesure n'est relue que dans l'étude enregistrée qui la porte.
@@ -268,11 +272,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
 
-  useEffect(() => {
-    if (idEtude === etudePalette.current) return;
-    etudePalette.current = idEtude;
-    setPalette(nouvelleSessionPalette(couleurs, revision));
-  }, [idEtude, couleurs, revision]);
+  const sessionOuverte = useMemo(() => nouvelleSessionPalette(couleurs, revision),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une session neuve par étude quittée, pas à chaque couleur appliquée
+    [idEtude, paletteRetenue.etude]);
+  const palette = paletteDeLEtude(paletteRetenue, idEtude, () => sessionOuverte);
+  const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -364,7 +368,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
-    setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
+    // Rattachée au brouillon courant : l'étude liée ensuite (ou le brouillon sans étude) repart de c.couleurs.
+    setPaletteRetenue({ etude: undefined, session: nouvelleSessionPalette(c.couleurs, c.revision) });
     setRecit(c.recit);
     setImportation(null);
   }
@@ -681,6 +686,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             vue={vue}
             colorgram={(
               <ColorgramEtude
+                key={idEtude ?? ""}
                 couleurs={couleurs}
                 modifierCouleurs={setCouleurs}
                 session={palette}
