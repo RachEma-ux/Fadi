@@ -78,6 +78,16 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     await pool.query("UPDATE organizations SET status = 'suspendue' WHERE id = $1", [org]);
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
     await pool.query("UPDATE organizations SET status = 'active' WHERE id = $1", [org]);
+    // Elle suit l'état du compte qui l'a publiée : même réponse qu'une adresse inconnue, puis de nouveau lisible.
+    const inconnue = await b.client.get(`/presentation/api/${"x".repeat(32)}`);
+    expect(inconnue.status).toBe(404);
+    for (const [ferme, ouvre] of [["deletion_requested_at = now()", "deletion_requested_at = NULL"], ["status = 'suspended'", "status = 'active'"]]) {
+      await pool.query(`UPDATE users SET ${ferme} WHERE id = $1`, [a.id]);
+      const lue = await b.client.get(`/presentation/api/${jeton}`);
+      expect([lue.status, lue.body], ferme).toEqual([404, inconnue.body]);
+      await pool.query(`UPDATE users SET ${ouvre} WHERE id = $1`, [a.id]);
+      expect((await b.client.get(`/presentation/api/${jeton}`)).status, ouvre).toBe(200);
+    }
     // Révoquée : indisponible pour tous, sans dire pourquoi ; un autre compte ne peut pas la révoquer.
     expect((await b.client.post(`/sandbox/presentations/${jeton}/revoquer`).send({})).status).toBe(404);
     const r = await a.client.post(`/sandbox/presentations/${jeton}/revoquer`).send({});

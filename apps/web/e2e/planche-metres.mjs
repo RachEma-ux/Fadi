@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-metres";
@@ -38,6 +39,10 @@ await inscrireDansLaPage(page, `metres-${Date.now()}@example.com`, "planche-metr
 await page.waitForURL(/\/(accueil|projets)$/);
 await page.goto(`${BASE}/sandbox`);
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+// La page écrit son propre brouillon (vide) peu après son chargement, puis l'envoie au serveur : semer avant cette
+// écriture la laisse écraser la graine (rouge de la recette de nuit du 22.12 sur un processeur lent, 0 occurrence après
+// rechargement). On attend donc la Planche au repos (dessin écrit ici, envoi accepté et noté) avant de semer.
+await attendreSynchroAuRepos(page, { envoiAccepte: true });
 // Modèle d'essai semé dans le brouillon de ce navigateur, puis relu.
 await page.evaluate((v) => new Promise((ok, ko) => {
   const r = indexedDB.open("fadi-local");
@@ -51,10 +56,24 @@ await page.evaluate((v) => new Promise((ok, ko) => {
 }), graine);
 await page.reload();
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
-await page.waitForFunction(() => !!window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 4);
-await page.waitForTimeout(500);
+// La graine relue (4 occurrences) ou, si le serveur répond par un conflit, son dialogue : la recette garde sa graine
+// (« Garder la mienne », jamais celle du serveur, qui n'a pas ces objets), puis vérifie les 4 occurrences.
+const quatre = () => !!window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 4;
+await page.waitForFunction(quatre);
+// Repos (écrit ici, envoi accepté) ou conflit : l'un des deux, jamais un délai fixe.
+await page.waitForFunction(() => {
+  if (document.querySelector("[data-planche-serveur-conflit]")) return true;
+  const etat = document.querySelector("[data-planche-brouillon][data-sauvegarde]");
+  return etat?.getAttribute("data-sauvegarde") === "enregistre" && ["enregistre", "inconnu"].includes(etat.getAttribute("data-serveur") ?? "");
+});
 const conflit = page.locator("[data-planche-serveur-conflit]");
-if (await conflit.count()) await page.getByText("Prendre celle du serveur").click();
+if (await conflit.count()) {
+  // Trace visible (relecture E-27) : un conflit ici signale une note de version perdue, à surveiller s'il revient.
+  console.log("ℹ conflit au rechargement : note de version du serveur perdue ; la graine est gardée (« Garder la mienne »)");
+  await conflit.locator("[data-planche-serveur-choix='mienne']").click();
+  await conflit.waitFor({ state: "detached" });
+}
+await page.waitForFunction(quatre);
 
 const panneau = page.locator("[data-planche-metres]");
 const OBJETS = ["o28", "o39", "o67", "o68"];

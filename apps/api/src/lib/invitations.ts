@@ -31,6 +31,13 @@ export async function findInvitationByToken(token: string, executor: Pick<typeof
   return rows[0] ?? null;
 }
 
+/** Le compte qui a envoyé l'invitation est-il actif ? Une invitation sans invitant (amorçage, inscription) l'est toujours. */
+export async function inviterAccountActive(inv: Pick<InvitationRow, "invitedBy">, executor: Pick<typeof db, "select"> = db): Promise<boolean> {
+  if (!inv.invitedBy) return true;
+  const [inviter] = await executor.select({ status: users.status, deletion: users.deletionRequestedAt }).from(users).where(eq(users.id, inv.invitedBy)).limit(1);
+  return inviter?.status === "active" && !inviter.deletion;
+}
+
 /** L'invitant a-t-il encore l'autorité de cette invitation ? */
 export async function inviterStillAuthorized(inv: Pick<InvitationRow, "purpose" | "invitedBy" | "projectId" | "grantPlatformRole" | "organizationId" | "reviewAssignmentId">, executor: Pick<typeof db, "select"> = db): Promise<boolean> {
   // Sans invitant : invitation d'amorçage (script opérateur `create-admin.mjs`, l'autorité est celle de l'exploitant du

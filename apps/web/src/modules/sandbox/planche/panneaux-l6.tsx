@@ -309,6 +309,7 @@ export function PanneauNatifImage({
   note,
   disponibilite,
   avisTextures,
+  avisImage,
 }: {
   dernierExport: { readonly date: string; readonly empreinte: string } | null;
   reimport: "conforme" | "refuse" | null;
@@ -324,6 +325,8 @@ export function PanneauNatifImage({
   disponibilite: (id: IdCommandeEchange) => Disponibilite;
   /** (F12, lot 6) Relevé des textures avant l'export du fichier .planche (il prévient, il ne bloque rien). */
   avisTextures?: ReactNode;
+  /** Vue éclatée : dit, avant l'export, ce que l'image montrera. */
+  avisImage?: ReactNode;
 }) {
   const [texte, setTexte] = useState(`${largeur} × ${hauteur}`);
   useEffect(() => setTexte(`${largeur} × ${hauteur}`), [largeur, hauteur]);
@@ -392,6 +395,7 @@ export function PanneauNatifImage({
         {t("planche.echange.transparent")}
       </label>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.echange.image")}>
+        {avisImage}
         <button type="button" className="planche-bouton-principal" onClick={onExporterImage} data-planche-image-exporter>{t("planche.echange.image.exporter")}</button>
       </div>
       <p className="inspecteur-aide">{t("planche.echange.image.note")}</p>

@@ -14,6 +14,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-f18-dynamiques";
@@ -51,6 +52,8 @@ const id1 = premiere.id;
 et.modele.racine.occurrences.o901 = { ...premiere, id: "o901", transformation: [1, 0, 0, 1.5, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
 et.modele.annotations = et.modele.annotations ?? {};
 et.modele.annotations.reglages = { ...(et.modele.annotations.reglages ?? {}), parametres: { p1: { id: "p1", nom: "module", valeur: 0.6 }, p2: { id: "p2", nom: "hsp", valeur: 2.5 } } };
+// Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+await attendreSynchroAuRepos(page, { envoiAccepte: true });
 await page.evaluate((valeur) => new Promise((ok, ko) => {
   const q = indexedDB.open("fadi-local");
   q.onerror = () => ko(q.error);

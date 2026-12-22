@@ -4974,6 +4974,7 @@
 }
 /* Cas 4, étape 3 : locaux (panneau et étiquettes liées en plan). */
 .sandbox-planche .planche-etiquette.planche-etiquette-local {
+  width: max-content;
   white-space: pre-line;
   text-align: center;
   padding: 0.15rem 0.45rem;
@@ -10952,3 +10953,344 @@
 .sandbox-planche .planche-schemas input { box-sizing: border-box; max-width: 100%; }
 .sandbox-planche .planche-schemas input[type="range"] { margin-inline: 0; }
 .sandbox-planche .planche-schemas input[type="checkbox"] { width: auto; margin-inline: 0 0.35rem; }
+
+/* Étages éclatés (22 décembre 2026) : pastilles, poignées de 48 px et bandeau de la vue ; positions écrites par la vue. */
+.sandbox-planche .planche-etages-surcouche {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sandbox-planche .planche-etages-surcouche > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #5b7468;
+  fill: #5b7468;
+}
+.sandbox-planche .planche-etages-surcouche .est-pris line,
+.sandbox-planche .planche-etages-surcouche .est-pris circle {
+  stroke: #1a5fd6;
+  fill: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-surcouche button {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille,
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-ecart {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0.15rem 0.6rem 0.15rem 0.25rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183d32;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-align: left;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille {
+  cursor: pointer;
+}
+.sandbox-planche .planche-etages-surcouche button b {
+  display: block;
+  max-width: 7rem;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-ecart {
+  border-color: #1a5fd6;
+  color: #1a5fd6;
+  cursor: ns-resize;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille.est-pris {
+  border-color: #1a5fd6;
+  background: #1a5fd6;
+  color: #ffffff;
+}
+.sandbox-planche .planche-etages-poignees {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.sandbox-planche .planche .planche-etages-poignees > button {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1a5fd6;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.sandbox-planche .planche .planche-etages-poignees > button[data-etage-poignee="hauteur"] {
+  top: -88px;
+  cursor: ns-resize;
+}
+.sandbox-planche .planche .planche-etages-poignees > button[data-etage-poignee="plat"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 14px;
+  background: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-poignees > button:focus-visible {
+  outline: 3px solid #183d32;
+  outline-offset: 2px;
+}
+.sandbox-planche .planche-etages-poignees output {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  transform: translateX(-50%);
+  display: grid;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  background: #1a5fd6;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-etages-poignees[data-bord="droite"] output {
+  left: 34px;
+  transform: translateX(-100%);
+}
+.sandbox-planche .planche-etages-bandeau {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pied-h, 5.5rem) + 0.75rem);
+  z-index: 8;
+  box-sizing: border-box;
+  width: min(46rem, calc(100% - 2 * var(--colonne-l) - 1rem));
+  transform: translateX(-50%);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #183d32;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  font-size: 0.85rem;
+  cursor: default;
+}
+.sandbox-planche .planche-etages-barre {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+}
+.sandbox-planche .planche-etages-barre > p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-etages-barre > p > * {
+  display: block;
+}
+.sandbox-planche .planche-etages-bandeau.a-avis .planche-etages-barre > p > span {
+  color: #8a3a00;
+  font-weight: 600;
+}
+.sandbox-planche .planche .planche-etages-barre > button,
+.sandbox-planche .planche .planche-etages-avis > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183d32;
+  font-weight: 600;
+}
+.sandbox-planche .planche .planche-etages-barre > button:disabled {
+  opacity: 0.4;
+}
+.sandbox-planche .planche .planche-etages-barre > button.est-principal {
+  border-color: #1b4d42;
+  background: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-etages-details {
+  max-height: min(22rem, 45vh);
+  overflow-y: auto;
+  padding: 0.6rem 0.9rem 0.3rem;
+  border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+}
+.sandbox-planche .planche-etages-details > p {
+  margin: 0.4rem 0;
+  color: #5b7468;
+}
+.sandbox-planche .planche-etages-details .planche-etages-curseur {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.7rem;
+}
+.sandbox-planche .planche-etages-details .planche-etages-curseur input {
+  flex: 1 1 6rem;
+  width: auto;
+  min-width: 4rem;
+  min-height: 44px;
+  accent-color: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-section {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--atelier-ligne, #dce5df);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.sandbox-planche .planche-etages-section > span {
+  margin-left: auto;
+  color: #5b7468;
+  text-align: right;
+}
+.sandbox-planche .planche-etages-details table {
+  width: 100%;
+  margin-bottom: 0.4rem;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-etages-details th {
+  text-align: left;
+}
+.sandbox-planche .planche-etages-details thead th {
+  color: #5b7468;
+  font-weight: 400;
+}
+.sandbox-planche .planche-etages-details thead th:not(:first-child),
+.sandbox-planche .planche-etages-details td {
+  text-align: right;
+}
+.sandbox-planche .planche-etages-details tr.est-pris {
+  background: #e9f0f8;
+}
+.sandbox-planche .planche .planche-etages-details table button {
+  min-height: 36px;
+  padding: 0 0.3rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.sandbox-planche .planche .planche-etages-details td button {
+  color: #1a5fd6;
+}
+.sandbox-planche .planche-etages-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-bottom: 0.5rem;
+}
+.sandbox-planche .planche .planche-etages-modes button {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+}
+.sandbox-planche .planche .planche-etages-modes button[aria-checked="true"] {
+  border-color: #1a5fd6;
+  background: #e9f0f8;
+  color: #1a5fd6;
+  font-weight: 700;
+}
+.sandbox-planche .planche-etages-avis {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #8a3a00;
+}
+.sandbox-planche .planche-bandeau-menu > button[data-actif] {
+  box-shadow: inset 0 -3px 0 #5aa0ff;
+}
+.sandbox-planche .planche-vues-telephone {
+  position: absolute;
+  z-index: 60;
+  max-width: calc(100vw - 6rem);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.sandbox-planche .planche .planche-vues-telephone button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0 0.9rem;
+  border: 0;
+  background: transparent;
+  color: #161616;
+  font-weight: 600;
+  text-align: left;
+}
+.sandbox-planche .planche .planche-vues-telephone button[aria-checked="true"] {
+  color: #1a5fd6;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-etages-bandeau {
+    bottom: 0.5rem;
+    width: calc(100% - 1rem);
+  }
+  .sandbox-planche .planche-etages-barre {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: calc(100% - 2.5rem);
+  }
+  .sandbox-planche .planche .planche-etages-barre > button.est-principal {
+    flex: 1 1 auto;
+  }
+}
+/* Menu « Vues » : le raccourci est long, la liste s'élargit au lieu de le poser sur le nom. */
+.sandbox-planche .planche-bandeau-menu-liste[data-planche-menu-bandeau-liste="vues"] {
+  width: max-content;
+}
+
+/* Téléphone : les outils qui modifient sont refusés pendant la vue éclatée ; ils laissent la place aux étages. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche[data-vue-eclatee] .planche-outils,
+  .sandbox-planche .planche[data-vue-eclatee] .planche-recherche-carte,
+  .sandbox-planche .planche[data-vue-eclatee] .barre-actions {
+    display: none;
+  }
+  /* Un étage pris : la colonne laisse toute la largeur au geste ; « Rassembler » reste dans le bandeau. */
+  .sandbox-planche .planche[data-vue-eclatee="pris"] .planche-colonne {
+    display: none;
+  }
+  /* La colonne s'arrête au-dessus du bandeau replié : « Vues » et « Étages » restent à portée de défilement. */
+  .sandbox-planche .planche[data-vue-eclatee] .planche-colonne {
+    max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px - 8.5rem);
+  }
+}

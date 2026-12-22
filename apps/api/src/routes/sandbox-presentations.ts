@@ -17,8 +17,8 @@
  *
  *   GET  /:jeton           → { nom, creeLe, publication } pour le propriétaire ou un membre actif d'une organisation
  *                            active dont le propriétaire est aussi membre actif ; révoquée, échue (heure suisse),
- *                            inconnue ou hors des organisations du propriétaire → 404 { error: "indisponible" }, sans
- *                            dire lequel. Jamais de lecture publique (point 57 : aucune page publique).
+ *                            inconnue, d'un compte qui n'est pas actif ou hors des organisations du propriétaire →
+ *                            404 { error: "indisponible" }, sans dire lequel. Jamais de lecture publique (point 57 : aucune page publique).
  *
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
@@ -115,6 +115,7 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const r = await pool.query<{ nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }>(
     `SELECT s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
       WHERE s.jeton = $1 AND ${ACTIVE}
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
         AND (s.proprietaire_id = $2 OR EXISTS (
           SELECT 1 FROM (${MEMBRE_ACTIF.replace("$1", () => "s.proprietaire_id")}) proprio
           JOIN (${MEMBRE_ACTIF.replace("$1", () => "$2")}) lecteur ON lecteur.organization_id = proprio.organization_id))`,

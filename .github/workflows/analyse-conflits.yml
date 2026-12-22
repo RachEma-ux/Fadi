@@ -15,8 +15,11 @@ on:
   workflow_dispatch:
 
 # Each run reads the current open PRs. Serialize writers, including manual reruns.
+# Un push sur main a son propre groupe, par commit : resté en attente dans le groupe partagé, il était remplacé (annulé,
+# sans job) par le run de PR suivant, et main restait sans matrice. Il n'est jamais annulé ; les runs de PR, horaires et
+# manuels restent sérialisés entre eux.
 concurrency:
-  group: fadi-matrice-fusions-main
+  group: fadi-matrice-fusions-${{ github.event_name == 'push' && format('main-{0}', github.sha) || 'main' }}
   cancel-in-progress: false
 
 permissions:

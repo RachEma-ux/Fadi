@@ -99,8 +99,8 @@ export async function resoudreJetonAgent(entete: string | undefined, maintenant 
   if (!m || !m[1]!.startsWith(STUDIO_JETON_PREFIXE)) return null;
   const [r] = await db.select().from(studioAgentTokens).where(and(eq(studioAgentTokens.tokenHash, sha(m[1]!)), isNull(studioAgentTokens.revokedAt), gt(studioAgentTokens.expiresAt, maintenant))).limit(1);
   if (!r) return null;
-  const [u] = await db.select({ status: users.status }).from(users).where(eq(users.id, r.userId)).limit(1);
-  if (!u || u.status !== "active") return null;
+  const [u] = await db.select({ status: users.status, deletion: users.deletionRequestedAt }).from(users).where(eq(users.id, r.userId)).limit(1);
+  if (!u || u.status !== "active" || u.deletion) return null;
   return { projectId: r.projectId, userId: r.userId, tokenId: r.id };
 }
 
