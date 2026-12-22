@@ -10,6 +10,12 @@ const PICTO_IMPORTER = { source: "tabler", nom: "file-import", teinte: "objets" 
 const PICTO_EXPORTER = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
 const PICTO_REMPLACER = { source: "tabler", nom: "replace", teinte: "objets" } as const;
 const PICTO_GARDER = { source: "tabler", nom: "arrow-back-up", teinte: "objets" } as const;
+const PICTO_AJOUTER = { source: "tabler", nom: "plus", teinte: "objets" } as const;
+const PICTO_RETIRER = { source: "tabler", nom: "trash", teinte: "objets" } as const;
+/** M1 : sur téléphone, la fiche du nœud est une section pliée sous le graphe, résumée en une ligne. */
+function Fiche({mobile,resume,children}:{mobile:boolean;resume:string;children:ReactNode}){
+  return mobile?<details className="planche-schema-fiche" data-planche-schema-fiche><summary>{resume}</summary>{children}</details>:<>{children}</>;
+}
 /** Contenu comparable d'un schéma : l'ordre des clés ne compte pas ; un nombre laissé vide (NaN) se distingue de tout nombre. */
 const contenuSchema=(s:SchemaParametrique)=>{
   const r=validerSchema(s);
@@ -55,7 +61,12 @@ const operations=["addition","soustraction","produit","division","sinus","cosinu
 const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",cosinus:"cos",radians:"rad"};
 const nombre=(texte:string)=>texte.trim()===""?NaN:Number(texte.replace(",","."));
 const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
-const couper=(e:{stopPropagation():void})=>e.stopPropagation();
+// Les touches ne sont arrêtées que dans les champs (et dans le graphe, qui gère les siennes) : Ctrl+Z après « Appliquer »
+// reste celui de la Planche.
+const couper=(e:{target:EventTarget;key:string;stopPropagation():void})=>{
+  if(!(e.target instanceof Element))return;
+  if(e.target.closest("input,select,textarea,summary")||(e.target.closest("button")&&(e.key==="Enter"||e.key===" ")))e.stopPropagation();
+};
 function noeudNeuf(id:string,type:Famille|FonctionSchema):NoeudSchema {
   switch(type){
     case "parametre":return {id,type,valeur:NaN};
@@ -81,7 +92,8 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [schema,setSchema]=useState<SchemaParametrique|null>(null);
   const [actif,setActif]=useState<string|null>(null);
   const [famille,setFamille]=useState<Famille|FonctionSchema>("parametre");
-  const [lien,setLien]=useState<string|null>(null);
+  // M1 : chaque lien posé ou retiré (graphe ou listes de la fiche) est un pas d'annulation du brouillon.
+  const [historique,setHistorique]=useState<readonly SchemaParametrique[]>([]);
   const [apercevoir,setApercevoir]=useState(true);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
   const [aConfirmer,setAConfirmer]=useState<Remplacement|null>(null);
@@ -106,7 +118,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setHistorique([]);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
   };
   const recevoir=(r:Extract<ImportSchema,{ok:true}>)=>{
     // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
@@ -147,11 +159,18 @@ export function PanneauSchemas(p:ProprietesSchemas){
     declencheur.current?.focus();
   };
   const adj=(n:NoeudSchema)=>{if(schema)setSchema(modifierNoeudSchema(schema,n))};
+  const memoriser=()=>{if(schema)setHistorique(h=>[...h.slice(-49),schema])};
+  const modifierLien=(s:SchemaParametrique)=>{memoriser();setSchema(s)};
+  const annulerLien=()=>{
+    const precedent=historique[historique.length-1];if(!precedent)return;
+    setHistorique(historique.slice(0,-1));setSchema(precedent);
+    if(actif&&!precedent.noeuds.some(x=>x.id===actif))setActif(null);
+  };
   const mettreLien=(label:string,value:string,maj:(v:string)=>void)=> <label key={label} className="planche-debit-champ"><span>{label}</span>
-    <select value={schema?.noeuds.some(x=>x.id===value)?value:""} onChange={e=>maj(e.target.value)}>
+    <select value={schema?.noeuds.some(x=>x.id===value)?value:""} disabled={p.lecture} onChange={e=>{memoriser();maj(e.target.value)}}>
       <option value="">{t("planche.schemas.aucun")}</option>
       {schema?.noeuds.filter(x=>x.id!==actif).map(x=><option key={x.id} value={x.id}>{x.id}</option>)}
-    </select>{lien&&lien!==actif&&<button type="button" onClick={()=>{maj(lien);setLien(null)}}>{lien}</button>}
+    </select>
   </label>;
   const champ=(label:string,valeur:string|number,maj:(v:string)=>void,inputMode?:"decimal")=>
     <label className="planche-debit-champ"><span>{label}</span><input inputMode={inputMode} value={valeur} onChange={e=>maj(e.target.value)}/></label>;
@@ -219,17 +238,18 @@ export function PanneauSchemas(p:ProprietesSchemas){
     </div>}
     {garde&&<p role="status" data-planche-schema-garde={garde}>{t(garde==="import"?"planche.schemas.import-garde":"planche.schemas.garde")}</p>}
     {importe&&<p role={importe.ok?"status":"alert"} data-planche-schema-import={importe.ok?"recu":importe.raison}>{messageImportSchema(importe)}</p>}
-    {mobile&&<p className="inspecteur-aide">{t("planche.schemas.formation")}</p>}
     {schema&&<>
       {!mobile&&!p.lecture&&champ(t("planche.schemas.nom"),schema.nom,v=>setSchema({...schema,nom:v.slice(0,60)}))}
       {!mobile&&!p.lecture&&<div className="planche-debit-barre">
         <select aria-label={t("planche.schemas.fonction")} value={famille} onChange={e=>setFamille(e.target.value as Famille|FonctionSchema)}>
           {familles.map(f=><option key={f} value={f}>{t(`planche.schemas.noeud.${f}`)}</option>)}
           {FONCTIONS_SCHEMA.map(f=><option key={f} value={f}>planche.{f}</option>)}
-        </select><button type="button" onClick={ajouter} disabled={schema.noeuds.length>=MAX_NOEUDS}>{t("planche.schemas.ajouter")}</button>
+        </select><button type="button" onClick={ajouter} disabled={schema.noeuds.length>=MAX_NOEUDS} data-planche-schema-ajouter><Pictogramme picto={PICTO_AJOUTER} /> {t("planche.schemas.ajouter")}</button>
       </div>}
-      <SchemaGraphe noeuds={schema.noeuds} actif={actif} erreur={compile&&!compile.ok?compile.noeud:undefined} onChoisir={id=>{if(!mobile&&!p.lecture&&actif!==id&&actif)setLien(id);else setActif(id)}}/>
-      <label className="planche-debit-champ"><span>{t("planche.schemas.objet")}</span><select value={actif??""} onChange={e=>{setActif(e.target.value||null);setLien(null)}}>
+      <SchemaGraphe schema={schema} actif={actif} erreur={compile&&!compile.ok?compile.noeud:undefined} onChoisir={setActif}
+        lecture={p.lecture} onModifier={modifierLien} onAnnuler={annulerLien} peutAnnuler={historique.length>0} tactile={mobile}/>
+      <Fiche mobile={mobile} resume={t("planche.schemas.fiche.resume",{id:n?n.id:t("planche.schemas.fiche.aucun")})}>
+      <label className="planche-debit-champ"><span>{t("planche.schemas.objet")}</span><select value={actif??""} onChange={e=>setActif(e.target.value||null)}>
         <option value="">{t("planche.schemas.aucun")}</option>{schema.noeuds.map(x=><option key={x.id} value={x.id}>{x.id} : {x.type==="appel"?`planche.${x.fonction}`:libelleNoeudSchema(x)}</option>)}
       </select></label>
       {n?.type==="parametre"&&<>
@@ -247,7 +267,9 @@ export function PanneauSchemas(p:ProprietesSchemas){
           </div>;
         })()}
       </>}
-      {!mobile&&!p.lecture&&n&&<>{ports}<button type="button" onClick={()=>{setSchema(retirerNoeudSchema(schema,n.id));setActif(null)}}>{t("planche.schemas.retirer")}</button></>}
+      {!p.lecture&&n&&ports}
+      {!mobile&&!p.lecture&&n&&<button type="button" onClick={()=>{setSchema(retirerNoeudSchema(schema,n.id));setActif(null)}} data-planche-schema-retirer><Pictogramme picto={PICTO_RETIRER} /> {t("planche.schemas.retirer")}</button>}
+      </Fiche>
       <label><input type="checkbox" checked={apercevoir} onChange={e=>setApercevoir(e.target.checked)}/> {t("planche.schemas.apercu")}</label>
       {p.calcul&&<p role="status">{t("planche.schemas.attente")}</p>}
       {erreurs&&<p role="alert" data-planche-schema-erreur={erreurs}>{t(`planche.schemas.erreur.${erreurs}`)}{compile&&!compile.ok&&compile.noeud?` (${compile.noeud})`:""}</p>}
