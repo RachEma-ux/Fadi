@@ -1,6 +1,6 @@
 /** G1-001 : « 1,5 » tapé dans un champ décimal donne 1,5, jamais 15. */
 import { describe, expect, it } from "vitest";
-import { lireSaisieDecimale, texteSaisieDecimale } from "./saisie-decimale";
+import { lireSaisieDecimale, nombreIllisible, texteSaisieDecimale } from "./saisie-decimale";
 
 /** Rejoue une frappe caractère par caractère comme le ferait le champ contrôlé : chaque caractère s'ajoute au texte affiché. */
 function taper(texte: string, valeurDepuis: (brouillon: string | null, valeur: number | null) => string): number | null {
@@ -33,5 +33,11 @@ describe("saisie décimale commune", () => {
     expect(texteSaisieDecimale(null, 2.5)).toBe("2.5");
     expect(texteSaisieDecimale(null, Number.NaN)).toBe("");
     expect(texteSaisieDecimale("abc", Number.NaN)).toBe("abc");
+  });
+  it("un texte illisible est signalé, jamais confondu avec une absence", () => {
+    for (const t of ["1'000", "12,5 m", "1.234,5", "1e3"]) expect(nombreIllisible(lireSaisieDecimale(t))).toBe(true);
+    expect(nombreIllisible(lireSaisieDecimale(""))).toBe(false);
+    expect(nombreIllisible(lireSaisieDecimale("1,5"))).toBe(false);
+    expect(texteSaisieDecimale("1'000", Number.NaN)).toBe("1'000");
   });
 });

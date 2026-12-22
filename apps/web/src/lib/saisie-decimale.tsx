@@ -12,6 +12,9 @@ export function lireSaisieDecimale(texte: string): number | null {
   return lireNombreSaisi(texte) ?? Number.NaN;
 }
 
+/** Vrai pour une valeur tapée mais illisible (NaN) : à refuser avec son motif, jamais à enregistrer comme une absence. */
+export const nombreIllisible = (v: unknown): boolean => typeof v === "number" && Number.isNaN(v);
+
 const memeNombre = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b)) || a === b);
 
 /** Texte à montrer : le brouillon tapé s'il dit la valeur retenue, sinon la valeur (vide si absente ou illisible). */
@@ -25,17 +28,20 @@ type Attributs = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange
 /** Champ texte décimal : rend `null` pour un champ vide, `NaN` pour un texte illisible, sinon le nombre lu. */
 export function ChampDecimal({ valeur, onValeur, ...attrs }: { readonly valeur: number | null; readonly onValeur: (v: number | null) => void } & Attributs) {
   const [brouillon, setBrouillon] = useState<string | null>(null);
+  const texte = texteSaisieDecimale(brouillon, valeur);
   return (
     <input
       {...attrs}
       inputMode="decimal"
-      value={texteSaisieDecimale(brouillon, valeur)}
+      aria-invalid={nombreIllisible(lireSaisieDecimale(texte)) || undefined}
+      value={texte}
       onChange={(e) => {
         setBrouillon(e.target.value);
         onValeur(lireSaisieDecimale(e.target.value));
       }}
       onBlur={(e) => {
-        setBrouillon(null);
+        // Un texte illisible reste à l'écran (« 1'000 ») : la valeur retenue est NaN, refusée par qui l'enregistre.
+        if (brouillon === null || !nombreIllisible(lireSaisieDecimale(brouillon))) setBrouillon(null);
         attrs.onBlur?.(e);
       }}
     />
