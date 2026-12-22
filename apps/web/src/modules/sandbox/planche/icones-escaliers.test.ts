@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_POSE, ICONE_ACTION_RESULTAT_BIM, ICONE_COMMANDE_BIM } from "./icones-escaliers";
+import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_POSE, ICONE_ACTION_RESULTAT_BIM, ICONE_CALCUL_RESULTAT_BIM, ICONE_COMMANDE_BIM } from "./icones-escaliers";
 
 /** Règle d'or (lot icônes de la carte BIM Escaliers, maquette visée) : une icône Tabler existante par commande. */
 const require = createRequire(import.meta.url);
@@ -17,7 +17,7 @@ describe("icônes de la carte BIM Escaliers et des actions de pose", () => {
 
   it("donne une icône propre à chacune des sept commandes, au percement et aux formats d'export", () => {
     expect(Object.keys(ICONE_COMMANDE_BIM).sort()).toEqual(["controles", "ifc-json", "modele-3d", "modifier-forme", "plans-coupes", "quantitatifs", "tremies"]);
-    const carteEtResultats = [...Object.values(ICONE_COMMANDE_BIM), ...Object.values(ICONE_ACTION_RESULTAT_BIM)];
+    const carteEtResultats = [...Object.values(ICONE_COMMANDE_BIM), ...Object.values(ICONE_ACTION_RESULTAT_BIM), ...Object.values(ICONE_CALCUL_RESULTAT_BIM)];
     expect(new Set(carteEtResultats).size).toBe(carteEtResultats.length);
     expect(ICONE_COMMANDE_BIM["modifier-forme"]).toBe("vector-bezier");
     expect(ICONE_ACTION_RESULTAT_BIM.percer).toBe("cut");
@@ -26,7 +26,7 @@ describe("icônes de la carte BIM Escaliers et des actions de pose", () => {
   it("donne une icône propre à chaque action de pose ; la réédition de forme reprend celle de « Modifier la forme »", () => {
     const { "modifier-forme-native": reedition, ...pose } = ICONE_ACTION_POSE;
     expect(reedition).toBe(ICONE_COMMANDE_BIM["modifier-forme"]);
-    const toutes = [...Object.values(pose), ...Object.values(ICONE_COMMANDE_BIM), ...Object.values(ICONE_ACTION_RESULTAT_BIM)];
+    const toutes = [...Object.values(pose), ...Object.values(ICONE_COMMANDE_BIM), ...Object.values(ICONE_ACTION_RESULTAT_BIM), ...Object.values(ICONE_CALCUL_RESULTAT_BIM)];
     expect(new Set(toutes).size).toBe(toutes.length);
   });
 
@@ -53,6 +53,8 @@ describe("icônes de la carte BIM Escaliers et des actions de pose", () => {
     expect(carte).toContain("<IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} />{c.libelle}");
     expect(carte).toContain("<IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}");
     expect(carte).toContain("<IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />");
+    expect(carte).toContain("<IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.couper} />");
+    expect(carte).toContain('<IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM["controler-obstacle"]} />');
     expect(carte).toMatch(/aria-hidden="true" data-tabler=\{nom\}/);
   });
 });

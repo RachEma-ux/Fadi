@@ -18,6 +18,10 @@ import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type Carte
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
+import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
+import { doitLire, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
+import { apiOsm } from "./client";
+import { blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
@@ -255,6 +259,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [syntheseOuverte, setSyntheseOuverte] = useState(() => lireLocal("geodata.synthese") === "1");
   // Emprise changée sans changement de caméra (carte prête, redimensionnement) : relance la lecture de la vue.
   const [versionEmprise, setVersionEmprise] = useState(0);
+  // GEO-OSM : contexte OpenStreetMap lu à l'emprise (voirie et bâti), par bloc de 3 × 3 mailles.
+  const [osm, setOsm] = useState<Readonly<Record<CoucheOsm, EtatCoucheOsm>>>({ voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL });
   // État d'affichage de chaque couche visible (P3-4) : chargement, aucun objet dans la vue, ou affichée.
   const [etatsCouches, setEtatsCouches] = useState<ReadonlyMap<string, EtatCouche>>(new Map());
   const [nombresVus, setNombresVus] = useState<ReadonlyMap<string, number>>(new Map());
@@ -572,6 +578,31 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Terrain (TER-09, « comme une carte normale ») : le jeu affiché suit le centre de la vue (levé local sur son emprise,
   // sinon fond mondial), tant qu'aucun jeu n'a été choisi à la main.
   useEffect(() => { terrainRef.current.suivreVue(moteur.current?.emprise() ?? null, composition.camera.zoom); }, [composition.camera, versionEmprise]);
+  // GEO-OSM : lecture du bloc de la vue (cache, puis fournisseur ; site privé actif : cache seul, ou geste explicite).
+  const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc") => {
+    const vue = moteur.current?.emprise();
+    if (!vue) return;
+    setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
+    apiOsm.mailles(couche, vue, mode)
+      .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null } })))
+      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur: e instanceof Error ? e.message : String(e) } })));
+  }, []);
+  useEffect(() => {
+    const vue = moteur.current?.emprise();
+    if (!vue) return;
+    const bloc = blocAnonymise(vue).emprise;
+    for (const c of COUCHES_OSM) if (doitLire(c, osm[c], composition.camera.zoom, bloc)) lireOsm(c, "vue");
+  }, [composition.camera, versionEmprise, osm, lireOsm, sitePriveActif]);
+  useEffect(() => {
+    const actives = COUCHES_OSM.filter((c) => osm[c].active && osm[c].lecture);
+    moteur.current?.afficherContexteOsm(actives.length === 0 ? null : {
+      voirie: osm.voirie.active ? osm.voirie.lecture?.objets ?? null : null,
+      bati: osm.bati.active ? osm.bati.lecture?.objets ?? null : null,
+      blocs: actives.map((c) => { const [o, s, e, n] = osm[c].lecture!.bloc; return { type: "Polygon", coordinates: [[[o, s], [e, s], [e, n], [o, n], [o, s]]] }; }),
+      nonEvaluees: actives.flatMap((c) => polygonesNonEvalues(osm[c].lecture)),
+    });
+  }, [osm, generation]);
+  const basculerOsm = (c: CoucheOsm) => setOsm((o) => ({ ...o, [c]: o[c].active ? ETAT_OSM_INITIAL : { ...o[c], active: true } }));
   const lignesSynthese = useMemo<LigneSynthese[]>(() => couchesSynthese.map((k) => {
     const titre = couchesConnues.get(k.coucheId)?.titre ?? k.coucheId;
     const v = vues.get(k.coucheId);
@@ -1614,7 +1645,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" className="gd-replier" onClick={() => setPanneauOuvert(false)} data-gd-fermer-panneau>Fermer</button>
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
-              {onglet === "catalogue" && <PanneauCatalogue rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseDe(c.emprise?.coordinates); if (e && !composition.couches.length) moteur.current?.allerA({ emprise: e }); }} />}
+              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseDe(c.emprise?.coordinates); if (e && !composition.couches.length) moteur.current?.allerA({ emprise: e }); }} />}
               {onglet === "couches" && <PanneauCouches
                 palette={sessionColorgram?.applied.colors ?? []}
                 onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}
@@ -1681,6 +1712,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {zoneEchecs > 0 && <span className="gd-alerte" data-gd-zone-echec><span>— filtre impossible, objets masqués pour</span> <span>{zoneEchecs}</span> <span>couche(s)</span></span>}
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
+          {!erreurCarte && <LegendeOsm voirie={osm.voirie.active} bati={osm.bati.active} nonEvaluees={COUCHES_OSM.some((c) => osm[c].active && osm[c].lecture?.mailles.some((m) => m.etat === "non-evaluee"))}
+            attribution={COUCHES_OSM.map((c) => osm[c].lecture?.attribution).find(Boolean) ?? null}
+            liens={COUCHES_OSM.map((c) => osm[c].lecture?.liens).find(Boolean) ?? null} />}
           {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}
           {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${zoomCarte.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{zoomCarte.toFixed(1).replace(".", ",")}</span></p>}
           {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}

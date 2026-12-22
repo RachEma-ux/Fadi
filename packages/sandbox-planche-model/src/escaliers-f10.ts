@@ -3,6 +3,8 @@ import { niveauFini } from "./escaliers.js";
 import { donneesFicheObjet } from "./fiche-objet-geometrie.js";
 import { boiteOccurrence, estSolide, type Id, type Modele } from "./geometrie-libre.js";
 import { lireEscalierNatifParOccurrence } from "./objet-escalier-v2.js";
+import type { PlanDeCoupe } from "./annotations.js";
+import { lireFouleeEscalier, reperesEscalier } from "./escaliers-foulee.js";
 import { projeterPlan } from "./plan-vectoriel.js";
 import { dot, len, scale, TOL, v3, type Vec3 } from "./vecteur.js";
 
@@ -47,8 +49,15 @@ export function isolerEscalier(m: Modele, occurrence: Id) {
   return { ok: true, isole, lu, solides } as const;
 }
 
+type Isole = Extract<ReturnType<typeof isolerEscalier>, { ok: true }>;
+
+function planIsole({ isole }: Isole) {
+  const plan = projeterPlan(isole,{ direction: v3(0,0,-1), haut: v3(0,1,0) },{ plan: null, terrains: [] });
+  return plan.cadre && plan.traits.length ? { ok: true, plan } as const : refus("plan vide");
+}
+
 /** Le plan de coupe est désigné explicitement, même si une autre coupe est active. */
-export function projeterEscalierF10(m: Modele, occurrence: Id, planId: Id) {
+function verifierPlanDeCoupe(m: Modele, planId: Id) {
   const p = m.annotations?.plansDeCoupe?.[planId];
   const fini = (a: Vec3) => a && [a.x,a.y,a.z].every(Number.isFinite);
   if (!p || p.id !== planId) return refus("plan de coupe absent ou identité invalide");
@@ -60,16 +69,57 @@ export function projeterEscalierF10(m: Modele, occurrence: Id, planId: Id) {
       ![p.normale,p.u,p.w].every(a => Math.abs(len(a)-1) <= TOL) ||
       [dot(p.normale,p.u),dot(p.normale,p.w),dot(p.u,p.w)].some(x => Math.abs(x) > TOL))
     return refus("plan de coupe absent ou repère invalide");
+  return { ok: true, p } as const;
+}
+
+function coupeIsolee({ isole }: Isole, p: PlanDeCoupe) {
+  const coupe = projeterPlan(isole,{ direction: scale(p.normale,p.inverse ? 1 : -1), haut: p.w },{ plan: p, terrains: [] });
+  if (coupe.ouvertes?.length) return refus("coupe ouverte");
+  return coupe.cadre && coupe.poches.length ? { ok: true, coupe } as const : refus("coupe vide");
+}
+
+export function projeterEscalierF10(m: Modele, occurrence: Id, planId: Id) {
+  const v = verifierPlanDeCoupe(m,planId);
+  if (!v.ok) return v;
   const source = isolerEscalier(m,occurrence);
   if (!source.ok) return source;
   const { isole, lu, solides } = source;
   const fiche = donneesFicheObjet(isole,occurrence);
   if (!fiche.ok) return refus(fiche.erreur);
-  const plan = projeterPlan(isole,{ direction: v3(0,0,-1), haut: v3(0,1,0) },{ plan: null, terrains: [] });
-  const coupe = projeterPlan(isole,{ direction: scale(p.normale,p.inverse ? 1 : -1), haut: p.w },{ plan: p, terrains: [] });
-  if (!plan.cadre || !plan.traits.length) return refus("plan vide");
-  if (coupe.ouvertes?.length) return refus("coupe ouverte");
-  if (!coupe.cadre || !coupe.poches.length) return refus("coupe vide");
+  const plan = planIsole(source);
+  if (!plan.ok) return plan;
+  const coupe = coupeIsolee(source,v.p);
+  if (!coupe.ok) return coupe;
   return { ok: true, escalier: lu.objet.id, occurrence, signature: lu.objet.signature, planId, solides,
-    fiche: fiche.donnees, plan, coupe } as const;
+    fiche: fiche.donnees, plan: plan.plan, coupe: coupe.coupe } as const;
+}
+
+/** Les formes courbe et hélicoïdale gardent une coupe non évaluée : leur profil coupé n'est pas qualifié. */
+function motifCoupeRadiale({ lu }: Isole): string | null {
+  return lu.genre === "v2-etude" && (lu.objet.parametres.type === "courbe" || lu.objet.parametres.type === "helicoidal")
+    ? "coupe des formes courbe et hélicoïdale non qualifiée" : null;
+}
+
+/** Plan de l'escalier relu, avec sa foulée et ses repères ; la coupe se demande à part, sur un plan choisi. */
+export function planEscalierF10(m: Modele, occurrence: Id) {
+  const source = isolerEscalier(m,occurrence);
+  if (!source.ok) return source;
+  const plan = planIsole(source);
+  if (!plan.ok) return plan;
+  return { ok: true, escalier: source.lu.objet.id, occurrence, signature: source.lu.objet.signature,
+    plan: plan.plan, foulee: lireFouleeEscalier(m,occurrence), reperes: reperesEscalier(m,occurrence), coupeNonEvaluee: motifCoupeRadiale(source) } as const;
+}
+
+/** Coupe de l'escalier relu sur un plan F10 du dessin. */
+export function coupeEscalierF10(m: Modele, occurrence: Id, planId: Id) {
+  const v = verifierPlanDeCoupe(m,planId);
+  if (!v.ok) return v;
+  const source = isolerEscalier(m,occurrence);
+  if (!source.ok) return source;
+  const { lu } = source;
+  const radiale = motifCoupeRadiale(source);
+  if (radiale) return refus(radiale);
+  const coupe = coupeIsolee(source,v.p);
+  if (!coupe.ok) return coupe;
+  return { ok: true, escalier: lu.objet.id, occurrence, signature: lu.objet.signature, planId, coupe: coupe.coupe } as const;
 }

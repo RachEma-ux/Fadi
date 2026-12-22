@@ -14,6 +14,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { tenirPaquets } from "./lib-paquet-partage.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -34,6 +35,8 @@ if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname
 const pg = (await import("pg")).default;
 const sql = new pg.Client({ connectionString: dbUrl });
 await sql.connect();
+// Les recettes d'escaliers retirent « escaliers » à leur fin : le verrou, donc la connexion, est tenu jusqu'au bout.
+await tenirPaquets(sql, ["escaliers"]);
 for (const id of ["escaliers", "echanges-dxf"]) {
   const paquet = JSON.parse(readFileSync(new URL(`../extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8"));
   await sql.query(
@@ -41,7 +44,6 @@ for (const id of ["escaliers", "echanges-dxf"]) {
     [id, paquet.fiche.version, JSON.stringify(paquet)],
   );
 }
-await sql.end();
 console.log("· Escaliers et Échanges DXF proposées en base, non activées d'origine");
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
@@ -188,5 +190,6 @@ check("Emplacement désactivée : la ligne du nord quitte Ombres, le nord reste 
 
 check("aucune erreur JavaScript dans la page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
+await sql.end();
 console.log(echecs === 0 ? "Recette des écarts 2 à 5 : tout est conforme." : `Recette des écarts 2 à 5 : ${echecs} échec(s).`);
 process.exit(echecs === 0 ? 0 : 1);

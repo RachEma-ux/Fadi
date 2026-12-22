@@ -1,0 +1,51 @@
+{
+  "schema": "fadi-geodata/fiche-connecteur/1",
+  "cle": "osm-contexte-emprise",
+  "titre": "Contexte OpenStreetMap lu à l'emprise (voirie et bâti voisin)",
+  "producteur": "Contributeurs OpenStreetMap",
+  "licence": "Open Data Commons Open Database License 1.0 (ODbL)",
+  "attribution": "© contributeurs OpenStreetMap (ODbL)",
+  "liens": {
+    "copyright": "https://www.openstreetmap.org/copyright",
+    "correction": "https://www.openstreetmap.org/fixthemap"
+  },
+  "droits": {
+    "consultation": "autorise",
+    "stockage": "autorise",
+    "calcul": "autorise",
+    "tuiles": "inconnu",
+    "commercial": "autorise",
+    "partage": "inconnu",
+    "telechargement": "inconnu",
+    "export": "autorise"
+  },
+  "motifsDroits": {
+    "consultation": "ODbL 1.0 : utilisation libre avec attribution ; conditions du fournisseur : tout projet, y compris commercial.",
+    "stockage": "ODbL 1.0 : copie de la base permise ; cache borné (validité 30 jours, purge à 90 jours).",
+    "calcul": "ODbL 1.0 : adaptation permise ; une base dérivée redistribuée reste sous ODbL.",
+    "tuiles": "Non évalué : aucune production de tuiles depuis ce connecteur n'est prévue ni examinée.",
+    "commercial": "ODbL 1.0 n'exclut pas l'usage commercial ; conditions du fournisseur : « including commercial use ».",
+    "partage": "Non évalué : le partage d'une base dérivée impose le partage à l'identique (ODbL 4.4), non organisé par l'application.",
+    "telechargement": "Non évalué : même réserve que le partage (base dérivée redistribuée).",
+    "export": "ODbL 1.0 : une œuvre produite (plan, image, dessin posé) peut être diffusée avec l'attribution."
+  },
+  "conditions": [
+    {
+      "fournisseur": "OpenStreetMap Foundation (licence et attribution)",
+      "url": "https://www.openstreetmap.org/copyright",
+      "luesLe": "2026-12-22",
+      "resume": "Données sous ODbL 1.0 ; attribution « © contributeurs OpenStreetMap » avec lien vers la page de droits d'auteur ; partage à l'identique d'une base dérivée redistribuée."
+    },
+    {
+      "fournisseur": "private.coffee (service Overpass)",
+      "url": "https://overpass.private.coffee/",
+      "luesLe": "2026-12-22",
+      "resume": "Terms of Use mises à jour le 10 avril 2026 : usage dans tout projet, y compris commercial, sans inscription ; requêtes optimisées, simultanéité limitée, aucune donnée personnelle, crédit à OpenStreetMap ; service « as is », sans garantie."
+    }
+  ],
+  "hotes": [
+    "overpass.private.coffee"
+  ],
+  "portee": "Qualifie la source (producteur, licence, attribution, droits par usage, conditions lues le 2026-12-22, hôtes autorisés). Ne qualifie ni l'exactitude ni l'exhaustivité des objets : données collaboratives, non vérifiées. Une zone non lue reste « non évaluée ». L'activation du fournisseur reste un réglage du serveur, vide par défaut.",
+  "mention": "Contenu OpenStreetMap, non vérifié"
+}

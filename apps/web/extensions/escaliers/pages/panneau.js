@@ -110,6 +110,8 @@
     "list-search": "M11 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M18.5 18.5l2.5 2.5 M4 6h16 M4 12h4 M4 18h4",
     "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
     "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
+    "slice": "M3 19l15 -15l3 3l-6 6l2 2a14 14 0 0 1 -14 4",
+    "object-scan": "M8 10a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4 M3 7v-2a2 2 0 0 1 2 -2h2 M3 17v2a2 2 0 0 0 2 2h2 M17 3h2a2 2 0 0 1 2 2v2 M17 21h2a2 2 0 0 0 2 -2v-2"
   };
   // Règle d'or : une icône par commande, jamais partagée ; trait en couleur du texte du bouton.
   var IconeCarteBim = { "modele-3d": "box", "plans-coupes": "section", quantitatifs: "calculator", tremies: "square-dashed",

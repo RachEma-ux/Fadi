@@ -464,6 +464,9 @@ export const api = {
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
       for (const couche of page.couches) {
+        // GEO-OSM : les couches OpenStreetMap lues à l'emprise ont leur rubrique (Contexte OpenStreetMap) ; elles ne sont
+        // pas des versions importées (ni empreinte ni nombre d'objets) et ne passent pas par la liste du catalogue.
+        if ((couche as { osmEmprise?: unknown }).osmEmprise) continue;
         const deja = version ? couches.get(couche.id) ?? [] : [];
         if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
       }
@@ -615,6 +618,28 @@ export interface FavoriColorgramRecu { genre: GenreFavoriColorgram; paletteId: s
 /** Style enregistré avec une carte : palette appliquée et style résolu par le serveur ; null = défauts natifs. */
 export interface StyleCarteColorgram { schemaVersion: 1; palette: PaletteV1; style: StyleApplique }
 export type CarteAvecStyleColorgram = CarteRecue & { colorgram: StyleCarteColorgram | null };
+
+/** GEO-OSM : état d'une maille lue à l'emprise (lue, en cache, non évaluée et son motif). */
+export interface MailleOsmRecue {
+  maille: string; etat: "lue" | "non-evaluee"; motif: string | null; cache: boolean; baseOsm: string | null; lueLe: string | null;
+  nbObjets: number; ecartes: number; perimee: boolean;
+}
+/** GEO-OSM : lecture d'un bloc de 3 × 3 mailles d'une couche OpenStreetMap à l'emprise. */
+export interface LectureOsmRecue {
+  couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
+  sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
+  /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
+  fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
+  /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
+  fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
+  attribution: string | null; liens: { copyright: string; correction: string } | null;
+  objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
+}
+export const apiOsm = {
+  /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
+  mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
+    appeler<LectureOsmRecue>(`/osm/${couche}/mailles?${new URLSearchParams({ bbox: vue.map((v) => v.toFixed(7)).join(","), mode })}`, signal ? { signal } : {}),
+};
 
 export const apiColorgram = {
   catalogue: () => appeler<CatalogueColorgramRecu>("/colorgram/catalogue"),
