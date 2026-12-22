@@ -52,6 +52,9 @@ export function erreur(res: Response, statut: number, code: string, message: str
 /** Ressource absente ou d'un autre espace : même réponse, l'existence d'un objet privé n'est jamais révélée (GEO 08). */
 export const introuvable = (res: Response) => erreur(res, 404, "not_found", "Ressource introuvable.");
 
+/** Clé d'une demande de création reprise avec un autre contenu : l'objet déjà créé n'est pas rendu à sa place. */
+export const demandeReprise = (res: Response) => erreur(res, 409, "demande_differente", "Cette demande a déjà été enregistrée avec un autre contenu. Rien n’a été créé : relancez l’enregistrement.");
+
 export interface Espace {
   readonly id: string;
   readonly type: "personnel" | "collectif";

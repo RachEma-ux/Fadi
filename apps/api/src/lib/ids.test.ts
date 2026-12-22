@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idDeDemande, newUuidV7, RE_UUID } from "./ids.js";
+import { demandeDifferente, empreinteDeDemande, idDeDemande, newUuidV7, RE_UUID } from "./ids.js";
 
 describe("identifiant d'une demande de création", () => {
   it("même portée et même clé : même identifiant ; sinon un autre", () => {
@@ -13,6 +13,19 @@ describe("identifiant d'une demande de création", () => {
   });
 });
 
+describe("contenu d'une demande de création", () => {
+  it("même clé : le même contenu se reconnaît, un autre se refuse ; l'empreinte dépend de la clé", () => {
+    const e = empreinteDeDemande("demande-0001", { nom: "A", vue: { x: 1, y: [1, 2] } });
+    expect(demandeDifferente(e, empreinteDeDemande("demande-0001", { vue: { y: [1, 2], x: 1 }, nom: "A" }))).toBe(false);
+    expect(demandeDifferente(e, empreinteDeDemande("demande-0001", { nom: "A", vue: { x: 1, y: [2, 1] } }))).toBe(true);
+    expect(empreinteDeDemande("demande-0002", { nom: "A", vue: { x: 1, y: [1, 2] } })).not.toBe(e);
+  });
+  it("sans clé, rien n'est gardé ; un objet sans empreinte n'est pas mis en doute", () => {
+    expect(empreinteDeDemande(undefined, {})).toBeNull();
+    expect(empreinteDeDemande("court", {})).toBeNull();
+    expect(demandeDifferente(null, empreinteDeDemande("demande-0001", {}))).toBe(false);
+  });
+});
 
 describe("UUIDv7", () => {
   it("porte la version 7, la variante RFC et l'horodatage en tête", () => {

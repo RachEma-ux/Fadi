@@ -6,8 +6,8 @@
  */
 import { Router, type Request } from "express";
 import { validerEmplacementGeoData } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, introuvable, journal, requete } from "../../lib/geodata/acces.js";
-import { idDeDemande } from "../../lib/ids.js";
+import { demandeReprise, erreur, espacePersonnel, introuvable, journal, requete } from "../../lib/geodata/acces.js";
+import { demandeDifferente, empreinteDeDemande, idDeDemande } from "../../lib/ids.js";
 
 export const emplacementsRouter = Router();
 
@@ -47,12 +47,14 @@ emplacementsRouter.post("/emplacements", async (req, res) => {
   if (!v.ok) return erreur(res, 400, "invalid_input", MESSAGES[v.champ], { champs: [v.champ] });
   const id = idDeDemande("gdempl", espaceId, req.get("idempotency-key"));
   const e = v.emplacement;
+  const demande = empreinteDeDemande(req.get("idempotency-key"), [e.lieu, e.latitude, e.longitude, e.altitude, e.nord, e.altitudeSource, e.altitudeStatut]);
   const [l] = await requete(
-    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord, altitude_source, altitude_statut) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING RETURNING ${COLONNES}`,
-    [id, espaceId, req.user!.id, e.lieu, e.latitude, e.longitude, e.altitude, e.nord, e.altitudeSource, e.altitudeStatut],
+    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord, altitude_source, altitude_statut, demande_empreinte) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING RETURNING ${COLONNES}`,
+    [id, espaceId, req.user!.id, e.lieu, e.latitude, e.longitude, e.altitude, e.nord, e.altitudeSource, e.altitudeStatut, demande],
   );
   if (!l) {
-    const [cree] = await requete(`SELECT ${COLONNES} FROM geodata_emplacements WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    const [cree] = await requete(`SELECT ${COLONNES}, demande_empreinte FROM geodata_emplacements WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    if (cree && demandeDifferente(cree["demande_empreinte"], demande)) return demandeReprise(res);
     return cree ? void res.json(vue(cree)) : introuvable(res);
   }
   await journal(req.user!.id, "emplacement.cree", id, "succes");

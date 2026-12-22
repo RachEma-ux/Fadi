@@ -907,16 +907,19 @@ describe("GEO 13 — modifications concurrentes", () => {
   it("la même demande renvoyée (Idempotency-Key) ne crée pas deux zones, deux collections ni deux copies de carte", async () => {
     const alice = await compte("gd-cle@example.com");
     const carte = await alice.client.post(`${API}/cartes`).send({ nom: "Source" });
-    const demandes: [string, object][] = [
-      ["/zones", { nature: "zone", nom: "Zone", geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } }],
-      ["/collections", { nom: "Études", cartes: [carte.body.id] }],
-      [`/cartes/${carte.body.id}/dupliquer`, {}],
+    const demandes: [string, object, object][] = [
+      ["/zones", { nature: "zone", nom: "Zone", geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } }, { texte: "Autre" }],
+      ["/collections", { nom: "Études", cartes: [carte.body.id] }, { cartes: [] }],
+      [`/cartes/${carte.body.id}/dupliquer`, {}, { nom: "Autre" }],
     ];
-    for (const [chemin, corps] of demandes) {
+    for (const [chemin, corps, autre] of demandes) {
       const envoyer = () => alice.client.post(`${API}${chemin}`).set("Idempotency-Key", "demande-0001").send(corps);
       const [un, deux] = await Promise.all([envoyer(), envoyer()]);
       expect([un.status, deux.status].sort(), chemin).toEqual([200, 201]);
       expect(deux.body, chemin).toEqual(un.body);
+      // Même clé, autre contenu : refus dit clairement, sans l'ancien objet.
+      const differente = await alice.client.post(`${API}${chemin}`).set("Idempotency-Key", "demande-0001").send({ ...corps, ...autre });
+      expect([differente.status, differente.body.error, differente.body.id], chemin).toEqual([409, "demande_differente", undefined]);
     }
     expect((await alice.client.get(`${API}/zones`)).body.zones).toHaveLength(1);
     expect((await alice.client.get(`${API}/collections`)).body.collections).toHaveLength(1);
@@ -931,9 +934,9 @@ describe("GEO 13 — modifications concurrentes", () => {
     const espace = (await pool.query<{ espace_id: string }>("SELECT espace_id FROM geodata_cartes WHERE id = $1", [carte.id])).rows[0]!.espace_id;
     const zone = JSON.stringify({ type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) });
     const ecritures: [string, (id: string) => [string, unknown[]]][] = [
-      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null, null]]],
-      ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", ""]]],
-      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null, null]]],
+      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null, null, null]]],
+      ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", "", null]]],
+      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null, null, null]]],
     ];
     const PAIRES = 120, EN_MEME_TEMPS = 4;
     for (const [nature, ecriture] of ecritures) {

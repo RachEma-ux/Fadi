@@ -1,8 +1,11 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 import {
   FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationEconomique, type PublicationHandoffK5,
   type PublicationSite,
 } from "@parcours/domain-model";
+import { enregistrerVersionPortfolio } from "./portfolio-projet.js";
 import type { Tx } from "./step-rows.js";
 import {
   autoritePortfolioNonQualifiee, composerAutoritesPortfolio, empreintePortfolio, possedeStudio05, possedeStudio06, qualifierElementPortfolio,
@@ -388,5 +391,39 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
     expect(element?.ref.sha256).toBe(avant);
     const autre = await lire05([carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 4, 2) })]);
     expect(autre?.ref.sha256).toBe(avant);
+  });
+});
+
+/** Table des versions en mémoire : ajoute, et cherche par la clé de demande, par l'empreinte, ou la tête. */
+function versionsEnMemoire() {
+  type Ligne = { version: number; parent: number | null; creeLe: Date; demande: string; sha256: string };
+  const lignes: Ligne[] = [];
+  const lire = (filtre: SQL) => {
+    const { params } = new PgDialect().sqlToQuery(filtre);
+    const parValeur = (trouver: (l: Ligne) => string) => lignes.filter((l) => params.includes(trouver(l)));
+    return {
+      limit: async (n: number) => [...parValeur((l) => l.demande), ...parValeur((l) => l.sha256)].slice(0, n),
+      orderBy: () => ({ limit: async (n: number) => [...lignes].reverse().slice(0, n) }),
+    };
+  };
+  const memoire = {
+    select: () => ({ from: () => ({ where: lire }) }),
+    insert: () => ({ values: (l: Omit<Ligne, "creeLe">) => ({ returning: async () => { const cree = { ...l, creeLe: new Date(0) }; lignes.push(cree); return [cree]; } }) }),
+  };
+  return { lignes, tx: memoire as unknown as Tx };
+}
+
+describe("enregistrement d'une version Portfolio", () => {
+  it("une clé de demande n'est dite enregistrée que si elle est gardée", async () => {
+    const autorite = autoriteDeRecette(), { lignes, tx } = versionsEnMemoire();
+    const source = (await lireK5(autorite))!.ref;
+    const proposer = (demande: string, parent: number | null) => enregistrerVersionPortfolio(tx, autorite, contexte, { demande, parent, sources: [source] });
+    expect(await proposer("une", null)).toMatchObject({ etat: "cree", version: { version: 1 } });
+    expect(await proposer("une", null)).toMatchObject({ etat: "rejoue", version: { version: 1 } });
+    expect(await proposer("deux", null)).toEqual({ etat: "conflit" });
+    expect(await proposer("deux", 1)).toMatchObject({ etat: "cree", version: { version: 2 } });
+    expect(await proposer("deux", 1)).toMatchObject({ etat: "rejoue", version: { version: 2 } });
+    expect(await proposer("une", 1)).toEqual({ etat: "conflit" });
+    expect(lignes).toHaveLength(2);
   });
 });

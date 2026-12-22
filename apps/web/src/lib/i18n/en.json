@@ -15203,6 +15203,7 @@
 "La carte n'a pas pu démarrer ({0}). La recherche, la table et les fiches restent utilisables.": "The map could not start ({0}). Search, table and records remain usable.",
 "La version utilisée a été retirée.": "The version used has been withdrawn.",
 "La zone a été modifiée ailleurs : rechargez-la.": "The zone was changed elsewhere: reload it.",
+"Cette demande a déjà été enregistrée avec un autre contenu. Rien n’a été créé : relancez l’enregistrement.": "This request was already saved with different content. Nothing was created: save again.",
 "La zone a été modifiée depuis le calcul.": "The zone has changed since the computation.",
 "Le fichier n'est pas un JSON valide.": "The file is not valid JSON.",
 "Le fichier n'est pas un objet GeoJSON.": "The file is not a GeoJSON object.",
