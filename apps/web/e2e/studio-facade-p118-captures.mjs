@@ -111,8 +111,8 @@ try {
       const cadre = rapportUi.locator("[data-studio-facade-source]");
       const facadeUi = cadre.locator(":scope > details");
       const resume = (await facadeUi.locator(":scope > summary .as-section-ligne").textContent())?.trim();
-      check(`${largeur} : « Façades du projet retenu » plié, résumé « 11 croisements signalés · 7 éléments non représentés »`,
-        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements signalés · 7 éléments non représentés", resume);
+      check(`${largeur} : « Façades du projet retenu » plié, résumé « 11 croisements · 7 non représentés »`,
+        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements · 7 non représentés", resume);
       await cadre.scrollIntoViewIfNeeded();
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
@@ -124,6 +124,9 @@ try {
         && (await sous.evaluateAll((ds) => ds.every((d) => !d.open))), titres.join(" | "));
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });
+      // Résumés pliés : aucun n'est coupé (texte entier visible sur sa ligne), à 1280 comme à 390.
+      const coupes = await facadeUi.locator(".as-section-ligne").evaluateAll((ls) => ls.filter((l) => l.scrollWidth > l.clientWidth + 1).map((l) => l.textContent));
+      check(`${largeur} : résumés pliés entiers, aucun coupé`, coupes.length === 0, coupes.join(" | "));
       for (const s of await sous.all()) await s.locator(":scope > summary").click();
       const texte = (await facadeUi.locator("[data-studio-facade-croisements] li").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
       check(`${largeur} : statut « estimé, non vérifié », 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, seconde peau en tête`,

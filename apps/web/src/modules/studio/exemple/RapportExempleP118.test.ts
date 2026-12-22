@@ -115,7 +115,15 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     const html = render(6, niveau({ facade }), { ...niveau({ facade: r1 }), niveauId: "r1", nom: "R+1" });
     // Section pliée du Studio (sans le triangle du navigateur), pliée par défaut, résumé sur sa propre ligne.
     expect(html).toContain('<div data-studio-facade-source="true"><details class="as-section-pliee"><summary>');
-    expect(html).toContain('<span class="as-section-titre">Façades du projet retenu</span><span class="as-section-ligne">3 croisements signalés · 1 porte sur la rampe · 2 éléments non représentés</span>');
+    expect(html).toContain('<span class="as-section-titre">Façades du projet retenu</span><span class="as-section-ligne">3 croisements · 1 porte sur la rampe · 2 non représentés</span>');
+    // Résumés pliés courts (tiennent à 390 px) ; le texte complet est la première ligne de la section ouverte.
+    expect(html).toContain('<div class="as-section-corps"><p class="rapport-facade-complet">3 croisements signalés · 1 porte sur la rampe · 2 éléments non représentés</p><dl>');
+    for (const [court, complet] of [
+      ["Non corrigées, sur 2 étages", "Signalées, non corrigées, sur 2 étages"],
+      ["Bande de 1 m devant la porte", "Trémie dans la bande de 1 m devant la porte, au niveau de départ de la rampe"],
+      ["Protection à prévoir (estimé)", "Information, distincte des conflits : protection à prévoir (estimé)"],
+      ["Seconde peau, parements, socle", "Éléments de façade du projet retenu déclarés dans les données, jamais dessinés ni approchés."],
+    ]) expect(html).toContain(`<span class="as-section-ligne">${court}</span></summary><div class="as-section-corps"><p class="rapport-facade-complet">${complet}</p>`);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).toContain('data-studio-facade-statut="true">estimé, non vérifié</dd>');
     expect(html).toContain('data-studio-facade-origine="true">P118-retenu-peau-flottante.json');
@@ -124,7 +132,6 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     for (const titre of ["Baies croisées : 3", "Portes sur la rampe : 1", "Portes près de la fosse : 1", "Non représentés : 2"]) {
       expect(html).toContain(`<span class="as-section-titre">${titre}</span>`);
     }
-    expect(html).toContain('<span class="as-section-ligne">Signalées, non corrigées, sur 2 étages</span>');
     // Croisements par étage ; texte courant sans identifiant technique, distance sans signe, identifiant en petit à la suite.
     expect(html).toContain('<h5 translate="no">RDC</h5><ul><li data-studio-facade-croisement="EX-rdc-windows-3">Fenêtre 3 (F02) croisée par cloison Formation · à 1,209 m du centre <small class="rapport-facade-id"><code translate="no">EX-rdc-windows-3 × EX-rdc-W-7</code></small></li></ul>');
     expect(html).toContain('<h5 translate="no">R+1</h5>');
@@ -136,7 +143,7 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).toContain("<li>seconde peau métallique des trois plateaux (R+1 à R+3)</li>");
     // Sans conflit ni porte près de la fosse : « aucune » dans les titres, le résumé général ne parle pas de la rampe.
     const sans = render(6, niveau({ facade: { ...facade, conflitsRampe: [], prochesFosse: [] } }));
-    expect(sans).toContain('<span class="as-section-ligne">1 croisement signalé · 2 éléments non représentés</span>');
+    expect(sans).toContain('<span class="as-section-ligne">1 croisement · 2 non représentés</span>');
     expect(sans).toContain('<span class="as-section-titre">Portes sur la rampe : aucune</span>');
     expect(sans).toContain('<span class="as-section-titre">Portes près de la fosse : aucune</span>');
     expect(sans).toContain("Aucune porte sur la trémie de la rampe.");

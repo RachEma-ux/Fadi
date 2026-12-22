@@ -145,17 +145,25 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   const rampeEvaluee = parNiveau.every(({ facade }) => Array.isArray(facade.conflitsRampe));
   const conflits = rampeEvaluee ? parNiveau.flatMap(({ nom, facade }) => facade.conflitsRampe.map((c) => ({ nom, ...c }))) : [];
   const proches = rampeEvaluee ? parNiveau.flatMap(({ nom, facade }) => (facade.prochesFosse ?? []).map((c) => ({ nom, ...c }))) : [];
+  // Résumé plié court (tient à 390 px) ; le texte complet ouvre la section.
   const resume = [
+    compte(croisements, messages.courtCroisement, messages.courtCroisements),
+    ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
+    compte(nonRepresentes.length, messages.courtNonRepresente, messages.courtNonRepresentes),
+  ].join(" · ");
+  const complet = [
     compte(croisements, messages.resumeCroisement, messages.resumeCroisements),
     ...(conflits.length ? [compte(conflits.length, messages.resumeConflitRampe, messages.resumeConflitsRampe)] : []),
     compte(nonRepresentes.length, messages.resumeNonRepresente, messages.resumeNonRepresentes),
   ].join(" · ");
+  const Complet = ({ texte }: { texte: string }) => <p className="rapport-facade-complet">{texte}</p>;
   const ligneRampe = (c: (typeof conflits)[number], gabarit: string) => (
     <><span translate="no">{c.nom}</span> · {designationBaie(c.baieId, c.repere)} · {gabarit.replace("{0}", metres(c.distanceBord))} <IdentifiantTechnique texte={c.baieId} /></>
   );
   return (
     <div data-studio-facade-source>
       <SectionPliee titre={messages.facade} resume={resume}>
+        <Complet texte={complet} />
         <dl>
           <div><dt>{messages.source}</dt><dd data-studio-facade-origine>{source}</dd></div>
           <div><dt>{messages.statut}</dt><dd data-studio-facade-statut>{statut}</dd></div>
@@ -163,7 +171,8 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
         </dl>
         <div className="as-sections-pliees">
           <div data-studio-facade-croisements>
-            <SectionPliee titre={messages.titreCroisements.replace("{0}", String(croisements))} resume={croisements ? compte(etages.length, messages.resumeEtage, messages.resumeEtages) : messages.aucunCroisement}>
+            <SectionPliee titre={messages.titreCroisements.replace("{0}", String(croisements))} resume={croisements ? compte(etages.length, messages.courtEtage, messages.courtEtages) : messages.aucunCroisement}>
+              {croisements > 0 && <Complet texte={compte(etages.length, messages.resumeEtage, messages.resumeEtages)} />}
               {etages.map(({ nom, facade }) => (
                 <section key={nom}>
                   <h5 translate="no">{nom}</h5>
@@ -179,21 +188,24 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
             </SectionPliee>
           </div>
           <div data-studio-facade-conflits-rampe>
-            <SectionPliee titre={messages.titreConflitsRampe.replace("{0}", !rampeEvaluee ? messages.nonEvalue : conflits.length ? String(conflits.length) : messages.aucune)} resume={messages.resumeRegleRampe}>
+            <SectionPliee titre={messages.titreConflitsRampe.replace("{0}", !rampeEvaluee ? messages.nonEvalue : conflits.length ? String(conflits.length) : messages.aucune)} resume={messages.courtRegleRampe}>
+              <Complet texte={messages.resumeRegleRampe} />
               {!rampeEvaluee ? <p>{messages.nonEvalue}</p> : conflits.length ? (
                 <ul>{conflits.map((c) => <li key={`${c.nom}-${c.baieId}`} data-studio-facade-conflit-rampe={c.baieId}>{ligneRampe(c, messages.conflitRampeDistance)}</li>)}</ul>
               ) : <p>{messages.aucunConflitRampe}</p>}
             </SectionPliee>
           </div>
           <div data-studio-facade-proches-fosse>
-            <SectionPliee titre={messages.titreProchesFosse.replace("{0}", !rampeEvaluee ? messages.nonEvalue : proches.length ? String(proches.length) : messages.aucune)} resume={messages.resumeProchesFosse}>
+            <SectionPliee titre={messages.titreProchesFosse.replace("{0}", !rampeEvaluee ? messages.nonEvalue : proches.length ? String(proches.length) : messages.aucune)} resume={messages.courtProchesFosse}>
+              <Complet texte={messages.resumeProchesFosse} />
               {!rampeEvaluee ? <p>{messages.nonEvalue}</p> : proches.length ? (
                 <ul>{proches.map((c) => <li key={`${c.nom}-${c.baieId}`} data-studio-facade-proche-fosse={c.baieId}>{ligneRampe(c, messages.procheFosseDistance)}</li>)}</ul>
               ) : <p>{messages.aucuneProcheFosse}</p>}
             </SectionPliee>
           </div>
           <div data-studio-facade-non-representes>
-            <SectionPliee titre={messages.titreNonRepresentes.replace("{0}", String(nonRepresentes.length))} resume={nonRepresentes[0] ?? ""}>
+            <SectionPliee titre={messages.titreNonRepresentes.replace("{0}", String(nonRepresentes.length))} resume={messages.courtNonRepresentesListe}>
+              <Complet texte={messages.completNonRepresentes} />
               <ul>{nonRepresentes.map((x) => <li key={x}>{x}</li>)}</ul>
             </SectionPliee>
           </div>
