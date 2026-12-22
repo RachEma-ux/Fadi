@@ -8,6 +8,7 @@
 // La partie 2 (remise K5 au Portfolio) relève de GDE-L12c.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { ouvrirSection } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -131,7 +132,11 @@ async function ouvrirEtude(page, module, t, journal) {
 async function ouvrirPresenter(module, t, onglet) {
   await module.locator('nav a[href*="onglet=presenter"]').click();
   await module.getByRole("tablist", { name: t.presenterOnglets, exact: true }).getByRole("tab", { name: onglet, exact: true }).click();
-  return module.getByRole("tabpanel", { name: onglet, exact: true });
+  const panneau = module.getByRole("tabpanel", { name: onglet, exact: true });
+  // Représentation est une section pliée (règle du 22.12.2026) : l'ouvrir avant d'y agir.
+  const representation = panneau.locator('details[data-presenter-section="representation"]');
+  if (await representation.count()) await ouvrirSection(representation);
+  return panneau;
 }
 
 const pli = (racine, nom) => racine.locator(`details[data-presenter-pli="${nom}"]`);

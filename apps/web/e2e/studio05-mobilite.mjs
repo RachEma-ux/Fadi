@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -57,9 +58,7 @@ try {
     await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=analyser");
     const studio = page.locator(".analyse-sites");
     const ouvrir = async nom => {
-      const bascule = studio.locator(".as-familles-bascule");
-      if (await bascule.isVisible() && await bascule.getAttribute("aria-expanded") === "false") await bascule.click();
-      await studio.locator("#as-liste-familles").getByRole("button", { name: nom }).click();
+      await (await listeFamilles(studio)).getByRole("button", { name: nom }).click();
     };
     const capture = async nom => {
       if (!OUT) return;

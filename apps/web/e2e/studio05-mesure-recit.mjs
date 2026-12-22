@@ -6,6 +6,7 @@
 // puis mesure divergente au rejeu. Aucune requête de projet.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -158,12 +159,8 @@ async function ouvrirEtude(page, module, t, journal) {
 // Analyser, famille Ratios spatiaux : zone d'étude, source liée, couche qualifiée, puis calcul en mémoire.
 async function calculerRatio(module, t) {
   await module.locator('nav a[href*="onglet=analyser"]').click();
-  const rail = module.locator("#as-liste-familles");
-  const famille = rail.getByRole("button", { name: new RegExp(t.ratios) });
-  // Le rail se rend après la navigation : attendre la famille, ou la bascule quand le rail est replié (mobile).
-  await famille.or(module.locator(".as-familles-bascule:visible")).first().waitFor();
-  if (!(await famille.isVisible())) await module.locator(".as-familles-bascule").click();
-  await famille.click();
+  // La liste des familles est une section pliée : l'ouvrir après la navigation, puis choisir.
+  await (await listeFamilles(module)).getByRole("button", { name: new RegExp(t.ratios) }).click();
   const panneau = module.getByRole("heading", { name: t.titreRatios, exact: true }).locator("xpath=ancestor::article[1]");
   await panneau.getByLabel(t.perimetre, { exact: true }).selectOption(JSON.stringify(["zone-etude", ZONE.id, String(ZONE.revision)]));
   await panneau.getByLabel(t.source, { exact: true }).selectOption(JSON.stringify([SOURCE.id, SOURCE.revision]));
