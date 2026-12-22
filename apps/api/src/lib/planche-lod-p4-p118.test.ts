@@ -81,11 +81,31 @@ function importerP118() {
       datum: null, reference: null, temoins };
   });
   assert.equal(new Set(preuves.map(p => p.niveauId)).size, 6);
+  const temoins = preuves.flatMap(p => p.temoins);
+  assert.equal(temoins.length, 1420);
+  assert.equal(new Set(temoins).size, temoins.length);
+  const pans = new Map(Object.values(atelier.objets).filter(o => o.classe === "toiture")
+    .map(o => [guidAtelier(`${projet.id}|pan|${o.id}`), o.niveauId]));
+  assert.equal(pans.size, 2);
+  for (const [pan, niveau] of pans) {
+    assert(preuves.find(p => p.sourceId === niveau)?.temoins.includes(pan));
+  }
   return { piece: jeu.nativeId, version: jeu.sourceVersion, modele, preuves };
 }
 
 let exemple: ReturnType<typeof importerP118>;
 beforeAll(() => { exemple = importerP118(); }, 120_000);
+
+// L'export Planche écrit une définition par ligne. Répéter le numéro STEP du produit
+// ou de sa relation, sans dépendre de leur rang dans le schéma exporté.
+function repeterDefinition(contenu: string, type: string, guid: string) {
+  const position = contenu.indexOf(`=${type}('${guid}'`);
+  assert(position >= 0);
+  const debut = contenu.lastIndexOf("\n", position) + 1;
+  const fin = contenu.indexOf("\n", position) + 1;
+  assert(fin > debut);
+  return contenu.slice(0, fin) + contenu.slice(debut);
+}
 
 it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conservation prouvée au réexport", schema => {
   const options = { schema, georef: false, reference: null, nom: exemple.piece, maintenant: new Date(horodatage) };
@@ -117,5 +137,40 @@ it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conserv
     expect(relus).toContain(ligne?.globalIdReexport);
     expect(ligne?.globalIdReexport).not.toBe(ligne?.globalId);
     expect(ligne?.motifs).toEqual(expect.arrayContaining(["datum-absent", "identite-non-conservee"]));
+  }
+
+  const pan = guidAtelier(`${exemple.piece}|pan|EX118-roof`);
+  const relation = guidAtelier(`${exemple.piece}|rel-toit|EX118-roof`);
+  const niveau = exemple.preuves.find(p => p.temoins.includes(pan));
+  assert(niveau);
+  const agregations = (lu: typeof lecture) => (lu.pansToiture ?? []).filter(p => p.lien).map(p => p.pan).sort();
+  const pans = agregations(lecture);
+  assert.equal(lecture.objets.length, 1420);
+  assert.equal(pans.length, 2);
+  assert.equal(new Set(pans).size, 2);
+  assert(lecture.pansToiture?.some(p => p.pan === pan && p.lien?.relation === relation));
+  let libre = 1;
+  for (const m of premier.contenu.matchAll(/^#(\d+)=/gm)) libre = Math.max(libre, Number(m[1]) + 1);
+  const direction = `#${libre}=IFCDIRECTION((1.,0.));\n`;
+  const motif = "definition-step-dupliquee";
+  for (const cas of ["direction", "pan", "relation"] as const) {
+    const contenu = cas === "direction" ? premier.contenu.replace("DATA;", "DATA;\n" + direction.repeat(2))
+      : cas === "pan" ? repeterDefinition(premier.contenu, "IFCSLAB", pan)
+        : repeterDefinition(premier.contenu, "IFCRELAGGREGATES", relation);
+    assert(contenu.length > premier.contenu.length);
+    const lu = lireIfcStructure(contenu);
+    const { lignes } = qualifierNiveauxIfc({ ...exemple, schema, contenu });
+    const touche = cas !== "direction";
+    const refus = touche ? [niveau.sourceId] : [];
+    expect.soft(lu.objets.length, cas).toBe(lecture.objets.length - (cas === "pan" ? 1 : 0));
+    expect.soft(agregations(lu), cas).toEqual(touche ? pans.filter(id => id !== pan) : pans);
+    expect.soft(lu.pertesToitures?.some(p => p.motif === motif) ?? false, cas).toBe(touche);
+    expect.soft(lignes, cas).toHaveLength(6);
+    expect.soft(lignes.filter(l => !l.zLocal).map(l => l.sourceId), cas).toEqual(refus);
+    expect.soft(lignes.filter(l => l.motifs.some(m => m === motif)).map(l => l.sourceId), cas).toEqual(refus);
+    if (touche) {
+      expect.soft(lu.objets.find(o => o.globalId === pan)?.etage, cas).toBe(cas === "pan" ? undefined : null);
+      expect.soft(lignes.find(l => l.sourceId === niveau.sourceId), cas).toMatchObject({ identite: false, altitudeLocaleMetres: null });
+    }
   }
 }, 120_000);

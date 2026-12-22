@@ -148,3 +148,98 @@ it.each(SCHEMAS_IFC)("refuse la contenance répétée du produit en %s", schema 
   const lecteur = creerLecteurQualificationIfc(double, lireIfcStructure);
   expect(lecteur.lireIdentite(demande)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
 });
+
+describe.each(SCHEMAS_IFC)("preuve d’unité en %s", schema => {
+  it.each(["L+L", "L+M", "L+L+M", "M+L+L"])("refuse le projet %s avant de lire le corps", variante => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCPROJECT.*;$/m, ligne =>
+      variante.split("+").map(c => c === "L" ? ligne : ligne.replace(/^#\d+/, "#99999")).join("\n"));
+    const relire = vi.fn(lireIfcStructure);
+    const lecteur = creerLecteurQualificationIfc(fichier, relire);
+    expect(lecteur.lireIdentite(demande)).toMatchObject({ ok: true });
+    expect(lecteur.lire(demande)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+    expect(relire).not.toHaveBeenCalled();
+  });
+
+  it("conserve le corps si une identité étrangère est ambiguë", () => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCSITE.*;$/m, ligne =>
+      ligne + "\n" + ligne.replace(/^#\d+/, "#99999"));
+    expect(creerLecteurQualificationIfc(fichier, lireIfcStructure).lire(demande)).toMatchObject({ ok: true });
+  });
+
+  it("refuse la contenance dont le GlobalId est partagé par deux numéros", () => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE.*;$/m, ligne =>
+      ligne + "\n" + ligne.replace(/^#\d+/, "#99999"));
+    expect(creerLecteurQualificationIfc(fichier, lireIfcStructure).lireIdentite(demande))
+      .toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+  });
+});
+
+describe.each(SCHEMAS_IFC)("Extrémités brutes des agrégations exclues en %s", schema => {
+  const principale = `#30=IFCRELAGGREGATES('${guidIfc("rel-toit")}',$,$,$,#20,(#22,#21));`;
+  const autre = `#88=IFCRELAGGREGATES('${guidIfc("autre")}',$,$,$,#20,(#23));`;
+  function relire(...relations: string[]) {
+    return lireStep([
+      "ISO-10303-21;", "HEADER;", `FILE_SCHEMA(('${schema}'));`, "ENDSEC;", "DATA;",
+      principale, ...relations, "ENDSEC;", "END-ISO-10303-21;",
+    ].join("\n"));
+  }
+
+  it("distingue une seconde relation lisible de deux définitions identiques", () => {
+    const simple = relire(autre);
+    expect([...simple.entites.keys()]).toEqual([30, 88]);
+    expect(simple.ambiguites).toBeUndefined();
+
+    const double = relire(autre, autre);
+    expect(double.entites.get(30)).toEqual(simple.entites.get(30));
+    expect(double.entites.has(88)).toBe(false);
+    expect(double.definitionsRepetees).toEqual(new Set([88]));
+    expect(double.ambiguites?.parentsAgregations).toEqual(new Set([20]));
+    expect(double.ambiguites?.agregations).toEqual(new Set([23]));
+  });
+
+  it("garde tous les parents et membres sans résoudre leurs numéros ni ajouter les frères", () => {
+    const variante = autre.replace("#20,(#23)", "#24,(#98,#99)");
+    for (const lignes of [[autre, variante], [variante, autre]]) {
+      const fichier = relire(...lignes);
+      expect(fichier.ambiguites?.parentsAgregations).toEqual(new Set([20, 24]));
+      expect(fichier.ambiguites?.agregations).toEqual(new Set([23, 98, 99]));
+      expect([...fichier.entites.keys()]).toEqual([30]);
+    }
+  });
+});
+
+describe.each(SCHEMAS_IFC)("Attribut GlobalId des seules entités IfcRoot en %s", schema => {
+  it.each(["IFCMATERIAL", "IFCQUANTITYLENGTH", "IFCPROPERTYSINGLEVALUE"])(
+    "ignore le nom de %s même identique au GlobalId du projet ou du produit", type => {
+      const { contenu, demande } = temoinProduit(schema);
+      const suite = type === "IFCMATERIAL" ? (schema === "IFC2X3" ? "" : ",$,$")
+        : type === "IFCQUANTITYLENGTH" ? (schema === "IFC2X3" ? ",$,$,1." : ",$,$,1.,$")
+          : ",$,IFCTEXT('valeur'),$";
+      const projet = contenu.match(/^#\d+=IFCPROJECT\('([^']+)'/m)?.[1];
+      assert(projet);
+      for (const nom of [projet, demande.globalId]) {
+        const ligne = `#998=${type}('${nom}'${suite});`;
+        for (const ajout of [ligne, ligne + "\n" + ligne]) {
+          const fichier = remplacer(contenu, /^DATA;$/m, debut => debut + "\n" + ajout);
+          expect(lireStep(fichier).ambiguites?.globalIds.has(nom)).not.toBe(true);
+          expect(creerLecteurQualificationIfc(fichier, lireIfcStructure).lire(demande)).toMatchObject({ ok: true });
+        }
+      }
+    },
+  );
+
+  it("refuse le GlobalId du projet porté aussi par un IfcPropertySet", () => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCPROJECT\('([^']+)'.*;$/m, ligne => {
+      const guid = ligne.split("'")[1];
+      return ligne + `\n#998=IFCPROPERTYSET('${guid}',$,'Groupe',$,(#999));\n#999=IFCPROPERTYSINGLEVALUE('Nom',$,IFCTEXT('Valeur'),$);`;
+    });
+    const relire = vi.fn(lireIfcStructure);
+    expect(creerLecteurQualificationIfc(fichier, relire).lire(demande))
+      .toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+    expect(relire).not.toHaveBeenCalled();
+  });
+});
