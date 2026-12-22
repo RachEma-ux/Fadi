@@ -39,7 +39,7 @@ const guid = (v: unknown): v is string => typeof v === "string" && /^[0-3][0-9A-
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 
 /** Seules les unités SI explicitement rattachées au projet font foi. */
-function echelleDeclaree(entites: EntiteIfcStep[], f: FichierStep): number | null {
+export function echelleDeclaree(entites: EntiteIfcStep[], f: FichierStep): number | null {
   const projets = entites.filter(e => e.type === "IFCPROJECT");
   if (projets.length !== 1) return null;
   const unite = f.entites.get(refDe(projets[0]?.args[8]) ?? -1);
@@ -145,38 +145,63 @@ export function qualifierBaiesIfc(contenu: string, attendues: readonly BaieLueIf
   return { lignes, surplus };
 }
 
-/** Géométrie propre d'une définition (points, nombre de faces, contenu imbriqué), sans matière, nom ni verrou. */
-function empreinteGeometrie(m: Modele, definition: Id, profondeur = 0): string | null {
+/** Contour écrit à partir du même sommet quel que soit son point de départ ; son sens, lui, compte. */
+function contourCanonique(points: readonly string[]): string {
+  let premier: string | null = null;
+  for (let i = 0; i < points.length; i++) {
+    if (points.some((p) => p < points[i]!)) continue;
+    const tourne = [...points.slice(i), ...points.slice(0, i)].join(";");
+    if (premier === null || tourne < premier) premier = tourne;
+  }
+  return premier ?? "";
+}
+
+/**
+ * Forme d'une définition, sans matière, nom ni verrou : contours et trous de chaque face, arêtes et contenu imbriqué, par leurs points. Deux découpages
+ * différents des mêmes points n'ont pas la même empreinte ; les identifiants internes n'y entrent pas. Rend `null` si un
+ * contour cite un sommet absent.
+ */
+function empreinteTopologique(m: Modele, definition: Id, profondeur = 0): string | null {
   const c = m.definitions[definition]?.contenu;
   if (!c || profondeur > 32) return null;
-  const points = Object.values(c.sommets).map(({ position: p }) => `${p.x},${p.y},${p.z}`).sort();
+  let complete = true;
+  const point = (id: Id) => {
+    const p = c.sommets[id]?.position;
+    if (!p) complete = false;
+    return p ? `${p.x},${p.y},${p.z}` : "";
+  };
+  const contour = (ids: readonly Id[]) => contourCanonique(ids.map(point));
+  const points = Object.keys(c.sommets).map(point).sort();
+  const faces = Object.values(c.faces).map((f) => [contour(f.exterieur), ...f.trous.map(contour).sort()].join("|")).sort();
+  const aretes = Object.values(c.aretes).map((a) => [point(a.a), point(a.b)].sort().join(";")).sort();
   const enfants: string[] = [];
   for (const o of Object.values(c.occurrences)) {
-    const e = empreinteGeometrie(m, o.definition, profondeur + 1);
+    const e = empreinteTopologique(m, o.definition, profondeur + 1);
     if (e === null) return null;
     enfants.push(`${o.transformation.join(",")}:${e}`);
   }
-  return sha256Hex(JSON.stringify([points, Object.keys(c.faces).length, enfants.sort()]));
+  return complete ? sha256Hex(JSON.stringify([points, faces, aretes, enfants.sort()])) : null;
 }
+
 /** Empreintes mémorisées par définition, le temps d'un import ou d'un export (un mur porte plusieurs baies). */
-function empreintesDe(m: Modele): (definition: Id) => string | null {
+export function empreintesTopologiquesDe(m: Modele): (definition: Id) => string | null {
   const connues = new Map<Id, string | null>();
   return (definition) => {
     let e = connues.get(definition);
-    if (e === undefined) connues.set(definition, e = empreinteGeometrie(m, definition));
+    if (e === undefined) connues.set(definition, e = empreinteTopologique(m, definition));
     return e;
   };
 }
-const matrice = (v: unknown): v is Matrice4 => Array.isArray(v) && v.length === 16 && v.every(Number.isFinite);
+export const estMatrice = (v: unknown): v is Matrice4 => Array.isArray(v) && v.length === 16 && v.every(Number.isFinite);
 /** Tolérance de recomposition des matrices (m, ou sans unité pour la partie linéaire) : bruit flottant seulement. */
 const TOLERANCE = 1e-6;
-const memeMatrice = (a: Matrice4 | null, b: unknown) => !!a && matrice(b) && a.every((x, i) => Math.abs(x - b[i]!) <= TOLERANCE);
+export const memeMatrice = (a: Matrice4 | null, b: unknown) => !!a && estMatrice(b) && a.every((x, i) => Math.abs(x - b[i]!) <= TOLERANCE);
 const relationAuMur = (mur: Matrice4, baie: Matrice4) => {
   const inverse = inverserMatrice(mur);
   return inverse && composer(inverse, baie);
 };
 /** Déplacement, rotation ou miroir depuis l'import : les longueurs sont conservées. */
-function longueursConservees(avant: Matrice4, apres: Matrice4): boolean {
+export function longueursConservees(avant: Matrice4, apres: Matrice4): boolean {
   const inverse = inverserMatrice(avant);
   if (!inverse) return false;
   const d = composer(apres, inverse);
@@ -195,7 +220,7 @@ export function scellerBaies(m: Modele, poses: readonly Id[]): Modele {
     if (g) parGuid.set(g, id);
   }
   const identites: Record<Id, IdentiteIfc> = {};
-  const empreinteDe = empreintesDe(m);
+  const empreinteDe = empreintesTopologiquesDe(m);
   for (const id of poses) {
     const o = m.racine.occurrences[id];
     const baie = o?.ifc?.baie;
@@ -227,7 +252,7 @@ export interface BaieAReemettre {
 export function baiesAReemettre(m: Modele, classes: (id: string) => { classe: string }) {
   const baies = new Map<Id, BaieAReemettre>();
   const pertes: PerteBaieIfc[] = [];
-  const empreinteDe = empreintesDe(m);
+  const empreinteDe = empreintesTopologiquesDe(m);
   const occurrences = Object.values(m.racine.occurrences);
   const ids = new Map<string, string>();
   const doubles = new Set<string>();
@@ -254,7 +279,7 @@ export function baiesAReemettre(m: Modele, classes: (id: string) => { classe: st
     }
     const pose = b.pose;
     const intacte = !!pose && empreinteDe(o.definition) === pose.empreinte;
-    const cotes = intacte && matrice(pose.transformation) && longueursConservees(pose.transformation, o.transformation);
+    const cotes = intacte && estMatrice(pose.transformation) && longueursConservees(pose.transformation, o.transformation);
     if (!cotes) perdre("dimensions-modifiees");
     const { mur, ouverture, remplissage, percement } = b.lien;
     const idHote = ids.get(mur);
