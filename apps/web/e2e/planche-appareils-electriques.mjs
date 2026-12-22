@@ -273,12 +273,9 @@ await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotat
 check("Annuler retire la trame en un pas", (await appareils()).every((a) => a.genre === "prise"));
 
 // --- Changer le repère ou le circuit, retirer un appareil (plan de branchement du 22.12.2026, ligne 1) -----------------------
-await vue.focus();
-await page.keyboard.press("Escape");
-await page.keyboard.press("Space");
-if (!(await panneau.count())) await batiment("reseaux-electriques", "Shift+O");
-await panneau.waitFor();
+// La trame reste ouverte dans le panneau : « Annuler » de la pose ramène la liste des appareils.
 await panneau.locator("[data-planche-reseaux-onglet='appareils']").click();
+if (await panneau.locator("[data-planche-reseaux-pose-annuler]").count()) await panneau.locator("[data-planche-reseaux-pose-annuler]").first().click();
 const actions = panneau.locator("[data-planche-reseaux-actions-appareil]");
 await actions.waitFor();
 check("onglet Appareils : « Changer le repère ou le circuit » et « Retirer l'appareil » inactifs sans appareil choisi",
@@ -309,6 +306,11 @@ await actions.locator("[data-planche-reseaux-appareil-confirmer]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.appareils ?? {}).length === 1);
 check("« Retirer définitivement » : P2 retiré en un pas, la liste ne le montre plus", (await pas()) === pasR + 2 && (await panneau.locator(`[data-planche-reseaux-appareil='${idP2}']`).count()) === 0);
 await page.screenshot({ path: `${OUT}/7-appareil-retire.png` });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(400);
+await panneau.locator("[data-planche-reseaux-actions-appareil]").evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+await page.screenshot({ path: `${OUT}/8-actions-390.png` });
+await page.setViewportSize({ width: 1440, height: 900 });
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.appareils ?? {}).length === 2);
 check("Annuler remet P2 en place", (await appareils()).some((a) => a.id === idP2 && a.repere === "P2"));

@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
 export type OngletReseaux = "circuits" | "appareils" | "nomenclature";
 export interface SaisieCircuit {
@@ -305,10 +306,10 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
                     }}
                     data-planche-reseaux-renommer
                   >
-                    {t("planche.reseaux.renommer")}
+                    <IconeSandbox nom="menuRenommer" /> <span>{t("planche.reseaux.renommer")}</span>
                   </button>
                   <button type="button" disabled={!p.choisi} onClick={() => p.choisi && p.onSupprimer(p.choisi)} data-planche-reseaux-supprimer>
-                    {t("planche.reseaux.supprimer")}
+                    <IconeSandbox nom="menuSupprimer" /> <span>{t("planche.reseaux.supprimer")}</span>
                   </button>
                 </>
               )}
@@ -369,7 +370,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
                     {t("planche.reseaux.appareil.confirmer-texte", { repere: appareilChoisi.repere })}
                   </p>
                   <button type="button" className="primaire" onClick={() => { setRetrait(null); p.onRetirerAppareil?.(appareilChoisi.id); }} data-planche-reseaux-appareil-confirmer>
-                    {t("planche.reseaux.appareil.confirmer")}
+                    <IconeSandbox nom="menuSupprimer" /> <span>{t("planche.reseaux.appareil.confirmer")}</span>
                   </button>
                   <button type="button" onClick={() => setRetrait(null)} data-planche-reseaux-appareil-garder>
                     {t("planche.reseaux.annuler")}
@@ -383,10 +384,10 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
                     onClick={() => appareilChoisi && setEditionAppareil({ id: appareilChoisi.id, repere: appareilChoisi.repere, circuit: appareilChoisi.circuit ?? "" })}
                     data-planche-reseaux-appareil-modifier
                   >
-                    {t("planche.reseaux.appareil.modifier")}
+                    <IconeSandbox nom="menuRenommer" /> <span>{t("planche.reseaux.appareil.modifier")}</span>
                   </button>
                   <button type="button" disabled={!appareilChoisi} onClick={() => appareilChoisi && setRetrait(appareilChoisi.id)} data-planche-reseaux-appareil-retirer>
-                    {t("planche.reseaux.appareil.retirer")}
+                    <IconeSandbox nom="menuSupprimer" /> <span>{t("planche.reseaux.appareil.retirer")}</span>
                   </button>
                 </>
               )}
