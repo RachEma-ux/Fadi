@@ -63,8 +63,8 @@ export function maillageFerme(positions: readonly number[], triangles: readonly 
   return true;
 }
 
-/** Non étanches : les maillages qui ne sont ni des solides reconnus, ni fermés par leur topologie (géométrie libre de la racine comprise). */
-export const nonEtanchesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !x.solide && !maillageFerme(x.positions, x.triangles)).length;
+/** Non étanches : les maillages qui ne sont ni des solides reconnus, ni fermés par leur topologie (géométrie libre de la racine comprise), ou dont une face n'a pas de triangulation exacte. */
+export const nonEtanchesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !x.solide && (!!x.facesNonTriangulees || !maillageFerme(x.positions, x.triangles))).length;
 
 /** Wavefront OBJ : sommets `v` (m), faces triangulaires `f` indexées à partir de 1, un `o` par maillage. */
 /**
@@ -133,7 +133,7 @@ export function defautsMaillagesImpression(maillages: readonly MaillageImpressio
     if (!mesh.triangles.length) continue;
     if (mesh.volumeNul || (mesh.solide && mesh.volume === 0)) volumesNuls.push(mesh);
     else if (!mesh.solide) {
-      if (!maillageFerme(mesh.positions, mesh.triangles)) ouverts.push(mesh);
+      if (mesh.facesNonTriangulees || !maillageFerme(mesh.positions, mesh.triangles)) ouverts.push(mesh);
       else if ((mesh.volume ?? volumePourImpression(mesh)) === 0) volumesNuls.push(mesh);
     }
   }
