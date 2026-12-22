@@ -81,7 +81,7 @@ try{
   // Import d'un schéma JSON. Le brouillon ouvert est celui qui vient d'être appliqué : rien à perdre, aucune question.
   const fichier=(nom,contenu)=>({name:nom,mimeType:"application/json",buffer:Buffer.from(typeof contenu==="string"?contenu:JSON.stringify(contenu))});
   const importer=f=>panneau.locator('input[type="file"]').setInputFiles(f);
-  const recu=panneau.locator('[data-planche-schema-import="recu"]'),question=panneau.locator("[data-planche-schema-import-confirmation]");
+  const recu=panneau.locator('[data-planche-schema-import="recu"]'),question=panneau.locator("[data-planche-schema-confirmer]");
   const nomSchema=panneau.getByRole("textbox",{name:"Nom du schéma",exact:true}),apercu=panneau.getByRole("checkbox",{name:"Aperçu dans la vue"});
   const avantImport=await modele(),pasImport=await pas();
   await importer(fichier("copie.json",{...entree.schema,nom:"Volume importé"}));
@@ -96,16 +96,41 @@ try{
   assert.equal(await nomSchema.inputValue(),"Volume importé");
   await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
   await question.waitFor();
-  assert.match(await question.innerText(),/« Volume importé » n’est pas appliqué[\s\S]*« Autre volume »/);
+  assert.match(await question.innerText(),/« Volume importé » n’est pas appliqué\. L’import le remplace/);
   await p.screenshot({path:`${out}/import-confirmation.png`});
-  await panneau.locator("[data-planche-schema-import-garder]").click();
+  await panneau.locator("[data-planche-schema-garder]").click();
   assert.equal(await question.count(),0);
   assert.equal(await nomSchema.inputValue(),"Volume importé");
   await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
-  await panneau.locator("[data-planche-schema-import-remplacer]").click();
+  await panneau.locator("[data-planche-schema-remplacer]").click();
   await recu.waitFor();
   assert.equal(await nomSchema.inputValue(),"Autre volume");
   assert.equal(await question.count(),0);
+  // « Exemple », « Nouveau schéma » et la liste posent la même question ; Échap garde le brouillon et le focus reste au panneau.
+  const liste=panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true}),focusAu=sel=>p.evaluate(s=>document.activeElement?.matches(s),sel);
+  for(const [genre,demander] of [["exemple",()=>panneau.locator("[data-planche-schema-exemple]").click()],
+    ["nouveau",()=>panneau.locator("[data-planche-schema-nouveau]").click()],["liste",()=>liste.selectOption(entree.schema.id)]]){
+    await demander();
+    await panneau.locator(`[data-planche-schema-confirmer="${genre}"]`).waitFor();
+    assert(await focusAu("[data-planche-schema-garder]"),`${genre} : « Garder le brouillon » est le choix proposé`);
+    if(genre==="exemple")await p.screenshot({path:`${out}/exemple-confirmation.png`});
+    await p.keyboard.press("Escape");
+    await panneau.locator(`[data-planche-schema-garde="${genre}"]`).waitFor();
+    assert.equal(await question.count(),0);
+    assert.equal(await nomSchema.inputValue(),"Autre volume",`${genre} : brouillon gardé`);
+    assert(await focusAu("[data-planche-schemas] *"),`${genre} : le focus reste dans le panneau`);
+  }
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await panneau.locator("[data-planche-schema-remplacer]").click();
+  assert.equal(await nomSchema.inputValue(),"Nouveau schéma");
+  await panneau.locator("[data-planche-schema-exemple]").click();
+  assert.equal(await question.count(),0,"Un brouillon vide se remplace sans question");
+  await liste.selectOption(entree.schema.id);
+  await panneau.locator("[data-planche-schema-remplacer]").click();
+  assert.equal(await nomSchema.inputValue(),entree.schema.nom);
+  await importer(fichier("autre.json",{...entree.schema,id:"autre-volume",nom:"Autre volume"}));
+  await recu.waitFor();
+  assert.equal(await question.count(),0,"Un schéma repris de la liste, sans changement, se remplace sans question");
   assert.deepEqual(await modele(),avantImport,"Un import n'écrit rien dans le dessin");
   assert.equal(await pas(),pasImport);
   await apercu.check();

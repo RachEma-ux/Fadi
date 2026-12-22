@@ -1,5 +1,5 @@
 import { useEffect,useMemo,useRef,useState,type ReactNode } from "react";
-import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
+import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,validerSchema,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
@@ -10,14 +10,20 @@ const PICTO_IMPORTER = { source: "tabler", nom: "file-import", teinte: "objets" 
 const PICTO_EXPORTER = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
 const PICTO_REMPLACER = { source: "tabler", nom: "replace", teinte: "objets" } as const;
 const PICTO_GARDER = { source: "tabler", nom: "arrow-back-up", teinte: "objets" } as const;
+/** Contenu comparable d'un schéma : l'ordre des clés ne compte pas ; un nombre laissé vide (NaN) se distingue de tout nombre. */
+const contenuSchema=(s:SchemaParametrique)=>{
+  const r=validerSchema(s);
+  return JSON.stringify(r.ok?r.schema:s,(_cle,v:unknown)=>typeof v==="number"&&!Number.isFinite(v)?"vide"
+    :v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+};
 /**
- * Brouillon non appliqué : un schéma ouvert qui a des nœuds et diffère de sa version enregistrée (ou n'en a pas). Un import
- * qui le remplacerait demande d'abord confirmation : on y perdrait du travail.
+ * Brouillon non appliqué : un schéma ouvert qui a des nœuds et diffère de sa version enregistrée (ou n'en a pas). Ce qui le
+ * remplacerait (import, nouveau schéma, exemple, choix dans la liste) demande d'abord confirmation : on y perdrait du travail.
  */
 export function brouillonNonApplique(brouillon:SchemaParametrique|null,schemas:SchemasParametriques):boolean{
   if(!brouillon||brouillon.noeuds.length===0)return false;
   const enregistre=schemas[brouillon.id]?.schema;
-  return !enregistre||JSON.stringify(enregistre)!==JSON.stringify(brouillon);
+  return !enregistre||contenuSchema(enregistre)!==contenuSchema(brouillon);
 }
 /** F18 : lit un fichier de schéma choisi par l'utilisateur. La taille est bornée avant toute lecture ; rien n'est exécuté. */
 export async function lireFichierSchema(fichier:{readonly size:number;text():Promise<string>},ids:readonly string[]):Promise<ImportSchema>{
@@ -41,6 +47,8 @@ export interface ProprietesSchemas {
   readonly onBrouillon:(schema:SchemaParametrique|null)=>void;
   readonly onAppliquer:(schema:SchemaParametrique)=>boolean;
 }
+/** Ce qui prendrait la place d'un brouillon non appliqué et attend l'accord. */
+type Remplacement={readonly genre:"import";readonly recu:Extract<ImportSchema,{ok:true}>}|{readonly genre:"nouveau"|"exemple"}|{readonly genre:"liste";readonly id:string};
 type Famille=Exclude<NoeudSchema["type"],"appel">;
 const familles:readonly Famille[]=["parametre","lecture","calcul","serie","geometrie","texte","point","indice"];
 const operations=["addition","soustraction","produit","division","sinus","cosinus","radians"] as const;
@@ -76,8 +84,13 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [lien,setLien]=useState<string|null>(null);
   const [apercevoir,setApercevoir]=useState(true);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
-  const [aConfirmer,setAConfirmer]=useState<Extract<ImportSchema,{ok:true}>|null>(null);
-  const [garde,setGarde]=useState(false);
+  const [aConfirmer,setAConfirmer]=useState<Remplacement|null>(null);
+  const [garde,setGarde]=useState<Remplacement["genre"]|null>(null);
+  const boutonGarder=useRef<HTMLButtonElement>(null),declencheur=useRef<HTMLElement|null>(null);
+  useEffect(()=>{if(aConfirmer)boutonGarder.current?.focus()},[aConfirmer]);
+  // État courant, relu après la lecture (asynchrone) d'un fichier.
+  const courant=useRef({schema,schemas:p.schemas});
+  useEffect(()=>{courant.current={schema,schemas:p.schemas}},[schema,p.schemas]);
   const fichierImport=useRef<HTMLInputElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
@@ -93,7 +106,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(false);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
   };
   const recevoir=(r:Extract<ImportSchema,{ok:true}>)=>{
     // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
@@ -102,14 +115,36 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const importer=async(fichier:File|undefined)=>{
     if(!fichier||p.lecture)return;
     const r=await lireFichierSchema(fichier,Object.keys(p.schemas));
-    setGarde(false);setAConfirmer(null);
+    setGarde(null);setAConfirmer(null);
     if(!r.ok)return setImporte(r);
-    if(brouillonNonApplique(schema,p.schemas)){setImporte(null);return setAConfirmer(r);}
-    recevoir(r);
+    demander({genre:"import",recu:r});
   };
-  const nouveau=(exemple:boolean)=>{
-    const s=nouveauSchema(exemple?t("planche.schemas.exemple"):t("planche.schemas.nouveau"),Object.keys(p.schemas));
-    choisir(exemple?Exemple(s):s);
+  const remplacer=(x:Remplacement)=>{
+    const ids=Object.keys(p.schemas);
+    if(x.genre==="import"){
+      // L'identifiant a pu être pris pendant l'attente (brouillon appliqué entre-temps) : il est vérifié de nouveau.
+      const r=lireSchemaImporte(JSON.stringify(x.recu.schema),ids);
+      if(r.ok)recevoir({...r,renomme:r.renomme||x.recu.renomme});else setImporte(r);
+    }else if(x.genre==="liste"){
+      const s=p.schemas[x.id]?.schema;if(s)choisir(s);
+    }else{
+      const s=nouveauSchema(t(`planche.schemas.${x.genre}`),ids);
+      choisir(x.genre==="exemple"?Exemple(s):s);
+    }
+  };
+  /** Remplace le brouillon, ou demande d'abord s'il n'est pas appliqué. */
+  function demander(x:Remplacement){
+    const {schema:brouillon,schemas}=courant.current;
+    if(!brouillonNonApplique(brouillon,schemas))return remplacer(x);
+    declencheur.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setImporte(null);setGarde(null);setAConfirmer(x);
+  }
+  /** Réponse donnée : le focus revient d'où venait la demande, jamais à la vue. */
+  const repondre=(oui:boolean)=>{
+    if(!aConfirmer)return;
+    setAConfirmer(null);
+    if(oui)remplacer(aConfirmer);else setGarde(aConfirmer.genre);
+    declencheur.current?.focus();
   };
   const adj=(n:NoeudSchema)=>{if(schema)setSchema(modifierNoeudSchema(schema,n))};
   const mettreLien=(label:string,value:string,maj:(v:string)=>void)=> <label key={label} className="planche-debit-champ"><span>{label}</span>
@@ -165,22 +200,24 @@ export function PanneauSchemas(p:ProprietesSchemas){
   return <div className="planche-controle planche-schemas" data-planche-schemas data-planche-schema-apercu={p.pret?"pret":undefined} onKeyDown={couper}>
     <div className="planche-debit-barre">
       <select aria-label={t("planche.schemas.choisir")} value={schema&&p.schemas[schema.id]?schema.id:""} onChange={ev=>{
-        const s=p.schemas[ev.target.value]?.schema;if(s)choisir(s);
+        if(p.schemas[ev.target.value])demander({genre:"liste",id:ev.target.value});
       }}><option value="">{t("planche.schemas.choisir")}</option>
       {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id}>{s.nom}</option>)}</select>
-      {!mobile&&!p.lecture&&<button type="button" onClick={()=>nouveau(false)}>{t("planche.schemas.nouveau")}</button>}
-      {!p.lecture&&<button type="button" onClick={()=>nouveau(true)} data-planche-schema-exemple>{t("planche.schemas.exemple")}</button>}
+      {!mobile&&!p.lecture&&<button type="button" onClick={()=>demander({genre:"nouveau"})} data-planche-schema-nouveau>{t("planche.schemas.nouveau")}</button>}
+      {!p.lecture&&<button type="button" onClick={()=>demander({genre:"exemple"})} data-planche-schema-exemple>{t("planche.schemas.exemple")}</button>}
       {!p.lecture&&<><button type="button" onClick={()=>fichierImport.current?.click()} data-planche-schema-importer><Pictogramme picto={PICTO_IMPORTER} /> {t("planche.schemas.importer")}</button>
         <input ref={fichierImport} type="file" accept=".json,application/json" hidden aria-label={t("planche.schemas.importer")} onChange={e=>{const f=e.target.files?.[0];e.target.value="";void importer(f)}}/></>}
     </div>
-    {aConfirmer&&schema&&<div role="alertdialog" aria-labelledby="planche-schema-import-confirmer" className="planche-debit-reglages" data-planche-schema-import-confirmer>
-      <p id="planche-schema-import-confirmer">{t("planche.schemas.import-remplacer",{nom:schema.nom})}</p>
+    {aConfirmer&&schema&&<div role="alertdialog" aria-labelledby="planche-schema-confirmer" className="planche-debit-reglages" data-planche-schema-confirmer={aConfirmer.genre}
+      onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();repondre(false);}}}>
+      <p id="planche-schema-confirmer">{aConfirmer.genre==="import"?t("planche.schemas.import-remplacer",{nom:schema.nom})
+        :t("planche.schemas.remplacer",{nom:schema.nom,cible:aConfirmer.genre==="liste"?p.schemas[aConfirmer.id]?.schema.nom??aConfirmer.id:t(`planche.schemas.${aConfirmer.genre}`)})}</p>
       <div className="planche-debit-barre">
-        <button type="button" onClick={()=>{const r=aConfirmer;setAConfirmer(null);recevoir(r);}} data-planche-schema-import-remplacer><Pictogramme picto={PICTO_REMPLACER} /> {t("planche.schemas.import-remplacer.oui")}</button>
-        <button type="button" onClick={()=>{setAConfirmer(null);setGarde(true);}} data-planche-schema-import-garder><Pictogramme picto={PICTO_GARDER} /> {t("planche.schemas.import-remplacer.non")}</button>
+        <button type="button" onClick={()=>repondre(true)} data-planche-schema-remplacer><Pictogramme picto={PICTO_REMPLACER} /> {t("planche.schemas.import-remplacer.oui")}</button>
+        <button type="button" ref={boutonGarder} onClick={()=>repondre(false)} data-planche-schema-garder><Pictogramme picto={PICTO_GARDER} /> {t("planche.schemas.import-remplacer.non")}</button>
       </div>
     </div>}
-    {garde&&<p role="status" data-planche-schema-import="garde">{t("planche.schemas.import-garde")}</p>}
+    {garde&&<p role="status" data-planche-schema-garde={garde}>{t(garde==="import"?"planche.schemas.import-garde":"planche.schemas.garde")}</p>}
     {importe&&<p role={importe.ok?"status":"alert"} data-planche-schema-import={importe.ok?"recu":importe.raison}>{messageImportSchema(importe)}</p>}
     {mobile&&<p className="inspecteur-aide">{t("planche.schemas.formation")}</p>}
     {schema&&<>

@@ -41,8 +41,13 @@ describe("F18 · import d'un schéma", () => {
     expect(brouillonNonApplique({ ...enregistre, noeuds: [] }, {})).toBe(false);
     expect(brouillonNonApplique(enregistre, schemas)).toBe(false);
     expect(brouillonNonApplique({ ...enregistre, nom: "Volume modifié" }, schemas)).toBe(true);
+    // Relu avec ses clés dans un autre ordre, c'est le même schéma ; un nombre effacé est un changement.
+    expect(brouillonNonApplique(Object.fromEntries(Object.entries(enregistre).reverse()) as unknown as typeof enregistre, schemas)).toBe(false);
+    expect(brouillonNonApplique({ ...enregistre, noeuds: enregistre.noeuds.map((n) => n.type === "parametre" ? { ...n, valeur: NaN } : n) }, schemas)).toBe(true);
     expect(brouillonNonApplique({ ...enregistre, id: "neuf" }, schemas)).toBe(true);
     expect(t("planche.schemas.import-remplacer", { nom: "Volume" })).toBe("Le brouillon « Volume » n’est pas appliqué. L’import le remplace : ses changements seront perdus.");
     expect(t("planche.schemas.import-remplacer.oui", {}, "en")).toBe("Replace the draft");
+    expect(t("planche.schemas.remplacer", { nom: "Volume", cible: t("planche.schemas.nouveau") })).toBe("Le brouillon « Volume » n’est pas appliqué. « Nouveau schéma » le remplace : ses changements seront perdus.");
+    expect(t("planche.schemas.remplacer", { nom: "Volume", cible: "Example" }, "en")).toBe("The draft “Volume” has not been applied. “Example” replaces it: its changes will be lost.");
   });
 });
