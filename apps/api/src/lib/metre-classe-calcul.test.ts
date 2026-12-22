@@ -41,8 +41,8 @@ describe("métré classé du chiffrage hors de l'API", () => {
     const texte = JSON.stringify(temoin());
     expect(await lignesMetreClasseHorsFil("a", "{}")).toEqual({ ok: false, motif: "portee_indisponible" });
     expect(await lignesMetreClasseHorsFil("a", texte, { delaiMs: 1 })).toEqual({ ok: false, motif: "chiffrage_delai" });
-    expect(await lignesMetreClasseHorsFil("a", texte, { cible: new URL("../testing/metre-classe-panne.mjs", import.meta.url) })).toEqual({ ok: false, motif: "chiffrage_occupe" });
+    expect(await lignesMetreClasseHorsFil("a", texte, { cible: new URL("../testing/metre-classe-panne.mjs", import.meta.url) })).toEqual({ ok: false, motif: "chiffrage_indisponible" });
     expect(await avecPlaceDeLecture("a", () => lignesMetreClasseHorsFil("a", texte))).toEqual({ ok: false, motif: "chiffrage_occupe" });
-    expect(await lignesMetreClasseHorsFil("a", texte, { signal: AbortSignal.abort() })).toEqual({ ok: false, motif: "chiffrage_occupe" });
+    expect(await lignesMetreClasseHorsFil("a", texte, { signal: AbortSignal.abort() })).toEqual({ ok: false, motif: "chiffrage_indisponible" });
   }, 60_000);
 });

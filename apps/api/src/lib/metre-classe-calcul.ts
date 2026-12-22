@@ -8,7 +8,7 @@ import { z } from "zod";
 import { MOTIFS_CONTRACTUELS, type LigneChiffrable } from "@parcours/sandbox-planche-model";
 import { avecPlaceDeLecture, DELAI_LECTURE_A_PART_MS, executerAPart } from "./lecture-a-part.js";
 
-export type MotifMetreClasse = "portee_indisponible" | "chiffrage_occupe" | "chiffrage_delai";
+export type MotifMetreClasse = "portee_indisponible" | "chiffrage_occupe" | "chiffrage_delai" | "chiffrage_indisponible";
 export type IssueMetreClasse = { readonly ok: true; readonly lignes: readonly LigneChiffrable[] } | { readonly ok: false; readonly motif: MotifMetreClasse };
 
 const sortie = z.object({
@@ -30,9 +30,10 @@ export async function lignesMetreClasseHorsFil(compte: string, modele: string, o
     delai: o.delaiMs ?? DELAI_LECTURE_A_PART_MS,
     signal: o.signal,
   })));
-  if (!issue || issue.etat === "indisponible") return { ok: false, motif: "chiffrage_occupe" };
+  if (!issue) return { ok: false, motif: "chiffrage_occupe" };
+  if (issue.etat === "indisponible") return { ok: false, motif: "chiffrage_indisponible" };
   if (issue.etat === "interrompue") return { ok: false, motif: "chiffrage_delai" };
   const lue = sortie.safeParse(issue.reponse);
-  if (!lue.success) return { ok: false, motif: "chiffrage_occupe" };
+  if (!lue.success) return { ok: false, motif: "chiffrage_indisponible" };
   return lue.data.lignes ? { ok: true, lignes: lue.data.lignes as readonly LigneChiffrable[] } : { ok: false, motif: "portee_indisponible" };
 }

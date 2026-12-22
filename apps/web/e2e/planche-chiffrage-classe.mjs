@@ -95,11 +95,12 @@ try {
   const groupes = panneau.locator("[data-chiffrage-classe]");
   const refusee = panneau.locator("[data-chiffrage-mesure='refusee']");
   for (const [motif, texte] of [
-    ["occupe", langue === "en" ? "The server is busy or unavailable. Try again in a moment." : "Le serveur est occupé ou indisponible. Réessayez dans un instant."],
-    ["delai", langue === "en" ? "The quantity calculation exceeded the server limit." : "Le calcul du métré a dépassé la limite du serveur."],
+    ["occupe", langue === "en" ? "The server is busy. Quantities not evaluated." : "Le serveur est occupé. Quantités non évaluées."],
+    ["delai", langue === "en" ? "The quantity calculation exceeded the server limit. Quantities not evaluated." : "Le calcul du métré a dépassé la limite du serveur. Quantités non évaluées."],
   ]) {
-    await panneau.getByRole("alert").getByText(texte, { exact: true }).waitFor();
-    assert.match(await refusee.textContent(), langue === "en" ? /Quantities: not evaluated\./ : /Quantités : non évaluées\./);
+    // La section en refus s'ouvre d'elle-même, sa cause et « non évaluées » dans la même phrase.
+    await refusee.filter({ hasText: texte }).waitFor();
+    assert.equal(await refusee.getAttribute("role"), "alert");
     assert.equal(await groupes.count(), 0);
     await refusee.scrollIntoViewIfNeeded();
     await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}-${motif}.png`) });
