@@ -6,7 +6,8 @@
  * courant » : un résultat d'une autre révision que la courante n'est jamais « à jour ».
  *
  * Contrat de chaque contenu (ce qui le rend « non applicable ») :
- * - métré : aucun objet à métrer dans le document ;
+ * - métré : aucun objet à métrer dans le document ; s'il porte des ouvrages, seuls ses murs, dalles et
+ *   poteaux sont dits absents ;
  * - feuille (aperçu ou composée) : aucun élément du dessin à mettre en page ;
  * - publication : retirée ou remplacée par une diffusion plus récente (son contenu n'est plus tenu à jour).
  * Pur : ni React, ni DOM.
@@ -25,6 +26,8 @@ export interface EtatContenuAffiche {
 }
 
 export const MOTIF_METRE_VIDE = "aucun objet à métrer";
+/** Les ouvrages, comptés à part, sont mesurés juste en dessous. */
+export const LIBELLE_METRE_A_PART = "Murs, dalles et poteaux de Studio : aucun";
 export const MOTIF_FEUILLE_VIDE = "aucun élément du dessin à mettre en page";
 export const MOTIF_PUBLICATION_RETIREE = "publication retirée, son contenu n’est plus tenu à jour";
 export const MOTIF_PUBLICATION_REMPLACEE = "publication remplacée par une diffusion plus récente";
@@ -53,6 +56,8 @@ export interface EntreeEtatMetre {
   message: string | null;
   /** Objets du métré affiché. */
   objets: number;
+  /** Ouvrages, comptés à part. */
+  aPart?: number;
 }
 
 export function etatMetre(e: EntreeEtatMetre, nommer: Nomme = court): EtatContenuAffiche {
@@ -61,7 +66,8 @@ export function etatMetre(e: EntreeEtatMetre, nommer: Nomme = court): EtatConten
     revision: e.courante, image: e.affichee, enCours: TACHE_EN_COURS.has(e.tache), echec: e.message,
     nonApplicable: aJour && e.objets === 0 ? MOTIF_METRE_VIDE : null,
   });
-  return afficher(etat, e.revisionId, `${nommer(e.revisionId)}${e.nonEnregistre ? " (brouillon non enregistré)" : ""}`);
+  const affiche = afficher(etat, e.revisionId, `${nommer(e.revisionId)}${e.nonEnregistre ? " (brouillon non enregistré)" : ""}`);
+  return etat.etat === "non-applicable" && e.aPart ? { ...affiche, libelle: LIBELLE_METRE_A_PART } : affiche;
 }
 
 export interface EntreeEtatApercuFeuille {

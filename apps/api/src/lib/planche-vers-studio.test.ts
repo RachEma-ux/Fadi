@@ -288,7 +288,7 @@ describe("convertirPlanche", () => {
     expect(lus(m)).toEqual(lus(c));
     expect(nombre(r.bilan.repris, "ouvrages-sans-classe")).toBe(0);
     // L'étage est nommé dans le fichier, sa cote ne l'est pas dans la Planche : aucun niveau n'est posé, et c'est dit.
-    expect(nombre(r.bilan.absent, "etages-ifc")).toBe(1);
+    expect(nombre(r.bilan.converti, "etages-ifc")).toBe(1);
     expect(ouvrir(r).niveaux ?? []).toEqual([]);
     // Mise à jour : la même Planche rend les mêmes identifiants.
     expect(pret(convertirPlanche(m, "pl-a")).commandes).toEqual(r.commandes);
@@ -342,7 +342,7 @@ describe("convertirPlanche", () => {
     const [piece] = Object.values(d.contenu.occurrences), occurrences = Object.fromEntries(Array.from({ length: STUDIO_LIMITS.objects + 1 }, (_, i) => [`o${10_000 + i}`, { ...piece!, id: `o${10_000 + i}` }]));
     const lourd = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences } } } } as Modele, r = pret(convertirPlanche(lourd, "pl-a"));
     expect(nombre(r.bilan.absent, "imports-ifc-groupes")).toBe(1);
-    expect(nombre(r.bilan.absent, "etages-ifc")).toBe(0);
+    expect(nombre(r.bilan.converti, "etages-ifc")).toBe(0);
     const ids = (x: ConversionPlanche) => pret(x).commandes.map((c) => (c.params as { id: string }).id).sort();
     expect(ids(r)).toEqual(ids(propreDe(maison())));
     expect(convertirPlanche({ ...lourd, racine: { ...lourd.racine, occurrences: { [racine!.id]: racine! } }, annotations: undefined } as unknown as Modele, "pl-a")).toMatchObject({ statut: "refuse", motif: "limites" });

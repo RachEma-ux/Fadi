@@ -421,8 +421,8 @@ try {
   await boite.locator('[data-studio-bilan="repris"]').waitFor();
   const reprisIfc = await texteDe(boite.locator('[data-studio-bilan="repris"]'));
   check("10a. quatre objets repris, le groupe d’import n’en est pas un", /4 (ouvrages|objets)/.test(reprisIfc), reprisIfc);
-  await boite.locator('[data-studio-bilan="absent"]').evaluate((e) => { const d = e.closest("details") ?? e.querySelector("details"); if (d) d.open = true; });
-  check("10b. les étages sans niveau sont comptés", /2 étages IFC sans niveau[\s\S]*2 étages nommés dans l’IFC sans niveau/.test(await boite.locator('[data-studio-bilan="absent"]').innerText()), await texteDe(boite.locator('[data-studio-bilan="absent"]')));
+  await boite.locator('[data-studio-bilan="converti"]').evaluate((e) => { const d = e.closest("details") ?? e.querySelector("details"); if (d) d.open = true; });
+  check("10b. les étages sans niveau sont comptés", /2 étages IFC dont les objets arrivent sans niveau[\s\S]*2 étages nommés dans l’IFC sans niveau/.test(await boite.locator('[data-studio-bilan="converti"]').innerText()), await texteDe(boite.locator('[data-studio-bilan="converti"]')));
   await photo(page, "ifc-boite-390");
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   await page.waitForURL(/\/variantes\//);
@@ -433,6 +433,8 @@ try {
   check("10c. chaque objet garde sa classe", JSON.stringify(classesIfc) === JSON.stringify(["IfcBeam", "IfcRailing", "IfcSlab", "IfcStairFlight"]), JSON.stringify(classesIfc));
   await ouvragesIfc.locator("summary").first().click();
   await ouvragesIfc.scrollIntoViewIfNeeded();
+  const enTete = await page.locator("[data-studio-quantites]").first().innerText();
+  check("10c bis. les murs, dalles et poteaux sont dits absents, sans contredire les ouvrages mesurés", enTete.includes("Murs, dalles et poteaux de Studio : aucun") && !enTete.includes("Non applicable"), enTete.slice(0, 200));
   await photo(page, "ifc-metre-390");
   check("10d. la Planche est inchangée, son groupe d’import reste groupé", JSON.stringify((await api("get", "/sandbox/planches/ifc")).body) === avantIfc);
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);

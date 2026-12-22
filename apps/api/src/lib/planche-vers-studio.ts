@@ -465,7 +465,7 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
   absent.ajouter("objets-ifc", ifc);
   absent.ajouter("objets-ifc-anciens", anciens);
   absent.ajouter("objets-inconnus", inconnus);
-  if (ouvrirGroupes) absent.ajouter("etages-ifc", ouverts.etages);
+  if (ouvrirGroupes) converti.ajouter("etages-ifc", ouverts.etages);
   else absent.ajouter("imports-ifc-groupes", ouverts.groupes);
 
   // Identifiant tiré de l'objet Studio, pas de l'occurrence : poser une baie dans un mur renouvelle son occurrence.

@@ -11508,7 +11508,7 @@
 "verrou": "lock",
 "liens": "links",
 "Revenir à l’étude": "Back to the study",
-"Comparer avec la tête": "Compare with head",
+"Comparer avec la version courante": "Compare with the current version",
 "Comparer les variantes et révisions →": "Compare variants and revisions →",
 "{0} ajouté(s)": "{0} added",
 "{0} supprimé(s)": "{0} removed",
@@ -21835,8 +21835,9 @@
   "{0} imports IFC trop grands pour être lus objet par objet : laissés groupés": "{0} IFC imports too large to be read object by object: left grouped",
   "{0} repère d’unités d’un fichier importé": "{0} unit reference of an imported file",
   "{0} repères d’unités de fichiers importés": "{0} unit references of imported files",
-  "{0} étage IFC sans niveau": "{0} IFC storey with no level",
-  "{0} étages IFC sans niveau": "{0} IFC storeys with no level",
+  "{0} étage IFC dont les objets arrivent sans niveau": "{0} IFC storey whose objects arrive without a level",
+  "{0} étages IFC dont les objets arrivent sans niveau": "{0} IFC storeys whose objects arrive without a level",
+  "Murs, dalles et poteaux de Studio : aucun": "Studio walls, slabs and columns: none",
   "{0} import IFC laissé groupé": "{0} IFC import left grouped",
   "{0} imports IFC laissés groupés": "{0} IFC imports left grouped"
 }

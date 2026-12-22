@@ -127,7 +127,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   }, [metre.valeur, doc.id]);
   const aJour = metre.valeur !== undefined && metre.revision === empreinte.revision;
   // EX-016 : l'un des cinq états du contenu dérivé (le métré précédent reste affiché pendant le calcul suivant).
-  const fraicheur = etatMetre({ revisionId, nonEnregistre, courante: empreinte.revision, affichee: metre.valeur === undefined ? null : metre.revision, tache: metre.etat, message: metre.message, objets: brut.objets.length }, nommer);
+  const fraicheur = etatMetre({ revisionId, nonEnregistre, courante: empreinte.revision, affichee: metre.valeur === undefined ? null : metre.revision, tache: metre.etat, message: metre.message, objets: brut.objets.length, aPart: brut.ouvrages?.ouvrages.length ?? 0 }, nommer);
   // Statuts évalués sur le document dont le métré est issu : pendant un calcul, l'évaluation précédente reste affichée.
   const derniere = useRef<EvaluationAjustementsQuantites>(EVALUATION_VIDE);
   const evaluation = useMemo(() => {

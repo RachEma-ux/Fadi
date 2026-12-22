@@ -131,7 +131,7 @@ La Planche range un fichier IFC importé en entier dans un seul groupe (fichier,
 - L'ouverture vient après le retrait du site : elle ne fait passer aucun objet que la règle d'origine écarte.
 - L'objet hérite de la matière, de la balise et du niveau de ses groupes quand il n'en a pas.
 - Son identifiant est le chemin de ses groupes : « Mettre à jour » retrouve le même ouvrage.
-- Le nom d'un étage lu dans l'IFC, sans cote dans la Planche, ne crée pas de niveau. Le bilan le compte.
+- Le nom d'un étage lu dans l'IFC, sans cote dans la Planche, ne crée pas de niveau. Le bilan le compte dans « Converti » : ses objets arrivent, sans niveau.
 - Au-delà de ce qu'une étude porte (20 000 objets), le reste du dessin passe et l'import reste groupé ; le bilan le dit. Un dessin fait de ce seul import est refusé pour sa taille.
 
 ### Limites
