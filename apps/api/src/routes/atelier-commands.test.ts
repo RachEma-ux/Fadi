@@ -203,7 +203,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     expect(modele.body.revision).toBe(1);
     expect(modele.body.nativeId).toBe("p118-demo-v819");
     expect(Object.keys(modele.body.modele.niveaux)).toHaveLength(6);
-    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1754);
     expect(modele.body.modele.site.parcelle.crs).toBe("EPSG:26191");
     const rdc = await client.get(`/projects/${pid}/atelier/model/niveaux/rdc`);
     expect(rdc.status).toBe(200);
@@ -306,7 +306,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     const r = await basculerAncienMoteur(pool);
     expect(r).toEqual({ convertis: 1, supprimees: true });
     const model = (await client.get(`/projects/${pid}/atelier/model`)).body;
-    expect(Object.keys(model.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(model.modele.objets)).toHaveLength(1754);
     expect(model.revision).toBe(3);
     const journal = (await client.get(`/projects/${pid}/atelier/journal?apres=0`)).body.entrees;
     expect(journal[0].label).toBe("Reprise du dessin de l'ancien Atelier (bascule)");
