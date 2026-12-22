@@ -18843,6 +18843,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return () => obs?.disconnect();
   }, [colonneRepliee, detache]);
 
+  // Avis qui durent : dans la mise en page, jamais par-dessus un panneau (sous le bandeau, ou en tête du pied au téléphone).
+  const avisDurables = etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && (
+    <div className="planche-avis" data-planche-avis>
+      <BandeauRefusServeur refus={etatServeur} />
+    </div>
+  );
   // La Planche est rendue dans sa porte (portail) : dans la page, la porte est posée dans `emplacement` ; détachée,
   // elle vit dans la fenêtre séparée et la carte d'état prend sa place ici.
   const planche = (
@@ -19190,7 +19196,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       <p className="sr-only" role="status" aria-live="polite" data-planche-brouillon data-sauvegarde={etatSauvegarde} data-serveur={etatServeur.genre}>
         {t(`planche.sauvegarde.${etatSauvegarde}`)}
       </p>
-      {etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && <BandeauRefusServeur refus={etatServeur} />}
+      {!etroit && avisDurables}
       {etatServeur.genre === "conflit" && etatServeur.serveur && (
         <DialogueConflitServeur
           nom={nomCourant}
@@ -22138,6 +22144,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       )}
 
       <div className="planche-pied" ref={piedRef} data-planche-pied>
+      {etroit && avisDurables}
       {dans !== undefined && (
         <nav className="planche-fil" aria-label={t("planche.contexte.fil")} data-planche-fil>
           <ol>
