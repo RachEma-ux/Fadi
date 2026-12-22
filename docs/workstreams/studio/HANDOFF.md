@@ -1,5 +1,12 @@
 # Reprise — Studio
 
+## Reprise IP-1b — 2026-12-22 (heure suisse 13:45)
+
+PR #911 porte la saisie gardée, l'aiguillage et IP-1b (import de la Planche dans les cartes 01 à 04). Détail et limites : `IMPORT-PLANCHE.md`.
+
+- Fusion après #909 et #910, CI verte et relecture favorable.
+- Les objets IFC sans origine prouvée et les données hors liste blanche restent dans la Planche.
+
 ## Reprise LOD-S2 et LOD-S3 — 2026-12-22 (heure suisse 07:00)
 
 Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3. Relecture demandée sur la tête unique ; aucune PR ouverte.
