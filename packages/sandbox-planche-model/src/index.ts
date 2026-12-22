@@ -102,6 +102,7 @@ export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
 export * from "./impression-3d.js";
+export * from "./relief-solide.js";
 export * from "./echanges.js";
 export * from "./echanges-gltf.js";
 export * from "./echanges-ifc.js";
