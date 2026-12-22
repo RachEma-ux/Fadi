@@ -302,7 +302,7 @@ export interface DiagnosticSourceRecu {
 export interface PlanAcquisitionRecu {
   id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
   modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
-  etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
+  etat: string; /** Raison de l'échec, d'une liste fermée ; null hors échec, absente d'un serveur antérieur. */ raisonEchec?: string | null; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
 }
 export interface DemandePlanEnvoyee {
   pays?: string;

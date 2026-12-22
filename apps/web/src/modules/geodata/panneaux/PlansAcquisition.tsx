@@ -7,10 +7,11 @@
  */
 import { useState } from "react";
 import {
-  LIBELLES_ETATS_PLAN, LIBELLES_MODALITES, LIBELLES_TYPES_CIBLE, LIBELLES_USAGES, MODALITES_DISPONIBILITE, TYPES_CIBLE, estEtatPlan, estModalite, libelleMotifPlan,
-  type MotifPlan, type TypeCible,
+  LIBELLES_ETATS_PLAN, LIBELLES_MODALITES, LIBELLES_RAISONS_ECHEC, LIBELLES_TYPES_CIBLE, LIBELLES_USAGES, MODALITES_DISPONIBILITE, TYPES_CIBLE, estEtatPlan, estModalite, libelleMotifPlan,
+  type MotifPlan, type RaisonEchecPlan, type TypeCible,
 } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type PlanAcquisitionRecu } from "../client";
+import { IconeTabler } from "./IconeTabler";
 
 type Action = "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler";
 type Etat = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "pret"; plans: PlanAcquisitionRecu[]; preparer: boolean; autoriser: boolean };
@@ -29,6 +30,16 @@ function actionsPour(p: PlanAcquisitionRecu, preparer: boolean, autoriser: boole
 }
 
 const message = (e: unknown) => (e instanceof ErreurGeoData ? e.message : "Action impossible.");
+
+/** Raison de l'échec, repliée : le serveur n'en rend qu'un code, jamais son message interne. */
+function EchecPlan({ p }: { p: PlanAcquisitionRecu }) {
+  const raison = LIBELLES_RAISONS_ECHEC[p.raisonEchec as RaisonEchecPlan] ?? LIBELLES_RAISONS_ECHEC.interrompu;
+  return <details data-gd-plan-echec={p.raisonEchec ?? ""}>
+    <summary className="gd-jeu-sommaire"><span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span><span>Pourquoi ce plan a échoué</span></summary>
+    <p>{raison}</p>
+    {!!p.motifs.length && <ul>{p.motifs.map((m) => <li key={m}>{libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)}</li>)}</ul>}
+  </details>;
+}
 
 export function PlansAcquisition({ source, zone }: { source: string; zone?: { pays: string; code: string | null; rang: number | null } | null }) {
   const [etat, setEtat] = useState<Etat>({ etat: "ferme" });
@@ -89,7 +100,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
       {!etat.plans.length && <p>Aucun plan d’acquisition pour cette source.</p>}
       {etat.plans.map((p) => <div key={p.id} data-gd-plan={p.id} data-gd-plan-etat={p.etat}>
         <p><strong>{estEtatPlan(p.etat) ? LIBELLES_ETATS_PLAN[p.etat] : p.etat}</strong> — <span>{estModalite(p.modalite) ? LIBELLES_MODALITES[p.modalite] : p.modalite}</span> — <span translate="no">{p.cible.fiche}</span></p>
-        {!!p.motifs.length && <><p>Motifs de blocage :</p><ul>{p.motifs.map((m) => <li key={m}>{libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)}</li>)}</ul></>}
+        {p.etat === "echoue" ? <EchecPlan p={p} /> : !!p.motifs.length && <><p>Motifs de blocage :</p><ul>{p.motifs.map((m) => <li key={m}>{libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)}</li>)}</ul></>}
         {p.etat === "brouillon" && !p.motifs.length && <p>Plan admissible : il attend l’autorisation d’un responsable de publication.</p>}
         {p.etat === "en-cours" && <p>Exécution confiée au travailleur d’acquisition.</p>}
         <div className="gd-source-modes">{actionsPour(p, etat.preparer, etat.autoriser).map((a) => <button key={a} type="button" disabled={enCours} onClick={() => agir(p, a)} data-gd-plan-action={a}>{LIBELLES_ACTIONS[a]}</button>)}</div>
