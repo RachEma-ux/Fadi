@@ -145,14 +145,14 @@ export function lireParamsVue(etat: ModeleAtelier, p: Brut): ParamsVue {
     if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && ([...PHASES, "sans-phase"] as string[]).includes(x))) throw new ErreurCommande("invalide", "phases", "« phases » : liste de existant / nouveau / a-demolir / sans-phase");
     phases = [...new Set(v as FiltrePhase[])];
   }
-  if ((type === "plan" || type === "detail") && niveauId === null) throw new ErreurCommande("invalide", "niveauId", `une vue « ${type} » dessine un niveau : niveauId requis`);
+  if ((type === "plan" || type === "detail") && niveauId === null) throw new ErreurCommande("invalide", "niveauId", `une vue « ${type} » dessine un niveau : choisissez un niveau`);
   if (type === "coupe") {
     if (!ligneA || !ligneB) throw new ErreurCommande("invalide", "ligneA", "une coupe demande sa trace (ligneA, ligneB)");
     if (Math.hypot(ligneB.x - ligneA.x, ligneB.y - ligneA.y) < 0.01) throw new ErreurCommande("invalide", "ligneB", "trace de coupe trop courte");
   }
   if (type === "facade" && !orientation) throw new ErreurCommande("invalide", "orientation", "une façade demande son orientation (nord / sud / est / ouest)");
   if (type === "detail") {
-    if (!cadreMin || !cadreMax) throw new ErreurCommande("invalide", "cadreMin", "un détail demande son cadre (cadreMin, cadreMax)");
+    if (!cadreMin || !cadreMax) throw new ErreurCommande("invalide", "cadreMin", "un détail demande son cadre : indiquez deux coins opposés");
     if (cadreMax.x - cadreMin.x < 0.05 || cadreMax.y - cadreMin.y < 0.05) throw new ErreurCommande("invalide", "cadreMax", "cadre de détail vide ou inversé");
   }
   const brutes = p["annotations"];

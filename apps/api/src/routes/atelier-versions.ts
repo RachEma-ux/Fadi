@@ -591,7 +591,7 @@ atelierVersionsRouter.post("/verrous/:cle/transferer", async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   const p = z.object({ email: z.string().email().max(320) }).safeParse(req.body ?? {});
-  if (!p.success) return void invalide(res, "email du destinataire");
+  if (!p.success) return void invalide(res, "Indiquez l’adresse e-mail du destinataire.");
   const cle = req.params["cle"] as string;
   const row = (await db.select().from(atelierLocks).where(and(eq(atelierLocks.projectId, project.id), eq(atelierLocks.cle, cle))).limit(1))[0];
   if (!row || row.expiresAt.getTime() <= Date.now()) return void res.status(404).json({ erreur: "verrou-inconnu", message: "Aucun verrou en cours sur cette clé." });

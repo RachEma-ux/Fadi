@@ -9,6 +9,7 @@ import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
 import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { texteLisible } from "../../../../lib/noms-lisibles";
 
 export type RapportAffiche = { titre: string; fichier: string | null; ifc?: RapportEchange; dxf?: RapportImportDxf };
 
@@ -83,7 +84,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       await client.relireServeur(r.revision);
       onAide(`Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
     } catch (err) {
-      onErreur(err instanceof Error ? err.message : String(err));
+      onErreur(texteLisible(err instanceof Error ? err.message : String(err)));
     }
   };
   // Fichier de bibliothèque (D-050) : repris comme une bibliothèque partagée (homonymes réutilisés, provenance fichier).
@@ -97,7 +98,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       const reutilises = plan.rapport.homonymes.filter((h) => h.action === "reutilise").length;
       onAide(`${accord(n, "définition ajoutée", "définitions ajoutées")} depuis « ${nom} »${reutilises ? ` ; ${accord(reutilises, "homonyme réutilisé", "homonymes réutilisés")}` : ""}.`);
     } catch (err) {
-      onErreur(err instanceof Error ? err.message : String(err));
+      onErreur(texteLisible(err instanceof Error ? err.message : String(err)));
     }
   };
   // Propriétés en tableau (D-045) : une commande propriete.definir par ligne valide, refus nominatifs.
@@ -108,7 +109,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       onAide(`${accord(rapport.retenues, "propriété importée", "propriétés importées")} de ${f.name} sur ${accord(rapport.lignes, "ligne")}${rapport.refus.length ? ` ; ${accord(rapport.refus.length, "refusée")}` : ""}.`);
       if (rapport.refus.length) onErreur(`Lignes refusées : ${rapport.refus.slice(0, 6).map((r) => `ligne ${r.ligne} (${r.motif})`).join(" ; ")}${rapport.refus.length > 6 ? " ; …" : ""}`);
     } catch (err) {
-      onErreur(err instanceof Error ? err.message : String(err));
+      onErreur(texteLisible(err instanceof Error ? err.message : String(err)));
     }
   };
   const [dxfOuvert, setDxfOuvert] = useState(false);
@@ -255,7 +256,7 @@ function ImportDxf({ client, etat, niveauId, onFermer, onRapport, onAide }: { cl
       onAide(`${accord(n, "entité importée", "entités importées")} de ${fichier.name} sur ${etat.niveaux[niveau]?.nom ?? niveau}.`);
       onRapport({ titre: "Import DXF 2D", fichier: fichier.name, dxf: rapport });
     } catch (err) {
-      setErreur(err instanceof ErreurCommande ? `Import refusé : ${err.message}` : err instanceof Error ? err.message : String(err));
+      setErreur(err instanceof ErreurCommande ? texteLisible(`Import refusé : ${err.message}`) : err instanceof Error ? err.message : String(err));
     } finally {
       setEnCours(false);
     }

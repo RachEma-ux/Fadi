@@ -192,7 +192,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
   "assemblage.supprimer": (etat, p, ctx) => {
     const id = lire.objet(etat, p, "id");
     const pieces = piecesDe(etat, id);
-    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${accord(pieces.length, "pièce")} : indiquer avecPieces = true pour les supprimer avec lui`);
+    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${accord(pieces.length, "pièce")} : ${pieces.length < 2 ? "supprimez-la" : "supprimez-les"} d'abord, ou avec lui`);
     const liaisons = liaisonsDe(etat, id).map((l) => l.id);
     return supprimerOccurrence(etat, { id }, ctx, "assemblage") && supprimerIds(etat, [id, ...pieces.map((x) => x.id), ...liaisons], ctx);
   },
@@ -311,7 +311,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
     if (classe !== null) {
       if (familleId) throw new ErreurCommande("invalide", "classe", "une règle porte sur une famille ou sur une classe, pas les deux");
       if (!estClasse(classe)) throw new ErreurCommande("invalide", "classe", `classe inconnue : ${classe}`);
-      if (!ontologiesActives(etat).includes(CLASSES[classe].ontologie)) throw new ErreurCommande("precondition", "classe", `${CLASSES[classe].libelle} : ontologie « ${LIBELLES_ONTOLOGIE[CLASSES[classe].ontologie]} » non activée dans ce projet (ontologie.activer)`);
+      if (!ontologiesActives(etat).includes(CLASSES[classe].ontologie)) throw new ErreurCommande("precondition", "classe", `${CLASSES[classe].libelle} : ontologie « ${LIBELLES_ONTOLOGIE[CLASSES[classe].ontologie]} » non activée dans ce projet : activez-la d'abord`);
     }
     const params: ParamsRegle = { expression, message, familleId, classe };
     const def: Definition = { id, classe: "regle", nom, params: params as unknown as Record<string, unknown>, version: (existante?.version ?? 0) + 1 };

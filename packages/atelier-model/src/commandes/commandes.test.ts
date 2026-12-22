@@ -85,7 +85,7 @@ describe("commandes : murs et ouvertures", () => {
   it("refuse de supprimer un mur hébergeant des ouvertures sans l'option explicite, puis les supprime avec lui", () => {
     let etat = appliquerLot(socle(), lot([{ type: "mur.tracer", params: murParams(0, 0, 4, 0) }], "w")).etat;
     etat = appliquerLot(etat, lot([{ type: "ouverture.poser", params: { classe: "porte", murHoteId: "mur-w-1", position: 0.5, largeur: m(0.9), hauteur: m(2.1) } }], "d")).etat;
-    expect(() => appliquerLot(etat, lot([{ type: "mur.supprimer", params: { id: "mur-w-1" } }]))).toThrow(/avecHeberges/);
+    expect(() => appliquerLot(etat, lot([{ type: "mur.supprimer", params: { id: "mur-w-1" } }]))).toThrow(/héberge .+ d'abord, ou avec lui/);
     const r = appliquerLot(etat, lot([{ type: "mur.supprimer", params: { id: "mur-w-1", avecHeberges: true } }], "x"));
     expect(r.effets.supprimes.sort()).toEqual(["mur-w-1", "porte-d-1"]);
     expect(Object.keys(r.etat.objets)).toHaveLength(0);
@@ -216,7 +216,7 @@ describe("lot atomique, inverse et détection de pièces", () => {
 
   it("refuse de supprimer un niveau qui porte des objets, puis le supprime avec eux", () => {
     const etat = appliquerLot(socle(), lot([{ type: "mur.tracer", params: murParams(0, 0, 4, 0) }], "w")).etat;
-    expect(() => appliquerLot(etat, lot([{ type: "niveau.supprimer", params: { id: "rdc" } }]))).toThrow(/avecObjets/);
+    expect(() => appliquerLot(etat, lot([{ type: "niveau.supprimer", params: { id: "rdc" } }]))).toThrow(/contient 1 objet : supprimez-le avec lui/);
     const r = appliquerLot(etat, lot([{ type: "niveau.supprimer", params: { id: "rdc", avecObjets: true } }], "n"));
     expect(r.etat.niveaux["rdc"]).toBeUndefined();
     expect(Object.keys(r.etat.objets)).toHaveLength(0);

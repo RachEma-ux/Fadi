@@ -19,6 +19,7 @@ import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } fr
 import type { AtelierClient } from "../../bus/atelier-client";
 import { etatUi } from "../etat-ui";
 import { LOCALE } from "../../../../lib/i18n";
+import { texteLisible } from "../../../../lib/noms-lisibles";
 
 export interface PropsVersions {
   projectId: string;
@@ -37,7 +38,7 @@ export interface PropsVersions {
 export function messageErreur(err: unknown): string {
   if (err instanceof ApiError) {
     const b = (err.body ?? {}) as { message?: string; details?: { message?: string }[]; conflits?: { objetId?: string; motif?: string }[] };
-    return b.message ?? b.details?.[0]?.message ?? (b.conflits?.length ? `Conflit : ${b.conflits.map((c) => c.objetId ?? c.motif).join(", ")}` : null) ?? err.serverMessage ?? `Refusé (${err.status})`;
+    return texteLisible(b.message ?? b.details?.[0]?.message ?? (b.conflits?.length ? `Conflit : ${b.conflits.map((c) => c.objetId ?? c.motif).join(", ")}` : null) ?? err.serverMessage ?? `Refusé (${err.status})`);
   }
   return err instanceof Error ? err.message : String(err);
 }

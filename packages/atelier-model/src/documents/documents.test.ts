@@ -154,7 +154,7 @@ describe("annotations attachées par références", () => {
 describe("commandes des vues et des feuilles", () => {
   it("crée, place, refuse la suppression d'une vue placée, annule par l'inverse", () => {
     const etat0 = petitProjet();
-    expect(() => appliquerLot(etat0, lot([{ type: "vue.creer", params: { type: "plan", titre: "Plan", echelle: 50 } }]))).toThrow(/niveauId requis/);
+    expect(() => appliquerLot(etat0, lot([{ type: "vue.creer", params: { type: "plan", titre: "Plan", echelle: 50 } }]))).toThrow(/choisissez un niveau/);
     const r = appliquerLot(etat0, lot([
       { type: "vue.creer", params: { id: "v1", type: "plan", titre: "Plan RDC", echelle: 50, niveauId: "rdc" } },
       { type: "feuille.creer", params: { id: "f1", titre: "Plans", numero: "A-101", format: "A3", orientation: "paysage" } },

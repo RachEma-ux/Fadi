@@ -74,7 +74,7 @@ export const reducteursNiveau = {
     }
     const objets = objetsDuNiveau(etat, id);
     if (objets.length > 0 && !lire.booleen(p, "avecObjets", false)) {
-      throw new ErreurCommande("precondition", "id", `le niveau ${id} contient ${accord(objets.length, "objet")} : indiquer avecObjets = true pour les supprimer avec lui, ou reaffecterA`);
+      throw new ErreurCommande("precondition", "id", `le niveau ${id} contient ${accord(objets.length, "objet")} : ${objets.length < 2 ? "supprimez-le avec lui, ou déplacez-le" : "supprimez-les avec lui, ou déplacez-les"} vers un autre niveau`);
     }
     for (const o of Object.values(etat.objets)) {
       if (((o.classe === "mur" || o.classe === "espace") && o.params.niveauHautId === id) || (o.classe === "escalier" && (o.params.niveauArriveeId === id || o.params.niveauDepartId === id) && o.niveauId !== id)) {
@@ -191,7 +191,7 @@ export const reducteursCalque = {
     const id = lire.chaine(p, "id");
     if (!etat.calques[id]) throw new ErreurCommande("precondition", "id", `calque inconnu : ${id}`);
     const utilise = Object.values(etat.objets).filter((o) => o.calqueId === id);
-    if (utilise.length > 0) throw new ErreurCommande("precondition", "id", `le calque ${id} porte ${accord(utilise.length, "objet")} : les réaffecter d'abord (calque.affecter)`);
+    if (utilise.length > 0) throw new ErreurCommande("precondition", "id", `le calque ${id} porte ${accord(utilise.length, "objet")} : ${utilise.length < 2 ? "déplacez-le" : "déplacez-les"} d'abord vers un autre calque`);
     const calques = { ...etat.calques };
     const parentSupprime = calques[id]!.parentId;
     delete calques[id];

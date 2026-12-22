@@ -38,7 +38,7 @@ function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelcon
   // Les ouvertures suivent leur mur : seules si leur hôte est dans la sélection.
   for (const o of out) {
     if (estOuverture(o.classe) && !ids.includes((o as Occurrence<"porte">).params.murHoteId)) {
-      throw new ErreurCommande("precondition", "cibles", `${o.id} est une ouverture : elle suit son mur ${(o as Occurrence<"porte">).params.murHoteId} (utiliser ouverture.deplacer)`);
+      throw new ErreurCommande("precondition", "cibles", `${o.id} est une ouverture : elle suit son mur ${(o as Occurrence<"porte">).params.murHoteId} : déplacez-la le long du mur`);
     }
   }
   return out;

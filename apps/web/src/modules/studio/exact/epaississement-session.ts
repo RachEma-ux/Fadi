@@ -19,6 +19,7 @@ import {
 import { hacher } from "../taches/empreinte";
 import type { DemandeTache, IssueTache } from "../taches/ordonnanceur";
 import { MESSAGES_BOOLEEN, resultatDe } from "./booleen-session";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export interface DemandeEpaississement {
   readonly capture: StudioCaptureEpaississement;
@@ -59,7 +60,7 @@ export function etatApresEpaississement(d: DemandeEpaississement, issue: IssueTa
   if (issue.etat === "cancelled" || issue.etat === "superseded") return { etape: "inactif" };
   if (issue.etat === "timed-out") return { etape: "echec", demande: d, message: "Le noyau exact n’a pas répondu à temps : le calcul est abandonné, le document n’a pas été modifié. Relancez le noyau exact.", relancer: true };
   if (issue.etat === "failed") {
-    if (issue.code === "calcul") return { etape: "echec", demande: d, message: MESSAGES_BOOLEEN.calculRefuse.replace("{0}", issue.message), relancer: false };
+    if (issue.code === "calcul") return { etape: "echec", demande: d, message: MESSAGES_BOOLEEN.calculRefuse.replace("{0}", () => texteLisible(issue.message)), relancer: false };
     return { etape: "echec", demande: d, message: issue.message, relancer: true };
   }
   const resultat = resultatDe(issue.valeur);

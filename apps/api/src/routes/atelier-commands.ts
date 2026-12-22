@@ -430,7 +430,7 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
     source = "import.step";
   }
   if (!niveauId) {
-    invalide(res, "« niveauId » requis (niveau qui reçoit le solide).", "niveauId");
+    invalide(res, "Choisissez le niveau qui reçoit le solide.", "niveauId");
     return;
   }
   if (!octets.length || !octets.subarray(0, 64).toString("latin1").startsWith("ISO-10303-21")) {

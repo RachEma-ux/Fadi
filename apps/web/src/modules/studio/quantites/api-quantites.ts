@@ -3,6 +3,7 @@
  * Même origine, cookie de session ; une réponse refusée lève `ErreurQuantites` avec le message du serveur.
  */
 import type { AjustementQuantiteEnregistre, SaisieAjustementQuantite } from "@parcours/atelier-model";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export interface LectureAjustements {
   studyId: string;
@@ -16,7 +17,7 @@ export interface LectureAjustements {
 }
 
 export class ErreurQuantites extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string) { super(texteLisible(message)); }
 }
 
 async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {
