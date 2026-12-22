@@ -100,6 +100,14 @@ async function parcours(langue, largeur) {
     assert.equal(await panneau.locator("details[open]").count(), 0, "sections pliées par défaut");
     assert.ok(await confirmer.isDisabled());
     saine(await mesurer(page, "[data-planche-assemblage-bois]"), "ouverture");
+    const titre = await panneau.locator("header b").evaluate((b) => {
+      const g = document.createRange();
+      g.selectNodeContents(b.querySelector("span"));
+      return { lignes: new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size, infobulle: b.title, entete: b.parentElement.innerText };
+    });
+    assert.equal(titre.lignes, 1, `${nom} : titre sur une seule ligne`);
+    assert.match(titre.infobulle, /9$/, `${nom} : raccourci dans l'infobulle`);
+    assert.ok(!titre.entete.includes(titre.infobulle), `${nom} : raccourci absent de l'en-tête`);
     await capture("1-ouverture");
 
     // Traverse puis montant ; valeurs saisies à la virgule dans les deux langues.

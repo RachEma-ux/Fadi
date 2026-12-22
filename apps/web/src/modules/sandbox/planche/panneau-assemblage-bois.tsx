@@ -91,8 +91,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
   return (
     <aside className="planche-assemblage" aria-label={t("planche.assemblageBois.titre")} data-planche-assemblage-bois data-type={type} data-attente={!A || !B || undefined}>
       <header>
-        <b><Pictogramme picto={outil.pictogramme} /><span>{t(saisie.edition ? "planche.assemblageBois.titre.edition" : "planche.assemblageBois.titre")}</span></b>
-        <small>{afficherRaccourci(outil.raccourci ?? "")}</small>
+        <b title={outil.raccourci ? afficherRaccourci(outil.raccourci) : undefined}><Pictogramme picto={outil.pictogramme} /><span>{t(saisie.edition ? "planche.assemblageBois.titre.edition" : "planche.assemblageBois.titre")}</span></b>
         <button type="button" onClick={onFermer} aria-label={t("planche.assemblageBois.fermer")} title={t("planche.assemblageBois.fermer")} data-assemblage-fermer><IconeSandbox nom="fermer" /></button>
       </header>
       <div className="planche-assemblage-corps" data-assemblage-corps>

@@ -30,9 +30,6 @@
   gap: 0.35rem;
   min-width: 0;
 }
-.sandbox-planche .planche-assemblage > header small {
-  opacity: 0.7;
-}
 .sandbox-planche .planche-assemblage > header button {
   display: grid;
   place-items: center;
@@ -185,8 +182,6 @@
     width: auto;
     max-height: 62vh;
   }
-  /* Un doigt n'a pas de raccourci clavier. */
-  .sandbox-planche .planche-assemblage > header small,
   /* Les deux pièces d'abord : le panneau se réduit pour laisser le dessin libre sous le doigt. */
   .sandbox-planche .planche-assemblage[data-attente] details:not([data-section-pliable="pieces"]),
   .sandbox-planche .planche-assemblage[data-attente] .planche-assemblage-confirmer {
