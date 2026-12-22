@@ -1,10 +1,10 @@
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 import type { TerrainSceneA10 } from "../../lib/contrats-projet/terrain-scene-a10";
 import { IconeTerrain } from "./IconeTerrain";
 import { MESSAGES_TERRAIN_A10 as texte } from "./messages";
 import "./terrain-a10.css";
 
-const nombreSource = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 21 });
+const nombreSource = new Intl.NumberFormat(NOMBRES, { maximumSignificantDigits: 21 });
 const metres = (valeur: number | null | undefined): string | null =>
   valeur != null && Number.isFinite(valeur) && valeur >= 0 ? `${nombreSource.format(valeur)} m` : null;
 
