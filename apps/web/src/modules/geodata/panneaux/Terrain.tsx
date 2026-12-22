@@ -233,13 +233,25 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       setPoint({ etat: "ok", recu, avantCatalogue: jeux === null });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
+  const lectureProfil = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setProfil(null);
+    setSurvol(null);
+    return () => {
+      generation.current.profil += 1;
+      lectureProfil.current?.abort();
+    };
+  }, [versionId, jeu?.empreinte, produit]);
   const tracerProfil = async (ligne: [number, number][]) => {
     const courant = jeton("profil");
+    lectureProfil.current?.abort();
+    const controle = new AbortController();
+    lectureProfil.current = controle;
     setProfil({ etat: "chargement", ligne });
     setSurvol(null);
     const fins = (jeux ?? []).map((j) => j.pas.metres);
     const pas = pasProfil(longueurApprochee(ligne), fins.length ? Math.min(...fins) : null);
-    try { const recu = await api.terrainProfil(ligne, pas, produit); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
+    try { const recu = await api.terrainProfil(ligne, pas, produit, jeu, controle.signal); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
   };
   /** Clic ou tracé terminé avec un outil du terrain (moteur). */
   const surTrace = (o: OutilCarte, sommets: readonly [number, number][]) => {

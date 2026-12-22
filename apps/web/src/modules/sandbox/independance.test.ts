@@ -162,7 +162,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const terrain = code(join(RACINE, "planche/terrain-geodata.ts"));
     expect(terrain).toContain('export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";');
     expect([...terrain.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
-    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/(\w+)/g)].map((m) => m[1])).toEqual(["profil", "point"]);
+    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/(\w+)/g)].map((m) => m[1])).toEqual(["k1", "profil", "jeux", "point"]);
+    expect(terrain.match(/method: "POST"/g)).toHaveLength(2);
+    expect(terrain).toContain("controleProfil.verifierRecuProfil(lecture, version, produit)");
+    expect(terrain).toContain("controleProfil.versionDuProfil(jeu)");
     expect(terrain).not.toMatch(/https?:\/\//);
     // (C2, D2a) Police libre des PDF de feuilles : deux fichiers statiques sous /polices, lus seulement (GET), rien d'envoyé.
     const polices = code(join(RACINE, "planche/polices-pdf.ts"));

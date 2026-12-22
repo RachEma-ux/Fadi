@@ -169,3 +169,36 @@ export function dxfCourbes(courbes: readonly CourbeExport[], m: MetadonneesCourb
   p(0, "ENDSEC"); p(0, "EOF");
   return l.join("\r\n") + "\r\n";
 }
+
+/** Couple exact du dérivé local, distinct de l'empreinte de l'enveloppe de site. */
+export interface VersionProfilTerrain { readonly versionId: string; readonly empreinte: string }
+
+export function versionDuProfil(jeu: { versionId: string; empreinte?: string | null }): VersionProfilTerrain {
+  if (!jeu.versionId || !jeu.empreinte || !/^[a-f0-9]{64}$/.test(jeu.empreinte)) throw new Error("Version numérique non attestée");
+  return { versionId: jeu.versionId, empreinte: jeu.empreinte };
+}
+
+export interface RecuProfilTerrain extends VersionProfilTerrain {
+  readonly droits: { readonly calcul: string; readonly consultation: string };
+  readonly echantillons: readonly { readonly lon: number; readonly lat: number; readonly altitude: number; readonly source: string }[];
+}
+
+/** Contrôle de la réponse fraîche du serveur uniquement. Un document importé doit toujours être relu. */
+export function verifierRecuProfil(reponse: unknown, version: VersionProfilTerrain, produit: string): void {
+  const r = reponse as { recu?: RecuProfilTerrain; points?: RecuProfilTerrain["echantillons"]; sources?: {versionId: string; produit: string}[] };
+  const preuve = r?.recu;
+  if (!preuve || preuve.versionId !== version.versionId || preuve.empreinte !== version.empreinte ||
+    preuve.droits?.consultation !== "autorise" || preuve.droits.calcul !== "autorise" ||
+    !Array.isArray(r.points) || !Array.isArray(preuve.echantillons) || !preuve.echantillons.length ||
+    r.sources?.length !== 1 || r.sources[0]?.versionId !== version.versionId || r.sources[0].produit !== produit)
+    throw new Error("Version numérique non attestée");
+  let i = 0;
+  for (const p of r.points) {
+    if (!Number.isFinite(p?.lon) || !Number.isFinite(p?.lat)) throw new Error("Profil invalide");
+    if (p.altitude === null) continue;
+    const q = preuve.echantillons[i++];
+    if (!q || !Number.isFinite(p.altitude) || p.source !== version.versionId || q.source !== p.source ||
+      p.lon !== q.lon || p.lat !== q.lat || p.altitude !== q.altitude) throw new Error("Profil invalide");
+  }
+  if (i !== preuve.echantillons.length) throw new Error("Profil invalide");
+}

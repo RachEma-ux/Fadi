@@ -1,0 +1,67 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { ecrireFixture, ficheSynthetique } from "./fixtures-synthetiques.js";
+import { resoudreK1 } from "./raccord-k1.js";
+import { empreinteAltitude, type Executeur, type SourceTerrain } from "./services.js";
+import { empreinteFichier, StockageTerrain } from "./stockage.js";
+
+it("ne divulgue pas une empreinte ambiguë ou distante", async () => {
+  const ex = { query: async () => ({ rows: [{ empreinte: "a".repeat(64) },{ empreinte: "a".repeat(64) }] }) } as unknown as Executeur;
+  const s = { id: "version", altitude: "derive", droits: { calcul: "autorise" } } as SourceTerrain;
+  expect(await empreinteAltitude(ex,s)).toBeNull();
+  expect(await empreinteAltitude(ex,{...s,altitude:null})).toBeNull();
+});
+
+it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le contrat", async () => {
+  const racine = mkdtempSync(join(tmpdir(), "grille-k1-"));
+  try {
+    const stockage = new StockageTerrain(racine);
+    await stockage.preparer();
+    const altitude = "derives/k1.tif", chemin = stockage.chemin(altitude);
+    ecrireFixture(chemin, { largeur: 16, hauteur: 16, pas: 1, origine: [-8,8], valeur: (x) => x === 9 ? -9999 : 0 });
+    const { empreinte } = await empreinteFichier(chemin);
+    const maintenant = new Date("2026-11-30T12:00:00Z");
+    const l = assemblerLectureSite({ entree: { nature: "point", point: { lon: 0, lat: 0 }, rayonM: 3,
+      crs: "EPSG:4326", repere: "geographic" }, maintenant, fiche: null, prix: null, terrain: null, services: null, unites: null });
+    const e = constituerEnveloppeSite(constituerReferenceSite(l,[],maintenant));
+    if (!e.ok) throw new Error(e.erreur);
+    const terrain = { versionId: "k1", empreinte, produit: "MNT", systemeVertical: "EPSG:5728" };
+    const entree = { site: e.enveloppe, zero: 0, nord: 0, terrain };
+    let droits = "autorise", lectures = 0;
+    const ex = { query: async (sql: string, args: [number[],number[]]) => {
+      if (sql.includes("ST_Dump")) return { rows: args[0].map((x,i) => ({ x,y: args[1][i] })) };
+      if (sql.includes("SELECT empreinte")) return { rows: [{ empreinte }] };
+      if (!sql.includes("WHERE v.id = $1")) throw new Error("Repli de version interdit");
+      const declaration = ficheSynthetique();
+      return { rows: [{ id: "k1", altitude, produit: "MNT", etat_le: maintenant, srid_natif: 2056,
+        reference_verticale: declaration["referenceVerticale"], entete: { pas: [1,1] }, nodata: -9999,
+        declaration: { ...declaration, droits: { ...declaration["droits"] as object, partage: droits } } }] };
+    } } as unknown as Executeur;
+    const lire = (brut: unknown, retrait = false) => resoudreK1(ex,stockage,brut,async () => {
+      if (++lectures === 2 && retrait) droits = "inconnu";
+    });
+    const r = await lire(entree);
+    expect(lectures).toBe(2);
+    expect(r.recu?.profils.flat().some(p => p.altitude === 0)).toBe(true);
+    expect(r.recu?.profils.flat().some(p => p.altitude === null)).toBe(true);
+    expect(JSON.stringify(r.contrat)).not.toMatch(/"altitude":(?:null|[-0-9])|echantillons|cle_stockage|derives\//);
+    expect(r.contrat.terrain?.profils.length).toBe(7);
+    expect((await lire({ ...entree,terrain:null,zero:null })).recu).toBeNull();
+    await expect(lire({ ...entree,zero:null })).rejects.toMatchObject({ code:"k1_incompatible" });
+    await expect(lire({ ...entree,terrain:{ ...terrain,produit:"MNS" } })).rejects.toMatchObject({ code:"produit_incompatible" });
+    await expect(lire({ ...entree,terrain:{ ...terrain,systemeVertical:"autre" } })).rejects.toMatchObject({ code:"k1_incompatible" });
+    lectures = 0;
+    await expect(lire(entree,true)).rejects.toMatchObject({ code:"usage_refuse" });
+    droits = "autorise";
+    await expect(lire({ ...entree, site: { ...entree.site, empreinte: "0".repeat(64) } })).rejects.toMatchObject({ code: "k1_incompatible" });
+    await expect(lire({ ...entree, nord: 360 })).rejects.toMatchObject({ code: "k1_incompatible" });
+    const horsZone = { query: async (sql: string, args: [number[], number[]]) =>
+      sql.includes("ST_Dump") ? { rows: args[0].map((x,i) => ({ x,y: i < 7 ? 15 : args[1][i] })) } : ex.query(sql, args) } as unknown as Executeur;
+    await expect(resoudreK1(horsZone, stockage, entree, async () => {})).rejects.toMatchObject({ code: "k1_incompatible" });
+    writeFileSync(chemin,"remplacé");
+    await expect(lire(entree)).rejects.toMatchObject({ code:"empreinte_divergente" });
+  } finally { rmSync(racine,{ recursive:true, force:true }); }
+});

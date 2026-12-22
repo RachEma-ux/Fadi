@@ -353,17 +353,25 @@ function ordonnerSourcesTerrain(sources: readonly SourceTerrain[], produit: Prod
 }
 const refCode = (s: SourceTerrain) => (s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.code ?? s.referenceVerticale.libelle : "non-declaree");
 
-interface VersionProfil { versionId: string; empreinte: string }
+export interface VersionProfil { versionId: string; empreinte: string }
 
-async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, produit: ProduitTerrain) {
+/** Une version distante ou un dérivé ambigu ne fournit jamais de preuve numérique. */
+export async function empreinteAltitude(ex: Executeur, s: SourceTerrain): Promise<string | null> {
+  if (s.distant || !s.altitude || s.droits.calcul !== "autorise") return null;
+  const { rows } = await ex.query<{ empreinte: string }>(
+    `SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1
+      AND role = 'derive' AND nature = 'altitude' AND cle_stockage = $2`, [s.id, s.altitude]);
+  const valeur = rows.length === 1 ? rows[0]?.empreinte : null;
+  return valeur && /^[a-f0-9]{64}$/.test(valeur) ? valeur : null;
+}
+
+export async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, produit: ProduitTerrain) {
   const s = await sourcePubliee(ex, demande.versionId);
   exigerUsage(s, "calcul");
   if (s.produit !== produit) throw new ServiceRefuse(409, "produit_incompatible", "Produit incompatible avec la version imposée.");
   if (s.distant || !s.altitude) throw new ServiceRefuse(409, "derive_absent", "Dérivé local d’altitude requis pour attester la lecture.");
-  const { rows } = await ex.query<{ empreinte: string }>(
-    `SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1
-      AND role = 'derive' AND nature = 'altitude' AND cle_stockage = $2`, [s.id, s.altitude]);
-  if (rows.length !== 1 || rows[0]?.empreinte !== demande.empreinte) {
+  const empreinte = await empreinteAltitude(ex, s);
+  if (!empreinte || empreinte !== demande.empreinte) {
     throw new ServiceRefuse(409, "empreinte_divergente", "L’empreinte demandée ne correspond pas au dérivé altitude.");
   }
   return s;
@@ -371,7 +379,7 @@ async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, prod
 
 /** Lecture indépendante du cache de chemins. Une substitution du fichier ou
  * une écriture entre le contrôle SHA-256 et la fin des lectures invalide le reçu. */
-async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
+export async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
   points: readonly (readonly [number, number])[]) {
   if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Volume terrain indisponible.");
   try {

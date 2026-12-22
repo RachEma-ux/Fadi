@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { CommandeK1 } from "../../lib/contrats-projet/useTerrainK1";
 import { LOCALE } from "../../lib/i18n";
 import type { TerrainSceneA10 } from "../../lib/contrats-projet/terrain-scene-a10";
 import { IconeTerrain } from "./IconeTerrain";
@@ -8,10 +10,11 @@ const nombreSource = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 2
 const metres = (valeur: number | null | undefined): string | null =>
   valeur != null && Number.isFinite(valeur) && valeur >= 0 ? `${nombreSource.format(valeur)} m` : null;
 
-export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }) {
+export function PanneauRelief({ terrain, commande }: { readonly terrain: TerrainSceneA10; readonly commande?: CommandeK1 | null }) {
+  const fichier = useRef<HTMLInputElement>(null);
   const qualification = terrain.etat === "evalue" ? terrain.qualification : null;
   const statut = texte.statuts[terrain.etat];
-  const detail = terrain.etat === "relief-indisponible" && terrain.motif !== "terrain-absent" ? null : statut.detail;
+  const detail = terrain.etat === "relief-indisponible" && terrain.motif !== "terrain-absent" ? texte.echec : statut.detail;
   const proprietes = [
     [texte.source, qualification?.source, texte.sourceNonAttestee],
     [texte.couverture, qualification?.couverture, texte.couvertureNonEtablie],
@@ -20,7 +23,7 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
   ] as const;
 
   return (
-    <details open className="terrain-a10" data-terrain-a10={terrain.etat}>
+    <details aria-busy={commande?.charge ?? false} open className="terrain-a10" data-terrain-a10={terrain.etat}>
       <summary>
         <IconeTerrain nom="mountain" />
         <span>{texte.titre}</span>
@@ -28,8 +31,8 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
       </summary>
       <div className="terrain-a10-contenu">
         <div role="status" className="terrain-a10-statut">
-          <strong>{statut.titre}</strong>
-          {detail && <p>{detail}</p>}
+          <strong>{commande?.charge ? texte.verification : statut.titre}</strong>
+          {!commande?.charge && detail && <p>{detail}</p>}
         </div>
         {(terrain.etat === "evalue" || terrain.etat === "version-numerique-non-attestee") && (
           <dl>
@@ -44,7 +47,20 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
             {terrain.positionnement?.etat === "evalue" ? texte.positionnementEvalue : texte.positionnementNonEvalue}
           </p>
         )}
+        {commande && <>
+          <input hidden ref={fichier} type="file" accept=".json,application/json" onChange={e => {
+            const choix = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (choix) commande.ouvrir(choix);
+          }} />
+          <button className="terrain-a10-ouvrir" type="button" onClick={() => fichier.current?.click()}>
+            <IconeTerrain nom="file-upload" /><span>{texte.ouvrir}</span>
+          </button>
+          <p>{texte.aide}</p>
+        </>}
       </div>
     </details>
   );
 }
+
+export { useTerrainK1 } from "../../lib/contrats-projet/useTerrainK1";

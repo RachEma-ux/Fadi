@@ -805,3 +805,7 @@
 .geodata-page .gd-rapport dd{margin:0;font-weight:600}
 .geodata-page .gd-rapport small{font-weight:normal}
 @media print{.geodata-page .gd-rapport{display:none}}
+/* K1-R : transmission du site, pliée par défaut. */
+.geodata-page .gd-k1{border-block:1px solid var(--gd-ligne);margin:12px 0}
+.geodata-page .gd-k1>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:600}
+.geodata-page .gd-k1 button{display:inline-flex;align-items:center;gap:6px}
