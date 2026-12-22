@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
@@ -9,6 +9,8 @@ Première paire de lots en revue de recette. J0 reste ouvert.
 ## Faits vérifiés
 
 Quarante-deux écrans Chromium contrôlés sur six formats. Origine, Fin et flèches vérifiées. Voir les bilans de L00 et L01.
+
+ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
 
 ## Points ouverts
 

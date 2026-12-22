@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
@@ -12,11 +12,11 @@ La navigation et le cadrage sont exécutés par Chromium. Le scénario de catalo
 
 ## Prochaine action
 
-Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+ASP-L08 (trajets et services) après ASP-L07. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
 
 ## Tests et preuves
 
-Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs.
 
 ## Risques et blocages
 
