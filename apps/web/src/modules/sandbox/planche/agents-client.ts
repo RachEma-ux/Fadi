@@ -14,7 +14,13 @@ export type ReponseVueAgent= {readonly type:"refus"}
   | {readonly type:"capture";readonly png:string}
   | {readonly type:"selection";readonly ids:readonly string[];readonly chemin:readonly string[]};
 
+export type VerdictC5="attente"|"appliquee"|"refusee"|"partielle";
+export type ChoixC5 = { choix:"accepter"|"refuser"; indice:number; decision:string; relire?:true; surVerdict?:(v:VerdictC5)=>void };
 export interface PropositionAgentLue {
+  readonly ensembles?: readonly {indice:number;elements:readonly string[]}[];
+  readonly version?:number;
+  readonly incarnation?:string;
+  readonly fractionnee?:boolean;
   readonly id:string;readonly empreinte:string;readonly base:string;readonly expiration:number;readonly nomJeton:string;
   readonly demande:DemandePropositionAgent;readonly bilan:BilanProposition;readonly perimee:boolean;
   /** Acceptation précédente d'issue inconnue : le serveur la réconcilie avant tout nouvel essai. */
@@ -80,6 +86,30 @@ export const apiAgentsPlanche = {
   refuserProposition:(planche:string,p:PropositionAgentLue)=>appeler<{ok:true}>(`/propositions/${encodeURIComponent(planche)}/${encodeURIComponent(p.id)}/refuser`,{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empreinte:p.empreinte}),
   }),
+  async deciderSelection(planche:string,p:PropositionAgentLue,selection:ChoixC5){
+    const corps={planche,id:p.id,empreinte:p.empreinte,versionBase:p.demande.versionBase,version:p.version,
+      decision:selection.decision,choix:selection.choix,indices:[selection.indice]};
+    const init={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps)};
+    const transmettre=<T extends {id:string;incarnation?:string;verdict?:VerdictC5}>(r:T)=>{
+      if(r.id===planche&&p.incarnation&&r.incarnation===p.incarnation&&r.verdict&&
+        ["attente","appliquee","refusee","partielle"].includes(r.verdict))selection.surVerdict?.(r.verdict);
+      return r;
+    };
+    if(!selection.relire)try{
+      const r=await appeler<PropositionAgentAppliquee>("/propositions/decider-selection",init);
+      if(r)return transmettre(r);
+    }catch(e){
+      if(!(e instanceof RefusAgents)||!["indeterminee","hors-ligne"].includes(e.code))throw e;
+    }
+    // Même id et même intention. Ne jamais redonner l’ordre après perte de l’accusé.
+    try{
+      const r=await appeler<PropositionAgentAppliquee|{verdictSeul:true;id:string;incarnation:string;version:number}>("/propositions/relire-selection",init);
+      if(r)return transmettre(r);
+    }catch(e){
+      if(e instanceof RefusAgents&&["perimee","portee"].includes(e.code))throw e;
+    }
+    throw new RefusAgents("indeterminee");
+  },
   accepterProposition:(planche:string,p:PropositionAgentLue,resultatScript?:string)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})}),
   }),

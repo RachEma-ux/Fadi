@@ -59,7 +59,13 @@ try{
   assert.equal((await outil(ctx.request,C,"planche_proposition_etat",{...cible,propositionId:d.propositionId})).structuredContent.etat,"indisponible");
   const choix=box.locator(`[data-planche-agent-proposition="${d.propositionId}"]`);
   await choix.click();
+  const hypotheses=box.locator('[data-section-pliable="hypotheses-agent"]');
+  assert(!await hypotheses.evaluate(e=>e.open),"Les hypothèses sont pliées au départ");
+  assert.match(await hypotheses.locator("summary").innerText(),/1 hypothèse/);
+  await hypotheses.locator("summary").click();
   assert.match(await box.innerText(),/Sans changement d’échelle/);
+  assert.match(await box.innerText(),/Face 1/);
+  assert.doesNotMatch(await box.innerText(),/\bf9\b/,"Aucun identifiant hors des références techniques");
   assert.deepEqual(await lire(),avant,"La simulation ne sauve rien");
   const pas=await p.evaluate(()=>window.fadiPlanche.pas());
   await box.locator("[data-planche-agent-proposition-accepter]").click();

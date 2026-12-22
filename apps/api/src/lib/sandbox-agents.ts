@@ -9,10 +9,11 @@
  *  - **journal** `sandbox_agents_journal` : chaque appel d'outil (acteur `agent`) et chaque geste sur les jetons (acteur
  *    `humain`), relu par la personne dans la boîte « Agents ».
  */
+import { verdictFractionC5 } from "./planche-c3-c5-decisions.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
+  ensemblesIndependantsC5,catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
   dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
@@ -292,11 +293,38 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
 }
 export async function listerPropositionsAgent(compte:string,planche:string){
   const ds=propositionsAgents.lister(compte,planche);
-  const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
-  return ds.flatMap((d,i)=>b[i]?[{id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
-    demande:d.demande,bilan:d.bilan,
-    // Issue indéterminée : la version a pu avancer par cette acceptation même ; seul le serveur tranche (réconciliation).
-    ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee:b[i]!.version!==d.demande.versionBase})}]:[]);
+  const fractions=await pool.query<import("./planche-c3-c5-decisions.js").Fraction>(
+    "SELECT * FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND expiration>clock_timestamp()",[compte,planche]);
+  const deja=new Set(fractions.rows.map(f=>f.id));
+  const liste=[];
+  for(const d of ds){
+    if(deja.has(d.id))continue;
+    const b=await donnerBaseProposition(d);
+    if(!b)continue;
+    const perimee=b.version!==d.demande.versionBase||b.incarnation!==d.incarnation;
+    const m=!perimee&&!d.indeterminee&&d.demande.proposition.actions.length>1?lireModelePlanche(b.modele):null;
+    const ensembles=m&&empreintePlanche(m)===d.base?
+      ensemblesIndependantsC5(m,d.demande,d.demande.proposition.actions.map((_,i)=>i)):null;
+    liste.push({id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
+      demande:d.demande,bilan:d.bilan,...(ensembles?{ensembles,version:b.version,incarnation:b.incarnation}:{}),
+      ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee})});
+  }
+  for(const f of fractions.rows){
+    if(!f.restants.length||!f.jeton_id)continue;
+    const b=await donnerBaseProposition({compte,planche,jeton:f.jeton_id});
+    const demande=lireDemandeProposition(f.demande);
+    if(!b||b.incarnation!==f.incarnation||!demande||sha(JSON.stringify(demande))!==f.empreinte)continue;
+    const m=lireModelePlanche(b.modele);
+    const courant={...demande,versionBase:f.version};
+    const valide=m&&b.version===f.version&&empreintePlanche(m)===f.base;
+    const ensembles=valide?ensemblesIndependantsC5(m,courant,f.restants):null;
+    const reste=ensembles&&m?simulerPropositionAgent(m,f.version,{...courant,proposition:{...demande.proposition,
+      actions:demande.proposition.actions.filter((_,i)=>f.restants.includes(i))}}):null;
+    liste.push({id:f.id,nomJeton:b.nom_jeton,empreinte:f.empreinte,expiration:f.expiration.getTime(),base:f.base,
+      demande,version:f.version,incarnation:b.incarnation,fractionnee:true,perimee:!reste?.ok,
+      bilan:reste?.ok?reste.bilan:{crees:[],modifies:[],effaces:[]},...(reste?.ok?{ensembles}:{})});
+  }
+  return liste;
 }
 /** Rejouer ne donne jamais un nouvel accord : revalide les droits du jeton et dépose une nouvelle proposition. */
 export async function rejouerPropositionAgent(compte:string,planche:string,id:string):Promise<boolean>{
@@ -330,6 +358,21 @@ export function refuserPropositionAgent(compte:string,planche:string,id:string,e
   a.fermer("refusee");return "refusee";
 }
 
+async function statutPropositionC5(cle:ClePropositionAgent,id:string){
+  const local=propositionsAgents.statut(cle,id);
+  if(!z.string().uuid().safeParse(id).success)return local;
+  const f=(await pool.query<{restants:number[];empreinte:string}>(
+    `SELECT f.restants,f.empreinte FROM sandbox_agents_fractionnements f JOIN sandbox_planches p
+       ON p.id=f.planche_id AND p.proprietaire_id=f.proprietaire_id AND p.incarnation=f.incarnation
+     WHERE f.id=$1 AND f.proprietaire_id=$2 AND f.planche_id=$3 AND f.jeton_id=$4 AND f.expiration>clock_timestamp()`,
+    [id,cle.compte,cle.planche,cle.jeton])).rows[0];
+  if(!f)return local;
+  if(f.restants.length)return "attente";
+  const verdict=await verdictFractionC5(pool,id);
+  propositionsAgents.cloreFraction(cle.compte,cle.planche,id,f.empreinte);
+  return verdict;
+}
+
 /** L’assistant peut en plus verrouiller l’incarnation consentie. Elle ne vient pas des arguments MCP publics. */
 export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationProposition?: string): GestionnairesMcpPlanche {
   return {
@@ -340,7 +383,7 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationPr
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
         : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script",incarnationProposition)
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
-          propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
+          await statutPropositionC5({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
         : nom === "planche_emprises" ? await lireEmprises(ctx, planche, Array.isArray(args["objets"]) ? args["objets"].map(String) : undefined)
         : nom === "planche_selection" || nom === "planche_capture"

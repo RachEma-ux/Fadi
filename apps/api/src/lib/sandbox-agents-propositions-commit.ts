@@ -23,6 +23,10 @@ export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"que
       FOR UPDATE OF p FOR SHARE OF j,u`,
     [d.compte,d.planche,d.jeton]);
   const b=q.rows[0];if(!b||!r.courante())return {ok:false,motif:"indisponible"};
+  // Lecture distincte après le verrou de planche. Couvre aussi les opérations en session,
+  // y compris un premier refus partiel qui ne fait pas avancer la version du dessin.
+  if((await c.query("SELECT 1 FROM sandbox_agents_fractionnements WHERE id=$1",[d.id])).rows.length)
+    return {ok:false,motif:"indisponible"};
   const source=lireModelePlanche(b.modele);
   const courant=modele??source;
   if(!source||!courant||(d.incarnation!==undefined&&b.incarnation!==d.incarnation)||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base||empreintePlanche(courant)!==d.base)return {ok:false,motif:"perimee"};

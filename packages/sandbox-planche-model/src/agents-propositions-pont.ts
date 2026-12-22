@@ -62,6 +62,14 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
     revoquer(compte:string,jeton:string){
       for(const e of demandes.values())if(e.d.compte===compte&&e.d.jeton===jeton&&e.v==="attente")e.v="refusee";
     },
+    // Uniquement après confirmation durable. Une autre requête peut détenir
+    // la réservation et attendre encore sa connexion au moment du COMMIT.
+    cloreFraction(compte:string,planche:string,id:string,empreinte:string){
+      const e=demandes.get(id);
+      if(!e||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return;
+      e.reservation=null;
+      demandes.delete(id);
+    },
     reserver(compte:string,planche:string,id:string,empreinte:string){
       nettoyer();const e=demandes.get(id);
       if(!e||(e.v!=="attente"&&e.v!=="indeterminee")||e.reservation||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return null;

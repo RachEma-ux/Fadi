@@ -1035,8 +1035,9 @@ import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, ty
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
-import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { adoptionC5 } from "./planche-c3-c5-adoption";
+import { apiAgentsPlanche,RefusAgents,type ChoixC5,type PropositionAgentAppliquee,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
+import { designerObjets,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent,simulerSelectionC5 } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
@@ -15747,10 +15748,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(erreurConge ?? texteApercuConge ?? t("planche.conge.aucun"));
   }, [panneau, erreurConge, texteApercuConge]); // eslint-disable-line react-hooks/exhaustive-deps
   const [surbrillanceAgent,setSurbrillanceAgent]=useState<{base:Modele; lignes:ReturnType<typeof lignesPropositionAgent>}|null>(null);
+  // Un objet créé n'existe que dans le résultat simulé. Sans simulation possible, le panneau garde « Objet n ».
+  const designerPropositionAgent=useCallback((p:PropositionAgentLue)=>{
+    const base=histRef.current.present.modele,avant=designerObjets(base);
+    if(!p.bilan.crees.length||p.demande.script!==undefined||p.fractionnee||p.perimee||p.base!==empreintePropositionPlanche(base))return avant;
+    const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    const apres=r.ok?designerObjets(r.modele):null;
+    return (id:string)=>avant(id)??apres?.(id)??null;
+  },[]);
   const surbrillerPropositionAgent=useCallback((p:PropositionAgentLue|null,cible?:string)=>{
     const base=histRef.current.present.modele;
     if(!p||p.demande.script!==undefined||p.perimee||dansRef.current||p.base!==empreintePropositionPlanche(base))return setSurbrillanceAgent(null);
-    const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    const demande=p.fractionnee&&p.version?{...p.demande,versionBase:p.version,proposition:{...p.demande.proposition,
+      actions:p.demande.proposition.actions.filter((_,i)=>p.ensembles?.some(e=>e.indice===i))}}:p.demande;
+    const r=simulerPropositionAgent(base,demande.versionBase,demande);
     setSurbrillanceAgent(r.ok?{base,lignes:lignesPropositionAgent(base,r.modele,r.bilan,cible)}:null);
   },[]);
   pointerLoiRef.current = (ev) => {
@@ -16902,7 +16913,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSesErreur(null);
     try {
       const nom = nomAffiche(plancheDe(indexRef.current));
-      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
+      const edition=editionAgentsRef.current;
+      const r = await apiSession.ouvrir(projet.id, {
+        ...(edition.genre==="enregistre"?{version:edition.version,incarnation:edition.incarnation}:{}), plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
       if (await entrerSession(projet, r.valeur.session.id, false)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
@@ -16967,41 +16980,74 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(p.perimee||p.base!==empreintePropositionPlanche(m))return "perimee";
     return null;
   };
-  const appliquerPropositionAgent=async(p:PropositionAgentLue):Promise<"perimee"|"portee"|"indisponible"|null>=>{
+  const selectionDisponible=(p:PropositionAgentLue)=>{
+    const edition=editionAgentsRef.current;
+    return !suiviSessionRef.current&&!sessionUi&&!!p.ensembles?.length&&!!p.incarnation&&
+      edition.genre==="enregistre"&&edition.incarnation===p.incarnation&&edition.version===p.version&&!verifierPropositionAgent(p);
+  };
+  // La relecture porte sur l’ordre d’origine. Les contrôles du dessin local
+  // conditionnent seulement son adoption, jamais la consultation du verdict.
+  const appliquerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5)=>{
+    if(!selection?.relire)return executerPropositionAgent(p,selection);
+    const id=indexRef.current.courante;
+    try{
+      const lu=await apiAgentsPlanche.deciderSelection(id,p,selection);
+      if(lu.id!==id||!p.incarnation||lu.incarnation!==p.incarnation)return "indisponible" as const;
+      if(selection.choix==="refuser")return null;
+      if("verdictSeul" in lu||indexRef.current.courante!==id)return "conservee" as const;
+      const refus=await executerPropositionAgent(p,selection,lu);
+      return refus?"conservee" as const:null;
+    }catch{return "indeterminee" as const;}
+  };
+  const executerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5,relue?:PropositionAgentAppliquee):Promise<"perimee"|"portee"|"indisponible"|"indeterminee"|"conservee"|null>=>{
     const refuse=verifierPropositionAgent(p);if(refuse)return refuse;
     const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
     const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
     const actuelle=()=>indexRef.current.courante===id&&histRef.current.present.modele===base&&
       suiviSessionRef.current===session&&panneauRef.current==="agents"&&Date.now()<p.expiration&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
     const script=p.demande.script!==undefined;
-    const simulation=script
-      ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue
-      : simulerPropositionAgent(base,p.demande.versionBase,p.demande);
-    if(!simulation.ok)return simulation.raison==="portee"?"portee":simulation.raison==="perimee"?"perimee":"indisponible";
-    if(!actuelle())return "perimee";
-    const resultatScript=script?empreintePropositionPlanche(simulation.modele):undefined;
-    if(session){
-      const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
-      return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
+    if(!selection&&p.fractionnee)return "indisponible";
+    let resultatScript:string|undefined;
+    const version=selection?p.version:p.demande.versionBase;
+    if(selection){
+      if(!version||!selectionDisponible(p)||!p.ensembles)return "perimee";
+      if(!simulerSelectionC5(base,{...p.demande,versionBase:version},p.ensembles.map(e=>e.indice),[selection.indice]))return "portee";
+    }else{
+      const simulation=script
+        ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue
+        : simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+      if(!simulation.ok)return simulation.raison==="portee"?"portee":simulation.raison==="perimee"?"perimee":"indisponible";
+      if(!actuelle())return "perimee";
+      resultatScript=script?empreintePropositionPlanche(simulation.modele):undefined;
+      if(session){
+        const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
+        return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
+      }
     }
     const suivi=await lireSuivi();
-    if(suivi.versions[id]!==p.demande.versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
+    if(suivi.versions[id]!==version||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
     try{
-      const r=await apiAgentsPlanche.accepterProposition(id,p,resultatScript);
+      if(selection&&!selectionDisponible(p))return "perimee";
+      const r=relue??(selection?await apiAgentsPlanche.deciderSelection(id,p,selection):await apiAgentsPlanche.accepterProposition(id,p,resultatScript));
+      if(selection&&(r.incarnation!==p.incarnation||r.id!==id))return "perimee";
+      if(selection?.choix==="refuser")return null;
+      if("verdictSeul" in r)return "conservee";
+      const compatible=()=>!selection||adoptionC5(editionAgentsRef.current,version,p.incarnation,r);
+      if(selection&&((await lireSuivi()).versions[id]!==version||!compatible()))return "perimee";
       if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
       const dessin=lireModelePlanche(r.modele);
       if(!dessin||r.id!==id)return "indisponible";
       // Une seule transition (contre-revue #767) : contrôle du dessin ouvert, résultat posé et version avancée ensemble.
       if(!await synchro.adopterSi(id,r.version,()=>{
-        if(!actuelle())return false;
+        if(!actuelle()||!compatible())return false;
         poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
       }))return "perimee";
       const e=await empreinteDessin(dessin,r.nom);
-      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
-      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
+      await ecrireSuivi(x=>selection&&(x.versions[id]!==r.version||!compatible())?x:({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
+      setEtatsServeur(x=>selection&&!adoptionC5(x[id],version,p.incarnation,r)?x:({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
       return null;
-    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+    }catch(e){if(selection&&e instanceof RefusAgents&&e.code==="indeterminee")return "indeterminee";return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
   };
   // Contre-revue #767 : la réconciliation d'une issue indéterminée ne passe par aucun contrôle du dessin local ni de
   // l'échéance (le dessin a pu être rechargé, déjà appliqué). Appliquée : le résultat du serveur est adopté s'il est
@@ -18780,7 +18826,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lectureAssistant={readOnly || sessionUi !== null || dans !== undefined || etatSauvegarde !== "enregistre"}
           versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null}
           incarnationVue={etatServeur.genre==="enregistre"?etatServeur.incarnation??null:null} lireVue={lireVuePourAgent}
-          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
+          propositions={{selectionDisponible,designer:designerPropositionAgent,verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
           blender={{picto:COMMANDES_AGENTS[2]!.picto,libelle:COMMANDES_AGENTS[2]!.libelle,raccourci:COMMANDES_AGENTS[2]!.raccourci,ouvrir:()=>setPanneau("blender")}} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 

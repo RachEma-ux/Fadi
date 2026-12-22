@@ -10,6 +10,7 @@
  *   POST /jetons/:id/revoquer   → { id, revoque: true } ; jeton d'un autre compte ou inconnu → 404 ;
  *   GET  /journal               → { evenements: [...] } (200 derniers, du plus récent au plus ancien).
  */
+import { decisionC5, deciderC5 } from "../lib/planche-c3-c5-decisions.js";
 import express, { Router, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -78,10 +79,45 @@ sandboxAgentsRouter.get("/propositions/:planche",async(req,res)=>{
   if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
   res.json({propositions:await listerPropositionsAgent(req.user!.id,planche)});
 });
+// Une réponse perdue se vérifie en lecture seule, sans renvoyer l'ordre.
+for (const relire of [false,true]) {
+  sandboxAgentsRouter.post(relire ? "/propositions/relire-selection" : "/propositions/decider-selection",async(req,res)=>{
+    const lu=decisionC5.safeParse(req.body);
+    if(!lu.success)return void res.status(400).json({error:"invalid_input"});
+    const d=lu.data, compte=req.user!.id;
+    const r=relire?null:propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+    if(r?.indeterminee){r.fermer("indeterminee");return void res.status(409).json({error:"indeterminee"});}
+    let c:PoolClient|undefined;
+    let verdict:"attente"|"appliquee"|"refusee"|"partielle"="attente";
+    try {
+      c=await connexionAcceptation.ouvrir();
+      await c.query("BEGIN");
+      const resultat=await deciderC5(c,compte,d,r,relire);
+      if(!resultat.ok){
+        await c.query("ROLLBACK");
+        return void res.status(resultat.motif==="limite"?413:409).json({error:resultat.motif});
+      }
+      await c.query("COMMIT");
+      verdict=resultat.verdict;
+      if(verdict!=="attente")propositionsAgents.cloreFraction(compte,d.planche,d.id,d.empreinte);
+      res.json(resultat);
+    } catch {
+      await c?.query("ROLLBACK").catch(()=>undefined);
+      c?.release(true);c=undefined;
+      res.status(503).json({error:"indeterminee"});
+    } finally {
+      c?.release();
+      r?.fermer("attente");
+    }
+  });
+}
+
 sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
   const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
   const d=z.object({empreinte:z.string().regex(/^[0-9a-f]{64}$/)}).strict().safeParse(req.body);
   if(!IDENTIFIANT_PLANCHE.test(planche)||!id.success||!d.success)return void res.status(400).json({error:"invalid_input"});
+  if((await pool.query("SELECT 1 FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[req.user!.id,planche,id.data])).rows.length)
+    return void res.status(409).json({error:"indisponible"});
   const r=refuserPropositionAgent(req.user!.id,planche,id.data,d.data.empreinte);
   if(r==="absente")return void res.status(404).json({error:"not_found"});
   if(r==="indeterminee")return void res.status(409).json({error:"indeterminee"});
