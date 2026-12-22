@@ -10,13 +10,15 @@ export interface ConfirmationPanneauProps {
   readonly confirmer: string;
   readonly onConfirmer: () => void;
   readonly onAnnuler: () => void;
+  /** Texte du bouton qui ne change rien ; « Annuler » par défaut. */
+  readonly annuler?: string;
   /** Repère de recette : `data-planche-<nom>-confirmation`, `-confirmer`, `-annuler`. */
   readonly nom: string;
 }
 
-export function ConfirmationPanneau({ texte, confirmer, onConfirmer, onAnnuler, nom }: ConfirmationPanneauProps) {
-  const annuler = useRef<HTMLButtonElement>(null);
-  useEffect(() => annuler.current?.focus(), []);
+export function ConfirmationPanneau({ texte, confirmer, onConfirmer, onAnnuler, annuler, nom }: ConfirmationPanneauProps) {
+  const refAnnuler = useRef<HTMLButtonElement>(null);
+  useEffect(() => refAnnuler.current?.focus(), []);
   return (
     <div
       className="planche-confirmation"
@@ -36,8 +38,8 @@ export function ConfirmationPanneau({ texte, confirmer, onConfirmer, onAnnuler, 
         <button type="button" className="est-danger" onClick={onConfirmer} {...{ [`data-planche-${nom}-confirmer`]: "" }}>
           {confirmer}
         </button>
-        <button type="button" className="est-principal" ref={annuler} onClick={onAnnuler} {...{ [`data-planche-${nom}-annuler`]: "" }}>
-          {t("planche.vol.recalculer.confirmer.non")}
+        <button type="button" className="est-principal" ref={refAnnuler} onClick={onAnnuler} {...{ [`data-planche-${nom}-annuler`]: "" }}>
+          {annuler ?? t("planche.vol.recalculer.confirmer.non")}
         </button>
       </div>
     </div>

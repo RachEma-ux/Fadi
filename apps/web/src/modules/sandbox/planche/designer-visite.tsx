@@ -336,7 +336,7 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
       {perime && !conflit && <button ref={reverifierBouton} type="button" onClick={reverifier}>{picto("ok")}{t("planche.visite.designer.reverifier")}</button>}
       {!perime && resultatSauvegarde && <p role="status">{picto(resultatSauvegarde === "planche.visite.designer.enregistre" ? "ok" : "refus")}{t(resultatSauvegarde)}</p>}
       {!onEnregistrer && <p role="status" data-planche-parcours-lecture-seule>{t("planche.visite.designer.lecture-seule")}</p>}
-      {depart && <ConfirmationPanneau nom="parcours-sortie" texte={t("planche.visite.designer.non-enregistre")} confirmer={t("planche.visite.designer.sans-enregistrer")}
+      {depart && <ConfirmationPanneau nom="parcours-sortie" texte={t("planche.visite.designer.non-enregistre")} confirmer={t("planche.visite.designer.sans-enregistrer")} annuler={t("planche.visite.designer.continuer")}
         onConfirmer={depart === "quitter" ? onQuitter : onAnnuler}
         onAnnuler={() => { setDepart(null); nomChamp.current?.focus({ preventScroll: true }); }} />}
       <footer hidden={!!depart}>

@@ -10425,8 +10425,9 @@
   align-items: center;
   gap: 6px;
 }
-.sandbox-planche .planche-parcours-motif svg {
+.sandbox-planche .planche-parcours-motif .sandbox-picto[data-teinte] {
   flex: none;
+  color: inherit;
 }
 .sandbox-planche .planche-parcours footer[hidden] {
   display: none;
