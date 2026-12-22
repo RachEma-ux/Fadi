@@ -148,6 +148,7 @@ export * from "./pdf-recu.js";
 export * from "./ifc-step.js";
 export * from "./ifc-structure.js";
 export * from "./lecture-qualification-ifc.js";
+export { releverBaiesIfc, qualifierBaiesIfc, type BaieLueIfc } from "./qualification-baies-ifc.js";
 export { qualifierMursIfc, type PreuveMurIfc, type MurQualifieIfc } from "./qualification-murs-ifc.js";
 export * from "./qualification-niveaux-ifc.js";
 export * from "./proprietes-ifc.js";

@@ -31,6 +31,7 @@ import { classificationsDe, cleTable } from "./classification.js";
 import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
+import { releverBaiesIfc, baiesAReemettre, type BaieLueIfc } from "./qualification-baies-ifc.js";
 import { traceBaie } from "./baies.js";
 import { dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
@@ -73,6 +74,7 @@ export interface GeoreferencementIfc {
 }
 
 export interface ObjetIfcStructure {
+  readonly baie?: BaieLueIfc;
   readonly globalId: string;
   readonly classe: string;
   readonly nom: string;
@@ -398,6 +400,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
   }
 
   // Objets.
+  const baiesImportees = releverBaiesIfc(f);
   const objets: ObjetIfcStructure[] = [];
   const nonLus: Record<string, number> = {};
   const partiels: Record<string, number> = {};
@@ -426,7 +429,9 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
     // Lu en partie : l'objet est importé, la perte est comptée à part.
     if (illisible) partiels[classe] = (partiels[classe] ?? 0) + 1;
+    const baie = baiesImportees.get(e.id);
     objets.push({
+      ...(baie ? { baie } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
@@ -546,7 +551,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   r.occurrences.forEach((id, i) => {
     const o = paires[i]?.objet;
     if (!o) return;
-    if (/^[0-9A-Za-z_$]{22}$/.test(o.globalId)) identites[id] = { classe: o.classe, globalId: o.globalId };
+    if (/^[0-9A-Za-z_$]{22}$/.test(o.globalId)) identites[id] = { classe: o.classe, globalId: o.globalId, ...(o.baie ? { baie: o.baie } : {}) };
     if (o.etage) parEtage.set(o.etage, [...(parEtage.get(o.etage) ?? []), id]);
   });
   modele = identifierOccurrencesIfc(modele, identites).modele;
@@ -993,6 +998,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
   const mursParType = new Map<Id, number[]>();
+  const importees = baiesAReemettre(m, classeDe);
   const produits = new Map<Id, number>();
   const poteaux: PoteauIfcAQualifier[] = [];
   for (const mesh of maillages) {
@@ -1032,7 +1038,12 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
-    const fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
+    let fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
+    const baie = importees.get(mesh.id)?.baie;
+    if (baie) {
+      const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";
+      fin = [ "", cote(baie.hauteur), cote(baie.largeur), ...fin.split(",").slice(3) ].join(",");
+    }
     const produit = e(`${classe.toUpperCase()}('${gid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${fin})`);
     classes[classe] = (classes[classe] ?? 0) + 1;
     if (occ) produits.set(mesh.id, produit);
@@ -1044,6 +1055,15 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     if (occ && classe === "IfcColumn") {
       poteaux.push({ occurrenceId: occ.id, globalId: gid, maillage: mesh });
     }
+  }
+  // LOD-P8 : liens seuls, sans corps ni placement inventé pour le vide.
+  for (const [id, { baie, hote }] of importees) {
+    const mur = produits.get(hote), produit = produits.get(id);
+    const lien = baie.lien;
+    if (!mur || !produit || !lien) continue;
+    const vide = e(`IFCOPENINGELEMENT('${lien.ouverture}',${hist},$,$,$,$,$,$${ifc2x3 ? "" : ",$"})`);
+    e(`IFCRELVOIDSELEMENT('${lien.percement}',${hist},$,$,#${mur},#${vide})`);
+    e(`IFCRELFILLSELEMENT('${lien.remplissage}',${hist},$,$,#${vide},#${produit})`);
   }
   // Baies (F16, lot 0) : IfcDoor (porte, porte-fenêtre) ou IfcWindow, repère, hauteur et largeur, sans géométrie propre
   // (le trou reste dans le mur), placées au coin bas du trou dans l'axe du mur, rangées dans l'étage du mur.
