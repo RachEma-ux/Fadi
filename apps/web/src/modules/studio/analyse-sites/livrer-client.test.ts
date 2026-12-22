@@ -54,7 +54,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     ];
     expect(projetsModifiables(projets).map((p) => p.id)).toEqual(["p-1", "p-3"]);
     expect(projetsModifiables({})).toEqual([]);
-    expect(projetAffiche({ code: "P.118", nom: "Quartier des Vergers" })).toBe("P.118 · Quartier des Vergers");
+    expect(projetAffiche({ code: "P.118", nom: "Quartier des Vergers" })).toBe("Quartier des Vergers (P.118)");
   });
 
   it("ignore les publications et transmissions mal formées, sans en inventer", () => {

@@ -97,7 +97,9 @@ export function projetsModifiables(v: unknown): ProjetModifiable[] {
     && (p.role === "proprietaire" || p.role === "editeur") ? [{ id: p.id, code: p.code, nom: p.name }] : []);
 }
 
-export const projetAffiche = (p: Pick<ProjetModifiable, "code" | "nom">) => [p.code, p.nom].filter(Boolean).join(" · ");
+/** Projet à l'écran : son nom, puis son code entre parenthèses (consigne du 22.12.2026). */
+export const projetAffiche = (p: Pick<ProjetModifiable, "code" | "nom">) =>
+  p.nom && p.code ? `${p.nom} (${p.code})` : p.nom || p.code;
 
 export function lirePublications(v: unknown): { revisionCourante: number | null; publications: PublicationListee[] } {
   if (!objet(v)) return { revisionCourante: null, publications: [] };

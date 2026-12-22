@@ -133,6 +133,10 @@ try {
       ]);
       publiee = true;
     }
+    // Publications : section pliée par défaut (règle du 22.12.2026), ouverte avant d'agir.
+    const publications = module.locator('details[data-livrer-section="publications"]');
+    await publications.waitFor();
+    if (!await publications.evaluate((d) => d.open)) await publications.locator(":scope > summary").click();
     await module.getByRole("button", { name: t.voir, exact: true }).first().click();
     const vue = module.locator("[data-livrer-vue-zone-etude]");
     await vue.waitFor();
