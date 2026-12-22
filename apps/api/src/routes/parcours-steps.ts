@@ -21,7 +21,9 @@ import {
   isDecisionChoice,
   regenerateHarmonieStep,
   validateSiteObservations,
+  type ChampSite,
   type HarmonieProposalStatus,
+  type MotifUniteParcelle,
   type ParcoursFieldValue,
   type ParcoursStepContent,
   type ParcoursStepDefinition,
@@ -33,7 +35,7 @@ import {
   validerContenuSite,
 } from "@parcours/domain-model";
 import { creerSite, lireSite, listerSites, sauvegarderSite, transaction as transactionSites } from "../lib/sites/depot.js";
-import { loadSiteParcel } from "../lib/site-context.js";
+import { loadSiteParcelPourSiteProjet } from "../lib/site-context.js";
 import { db } from "../db/client.js";
 import { projectSteps, projects } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -487,19 +489,25 @@ parcoursStepsRouter.get("/:stepNumber/site/site-projet", async (req, res) => {
   res.json({ site: site ?? null });
 });
 
+function refuserSiteProjet(res: Response, champ: ChampSite, motif?: MotifUniteParcelle): void {
+  res.status(422).json({
+    error: "invalid_site",
+    message: motif ? "La parcelle doit déclarer son unité en mètres." : `Les données de l'étape 01 ne forment pas un site valide (${champ}).`,
+    champs: [champ],
+    ...(motif ? { motif } : {}),
+  });
+}
+
 parcoursStepsRouter.post("/:stepNumber/site/site-projet", async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   if (stepOr404(req.params["stepNumber"] as string, res)?.number !== 1) return void (res.headersSent || res.status(404).json({ error: "not_found" }));
-  const parcelle = await loadSiteParcel(db, project.id);
+  const parcelle = await loadSiteParcelPourSiteProjet(db, project.id);
   const observations = { ...DEFAULT_SITE_OBSERVATIONS, ...((project.siteObservations ?? {}) as Partial<SiteObservations>) } as SiteObservations;
-  const brut = contenuDepuisEtape01(project.name, parcelle, observations);
-  // Repassé par les contrôles de la base dédiée : ce qui n'y entre pas n'est pas recopié (jamais inventé).
-  const v = validerContenuSite(JSON.parse(JSON.stringify(brut)));
-  if (!v.ok) {
-    res.status(422).json({ error: "invalid_site", message: `Les données de l'étape 01 ne forment pas un site valide (${v.champ}).`, champs: [v.champ] });
-    return;
-  }
+  const v = parcelle.ok
+    ? validerContenuSite(contenuDepuisEtape01(project.name, parcelle.valeur, observations))
+    : parcelle;
+  if (!v.ok) return refuserSiteProjet(res, v.champ, v.motif);
   const proprietaire = req.user!.id;
   const [existant] = await listerSites(proprietaire, { genre: "projet", cible: project.id });
   const resultat = await transactionSites(async (tx) => {
@@ -507,13 +515,15 @@ parcoursStepsRouter.post("/:stepNumber/site/site-projet", async (req, res) => {
     const actuel = await lireSite(proprietaire, existant.id, tx);
     if (!actuel) return null;
     const contenu = { ...v.valeur, fiche: actuel.fiche, zone: actuel.zone, observations: { ...v.valeur.observations, nord: actuel.observations.nord, altitudeReference: actuel.observations.altitudeReference } };
-    const r = await sauvegarderSite(proprietaire, actuel.id, actuel.revision, contenu, tx);
+    const r = await sauvegarderSite(proprietaire, actuel.id, actuel.revision, contenu, tx, contenu.parcelle !== null);
+    if (r && typeof r === "object") return r;
     return typeof r === "number" ? { id: actuel.id, cree: false } : null;
   });
   if (!resultat) {
     res.status(409).json({ error: "revision_conflict", message: "Le site de projet a changé pendant l'enregistrement : recommencez." });
     return;
   }
+  if ("motif" in resultat) return refuserSiteProjet(res, "parcelle", resultat.motif);
   const site = await lireSite(proprietaire, resultat.id);
   res.status(resultat.cree ? 201 : 200).json({ site: site ? { id: site.id, nom: site.fiche.nom, nature: site.fiche.nature, lieu: site.fiche.lieu, revision: site.revision, modifieLe: site.modifieLe } : null, cree: resultat.cree });
 });

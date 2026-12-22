@@ -9,10 +9,17 @@ const titres = {
 } as const;
 
 export function ContexteRepris({ contexte }: { contexte: ContexteSiteStudio05 }) {
+  const qualification = contexte.qualificationParcelle;
   return (
     <section aria-label={M.contexte}>
       <h3>{M.contexte}</h3>
       <p><strong>{M.site}</strong> <code translate="no">{contexte.site.id} / {contexte.site.revision}</code></p>
+      {qualification && (
+        <p role="status" data-studio05-parcelle-motif={qualification.motif}>
+          <strong>{M.parcelleNonEvaluee}</strong>{" "}
+          {M.motifsUniteParcelle[qualification.motif]}
+        </p>
+      )}
       {contexte.perimetres.length > 0 && (
         <ul>
           {contexte.perimetres.map(perimetre => (

@@ -1,3 +1,5 @@
+import type { MotifUniteParcelle } from "@parcours/domain-model";
+
 export const MESSAGES_TERRAIN = {
   actualiser: "Actualiser",
   altitude: "Altitude (m)",
@@ -30,6 +32,15 @@ export const MESSAGES_TERRAIN = {
   observations: "Observations",
   observationsDeclarees: "Observations déclarées",
   parcelleJuridique: "Parcelle juridique",
+  parcelleNonEvaluee: "Parcelle non évaluée.",
+  motifsUniteParcelle: {
+    unite_pied: "La parcelle déclare des pieds dans un système qui exige des mètres.",
+    unite_degre: "La parcelle déclare des degrés dans un système qui exige des mètres.",
+    unite_vide: "Le champ de l'unité de la parcelle est vide.",
+    unite_blanche: "Le champ de l'unité de la parcelle contient seulement des espaces.",
+    unite_absente: "L'unité de la parcelle est absente.",
+    unite_incompatible: "L'unité déclarée pour la parcelle est incompatible avec son système de coordonnées.",
+  } satisfies Record<MotifUniteParcelle, string>,
   pas: "Pas du profil (m)",
   pente: "Pente (%)",
   polygones: "Polygones",

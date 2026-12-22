@@ -7,6 +7,7 @@ import {
   SelectionContexteStudio05Schema,
   SiteContextSchema,
   type ConfigurationStudio05,
+  type MotifUniteParcelle,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
@@ -65,6 +66,9 @@ function configurationSansContexte(configuration: ConfigurationStudio05): Config
   return { ...reste, schema: "studio05-brouillon/1" };
 }
 
+const contexteHorsContrat = (configuration: ConfigurationStudio05) =>
+  configuration.schema === "studio05-brouillon/1" && Object.hasOwn(configuration, "contexteSite");
+
 function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
   if (configuration.schema === "studio05-brouillon/1") return null;
   return selectionDuContexteStudio05(SiteContextSchema.parse(configuration.contexteSite));
@@ -79,7 +83,7 @@ async function contenuAvecContexte(
   usage: "consultation" | "stockage",
 ): Promise<ContenuRevision | null> {
   if (!selection) {
-    return retrait || contenu.configuration.schema === "studio05-brouillon/2"
+    return retrait || contenu.configuration.schema === "studio05-brouillon/2" || contexteHorsContrat(contenu.configuration)
       ? { configuration: configurationSansContexte(contenu.configuration), sources: contenu.sources }
       : contenu;
   }
@@ -193,7 +197,11 @@ async function relireRequete(
   contenu: ContenuRevision,
 ): Promise<{ revision: number; identique: boolean } | undefined> {
   const [relecture] = await requete<{ revision: number; identique: boolean }>(`
-    SELECT v.revision, v.configuration = $3::jsonb
+    SELECT v.revision,
+      (CASE v.configuration->>'schema'
+        WHEN 'studio05-brouillon/1' THEN v.configuration - 'contexteSite'
+        ELSE v.configuration
+      END) = $3::jsonb
       AND COALESCE((
         SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
           FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
@@ -207,8 +215,9 @@ type ResultatEcriture =
   | { statut: 200 | 201; id: string; revision: number }
   | { statut: 404 | 409 | 422; revision?: number };
 
-function sourceIndisponible(res: Response): void {
-  erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.");
+function sourceIndisponible(res: Response, motif?: MotifUniteParcelle): void {
+  erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.",
+    motif ? { motif } : {});
 }
 
 function repondreEcriture(res: Response, resultat: ResultatEcriture): void {
@@ -296,8 +305,34 @@ async function lireEtude(
     if (!declarationsResolues(ligne) || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
-    const selection = selectionDeConfiguration(ligne.configuration);
-    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
+    const horsContrat = contexteHorsContrat(ligne.configuration);
+    const ancienContexte = horsContrat ? SiteContextSchema.safeParse(ligne.configuration.contexteSite) : null;
+    const ancienneSelection = ancienContexte?.success
+      ? SelectionContexteStudio05Schema.safeParse(selectionDuContexteStudio05(ancienContexte.data))
+      : null;
+    const selection = ancienneSelection?.success
+      ? ancienneSelection.data
+      : selectionDeConfiguration(ligne.configuration);
+    const exportAvecZones = selection && usage === "export" && selection.zones.length > 0;
+    // Les zones restent non exportables. La parcelle doit néanmoins pouvoir qualifier le refus.
+    const contexteCourant = selection && await resoudreContexteStudio05(
+      ex, utilisateur, exportAvecZones ? { ...selection, zones: [] } : selection, usage,
+    );
+    const qualificationParcelle = contexteCourant?.qualificationParcelle;
+    if (horsContrat) {
+      // Le /1 n'a pas scellé de contexte vérifié. Seule la relecture du site peut qualifier sa restitution.
+      if (usage === "export") {
+        return {
+          statut: 422 as const, code: "source_reference_unavailable" as const,
+          ...(qualificationParcelle ? { motif: qualificationParcelle.motif } : {}),
+        };
+      }
+      const configuration = contexteCourant && qualificationParcelle
+        ? { ...ligne.configuration, schema: "studio05-brouillon/2" as const, contexteSite: contexteCourant }
+        : configurationSansContexte(ligne.configuration);
+      return { statut: 200 as const, ligne: { ...ligne, configuration } };
+    }
+    if (selection && !contexteCourant) {
       if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
       return {
         statut: 200 as const,
@@ -308,6 +343,26 @@ async function lireEtude(
         },
       };
     }
+    const archive = ligne.configuration.contexteSite;
+    if (qualificationParcelle && archive && ligne.configuration.schema === "studio05-brouillon/2") {
+      const parcelles = archive.perimetres.filter(perimetre => perimetre.role === "parcelle-juridique");
+      if (parcelles.length > 0) {
+        if (usage === "export") {
+          return { statut: 422 as const, code: "source_reference_unavailable" as const, motif: qualificationParcelle.motif };
+        }
+        const crsRetires = parcelles.flatMap(({ repere }) => repere.type === "cadastral" ? [repere.crs] : []);
+        // La consultation retire les dérivations contredites de la copie retournée.
+        const contexteSite = {
+          ...archive,
+          qualificationParcelle,
+          perimetres: archive.perimetres.filter(perimetre => perimetre.role !== "parcelle-juridique"),
+          transformations: archive.transformations.filter(({ depuis, vers }) => [depuis, vers].every(repere =>
+            repere.type !== "cadastral" || !crsRetires.includes(repere.crs))),
+        };
+        return { statut: 200 as const, ligne: { ...ligne, configuration: { ...ligne.configuration, contexteSite } } };
+      }
+    }
+    if (exportAvecZones) return { statut: 422 as const, code: "source_reference_unavailable" as const };
     return { statut: 200 as const, ligne };
   });
   if (lecture.statut === 404) return introuvable(res);
@@ -315,7 +370,7 @@ async function lireEtude(
     if (lecture.code === "invalid_stored_configuration") {
       return erreur(res, 422, lecture.code, "Configuration d’étude enregistrée invalide.");
     }
-    return sourceIndisponible(res);
+    return sourceIndisponible(res, lecture.motif);
   }
   res.json(lecture.ligne);
 }

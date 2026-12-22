@@ -424,8 +424,11 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     const site = await creerSiteContexte(client, "Site du cycle");
     const { zone, aireM2 } = await creerZoneContexte(client);
     const selectionContexte = { site, zones: [{ role: "zone-etude", zone }] };
-    const ancienne = { ...configuration("Ancienne enveloppe"), contexteSite: { note: "Extension historique libre" } };
-    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: ancienne });
+    const ancienne = { ...configuration("Ancienne enveloppe"), extension: { note: "Extension historique libre" } };
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(),
+      configuration: { ...ancienne, contexteSite: { note: "Champ hors contrat" } },
+    });
     expect(cree.status).toBe(201);
     const chemin = etudes + "/" + cree.body.id;
     expect((await client.get(chemin)).body.configuration).toEqual(ancienne);

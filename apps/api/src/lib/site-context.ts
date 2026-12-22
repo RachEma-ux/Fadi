@@ -12,6 +12,7 @@
 import proj4 from "proj4";
 import {
   DEFAULT_SITE_OBSERVATIONS,
+  motifUniteParcelle,
   siteContext,
   type DesignGeoreference,
   type GeographicConverter,
@@ -19,6 +20,7 @@ import {
   type SiteContext,
   type SiteObservations,
   type SiteParcel,
+  type Validation,
 } from "@parcours/domain-model";
 import { vertexCentroid, type Point2 } from "@parcours/core-geometry";
 import { db } from "../db/client.js";
@@ -44,21 +46,39 @@ export const toWgs84: GeographicConverter = (crs, point) => {
 
 type Querier = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** La parcelle du modèle typé (repère cadastral), ou `null` : aucune parcelle n'est inventée. */
-export async function loadSiteParcel(q: Querier, projectId: string): Promise<SiteParcel | null> {
-  const np = (await loadModelDomains(q, projectId))?.parcel as NativeParcelDomain | null | undefined;
-  if (!np || !Array.isArray(np.vertices)) return null;
+async function lireParcelleNative(q: Querier, projectId: string): Promise<NativeParcelDomain | null> {
+  const parcelle = (await loadModelDomains(q, projectId))?.parcel as NativeParcelDomain | null | undefined;
+  return parcelle && Array.isArray(parcelle.vertices) ? parcelle : null;
+}
+
+function parcelleSite(np: NativeParcelDomain, units: string): SiteParcel {
   const vertices = np.vertices.filter((v): v is Point2 => Array.isArray(v) && v.length >= 2 && Number.isFinite(v[0]) && Number.isFinite(v[1])).map((v): Point2 => [v[0], v[1]]);
   return {
     vertices,
     vertexIds: Array.isArray(np.vertexIds) ? np.vertexIds.map(String) : [],
     crs: String(np.crs ?? ""),
-    units: String(np.units ?? "m"),
+    units,
     officialArea: typeof np.officialArea === "number" ? np.officialArea : null,
     parcelNumber: String(np.parcelNumber ?? ""),
     commune: String(np.commune ?? ""),
     sourceFile: String(np.sourceFile ?? ""),
   };
+}
+
+/** La parcelle du modèle typé pour le contexte existant de l'étape 01. */
+export async function loadSiteParcel(q: Querier, projectId: string): Promise<SiteParcel | null> {
+  const parcelle = await lireParcelleNative(q, projectId);
+  return parcelle ? parcelleSite(parcelle, String(parcelle.units ?? "m")) : null;
+}
+
+/** La reprise vers un site contrôle l'unité native avant de former la parcelle. */
+export async function loadSiteParcelPourSiteProjet(q: Querier, projectId: string): Promise<Validation<SiteParcel | null>> {
+  const parcelle = await lireParcelleNative(q, projectId);
+  if (!parcelle) return { ok: true, valeur: null };
+  const motif = motifUniteParcelle(parcelle);
+  if (motif) return { ok: false, champ: "parcelle", motif };
+  // Le contrôle brut ci-dessus a déjà exigé "m" pour les deux CRS pris en charge.
+  return { ok: true, valeur: parcelleSite(parcelle, String(parcelle.units ?? "m")) };
 }
 
 export function siteObservationsOf(project: { siteObservations: Record<string, unknown> | null }): SiteObservations {

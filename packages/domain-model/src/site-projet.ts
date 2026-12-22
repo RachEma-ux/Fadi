@@ -12,7 +12,7 @@
  * (conversion explicite du contour, sinon repère saisi), puis, à défaut, au centre de la zone indicative. Pur.
  */
 import { vertexCentroid, type Point2 } from "@parcours/core-geometry";
-import { DEFAULT_SITE_OBSERVATIONS, siteGeographic, type GeographicConverter, type SiteElevation, type SiteObservations, type SiteParcel } from "./site.js";
+import { DEFAULT_SITE_OBSERVATIONS, EMPTY_SITE_PARCEL, siteGeographic, type GeographicConverter, type SiteElevation, type SiteObservations, type SiteParcel } from "./site.js";
 
 export type NatureTravaux = "construction" | "renovation";
 export const NATURES_TRAVAUX: readonly NatureTravaux[] = ["construction", "renovation"];
@@ -68,7 +68,12 @@ export interface ContenuSite {
 
 export type ChampSite = "nom" | "nature" | "lieu" | "parcelle" | "observations" | "altimetrie" | "zone" | "nord" | "altitudeReference" | "position";
 
-export type Validation<T> = { readonly ok: true; readonly valeur: T } | { readonly ok: false; readonly champ: ChampSite };
+export const MOTIFS_UNITE_PARCELLE = [
+  "unite_pied", "unite_degre", "unite_vide", "unite_blanche", "unite_absente", "unite_incompatible",
+] as const;
+export type MotifUniteParcelle = (typeof MOTIFS_UNITE_PARCELLE)[number];
+
+export type Validation<T> = { readonly ok: true; readonly valeur: T } | { readonly ok: false; readonly champ: ChampSite; readonly motif?: MotifUniteParcelle };
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -130,7 +135,25 @@ export function validerObservations(v: unknown): Validation<ObservationsSite> {
   return { ok: true, valeur: { frontageEdge, approachStatus, priority, frontContext, backContext, source, note, geographic, observedAt, nord, altitudeReference } };
 }
 
-/** Parcelle au format de l'étape 01 : au moins trois sommets finis, CRS déclaré ; `null` accepté (aucune parcelle). */
+const crsExigeMetres = (crs: string) => crs === "EPSG:26191" || crs === "EPSG:2154";
+
+/** Qualifie l'unité à partir de la parcelle brute, avant toute normalisation de lecture. */
+export function motifUniteParcelle(v: unknown): MotifUniteParcelle | null {
+  if (!estObjet(v)) return null;
+  const crs = typeof v["crs"] === "string" ? v["crs"].trim() : "";
+  if (!crsExigeMetres(crs)) return null;
+
+  const unite = v["units"];
+  if (unite === undefined || unite === null) return "unite_absente";
+  if (unite === "") return "unite_vide";
+  if (typeof unite === "string" && unite.trim() === "") return "unite_blanche";
+  if (unite === "m") return null;
+  if (unite === "ft") return "unite_pied";
+  if (unite === "deg") return "unite_degre";
+  return "unite_incompatible";
+}
+
+/** Lecture structurelle de la parcelle, y compris des unités historiques conservées telles quelles. */
 export function validerParcelle(v: unknown): Validation<SiteParcel | null> {
   if (v === undefined || v === null) return { ok: true, valeur: null };
   if (!estObjet(v) || !Array.isArray(v["vertices"])) return { ok: false, champ: "parcelle" };
@@ -141,13 +164,14 @@ export function validerParcelle(v: unknown): Validation<SiteParcel | null> {
   const ids = Array.isArray(v["vertexIds"]) ? (v["vertexIds"] as unknown[]).map((x) => String(x).slice(0, 40)) : [];
   const officialArea = fini(v["officialArea"]) && v["officialArea"] > 0 ? v["officialArea"] : null;
   const str = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+  const unite = typeof v["units"] === "string" ? v["units"] : "";
   return {
     ok: true,
     valeur: {
       vertices: vertices.map((p) => [(p as number[])[0]!, (p as number[])[1]!] as Point2),
       vertexIds: ids.length === vertices.length ? ids : [],
       crs,
-      units: str(v["units"], 10) || "m",
+      units: crsExigeMetres(crs) ? unite : str(unite, 10) || "m",
       officialArea,
       parcelNumber: str(v["parcelNumber"], 80),
       commune: str(v["commune"], NOM_MAX),
@@ -183,7 +207,10 @@ export function validerContenuSite(v: unknown): Validation<ContenuSite> {
   if (!estObjet(v)) return { ok: false, champ: "nom" };
   const fiche = validerFiche(v["fiche"] ?? v);
   if (!fiche.ok) return fiche;
-  const parcelle = validerParcelle(v["parcelle"]);
+  const parcelleBrute = v["parcelle"];
+  const motif = motifUniteParcelle(parcelleBrute);
+  if (motif) return { ok: false, champ: "parcelle", motif };
+  const parcelle = validerParcelle(parcelleBrute);
   if (!parcelle.ok) return parcelle;
   const observations = validerObservations(v["observations"]);
   if (!observations.ok) return observations;
@@ -204,12 +231,13 @@ export interface PositionSite {
 }
 
 /**
- * Position, comme à l'étape 01 (`siteGeographic`) : contour cadastral converti si son CRS est connu, sinon repère saisi ;
+ * Position, comme à l'étape 01 (`siteGeographic`) : contour cadastral converti si son CRS et son unité le permettent, sinon repère saisi ;
  * à défaut, centre de la zone indicative ; sinon `null` (« géoréférencement à documenter »).
  */
 export function positionSite(c: Pick<ContenuSite, "parcelle" | "observations" | "zone">, convert: GeographicConverter | null): PositionSite | null {
-  const parcelle: SiteParcel = c.parcelle ?? { vertices: [], vertexIds: [], crs: "", units: "m", officialArea: null, parcelNumber: "", commune: "", sourceFile: "" };
-  const geo = siteGeographic(parcelle, { ...DEFAULT_SITE_OBSERVATIONS, ...c.observations, elevation: null }, convert);
+  const parcelle = c.parcelle ?? EMPTY_SITE_PARCEL;
+  const convertisseur = motifUniteParcelle(c.parcelle) === null ? convert : null;
+  const geo = siteGeographic(parcelle, { ...DEFAULT_SITE_OBSERVATIONS, ...c.observations, elevation: null }, convertisseur);
   if (geo.center) return { longitude: geo.center.lon, latitude: geo.center.lat, source: geo.source, hypothese: geo.hypothesis && !geo.points };
   // Sans parcelle, `siteGeographic` s'arrête : le repère saisi reste la position déclarée (même règle, même source).
   const g = c.observations.geographic;
@@ -230,10 +258,11 @@ const anneauOuvert = (a: readonly Point2[]): Point2[] => {
 /** Contour du site en WGS 84 (GeoJSON) : parcelle convertie si possible, sinon zone indicative ; `null` sinon. */
 export function contourGeoJson(c: Pick<ContenuSite, "parcelle" | "zone">, convert: GeographicConverter | null): { type: "Feature"; properties: { nature: "parcelle" | "zone-indicative"; source: string }; geometry: { type: "Polygon"; coordinates: number[][][] } } | null {
   const fermer = (pts: Point2[]): number[][] => [...pts.map((p) => [p[0], p[1]]), [pts[0]![0], pts[0]![1]]];
-  if (c.parcelle && convert) {
-    const ll = c.parcelle.vertices.map((q) => convert(c.parcelle!.crs, q));
+  const parcelle = c.parcelle;
+  if (parcelle && convert && motifUniteParcelle(parcelle) === null) {
+    const ll = parcelle.vertices.map((q) => convert(parcelle.crs, q));
     if (ll.length >= 3 && ll.every((q): q is Point2 => !!q && q.every(Number.isFinite))) {
-      return { type: "Feature", properties: { nature: "parcelle", source: `Conversion ${c.parcelle.crs} → WGS84` }, geometry: { type: "Polygon", coordinates: [fermer(ll)] } };
+      return { type: "Feature", properties: { nature: "parcelle", source: `Conversion ${parcelle.crs} → WGS84` }, geometry: { type: "Polygon", coordinates: [fermer(ll)] } };
     }
   }
   if (c.zone) return { type: "Feature", properties: { nature: "zone-indicative", source: `Zone indicative (${c.zone.provenance})` }, geometry: { type: "Polygon", coordinates: [fermer(anneauOuvert(c.zone.anneau))] } };
@@ -257,7 +286,7 @@ export function fichierSite(c: ContenuSite, convert: GeographicConverter | null,
 }
 
 /** Fichier d'échange relu : son contenu validé, ou le champ fautif (`format` quand ce n'est pas un fichier de site). */
-export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonly ok: false; readonly champ: "format" } {
+export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonly ok: false; readonly champ: "format"; readonly motif?: never } {
   if (!estObjet(v) || v["format"] !== FORMAT_FICHIER_SITE || v["version"] !== VERSION_FICHIER_SITE) return { ok: false, champ: "format" };
   return validerContenuSite(v);
 }
@@ -266,7 +295,7 @@ export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonl
  * Emplacement de la Planche tiré d'un site : position calculée, altitude de référence déclarée, nord vrai, lieu (ou nom).
  * `nordEvalue` faux quand le site n'a pas de nord : la Planche garde alors 0° et doit le dire.
  */
-export function emplacementDepuisSite(c: ContenuSite, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
+export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observations">, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
   if (!position) return null;
   const nord = c.observations.nord;
   const alt = c.observations.altitudeReference;

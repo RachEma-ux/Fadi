@@ -5,6 +5,7 @@
  */
 import type { PoolClient, QueryResultRow } from "pg";
 import {
+  motifUniteParcelle,
   positionSite,
   OBSERVATIONS_SITE_VIDES,
   validerAltimetrie,
@@ -13,6 +14,7 @@ import {
   type ContenuSite,
   type GenreLien,
   type LienSite,
+  type MotifUniteParcelle,
   type PositionSite,
   type ZoneIndicative,
 } from "@parcours/domain-model";
@@ -26,10 +28,14 @@ async function requete<T extends QueryResultRow = Record<string, unknown>>(sql: 
   return (await ex.query<T>(sql, valeurs)).rows;
 }
 
-export async function transaction<T>(f: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(
+  f: (client: PoolClient) => Promise<T>,
+  { lectureSeule = false }: { lectureSeule?: boolean } = {},
+): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    if (lectureSeule) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    else await client.query("BEGIN");
     const r = await f(client);
     await client.query("COMMIT");
     return r;
@@ -58,6 +64,11 @@ export interface SiteLu extends ContenuSite {
   readonly liens: readonly LienSite[];
   /** Position calculée (jamais stockée) : contour converti, repère saisi ou centre de la zone indicative. */
   readonly position: PositionSite | null;
+  readonly qualificationParcelle?: {
+    readonly etat: "non évaluée";
+    readonly motif: MotifUniteParcelle;
+    readonly uniteRecue: string | null;
+  };
 }
 
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d));
@@ -85,8 +96,11 @@ export async function lireSite(proprietaire: string, id: string, ex: Executeur =
   const [o] = await requete(`SELECT donnees FROM sites_observations WHERE site_id = $1`, [id], ex);
   const [a] = await requete(`SELECT donnees FROM sites_altimetrie WHERE site_id = $1`, [id], ex);
   const liens = await requete<{ genre: GenreLien; cible: string }>(`SELECT genre, cible FROM sites_liens WHERE site_id = $1 ORDER BY genre, cible`, [id], ex);
-  // Relu à travers les mêmes contrôles qu'à l'écriture : une ligne abîmée devient « non évaluée », jamais inventée.
-  const parcelle = validerParcelle(p?.["donnees"] ?? null);
+  // La cohérence des unités se décide à partir de la révision brute, indépendamment de sa lecture structurelle.
+  const donneesParcelle = p?.["donnees"] ?? null;
+  const parcelle = validerParcelle(donneesParcelle);
+  const motif = motifUniteParcelle(donneesParcelle);
+  const unite = (donneesParcelle as { units?: unknown } | null)?.units;
   const observations = validerObservations(o?.["donnees"] ?? null);
   const altimetrie = validerAltimetrie(a?.["donnees"] ?? null);
   const contenu: ContenuSite = {
@@ -96,7 +110,16 @@ export async function lireSite(proprietaire: string, id: string, ex: Executeur =
     altimetrie: altimetrie.ok ? altimetrie.valeur : null,
     zone: zoneDe(s["zone"], s["zone_provenance"]),
   };
-  return { id, revision: Number(s["revision"]), creeLe: iso(s["cree_le"]), modifieLe: iso(s["modifie_le"]), liens: liens.map((l) => ({ genre: l.genre, cible: l.cible })), ...contenu, position: positionSite(contenu, toWgs84) };
+  return {
+    id,
+    revision: Number(s["revision"]),
+    creeLe: iso(s["cree_le"]),
+    modifieLe: iso(s["modifie_le"]),
+    liens: liens.map((l) => ({ genre: l.genre, cible: l.cible })),
+    ...contenu,
+    position: positionSite(contenu, toWgs84),
+    ...(motif ? { qualificationParcelle: { etat: "non évaluée", motif, uniteRecue: typeof unite === "string" ? unite : null } } : {}),
+  };
 }
 
 const zoneSql = (z: ZoneIndicative | null) => (z ? JSON.stringify({ type: "Polygon", coordinates: [fermer(z.anneau)] }) : null);
@@ -124,19 +147,30 @@ export async function creerSite(proprietaire: string, c: ContenuSite, liens: rea
   return id;
 }
 
-/** Sauvegarde : `null` si le site n'existe pas pour ce compte, `"conflit"` si la révision attendue est périmée. */
-export async function sauvegarderSite(proprietaire: string, id: string, revisionAttendue: number, c: ContenuSite, ex: Executeur): Promise<number | null | "conflit"> {
+/** Sauvegarde : la révision attendue et la parcelle précédente sont contrôlées sous le même verrou. */
+export async function sauvegarderSite(
+  proprietaire: string,
+  id: string,
+  revisionAttendue: number,
+  c: ContenuSite,
+  ex: Executeur,
+  parcelleFournie = true,
+): Promise<number | null | "conflit" | { motif: MotifUniteParcelle }> {
   const [actuel] = await requete(`SELECT revision FROM sites_projet WHERE id = $1 AND proprietaire_id = $2 FOR UPDATE`, [id, proprietaire], ex);
   if (!actuel) return null;
   if (Number(actuel["revision"]) !== revisionAttendue) return "conflit";
+  const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
+  const precedente = p?.["donnees"] ?? null;
+  // L'omission d'un champ ne vaut pas retrait explicite d'une parcelle historique incohérente.
+  const motif = parcelleFournie ? null : motifUniteParcelle(precedente);
+  if (motif) return { motif };
   const revision = revisionAttendue + 1;
   await ex.query(
     `UPDATE sites_projet SET nom = $3, nature = $4, lieu = $5, zone = ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), zone_provenance = $7, revision = $8, modifie_le = now() WHERE id = $1 AND proprietaire_id = $2`,
     [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null, revision],
   );
-  const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
   // jsonb réordonne les clés : la parcelle relue repasse le contrôle avant d'être comparée (même forme, même ordre).
-  const avant = validerParcelle(p?.["donnees"] ?? null);
+  const avant = validerParcelle(precedente);
   const changee = JSON.stringify(avant.ok ? avant.valeur : null) !== JSON.stringify(c.parcelle);
   await ecrireDetails(id, revision, c, changee, ex);
   return revision;

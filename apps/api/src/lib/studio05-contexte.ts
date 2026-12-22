@@ -39,7 +39,7 @@ export async function resoudreContexteStudio05(
   if (!site || site.id !== selection.site.id || String(site.revision) !== selection.site.revision) return null;
 
   const perimetres: Perimetre[] = [];
-  if (site.parcelle) {
+  if (site.parcelle && !site.qualificationParcelle) {
     const [parcelleCourante] = await requete<{ revision: number }>(`
       SELECT revision FROM sites_parcelles
       WHERE site_id = $1
@@ -89,6 +89,7 @@ export async function resoudreContexteStudio05(
   const contexte = SiteContextSchema.safeParse({
     format: "fadi.site-context/1",
     site: { id: site.id, revision: String(site.revision) },
+    ...(site.qualificationParcelle ? { qualificationParcelle: site.qualificationParcelle } : {}),
     perimetres,
     transformations: [],
   });
