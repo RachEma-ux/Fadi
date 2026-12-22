@@ -23,7 +23,10 @@ export interface ChoixDossier {
   duree?:string;
   nom:string;
   rubriques:RubriqueConsultation[];
+  /** Inclure la position du site ; décochée au départ, accordée par le serveur. */
+  position:boolean;
 }
+export const DOSSIER_VIDE:ChoixDossier = {nom:"",rubriques:[],position:false};
 export interface PartageDossier {
   choix:ChoixDossier;
   changer:(choix:ChoixDossier)=>void;
@@ -35,11 +38,14 @@ export interface PartageDossier {
 export function ChoisirDossier({choix,changer}:PartageDossier) {
   return <section className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
     <h3>Dossier de consultation</h3>
-    <p>Le lien donne accès à une copie complète du dessin. Ce choix détermine les rubriques présentées.</p>
+    <p>Le lien montre le dessin, ses cotes, ses textes et ses scènes. Il n’envoie que les rubriques cochées, et jamais la position du site sans la case dédiée.</p>
     {(Object.keys(titres) as RubriqueConsultation[]).map(r=><label key={r} className="c3-case">
-      <input type="checkbox" checked={choix.rubriques.includes(r)} onChange={e=>changer({...choix,
+      <input type="checkbox" checked={choix.rubriques.includes(r) && (r!=="ombres" || choix.position)} disabled={r==="ombres" && !choix.position} data-planche-consultation-rubrique={r} onChange={e=>changer({...choix,
         rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/><span>{titres[r]}</span>
     </label>)}
+    <label className="c3-case"><input type="checkbox" checked={choix.position} data-planche-consultation-position onChange={e=>changer({...choix,position:e.target.checked,
+      rubriques:e.target.checked?choix.rubriques:choix.rubriques.filter(r=>r!=="ombres")})}/><span>Inclure la position du site</span></label>
+    <p>Montre à toute personne qui a le lien l’emplacement et le nord du projet, le terrain, la parcelle et les coordonnées écrites. L’étude d’ombres en dépend. Demande le droit d’export.</p>
     <label>Durée autorisée en heures<input inputMode="decimal" value={choix.duree??""} onChange={e=>changer({...choix,duree:e.target.value})}/></label>
     <p>Sans durée déclarée, aucune copie locale. 720 heures au plus, soit 30 jours. L’échéance du lien reste prioritaire.</p>
     <label>Nom de la copie<input value={choix.nom} onChange={e=>changer({...choix,nom:e.target.value})}/></label>
@@ -134,6 +140,7 @@ export function DossierPublic({modele,creeLe,reperer}:{modele:Modele;creeLe:stri
     onOuverture={o=>{ouvrir(o);if(!o)reperer?.([]);}}>
     {ouvert && <>
       <p>{t("planche.c3.copie")} · <time>{dateHeure(creeLe)}</time></p>
+      {d.position && <p>La position du site est incluse.</p>}
       {reperer&&<SourcesC5 modele={modele} reperer={reperer}/>}
       {d.rubriques.map(r=><SectionPliable key={r} nom={"rubrique-"+r} titre={titres[r]} resume={<ResumeRubrique modele={modele} r={r}/>}>
         {r==="surfaces"?<SurfacesLues modele={modele}/>:r==="capacite"?<GabaritLu modele={modele}/>:<OmbresLues modele={modele}/>}

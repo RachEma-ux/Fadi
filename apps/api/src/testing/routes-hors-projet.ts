@@ -26,21 +26,27 @@ export interface RouteHorsProjet {
 /** Colonnes d'un projet qui le nomment. En SQL, elles se lisent sous ces seuls noms, que la garde reconnaît. */
 const ALIAS: Readonly<Record<string, string>> = { code: "projet_code", name: "projet_nom" };
 const IDENTITE = /^identites?DeProjets?$/;
-/** Lectures SQL du code ou du nom d'un projet, hors de leurs noms convenus. */
-export function identitesSql(sql: string): string[] {
-  const alias = [...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:public\.)?projects\b(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|JOIN|LEFT|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS)\b)(\w+))?/gi)].map((m) => m[1] ?? "projects");
+/** Lectures SQL de la ligne, du code ou du nom d'un projet, hors de leurs noms convenus. */
+export function identitesSql(brut: string): string[] {
+  const sql = brut.replace(/\\?"/g, "");
+  const alias = [...sql.matchAll(/(?:\b(?:FROM|JOIN)|,)\s+(?:ONLY\s+)?(?:public\.)?projects\b(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|JOIN|LEFT|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS)\b)(\w+))?/gi)].map((m) => m[1] ?? "projects");
   if (!alias.length) return [];
   const nus = [...sql.matchAll(/(?<!\.)\b(\w+)\.(code|name|\*)(?![\w(])(\s+AS\s+(\w+))?/gi)]
     .filter((m) => alias.includes(m[1]!) && (m[2] === "*" || m[4] !== ALIAS[m[2]!.toLowerCase()])).map((m) => m[0]);
+  // La ligne entière, sans nommer ses colonnes : `row_to_json(p)`, `(p).code`, `SELECT p FROM projects p`.
+  const lignes = [...new Set(alias)].flatMap((a) => [...sql.matchAll(new RegExp(`(?<![.\\w'$])${a}\\b(?!\\s*\\.|\\w)`, "g"))]
+    .filter((m) => !/(?:\b(?:FROM|JOIN|INTO|UPDATE)|,)\s+(?:ONLY\s+)?(?:public\.)?(?:projects\s+(?:AS\s+)?)?$/i.test(sql.slice(0, m.index))).map(() => `${a} (ligne entière)`));
   // Sans préfixe, la colonne ne dit pas de quelle table elle vient : à écrire avec son alias.
   const liste = /\bSELECT\s+([\s\S]*?)\bFROM\s+(?:public\.)?projects\b/i.exec(sql)?.[1] ?? "";
-  return [...nus, ...[...liste.matchAll(/(?<![.\w])(?:code|name|\*)(?![\w.(])/gi)].map((m) => `${m[0]} (sans alias)`)];
+  return [...nus, ...lignes, ...[...liste.matchAll(/(?<![.\w])(?:code|name|\*)(?![\w.(])/gi)].map((m) => `${m[0]} (sans alias)`)];
 }
 
-/** `gardes` : préfixes dont une garde relit déjà toutes les réponses. */
-export function releverRoutesHorsProjet(racine: string, gardes: readonly string[]): { readonly toutes: number; readonly touchent: readonly RouteHorsProjet[] } {
+/** `gardes` : préfixes dont une garde relit déjà toutes les réponses. `remplacer` : texte d'un fichier, pour essayer la garde. */
+export function releverRoutesHorsProjet(racine: string, gardes: readonly string[], remplacer?: (fichier: string, texte: string) => string): { readonly toutes: number; readonly touchent: readonly RouteHorsProjet[] } {
   const conf = ts.parseJsonConfigFileContent(ts.readConfigFile(resolve(racine, "tsconfig.json"), ts.sys.readFile).config, ts.sys, racine);
-  const programme = ts.createProgram(conf.fileNames, conf.options), types = programme.getTypeChecker();
+  const hote = ts.createCompilerHost(conf.options), lire = hote.readFile.bind(hote);
+  if (remplacer) hote.getSourceFile = (f, cible) => { const t = lire(f); return t === undefined ? undefined : ts.createSourceFile(f, remplacer(f, t), cible, true); };
+  const programme = ts.createProgram(conf.fileNames, conf.options, hote), types = programme.getTypeChecker();
   // L'accès à la base charge tout le schéma : il ne dit rien des tables qu'une route lit.
   const interne = (n: ts.Node) => /\/apps\/api\/src\/(?!db\/client\.ts)/.test(n.getSourceFile().fileName);
   const symbole = (n: ts.Node): ts.Symbol | undefined => {
@@ -97,17 +103,49 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
   const identitesNues = (n: ts.Node, vus: Set<ts.Node>): string[] => {
     const nus: string[] = [], noter = (m: ts.Node, quoi: string) => nus.push(`${m.getSourceFile().fileName.split("/src/")[1]} : ${quoi}`);
     const relue = (m: ts.Node): boolean => { for (let p = m.parent; p && !ts.isFunctionLike(p) || (p && ts.isArrowFunction(p) && !ts.isBlock(p.body)); p = p.parent) if (ts.isCallExpression(p) && IDENTITE.test(p.expression.getText())) return true; return false; };
+    const formes = (t: ts.Type): readonly ts.Type[] => { const s = types.getNonNullableType(t); return s.isUnion() ? s.types : [s]; };
+    const element = (u: ts.Type): ts.Type | undefined => (types.isArrayType(u) ? types.getTypeArguments(u as ts.TypeReference)[0] : undefined);
+    /** Valeur qui porte le code ou le nom d'un projet : une ligne lue, ou une liste de lignes. */
+    const porte = (t: ts.Type): boolean => formes(t).some((u) => Object.values(ALIAS).some((c) => u.getProperty(c)) || (!!element(u) && porte(element(u)!)));
+    /** Projet entier, tel que le contrôle d'accès le rend (`loadProjectAccess`) : il circule dans le serveur, jamais dans une réponse. */
+    const projetEntier = (t: ts.Type): boolean => formes(t).some((u) => ["ownerId", "code", "name"].every((c) => u.getProperty(c)) || (!!element(u) && projetEntier(element(u)!)));
+    /** La ligne part entière : posée dans un objet ou un tableau, recopiée, rendue ou passée à une fonction. */
+    const sortEntiere = (m: ts.Node): boolean => {
+      if (!ts.isExpression(m) || ts.isAwaitExpression(m) || ts.isParenthesizedExpression(m) || ts.isAsExpression(m)) return false;
+      let p: ts.Node = m.parent, x: ts.Node = m;
+      while (ts.isParenthesizedExpression(p) || ts.isNonNullExpression(p) || ts.isAsExpression(p) || (ts.isConditionalExpression(p) && p.condition !== x) || (ts.isBinaryExpression(p) && /^(?:\?\?|\|\||&&)$/.test(p.operatorToken.getText()))) { x = p; p = p.parent; }
+      if (ts.isFunctionLike(x)) return false;
+      const sort = (ts.isPropertyAssignment(p) && p.initializer === x) || (ts.isShorthandPropertyAssignment(p) && p.name === x) || ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isArrayLiteralExpression(p)
+        || (ts.isCallExpression(p) && p.arguments.includes(x as ts.Expression) && !IDENTITE.test(p.expression.getText()) && !/\.(?:select|push)$/.test(p.expression.getText())) || (ts.isReturnStatement(p)) || (ts.isArrowFunction(p) && p.body === x);
+      if (!sort) return false;
+      const s = ts.isShorthandPropertyAssignment(p) ? types.getShorthandAssignmentValueSymbol(p) : undefined;
+      const t = s ? types.getTypeOfSymbolAtLocation(s, m) : types.getTypeAtLocation(m);
+      return porte(t) || (projetEntier(t) && !ts.isReturnStatement(p) && !ts.isArrowFunction(p) && (!ts.isCallExpression(p) || /\.(?:json|send|end|write)$/.test(p.expression.getText())));
+    };
     const voir = (m: ts.Node): void => {
-      if (ts.isTypeNode(m)) return;
+      // Le schéma et le contrôle d'accès manient la table entière ; ce qu'ils rendent est suivi par son type.
+      if (ts.isTypeNode(m) || /\/src\/(?:db\/schema|lib\/owned-project)\.ts$/.test(m.getSourceFile().fileName)) return;
+      if (sortEntiere(m) && !relue(m)) noter(m, `${m.getText().slice(0, 60)} (ligne entière)`);
+      if (ts.isElementAccessExpression(m) && ts.isStringLiteralLike(m.argumentExpression) && Object.values(ALIAS).includes(m.argumentExpression.text) && !relue(m)) noter(m, m.getText());
       if (ts.isStringLiteralLike(m) || ts.isTemplateExpression(m)) for (const x of identitesSql(m.getText())) noter(m, x);
+      if ((ts.isPropertyAccessExpression(m) || ts.isElementAccessExpression(m)) && projetEntier(types.getTypeAtLocation(m.expression)) && !relue(m)) {
+        const cle = ts.isPropertyAccessExpression(m) ? m.name.text : ts.isStringLiteralLike(m.argumentExpression) ? m.argumentExpression.text : null;
+        if (cle !== null && cle in ALIAS && !(ts.isIdentifier(m.expression) && m.expression.text === "projects")) noter(m, m.getText());
+      }
       if (ts.isPropertyAccessExpression(m)) {
         if (Object.values(ALIAS).includes(m.name.text) && !relue(m)) noter(m, m.getText());
         if (m.name.text in ALIAS && ts.isIdentifier(m.expression) && m.expression.text === "projects"
           && !(ts.isPropertyAssignment(m.parent) && m.parent.name.getText() === ALIAS[m.name.text])) noter(m, m.getText());
       }
+      // La table elle-même : `select().from(projects)`, `{ p: projects }`. Une jointure ou une écriture ne la lit pas entière.
+      if (ts.isIdentifier(m) && m.text === "projects" && symbole(m)?.declarations?.some((d) => interne(d) && ts.isVariableDeclaration(d))
+        && !(ts.isPropertyAccessExpression(m.parent) && m.parent.expression === m)) {
+        const appel = ts.isCallExpression(m.parent) && ts.isPropertyAccessExpression(m.parent.expression) ? m.parent.expression : null;
+        if (!appel || !/^(?:from|(?:left|inner|right|full)Join|insert|update|delete)$/.test(appel.name.text) || /\.select(?:Distinct)?\(\s*\)/.test(appel.expression.getText())) noter(m, "projects (table entière)");
+      }
       if (ts.isBindingElement(m) && Object.values(ALIAS).includes((m.propertyName ?? m.name).getText())) noter(m, m.getText());
       if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
-        if (!interne(d) || vus.has(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d))) continue;
+        if (!interne(d) || vus.has(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d) || ts.isMethodDeclaration(d))) continue;
         vus.add(d);
         nus.push(...identitesNues(d, vus));
       }

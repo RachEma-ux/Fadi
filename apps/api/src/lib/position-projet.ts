@@ -12,7 +12,7 @@
  */
 import type { NextFunction, Request, Response } from "express";
 import type { QueryResultRow } from "pg";
-import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS } from "@parcours/domain-model";
+import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS, type RapportEconomique, type RapportSite } from "@parcours/domain-model";
 import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
@@ -72,7 +72,14 @@ const enDegresProches = (x: number, y: number, connues: readonly Origine[]): boo
   && [[x, y], [y, x]].some(([a, b]) => Math.abs(a! - o[0]) < GEOGRAPHIQUE && Math.abs(b! - o[1]) < GEOGRAPHIQUE));
 /** Nombre à six ou sept chiffres, seul ou par milliers, ou nombre à quatre décimales au moins. Un prix ou une surface n'en est pas. */
 const NOMBRE_ECRIT = /(?<![\w.,-])[-−+]?(\d{1,3}(?:[ '’\u00a0\u202f]\d{3}){1,2}|\d{1,3}(?=[.,]\d{4})|\d{5,7})([.,]\d+)?(?![\w-])(?!\s*(?:m[²³23]|ha\b|kg\b|DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|%))/gi;
+/** Deux nombres à virgule qui se suivent, chacun à deux décimales au moins : un couple en degrés, s'il tombe sur le terrain. */
+const COUPLE_ECRIT = /(?<![\w.,])(?=[-−+]?(\d{1,3}[.,]\d{2,})\s*°?\s*(?:[NSEOW]\b)?\s*(?:[,;/|]|et\b|and\b)?\s*\p{L}{0,9}\.?\s*[:=]?\s*[-−+]?(\d{1,3}[.,]\d{2,})(?![\d]))/giu;
+function coupleDuTerrain(t: string, connues: readonly Origine[]): boolean {
+  const axes = connues.filter(enDegres).map(([a, b]): Origine => [Math.abs(a), Math.abs(b)]);
+  return axes.length > 0 && [...t.matchAll(COUPLE_ECRIT)].some((m) => enDegresProches(Number(m[1]!.replace(",", ".")), Number(m[2]!.replace(",", ".")), axes));
+}
 function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
+  if (coupleDuTerrain(t, connues)) return true;
   if (!connues.length || !/\d{3}/.test(t)) return false;
   return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
     const n = Number(m[1]!.replace(/\D/g, "") + (m[2] ?? "").replace(",", "."));
@@ -392,32 +399,44 @@ function manifesteDe(brut: unknown) {
 
 /** Entrées recopiées en un seul texte JSON : une copie de travail, jamais une lecture ; elle n'est servie en aucun cas. */
 function copieEnTexte(v: string): boolean {
-  if (!v.trimStart().startsWith("{")) return false;
-  try { return estObjet(JSON.parse(v)); } catch { return false; }
+  if (!/^\s*[{[]/.test(v)) return false;
+  try { return typeof JSON.parse(v) === "object"; } catch { return false; }
 }
 
-const sansTexteSitue = <T>(v: T): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null))
-  : Array.isArray(v) ? v.map(sansTexteSitue)
-    : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x)])) : v) as T;
+/** `connues` : origines du projet, où un couple de degrés écrit court se reconnaît. */
+const sansTexteSitue = <T>(v: T, connues: readonly Origine[]): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null, POSITION_MASQUEE, connues))
+  : Array.isArray(v) ? v.map((x) => sansTexteSitue(x, connues))
+    : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x, connues)])) : v) as T;
 
 /** Champs d'une publication servis à côté de son rapport : des références seulement. Tout autre champ est retiré. */
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
+/** Rubriques d'un rapport de Studio 05 ou 06 servies sans le site, textes relus. Une rubrique ajoutée plus tard se déclare ici, ou reste chez l'auteur. */
+const RUBRIQUES_RAPPORT = [
+  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit",
+  "question", "perimetre", "usage", "conventions", "methodes", "scenarios", "comparaison",
+] as const satisfies readonly (keyof RapportSite | keyof RapportEconomique)[];
+/** Rubriques servies sous une autre forme, ou jamais. */
+type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite";
+/** Une rubrique nouvelle d'un rapport doit être classée : ce type cesse sinon d'être `never`. */
+export type RubriqueNonClassee = Exclude<keyof RapportSite | keyof RapportEconomique, (typeof RUBRIQUES_RAPPORT)[number] | RubriqueReduite>;
+const CADRE_SERVI = ["nom", "question", "phase", "scenario"] as const satisfies readonly (keyof RapportSite["cadre"])[];
+const prendre = (o: Json, champs: readonly string[]): Json => Object.fromEntries(champs.flatMap((c) => (c in o ? [[c, o[c]]] : [])));
 
 /**
  * Publication figée d'une étude, sans le site : de sa référence ne reste que le manifeste des lectures (celui des rapports
  * récents, ou le même tiré d'un rapport plus ancien) ; ses périmètres et son territoire sont retirés. Son empreinte
  * porte sur l'original, que le serveur a contrôlé avant : la copie le dit, puisqu'elle ne permet plus de le vérifier.
  */
-export function publicationSansSite<T extends { readonly rapport: object }>(publication: T) {
-  const rapport = sansTexteSitue(publication.rapport) as Json;
+export function publicationSansSite<T extends { readonly rapport: object }>(publication: T, connues: readonly Origine[] = []) {
+  const rapport = sansTexteSitue(publication.rapport, connues) as Json;
   return {
-    ...Object.fromEntries(REFERENCES_PUBLICATION.flatMap((c) => (c in publication ? [[c, (publication as Json)[c]]] : []))),
+    ...prendre(publication as Json, REFERENCES_PUBLICATION),
     positionRetiree: true as const, empreinteControlee: true as const,
     rapport: {
-      ...rapport,
+      ...prendre(rapport, RUBRIQUES_RAPPORT),
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
       ...(estObjet(rapport["zoneEtude"]) ? { zoneEtude: { nom: NOM_MASQUE, surfaceM2: rapport["zoneEtude"]["surfaceM2"] ?? null } } : {}),
-      ...(estObjet(rapport["cadre"]) ? { cadre: { ...rapport["cadre"], territoire: POSITION_MASQUEE } } : {}),
+      ...(estObjet(rapport["cadre"]) ? { cadre: { ...prendre(rapport["cadre"], CADRE_SERVI), territoire: POSITION_MASQUEE } } : {}),
     },
   };
 }
@@ -429,8 +448,9 @@ export function sansEmpreinte<C extends { readonly empreinte: string }>({ emprei
 
 /** Publication et conclusions telles que ce compte peut les lire : l'original s'il voit la position du projet. */
 export async function publicationPour<T extends { readonly rapport: object }, C extends { readonly empreinte: string }>(projet: string, compte: string, publication: T, conclusions: readonly C[]) {
-  return (await ouvertsA(compte, new Set([projet]))).size
-    ? { publication, conclusions } : { publication: publicationSansSite(publication), conclusions: sansTexteSitue(conclusions.map(sansEmpreinte)) };
+  if ((await ouvertsA(compte, new Set([projet]))).size) return { publication, conclusions };
+  const connues = await originesDuProjet(projet, compte);
+  return { publication: publicationSansSite(publication, connues), conclusions: sansTexteSitue(conclusions.map(sansEmpreinte), connues) };
 }
 
 /** Copie de `corps` où tout ce qui parle d'un projet dont la position n'est pas ouverte au compte passe par le filtre. */

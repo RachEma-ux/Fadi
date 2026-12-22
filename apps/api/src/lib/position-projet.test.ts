@@ -5,7 +5,7 @@ vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
-import { documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
+import { type Origine, type RubriqueNonClassee, documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
 
 // Coordonnées fictives.
 const O = [111131.25, 222237.75] as const;
@@ -46,6 +46,20 @@ describe("réponse sans la position du terrain", () => {
     const resultat = (cleEntrees: string) => ({ rapport: { scenarios: [{ id: "A", total: 12, note: "{ à préciser }", resultat: { cleEntrees } }] } });
     expect(publicationSansSite(resultat(JSON.stringify({ nom: "Poste", valeur: 3 }))).rapport).toEqual(resultat(POSITION_MASQUEE).rapport);
     expect(publicationSansSite(resultat("cle-1")).rapport).toEqual(resultat("cle-1").rapport);
+  });
+
+  it("publication figée : une rubrique non déclarée du rapport ou de son cadre n'est pas recopiée", () => {
+    const toutesClassees: [RubriqueNonClassee] extends [never] ? true : false = true;
+    expect(toutesClassees).toBe(true);
+    const lu = publicationSansSite({ rapport: { question: "Q", champFutur: "Libre", cadre: { nom: "N", territoire: "T", champFutur: 3 } } });
+    expect(lu.rapport).toEqual({ question: "Q", cadre: { nom: "N", territoire: POSITION_MASQUEE } });
+  });
+
+  it("couple de degrés à deux décimales : masqué s'il tombe sur le terrain, laissé sinon", () => {
+    const connues: Origine[] = [[111111, 222222], [-20.1234, 30.7654]];
+    const lu = (declaree: string) => (publicationSansSite({ rapport: { limites: { declarees: [declaree] } } }, connues).rapport as { limites: { declarees: string[] } }).limites.declarees[0];
+    for (const t of ["Site -20.12, 30.76", "Site 30,77 ; 20,12", "vers 30.76 N / 20.12 O", "lat. 30.76 lon. -20.13", "[[30.7, 2]]"]) expect(lu(t), t).toBe(POSITION_MASQUEE);
+    for (const t of ["Hauteurs 3.20, 2.80", "Ratio 30.76", "Coûts 20.12 et 45.30", "Lots 41.76, 20.12"]) expect(lu(t), t).toBe(t);
   });
 
   it("conclusion : l'empreinte de son texte n'accompagne jamais un texte réduit", () => {

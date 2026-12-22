@@ -32,6 +32,10 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
 - **Export retiré** : le navigateur du membre oublie ses copies à sa prochaine lecture du projet, dans la minute si le projet
   est ouvert. Le propriétaire le lit au moment du retrait. Export rendu : les écrans ouverts relisent tout.
 
+- **Lien de consultation d'une Planche** : ouvert sans compte, il n'envoie que le dessin et les rubriques cochées par son auteur. La
+  position n'y est que si l'auteur a coché « Inclure la position du site », avec le droit d'export sur les projets où la
+  Planche est rattachée ; ce droit est relu à chaque ouverture. Un lien antérieur suit la même règle.
+
 ## Ce que porte chaque fichier
 
 | Fichier | Propriétaire, éditeur, lecteur avec export | Lecteur sans export, support |
@@ -58,7 +62,7 @@ Une lecture d'un autre projet que celui de l'adresse, ou d'un nom de projet hors
 Une route servie hors de `/projects/:projectId` qui touche à un projet : l'essai `position-hors-projet` la nomme tant
 qu'elle n'exige pas l'export, ne contrôle pas sa réponse, ou ne dit pas pourquoi rien n'en sort. Une réponse contrôlée
 nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `projet_code` et `projet_nom`, puis se sert par
-`identiteDeProjet` : l'essai nomme toute autre lecture. Un aperçu et son application portent la même déclaration.
+`identiteDeProjet` : l'essai nomme toute autre lecture, et toute ligne lue qui partirait entière. Un aperçu et son application portent la même déclaration.
 
 ## Limites connues
 
@@ -70,7 +74,7 @@ nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `proj
   connue, sans en donner une nouvelle.
 - L'orientation du projet reste lue ; les empreintes d'une parcelle permettent d'en confirmer une déjà connue, pas de la
   trouver.
-- Un dessin montré ne contient pas le terrain quand Fadi en connaît l'origine. Un terrain éclaté dans une version plus
+- Un dessin montré ne contient pas le terrain quand Fadi en connaît l'origine. Les ombres capturées n'y sont pas non plus. Un terrain éclaté dans une version plus
   ancienne, ou lu d'un fichier IFC qui ne le déclare pas comme un site, n'est plus qu'une géométrie ordinaire. Avant de
   rouvrir les invitations, `npm run contenus:controle -w apps/api` (serveur : `node apps/api/dist/contenus-montres-controle.js`)
   compte les Planches montrées qui ont une forme de relief, sans rien modifier ; leur auteur les relit.

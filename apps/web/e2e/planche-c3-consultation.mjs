@@ -28,7 +28,7 @@ const { outputFiles } = await build({
     const lien = {jeton:"copie-essai",creeLe:"2026-01-02T12:00:00Z",nom:"Test",mesure:false,echeance:null,revoqueLe:null};
     function Essai(){
       const [modele,appliquer] = useState(m);
-      const [choix,changer] = useState({nom:"",rubriques:[]});
+      const [choix,changer] = useState({nom:"",rubriques:[],position:false});
       const props = {modele,appliquer,choix,changer,lecture:false};
       return <><ChoisirDossier {...props}/><button id="figer" onClick={()=>window.copie={...lien,modele:figerDossierConsultation(modele,{revision:"revision1",rubriques:choix.rubriques})}}>Test</button>
         <RetourDossier {...props} lien={lien}/></>;
@@ -118,11 +118,14 @@ try {
     await pc6.click();
     assert.deepEqual([...partageB,await point.inputValue()],["",false,""],"Saisies de consultation et PC6 isolées par dessin");
     await page.goto("http://localhost/essai");
+    const ombres=page.locator("[data-planche-consultation-rubrique=ombres]");
+    assert.ok(await ombres.isDisabled(),"L’étude d’ombres dépend de la position");
+    await page.locator("[data-planche-consultation-position]").check();
     for (const c of await page.locator(".c3-case").all()) {
       const [zone,case_,texte]=[await c.boundingBox(),await c.locator("input").boundingBox(),await c.locator("span").boundingBox()];
       assert(zone.height>=44&&texte.x>=case_.x+case_.width&&texte.x-case_.x-case_.width<=16&&
         Math.abs(texte.y+texte.height/2-case_.y-case_.height/2)<=6,"Case à côté de son libellé, cible de 44 px");
-      await c.click();
+      if (!await c.locator("input").isChecked()) await c.click();
       assert(await c.locator("input").isChecked());
     }
     await page.locator("#figer").click();
