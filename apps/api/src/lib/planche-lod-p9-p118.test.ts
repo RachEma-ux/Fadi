@@ -99,7 +99,8 @@ it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, d�
     expect.soft(l, l.sourceId).toMatchObject({ classe: "IFCBUILDINGELEMENTPROXY", corps: true, zLocal: true, conserve: true, statut: "non évaluée" });
     expect.soft(l.motifs, l.sourceId).toEqual(expect.arrayContaining(["palier-sans-classe-landing", "parente-palier-non-declaree"]));
   }
-});
+// Deux exports et trois lectures de P.118 : 23 à 31 s sur un banc chargé, au-delà du délai commun de 20 s.
+}, 120_000);
 
 it("LOD-P9 P.118 : un export altéré ou un réexport perdu est relevé, jamais réparé", () => {
   const options = { schema: "IFC4" as const, georef: false, reference: null, nom: p.piece, maintenant: new Date(horodatage) };
@@ -122,7 +123,7 @@ it("LOD-P9 P.118 : un export altéré ou un réexport perdu est relevé, jamais 
   // Schéma déclaré différent : export illisible.
   expect(qualifierEscaliersIfc({ ...p, schema: "IFC2X3", contenu: premier.contenu }).motifs).toContain("export illisible ou d'un autre schéma");
   expect(qualifierEscaliersIfc({ ...p, schema: "IFC4", contenu: premier.contenu }).acceptationP118).toBe("NE");
-});
+}, 120_000);
 
 // Les témoins « droit » (poserEscalier) et « L » (poserObjetEscalierV2) sont contrôlés à part dans
 // packages/sandbox-planche-model/src/escaliers-ifc.test.ts ; ils n'ont aucune valeur probante pour P.118.
