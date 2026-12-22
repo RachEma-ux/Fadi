@@ -8,9 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Main : un groupe par commit, jamais annulé (un run de main en attente ne doit pas être remplacé par le suivant).
 concurrency:
-  group: continuity-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: continuity-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
