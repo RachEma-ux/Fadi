@@ -164,6 +164,52 @@ describe("comparaison de deux révisions d'une étude (Studio 06 · révisions)"
     expect(c.memeDevise).toBe(true);
   });
 
+  it("conventions de montant différentes : non comparable, aucun écart chiffré, raison donnée", () => {
+    const r4 = etude([A4]);
+    const r7 = etude([A7]);
+    for (const [cle, conventions, raisons] of [
+      ["taxes", { taxes: "toutes-taxes-comprises" }, ["taxes"]],
+      ["montants", { montants: "date-reference" }, ["montants"]],
+      ["dateReference", { dateReference: "2027-01-01" }, ["dateReference"]],
+      ["devise", { devise: "XXX" }, ["devise"]],
+      ["plusieurs", { taxes: null, montants: "date-reference" }, ["taxes", "montants"]],
+    ] as const) {
+      const c = comparerRevisions(r4, { ...r7, conventions: { ...r7.conventions, ...conventions } });
+      expect([cle, c.nonComparable]).toEqual([cle, raisons]);
+      expect(c.devise).toBeNull();
+      const a = c.scenarios[0]!;
+      if (a.etat !== "compare") throw new Error("A comparé");
+      expect(a.ecartTotal).toBeNull();
+      expect(a.comparaison.postes.every((p) => p.ecart === null)).toBe(true);
+      // Ce qui change reste dit : poste et valeur en cause (une autre devise rend les prix non évalués côté actuel).
+      if (cle !== "devise") expect(a.comparaison.postes.map((p) => [p.poste, p.origines[0]!.code])).toEqual(expect.arrayContaining([
+        ["p1", "prix-unitaire"], ["p2", "montant"], ["p6", "present-compare-seulement"],
+      ]));
+    }
+    // Pas, horizon et surfaces ne changent pas la mesure des montants : les écarts restent chiffrés.
+    const c = comparerRevisions(r4, { ...r7, conventions: { ...r7.conventions, pas: "annee", horizon: 3, definitionSurface: "SIA 416" } });
+    expect([c.nonComparable, c.devise]).toEqual([[], "XTS"]);
+    expect(c.scenarios[0]!.etat === "compare" && c.scenarios[0]!.ecartTotal).toBe(120000 - 15000 + 400);
+  });
+
+  it("autres parties du document : cadre, scénarios hors postes, diagnostic, plages", () => {
+    const r = etude([A4, B]);
+    expect(comparerRevisions(r, r).autres).toEqual([]);
+    // Le compteur de révision d'un scénario suit chaque modification : seul, il ne change rien.
+    expect(comparerRevisions(r, etude([{ ...A4, revision: 9 }, B])).autres).toEqual([]);
+    expect(comparerRevisions(r, { ...r, question: "Autre question" }).autres).toEqual(["cadre"]);
+    expect(comparerRevisions(r, { ...r, perimetre: "Autre périmètre", usage: "Arbitrage" }).autres).toEqual(["cadre"]);
+    const renomme = comparerRevisions(r, etude([{ ...A4, nom: "Variante nord" }, B]));
+    expect([renomme.autres, renomme.postesChanges, renomme.conventions]).toEqual([["scenarios"], 0, []]);
+    expect(comparerRevisions(r, etude([{ ...A4, hypotheses: [{ id: "h1", enonce: "Taux", valeur: hyp(5, "%") }] }, B])).autres).toEqual(["scenarios"]);
+    expect(comparerRevisions(etude([A4]), etude([A4], [plage({ poste: "p1", basse: 1000, haute: 3000 })])).autres).toEqual(["sensibilites"]);
+    // Diagnostic absent (étude antérieure) et diagnostic vide : rien ne change.
+    const vide = { territoires: [], indicateurs: [], agregations: [], demandes: [] };
+    expect(comparerRevisions(r, { ...r, diagnostic: vide }).autres).toEqual([]);
+    const declare = { ...vide, territoires: [{ id: "t1", nom: "Territoire de test" }] } as unknown as EtudeEconomique["diagnostic"];
+    expect(comparerRevisions(r, { ...r, diagnostic: declare }).autres).toEqual(["diagnostic"]);
+  });
+
   it("comparerScenariosEntre sur une même étude rend exactement comparerScenarios", () => {
     const e = etude([A4, A7].map((s, i) => ({ ...s, id: i === 0 ? "X" : "Y" })));
     expect(comparerScenariosEntre(e, "X", e, "Y")).toEqual(comparerScenarios(e, "X", "Y"));

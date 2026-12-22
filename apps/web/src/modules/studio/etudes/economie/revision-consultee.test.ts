@@ -10,7 +10,7 @@ import type { SourceVue } from "./donnees-etude";
 import { MESSAGES_REVISION, TEXTES_REVISION_STUDIO06 } from "./messages";
 import { RevisionConsultee, type RevisionLue } from "./RevisionConsultee";
 import {
-  ecartAffiche, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
+  ecartAffiche, ecartRevision, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
 } from "./revision-consultee";
 
 // Valeurs artificielles de test (devise de test ISO XTS) : aucune n'est un prix réel.
@@ -58,8 +58,32 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     expect(resumeComparaison(c, "fr")).toBe("3 poste(s) changent · 1 inchangé(s) · écart +39\u202f400 XTS");
     expect(resumeComparaison(c, "en")).toBe("3 item(s) change · 1 unchanged · difference +39,400 XTS");
     expect(resumeComparaison(comparerRevisions(ancienne, ancienne), "fr")).toBe("Identique à la révision actuelle");
-    // Devise différente : l'écart n'est pas évalué, jamais converti.
-    expect(resumeComparaison(comparerRevisions(ancienne, etude(actuelle.scenarios, "XXX")), "fr")).toMatch(/· écart Non évalué$/);
+    // Devise différente : « Non comparable » en premier avec la raison, aucun écart chiffré, jamais converti.
+    expect(resumeComparaison(comparerRevisions(ancienne, etude(actuelle.scenarios, "XXX")), "fr"))
+      .toBe("Non comparable, conventions différentes : devise · 4 poste(s) changent · 0 inchangé(s)");
+  });
+
+  it("« Identique » seulement si tout le document l'est ; sinon ce qui change hors postes est dit", () => {
+    const meme = (e: Partial<EtudeEconomique>) => resumeComparaison(comparerRevisions(ancienne, { ...ancienne, ...e }), "fr");
+    expect(meme({ question: "Autre question", perimetre: "Autre périmètre" }))
+      .toBe("Aucun écart sur les conventions, les sources et les postes · Autres changements : cadre de l’étude");
+    expect(meme({ scenarios: ancienne.scenarios.map((s) => ({ ...s, nom: "Variante nord" })) }))
+      .toBe("Aucun écart sur les conventions, les sources et les postes · Autres changements : noms ou hypothèses des scénarios");
+    expect(resumeComparaison(comparerRevisions(ancienne, { ...actuelle, usage: "Arbitrage" }), "en"))
+      .toBe("3 item(s) change · 1 unchanged · difference +39,400 XTS · Other changes: study framework");
+    expect(meme({})).toBe("Identique à la révision actuelle");
+  });
+
+  it("hors taxes contre toutes taxes comprises, montants courants contre constants, autre date : aucun écart chiffré", () => {
+    for (const conventions of [{ taxes: "toutes-taxes-comprises" }, { montants: "date-reference" }, { dateReference: "2027-06-30" }] as const) {
+      const c = comparerRevisions(ancienne, { ...actuelle, conventions: { ...actuelle.conventions, ...conventions } });
+      const resume = resumeComparaison(c, "fr");
+      expect(resume).toMatch(/^Non comparable, conventions différentes : (taxes|montants courants ou constants|date de référence) · 3 poste\(s\) changent · 1 inchangé\(s\)$/);
+      expect(resume).not.toMatch(/\d{2}/);
+      expect(ecartRevision(54000, c, "fr")).toBe("Non comparable");
+      expect(ecartRevision(54000, c, "en")).toBe("Not comparable");
+    }
+    expect(ecartRevision(54000, comparerRevisions(ancienne, actuelle), "fr")).toBe("+54\u202f000 XTS");
   });
 
   it("plusieurs scénarios qui changent : l'écart de chacun, nommé", () => {
@@ -111,6 +135,29 @@ describe("Studio 06 · révisions : panneau de lecture", () => {
     expect(html).toContain('data-disponible="non"');
     // Le panneau ne connaît que « Fermer » ; la reprise est une action passée par le parent.
     expect(html.match(/<button\b/g)).toHaveLength(1);
+  });
+
+  it("sources nommées par leur titre et leur fournisseur, jamais par une empreinte", () => {
+    const empreinte = "e".repeat(64);
+    const autre = "f".repeat(64);
+    const avecSources: RevisionLue = {
+      ...lue,
+      etude: { ...ancienne, sources: [{ id: "a", revision: empreinte }] },
+      sources: [{ ...source("a", true), revision: empreinte, fournisseur: "Fournisseur de test", version: "Édition 2" }],
+      actuelle: { revision: 7, etude: { ...actuelle, sources: [{ id: "a", revision: autre }] } },
+    };
+    const html = rendre({ etat: "ouverte", lue: avecSources });
+    expect(html).toContain("Source a<small> · Fournisseur de test, Édition 2</small>");
+    expect(html).toContain("Source a : version changée");
+    expect(html).not.toMatch(/[0-9a-f]{64}/);
+  });
+
+  it("révisions non comparables : la raison au-dessus des écarts, chaque écart dit « Non comparable »", () => {
+    const html = rendre({ etat: "ouverte", lue: { ...lue, actuelle: { revision: 7, etude: { ...actuelle, conventions: { ...actuelle.conventions, taxes: "toutes-taxes-comprises" } } } } });
+    expect(html).toContain('<p data-studio-revision-non-comparable="true">Non comparable, conventions différentes : taxes</p>');
+    expect(html).toContain('<span translate="no" class="studio-economie-revision-ecart">Non comparable</span>');
+    expect(html).not.toContain("+54\u202f000");
+    expect(html).toContain("Total de « Variante A » : Non comparable");
   });
 
   it("lecture en cours et révision illisible : un message, et Fermer", () => {

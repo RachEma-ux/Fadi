@@ -9,7 +9,8 @@ import { ligneAffichee } from "./estimation";
 import { gabarit } from "./gabarit";
 import { MESSAGES_REVISION as M, TEXTES_REVISION_STUDIO06 } from "./messages";
 import {
-  ecartAffiche, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
+  autresChangements, ecartRevision, formatsNombres, origineRevision, raisonNonComparable, resumeCadre, resumeComparaison, resumeScenarios, resumeSources,
+  valeurConvention,
 } from "./revision-consultee";
 
 const T = TEXTES_REVISION_STUDIO06[LANGUE];
@@ -90,8 +91,14 @@ function ScenariosDeLaRevision({ etude }: { etude: EtudeEconomique }) {
 function Comparaison({ lue }: { lue: RevisionLue }) {
   const c = useMemo(() => comparerRevisions(lue.etude, lue.actuelle.etude), [lue]);
   const r = lue.revision;
+  // Titre lu par le serveur, sinon celui du document ; jamais un identifiant ni une empreinte.
+  const titreSource = (id: string, titre?: string) => lue.sources.find((s) => s.id === id)?.titre ?? titre ?? T.sourceSansTitre;
+  const raison = raisonNonComparable(c, LANGUE);
+  const autres = autresChangements(c, LANGUE);
   return (
     <>
+      {raison !== null && <p data-studio-revision-non-comparable>{raison}</p>}
+      {autres !== null && <p data-studio-revision-autres>{autres}</p>}
       <ul className="studio-economie-revision-lignes" data-studio-revision-conventions>
         {c.conventions.length === 0 ? <li>{T.conventionsIdentiques}</li> : c.conventions.map((e) => (
           <li key={e.cle} translate="no">{gabarit(T.convention, T.conventions[e.cle], valeurConvention(e.cle, e.de, LANGUE), valeurConvention(e.cle, e.a, LANGUE))}</li>
@@ -100,9 +107,9 @@ function Comparaison({ lue }: { lue: RevisionLue }) {
       <ul className="studio-economie-revision-lignes" data-studio-revision-sources-ecarts>
         {c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length === 0 ? <li>{T.sourcesIdentiques}</li> : (
           <>
-            {c.sources.ajoutees.map((s) => <li key={`a-${s.id}`} translate="no">{gabarit(T.sourceAjoutee, s.titre ?? s.id)}</li>)}
-            {c.sources.retirees.map((s) => <li key={`r-${s.id}`} translate="no">{gabarit(T.sourceRetiree, s.titre ?? s.id)}</li>)}
-            {c.sources.changees.map((s) => <li key={`c-${s.id}`} translate="no">{gabarit(T.sourceVersion, s.id, s.de, s.a)}</li>)}
+            {c.sources.ajoutees.map((s) => <li key={`a-${s.id}`} translate="no">{gabarit(T.sourceAjoutee, titreSource(s.id, s.titre))}</li>)}
+            {c.sources.retirees.map((s) => <li key={`r-${s.id}`} translate="no">{gabarit(T.sourceRetiree, titreSource(s.id, s.titre))}</li>)}
+            {c.sources.changees.map((s) => <li key={`c-${s.id}`} translate="no">{gabarit(T.sourceVersion, titreSource(s.id))}</li>)}
           </>
         )}
       </ul>
@@ -123,12 +130,12 @@ function Comparaison({ lue }: { lue: RevisionLue }) {
                       return <span key={i}>{" · "}<span translate={t.traduire ? undefined : "no"}>{t.texte}</span></span>;
                     })}
                   </span>
-                  <span translate="no" className="studio-economie-revision-ecart">{ecartAffiche(p.ecart, c.devise, LANGUE)}</span>
+                  <span translate="no" className="studio-economie-revision-ecart">{ecartRevision(p.ecart, c, LANGUE)}</span>
                 </li>
               ))}
             </ul>
             <p className="studio-economie-motif" translate="no">{gabarit(T.inchanges, s.inchanges)}</p>
-            <p translate="no" data-studio-revision-total={s.id}>{gabarit(T.totalScenario, s.nom, ecartAffiche(s.ecartTotal, c.devise, LANGUE))}</p>
+            <p translate="no" data-studio-revision-total={s.id}>{gabarit(T.totalScenario, s.nom, ecartRevision(s.ecartTotal, c, LANGUE))}</p>
           </div>
         );
       })}
@@ -175,7 +182,11 @@ export function RevisionConsultee({ consultation, fermer, actions }: {
             <ul className="studio-economie-revision-lignes" data-studio-revision-sources>
               {lue.sources.map((s) => (
                 <li key={s.id} data-disponible={s.disponible ? "oui" : "non"}>
-                  <span translate="no">{s.titre ?? s.id} · {s.revision}</span>
+                  <span translate="no">
+                    {s.titre ?? T.sourceSansTitre}
+                    {[s.fournisseur, s.version, s.periode].some((v) => v !== null)
+                      && <small> · {[s.fournisseur, s.version, s.periode].filter((v) => v !== null).join(", ")}</small>}
+                  </span>
                   {!s.disponible && <span className="studio-economie-motif"><TexteInterface texte={motifSource(s)} /></span>}
                 </li>
               ))}

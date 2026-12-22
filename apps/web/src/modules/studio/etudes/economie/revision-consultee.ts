@@ -51,26 +51,55 @@ export function resumeScenarios(etude: EtudeEconomique, langue: Langue): string 
   return gabarit(TEXTES_REVISION_STUDIO06[langue].scenarios, etude.scenarios.length, postes);
 }
 
-/** Vrai si les deux révisions ne diffèrent en rien de ce que la comparaison regarde. */
+/** Vrai si les deux révisions ne diffèrent en rien : conventions, sources, postes, cadre, scénarios, diagnostic, plages. */
 export function revisionsIdentiques(c: ComparaisonRevisions): boolean {
   return c.postesChanges === 0 && c.conventions.length === 0 && c.sources.ajoutees.length === 0 && c.sources.retirees.length === 0
-    && c.sources.changees.length === 0 && c.scenarios.every((s) => s.etat === "compare");
+    && c.sources.changees.length === 0 && c.scenarios.every((s) => s.etat === "compare") && c.autres.length === 0;
+}
+
+/** Écart entre deux révisions : « Non comparable » si leurs conventions de montant diffèrent, jamais un chiffre. */
+export function ecartRevision(ecart: number | null, c: ComparaisonRevisions, langue: Langue): string {
+  return c.nonComparable.length > 0 ? TEXTES_REVISION_STUDIO06[langue].nonComparable : ecartAffiche(ecart, c.devise, langue);
+}
+
+/** Raison d'une comparaison non chiffrée : les conventions de montant qui diffèrent, ou `null`. */
+export function raisonNonComparable(c: ComparaisonRevisions, langue: Langue): string | null {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  return c.nonComparable.length === 0 ? null : gabarit(T.nonComparableRaison, c.nonComparable.map((k) => T.raisons[k]).join(", "));
+}
+
+/** Autres parties du document qui changent (cadre, scénarios hors postes, diagnostic, plages), ou `null`. */
+export function autresChangements(c: ComparaisonRevisions, langue: Langue): string | null {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  return c.autres.length === 0 ? null : gabarit(T.autres, c.autres.map((p) => T.parties[p]).join(", "));
 }
 
 /**
- * Résumé plié de la comparaison : postes qui changent, inchangés, puis l'écart total de chaque scénario comparé qui
- * change (« Non évalué » s'il ne l'est pas). Un seul scénario : son écart sans son nom.
+ * Résumé plié de la comparaison. « Non comparable » vient en premier avec sa raison ; puis les postes qui changent
+ * et l'écart total de chaque scénario comparé qui change (« Non évalué » s'il ne l'est pas ; aucun chiffre si non
+ * comparable) ; sans écart sur les conventions, les sources et les postes, il le dit ; enfin les autres changements.
+ * « Identique » seulement si tout le document l'est.
  */
 export function resumeComparaison(c: ComparaisonRevisions, langue: Langue): string {
   const T = TEXTES_REVISION_STUDIO06[langue];
   if (revisionsIdentiques(c)) return T.identique;
-  const parties = [gabarit(T.changes, c.postesChanges, c.postesInchanges)];
-  const compares = c.scenarios.filter((s) => s.etat === "compare");
-  const changes = compares.filter((s) => s.comparaison.postes.length > 0);
-  if (compares.length === 1 && changes.length === 1) parties.push(gabarit(T.ecart, ecartAffiche(changes[0]!.ecartTotal, c.devise, langue)));
-  else if (changes.length > 0) {
-    parties.push(gabarit(T.ecart, changes.map((s) => gabarit(T.ecartScenario, s.nom, ecartAffiche(s.ecartTotal, c.devise, langue))).join(", ")));
+  const parties: string[] = [];
+  const raison = raisonNonComparable(c, langue);
+  if (raison !== null) parties.push(raison);
+  const chiffre = c.postesChanges > 0 || c.conventions.length > 0 || c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length > 0
+    || c.scenarios.some((s) => s.etat !== "compare");
+  if (!chiffre) parties.push(T.aucunEcart);
+  else {
+    parties.push(gabarit(T.changes, c.postesChanges, c.postesInchanges));
+    const compares = c.scenarios.filter((s) => s.etat === "compare");
+    const changes = compares.filter((s) => s.comparaison.postes.length > 0);
+    if (raison === null && compares.length === 1 && changes.length === 1) parties.push(gabarit(T.ecart, ecartAffiche(changes[0]!.ecartTotal, c.devise, langue)));
+    else if (raison === null && changes.length > 0) {
+      parties.push(gabarit(T.ecart, changes.map((s) => gabarit(T.ecartScenario, s.nom, ecartAffiche(s.ecartTotal, c.devise, langue))).join(", ")));
+    }
   }
+  const autres = autresChangements(c, langue);
+  if (autres !== null) parties.push(autres);
   return parties.join(" · ");
 }
 
