@@ -832,7 +832,7 @@ import {
   supprimerRepere,
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
-import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type ResultatCourseSolaire, desaccordVertical, systemeVerticalPlanche } from "@parcours/sandbox-planche-model";
+import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type ResultatCourseSolaire, desaccordVertical, qualiteChoisie, systemeVerticalPlanche } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
@@ -876,7 +876,7 @@ import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
-import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
+import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
 import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
@@ -2622,8 +2622,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [choisirOutil, readOnly]);
   retourOutilRef.current = retourOutil;
 
+  /** Écrit le ±0,00 dans l'index des Planches, sans historique (posé plus bas). */
+  const ecrireZeroRef = useRef<(z: Partial<EtatZero>) => void>(() => {});
   const annulerPas = useCallback(() => {
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
+    const zero = histRef.current.present.zero;
     if (annulerSessionRef.current(false)) return;
     const op = operationAAnnuler(histRef.current);
     const h = annuler(histRef.current);
@@ -2631,6 +2634,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.rien.annuler"));
       return;
     }
+    if (zero) ecrireZeroRef.current(zero.avant);
     poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }) });
     const perime = abandonnerOperation();
     setSelection([]);
@@ -2648,6 +2652,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.rien.retablir"));
       return;
     }
+    if (h.present.zero) ecrireZeroRef.current(h.present.zero.apres);
     poserHistorique(h, { sourceGeste: "retablir", libelle: t("planche.retabli", { operation: op ?? "" }) });
     const perime = abandonnerOperation();
     setSelection([]);
@@ -4557,7 +4562,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         try {
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
-          await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, altitudeRef: altitude, modifieA: new Date().toISOString() }));
+          await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, modifieA: new Date().toISOString() }));
+          if (altitude !== plancheDe(indexRef.current).altitudeRef) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
           envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
@@ -7137,10 +7143,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Système vertical et statut du ±0,00 : le point de base garde la même valeur, il n'en a pas une à lui. */
   const poserQualiteZero = (q: QualiteAltitude) => {
     if (readOnly) return;
-    enregistrerAltitudeRef({ altitudeQualite: q });
-    if (!pointDeBase || (pointDeBase.systemeVertical ?? "") === q.systemeVertical) return;
-    const { systemeVertical: _ancien, ...reste } = pointDeBase;
-    poserPointDeBase({ ...reste, ...(q.systemeVertical ? { systemeVertical: q.systemeVertical } : {}) });
+    const { qualite, aligner } = qualiteChoisie(q, desaccordVerticalZero);
+    changerZero({ altitudeQualite: qualite }, { aligner });
   };
   // Menu « Sites » (27 novembre 2026) : site de projet de la base dédiée, rattaché à la Planche courante. Sauvegarder y
   // écrit l'Emplacement (position, nord, altitude, lieu, source « Emplacement de la Planche ») ; Ouvrir et Importer posent
@@ -7241,10 +7245,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       .finally(() => setGeodataChargement(false));
   };
   const appliquerEmplacementGeoData = (g: EmplacementGeoDataLu) => {
+    const pasAvant = histRef.current.present;
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence.
-    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) poserReferenceNiveaux(String(g.emplacement.altitude));
+    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -7433,10 +7438,40 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const valeur = brut === "" ? null : Number(brut);
     if (valeur !== null && !Number.isFinite(valeur)) return setErreurNiveau("reference");
     setErreurNiveau(null);
-    enregistrerAltitudeRef({ altitudeRef: valeur });
+    changerZero({ altitudeRef: valeur });
   };
-  const enregistrerAltitudeRef = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>) => {
-    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...changes, modifieA: new Date().toISOString() });
+  const zeroCourant = (): EtatZero => {
+    const { altitudeRef, altitudeQualite = null } = plancheDe(indexRef.current);
+    return { altitudeRef, altitudeQualite };
+  };
+  /**
+   * Change le ±0,00 (valeur, système, statut) en un pas d'historique. Le système vertical du point de base suit dans ce
+   * même pas : Annuler et Rétablir rendent toujours les deux ensemble. `joindre` : le pas de l'opération en cours.
+   * En session partagée, le ±0,00 n'est pas transmis aux autres : il ne change pas, donc ne se sépare jamais du point de base.
+   */
+  const changerZero = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>, { aligner = false, joindre = false } = {}) => {
+    if (sessionUiRef.current) return setMessage(t("planche.l5.zero.session"));
+    const avant = zeroCourant();
+    ecrireZeroRef.current(changes);
+    const apres = zeroCourant();
+    const h = histRef.current;
+    if (joindre) return poserHistorique(joindreZero(h, avant, apres), { sansJournal: true });
+    const systeme = apres.altitudeQualite?.systemeVertical ?? "";
+    const point = h.present.modele.annotations?.reglages?.pointDeBase;
+    // Un système propre au seul point de base (projet ancien) reste tant que celui du ±0,00 n'a pas été saisi ou retiré.
+    const suit = !!point && (point.systemeVertical ?? "") !== systeme && (aligner || (avant.altitudeQualite?.systemeVertical ?? "") !== systeme);
+    const modele = !suit ? h.present.modele : modifierAnnotations(h.present.modele, (a) => {
+      const { systemeVertical: _ancien, ...reste } = point;
+      a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), pointDeBase: { ...reste, ...(systeme ? { systemeVertical: systeme } : {}) } };
+    }).modele;
+    poserHistorique(enregistrerZero(h, modele, t("planche.l5.zero.titre"), avant, apres), { sourceGeste: "local" });
+    rafraichir();
+  };
+  ecrireZeroRef.current = (changes: Partial<EtatZero>) => {
+    const { altitudeQualite, ...reste } = changes;
+    // Qualité retirée = écrite vide ; absente des changements, elle suit la règle de l'index (statut d'une autre valeur).
+    const qualite = altitudeQualite === undefined ? {} : { altitudeQualite: altitudeQualite ?? { systemeVertical: "", statut: null } };
+    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...reste, ...qualite, modifieA: new Date().toISOString() });
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
@@ -19223,7 +19258,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
-                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
+                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi !== null} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
                 systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
             )}
             {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
@@ -19239,6 +19274,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onChoisir={(id) => { setNiveauChoisi(id); setErreurNiveau(null); }}
                 onModifier={modifierUnNiveau}
                 onAjouter={ajouterUnNiveau}
+                referenceFigee={sessionUi !== null ? t("planche.l5.zero.session") : null}
                 onReference={poserReferenceNiveaux}
                 onCoupe={poserCoupeNiveau}
                 onSolFini={poserSolFini}

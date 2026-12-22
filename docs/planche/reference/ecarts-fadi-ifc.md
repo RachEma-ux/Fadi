@@ -29,6 +29,12 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   (VerticalDatum). Absente, ou deux valeurs en désaccord dans un projet ancien : export non géoréférencé, signalé.
 - Statuts de l'altitude et du nord (déclaré, estimé, non précisé) écrits dans le Pset `Fadi_Georeferencement` de l'IfcSite
   et relus ; une valeur estimée ou sans statut n'est jamais présentée comme déclarée.
+- Le ±0,00 (valeur, système vertical, statut) et le système du point de base changent en un seul pas d'historique :
+  Annuler et Rétablir rendent les deux ensemble. Une altitude sans système déclaré s'affiche « système non évalué » ;
+  aucun référentiel (NGF compris) n'est supposé.
+- En session partagée, le ±0,00 est en lecture seule : il n'est pas transmis aux autres participants.
+- Une cote d'altitude posée à la main lit l'altitude de l'Emplacement, enregistrée sans système vertical : elle dit
+  toujours « système non évalué », même quand le ±0,00 du projet a un système déclaré.
 - IFC2X3 exige un historique (IfcOwnerHistory) : application « Fadi Planche », personne « Non renseigné ».
 - `.ifczip` : archive ZIP **stockée** (sans compression : aucune dépendance ajoutée). Fichier reproductible : même
   modèle et même date, mêmes octets.

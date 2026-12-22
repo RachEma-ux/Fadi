@@ -1,6 +1,7 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
+État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
@@ -15,6 +16,21 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **F09.9 (21 décembre 2026)** : route `objets-emprise` (`apps/api/src/routes/geodata/objets-emprise.ts`) servie
+  à la Planche pour poser la voirie et le bâti (couche qualifiée, propriétés exposées) autour de l'emplacement,
+  empilée sur GL-OSM-R2. Prochaine action : jouer le
+  scénario « F09.9 » de `geodata-diagrammes.scenarios.ts` sur base jetable (DB-3) avant fusion. [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** : connecteur de voirie OpenStreetMap autour de P.118
+  (`scripts/geodata/preparer_osm_contexte.py`), manifeste de provenance `/2` attesté et contrôle de complétude des
+  pièces archivées, commun à la CLI et à l'API. Pour préparer une édition, conserver ensemble le manifeste, les sommes
+  du fournisseur et les originaux qu'il référence, puis suivre le guide. Une publication refusée laisse la version en
+  préparation : examiner le motif, vérifier l'inventaire et les octets archivés avant de relancer. La voirie seule est
+  préparée : le bâti est déclaré (absent de la source sur l'emprise, ou présent hors du périmètre du lot) sans couche ;
+  Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md), mandats
+  [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551) et
+  [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
 
 - **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
   relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil

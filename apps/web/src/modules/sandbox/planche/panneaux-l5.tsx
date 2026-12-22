@@ -32,6 +32,10 @@ export type DesaccordVertical = ReturnType<typeof desaccordVertical>;
 /** Statut d'une valeur au féminin (« altitude ») ; l'absence de choix est « statut non précisé ». */
 const libelleStatut = (s: StatutValeur | null): string => t(`planche.statut-valeur.altitude.${s ?? "non-precise"}`);
 
+/** Altitude absolue et son système vertical ; sans système déclaré, il est dit « non évalué », jamais supposé. */
+export const texteAltitudeAbsolue = (v: number, systeme: string | undefined, sep: "." | ","): string =>
+  `${v.toFixed(2).replace(".", sep)} ${systeme || t("planche.l5.systeme-non-evalue")}`;
+
 /** Choix du statut d'une valeur : « Non précisé » tant que personne n'a choisi. */
 export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut: StatutValeur | null; disabled: boolean; onStatut: (s: StatutValeur | null) => void } & { readonly [cle: `data-${string}`]: string }) {
   return (
@@ -43,7 +47,7 @@ export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut
 }
 
 /** ±0,00 du projet (n° 5) : valeur cliquée puis tapée en place. */
-export function SectionZeroProjet({ desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
+export function SectionZeroProjet({ session = false, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule, avec le motif. */ session?: boolean; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
   const [saisie, setSaisie] = useState<string | null>(null);
   const systeme = qualite?.systemeVertical ?? "";
   const statut = qualite?.statut ?? null;
@@ -104,6 +108,7 @@ export function SectionZeroProjet({ desaccord = null, reference, qualite, lectur
         </label>
       </div>
       {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
+      {session && <p className="inspecteur-aide" data-planche-zero-session>{t("planche.l5.zero.session")}</p>}
       <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
@@ -170,7 +175,7 @@ export function SectionAltitudes({ modele, ids, reference, systemeVertical }: { 
   if (!e) return null;
   const ligne = (z: number) => {
     const ngf = versNGF(z, reference);
-    return `${signe(z)} · ${ngf === null ? t("planche.l5.ngf-non-evaluee") : `${ngf.toFixed(2).replace(".", separateur())} ${systemeVertical || "NGF"}`}`;
+    return `${signe(z)} · ${ngf === null ? t("planche.l5.ngf-non-evaluee") : texteAltitudeAbsolue(ngf, systemeVertical, separateur())}`;
   };
   const n = (v: number) => v.toFixed(2).replace(".", separateur());
   return (
@@ -211,7 +216,7 @@ export function DiagrammeCourseSolaire({ resultat, reference, systemeVertical, o
         <button type="button" onClick={onFermer} aria-label={t("planche.l5.course.fermer")} data-planche-course-fermer>×</button>
       </div>
       <p className="inspecteur-aide" data-planche-course-point>
-        {t("planche.l5.course.point", { x: p.x.toFixed(2).replace(".", separateur()), y: p.y.toFixed(2).replace(".", separateur()), z: signe(p.z), ngf: ngf === null ? t("planche.l5.ngf-non-evaluee") : `${ngf.toFixed(2).replace(".", separateur())} ${systemeVertical || "NGF"}` })}
+        {t("planche.l5.course.point", { x: p.x.toFixed(2).replace(".", separateur()), y: p.y.toFixed(2).replace(".", separateur()), z: signe(p.z), ngf: ngf === null ? t("planche.l5.ngf-non-evaluee") : texteAltitudeAbsolue(ngf, systemeVertical, separateur()) })}
       </p>
       <svg viewBox="0 0 340 340" width="340" height="340" role="img" aria-label={t("planche.l5.course.titre")}>
         {[90, 60, 30].map((h) => (
@@ -243,12 +248,12 @@ export function DiagrammeCourseSolaire({ resultat, reference, systemeVertical, o
   );
 }
 
-/** Altitude du point visé (n° 18), relative au ±0,00 et NGF, au pied de la vue pendant le dessin. */
+/** Altitude du point visé (n° 18), relative au ±0,00 et absolue, au pied de la vue pendant le dessin. */
 export function EtiquetteVise({ z, reference, systemeVertical }: { z: number; reference: number | null; systemeVertical?: string }) {
   const ngf = versNGF(z, reference);
   return (
     <p className="planche-vise" aria-live="off" data-planche-vise={z} data-planche-vise-ngf={ngf ?? "non-evaluee"}>
-      {t("planche.l5.vise", { z: signe(z), ngf: ngf === null ? t("planche.l5.ngf-non-evaluee") : `${ngf.toFixed(2).replace(".", separateur())} ${systemeVertical || "NGF"}` })}
+      {t("planche.l5.vise", { z: signe(z), ngf: ngf === null ? t("planche.l5.ngf-non-evaluee") : texteAltitudeAbsolue(ngf, systemeVertical, separateur()) })}
     </p>
   );
 }

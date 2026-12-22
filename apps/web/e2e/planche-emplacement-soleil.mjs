@@ -1,12 +1,12 @@
 /**
  * Recette « Emplacement, altitudes et soleil » de la Planche (cas 2 du catalogue, lot 5 ; maquettes
  * `analyses/catalogue-extensions/cas-2/lot-5/lot5-1` à `lot5-3`, validées le 28 novembre 2026) :
- * - Emplacement : plus de champ « Altitude » ; le ±0,00 NGF unique se clique puis se tape en place (Entrée enregistre,
+ * - Emplacement : plus de champ « Altitude » ; le ±0,00 unique se clique puis se tape en place (Entrée enregistre,
  *   Échap abandonne) et devient la référence des Niveaux et le H du point de base (n° 5) ;
  * - système horizontal choisi dans la liste fermée lue par l'API (EPSG:2154, EPSG:26191), vertical « non déclaré »,
  *   rappelés dans Info modèle (n° 92) ;
- * - Info entité : altitudes basse et haute, relatives et NGF, et encombrement (n° 45) ; altitude du point visé (n° 18) ;
- * - Déplacer et Pousser-tirer : Tab fait défiler ce qu'attend Mesures ; altitude ±0,00 et altitude NGF tapées (n° 55, 70) ;
+ * - Info entité : altitudes basse et haute, relatives et absolues, et encombrement (n° 45) ; altitude du point visé (n° 18) ;
+ * - Déplacer et Pousser-tirer : Tab fait défiler ce qu'attend Mesures ; altitude ±0,00 et altitude absolue tapées (n° 55, 70) ;
  * - Ombres : date du calendrier, heure légale avec le fuseau de l'Emplacement, heure solaire vraie et équation du temps
  *   (n° 77, 105) ;
  * - « Course solaire depuis un point » (Ctrl+Maj+Espace, Maj+T « Site », S) : diagramme et masques formés par la Planche (n° 110) ;
@@ -170,12 +170,12 @@ check("Info modèle : rappel du système et du ±0,00", (await rappel.getAttribu
 await rappel.screenshot({ path: `${OUT}/2-info-modele-rappel.png` });
 await fermerPanneau();
 
-// 3. Info entité : altitudes basse et haute, relatives et NGF, et encombrement.
+// 3. Info entité : altitudes basse et haute, relatives et absolues, et encombrement.
 const dessus = await faceA(3);
 await choisir([dessus]);
 await icone("info-entite");
 const ie = racine.locator("[data-planche-panneau='info-entite']");
-check("Info entité : altitude de la face du dessus +3,00 · 435,50 NGF", (await ie.locator("[data-planche-altitude-basse]").innerText()).includes("+3,00") && (await ie.locator("[data-planche-altitude-haute]").innerText()).includes("435,50 NGF"), await ie.locator("[data-planche-altitude-haute]").innerText().catch(() => ""));
+check("Info entité : altitude de la face du dessus +3,00 · 435,50", (await ie.locator("[data-planche-altitude-basse]").innerText()).includes("+3,00") && (await ie.locator("[data-planche-altitude-haute]").innerText()).includes("435,50 (système non évalué)"), await ie.locator("[data-planche-altitude-haute]").innerText().catch(() => ""));
 check("Info entité : encombrement 4,00 × 3,00 × 0,00 m", (await ie.locator("[data-planche-encombrement]").innerText()).includes("4,00 × 3,00 × 0,00"), await ie.locator("[data-planche-encombrement]").innerText().catch(() => ""));
 await ie.screenshot({ path: `${OUT}/3-info-entite-altitudes.png` });
 await fermerPanneau();
@@ -186,7 +186,7 @@ await vue.focus();
 await page.keyboard.press("l");
 await survoler({ x: 4, y: 3, z: 3 });
 await page.waitForTimeout(150);
-check("altitude du point visé affichée dans la vue (+3,00 · 435,50 NGF)", (await racine.locator("[data-planche-vise]").count()) === 1 && (await racine.locator("[data-planche-vise]").innerText()).includes("+3,00 · 435,50 NGF"), await racine.locator("[data-planche-vise]").innerText().catch(() => ""));
+check("altitude du point visé affichée dans la vue (+3,00 · 435,50)", (await racine.locator("[data-planche-vise]").count()) === 1 && (await racine.locator("[data-planche-vise]").innerText()).includes("+3,00 · 435,50 (système non évalué)"), await racine.locator("[data-planche-vise]").innerText().catch(() => ""));
 await vue.screenshot({ path: `${OUT}/4a-point-vise.png` });
 await page.keyboard.press("Escape");
 await page.keyboard.press("p");
@@ -195,10 +195,10 @@ const libelleMesures = () => racine.locator("label[for='planche-mesures']").inne
 await page.keyboard.press("Tab");
 check("Pousser-tirer : Tab → « Altitude ±0,00 »", (await libelleMesures()) === "Altitude ±0,00", await libelleMesures());
 await page.keyboard.press("Tab");
-check("Pousser-tirer : Tab → « Altitude NGF »", (await libelleMesures()) === "Altitude NGF", await libelleMesures());
+check("Pousser-tirer : Tab → « Altitude absolue »", (await libelleMesures()) === "Altitude absolue", await libelleMesures());
 await vue.screenshot({ path: `${OUT}/4-pousser-tirer-altitude-ngf.png` });
 await saisir("436,10");
-check("Pousser-tirer : face du dessus portée à 436,10 NGF (z = 3,60)", (await zRacine()).max === 3.6, JSON.stringify(await zRacine()));
+check("Pousser-tirer : face du dessus portée à 436,10 (z = 3,60)", (await zRacine()).max === 3.6, JSON.stringify(await zRacine()));
 await page.keyboard.press("Escape");
 
 // 5. Déplacer : la boîte entière posée à l'altitude ±0,00 tapée (son point bas).

@@ -1,6 +1,7 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
+État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## État
@@ -8,6 +9,30 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **F09.9, lecture des objets exacts d'une emprise (21 décembre 2026)** — route en lecture seule
+  `GET /couches/:id/objets-emprise?version=&bbox=` : géométrie exacte (GeoJSON, sept décimales, ni découpe ni
+  simplification), source, licence et attribution de la version. Couche consultable, version publiée attendue, droits
+  consultation **et** export, et capacité `prix-exporter` si la source est une source de prix ; un refus rend le
+  même 404 que l'absence ; emprise bornée à 0,02° ; au-delà de 5 000
+  objets, 413 sans objet. Aucune écriture, aucune migration, aucun contexte de projet. Écart déclaré à la règle
+  « aucun code GeoData modifié » (visa du plan F09.9). **Vérifié localement** : validation sans base 3/3, tsc api.
+  **Tranche bâti (22 décembre 2026)** : la route rend aussi les propriétés **exposées** par la couche (valeurs
+  scalaires telles quelles), dont `height` et `building:levels` d'une couche bâtie OSM ; témoin pur 2/2 et témoin
+  base jetable ajouté au scénario « F09.9 ».
+  **Non joué ici** : scénario base jetable de la suite des diagrammes (DB-3). [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** — connecteur de voirie OpenStreetMap autour de
+  P.118 (la couche se génère depuis l'archive de référence, elle n'est pas versionnée). Le manifeste normalisé `/2`
+  attesté par le GeoJSON fournit la mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées
+  Overture ; il détermine les pièces attendues à la publication. Le contrôle est commun à la CLI et à l'API : un
+  inventaire incomplet ou divergent laisse la version en préparation avec un motif de refus. Le bâti n'est jamais
+  couvert par ce lot : absent de la source sur l'emprise à la base du 21 décembre, ou déclaré présent hors périmètre
+  si une base ultérieure en contient, sans bloquer la voirie. **Vérifié sur base jetable (fil d'origine)** : refus
+  d'écrasement, refus de publication par la CLI et l'API pour une pièce retirée ou des octets divergents, puis
+  publication après réarchivage des octets attestés. **Vérifié en relecture** : tests du connecteur 25/25, archives
+  29/29. [Guide](OSM-P118-CONTEXTE.md), mandats [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+  et [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
 
 - **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
   `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).

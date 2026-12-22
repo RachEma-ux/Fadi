@@ -1,5 +1,12 @@
 # Reprise — Studio
 
+## Reprise LOD-S2 et LOD-S3 — 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3. Relecture demandée sur la tête unique ; aucune PR ouverte.
+
+- Ordre retenu : #890, PC-1, #896, puis cette branche, puis F07.4 suite et LOD-P9. Un seul report de main, après #896.
+- À ce report, la matrice d'échanges prend les révisions 16 (#896), 17 (LOD-S1) et 18 (LOD-S2) : recalculer les empreintes, régénérer `MATRICE-ECHANGES.md`, puis `REVUE-G1-03.md` (`STUDIO_REVUE_G1_ECRIRE=1`).
+
 ## Reprise LOD-S1 — 2026-12-22
 
 - La conversion v3 de P.118 ajoute une collection facultative de poteaux de source. Les six variantes reçoivent chacune 20 implantations dans leur révision initiale. Les documents antérieurs restent lisibles et les données d’esquisse demeurent en provenance. [Visa](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931248974)

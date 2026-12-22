@@ -1,5 +1,13 @@
 # État — Studio
 
+## LOD-S2 et LOD-S3 — Dalles et niveaux de P.118 · 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3.
+
+- **Implémenté.** S2 : les dalles de P.118, percées de leurs vides, sont reprises dans Studio (conversion 4). S3 : chaque feuille porte son niveau de document, clé, nom et cote de la source (conversion 5) ; les bases restent absolues.
+- **Vérifié localement.** Types, construction, 1 589 tests d'atelier-model, recettes `studio-exemple-p118.mjs` et `studio-exemple-p118-dalles.mjs`. Témoin de croisement `apps/api/src/lib/ifc-niveaux-georef-p118.test.ts` : étage nommé et géoréférencement ensemble, ±0,00 compté une seule fois, 6 niveaux et 3 schémas IFC.
+- **Non vérifié.** CI et suites sur base de données (DB-3).
+
 ## LOD-S1 — Poteaux de source de P.118 · 2026-12-22
 
 - **Implémenté.** La conversion v3 enregistre les 120 implantations natives dans les révisions initiales des six variantes, avec leur position, leur niveau et leur provenance. Les sections et matériaux restent non évalués. Les 120 hauteurs déclarées d’esquisse ne servent à aucun calcul. Aucune migration.
