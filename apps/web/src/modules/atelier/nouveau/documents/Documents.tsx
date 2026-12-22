@@ -5,7 +5,7 @@
  * produits par le serveur à la révision courante et inscrits au catalogue des documents. Chaque vue affiche sa
  * fraîcheur : non produite, à jour, ou périmée — en distinguant « dessin modifié » de « modèle modifié ailleurs ».
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   csvTableau,
@@ -113,21 +113,34 @@ function Telechargements({ href, formats, onProduit }: { href: (f: string) => st
 }
 
 /** Aperçu SVG généré hors du rendu (la façade d'un grand modèle prend une à deux secondes). */
-function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | null; cleValeur: string | null; enCours: boolean; erreur: string | null } {
-  const [etat, setEtat] = useState<{ cle: string; valeur: T | null; erreur: string | null } | null>(null);
+function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | null; cleValeur: string | null; enCours: boolean; erreur: string | null; reessayer: () => void } {
+  const [essai, setEssai] = useState(0);
+  const demande = `${cle}#${essai}`;
+  const [etat, setEtat] = useState<{ demande: string; valeur: T | null; cleValeur: string | null; erreur: string | null } | null>(null);
   useEffect(() => {
     let annule = false;
     calcul().then(
-      (valeur) => !annule && setEtat({ cle, valeur, erreur: null }),
-      (err: unknown) => !annule && setEtat({ cle, valeur: null, erreur: err instanceof Error ? err.message : String(err) }),
+      (valeur) => !annule && setEtat({ demande, valeur, cleValeur: cle, erreur: null }),
+      // Le dernier résultat obtenu est gardé avec sa clé : c'est à l'écran de dire qu'il n'est plus à jour.
+      (err: unknown) => !annule && setEtat((e) => ({ demande, valeur: e?.valeur ?? null, cleValeur: e?.cleValeur ?? null, erreur: err instanceof Error ? err.message : String(err) })),
     );
     return () => {
       annule = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle]);
+  }, [demande]);
   // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »).
-  return { valeur: etat?.valeur ?? null, cleValeur: etat?.cle ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
+  return { valeur: etat?.valeur ?? null, cleValeur: etat?.cleValeur ?? null, enCours: etat?.demande !== demande, erreur: etat?.demande === demande ? etat.erreur : null, reessayer: () => setEssai((n) => n + 1) };
+}
+
+/** Avis d'échec posé au-dessus de l'aperçu. Le bouton disparaît pendant le nouvel essai : le focus passe à l'aperçu. */
+function Echec({ message, apercu, reessayer }: { message: string; apercu: RefObject<HTMLDivElement | null>; reessayer: () => void }) {
+  return (
+    <div className="docs-echec">
+      <p role="alert">{message}</p>
+      <button type="button" onClick={() => { apercu.current?.focus({ preventScroll: true }); reessayer(); }}>Réessayer</button>
+    </div>
+  );
 }
 
 export function Documents({ projectId, code, nomProjet, etat, revision, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
@@ -380,8 +393,13 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
 function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: (genre: string) => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
   const empreinte = empreinteVue(etat, p);
-  const { valeur: vue, enCours } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${externes ? "x" : "-"}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
-  const svg = useMemo(() => (vue ? svgVue(vue, revision) : ""), [vue, revision]);
+  const { valeur, enCours, erreur, reessayer } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${externes ? "x" : "-"}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
+  // Après un échec, la dernière vue reste affichée telle quelle ; réglages, annotations et comparaison attendent une vue à jour.
+  const vue = erreur === null ? valeur : null;
+  const aJour = useMemo(() => (vue && !enCours ? svgVue(vue, revision) : null), [vue, enCours, revision]);
+  const [svg, setSvg] = useState(aJour);
+  if (aJour !== null && aJour !== svg) setSvg(aJour);
+  const apercu = useRef<HTMLDivElement>(null);
   const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({
     titre: p.titre,
@@ -450,9 +468,10 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
         </div>
         <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={(fo) => onProduit(`atelier-vue-${def.id}-${fo}`)} readOnly={readOnly} />
       </header>
-      <div className="docs-apercu" aria-busy={enCours} aria-label={`Aperçu : ${p.titre}`}>
+      {erreur !== null && <Echec message="Cette vue n'a pas pu être générée." apercu={apercu} reessayer={reessayer} />}
+      <div ref={apercu} tabIndex={-1} className="docs-apercu" aria-busy={enCours} aria-label={`Aperçu : ${p.titre}`}>
         {enCours && <p role="status" className="docs-generation">Génération de la vue…</p>}
-        {!enCours && vue && <div className="docs-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
+        {!enCours && svg !== null && <div className="docs-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
       </div>
       <ComparaisonVue projectId={projectId} p={p} defId={def.id} vue={vue} revision={revision} />
       {vue && vue.avertissements.length > 0 && (
@@ -547,15 +566,16 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
   const empreinte = empreinteFeuille(etat, p, projet);
   // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
   const cleDessin = `${def.id}:${empreinte}:${externes ? "x" : "-"}`;
-  const { valeur: feuille, cleValeur, enCours } = useGeneration<FeuilleComposee>(`${cleDessin}:${revision}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
+  const { valeur: feuille, cleValeur, enCours, erreur: echec, reessayer } = useGeneration<FeuilleComposee>(`${cleDessin}:${revision}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
   const dessinChange = enCours && !cleValeur?.startsWith(`${cleDessin}:`);
   // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
+  const apercu = useRef<HTMLDivElement>(null);
   const svg = useMemo(() => (feuille ? svgFeuille(feuille, { apercu: true }) : ""), [feuille]);
   const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
   // Les places libres se calculent sur la composition de la feuille telle qu'elle est enregistrée, jamais sur une composition en retard.
-  const compositionAJour = !enCours && feuille !== null;
+  const compositionAJour = !enCours && echec === null && feuille !== null;
   const placees = new Set(p.vues.map((v) => v.vueId));
   const disponibles = vues.filter((v) => !placees.has(v.id));
   const [aPlacer, setAPlacer] = useState("");
@@ -605,7 +625,8 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
       </header>
       {/* Hors de l'aperçu occupé et toujours présent : un lecteur d'écran lit le changement de texte sans attendre. */}
       <p role="status" className="sr-only">{dessinChange ? "Composition de la feuille…" : ""}</p>
-      <div className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
+      {echec !== null && <Echec message="Cette feuille n'a pas pu être recomposée." apercu={apercu} reessayer={reessayer} />}
+      <div ref={apercu} tabIndex={-1} className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
         {dessinChange && <p aria-hidden="true" className="docs-generation">Composition de la feuille…</p>}
         {/* La feuille précédente reste en place, saisissable, jusqu'à la suivante : un glissement en cours n'est pas coupé. */}
         {feuille && (

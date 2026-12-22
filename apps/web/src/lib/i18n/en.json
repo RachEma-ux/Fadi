@@ -3599,6 +3599,8 @@
 "Composition": "Composition",
 "Composition : donnez un type à ce mur pour décrire ses couches.": "Composition: give this wall a type to describe its layers.",
 "Composition de la feuille…": "Composing the sheet…",
+"Cette feuille n'a pas pu être recomposée.": "This sheet could not be recomposed.",
+"Cette vue n'a pas pu être générée.": "This view could not be generated.",
 "Composition du type «": "Composition of the type “",
 "Composition du type « {0} »": "Composition of the type “{0}”",
 "Comprendre le site": "Understand the site",
