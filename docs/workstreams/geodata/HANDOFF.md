@@ -1,6 +1,7 @@
 # GeoData — Reprise de session
 
 Mis à jour : 2026-12-22 (UTC).
+Documents versés (22.12, heure suisse 20:45) : spécification SRC-4e et relevé SRC-0b de la maquette Source, annoncés et jamais versés jusqu’ici ; aucun code.
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 

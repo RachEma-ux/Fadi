@@ -1,6 +1,7 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
+Document versé (22.12, heure suisse 20:45) : contrats géométriques CG v1.0 (`CONTRATS-GEOMETRIQUES.md`), cités par cinq fichiers de main et jamais versés jusqu’ici ; aucun code.
 
 
 ## GDE-L04 · reprise (21.12.2026)
