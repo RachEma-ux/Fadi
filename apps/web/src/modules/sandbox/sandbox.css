@@ -10930,8 +10930,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  stroke: #5b6b65;
-  fill: #5b6b65;
+  stroke: #5b7468;
+  fill: #5b7468;
 }
 .sandbox-planche .planche-etages-surcouche .est-pris line,
 .sandbox-planche .planche-etages-surcouche .est-pris circle {
@@ -10954,10 +10954,10 @@
   min-width: 76px;
   min-height: 44px;
   padding: 0.15rem 0.6rem 0.15rem 0.25rem;
-  border: 1px solid #9fb0a8;
+  border: 1px solid #b7c9c0;
   border-radius: 8px;
   background: #ffffff;
-  color: #1f2a27;
+  color: #183d32;
   font-size: 0.75rem;
   line-height: 1.25;
   text-align: left;
@@ -11018,7 +11018,7 @@
   background: #1a5fd6;
 }
 .sandbox-planche .planche .planche-etages-poignees > button:focus-visible {
-  outline: 3px solid #1f2a27;
+  outline: 3px solid #183d32;
   outline-offset: 2px;
 }
 .sandbox-planche .planche-etages-poignees output {
@@ -11050,7 +11050,7 @@
   border: 1px solid var(--atelier-ligne, #dce5df);
   border-radius: 10px;
   background: #ffffff;
-  color: #1f2a27;
+  color: #183d32;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
   font-size: 0.85rem;
   cursor: default;
@@ -11070,7 +11070,7 @@
   display: block;
 }
 .sandbox-planche .planche-etages-bandeau.a-avis .planche-etages-barre > p > span {
-  color: #8a3b00;
+  color: #8a3a00;
   font-weight: 600;
 }
 .sandbox-planche .planche .planche-etages-barre > button,
@@ -11083,18 +11083,18 @@
   min-width: 44px;
   min-height: 44px;
   padding: 0 0.7rem;
-  border: 1px solid #b9c7c0;
+  border: 1px solid #b7c9c0;
   border-radius: 8px;
   background: #ffffff;
-  color: #1f2a27;
+  color: #183d32;
   font-weight: 600;
 }
 .sandbox-planche .planche .planche-etages-barre > button:disabled {
   opacity: 0.4;
 }
 .sandbox-planche .planche .planche-etages-barre > button.est-principal {
-  border-color: #1c4c40;
-  background: #1c4c40;
+  border-color: #1b4d42;
+  background: #1b4d42;
   color: #ffffff;
 }
 .sandbox-planche .planche-etages-details {
@@ -11105,7 +11105,7 @@
 }
 .sandbox-planche .planche-etages-details > p {
   margin: 0.4rem 0;
-  color: #5b6b65;
+  color: #5b7468;
 }
 .sandbox-planche .planche-etages-details .planche-etages-curseur {
   display: flex;
@@ -11135,7 +11135,7 @@
 }
 .sandbox-planche .planche-etages-section > span {
   margin-left: auto;
-  color: #5b6b65;
+  color: #5b7468;
   text-align: right;
 }
 .sandbox-planche .planche-etages-details table {
@@ -11147,7 +11147,7 @@
   text-align: left;
 }
 .sandbox-planche .planche-etages-details thead th {
-  color: #5b6b65;
+  color: #5b7468;
   font-weight: 400;
 }
 .sandbox-planche .planche-etages-details thead th:not(:first-child),
@@ -11155,7 +11155,7 @@
   text-align: right;
 }
 .sandbox-planche .planche-etages-details tr.est-pris {
-  background: #e8effc;
+  background: #e9f0f8;
 }
 .sandbox-planche .planche .planche-etages-details table button {
   min-height: 36px;
@@ -11177,14 +11177,14 @@
 .sandbox-planche .planche .planche-etages-modes button {
   min-height: 44px;
   padding: 0 0.8rem;
-  border: 1px solid #b9c7c0;
+  border: 1px solid #b7c9c0;
   border-radius: 8px;
   background: #ffffff;
   color: inherit;
 }
 .sandbox-planche .planche .planche-etages-modes button[aria-checked="true"] {
   border-color: #1a5fd6;
-  background: #e8effc;
+  background: #e9f0f8;
   color: #1a5fd6;
   font-weight: 700;
 }
@@ -11192,10 +11192,10 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  color: #8a3b00;
+  color: #8a3a00;
 }
 .sandbox-planche .planche-bandeau-menu > button[data-actif] {
-  box-shadow: inset 0 -3px 0 #8fb4ff;
+  box-shadow: inset 0 -3px 0 #5aa0ff;
 }
 .sandbox-planche .planche-vues-telephone {
   position: absolute;
