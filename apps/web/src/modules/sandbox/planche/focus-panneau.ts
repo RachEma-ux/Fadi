@@ -20,6 +20,8 @@ export interface OptionsFocusPanneau {
   readonly prevenir: () => void;
 }
 
+type EchapPanneau = Pick<globalThis.KeyboardEvent, "key" | "defaultPrevented" | "preventDefault" | "stopPropagation">;
+
 /**
  * Accès au clavier des panneaux de la Planche, une seule règle pour tous :
  * - le focus entre dans le panneau que la personne ouvre (colonne, menu, raccourci), pas dans celui qu'un geste dans le
@@ -106,11 +108,33 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     };
   }, [panneau]);
 
-  return (e) => {
+  // Un bouton utilisé qui disparaît ou se grise laisse le focus retomber sur la page : Échap reste au panneau qui le tenait.
+  const repondre = useRef<(e: EchapPanneau, cible: Element) => void>(() => {});
+  useEffect(() => {
+    const p = trouver();
+    if (!p) return;
+    const doc = p.ownerDocument;
+    let tenait = p.contains(doc.activeElement);
+    const suivre = (e: Event) => void (tenait = p.contains(e.target as Node));
+    const echap = (e: globalThis.KeyboardEvent) => {
+      if (tenait && p.isConnected && e.target === doc.body) repondre.current(e, p);
+    };
+    doc.addEventListener("focusin", suivre, true);
+    doc.addEventListener("pointerdown", suivre, true);
+    doc.addEventListener("keydown", echap);
+    return () => {
+      doc.removeEventListener("focusin", suivre, true);
+      doc.removeEventListener("pointerdown", suivre, true);
+      doc.removeEventListener("keydown", echap);
+    };
+  }, [panneau]);
+
+  repondre.current = (e, cible) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
     const p = trouver();
-    const cible = e.target as Element;
     if (!p?.contains(cible)) return;
+    // Le menu par familles est ouvert par-dessus : Échap le ferme d'abord.
+    if (racine.current?.querySelector("[data-planche-deux-temps]")) return;
     const imbrique = cible.closest(IMBRIQUE);
     if (imbrique && imbrique !== p && p.contains(imbrique)) return;
     e.preventDefault();
@@ -135,6 +159,7 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     }
     fermer();
   };
+  return (e) => repondre.current(e, e.target as Element);
 }
 
 function entrer(p: HTMLElement): void {

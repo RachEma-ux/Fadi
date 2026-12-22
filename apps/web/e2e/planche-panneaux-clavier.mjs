@@ -111,6 +111,24 @@ const icone = (page, id) => page.locator(`[data-planche-panneau-icone=${id}]`);
   await page.waitForFunction(() => window.fadiPlanche.pas() > 0);
   await echap();
   check("saisie appliquée : Échap ferme sans avertir", (await etat(page)).panneau === null || (await echap()).panneau === null);
+
+  // --- Le bouton utilisé disparaît ; le menu par familles passe devant ---------------------------------------------------
+  await icone(page, "balises").click();
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    document.querySelector("[data-planche-panneau=balises]").append(b);
+    b.focus();
+    b.remove();
+  });
+  e = await echap();
+  check("le bouton utilisé a disparu : Échap ferme encore le panneau", e.panneau === null, JSON.stringify(e));
+  await icone(page, "balises").click();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.locator("[data-planche-deux-temps]").waitFor();
+  e = await echap();
+  check("menu par familles ouvert : Échap le ferme, le panneau reste", e.panneau === "balises" && (await page.locator("[data-planche-deux-temps]").count()) === 0, JSON.stringify(e));
+  e = await echap();
+  check("puis Échap ferme le panneau", e.panneau === null, JSON.stringify(e));
   check("ordinateur : aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   await c.close();
 }
