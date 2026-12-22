@@ -100,7 +100,7 @@ try {
       if (!k) return r.fulfill({status:404,json:{}});
       if (refus && k===couches[1]) return r.fulfill({status:403,json:{}});
       return r.fulfill({json:{id:k.coucheId,titre:k.coucheId,raster:null,version:{
-        id:k.versionId,libelle:"T07",qualification:{etat:"qualifiee"},empreinte:"a".repeat(64),crsSource:"CRS84",etat:"publiee",source:{titre:"Source test"},attribution:"Test",licence:"Test",
+        id:k.versionId,libelle:"Édition "+k.versionId,qualification:{etat:"qualifiee"},empreinte:"a".repeat(64),crsSource:"CRS84",etat:"publiee",source:{titre:"Source test"},attribution:"Test",licence:"Test",
         droits:{consultation:"autorise",tuiles:"autorise"}}}});
     });
     await page.goto(origine+"g17");
@@ -256,7 +256,7 @@ try {
     assert.deepEqual([...peintes].sort(),["alpha","beta"]);
     await bouton("Calques","Layers").click();
     await cartesActives.first().getByRole("button",{name:fr?"Descendre la couche":"Move layer down"}).click();
-    assert.match(await feuille.locator(".gd-credits").innerText(),/alpha-v1[\s\S]*beta-v1/);
+    assert.match(await feuille.locator(".gd-credits").innerText(),/ Édition alpha-v1 [\s\S]* Édition beta-v1 /);
     assert.deepEqual(await couleur("alpha"),situation);
     terrain=true;
     await ouvrir();

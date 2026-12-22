@@ -3,6 +3,7 @@ import { gabaritsPlan, composerPlan, motifsPlan, PALETTE_ALTITUDE, type Composit
 import { appeler, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
 import { gabaritCompatible, lireActualisationRequise, type ActualisationRequise, type Etat } from "../etat/revisions-diagramme";
+import { LIBELLE_VERSION_INDISPONIBLE, libelleVersion } from "../etat/libelles-couche";
 import { degrade } from "../terrain-ops";
 import { NOUVELLE_EDITION_SOURCE } from "./diagramme/messages";
 import { IconeTabler } from "./IconeTabler";
@@ -117,15 +118,21 @@ export function MiseEnPage({ plan, feuille, requis, appliquer }: {
   </>;
 }
 
+/** Une feuille sort de l'application : elle porte le libellé d'une version, jamais son identifiant. */
+function LibelleVersion({ libelle, id }: { libelle: string | null | undefined; id: string }) {
+  const texte = libelleVersion(libelle, id);
+  return <span translate={texte === LIBELLE_VERSION_INDISPONIBLE ? undefined : "no"}>{texte}</span>;
+}
+
 export function CreditsPlan({ lu, terrain, couches }: { couches:readonly {coucheId:string}[]; lu: DiagrammeLu; terrain: Relief | undefined }) {
   return <div className="gd-credits">
     <p><span>Révision de la zone</span> {lu.zone.revision} / {lu.plan.definition.crsSource} / Mercator</p>
     {[...couches].reverse().flatMap(k=>lu.couches.get(k.coucheId)??[]).map(({id,titre,version:v})=>
-      <p key={id} translate="no">{titre} / {v.source.titre} / {v.id} / {v.attribution} / {v.licence}</p>)}
+      <p key={id}><span translate="no">{titre} / {v.source.titre}</span> / <LibelleVersion libelle={v.libelle} id={v.id} /> / <span translate="no">{v.attribution} / {v.licence}</span></p>)}
     {terrain && <>
       {terrain.etiquette && <p translate="no"><strong>{terrain.etiquette}</strong></p>}
       <p translate="no">{terrain.produit} / {terrain.niveau}</p>
-      <p translate="no">{terrain.titre} / {terrain.versionId} / {terrain.attribution} / {terrain.licence.nom}</p>
+      <p translate="no">{terrain.titre} / {terrain.attribution} / {terrain.licence.nom}</p>
       <p><span>Pas du terrain</span> {terrain.pas.metres} m / <span>Équidistance</span> {terrain.equidistance} m</p>
       {terrain.referenceVerticale.statut==="declaree" && <p translate="no">{terrain.referenceVerticale.libelle}</p>}
       <p>Lacunes du terrain non évaluées</p>

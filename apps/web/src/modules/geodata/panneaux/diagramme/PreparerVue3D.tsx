@@ -18,7 +18,7 @@ export function PreparerVue3D({ calques, nomDe, nomCarte, superposition, fige, o
     <h4>{texte.titre}</h4>
     {bloque ? <p>{insuffisant ? texte.insuffisant : texte.blocage}</p> : <>
       <p>{texte.annonce}</p>
-      <p><span>{texte.carte}</span> <span translate="no">{nomCarte}</span></p>
+      <p><span>{texte.carte}</span> <q translate="no">{nomCarte}</q></p>
       {superposition && <p>{texte.superposition}</p>}
     </>}
     <SectionPliable nom="calques-a-decouper" sections={sections} avant={<IconeTabler nom="stack-2" />} titre={texte.aDecouper}
@@ -29,8 +29,8 @@ export function PreparerVue3D({ calques, nomDe, nomCarte, superposition, fige, o
     {essai && <div role="alert">
       {essai.etat === "echec" && <p>{texte.echecs[essai.motif]}</p>}
       <p>{essai.carte || incertaine ? texte.inchange : texte.rien}</p>
-      {incertaine && <p><span>{texte.carteIncertaine}</span> <span translate="no">{incertaine}</span></p>}
-      {essai.carte && <p><span>{texte.carteGardee}</span> <span translate="no">{essai.carte}</span></p>}
+      {incertaine && <p><span>{texte.carteIncertaine}</span> <q translate="no">{incertaine}</q></p>}
+      {essai.carte && <p><span>{texte.carteGardee}</span> <q translate="no">{essai.carte}</q></p>}
     </div>}
     {calcul && <p role="status">{texte.calcul}</p>}
     <div className="gd-diagramme-actions">

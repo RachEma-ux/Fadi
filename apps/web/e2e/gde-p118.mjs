@@ -619,7 +619,7 @@ try {
       await contexteSans.close();
     }
     // GDE-L06 (écran) : un diagramme neuf prépare sa vue 3D sans passer par l'API de la recette.
-    const NOM_ECRAN = "Vue 3D préparée à l'écran", NOM_CARTE = `${NOM_ECRAN}, vue 3D`;
+    const NOM_ECRAN = "Abords du terrain témoin", NOM_CARTE = `${NOM_ECRAN}, vue 3D`;
     const sesCartes = async () => (await ok("GET", "cartes?etat=active")).cartes.filter((c) => c.nom.startsWith(NOM_CARTE));
     carteEcran = await ok("POST", "cartes", { nom: "GDE P.118 · écran", composition: carteDe(true) });
     const e = await ouvrirDiagramme(carteEcran);
