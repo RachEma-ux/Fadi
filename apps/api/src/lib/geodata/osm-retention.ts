@@ -15,8 +15,12 @@ const LOT = 5_000;
 export const PURGES_OSM = {
   requetes: `DELETE FROM geodata_osm_requetes WHERE id IN (
       SELECT id FROM geodata_osm_requetes WHERE faite_le < now() - make_interval(days => $1) ORDER BY id LIMIT $2)`,
-  mailles: `DELETE FROM geodata_osm_mailles WHERE (couche, maille) IN (
-      SELECT couche, maille FROM geodata_osm_mailles WHERE tentee_le < now() - make_interval(days => $1) LIMIT $2)`,
+  // Maille lue : comptée depuis sa dernière lecture réussie (une relecture qui échoue ne la prolonge pas) ; maille jamais
+  // lue : depuis sa dernière tentative.
+  mailles: `DELETE FROM geodata_osm_mailles WHERE (espace_id, couche, maille) IN (
+      SELECT espace_id, couche, maille FROM geodata_osm_mailles
+      WHERE (etat = 'lue' AND lue_le < now() - make_interval(days => $1))
+         OR (etat = 'non-evaluee' AND tentee_le < now() - make_interval(days => $1)) LIMIT $2)`,
 } as const;
 
 export interface BilanPurgeOsm { requetes: number; mailles: number; ignore?: "verrou-occupe" }

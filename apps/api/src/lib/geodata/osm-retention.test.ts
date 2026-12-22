@@ -27,6 +27,12 @@ describe("GEO-OSM · migration 0126 et purge", () => {
     expect(RETENTION_OSM_MAILLES_JOURS).toBe(90);
   });
 
+  it("une maille lue se compte depuis sa dernière lecture réussie : une relecture qui échoue ne la prolonge pas (revue P3-2)", () => {
+    expect(PURGES_OSM.mailles).toMatch(/etat = 'lue' AND lue_le < now\(\)/);
+    expect(PURGES_OSM.mailles).toMatch(/etat = 'non-evaluee' AND tentee_le < now\(\)/);
+    expect(PURGES_OSM.mailles).toContain("(espace_id, couche, maille) IN");
+  });
+
   it("par lots, sous verrou consultatif ; verrou occupé = rien", async () => {
     const appels: unknown[][] = [];
     const lots = [5_000, 2];
