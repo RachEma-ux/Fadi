@@ -32,6 +32,21 @@ function dansTriangle(p: P2, a: P2, b: P2, c: P2): boolean {
   return s1 >= -1e-12 && s2 >= -1e-12 && s3 >= -1e-12;
 }
 
+/**
+ * Le point `q` est-il vu depuis l'occurrence `i` du contour (sens direct), du côté de la matière ? Après un premier
+ * pont, un même sommet figure plusieurs fois dans le contour : chaque copie ne regarde que son propre secteur, et un
+ * pont accroché à la mauvaise copie croise le précédent.
+ */
+function dansSecteur(contour: readonly number[], i: number, q: P2, pts: readonly P2[]): boolean {
+  const a = pts[contour[(i - 1 + contour.length) % contour.length] as number] as P2;
+  const s = pts[contour[i] as number] as P2;
+  const b = pts[contour[(i + 1) % contour.length] as number] as P2;
+  const convexe = aire2(a, s, b) >= 0;
+  const devant = aire2(s, b, q) >= -1e-12;
+  const derriere = aire2(a, s, q) >= -1e-12;
+  return convexe ? devant && derriere : devant || derriere;
+}
+
 /** Relie un trou au contour (Eberly) : du sommet le plus à droite du trou vers un sommet visible du contour. */
 function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): number[] {
   let iM = 0;
@@ -42,7 +57,8 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
   for (let i = 0; i < contour.length; i++) {
     const a = pts[contour[i] as number] as P2;
     const b = pts[contour[(i + 1) % contour.length] as number] as P2;
-    if (a.y > M.y === b.y > M.y) continue;
+    // Seule une arête montante a la matière à sa gauche : l'arête descendante est l'autre bord d'un pont ou d'un vide.
+    if (!(a.y <= M.y && b.y > M.y)) continue;
     const x = a.x + ((M.y - a.y) * (b.x - a.x)) / (b.y - a.y);
     if (x >= M.x - 1e-12 && (!meilleur || x < meilleur.x)) meilleur = { x, i };
   }
@@ -62,8 +78,13 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
     const P = (pts[contour[i1] as number] as P2).x > (pts[contour[i2] as number] as P2).x ? i1 : i2;
     const I: P2 = { x: meilleur.x, y: M.y };
     cible = P;
-    // Un sommet réflexe du contour dans le triangle M-I-P : prendre celui d'angle minimal avec l'horizontale.
+    const sommetP = pts[contour[P] as number] as P2;
+    // Triangle M-I-P remis en sens direct : P est au-dessus ou au-dessous du rayon.
+    const [t1, t2] = sommetP.y >= M.y ? [I, sommetP] : [sommetP, I];
+    // Un sommet réflexe du contour dans ce triangle : prendre celui d'angle minimal avec l'horizontale, le plus proche
+    // à angle égal, et seulement la copie qui voit M.
     let meilleurAngle = Infinity;
+    let meilleureDistance = Infinity;
     for (let i = 0; i < contour.length; i++) {
       if (i === P) continue;
       const q = pts[contour[i] as number] as P2;
@@ -71,9 +92,13 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
       const next = pts[contour[(i + 1) % contour.length] as number] as P2;
       const reflexe = aire2(prev, q, next) < 0;
       if (!reflexe) continue;
-      if (dansTriangle(q, M, I, pts[contour[P] as number] as P2)) {
-        const angle = Math.atan2(Math.abs(q.y - M.y), q.x - M.x);
-        if (angle < meilleurAngle) (meilleurAngle = angle), (cible = i);
+      if ((q.x === sommetP.x && q.y === sommetP.y) || !dansTriangle(q, M, t1, t2) || !dansSecteur(contour, i, M, pts)) continue;
+      const angle = Math.atan2(Math.abs(q.y - M.y), q.x - M.x);
+      const distance = Math.hypot(q.x - M.x, q.y - M.y);
+      if (angle < meilleurAngle || (angle === meilleurAngle && distance < meilleureDistance)) {
+        meilleurAngle = angle;
+        meilleureDistance = distance;
+        cible = i;
       }
     }
   }
@@ -86,13 +111,43 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
 }
 
 function signeContour(idx: readonly number[], pts: readonly P2[]): number {
+  // Relatif au premier sommet : loin de l'origine, l'aire signée en absolu perd le sens d'une petite trémie.
   let s = 0;
-  for (let i = 0; i < idx.length; i++) {
-    const a = pts[idx[i] as number] as P2;
-    const b = pts[idx[(i + 1) % idx.length] as number] as P2;
-    s += a.x * b.y - b.x * a.y;
-  }
+  for (let i = 1; i + 1 < idx.length; i++) s += aire2(pts[idx[0] as number] as P2, pts[idx[i] as number] as P2, pts[idx[i + 1] as number] as P2);
   return s;
+}
+
+/** Somme des aires des triangles égale à l'aire du contour moins celle des vides, à la précision des nombres près. */
+function recouvrementExact(triangles: readonly number[], nExterieur: number, trous: readonly (readonly Vec3[])[], pts: readonly P2[]): boolean {
+  const aire = (debut: number, n: number): number => {
+    let s = 0;
+    for (let i = 1; i + 1 < n; i++) s += aire2(pts[debut] as P2, pts[debut + i] as P2, pts[debut + i + 1] as P2);
+    return Math.abs(s) / 2;
+  };
+  let nette = aire(0, nExterieur);
+  let debut = nExterieur;
+  for (const t of trous) {
+    nette -= aire(debut, t.length);
+    debut += t.length;
+  }
+  let somme = 0;
+  for (let i = 0; i < triangles.length; i += 3) somme += Math.abs(aire2(pts[triangles[i] as number] as P2, pts[triangles[i + 1] as number] as P2, pts[triangles[i + 2] as number] as P2)) / 2;
+  // Tolérance à l'échelle de la face : carré de sa plus grande distance au premier sommet.
+  const o = pts[0] as P2;
+  const etendue = pts.reduce((m, p) => Math.max(m, (p.x - o.x) ** 2 + (p.y - o.y) ** 2), 0);
+  return Math.abs(somme - nette) <= 1e-9 * etendue;
+}
+
+/** Triangulation d'une face et preuve qu'elle la recouvre exactement. */
+export interface TriangulationFace {
+  /** Triplets d'indices dans la liste concaténée `[...exterieur, ...trous[0], …]`. */
+  readonly triangles: number[];
+  /**
+   * Vrai si la face est recouverte exactement : aucun éventail de secours, aucun triangle retourné, et la somme des
+   * aires des triangles égale l'aire nette (contour moins vides). Faux : les triangles ne servent qu'à l'affichage,
+   * toute mesure qui en dépend est « non évaluée ».
+   */
+  readonly exacte: boolean;
 }
 
 /**
@@ -104,6 +159,12 @@ function signeContour(idx: readonly number[], pts: readonly P2[]): number {
  * aucun triangle retourné : la fonction rend `[]`, ce que l'appelant traite comme un échec de triangulation.
  */
 export function triangulerFace(exterieur: readonly Vec3[], trous: readonly (readonly Vec3[])[], normale?: Vec3, o: { readonly strict?: boolean } = {}): number[] {
+  const { triangles, exacte } = triangulerFaceControlee(exterieur, trous, normale, o);
+  return o.strict && !exacte ? [] : triangles;
+}
+
+/** Même triangulation que `triangulerFace`, avec la preuve de recouvrement exact. */
+export function triangulerFaceControlee(exterieur: readonly Vec3[], trous: readonly (readonly Vec3[])[], normale?: Vec3, o: { readonly strict?: boolean } = {}): TriangulationFace {
   const n = normalize(normale ?? newell(exterieur));
   const { u, w } = baseDuPlan(n);
   const tous: Vec3[] = [...exterieur, ...trous.flat()];
@@ -120,6 +181,7 @@ export function triangulerFace(exterieur: readonly Vec3[], trous: readonly (read
   trousIdx.sort((a, b) => Math.max(...b.map((i) => (pts[i] as P2).x)) - Math.max(...a.map((i) => (pts[i] as P2).x)));
   for (const t of trousIdx) contour = relierTrou(contour, t, pts);
   // Découpe en oreilles.
+  let exacte = true;
   const resultat: number[] = [];
   const reste = [...contour];
   let garde = 0;
@@ -155,8 +217,8 @@ export function triangulerFace(exterieur: readonly Vec3[], trous: readonly (read
       // Aucune oreille (contour dégénéré) : retirer un sommet plat, sinon éventail de secours.
       const plat = reste.findIndex((_, i) => Math.abs(aire2(pts[reste[(i - 1 + reste.length) % reste.length] as number] as P2, pts[reste[i] as number] as P2, pts[reste[(i + 1) % reste.length] as number] as P2)) <= 1e-14);
       if (plat >= 0) reste.splice(plat, 1);
-      else if (o.strict) return [];
       else {
+        exacte = false;
         for (let i = 1; i + 1 < reste.length; i++) resultat.push(reste[0] as number, reste[i] as number, reste[i + 1] as number);
         reste.length = 0;
       }
@@ -164,10 +226,11 @@ export function triangulerFace(exterieur: readonly Vec3[], trous: readonly (read
   }
   if (reste.length === 3) {
     const s = aire2(pts[reste[0] as number] as P2, pts[reste[1] as number] as P2, pts[reste[2] as number] as P2);
-    if (o.strict && s < -1e-14) return []; // dernier triangle retourné : le contour se croisait
+    if (s < -1e-14) exacte = false; // dernier triangle retourné : le contour se croisait
+    // Un dernier triangle plat garde le maillage fermé ; en strict, il est écarté.
     if (!o.strict || s > 1e-14) resultat.push(reste[0] as number, reste[1] as number, reste[2] as number);
   }
-  return resultat;
+  return { triangles: resultat, exacte: exacte && recouvrementExact(resultat, exterieur.length, trous, pts) };
 }
 
 // ————————————————————————————————————————————————————————————— Solide → maillage
@@ -176,6 +239,14 @@ export class PasUnSolide extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PasUnSolide";
+  }
+}
+
+/** Solide fermé dont une face n'a pas pu être triangulée exactement : ni volume ni opération, jamais un nombre faux. */
+export class TriangulationInexacte extends PasUnSolide {
+  constructor(message: string) {
+    super(message);
+    this.name = "TriangulationInexacte";
   }
 }
 
@@ -201,6 +272,16 @@ export function motifNonSolide(m: Modele, occurrence: Id): string | null {
  * cette occurrence-là (une instance d'un composant placé plusieurs fois) ; absente = premier chemin trouvé.
  */
 export function maillageDuSolide(m: Modele, occurrence: Id, matrice?: Matrice4 | null): Maillage {
+  const { maillage, facesNonTriangulees } = maillageDuSolideControle(m, occurrence, matrice);
+  if (facesNonTriangulees.length) throw new TriangulationInexacte(`L'objet ${occurrence} n'est pas mesurable : ${facesNonTriangulees.length} face(s) sans triangulation exacte (${facesNonTriangulees.slice(0, 3).join(", ")}).`);
+  return maillage;
+}
+
+/**
+ * Même maillage, sans refus : `facesNonTriangulees` liste les faces dont les triangles ne recouvrent pas exactement la
+ * surface. Si la liste n'est pas vide, le maillage ne sert qu'à l'affichage et son volume est « non évalué ».
+ */
+export function maillageDuSolideControle(m: Modele, occurrence: Id, matrice?: Matrice4 | null): { readonly maillage: Maillage; readonly facesNonTriangulees: readonly Id[] } {
   const motif = motifNonSolide(m, occurrence);
   if (motif || !estSolide(m, occurrence)) throw new PasUnSolide(`L'objet ${occurrence} n'est pas un solide : ${motif ?? "arêtes non bordées par deux faces"}.`);
   const c = contexte(m, occurrence);
@@ -208,6 +289,7 @@ export function maillageDuSolide(m: Modele, occurrence: Id, matrice?: Matrice4 |
   const positions: number[] = [];
   const triangles: number[] = [];
   const facesParTriangle: number[] = [];
+  const facesNonTriangulees: Id[] = [];
   const materiaux: Record<number, string> = {};
   // Orientation : le volume signé des faces (normale × aire × distance) doit être positif vers l'extérieur.
   let volumeSigne = 0;
@@ -234,7 +316,8 @@ export function maillageDuSolide(m: Modele, occurrence: Id, matrice?: Matrice4 |
     const tous = [...pf.exterieur, ...pf.trous.flat()];
     const base = positions.length / 3;
     for (const p of tous) positions.push(p.x, p.y, p.z);
-    const tri = triangulerFace(pf.exterieur, pf.trous, pf.normale);
+    const { triangles: tri, exacte } = triangulerFaceControlee(pf.exterieur, pf.trous, pf.normale);
+    if (!exacte) facesNonTriangulees.push(pf.f.id);
     // Orientation de chaque triangle selon la normale de la face (vers l'extérieur).
     for (let i = 0; i < tri.length; i += 3) {
       const [ia, ib, ic] = [tri[i] as number, tri[i + 1] as number, tri[i + 2] as number];
@@ -250,7 +333,7 @@ export function maillageDuSolide(m: Modele, occurrence: Id, matrice?: Matrice4 |
     }
     if (pf.f.materiauRecto) materiaux[k] = pf.f.materiauRecto;
   });
-  return { positions, triangles, facesParTriangle, materiaux };
+  return { maillage: { positions, triangles, facesParTriangle, materiaux }, facesNonTriangulees };
 }
 
 // ————————————————————————————————————————————————————————————— Maillage → faces polygonales

@@ -51,6 +51,8 @@ export interface ExportMaillage {
    * exportés comme surfaces, sans volume ; jamais présentés comme étanches (déclaré à l'utilisateur).
    */
   readonly nonEtanches: number;
+  /** Parmi eux, ceux dont une face n'a pas de triangulation exacte (trémies qui se touchent, contour croisé) : non mesurables. */
+  readonly nonMesurables?: number;
 }
 
 /**
@@ -77,8 +79,11 @@ export function maillageFerme(positions: readonly number[], triangles: readonly 
   return true;
 }
 
-/** Non étanches : les maillages qui ne sont ni des solides reconnus, ni fermés par leur topologie (géométrie libre de la racine comprise). */
-const nonEtanchesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !x.solide && !maillageFerme(x.positions, x.triangles)).length;
+/** Non étanches : les maillages qui ne sont ni des solides reconnus, ni fermés par leur topologie (géométrie libre de la racine comprise), ou dont une face n'a pas de triangulation exacte. */
+const nonEtanchesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !x.solide && (!!x.facesNonTriangulees || !maillageFerme(x.positions, x.triangles))).length;
+
+/** Objets dont une face n'a pas de triangulation exacte : déclarés « non mesurables », distincts des surfaces ouvertes. */
+const nonMesurablesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !!x.facesNonTriangulees).length;
 
 /** Wavefront OBJ : sommets `v` (m), faces triangulaires `f` indexées à partir de 1, un `o` par maillage. */
 export function exporterObj(m: Modele, nom = "Planche"): ExportMaillage {
@@ -95,7 +100,7 @@ export function exporterObj(m: Modele, nom = "Planche"): ExportMaillage {
     }
     base += mesh.positions.length / 3;
   }
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }
 
 function normaleTriangle(p: readonly number[], a: number, b: number, c: number): [number, number, number] {
@@ -129,5 +134,5 @@ export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
   };
   for (const mesh of maillages) ecrire(mesh);
   lignes.push(`endsolid ${nomObj(nom)}`);
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }

@@ -4819,6 +4819,7 @@
 "L'exemple d'origine ne change pas": "The original example does not change",
 "L'extrusion ne peut pas être négative.": "The extrusion cannot be negative.",
 "L'objet {0} n'est pas un solide : {1}.": "Object {0} is not a solid: {1}.",
+  "L'objet {0} n'est pas mesurable : {1} face(s) sans triangulation exacte ({2}).": "Object {0} cannot be measured: {1} face(s) without an exact triangulation ({2}).",
 "La balise choisie n'existe plus.": "The chosen tag no longer exists.",
 "La capacité du nom doit être confirmée": "The capacity in the name must be confirmed",
 "La capacité nouvelle doit être inscrite au programme puis testée sur plan.": "The new capacity must be entered in the programme then tested on plan.",

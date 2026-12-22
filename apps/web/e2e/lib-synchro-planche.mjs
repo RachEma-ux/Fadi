@@ -9,9 +9,14 @@
  * « inconnu » quand rien n'a été envoyé depuis l'ouverture de la page), sans délai fixe. Un conflit ou un refus n'est
  * pas un repos : l'attente échoue et la recette le dit.
  */
-export async function attendreSynchroAuRepos(page, { timeout = 30_000 } = {}) {
-  await page.waitForFunction(() => {
-    const etat = document.querySelector("[data-planche-brouillon]");
-    return etat?.getAttribute("data-sauvegarde") === "enregistre" && ["enregistre", "inconnu"].includes(etat.getAttribute("data-serveur") ?? "");
-  }, null, { timeout });
+export async function attendreSynchroAuRepos(page, { timeout = 30_000, envoiAccepte = false } = {}) {
+  // L'élément d'état porte `data-sauvegarde` ; le panneau des versions porte aussi `data-planche-brouillon`, sans lui.
+  // `envoiAccepte` : la page a forcément envoyé son dessin (ouverture d'une Planche, avant de semer un brouillon) ;
+  // « inconnu » n'est alors pas un repos, car l'envoi peut être sur le point de partir (« envoi » n'est annoncé
+  // qu'après la lecture des versions connues).
+  await page.waitForFunction((accepte) => {
+    const etat = document.querySelector("[data-planche-brouillon][data-sauvegarde]");
+    const serveur = etat?.getAttribute("data-serveur") ?? "";
+    return etat?.getAttribute("data-sauvegarde") === "enregistre" && (serveur === "enregistre" || (!accepte && serveur === "inconnu"));
+  }, envoiAccepte, { timeout });
 }

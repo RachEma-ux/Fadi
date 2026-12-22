@@ -17,6 +17,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreDansLaPage } from "./lib-attente.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-filtre-selection";
@@ -43,6 +44,8 @@ async function session(options, nom) {
   await page.goto(`${BASE}/sandbox`);
   await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
   await page.waitForFunction(() => !!window.fadiPlanche);
+  // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+  await attendreSynchroAuRepos(page, { envoiAccepte: true });
   await page.evaluate(
     (v) =>
       new Promise((ok, ko) => {
