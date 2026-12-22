@@ -42,6 +42,7 @@ export * from "./locaux.js";
 export * from "./recherche-locaux.js";
 export * from "./graphe-visite.js";
 export * from "./parcours-visite.js";
+export * from "./surface-definition.js";
 export * from "./metres.js";
 export * from "./metre-classe.js";
 export * from "./metres-nomenclatures.js";
