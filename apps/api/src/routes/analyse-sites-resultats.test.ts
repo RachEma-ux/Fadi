@@ -14,7 +14,7 @@ vi.mock("../middleware/require-auth.js", () => ({
 }));
 vi.mock("./geodata/ratio-spatial.js", () => ({ calculerRatioSpatial: pilote.calcul }));
 vi.mock("./geodata/consultation.js", () => ({ coucheConsultable: pilote.couche }));
-import { empreinteEntrees, studio05ResultatsRouter } from "./studio05-resultats.js";
+import { empreinteEntrees, studio05ResultatsRouter } from "./analyse-sites-resultats.js";
 
 const app = express();
 app.use(express.json());

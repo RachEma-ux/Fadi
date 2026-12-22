@@ -24,7 +24,7 @@ import { relireReference, transactionDiagramme, type Portee } from "../routes/ge
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import {
   lignesResultats05, relireResultat05, type LigneRelue, type MotifRelectureResultat,
-} from "../routes/studio05-resultats.js";
+} from "../routes/analyse-sites-resultats.js";
 
 export type MotifRecitIndisponible = MotifRelecture | "zone_absente" | "zone_divergente" | "resultat_non_enregistre";
 export interface CarteIndisponible { readonly carte: string; readonly genre: CarteRecit["reference"]["genre"]; readonly motif: MotifRecitIndisponible }
