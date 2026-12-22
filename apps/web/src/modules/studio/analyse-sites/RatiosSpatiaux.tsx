@@ -279,13 +279,13 @@ export default function RatiosSpatiaux({
     event.preventDefault();
     if (!choix || !identiteCalcul || course.current.enCours) return;
     definirCalcul({ cle: identiteCalcul, etat: "chargement" });
-    const issue = await course.current.lancer(signal => apiRequest<Mesure>("/geodata/api/ratios-spatiaux", {
+    const issue = await course.current.lancer(async signal => lireMesure(await apiRequest<Mesure>("/geodata/api/ratios-spatiaux", {
       method: "POST", body: JSON.stringify(choix), cache: "no-store", signal,
-    }));
+    }), choix));
     // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
     if (!issue.retenue) return;
     definirCalcul(issue.ok
-      ? { cle: identiteCalcul, etat: "pret", mesure: lireMesure(issue.valeur, choix) }
+      ? { cle: identiteCalcul, etat: "pret", mesure: issue.valeur }
       : { cle: identiteCalcul, etat: "erreur", message: erreurCalcul(issue.erreur) });
   }
 

@@ -40,13 +40,13 @@ export function ProfilTerrain() {
     setProfil(null);
     setAnnule(false);
     setCharge(true);
-    const issue = await course.current.lancer(signal => apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
+    const issue = await course.current.lancer(async signal => qualifierProfilTerrain(await apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
       method: "POST", cache: "no-store", signal,
       body: JSON.stringify({ ...donnees, produit: "MNT" }),
-    }));
+    })));
     // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
     if (!issue.retenue) return;
-    if (issue.ok) setProfil(qualifierProfilTerrain(issue.valeur));
+    if (issue.ok) setProfil(issue.valeur);
     else setErreur(M.profilIndisponible);
     setCharge(false);
   }
