@@ -300,7 +300,9 @@ export function modifierObjetEscalierV2(m: Modele, id: Id, parametres: Parametre
     ...m.annotations?.escaliersV2, [id]: { ...avant, liaison: undefined },
   } } : m.annotations;
   if (!d || !sous || !sous.definitions.has(d.id) || d.genre !== "groupe"
-    || ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)) return echec;
+    || ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)
+    // Données d'extension portées par la définition racine : elles survivent à la réédition, leurs cibles non.
+    || ancreInterne(d.donnees, sous.ids)) return echec;
   for (const autre of Object.values(m.racine.occurrences)) {
     if (autre.id !== occurrence && sous.definitions.has(autre.definition)) return echec;
   }

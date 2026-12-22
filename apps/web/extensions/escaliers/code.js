@@ -73,6 +73,7 @@ var T = {
     // Messages
     nombresInvalides: "Hauteur, nombre de marches, giron et largeur doivent être des nombres positifs.",
     tropDeMarches: "Entre 2 et 40 hauteurs de marche.",
+    marchesEtude: "Entre 3 et 150 hauteurs de marche pour cette forme.",
     tropPeuPourType: "Ce type demande au moins 6 hauteurs de marche (deux volées et le tournant).",
     opGenerer: "Générer un escalier",
     opRegenerer: "Régénérer l'escalier",
@@ -139,6 +140,7 @@ var T = {
     oui: "yes", non: "no",
     nombresInvalides: "Height, number of risers, going and width must be positive numbers.",
     tropDeMarches: "Between 2 and 40 risers.",
+    marchesEtude: "Between 3 and 150 risers for this shape.",
     tropPeuPourType: "This type needs at least 6 risers (two flights and the turn).",
     opGenerer: "Generate a stair",
     opRegenerer: "Regenerate the stair",
@@ -378,7 +380,14 @@ function lireParametres() {
   if(valeurs.epaisseurMarche&&(!(p.epaisseur>0)||p.epaisseur>p.H/p.n))return {erreur:tr("Épaisseur de marche incompatible avec la hauteur de contremarche.","Tread thickness incompatible with riser height.")};
   if(valeurs.rangPalier&&p.type!=="droit"&&(!Number.isInteger(p.rangPalier)||p.rangPalier<2||p.rangPalier>p.n-(p.type==="balance"?4:2)))return {erreur:tr("Répartition des volées invalide.","Invalid flight split.")};
   if((valeurs.profondeurPalier&&!(p.profondeurPalier>0))||(valeurs.videCentral&&!(p.videCentral>=0)))return {erreur:x.nombresInvalides};
+  // Études hélicoïdale et courbe : une rotation déclarée fixe le giron, comme dans le calcul affiché.
+  if(TYPES_SIMULATION_PAQUET.indexOf(p.type)>=0&&lireNombre(valeurs.rotation)>0){
+    var gironRotation=simulationEtudeRadiale(p.type,valeurs).giron;
+    if(gironRotation>0)p.g=gironRotation;
+  }
   if (![p.H, p.n, p.g, p.w].every(function (v) { return Number.isFinite(v) && v > 0; })) return { erreur: x.nombresInvalides };
+  // Bornes du calcul des études (conception v2), distinctes de celles des escaliers générés.
+  if (p.etude) return Number.isSafeInteger(p.n) && p.n >= 3 && p.n <= 150 ? p : { erreur: x.marchesEtude };
   if (p.n !== Math.floor(p.n) || p.n < 2 || p.n > MAX_MARCHES) return { erreur: x.tropDeMarches };
   if (p.type !== "droit" && p.n < 6) return { erreur: x.tropPeuPourType };
   return p;
@@ -1022,7 +1031,8 @@ var exemplesNonTouches = [];
 var retenirValeurs = function (d) {
   var v = d && d.valeurs;
   if (!v || typeof v !== "object") return;
-  Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].slice(0, 120); });
+  // Une saisie de plus de 120 caractères est écartée, comme côté hôte : jamais tronquée en un autre nombre.
+  Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].length <= 120 ? v[k] : ""; });
   // Un document neuf (réouverture par l'icône) envoie d'abord un état vide : il ne remplace jamais la provenance gardée.
   if (Array.isArray(d.exemples) && Object.keys(v).length > 0) {
     exemplesNonTouches = d.exemples.filter(function (k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(valeurs, k); }).slice(0, 40);
