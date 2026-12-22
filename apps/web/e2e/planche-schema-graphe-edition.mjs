@@ -70,7 +70,7 @@ try {
   await graphe.locator('[data-planche-schema-lien="boite:mesure.2"][data-choisi]').waitFor();
   await p.keyboard.press("Delete");
   await lien("boite:mesure.2").waitFor({ state: "detached" });
-  await panneau.locator('[data-planche-schema-erreur="reference"]').waitFor();
+  await panneau.locator('[data-planche-schema-erreur="forme"]').waitFor();
   assert(await panneau.locator("[data-planche-schema-appliquer]").isDisabled());
   // Ctrl+Z : le lien revient (un pas d'annulation du brouillon).
   await p.keyboard.press("Control+z");

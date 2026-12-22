@@ -192,6 +192,16 @@ describe("M1-r1 · liens du graphe", () => {
     expect(RAYON_SOURIS_PX).toBeLessThanOrEqual(8);
     expect(ECART_COLONNES_SCHEMA - LARGEUR_NOEUD_SCHEMA).toBeGreaterThanOrEqual(60);
   });
+  it("un port déjà relié reste atteignable : sa sortie commence un lien, son entrée reçoit celui qu'on glisse", () => {
+    const g = geometrieGrapheSchema(complet().noeuds);
+    for (const l of g.liens) {
+      expect(cibleGrapheSchema(g, { x: l.sx, y: l.sy }, RAYON_SOURIS_PX, "souris")?.genre).toBe("sortie");
+      const entree = { genre: "entree", noeud: l.cible, cle: l.cle };
+      expect(cibleGrapheSchema(g, { x: l.ex, y: l.ey }, RAYON_SOURIS_PX, "souris", true)).toEqual(entree);
+      // Au doigt, 18 px à côté du point : dans la zone de 44 px, le trait voisin ne prend pas la place du port.
+      expect(cibleGrapheSchema(g, { x: l.ex - 17, y: l.ey }, RAYON_TOUCHER_PX, "doigt", true)?.genre).toBe("entree");
+    }
+  });
   it("P1-3 : Défaire ne reprend que le port ; valeur, nom et nœud saisis après le lien restent ; Rétablir le repose", () => {
     const avant = brouillon();
     const apres = relie(avant, "boite", "mesure.2", "hauteur");
