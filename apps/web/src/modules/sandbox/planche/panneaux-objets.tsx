@@ -1825,7 +1825,10 @@ function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lectu
   );
 }
 
+const AFFICHAGES = ["objetsMasques", "geometrieMasquee", "masquerReste", "masquerSemblables", "couleurParBalise", "plansDeCoupe", "axes", "guides"] as const;
+
 export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimerGuides, lecture }: { options: OptionsAffichage; onOptions: (o: Partial<OptionsAffichage>) => void; onReafficher: (quoi: "tout" | "selection" | "dernier") => void; onSupprimerGuides: () => void; lecture: boolean }) {
+  const actifs = AFFICHAGES.filter((cle) => options[cle]).length;
   return (
     <div className="planche-options" data-planche-affichage>
       <h4>{t("planche.affichage.reafficher")}</h4>
@@ -1834,7 +1837,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
         <button type="button" disabled={lecture} onClick={() => onReafficher("selection")} data-planche-reafficher="selection">{t("planche.affichage.selection")}</button>
         <button type="button" disabled={lecture} onClick={() => onReafficher("dernier")} data-planche-reafficher="dernier">{t("planche.affichage.dernier")}</button>
       </div>
-      <h4>{t("planche.affichage.voir")}</h4>
+      <SectionPliable nom="voir" titre={t("planche.affichage.voir")} resume={t(actifs === 0 ? "planche.section.affichages.aucun" : actifs === 1 ? "planche.section.affichages.un" : "planche.section.affichages", { n: String(actifs) })}>
       <Bascule cle="objetsMasques" libelle={t("planche.affichage.objets-masques")} options={options} onOptions={onOptions} />
       <Bascule cle="geometrieMasquee" libelle={t("planche.affichage.geometrie-masquee")} options={options} onOptions={onOptions} />
       <Bascule cle="masquerReste" libelle={t("planche.affichage.masquer-reste")} options={options} onOptions={onOptions} />
@@ -1844,6 +1847,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
       <Bascule cle="axes" libelle={t("planche.affichage.axes")} options={options} onOptions={onOptions} />
       <Bascule cle="guides" libelle={t("planche.affichage.guides")} options={options} onOptions={onOptions} />
       <button type="button" disabled={lecture} onClick={onSupprimerGuides} data-planche-supprimer-guides>{t("planche.affichage.supprimer-guides")}</button>
+      </SectionPliable>
     </div>
   );
 }

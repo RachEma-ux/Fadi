@@ -23,6 +23,16 @@
   flex: none;
 }
 
+.terrain-a10-titre {
+  display: grid;
+  gap: .1rem;
+}
+
+.terrain-a10-titre > small {
+  font-size: .75rem;
+  font-weight: 400;
+}
+
 .terrain-a10-chevron {
   margin-inline-start: auto;
 }

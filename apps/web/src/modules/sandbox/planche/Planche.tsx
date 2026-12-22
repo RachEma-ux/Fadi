@@ -7935,7 +7935,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const etat = t(p.confirmation ? "planche.zones.etat.confirmee" : "planche.zones.etat.proposee");
         return { cle: p.cle, a: p.pied![0]!, b: p.pied![1]!, couleur: AFFICHAGE_GENRE[p.genre].couleur, lettre: AFFICHAGE_GENRE[p.genre].lettre, confirmee: p.confirmation !== null, libelle: `${nomParoi(p, numeroLocal)} : ${t(`planche.zones.genre.${p.genre}`)} (${etat})`, genre: p.genre, choisie: p.cle === paroiChoisie };
       });
-    v.poserZonesThermiques({ zones, parois, onChoisir: (cle) => { setParoiChoisie(cle); setSectionZones("parois"); } });
+    v.poserZonesThermiques({ zones, parois, onChoisir: (cle) => { setParoiChoisie(cle); setSectionZones("parois"); ouvrirSection("parois"); } });
   }, [panneau, paroisTout, localChoisi, paroiChoisie]); // eslint-disable-line react-hooks/exhaustive-deps
   const faceDeLocal = (): { face: string | null; etat: "aucune" | "horizontale" | "inclinee" | "prise" } => {
     const faces = selectionRef.current.filter((x) => hist.present.modele.racine.faces[x]);
@@ -8030,7 +8030,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const facadesOccupeRef = useRef(false);
   const [notePlan, setNotePlan] = useState<string | null>(null);
   const [tourPlan, setTourPlan] = useState(0);
-  const titreMotifsRef = useRef<HTMLHeadingElement | null>(null);
+  const titreMotifsRef = useRef<HTMLDivElement | null>(null);
   const importMotifRef = useRef<HTMLInputElement | null>(null);
   const motifsPlan = Object.values(hist.present.modele.annotations?.motifs ?? {});
   const motifChoisi = motifsPlan.some((x) => x.id === motifChoisiEtat) ? motifChoisiEtat : (motifsPlan[0]?.id ?? null);
@@ -8088,6 +8088,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     if (id === "motifs-hachure") {
       setPanneau("plan-vectoriel");
+      ouvrirSection("motifs-hachure");
       window.setTimeout(() => titreMotifsRef.current?.focus(), 0);
       return;
     }
@@ -22136,6 +22137,7 @@ const MODES: Record<string, CleMessage> = { bascule: "planche.instructeur.mode.b
 function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: string | null }) {
   if (!outil) return <p className="inspecteur-aide">{t("planche.instructeur.aucun")}</p>;
   const etapes = outil.etapes.filter((e) => e.consigne);
+  const touches = new Set(outil.modificateurs.map((m) => m.touche)).size;
   return (
     <div className="instructeur" data-instructeur={outil.id}>
       <p className="instructeur-outil">
@@ -22144,8 +22146,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
       </p>
       {raison && <p className="planche-instructeur-lot" role="note">{raison}</p>}
       {etapes.length > 0 && (
-        <>
-          <h4>{t("planche.instructeur.etapes")}</h4>
+        <SectionPliable nom="operation" titre={t("planche.instructeur.etapes")} resume={t(etapes.length === 1 ? "planche.section.etapes.un" : "planche.section.etapes", { n: String(etapes.length) })}>
           <ol>
             {etapes.map((e, i) => (
               <li key={i}>
@@ -22154,11 +22155,10 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               </li>
             ))}
           </ol>
-        </>
+        </SectionPliable>
       )}
       {outil.modificateurs.length > 0 && (
-        <>
-          <h4>{t("planche.instructeur.modificateurs")}</h4>
+        <SectionPliable nom="touches" titre={t("planche.instructeur.modificateurs")} resume={t(touches === 1 ? "planche.section.touches.un" : "planche.section.touches", { n: String(touches) })}>
           <ul>
             {outil.modificateurs.map((m, i) => (
               <li key={i} data-statut-modificateur={m.statutReleve}>
@@ -22168,13 +22168,12 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               </li>
             ))}
           </ul>
-        </>
+        </SectionPliable>
       )}
       {outil.apresFin && (
-        <>
-          <h4>{t("planche.instructeur.apres")}</h4>
+        <SectionPliable nom="ensuite" titre={t("planche.instructeur.apres")} resume={t("planche.section.apres")}>
           <p>{outil.apresFin}</p>
-        </>
+        </SectionPliable>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
       {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}

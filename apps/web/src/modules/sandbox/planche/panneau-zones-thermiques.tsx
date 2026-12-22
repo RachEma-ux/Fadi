@@ -10,6 +10,7 @@ import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX, type Disponibilite } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { SectionPliable } from "./section-pliable";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
@@ -69,7 +70,7 @@ export function SectionZonesThermiques({
   const sansZone = zoneChoisie === null || lecture;
   return (
     <section className="planche-zones" data-planche-zones={zones.length}>
-      <h4 className="planche-zones-titre">{t("planche.zones.titre")}</h4>
+      <SectionPliable nom="zones-thermiques" titre={t("planche.zones.titre")} alerte={erreur !== null} resume={erreur ? t(`planche.zones.erreur.${erreur}` as never) : t(zones.length === 0 ? "planche.section.zones.aucune" : zones.length === 1 ? "planche.section.zones.un" : "planche.section.zones", { n: String(zones.length) })}>
       {zones.length > 0 && (
         <table className="planche-debit-table planche-locaux-table">
           <thead>
@@ -124,6 +125,7 @@ export function SectionZonesThermiques({
       {choisis.length > 0 && <p className="inspecteur-aide" data-planche-zones-choisis={choisis.length}>{t("planche.zones.choisis", { nombre: String(choisis.length), numeros: choisis.join(", ") })}</p>}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zones-erreur={erreur}>{t(`planche.zones.erreur.${erreur}` as never)}</p>}
       <p className="inspecteur-aide">{t("planche.zones.note")}</p>
+      </SectionPliable>
     </section>
   );
 }
@@ -166,7 +168,7 @@ export function SectionParois({
   const choisie = parois.find((p) => p.cle === paroiChoisie) ?? null;
   return (
     <section className="planche-zones" data-planche-parois={parois.length}>
-      <h4 className="planche-zones-titre">{t("planche.zones.parois")}</h4>
+      <SectionPliable nom="parois" titre={t("planche.zones.parois")} resume={t(parois.length === 1 ? "planche.section.parois.un" : "planche.section.parois", { n: String(parois.length), c: String(parois.filter((p) => p.confirmation === null).length) })}>
       <label className="planche-debit-champ">
         <span>{t("planche.zones.local")}</span>
         <select value={localChoisi ?? ""} onChange={(e) => onChoisirLocal(e.target.value)} data-planche-parois-local>
@@ -224,6 +226,7 @@ export function SectionParois({
         <button type="button" disabled={lecture || !choisie || choisie.confirmation === null} onClick={onRendre} data-planche-parois-rendre>{t("planche.zones.rendre")}</button>
       </div>
       <p className="inspecteur-aide">{t("planche.zones.parois.note")}</p>
+      </SectionPliable>
     </section>
   );
 }
@@ -255,7 +258,7 @@ export function SectionConstructions({
   if (constructions.length === 0) return null;
   return (
     <section className="planche-zones" data-planche-constructions={constructions.length}>
-      <h4 className="planche-zones-titre">{t("planche.zones.constructions")}</h4>
+      <SectionPliable nom="constructions" titre={t("planche.zones.constructions")} alerte={erreur !== null} resume={erreur ? t(`planche.zones.erreur.${erreur}` as never) : t(constructions.length === 1 ? "planche.section.constructions.un" : "planche.section.constructions", { n: String(constructions.length) })}>
       <table className="planche-debit-table planche-locaux-table">
         <thead>
           <tr>
@@ -322,6 +325,7 @@ export function SectionConstructions({
       )}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-constructions-erreur={erreur}>{t(`planche.zones.erreur.${erreur}` as never)}</p>}
       <p className="inspecteur-aide">{t("planche.zones.constructions.note")}</p>
+      </SectionPliable>
     </section>
   );
 }

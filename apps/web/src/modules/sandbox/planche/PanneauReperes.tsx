@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ContexteTravail, type EtatRepereActif, type Modele, disponibiliteCoordonnees, normaliserTexte, referencesRepere, reperesEnregistres, santeRepere } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { SectionPliable } from "./section-pliable";
 import { COINS_TRIADE, type CoinTriade, type PreferencesTriade } from "./triade";
 
 export interface PropsPanneauReperes {
@@ -167,8 +168,8 @@ export function PanneauReperes(p: PropsPanneauReperes) {
         </ul>
       )}
       {erreur && <p className="planche-reperes-erreur" role="alert" data-reperes-panneau-erreur>{erreur}</p>}
-      <fieldset className="planche-reperes-affichage">
-        <legend>{t("planche.reperes.exports")}</legend>
+      <SectionPliable nom="coordonnees-exports" titre={t("planche.reperes.exports")} resume={t(`planche.reperes.exports.${p.coordonneesExport}`)}>
+      <fieldset className="planche-reperes-affichage" aria-label={t("planche.reperes.exports")}>
         {(["modele", "travail", "source", "projete"] as const).map((c) => {
           const motif = disponibiliteCoordonnees(p.modele, c, "obj", p.referenceAltitude ?? null);
           return (
@@ -180,8 +181,9 @@ export function PanneauReperes(p: PropsPanneauReperes) {
           );
         })}
       </fieldset>
-      <fieldset className="planche-reperes-affichage">
-        <legend>{t("planche.reperes.affichage")}</legend>
+      </SectionPliable>
+      <SectionPliable nom="affichage-reperes" titre={t("planche.reperes.affichage")} resume={t(p.axesVisibles ? (p.triade.visible ? "planche.section.reperes.axes-triade" : "planche.section.reperes.axes") : p.triade.visible ? "planche.section.reperes.triade" : "planche.section.reperes.rien")}>
+      <fieldset className="planche-reperes-affichage" aria-label={t("planche.reperes.affichage")}>
         <label>
           <input type="checkbox" checked={p.axesVisibles} onChange={(e) => p.onAxes(e.target.checked)} data-reperes-axes-visibles />
           {t("planche.reperes.affichage.axes")}
@@ -210,6 +212,7 @@ export function PanneauReperes(p: PropsPanneauReperes) {
           {t("planche.reperes.affichage.export")}
         </label>
       </fieldset>
+      </SectionPliable>
     </div>
   );
 }
