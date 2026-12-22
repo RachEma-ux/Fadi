@@ -190,6 +190,8 @@ try {
       const o = Object.values(m.racine.occurrences).find(x=>m.definitions[x.definition]?.nom === n);
       return o && [o.transformation[3], o.transformation[7], o.transformation[11]];
     },nomDefinition);
+    // Le menu se replie juste après la lecture du modèle : viser avant, c'est viser le menu.
+    await tel.locator("[data-planche-menu-item='ouvrir']").waitFor({ state:"hidden" });
     const [x,y,z] = await place.jsonValue();
     const cible = await pointVisiblePlanche(tel,{ x:x+0.0095, y, z:z+0.4 });
     await tel.touchscreen.tap(cible.x,cible.y);
