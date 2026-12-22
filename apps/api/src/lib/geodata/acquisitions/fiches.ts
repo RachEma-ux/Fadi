@@ -20,6 +20,8 @@ export interface FicheResolue extends FicheApprouvee {
   readonly connecteur?: Connecteur;
   readonly prix?: boolean;
   readonly empreinteFiche: string | null;
+  /** Nom de la source écrit dans la fiche relue ; absent : non évalué. */
+  readonly titre?: string;
   /** Adresse construite depuis la fiche relue (`https://` seulement) ; null : aucune sortie réseau. */
   readonly adresse: string | null;
   /** Fiche de terrain validée (cible `terrain`), sinon null. */
@@ -63,7 +65,7 @@ export function resoudreFicheTerrain(nom: string, dossier: string | null = dossi
   const empreinte = sha256(octets);
   return {
     trouvee: true, versionRef: `terrain:${nom}@${empreinte}`, methode: a.methode, droits: d.droits,
-    empreinteFiche: empreinte, adresse, declarationTerrain: d, fichiersLivres: [],
+    empreinteFiche: empreinte, titre: d.titre, adresse, declarationTerrain: d, fichiersLivres: [],
   };
 }
 
@@ -99,6 +101,7 @@ export function resoudreFicheQualifiee(nom: string, dossier: string | null = dos
     trouvee: true, versionRef: `fiche-qualifiee:${nom}@${empreinte}`, methode, droits: lireDroits(version["droits"]),
     ...(connecteur ? { connecteur } : {}),
     prix: fiche["theme"] === "prix-immobiliers" || Object.hasOwn(version["annexes"] ?? {}, "prixPublies"),
+    ...(typeof fiche["titre"] === "string" && fiche["titre"].trim() ? { titre: fiche["titre"].trim() } : {}),
     empreinteFiche: empreinte, adresse: methode === "adresse" ? https(version["url"]) : null, declarationTerrain: null,
     fichiersLivres: toutLivre ? livres : [],
   };

@@ -43,7 +43,7 @@ async function exiger(req: Request, res: Response, ...une: Capacite[]): Promise<
 
 /** Réponse d'un plan : motifs en code et en clair (libellés du modèle). */
 const vuePlan = (p: LignePlan, messageEchec?: string | null) => ({
-  id: p.id, source: p.source_id, cible: { type: p.cible_type, fiche: p.cible_fiche }, versionVisee: p.version_visee, activation: p.activation_id,
+  id: p.id, source: p.source_id, titre: resoudreFiche({ type: p.cible_type, fiche: p.cible_fiche }).titre ?? null, cible: { type: p.cible_type, fiche: p.cible_fiche }, versionVisee: p.version_visee, activation: p.activation_id,
   modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
   budget: { octets: Number(p.budget_octets), requetes: p.budget_requetes }, dureeCacheSecondes: p.duree_cache_s,
   etat: p.etat, raisonEchec: p.etat === "echoue" ? raisonEchecPlan(messageEchec) : null, motifs: p.motifs, libelles: p.motifs.map((m) => libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)),

@@ -258,6 +258,15 @@ export const polygoneEmprise = (e: readonly [number, number, number, number]) =>
 /** Distance au format français (m sous 1 km, km au-delà). */
 export const distanceFr = (m: number) => (m < 1000 ? `${nombreFr(m, m < 10 ? 1 : 0)} m` : `${nombreFr(m / 1000, 2)} km`);
 
+/** Étendue « début – fin » : une seule unité et la même précision aux deux bouts, celles de la fin. */
+export function etendueFr(debut: number, fin: number): string {
+  if (debut === fin) return distanceFr(fin);
+  const [facteur, unite] = fin < 1000 ? [1, "m"] as const : [1000, "km"] as const;
+  const ecrire = (d: number) => [debut, fin].map((x) => `${nombreFr(x / facteur, d)} ${unite}`) as [string, string];
+  const [a, b] = ecrire(fin < 10 ? 1 : fin < 1000 ? 0 : 2);
+  return a === b ? ecrire(fin < 1000 ? 1 : 3).join(" – ") : `${a} – ${b}`;
+}
+
 /**
  * Message de couverture de la vue (plan TER-05) : aucun jeu publié, ou seulement un modèle régional / mondial (aucun levé
  * local) ; null quand un levé local recoupe la vue. Lecture par l'emprise des couvertures (indicative, jamais une valeur).

@@ -88,19 +88,20 @@ export function VueContextePoint({ e, onRelire }: { e: EtatContextePoint; onReli
   );
 }
 
-export function ContextePoint({ lon, lat }: { lon: number; lat: number }) {
+/** `onEtat` (stable) reçoit chaque état lu : la ligne d'ensemble du volet compte ces rubriques avec les autres. */
+export function ContextePoint({ lon, lat, onEtat }: { lon: number; lat: number; onEtat?(e: EtatContextePoint): void }) {
   const [lu, setLu] = useState<{ lon: number; lat: number; e: EtatContextePoint } | null>(null);
   const [essai, setEssai] = useState(0);
   useEffect(() => {
     let courant = true;
-    const poser = (e: EtatContextePoint) => { if (courant) setLu({ lon, lat, e }); };
+    const poser = (e: EtatContextePoint) => { if (courant) { setLu({ lon, lat, e }); onEtat?.(e); } };
     poser({ etat: "chargement" });
     api.contextePoint(lon, lat).then(
       (contexte) => poser({ etat: "ok", contexte }),
       (x: unknown) => poser({ etat: "erreur", message: x instanceof ErreurGeoData ? x.message : "Lecture impossible pour l'instant." }),
     );
     return () => { courant = false; };
-  }, [lon, lat, essai]);
+  }, [lon, lat, essai, onEtat]);
   // Les valeurs d'un autre lieu ne restent jamais affichées, même le temps d'un rendu.
   const e: EtatContextePoint = lu && lu.lon === lon && lu.lat === lat ? lu.e : { etat: "chargement" };
   return <VueContextePoint e={e} onRelire={() => setEssai((n) => n + 1)} />;

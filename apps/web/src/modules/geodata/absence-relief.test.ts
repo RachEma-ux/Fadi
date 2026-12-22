@@ -1,3 +1,4 @@
+import { etendueFr } from "./terrain-ops";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { libelleNonEvalue } from "@parcours/geodata-model";
@@ -25,7 +26,7 @@ describe("O50 : point sans relief", () => {
   it("écrit une ligne par cause, avec son icône et ses distances", () => {
     const html = renderToStaticMarkup(createElement(LacunesProfil, { points: profil }));
     expect(html.match(/<p /g)).toHaveLength(3);
-    expect(html).toMatch(/data-gd-absence-icone="hors-emprise".*Hors de l&#x27;emprise des reliefs publiés :.*0,0 m – 10 m ; 40 m/);
+    expect(html).toMatch(/data-gd-absence-icone="hors-emprise".*Hors de l&#x27;emprise des reliefs publiés :.*0 m – 10 m ; 40 m/);
     expect(html).toMatch(/data-gd-absence-icone="sans-donnee".*sans donnée :.*20 m/);
     expect(html).toMatch(/data-gd-absence-icone="calcul-interdit".*interdit de calcul :.*50 m/);
     expect(renderToStaticMarkup(createElement(LacunesProfil, { points: [point(0, 1)] }))).toBe("");
@@ -49,5 +50,13 @@ describe("O50 : point sans relief", () => {
       "Sans donnée : un relief publié s'étend jusqu'à ce point, mais n'y donne aucune altitude (jamais estimée).",
       "Interdit de calcul : un relief publié s'étend jusqu'à ce point, mais ses droits n'autorisent pas à y lire une altitude.",
     ]) expect(t.traduire(x), x).not.toBe(x);
+  });
+
+  it("écrit une étendue avec la même unité et la même précision aux deux bouts", () => {
+    expect(etendueFr(0, 50)).toBe("0 m – 50 m");
+    expect(etendueFr(0, 5)).toBe("0,0 m – 5,0 m");
+    expect(etendueFr(400, 1200)).toBe("0,40 km – 1,20 km");
+    expect(etendueFr(50.1, 50.4)).toBe("50,1 m – 50,4 m");
+    expect(etendueFr(40, 40)).toBe("40 m");
   });
 });

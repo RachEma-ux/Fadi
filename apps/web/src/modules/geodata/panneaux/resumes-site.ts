@@ -5,7 +5,7 @@
  * écrits à la française (`formatNombre`) : le traducteur de l'interface passe le tout en anglais, nombres compris.
  * Les noms lus en base (territoires) sont des données : `traduire: false`.
  */
-import { formatNombre, libelleNonEvalue, type LectureSite, type MotifNonEvalue, type Rubrique } from "@parcours/geodata-model";
+import { formatNombre, libelleNonEvalue, type ContextePoint, type LectureSite, type MotifNonEvalue, type Rubrique } from "@parcours/geodata-model";
 
 /** `alerte` : partie montrée en badge d'alerte (« Source provisoire »), lisible section pliée. */
 export interface PartieResume { readonly texte: string; readonly traduire: boolean; readonly alerte?: boolean }
@@ -94,9 +94,15 @@ export function resumesSite(l: LectureSite): Record<CleRubrique, ResumeSite> {
   };
 }
 
-/** Ligne d'ensemble : combien de rubriques sont évaluées à cet endroit. */
-export function resumeEnsemble(l: LectureSite): string {
-  const rs = [l.unites, l.indicateurs, l.services, l.prix, l.grilles, l.terrain, l.parcelle];
+/**
+ * Ligne d'ensemble : combien de rubriques sont évaluées à cet endroit, « Environnement et population » compris. `contexte`
+ * null : sa lecture a échoué, ses six rubriques comptent comme non évaluées.
+ */
+export function resumeEnsemble(l: LectureSite, contexte: ContextePoint | null): string {
+  const c = contexte;
+  const nonLue = { etat: "non-evaluee" } as const;
+  const rs = [l.unites, l.indicateurs, l.services, l.prix, l.grilles, l.terrain, l.parcelle,
+    ...(c ? [c.occupationSol, c.population, c.bruit, c.risques, c.roseDesVents, c.temperature] : Array.from({ length: 6 }, () => nonLue))];
   const ev = rs.filter((r) => r.etat === "evaluee").length;
   return ev === 0 ? `Aucune rubrique évaluée sur ${nombre(rs.length)}`
     : `${compter(ev, "rubrique évaluée", "rubriques évaluées")} sur ${nombre(rs.length)}`;

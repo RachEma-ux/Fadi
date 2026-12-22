@@ -11,7 +11,7 @@
 import { TransmissionK1 } from "./TransmissionK1";
 import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ContextePoint } from "./ContextePoint";
+import { ContextePoint, type EtatContextePoint } from "./ContextePoint";
 import { PliSite } from "./PliSite";
 import { resumeEnsemble, resumeLireLieu, resumesSite, type CleRubrique, type ResumeSite } from "./resumes-site";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
@@ -44,7 +44,7 @@ function RubriqueSite<T>({ id, titre, r, resume, plis, rendu }: {
   id: CleRubrique; titre: string; r: Rubrique<T>; resume: ResumeSite; plis: Plis; rendu(v: T): ReactNode;
 }) {
   return (
-    <PliSite id={id} titre={titre} resume={resume} ouvert={plis.ouvert(id)} basculer={() => plis.basculer(id)} classe="gd-site-rubrique"
+    <PliSite id={id} titre={titre} resume={resume} ouvert={plis.ouvert(id)} basculer={() => plis.basculer(id)} classe="gd-site-rubrique" resumeSiPlie={r.etat !== "evaluee" || id === "terrain"}
       attributs={{ "data-gd-site-rubrique": id, "data-gd-site-etat": r.etat }}>
       {r.etat === "evaluee" ? (
         <>
@@ -92,6 +92,7 @@ export function VoletSite(p: {
     (cible.champ === "lon" ? champLon : champLat).current?.focus();
     setCible(null);
   }, [cible]);
+  const [contexte, setContexte] = useState<EtatContextePoint>({ etat: "chargement" });
   const s = p.site;
   const resumes = s?.etat === "ok" ? resumesSite(s.lecture) : null;
   return (
@@ -107,7 +108,7 @@ export function VoletSite(p: {
       {s?.etat === "chargement" && <p role="status" className="gd-discret">Lecture de la base…</p>}
       {s?.etat === "ok" && (
         <>
-          <p className="gd-site-ensemble" data-gd-site-ensemble>{resumeEnsemble(s.lecture)}</p>
+          <p className="gd-site-ensemble" data-gd-site-ensemble>{contexte.etat === "chargement" ? "Lecture de la base…" : resumeEnsemble(s.lecture, contexte.etat === "ok" ? contexte.contexte : null)}</p>
           <RubriqueSite id="unites" titre="Territoires" r={s.lecture.unites} resume={resumes!.unites} plis={plis} rendu={(us) => (
             <ul className="gd-liste-simple">{us.map((u) => <li key={`${u.rang}:${u.code}`}><span translate="no">{u.nom}</span> <span className="gd-discret" translate="no">{`(${u.code})`}</span></li>)}</ul>
           )} />
@@ -137,7 +138,7 @@ export function VoletSite(p: {
           )} />
           <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude data-gd-site-nombre>{`${formatNombre(t.altitude, 1)} m`}</p>} />
           <RubriqueSite id="parcelle" titre="Parcelle, urbanisme, foncier, risques" r={s.lecture.parcelle} resume={resumes!.parcelle} plis={plis} rendu={() => null} />
-          <ContextePoint lon={s.lieu.lon} lat={s.lieu.lat} />
+          <ContextePoint lon={s.lieu.lon} lat={s.lieu.lat} onEtat={setContexte} />
           <div className="gd-actions">
             <button type="button" onClick={() => p.onLire(s.lieu)} data-gd-site-relire>Relire</button>
             <button type="button" onClick={async () => setCopie(await p.onCopierReference())} data-gd-site-copier-reference>Copier la référence du site</button>

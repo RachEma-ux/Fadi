@@ -22317,5 +22317,8 @@
 "Non renseigné en base ou dans la fiche archivée : {0}": "Not filled in, in the database or in the archived record: {0}",
 "Discordance entre la base et la fiche archivée : {0}": "Mismatch between the database and the archived record: {0}",
 "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
-"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
+"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
+"Annuler le plan": "Cancel plan",
+"Reprendre le plan": "Resume plan",
+"Nom de la source non évalué": "Source name not evaluated"
 }

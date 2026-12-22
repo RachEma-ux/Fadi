@@ -12,10 +12,12 @@ export function TexteResume({ parties }: { parties: readonly PartieResume[] }) {
     : p.traduire ? <span key={i}>{p.texte}</span> : <span key={i} translate="no">{p.texte}</span>)}</>;
 }
 
-export function PliSite({ id, titre, resume, ouvert, basculer, classe, attributs, children }: {
+export function PliSite({ id, titre, resume, ouvert, basculer, classe, attributs, resumeSiPlie, children }: {
   id: string; classe?: string; titre: string; resume: ResumeSite; ouvert: boolean; basculer(): void;
   /** Attributs de la section hôte (repères de recette existants). */
   attributs?: Record<`data-${string}`, string>;
+  /** Le corps ouvert redit le résumé : il ne se montre alors que section pliée. */
+  resumeSiPlie?: boolean;
   children: ReactNode;
 }) {
   const corps = useId();
@@ -26,7 +28,7 @@ export function PliSite({ id, titre, resume, ouvert, basculer, classe, attributs
           <span className="gd-pli-chevron"><IconeTabler nom="chevron-right" /></span>
           <span className="gd-pli-texte">
             <span className="gd-pli-titre">{titre}</span>
-            <span className="gd-pli-resume" data-ton={resume.ton} data-gd-pli-resume={id}><TexteResume parties={resume.parties} /></span>
+            <span className="gd-pli-resume" data-ton={resume.ton} data-gd-pli-resume={id} hidden={!!resumeSiPlie && ouvert}><TexteResume parties={resume.parties} /></span>
           </span>
         </button>
       </h3>

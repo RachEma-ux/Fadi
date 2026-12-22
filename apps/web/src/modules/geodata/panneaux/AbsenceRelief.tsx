@@ -6,7 +6,7 @@
  */
 import type { AbsenceRelief } from "@parcours/geodata-model";
 import type { ProfilRecu } from "../client";
-import { distanceFr, lacunesParCause } from "../terrain-ops";
+import { etendueFr, lacunesParCause } from "../terrain-ops";
 
 export const LIBELLES_ABSENCE: Readonly<Record<AbsenceRelief, string>> = { "hors-emprise": "Hors de l'emprise", "sans-donnee": "Sans donnée", "calcul-interdit": "Interdit de calcul" };
 
@@ -35,7 +35,6 @@ const TITRES: readonly (readonly [AbsenceRelief | null, string])[] = [
   ["calcul-interdit", "Relief publié, mais interdit de calcul :"],
   [null, "Lacunes (hors couverture ou sans valeur) :"],
 ];
-const etendue = (debut: number, fin: number) => (debut === fin ? distanceFr(debut) : `${distanceFr(debut)} – ${distanceFr(fin)}`);
 
 /** Parties du profil sans altitude, une ligne par cause ; rien si le profil est complet. */
 export function LacunesProfil({ points }: { points: ProfilRecu["points"] }) {
@@ -47,7 +46,7 @@ export function LacunesProfil({ points }: { points: ProfilRecu["points"] }) {
         const l = lacunes.filter((x) => x.cause === cause);
         return l.length > 0 && (
           <p key={titre} className="gd-alerte" data-gd-absence={cause ?? "inconnue"}>
-            {cause && <Marque cause={cause} />}<span>{titre}</span> <span>{l.map((x) => etendue(x.debut, x.fin)).join(" ; ")}</span>
+            {cause && <Marque cause={cause} />}<span>{titre}</span> <span>{l.map((x) => etendueFr(x.debut, x.fin)).join(" ; ")}</span>
           </p>
         );
       })}
