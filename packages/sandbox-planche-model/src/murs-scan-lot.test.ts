@@ -28,7 +28,7 @@ function fixture() {
   const fond = importerFond(n.modele, { nom: "relevé", image: "data:image/png;base64,AAAA", largeurPx: 400, hauteurPx: 200, altitude: ALTITUDE });
   if (!fond.ok) throw new Error(fond.erreur);
   const m = modifierAnnotations(fond.modele, (a) => { a.fonds[fond.id] = { ...a.fonds[fond.id]!, cale: true, pose: POSE }; }).modele;
-  const q: ReglagesLotMursScan = { niveau: n.id, hauteur: 3.5, baie: { hauteur: 1.2, allege: 0.9, vantaux: 2 }, dxf: [] };
+  const q: ReglagesLotMursScan = { niveau: n.id, hauteur: 3.5, vantaux: 2, cotesScan: {}, dxf: [] };
   return { m, q, fond: fond.id, rdc: n0.id, n1: n.id };
 }
 
@@ -66,7 +66,9 @@ describe("F07.R-b : lot d’étage et ouvertures qualifiées depuis les calques 
     const w2 = r.modele.annotations!.murs![r.murs.m2!]!;
     expect(r.modele.racine.occurrences[w1.occurrence]?.niveau).toBe(n1);
     expect(r.modele.racine.occurrences[w2.occurrence]?.niveau).toBe(n1);
-    const porte = w1.baies?.find((b) => b.hauteur === 2.14)!;
+    // L'ouverture vue par les deux sources n'est posée qu'une fois, aux cotes qualifiées du DXF.
+    expect(w1.baies?.map((b) => [b.hauteur, b.allege])).toEqual([[2.14, 0], [2.14, 0]]);
+    const porte = w1.baies!.find((b) => b.distance < 2)!;
     expect(porte.genre).toBe("porte");
     expect(porte.largeur).toBeCloseTo(1.05);
     expect(porte.distance).toBeCloseTo(0.945);
@@ -74,6 +76,44 @@ describe("F07.R-b : lot d’étage et ouvertures qualifiées depuis les calques 
     expect(fenetre).toMatchObject({ genre: "fenetre", hauteur: 1.7, allege: 0.8 });
     expect(fenetre.largeur).toBeCloseTo(1.533);
     expect(w2.axe[0]!.z).toBe(ALTITUDE);
+  });
+
+  it("dit que la hauteur du DXF et celle du scan se contredisent, et ne pose rien ; égales, une seule baie", () => {
+    const { m, fond, q } = fixture();
+    const portes = groupe(m, "Portes", [[p(150, 20), p(190, 20)]]);
+    const ps = [prop("m1", 20, [{ genre: "porte", distance: 3.15, largeur: 0.84 }])];
+    const lot = (scan?: number) => preparerLotMursScan(portes.modele, fond, ps, {
+      ...q, cotesScan: scan === undefined ? {} : { porte: { hauteur: scan, allege: 0 } }, dxf: [{ groupe: portes.id, genre: "porte", hauteur: 2.04, allege: 0 }],
+    });
+    const conflit = lot(2.3);
+    expect(conflit).toMatchObject({ ok: false, rapport: [{ source: "dxf", motif: "cotes-contradictoires", cotes: { dxf: { hauteur: 2.04, allege: 0 }, scan: { hauteur: 2.3, allege: 0 } } }] });
+    expect(conflit).not.toHaveProperty("modele");
+    for (const scan of [undefined, 2.04]) {
+      const r = lot(scan);
+      if (!r.ok) throw new Error("le DXF qualifie l'ouverture");
+      expect(r.rapport.map((l) => l.motif)).toEqual(["doublon-raster"]);
+      expect(r.modele.annotations!.murs![r.murs.m1!]!.baies).toEqual([expect.objectContaining({ hauteur: 2.04, allege: 0 })]);
+    }
+  });
+
+  it("une ouverture vue par le scan seul attend sa hauteur : sans saisie, le mur reste plein et le rapport le dit", () => {
+    const { m, fond, q } = fixture();
+    const ps = [prop("m1", 20, [{ genre: "porte", distance: 1, largeur: 0.9 }, { genre: "fenetre", distance: 3, largeur: 1.2 }])];
+    const r = preparerLotMursScan(m, fond, ps, { ...q, cotesScan: { fenetre: { hauteur: 1.2, allege: 0.9 } } });
+    if (!r.ok) throw new Error("le mur est posé");
+    expect(r.rapport).toEqual([{ source: "raster", id: "m1/1", genre: "porte", motif: "cotes-scan-absentes", position: expect.any(Object) }]);
+    expect(r.rapport[0]!.position!.x).toBeCloseTo(p(1.45 / POSE.echelle, 20).x, 9);
+    expect(r.modele.annotations!.murs![r.murs.m1!]!.baies).toEqual([expect.objectContaining({ genre: "fenetre", hauteur: 1.2, allege: 0.9 })]);
+  });
+
+  it("deux traits DXF pour une même ouverture du scan : aucun ne la qualifie", () => {
+    const { m, fond, q } = fixture();
+    const portes = groupe(m, "Portes", [[p(150, 20), p(190, 20)], [p(150, 21), p(190, 21)]]);
+    const r = preparerLotMursScan(portes.modele, fond, [prop("m1", 20, [{ genre: "porte", distance: 3.15, largeur: 0.84 }])], {
+      ...q, dxf: [{ groupe: portes.id, genre: "porte", hauteur: 2.04, allege: 0 }],
+    });
+    expect(r).toMatchObject({ ok: true, baies: [] });
+    expect(r.rapport.map((l) => l.motif)).toEqual(["chevauchement", "chevauchement", "cotes-scan-absentes"]);
   });
 
   it("compose deux insertions d’un même bloc DXF sous le calque sans confondre leurs arêtes partagées", () => {

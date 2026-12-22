@@ -15729,7 +15729,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // --- Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette c1-suite-5b-scan.png) -------
   const [scanReglages, setScanReglages] = useState({ epaisseurMin: "0,08", epaisseurMax: "0,50", longueur: "0,50" });
   const [saisieLotScan, setSaisieLotScan] = useState({
-    actif: false, niveau: "", porte: "", fenetre: "", hauteurMur: "", hauteurPorte: "", hauteurFenetre: "", allege: "",
+    actif: false, niveau: "", porte: "", fenetre: "", hauteurMur: "", hauteurPorte: "", hauteurFenetre: "", allege: "", hauteurPorteScan: "", hauteurFenetreScan: "", allegeScan: "",
   });
   const [lotScanDecide, setLotScanDecide] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; curseur: string | null } | null>(null);
   const [lotScanTermine, setLotScanTermine] = useState<{
@@ -15822,8 +15822,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (h === null || h <= 0 || a === null || a < 0) return null;
       dxf.push({ groupe: saisieLotScan.fenetre, genre: "fenetre", hauteur: h, allege: a });
     }
-    const b = parametresBaie ?? { hauteur: 0, allege: 0, vantaux: 1 as const };
-    return { niveau: saisieLotScan.niveau, hauteur, baie: { hauteur: b.hauteur, allege: b.allege, vantaux: b.vantaux }, dxf };
+    // Ouvertures du scan : leurs cotes se saisissent ici ; celles de la barre Baie ne sont pas reprises en silence.
+    const hp = lireNombreSaisi(saisieLotScan.hauteurPorteScan), hf = lireNombreSaisi(saisieLotScan.hauteurFenetreScan), af = lireNombreSaisi(saisieLotScan.allegeScan);
+    const cotesScan = {
+      ...(hp !== null && hp > 0 ? { porte: { hauteur: hp, allege: 0 } } : {}),
+      ...(hf !== null && hf > 0 && af !== null && af >= 0 ? { fenetre: { hauteur: hf, allege: af } } : {}),
+    };
+    return { niveau: saisieLotScan.niveau, hauteur, vantaux: parametresBaie?.vantaux ?? (1 as const), cotesScan, dxf };
   };
   const lotScanReglages = lireReglagesLotScan();
   const traceScan = issueScanCourante?.genre === "fini" ? issueScanCourante.resultat.traces : undefined;
@@ -15836,7 +15841,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...(traceScan ? { traces: traceScan } : {}),
       rejetes: listeLotScan.filter((p) => rejete[p.id] === "rejete"),
     });
-  }, [saisieLotScan, fondScan?.id, propositionsScan, traceScan, issueScanCourante, parametresBaie?.hauteur, parametresBaie?.allege, parametresBaie?.vantaux, lotScanCourant, lotScanDejaPose, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [saisieLotScan, fondScan?.id, propositionsScan, traceScan, issueScanCourante, parametresBaie?.vantaux, lotScanCourant, lotScanDejaPose, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
   const scanLotPret = !!apercuLotScan?.ok && !!listeLotScan && !propositionCourante && !readOnly;
   const appliquerLotScan = () => {
     if (!scanLotPret || !fondScan || !cleScan || !listeLotScan || !lotScanReglages) return;
@@ -20232,6 +20237,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   niveaux: niveaux.map((n) => ({ id: n.id, nom: n.nom })),
                   groupes: saisieLotScan.actif ? groupesSourcesScan(hist.present.modele) : [],
                   rapport: lotScanDejaPose ? lotScanTermine?.rapport ?? [] : apercuLotScan?.rapport ?? [],
+                  genresScan: [...new Set((listeLotScan ?? []).flatMap((p) => p.baies.map((b) => b.genre)))],
                   pret: scanLotPret,
                   modifier: modifierLotScan,
                   appliquer: appliquerLotScan,

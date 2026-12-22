@@ -505,7 +505,7 @@ export interface SourceDxfScan {
 export type MotifRapportScan =
   | "trait-non-repris" | "rejet-volontaire" | "fond" | "niveau" | "hauteur-mur" | "groupe-absent"
   | "groupe-double" | "cotes" | "trait-non-qualifie" | "sans-mur" | "mur-ambigu"
-  | "doublon-raster" | "doublon-existant" | "chevauchement" | "mur-verrouille"
+  | "cotes-scan-absentes" | "cotes-contradictoires" | "doublon-raster" | "doublon-existant" | "chevauchement" | "mur-verrouille"
   | "mur-deja-present" | "mur-refuse" | "baie-refusee" | "repris";
 
 export interface LigneRapportScan {
@@ -516,10 +516,20 @@ export interface LigneRapportScan {
   readonly position?: PositionPlan;
   readonly genre?: BaieScan["genre"];
   readonly detail?: string;
+  /** Cotes verticales des deux sources, quand elles se contredisent. */
+  readonly cotes?: { readonly dxf: CotesBaieScan; readonly scan: CotesBaieScan };
 }
 
-export interface ReglagesLotMursScan extends Omit<ParametresAcceptationScan, "niveau"> {
+export type CotesBaieScan = NonNullable<BaieScan["coteVerticale"]>;
+
+export interface ReglagesLotMursScan extends Omit<ParametresAcceptationScan, "niveau" | "baie"> {
   readonly niveau: Id;
+  readonly vantaux: 1 | 2;
+  /**
+   * Cotes saisies pour les ouvertures vues par le scan seul, par genre. Une image n'en donne aucune : sans saisie,
+   * l'ouverture n'est pas posée et le rapport le dit ; celles de la barre Baie ne sont jamais reprises.
+   */
+  readonly cotesScan: { readonly [G in BaieScan["genre"]]?: CotesBaieScan };
   readonly dxf: readonly SourceDxfScan[];
   readonly traces?: readonly TraceNonRepriseScan[];
   /** Ces décisions sont affichées dans le rapport sans être traitées comme des défauts de reconnaissance. */
@@ -647,7 +657,10 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
   }
 
   let sourceInvalide = false;
-  const ajout: { axe: AxeLotScan; baie: BaieScan; ligne: Omit<LigneRapportScan, "motif"> }[] = [];
+  let contradiction = false;
+  /** Ouvertures du scan tenues par le trait DXF qui les qualifie : une seule baie, celle du DXF. */
+  const remplacees = new Set<unknown>();
+  const ajout: { axe: AxeLotScan; baie: BaieScan; ligne: Omit<LigneRapportScan, "motif">; double?: true }[] = [];
   for (const source of q.dxf) {
     const o = m.racine.occurrences[source.groupe];
     const def = o && m.definitions[o.definition];
@@ -732,7 +745,18 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
         const meme = touches.length === 1 && touches[0]!.genre === candidat.baie.genre &&
           Math.abs(touches[0]!.distance - candidat.baie.distance) <= toleranceDoublon &&
           Math.abs(touches[0]!.distance + touches[0]!.largeur - candidat.baie.distance - candidat.baie.largeur) <= toleranceDoublon;
-        rapport.push({ ...ligne, motif: meme ? candidat.axe.proposition ? "doublon-raster" : "doublon-existant" : "chevauchement" });
+        if (!meme || !candidat.axe.proposition) {
+          rapport.push({ ...ligne, motif: meme ? "doublon-existant" : "chevauchement" });
+          return;
+        }
+        const scan = q.cotesScan[source.genre], dxf = candidat.baie.coteVerticale!;
+        if (scan && (Math.abs(scan.hauteur - dxf.hauteur) > TOLERANCE_ALTIMETRIQUE_SCAN || Math.abs(scan.allege - dxf.allege) > TOLERANCE_ALTIMETRIQUE_SCAN)) {
+          contradiction = true;
+          rapport.push({ ...ligne, motif: "cotes-contradictoires", cotes: { dxf, scan } });
+          return;
+        }
+        remplacees.add(touches[0]);
+        ajout.push({ ...candidat, double: true });
         return;
       }
       ajout.push(candidat);
@@ -741,6 +765,8 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
   const compatibles = ajout.filter((c) => {
     if (!ajout.some((autre) => c !== autre && c.axe.id === autre.axe.id && recouvreScan(c.baie, autre.baie))) return true;
     rapport.push({ ...c.ligne, motif: "chevauchement" });
+    // Deux traits pour la même ouverture du scan : aucun des deux ne la qualifie.
+    if (c.double) for (const b of c.axe.baies) if (recouvreScan(b, c.baie)) remplacees.delete(b);
     return false;
   });
   const parMur = new Map<Id, typeof compatibles>();
@@ -748,7 +774,8 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
     const ps = parMur.get(c.axe.id);
     if (ps) ps.push(c);
     else parMur.set(c.axe.id, [c]);
-    ouvertures.push({
+    if (c.double) rapport.push({ ...c.ligne, motif: "doublon-raster" });
+    else ouvertures.push({
       a: c.axe.a, b: c.axe.b, epaisseur: c.axe.epaisseur, largeur: c.baie.largeur,
       distance: c.baie.distance - c.axe.distanceAvant, genre: c.baie.genre,
       ...(c.axe.proposition ? { proposition: c.axe.proposition } : {}),
@@ -756,13 +783,23 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
   }
 
   // Rattachement de chaque mur avant pose de ses baies : les ouvertures utilisent le sol fini du niveau, pas une cote inventée.
-  enrichies = propositions.map((p) => ({ ...p, baies: [...p.baies, ...(parMur.get(p.id) ?? []).map((c) => c.baie)] }));
-  if (sourceInvalide || recouvrementNatif) return refus();
+  enrichies = propositions.map((p) => {
+    const scan = p.baies.flatMap((b, i): BaieScan[] => {
+      if (remplacees.has(b)) return [];
+      const coteVerticale = b.coteVerticale ?? q.cotesScan[b.genre];
+      if (coteVerticale) return [{ ...b, coteVerticale }];
+      const [a, c] = axePropositionScan(fond, p), k = (b.distance + b.largeur / 2) / Math.hypot(c.x - a.x, c.y - a.y);
+      rapport.push({ source: "raster", id: `${p.id}/${i + 1}`, genre: b.genre, motif: "cotes-scan-absentes", position: { x: a.x + k * (c.x - a.x), y: a.y + k * (c.y - a.y) } });
+      return [];
+    });
+    return { ...p, baies: [...scan, ...(parMur.get(p.id) ?? []).map((c) => c.baie)] };
+  });
+  if (sourceInvalide || recouvrementNatif || contradiction) return refus();
   let modele = m;
   const murs: Record<Id, Id> = {};
   const baies: Id[] = [];
   for (const p of enrichies) {
-    const r = poserPropositionScan(modele, fondId, p, q, true);
+    const r = poserPropositionScan(modele, fondId, p, { ...q, baie: { hauteur: 0, allege: 0, vantaux: q.vantaux } }, true);
     if (!r.ok) {
       const [a, b] = axePropositionScan(fond, p);
       rapport.push({ source: "raster", id: p.id, motif: r.erreur === "baie" ? "baie-refusee" : "mur-refuse", position: milieuScan(a, b), detail: r.detail ?? r.erreur });
@@ -786,6 +823,6 @@ export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonl
       baies.push(r.id);
     }
   }
-  for (const c of compatibles) rapport.push({ ...c.ligne, motif: "repris" });
+  for (const c of compatibles) if (!c.double) rapport.push({ ...c.ligne, motif: "repris" });
   return modele === m ? refus() : { ok: true, modele, rapport, murs, baies, propositions: enrichies, ouvertures };
 }
