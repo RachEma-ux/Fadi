@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ErreurGeoData, type EmplacementRecu, type SitePriveRecu } from "../client";
 import {
-  avertissementsConfidentialite, compteRenduKml, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, LIBELLES_ECHELLES, perimetresDeSaisie, saisiesDe,
+  avertissementsConfidentialite, compteRenduKml, empriseACadrer, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, LIBELLES_ECHELLES, perimetresDeSaisie, saisiesDe,
 } from "../site-prive-ops";
 
 /** Libellé du bouton et du volet, tel que décidé par le maître d'ouvrage (seule occurrence du mot dans le module). */
@@ -94,8 +94,12 @@ export function PanneauSitePrive(p: {
     setErreur(null);
     try {
       const l = await lireFichierKmlSite(new Uint8Array(await f.arrayBuffer()));
+      const geometrie = l.polygones.length === 1 ? geometrieDepuisKml(l, [0]) : null;
       setLecture({ nom: f.name, l, choisis: new Set(l.polygones.length === 1 ? [0] : []) });
-      setEdition((e) => ({ ...e, nom: e.nom || l.nom, origine: "kml", geometrie: l.polygones.length === 1 ? geometrieDepuisKml(l, [0]) : null }));
+      setEdition((e) => ({ ...e, nom: e.nom || l.nom, origine: "kml", geometrie }));
+      // La carte se cadre sur le contour lu (comme à l'ouverture d'un site) : sinon une parcelle reste hors de vue.
+      const emprise = empriseACadrer(geometrie);
+      if (emprise) p.onCentrer(emprise);
       if (!l.polygones.length) setErreur("Aucun polygone dans ce fichier : rien ne peut former le site.");
     } catch (e) { setLecture(null); setErreur(message(e)); }
   };
@@ -104,7 +108,10 @@ export function PanneauSitePrive(p: {
     const choisis = new Set(lecture.choisis);
     if (oui) choisis.add(i); else choisis.delete(i);
     setLecture({ ...lecture, choisis });
-    setEdition((e) => ({ ...e, origine: "kml", geometrie: geometrieDepuisKml(lecture.l, [...choisis]) }));
+    const geometrie = geometrieDepuisKml(lecture.l, [...choisis]);
+    setEdition((e) => ({ ...e, origine: "kml", geometrie }));
+    const emprise = empriseACadrer(geometrie);
+    if (emprise) p.onCentrer(emprise);
   };
   const reprendreZone = (id: string) => {
     const z = p.zones.find((x) => x.id === id);
@@ -142,6 +149,8 @@ export function PanneauSitePrive(p: {
       if (s.actif) { await api.desactiverSites(); p.onAnnonce(`Site « ${s.nom} » désactivé.`); }
       else { await api.activerSite(s.id); p.onAnnonce(`Site « ${s.nom} » actif.`); }
       await charger();
+      // Site activé : la carte se cadre sur son contour.
+      if (!s.actif) p.onCentrer(empriseSite(s.geometrie));
     } catch (e) { setErreur(message(e)); }
   };
   const retirer = async (s: SitePriveRecu) => {

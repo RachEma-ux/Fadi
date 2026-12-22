@@ -859,6 +859,8 @@
 "Site indisponible.": "Site unavailable.",
 "Source de la position": "Position source",
 "Surface ellipsoïdale (m²)": "Ellipsoidal area (m²)",
+"Surface ellipsoïdale estimée (m²)": "Estimated ellipsoidal area (m²)",
+"Zone d’étude estimée (contour indicatif du site, non cadastral)": "Estimated study area (indicative site outline, not cadastral)",
 "Surface plane mesurée (m²)": "Measured planar area (m²)",
 "Transect ou pas invalide.": "Invalid transect or sampling interval.",
 "Transitions de source": "Source transitions",
