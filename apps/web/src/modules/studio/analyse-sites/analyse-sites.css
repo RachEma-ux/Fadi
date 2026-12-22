@@ -434,3 +434,7 @@
   gap: 8px;
   align-items: flex-start;
 }
+.as-contexte-session svg {
+  flex: none;
+  margin-top: 2px;
+}
