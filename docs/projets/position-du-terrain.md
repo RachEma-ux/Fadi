@@ -50,6 +50,7 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
 | Export de Studio | tous les formats | SVG, HTML, CSV relus ; les autres refusés |
 | Session de dessin à plusieurs | ouverte | refusée : elle porte le dessin entier de la personne qui l'ouvre |
 | Présentation montrée aux membres | sans la position (voir `contenus-du-projet.md`) | lecteur : sans la position ; support : rien |
+| Présentation ouverte par son lien, organisation de l'auteur | sans la position | sans la position |
 | Présentation hors ligne | fichier de son auteur ; Fadi ne le partage avec aucun membre | rien |
 
 ## Ajouter une route ou un champ

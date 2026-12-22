@@ -222,7 +222,7 @@ interface Borne { x: unknown; y: unknown; crs?: unknown }
 interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[]; geographique: { latitude?: unknown; longitude?: unknown } | null }
 const enNombre = (v: unknown): number => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(",", ".")));
 
-interface PointDuProjet { readonly crs: unknown; readonly point: Origine }
+export interface PointDuProjet { readonly crs: unknown; readonly point: Origine }
 /** Origine et bornes d'un projet, dans leur système. */
 const pointsDe = (l: Lecture): PointDuProjet[] => [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
     const x = enNombre(q?.x), y = enNombre(q?.y);

@@ -38,6 +38,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "POST /sandbox/consultations": "Planche du compte ; ses projets décident seulement si sa position peut être incluse, aucun n'est nommé",
+  "GET /presentation/api/:jeton": "copie d'une présentation, sans la position pour un autre compte que son auteur ; aucun projet n'est nommé",
   "GET /consultation/api/:jeton": "copie d'une Planche ; ses projets décident seulement si sa position est servie, aucun n'est nommé",
   "GET /consultation/api/:jeton/textures/:empreinte": "image d'une matière de la copie servie, sans son nom de fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original": "image d'une matière de la copie servie, sans ses métadonnées",
@@ -116,7 +117,7 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
     ["SELECT x FROM (TABLE projects) x", 1], ["SELECT q.code FROM d JOIN/**/projects q ON true", 1], ["SELECT p.code FROM projects --x\n p", 1], ["SELECT pr . code FROM projects pr", 1],
     ["SELECT q.c FROM projects AS q(i, o, c)", 1], ["SELECT pr.\u25a1 FROM projects pr", 1], ["SELECT q.code AS c FROM \u25a1 q", 1], ["SELECT \u25a1 FROM projects p", 1], ["SELECT P.CODE FROM projects p", 1],
     ["SELECT p.code AS projet_code -- p.code\n FROM projects p", 0], ["SELECT p.code\tAS projet_code FROM projects p WHERE \u25a1", 0],
-      ["SELECT q.id FROM d JOIN projects* q ON true", 1], ["SELECT x.projet_code AS c FROM (SELECT p.code AS projet_code FROM projects p) x", 1],
+    ["SELECT q.id FROM d JOIN projects* q ON true", 1], ["SELECT x.projet_code AS c FROM (SELECT p.code AS projet_code FROM projects p) x", 1],
     ["WITH w(i, c) AS (SELECT p.id, p.code AS projet_code FROM projects p) SELECT w.c FROM w", 1], ["UPDATE projects SET status = 'x' WHERE id = $1 RETURNING code", 1], ["DELETE FROM projects WHERE id = $1 RETURNING name", 1],
     ["SELECT q.code FROM U&\"proj\\0065cts\" q", 1], ["SELECT p.site_observations FROM projects p", 1], ["UPDATE projects SET status = 'x' WHERE id = $1", 0],
   ])("lecture SQL %s : %i lecture nue", (sql, nues) => { expect(identitesSql(sql).length > 0).toBe(nues > 0); });

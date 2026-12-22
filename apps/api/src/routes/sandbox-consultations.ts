@@ -33,7 +33,8 @@ import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
 import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsOuverts, projetsSupprimesPar, projetsTraces } from "../lib/position-projet.js";
+import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces } from "../lib/position-projet.js";
+import { positionAccordee, tousOuverts } from "../lib/position-accordee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
@@ -99,22 +100,12 @@ async function accordDePosition(compte: string, planche: string | undefined, des
   const projets = [...new Set([...presents, ...await projetsTraces(compte, planche, points)])];
   return (await tousOuverts(compte, projets)) ? { projets } : { refus: "export" };
 }
-const tousOuverts = async (compte: string, projets: readonly string[]): Promise<boolean> => {
-  const ouverts = await projetsOuverts(compte, projets);
-  return projets.every((p) => ouverts.has(p));
-};
 
 interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
-/**
- * Le droit est relu à chaque ouverture, sur les projets relevés à la création et sur tous ceux que la trace donne aujourd'hui :
- * détacher la Planche, ou la rattacher ailleurs, ne le rend pas. Un lien sans ce relevé ne montre pas la position.
- */
-async function positionServie(l: LigneLien): Promise<boolean> {
-  const modele = l.modele as Modele, dossier = lireDossierConsultation(modele);
-  if (dossier?.position !== true || !dossier.planche || !dossier.projets?.length) return false;
-  if ((await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [l.proprietaire_id, dossier.planche])).rowCount !== 1) return false;
-  const supprimes = await projetsSupprimesPar(l.proprietaire_id, dossier.projets);
-  return tousOuverts(l.proprietaire_id, [...new Set([...dossier.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(l.proprietaire_id, dossier.planche, pointsDuDessin(modele))])]);
+/** Un lien sans relevé de ses projets ne montre pas la position. */
+function positionServie(l: LigneLien): Promise<boolean> {
+  const modele = l.modele as Modele, d = lireDossierConsultation(modele);
+  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, projets: d.projets ?? [], points: pointsDuDessin(modele) } : null);
 }
 
 /** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */
