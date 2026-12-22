@@ -265,7 +265,7 @@ export const MESSAGES_LIVRER = {
   refusZone: "Publication impossible pour l’instant : une zone de contexte ou de comparaison ne se publie pas encore.",
   zoneEtude: "Zone d’étude : {0}, {1} m²",
   zoneEtudeNonEvaluee: "Zone d’étude : {0}, surface non évaluée",
-  apercuZoneEtude: "Ce que les membres du projet liront de la zone d’étude : {0}. Ni sa forme ni sa position.",
+  apercuZoneEtude: "Ce que les membres du projet liront de la zone d’étude : {0}. Ni sa forme ni sa position ; le nom n’est lu que par les membres qui peuvent exporter.",
   refusConfiguration: "Configuration d’étude enregistrée invalide.",
   refusDiffusion: "Ce compte ne peut pas diffuser les études de ce projet.",
   refusRemiseVivante: "Une remise de cette publication est déjà proposée ou approuvée.",
