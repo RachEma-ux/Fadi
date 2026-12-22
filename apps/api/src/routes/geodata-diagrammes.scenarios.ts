@@ -18,6 +18,7 @@ import { ReferenceDiagrammeEtudeSchema } from "@parcours/domain-model";
 import { diagrammesRouter, MAX_PUBLIES } from "./geodata/diagrammes.js";
 import { empreinteDiagramme } from "../lib/geodata/reference-diagramme.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
+import { objetsEmpriseRouter, OBJETS_MAX_EMPRISE } from "./geodata/objets-emprise.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 
@@ -84,11 +85,11 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
-  }).use(fondDiagrammeRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
+  }).use(fondDiagrammeRouter).use(objetsEmpriseRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
   const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
-    const route = chemin === "/decoupages" ? chemin : "/diagrammes" + chemin;
+    const route = chemin === "/decoupages" || chemin.startsWith("/couches/") ? chemin : "/diagrammes" + chemin;
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {
       method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a" },
       ...(corps ? { body: JSON.stringify(corps) } : {}),
@@ -403,6 +404,80 @@ export const scenariosDiagrammes: Scenario[] = [
     // Un filtre sur un calque refusé n'est pas examiné : même réponse, quelle que soit sa propriété.
     const filtreRefuse = await fond(`${refusee.couche}:${refusee.version}`, 1, false, [{ coucheId: refusee.couche, propriete: "secrete", operateur: "egal", valeur: "x" }]);
     assert.deepEqual(filtreRefuse.calques, [{ coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" }]);
+  }) },
+  { nom: "F09.9 : objets exacts d'une couche dans une emprise, consultation + export, hors prix, refus non révélés, borne sans troncature", executer: pool => contexte(pool, async (appel, { carte, versionId }) => {
+    const coucheId = carte.couches[0]!.coucheId as string;
+    const lire = (couche: string, version: string, bbox: string, autre = false) =>
+      appel(`/couches/${encodeURIComponent(couche)}/objets-emprise?version=${encodeURIComponent(version)}&bbox=${encodeURIComponent(bbox)}`, undefined, autre);
+    const lu = await lire(coucheId, versionId, "-0.001,-0.001,0.001,0.001");
+    assert.equal(lu.status, 200, JSON.stringify(lu));
+    assert.deepEqual(lu.objets, [{ code: "T03", nom: null, geometrie: { type: "Point", coordinates: [0, 0] }, proprietes: {} }]);
+    assert.deepEqual([lu.coucheId, lu.versionId, lu.licence, lu.attribution, lu.source], [coucheId, versionId, "T03", "T03", "T03"]);
+    // Hors de l'emprise : aucun objet, rien d'inventé.
+    assert.deepEqual((await lire(coucheId, versionId, "0.002,0.002,0.003,0.003")).objets, []);
+    // Emprise invalide, inversée ou au-delà de la borne : 400.
+    for (const b of ["0,0,0", "0.003,0,0.001,0.001", "0,0,0.05,0.001", "a,b,c,d", "0,0,0.001,"]) assert.equal((await lire(coucheId, versionId, b)).status, 400, b);
+    // Géométrie exacte : une ligne garde ses sommets (ni découpe, ni simplification), même au-delà de l'emprise, écrits
+    // à sept décimales comme le contrat le déclare (0.00012346 rendu 0.0001235 ; 0.00012345 donnerait 0.0001234 en
+    // flottant, sans arrondi au plus proche garanti : valeur de témoin non ambiguë).
+    // La clé de fiche de la source vaut l'identifiant, sauf si le témoin en donne une (source inscrite au registre des prix).
+    const nouvelle = async (cle: string, droits: Record<string, unknown>, type = "ligne", cleFiche?: string) => {
+      const s0 = randomUUID(), v0 = randomUUID(), c0 = randomUUID();
+      await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$3,$2,$2,$2,$2)`, [s0, cle, cleFiche ?? s0]);
+      await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
+        VALUES ($1,$2,$3,repeat('c',64),'ODbL 1.0','© OpenStreetMap contributors',$4,'CRS84','preparation','qualifiee')`, [v0, s0, cle, droits]);
+      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,$4,1)`, [c0, v0, cle, type]);
+      return { version: v0, couche: c0, publier: () => pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [v0]) };
+    };
+    const voirie = await nouvelle("F09-9-voirie", DROITS_IMPORT_PERSONNEL);
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,geom) VALUES ($1,'way/1','Rue témoin',
+      ST_GeomFromText('LINESTRING(-0.0123456 0.0001,0.00012346 0.0002,0.0100001 0.0003)',4326))`, [voirie.couche]);
+    await voirie.publier();
+    const ligne = await lire(voirie.couche, voirie.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(ligne.status, 200, JSON.stringify(ligne));
+    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.0001235, 0.0002], [0.0100001, 0.0003]] }, proprietes: {} }]);
+    assert.deepEqual([ligne.licence, ligne.attribution], ["ODbL 1.0", "© OpenStreetMap contributors"]);
+    // Bâti : seules les propriétés exposées par la couche sont rendues, telles que la source les écrit (rien converti).
+    const bati = await nouvelle("F09-9-bati", DROITS_IMPORT_PERSONNEL, "polygone");
+    await pool.query(`UPDATE geodata_couches SET proprietes_exposees = '["code","height","building:levels"]'::jsonb WHERE id = $1`, [bati.couche]);
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,proprietes,geom) VALUES ($1,'way/2',
+      '{"height":"12.5","building:levels":"4","building":"yes","addr:street":"Rue témoin"}'::jsonb,
+      ST_GeomFromText('POLYGON((0 0,0.0001 0,0.0001 0.0001,0 0.0001,0 0))',4326))`, [bati.couche]);
+    await bati.publier();
+    const batiLu = await lire(bati.couche, bati.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(batiLu.status, 200, JSON.stringify(batiLu));
+    assert.deepEqual(batiLu.objets.map((o: { proprietes: unknown }) => o.proprietes), [{ height: "12.5", "building:levels": "4" }]);
+    // Refus non révélés : autre version, couche inconnue, droit « export » ou « consultation » refusé → même 404.
+    const sansExport = await nouvelle("F09-9-sans-export", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
+    await sansExport.publier();
+    const sansConsultation = await nouvelle("F09-9-sans-consultation", { ...DROITS_IMPORT_PERSONNEL, consultation: "refuse" });
+    await sansConsultation.publier();
+    // Source commune inscrite au registre des prix : lue seulement avec « prix-exporter » (compte d'essai sans rôle).
+    const clePrix = `f09-9-prix-${randomUUID()}`;
+    const prix = await nouvelle("F09-9-prix", DROITS_IMPORT_PERSONNEL, "ligne", clePrix);
+    await prix.publier();
+    await pool.query(`INSERT INTO geodata_prix_sources(cle,titre,couche,produit,statut,editeur,fiche_geodata,
+        licence,empreinte_registre,revue_le,revue_avant)
+      VALUES ($1,'Témoin F09.9','officielle','agregat-publie','active','Témoin F09.9',$1,'Témoin F09.9',repeat('d',64),
+        (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, [clePrix]);
+    const refus = [
+      await lire(voirie.couche, "autre-version", "-0.001,-0.001,0.001,0.001"),
+      await lire(randomUUID(), voirie.version, "-0.001,-0.001,0.001,0.001"),
+      await lire(sansExport.couche, sansExport.version, "-0.001,-0.001,0.001,0.001"),
+      await lire(sansConsultation.couche, sansConsultation.version, "-0.001,-0.001,0.001,0.001"),
+      await lire(prix.couche, prix.version, "-0.001,-0.001,0.001,0.001"),
+    ];
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [clePrix]);
+    assert.deepEqual(refus.map((r) => r.status), [404, 404, 404, 404, 404]);
+    assert.equal(new Set(refus.map((r) => JSON.stringify(r))).size, 1);
+    // Au-delà de la borne : 413, aucun objet servi (jamais tronqué en silence).
+    const grand = await nouvelle("F09-9-volume", DROITS_IMPORT_PERSONNEL, "point");
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+      SELECT $1, 'G' || lpad(i::text, 5, '0'), ST_Point(i * 1e-7, 0, 4326) FROM generate_series(1, $2::int) AS i`, [grand.couche, OBJETS_MAX_EMPRISE + 1]);
+    await grand.publier();
+    const trop = await lire(grand.couche, grand.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(trop.status, 413);
+    assert.equal(trop.objets, undefined);
   }) },
   { nom: "T08 — preuves, zéro, ancre, refus, relecture et retrait", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
     const coucheId=carte.couches[0]!.coucheId;
