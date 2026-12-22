@@ -989,25 +989,128 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     dictionnaires: mots("details projects subjects"),
     libres: mots("metadata notificationPreferences"),
   },
-  "admin.ts": {
+  "admin/addons.ts": {
     routes: [
-      "GET /admin/admin/versions",
-      "POST /admin/admin/versions/:id/publier",
-      "POST /admin/admin/versions/:id/retirer",
-      "GET /admin/admin/roles",
-      "PUT /admin/admin/roles/:userId/:role",
-      "DELETE /admin/admin/roles/:userId/:role",
+      "DELETE /admin/addons/paquets/:id",
+      "GET /admin/addons",
+      "GET /admin/addons/paquets",
+      "GET /admin/addons/paquets/:id",
+      "PATCH /admin/addons/:id",
+      "PATCH /admin/addons/paquets/:id",
+      "POST /admin/addons/paquets",
     ],
     champs: mots(`
-      attribueLe attribution calcul commercial consultation couches couverture crsSource droits export licence
-      motifRetrait partage periode precision prepareeLe privee producteur publieeLe qualification recupereLe stockage
-      synthetique telechargement theme transformations tuiles urlSource
+      activeParDefaut activeParDefautLivre addon addons commande commandes en fiche fr importedAt importedBy
+      outil panneau panneaux paquet paquets permissions protocole reglee remplace servie updatedBy
     `),
-    libres: mots(`
-      attribueLe attribution controles couverture crsSource description email empreinte etat id libelle licence
-      motifRetrait periode precision prepareeLe privee producteur publieeLe recupereLe role synthetique theme titre
-      transformations urlSource userId
+    libres: mots("paquet"),
+  },
+  "admin/bibliotheque-matieres.ts": {
+    routes: [
+      "GET /admin/addons/bibliotheque-matieres/fichiers",
+      "POST /admin/addons/bibliotheque-matieres",
+    ],
+    champs: mots(`
+      couleur deja fichier fichiers hauteur hauteurPx largeur largeurPx licence ligne matieres nouvelles refus
+      taille texture
     `),
+  },
+  "admin/bibliotheque.ts": {
+    routes: [
+      "GET /admin/addons/bibliotheque/fichiers",
+      "GET /admin/addons/bibliotheque/fichiers/:id",
+      "POST /admin/addons/bibliotheque",
+      "POST /admin/addons/bibliotheque/bois/:genre",
+    ],
+    champs: mots(`
+      aAjouter ajoutes allege appareil chant deja dimensions fichier fichierId fichiers format-panneau genre
+      hauteur largeur largeur-caisson lecture ligne longueur matiere-panneau nouveaux options parametres
+      profil-facade profondeur quincaillerie refus taille vantaux
+    `),
+  },
+  "admin/classifications.ts": {
+    routes: [
+      "GET /admin/addons/classifications",
+      "GET /admin/addons/classifications/:id",
+      "POST /admin/addons/classifications",
+    ],
+    champs: mots("codes edition fichier ligne refus table tables taille"),
+  },
+  "admin/exigences.ts": {
+    routes: [
+      "GET /admin/addons/exigences",
+      "GET /admin/addons/exigences/:id",
+      "POST /admin/addons/exigences",
+    ],
+    champs: mots("classe classes edition ensemble ensembles exigences fichier ligne refus taille"),
+  },
+  "admin/fournisseurs-carte.ts": {
+    routes: [
+      "DELETE /admin/fournisseurs-carte/:id",
+      "DELETE /admin/fournisseurs-carte/:id/secrets/:nature",
+      "GET /admin/fournisseurs-carte",
+      "POST /admin/fournisseurs-carte",
+      "POST /admin/fournisseurs-carte/:id/essai",
+      "PUT /admin/fournisseurs-carte/:id",
+      "PUT /admin/fournisseurs-carte/:id/secrets/:nature",
+    ],
+    champs: mots(`
+      actif attribution cleRequise conditions erreurs exportAutorise fournisseur fournisseurs modifieLe
+      natureCle origineConfirmee poseLe present relaisAutorise revisionCourante secrets styles utilisable
+      zoomMax
+    `),
+  },
+  "admin/index.ts": {
+    routes: [
+      "DELETE /admin/invitations/:invitationId",
+      "DELETE /admin/users/:userId",
+      "GET /admin/invitations",
+      "GET /admin/trash",
+      "GET /admin/users",
+      "GET /admin/users/:userId",
+      "PATCH /admin/users/:userId/role",
+      "PATCH /admin/users/:userId/self-control",
+      "POST /admin/users/:userId/anonymize",
+      "POST /admin/users/:userId/reactivate",
+      "POST /admin/users/:userId/restore",
+      "POST /admin/users/:userId/revoke-sessions",
+      "POST /admin/users/:userId/suspend",
+      "POST /admin/users/invitations",
+    ],
+    champs: mots(`
+      actorEmail anonymisationAt anonymized audit deletionAt deletionRequestedAt emailVerified graceDays ip
+      items lastLoginAt lastSeenAt metadata mfaEnabled organizationJobTitle organizationName organizationRole
+      page pageSize platformRole projectsCount requestedBy resent reviewPackage revoked revokedAt
+      selfControlAllowed selfSignup sessions sharedProjects supportGrants targetType user userAgent users
+    `),
+    libres: mots("metadata"),
+  },
+  "admin/journal.ts": {
+    routes: [
+      "GET /admin/audit",
+    ],
+    champs: mots("available entries export families family ip nextCursor subjects"),
+    dictionnaires: mots("details projects subjects"),
+  },
+  "admin/nuanciers.ts": {
+    routes: [
+      "GET /admin/addons/nuanciers/fichiers",
+      "POST /admin/addons/nuanciers",
+    ],
+    champs: mots("couleur deja fichier fichiers ligne nouvelles nuancier nuanciers refus taille teintes"),
+  },
+  "admin/surveillance.ts": {
+    routes: [
+      "GET /admin/surveillance",
+    ],
+    champs: mots(`
+      alertes arrayBuffers chargements courriels dernierEchec dernierSucces derniere derniereDureeMs
+      derniereErreur dureeDernierChargementMs dureeMaxMs dureeTotaleMs echecs echecsChargement echecsConsecutifs
+      echecsFenetre enAttente enCalcul erreurs executions external fenetre fenetreMs heapUsed instant jobs
+      memoire memoireApresChargement memoireAvantChargement mesure nonEvalue noyau noyaux parOperation periodeMs
+      plusAncienMs regle regles resultats rss seuil totalFenetre workers
+    `),
+    dictionnaires: mots("parOperation"),
   },
   "notifications.ts": {
     routes: [

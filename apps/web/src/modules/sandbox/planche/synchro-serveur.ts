@@ -201,12 +201,16 @@ export function creerSynchroServeur(dependances: DependancesSynchro) {
      * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la
      * remplace) ; `adopter` : la version du serveur devient la version connue (la Planche vient de la reprendre) ;
      * `oublier` : la Planche n'a plus de lien au serveur (sa copie partira comme une nouvelle Planche).
+     * Avec `repris` (nom, dessin et état de la version adoptée), ce dessin rechargé ici n'est jamais renvoyé tel quel :
+     * sans geste, son premier enregistrement local annonce la version adoptée au lieu de repartir sur le serveur (où une
+     * écriture d'ailleurs, arrivée entre-temps, le ferait tomber en conflit sans raison).
      */
-    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number } | { readonly genre: "oublier" }) {
+    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number; readonly repris?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur } } | { readonly genre: "oublier" }) {
       const v = await lesVersions();
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
+      if (choix.genre === "adopter" && choix.repris) repris.set(id, { texte: texteDe(choix.repris.nom, choix.repris.modele), etat: choix.repris.etat });
       await d.ecrireVersions(v).catch(() => undefined);
       if (choix.genre === "garderLaMienne") {
         const dernier = derniers.get(id);
