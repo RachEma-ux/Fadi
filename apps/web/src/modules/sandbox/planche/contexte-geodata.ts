@@ -1,8 +1,9 @@
 /**
- * Contexte du site depuis l'emplacement (F09.9, voirie seule) : lecture des couches publiées par GeoData, sur la session
- * du compte, sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
- * - `GET /geodata/api/catalogue` : couches consultables ; seules les couches linéaires vectorielles qui recoupent
- *   l'emprise et autorisent consultation et export sont proposées (rien n'est désigné d'office) ;
+ * Contexte du site depuis l'emplacement (F09.9, voirie et bâti) : lecture des couches publiées par GeoData, sur la
+ * session du compte, sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
+ * - `GET /geodata/api/catalogue` : couches consultables ; sont proposées les couches vectorielles qui recoupent
+ *   l'emprise et autorisent consultation et export : linéaires pour la voirie, surfaciques **qualifiées** pour le bâti
+ *   (une version provisoire n'est pas proposée) ;
  * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
  */
 import type { ContexteLu, EmpriseWgs84, ObjetContexteLu } from "@parcours/sandbox-planche-model";
@@ -40,30 +41,40 @@ export function empriseGeoJson(g: unknown): EmpriseWgs84 | null {
 
 const recoupe = (a: EmpriseWgs84, b: EmpriseWgs84) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 
-/** Couche du catalogue retenue pour le contexte, sinon `null`. Pur, testé. */
-export function coucheContexte(c: unknown, emprise: EmpriseWgs84): CoucheContexte | null {
+function coucheVectorielle(c: unknown, emprise: EmpriseWgs84, type: "ligne" | "polygone"): CoucheContexte | null {
   const r = objet(c);
   const v = objet(r["version"]);
   const droits = objet(v["droits"]);
   const e = typeof r["emprise"] === "string" ? (() => { try { return empriseGeoJson(JSON.parse(r["emprise"] as string)); } catch { return null; } })() : empriseGeoJson(r["emprise"]);
-  if (typeof r["id"] !== "string" || typeof v["id"] !== "string" || r["typeGeometrie"] !== "ligne" || (r["raster"] !== null && r["raster"] !== undefined)) return null;
+  if (typeof r["id"] !== "string" || typeof v["id"] !== "string" || r["typeGeometrie"] !== type || (r["raster"] !== null && r["raster"] !== undefined)) return null;
   if (droits["consultation"] !== "autorise" || droits["export"] !== "autorise" || !e || !recoupe(e, emprise)) return null;
   return { coucheId: r["id"], versionId: v["id"], titre: texte(r["titre"]) ?? r["id"], source: texte(objet(v["source"])["titre"]), libelle: texte(v["libelle"]), licence: texte(v["licence"]), attribution: texte(v["attribution"]) };
 }
 
-/** Couches linéaires consultables qui recoupent l'emprise. */
-export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ readonly couches: readonly CoucheContexte[]; readonly complete: boolean }> {
+/** Couche de voirie retenue pour le contexte (linéaire), sinon `null`. Pur, testé. */
+export const coucheContexte = (c: unknown, emprise: EmpriseWgs84): CoucheContexte | null => coucheVectorielle(c, emprise, "ligne");
+
+/** Couche de bâti retenue (surfacique, version qualifiée), sinon `null`. Pur, testé. */
+export function coucheBati(c: unknown, emprise: EmpriseWgs84): CoucheContexte | null {
+  return objet(objet(objet(c)["version"])["qualification"])["etat"] === "qualifiee" ? coucheVectorielle(c, emprise, "polygone") : null;
+}
+
+/** Couches consultables qui recoupent l'emprise : linéaires (voirie) et surfaciques qualifiées (bâti). */
+export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ readonly couches: readonly CoucheContexte[]; readonly bati: readonly CoucheContexte[]; readonly complete: boolean }> {
   const couches: CoucheContexte[] = [];
+  const bati: CoucheContexte[] = [];
   let debut: number | null = 0;
   for (let page = 0; page < PAGES_MAX && debut !== null; page++) {
     const r = objet(await appel(`${ADRESSE_GEODATA}/catalogue?debut=${debut}`));
     for (const c of Array.isArray(r["couches"]) ? r["couches"] : []) {
       const k = coucheContexte(c, emprise);
       if (k) couches.push(k);
+      const b = coucheBati(c, emprise);
+      if (b) bati.push(b);
     }
     debut = typeof r["suivant"] === "number" ? r["suivant"] : null;
   }
-  return { couches, complete: debut === null };
+  return { couches, bati, complete: debut === null };
 }
 
 /** Réponse relue : seuls les champs attendus sont gardés. Pur, testé. */
@@ -71,7 +82,10 @@ export function lireContexte(v: unknown, emprise: EmpriseWgs84): ContexteLu {
   const r = objet(v);
   const objets = (Array.isArray(r["objets"]) ? r["objets"] : []).flatMap((o): ObjetContexteLu[] => {
     const q = objet(o);
-    return typeof q["code"] === "string" ? [{ code: q["code"], nom: texte(q["nom"]), geometrie: q["geometrie"] ?? null }] : [];
+    if (typeof q["code"] !== "string") return [];
+    const p = typeof q["proprietes"] === "object" && q["proprietes"] !== null && !Array.isArray(q["proprietes"]) ? objet(q["proprietes"]) : null;
+    const proprietes = p ? Object.fromEntries(Object.entries(p).filter(([, x]) => typeof x === "string" || typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x))) as [string, string | number | boolean][]) : null;
+    return [{ code: q["code"], nom: texte(q["nom"]), geometrie: q["geometrie"] ?? null, ...(proprietes ? { proprietes } : {}) }];
   });
   return { coucheId: String(r["coucheId"] ?? ""), versionId: String(r["versionId"] ?? ""), titre: texte(r["titre"]), source: texte(r["source"]), libelle: texte(r["libelle"]),
     licence: texte(r["licence"]), attribution: texte(r["attribution"]), emprise, objets };

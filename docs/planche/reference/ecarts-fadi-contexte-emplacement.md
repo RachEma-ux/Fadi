@@ -1,10 +1,11 @@
-# Écarts Fadi — contexte (voirie) depuis l'emplacement (F09.9)
+# Écarts Fadi — contexte (voirie et bâti) depuis l'emplacement (F09.9)
 
 Référence de la commande « Charger le contexte depuis l'emplacement » de la Planche (feuille de route F09 : « Contexte
 bâti et voirie chargés depuis l'emplacement par le serveur »). Plan et maquette visés par le coordinateur le
-21 décembre 2026 (#847). Périmètre : **voirie seule**, lue dans une couche publiée par GeoData (pour P.118, la couche
-OpenStreetMap `osm-p118-voirie` de GL-OSM-R2) ; bâti **non évalué (non lu par cette commande)**. Le chargement par
-fichier (extension Contexte, #534) reste inchangé.
+21 décembre 2026 (#847). Périmètre : **voirie**, lue dans une couche publiée par GeoData (pour P.118, la couche
+OpenStreetMap `osm-p118-voirie` de GL-OSM-R2) ; **bâti** lu depuis une couche surfacique publiée **et qualifiée**
+(tranche bâti, visa du coordinateur du 22 décembre 2026), sinon **non évalué (non lu par cette commande)**. Le
+chargement par fichier (extension Contexte, #534) reste inchangé.
 
 ## § 1 — Commande, panneau, lecture
 
@@ -39,8 +40,17 @@ fichier (extension Contexte, #534) reste inchangé.
   sont quantifiées, `/diagrammes/fond` est simplifié et lié à une zone). Lecture seule, aucune migration, aucun contexte
   de projet.
 - **Largeur des voies** : jamais supposée (« non évaluée »), un axe reste un axe.
-- **Bâti** : non lu par cette commande, affiché « Non évalué (non lu par cette commande) » et gardé dans le groupe avec
-  le motif `non-lu` ; aucun volume, aucune hauteur par défaut. L'état du bâti dans la source n'est pas jugé ici.
+- **Bâti** : proposé seulement depuis une couche de polygones dont la version est **qualifiée** (une version provisoire
+  ou sans qualification n'est pas proposée), consultable et exportable ; désigné d'office s'il est seul, « Sans bâti »
+  toujours possible. Chaque anneau (Polygon, MultiPolygon, cours comprises) est posé en arêtes au sol, sans face.
+  **Hauteur** : du seul attribut OSM `height` écrit en mètres (« 12 », « 12.5 », « 12 m ») ; pieds, virgule, plage,
+  liste ou absence : « non évaluée », avec l'écrit de la source gardé. Une hauteur évaluée ajoute le contour haut et
+  les arêtes verticales (aucune face). **Niveaux** : `building:levels` relu comme un nombre entier, **jamais converti
+  en hauteur** (aucune hauteur d'étage supposée). Provenance du bâti (couche, version, licence, attribution) gardée
+  dans le groupe à côté de celle de la voirie. Sans couche bâtie qualifiée dans l'emprise : « Non évalué (aucune couche
+  bâtie qualifiée dans l'emprise) » ; sans choix : motif `non-lu`.
+- **Propriétés servies** : la route ne rend que les propriétés que la couche expose (`proprietes_exposees` de sa
+  fiche), valeurs scalaires telles quelles ; rien n'est converti côté serveur.
 - **Hauteur** : les axes sont posés au sol du dessin (z = 0), sans drapage sur le terrain chargé.
 - **Bornes** : côté ≤ 1 000 m dans la Planche et emprise ≤ 0,02° (vérifiée aussi dans la Planche), 5 000 objets côté
   serveur ; tenue de la lecture, pas des règles métier.
@@ -51,4 +61,5 @@ fichier (extension Contexte, #534) reste inchangé.
 
 Tests : `contexte-site.test.ts` (modèle pur), `contexte-geodata.test.ts` (couches retenues, réponse relue),
 `objets-emprise.test.ts` (validation sans base), scénario « F09.9 » de `geodata-diagrammes.scenarios.ts` (base jetable),
-registre (raccourci, icône, barre). Recette `apps/web/e2e/planche-contexte-emplacement.mjs`, FR 1 280 px et EN 390 px.
+registre (raccourci, icône, barre). Recette `apps/web/e2e/planche-contexte-emplacement.mjs`, FR 1 280 px et EN 390 px (voirie seule, puis voirie et
+bâti qualifié : couche provisoire écartée, une hauteur évaluée, une non évaluée malgré ses niveaux).

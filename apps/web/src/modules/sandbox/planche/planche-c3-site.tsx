@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { axesDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { LOCALE } from "../../../lib/i18n";
@@ -250,45 +250,55 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
 }
 
 /**
- * F09.9 · Charger le contexte depuis l'emplacement (voirie seule). Rectangle autour de l'Emplacement (nord déclaré),
- * couche linéaire choisie parmi celles que GeoData autorise à la consultation et à l'export, provenance affichée avant et
- * après la lecture ; pose en un seul pas d'annulation. Bâti : non évalué (non lu par cette commande).
+ * F09.9 · Charger le contexte depuis l'emplacement. Rectangle autour de l'Emplacement (nord déclaré), couche linéaire
+ * choisie parmi celles que GeoData autorise à la consultation et à l'export, provenance affichée avant et après la
+ * lecture ; pose en un seul pas d'annulation. Bâti : lu depuis une couche surfacique qualifiée si l'emprise en a une
+ * (hauteur depuis `height` seulement, sinon non évaluée) ; sans couche bâtie, non évalué (non lu par cette commande).
  */
 function Contexte({ cible, modele, lecture, appliquer }: Props) {
   const e = cible?.origine ?? null;
   const [cote, setCote] = useState("300");
   const valeur = lireNombreSaisi(cote);
   const emprise = e && valeur !== null ? empriseAutour(e, valeur) : null;
-  const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; complete: boolean } | "lecture" | "erreur" | null>(null);
+  const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; bati: readonly CoucheContexte[]; complete: boolean } | "lecture" | "erreur" | null>(null);
   const [choix, setChoix] = useState("");
+  const [choixBati, setChoixBati] = useState<string | null>(null);
   const [lu, setLu] = useState<ContexteLu | null>(null);
+  const [luBati, setLuBati] = useState<ContexteLu | null>(null);
   const [etat, setEtat] = useState<null | "lecture" | "refus" | "trop-grand" | "latitude" | "erreur" | "vide" | "pose">(null);
   const titre = t("planche.terrain.commande.contexte-emplacement");
   const cle = emprise?.join(",") ?? "";
   const liste = typeof couches === "object" && couches !== null && couches.emprise === cle ? couches : null;
   const couche = liste?.liste.find((c) => c.coucheId === choix) ?? (liste?.liste.length === 1 ? liste.liste[0] : undefined);
+  const coucheB = liste ? (choixBati === null ? (liste.bati.length === 1 ? liste.bati[0] : undefined) : liste.bati.find((c) => c.coucheId === choixBati)) : undefined;
   const deja = contexteSiteDe(modele)?.info;
   const axes = useMemo(() => (e && lu ? axesDuContexte(e, lu.objets) : null), [e, lu]);
+  const bati = useMemo(() => (e && luBati ? batiDuContexte(e, luBati.objets) : null), [e, luBati]);
+  const effacer = () => { setLu(null); setLuBati(null); setEtat(null); };
   async function chercher() {
     if (!emprise) return;
-    setCouches("lecture"); setLu(null); setEtat(null); setChoix("");
-    try { const r = await lireCouchesContexte(emprise); setCouches({ emprise: cle, liste: r.couches, complete: r.complete }); }
+    setCouches("lecture"); effacer(); setChoix(""); setChoixBati(null);
+    try { const r = await lireCouchesContexte(emprise); setCouches({ emprise: cle, liste: r.couches, bati: r.bati, complete: r.complete }); }
     catch { setCouches("erreur"); }
   }
   async function lire() {
     if (!emprise || !couche) return;
-    setEtat("lecture"); setLu(null);
-    try { setLu(await lireObjetsEmprise(couche, emprise)); setEtat(null); }
+    setEtat("lecture"); setLu(null); setLuBati(null);
+    try {
+      const voirie = await lireObjetsEmprise(couche, emprise);
+      const b = coucheB ? await lireObjetsEmprise(coucheB, emprise) : null;
+      setLu(voirie); setLuBati(b); setEtat(null);
+    }
     catch (x) { setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur"); }
   }
   function poser() {
     if (!e || !lu || valeur === null || lecture) return;
-    const r = poserContexteSite(modele, e, lu, valeur, "Voirie GeoData");
+    const r = poserContexteSite(modele, e, lu, valeur, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
     if (!r.ok) return setEtat("vide");
     setEtat(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
   }
   const provenance = lu ?? couche;
-  const pts = axes?.segments ?? [];
+  const pts = [...(axes?.segments ?? []), ...(bati?.segments.filter(([a, b]) => a.z === 0 && b.z === 0) ?? [])];
   const xs = pts.flatMap(([a, b]) => [a.x, b.x]), ys = pts.flatMap(([a, b]) => [a.y, b.y]);
   const demi = valeur !== null ? valeur / 2 : 1;
   return <section data-c3-contexte={etat ?? ""}>
@@ -296,7 +306,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     {!e && <p>Déclarez l’emplacement et le nord du dessin avant de charger le contexte.</p>}
     <div>Emplacement<span>{e ? nombre(e.latitude) + " / " + nombre(e.longitude) : "Non évalué"}</span></div>
     <label>Côté de l’emprise (m)
-      <input data-c3-cote value={cote} inputMode="decimal" disabled={lecture || !e} onChange={(x) => { setCote(x.target.value); setLu(null); setEtat(null); }} /></label>
+      <input data-c3-cote value={cote} inputMode="decimal" disabled={lecture || !e} onChange={(x) => { setCote(x.target.value); effacer(); }} /></label>
     {e && !emprise && (valeur === null || !coteContexteValide(valeur)) && <p role="alert">Côté attendu entre 0 et 1 000 m.</p>}
     {e && !emprise && valeur !== null && coteContexteValide(valeur) && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
@@ -305,7 +315,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
     {liste && liste.liste.length === 1 && <div>Couche<span translate="no">{liste.liste[0]!.titre}</span></div>}
     {liste && liste.liste.length > 1 && <label>Couche
-      <select value={choix} disabled={lecture} onChange={(x) => { setChoix(x.target.value); setLu(null); setEtat(null); }}>
+      <select value={choix} disabled={lecture} onChange={(x) => { setChoix(x.target.value); effacer(); }}>
         <option value="">Choisir</option>
         {liste.liste.map((c) => <option translate="no" key={c.coucheId} value={c.coucheId}>{c.titre}</option>)}
       </select></label>}
@@ -313,8 +323,18 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     <div>Version<span translate={provenance?.libelle ? "no" : undefined}>{provenance?.libelle ?? "Non évaluée"}</span></div>
     <div>Licence<span data-c3-licence translate={provenance?.licence ? "no" : undefined}>{provenance?.licence ?? "Non évaluée"}</span></div>
     <div>Attribution<span data-c3-attribution translate={provenance?.attribution ? "no" : undefined}>{provenance?.attribution ?? "Non évaluée"}</span></div>
-    <div>Bâti<span data-c3-bati>Non évalué (non lu par cette commande)</span></div>
-    <button type="button" data-c3-lire disabled={lecture || !couche || !emprise || etat === "lecture"} onClick={() => void lire()}>Lire la voirie dans l’emprise</button>
+    {liste && liste.bati.length > 0 && <label>Couche bâtie
+      <select data-c3-couche-bati value={coucheB?.coucheId ?? ""} disabled={lecture} onChange={(x) => { setChoixBati(x.target.value); effacer(); }}>
+        <option value="">Sans bâti</option>
+        {liste.bati.map((c) => <option translate="no" key={c.coucheId} value={c.coucheId}>{c.titre}</option>)}
+      </select></label>}
+    {coucheB && <>
+      <div>Licence du bâti<span data-c3-bati-licence translate={coucheB.licence ? "no" : undefined}>{coucheB.licence ?? "Non évaluée"}</span></div>
+      <div>Attribution du bâti<span data-c3-bati-attribution translate={coucheB.attribution ? "no" : undefined}>{coucheB.attribution ?? "Non évaluée"}</span></div>
+    </>}
+    <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? `${bati.batiments.length} emprise(s), ${bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`
+      : liste && liste.bati.length === 0 ? "Non évalué (aucune couche bâtie qualifiée dans l’emprise)" : "Non évalué (non lu par cette commande)"}</span></div>
+    <button type="button" data-c3-lire disabled={lecture || !couche || !emprise || etat === "lecture"} onClick={() => void lire()}>{coucheB ? "Lire la voirie et le bâti" : "Lire la voirie dans l’emprise"}</button>
     {etat === "refus" && <p role="alert">Non évalué (lecture refusée)</p>}
     {etat === "trop-grand" && <p role="alert">Trop d’objets dans l’emprise : réduisez-la.</p>}
     {etat === "latitude" && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
@@ -324,15 +344,18 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
       {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}
       <div>Emprise<span>{nombre(valeur) + " par " + nombre(valeur) + " m, repère local"}</span></div>
       <div>Largeur des voies<span>Non évaluée</span></div>
+      {bati && bati.ignores > 0 && <div>Objets non surfaciques écartés<span>{bati.ignores}</span></div>}
+      {bati && <div>Hauteurs non évaluées<span data-c3-bati-non-evaluees>{bati.batiments.filter((b) => b.hauteur.etat !== "evaluee").length}</span></div>}
+      {bati && <p>Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.</p>}
       {pts.length > 0 && <svg data-c3-apercu viewBox={`${Math.min(-demi, ...xs)} ${-Math.max(demi, ...ys)} ${Math.max(demi, ...xs) - Math.min(-demi, ...xs)} ${Math.max(demi, ...ys) - Math.min(-demi, ...ys)}`} style={{ width: "100%", height: "auto", background: "var(--plan-fond)" }} role="img" aria-label="Aperçu de la voirie">
         <g stroke="currentColor" strokeWidth={demi / 100} fill="none">{pts.map(([a, b], i) => <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} />)}</g>
         <rect x={-demi} y={-demi} width={2 * demi} height={2 * demi} fill="none" stroke="currentColor" strokeWidth={demi / 150} strokeDasharray={`${demi / 30} ${demi / 50}`} />
       </svg>}
-      <p>Groupe de voirie posé au sol, annulable en une étape.</p>
+      <p>{luBati ? "Groupe de voirie et de bâti posé, annulable en une étape." : "Groupe de voirie posé au sol, annulable en une étape."}</p>
     </>}
     {deja && <p>Un contexte chargé depuis l’emplacement sera remplacé.</p>}
     {etat === "vide" && <p role="alert">Aucun axe de voirie dans l’emprise.</p>}
-    {etat === "pose" && <p role="status">Voirie posée.</p>}
+    {etat === "pose" && <p role="status">{luBati ? "Voirie et bâti posés." : "Voirie posée."}</p>}
     <button type="button" className="est-principal" disabled={lecture || !lu || etat === "pose"} onClick={poser}>Poser dans la Planche</button>
   </section>;
 }

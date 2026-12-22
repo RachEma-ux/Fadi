@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coucheContexte, empriseGeoJson, lireContexte } from "./contexte-geodata";
+import { coucheBati, coucheContexte, empriseGeoJson, lireContexte } from "./contexte-geodata";
 
 const EMPRISE = [6.62, 46.51, 6.64, 46.53] as const;
 const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
@@ -34,5 +34,29 @@ describe("F09.9 · réponse relue", () => {
     const r = lireContexte({ coucheId: "c1", versionId: "v1", licence: "ODbL 1.0", attribution: "", objets: [{ code: "w1", nom: "Rue", geometrie: { type: "LineString", coordinates: [] }, autre: 1 }, { nom: "sans code" }], secret: 1 }, EMPRISE);
     expect(r).toEqual({ coucheId: "c1", versionId: "v1", titre: null, source: null, libelle: null, licence: "ODbL 1.0", attribution: null, emprise: EMPRISE,
       objets: [{ code: "w1", nom: "Rue", geometrie: { type: "LineString", coordinates: [] } }] });
+  });
+});
+
+describe("F09.9 · couches de bâti proposées", () => {
+  const bati = (v: Record<string, unknown> = {}) => couche({ id: "b1", titre: "Bâti", typeGeometrie: "polygone" }, { id: "vb1", qualification: { etat: "qualifiee" }, ...v });
+  it("retient une couche surfacique qualifiée, consultable et exportable, qui recoupe l'emprise", () => {
+    expect(coucheBati(bati(), EMPRISE)).toMatchObject({ coucheId: "b1", versionId: "vb1", titre: "Bâti", licence: "ODbL 1.0", attribution: "© OSM" });
+  });
+  it("écarte une version provisoire ou sans qualification, une couche linéaire, un export refusé", () => {
+    expect(coucheBati(bati({ qualification: { etat: "provisoire", motif: "relevé partiel", decision: "D-GD-1" } }), EMPRISE)).toBeNull();
+    expect(coucheBati(bati({ qualification: undefined }), EMPRISE)).toBeNull();
+    expect(coucheBati(couche({}, { qualification: { etat: "qualifiee" } }), EMPRISE)).toBeNull();
+    expect(coucheBati(bati({ droits: { ...droits, export: "refuse" } }), EMPRISE)).toBeNull();
+    expect(coucheContexte(bati(), EMPRISE)).toBeNull();
+  });
+  it("relit les propriétés scalaires exposées, sans rien convertir", () => {
+    const r = lireContexte({ coucheId: "b1", versionId: "vb1", objets: [
+      { code: "way/1", geometrie: null, proprietes: { height: "12.5", "building:levels": "4", n: 3, liste: [1], objet: {}, vide: null } },
+      { code: "way/2", geometrie: null, proprietes: [1] },
+    ] }, EMPRISE);
+    expect(r.objets).toEqual([
+      { code: "way/1", nom: null, geometrie: null, proprietes: { height: "12.5", "building:levels": "4", n: 3 } },
+      { code: "way/2", nom: null, geometrie: null },
+    ]);
   });
 });

@@ -18970,5 +18970,17 @@
 "Tableau défilant : {0}": "Scrollable table: {0}",
 "« {0} », sous-section « {1} » : {2} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).": "“{0}”, sub-section “{1}”: {2} row(s) do not fit on the sheet (full schedule in the catalogue).",
 "Détail de lecture, hors total et hors CSV.": "Reading detail, not in the total or the CSV.",
-"Une ligne par dalle, puis une ligne par contour.": "One row per slab, then one row per outline."
+"Une ligne par dalle, puis une ligne par contour.": "One row per slab, then one row per outline.",
+"Couche bâtie": "Building layer",
+"Sans bâti": "Without buildings",
+"Licence du bâti": "Building licence",
+"Attribution du bâti": "Building attribution",
+"{0} emprise(s), {1} hauteur(s) évaluée(s)": "{0} footprint(s), {1} height(s) assessed",
+"Non évalué (aucune couche bâtie qualifiée dans l’emprise)": "Not assessed (no qualified building layer in the extent)",
+"Lire la voirie et le bâti": "Read streets and buildings",
+"Objets non surfaciques écartés": "Non-area objects set aside",
+"Hauteurs non évaluées": "Heights not assessed",
+"Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.": "Height read from the height attribute in metres only; levels are never converted into a height.",
+"Groupe de voirie et de bâti posé, annulable en une étape.": "Street and building group placed, undoable in one step.",
+"Voirie et bâti posés.": "Streets and buildings placed."
 }
