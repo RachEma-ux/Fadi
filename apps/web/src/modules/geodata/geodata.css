@@ -840,3 +840,4 @@
 .geodata-page .gd-k1{border-block:1px solid var(--gd-ligne);margin:12px 0}
 .geodata-page .gd-k1>summary{min-height:44px;padding:8px 0;box-sizing:border-box}
 .geodata-page .gd-k1 button{display:inline-flex;align-items:center;gap:6px}
+.geodata-page [data-gd-plan-echec]>summary{min-height:44px;align-items:center}
