@@ -23,13 +23,14 @@ import {
   etatARevision,
   CONTRAT_COMMANDES, exporterIfc, planches as planchesDe, CONTRATS_ACCEPTES,
   ErreurCommande,
+  modeleVide,
   referencesAReparer,
   type Commande,
   type Enveloppe,
   controleClassesIfc,
 } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
-import { atelierCommands, users, type JournalKind } from "../db/schema.js";
+import { atelierCommands, projects, users, type JournalKind } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
@@ -38,7 +39,7 @@ import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
-import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
+import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
@@ -300,6 +301,11 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
 
 const LIMITE_IFC = 64 * 1024 * 1024;
 const LOTS_IMPORT_MAX = 60;
+/** Calcul d'un import, en tout ; et reprises quand le projet a été modifié pendant ce calcul. */
+const CALCUL_IMPORT_MAX_MS = 60_000;
+const ESSAIS_IMPORT = 4;
+/** Le client est parti pendant le calcul : rien n'est posé, personne n'attend de réponse. */
+class ClientParti extends Error {}
 /** Au-delà (Mo, `lectures-poids.ts`), une lecture garde son tour jusqu'à la fin de sa pose : une seule de ce poids en mémoire. */
 const LECTURE_LOURDE_MO = 40;
 const LIMITE_STEP = 64 * 1024 * 1024;
@@ -404,17 +410,34 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
   if (!(await toujoursAdmis(req, res, recu))) return;
   const lecture = lu.lecture;
   try {
-    const sortie = await sousVerrouProjet(project.id, "import-ifc", 0, async (tx) => {
-      const charge = (await chargerModele(tx, project.id)) ?? (await creerModeleVide(tx, project.id, `fadi-${project.id}`));
-      const { lots, rapport } = await parEtapes(etapesImportIfc(charge.etat, lecture, { source }));
-      if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
-      let derniere: ResultatValidation | null = null;
-      for (const l of lots) derniere = await appliquerCommandesInternes(tx, project.id, req.user!.id, l.commands, l.label);
-      return { rapport, lots: lots.length, revision: derniere?.revision ?? project.modelRevision };
-    }, (e) => e instanceof EchecLot);
+    // Le calcul se fait sans verrou, sur la révision lue ; le verrou n'est pris que pour écrire. Une écriture survenue
+    // entre les deux fait recalculer sur la nouvelle révision.
+    const limite = Date.now() + CALCUL_IMPORT_MAX_MS;
+    const verifier = () => {
+      if (signal.aborted) throw new ClientParti();
+      if (Date.now() > limite) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: "Cet import demande trop de calcul dans ce projet. Rien n'a été posé : importez le fichier en plusieurs parties." } });
+    };
+    const poser = async (essai: number): Promise<{ rapport: unknown; lots: number; revision: number } | null> => {
+      const revision = (await db.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
+      const etat = (await chargerModele(db, project.id))?.etat ?? modeleVide();
+      const { lots, rapport } = await parEtapes(etapesImportIfc(etat, lecture, { source }), undefined, verifier);
+      if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
+      const prets = await preparerLots(etat, revision, lots, verifier);
+      if (!(await toujoursAdmis(req, res, recu))) return null;
+      try {
+        const derniere = await sousVerrouProjet(project.id, "import-ifc", 0, (tx) => ecrireLotsPrets(tx, project.id, req.user!.id, prets), (e) => e instanceof EchecLot);
+        return { rapport, lots: lots.length, revision: derniere?.revision ?? revision };
+      } catch (err) {
+        if (err instanceof RevisionDepassee && essai < ESSAIS_IMPORT) return poser(essai + 1);
+        throw err;
+      }
+    };
+    const sortie = await poser(1);
+    if (!sortie) return;
     if (sortie.lots) void traiterEvenements(project.id).catch(() => undefined);
     res.json({ source, revision: sortie.revision, lots: sortie.lots, rapport: sortie.rapport });
   } catch (err) {
+    if (err instanceof ClientParti) return;
     if (err instanceof EchecLot) {
       res.status(err.resultat.status).json(err.resultat.reponse);
       return;

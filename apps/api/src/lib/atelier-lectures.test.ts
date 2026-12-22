@@ -100,6 +100,11 @@ describe("lectures de l'Atelier à part", () => {
     finir();
     await Promise.all(lents);
     expect(await avecPlaceDeLecture("w", async (_t, compter) => compter(OCTETS_RECUS_MAX))).toBe(true);
+    // Un octet qui arrive après la fin d'une demande ne se compte plus.
+    let tardif = (_n: number): boolean => true;
+    await avecPlaceDeLecture("w", async (_t, compter) => { tardif = compter; });
+    expect(tardif(OCTETS_RECUS_MAX)).toBe(false);
+    expect(await avecPlaceDeLecture("w", async (_t, compter) => compter(OCTETS_RECUS_MAX))).toBe(true);
   });
 
   it("lecteurs trop lourds ensemble : le plus lourd s'arrête, les autres continuent", () => {

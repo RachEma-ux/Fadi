@@ -10,7 +10,7 @@
  * problème par règle le dit, sans inventer de valeur.
  */
 import type { ModeleAtelier, OccurrenceQuelconque, Probleme } from "../modele.js";
-import { effetsVides, nouveauProbleme, type ContexteCommande, type ResultatCommande } from "../commandes/base.js";
+import { effetsVides, type ContexteCommande, type ResultatCommande, type SuiviReglesClasses } from "../commandes/base.js";
 import { controlerRegle, type ParamsRegle } from "../ontologies/mechanical/familles.js";
 
 const NOM = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -49,11 +49,11 @@ export interface ControleClasse {
   nonEvalues: { objetId: string; variable: string }[];
 }
 
-/** Contrôle de toutes les règles de classe sur l'état donné (lecture pure, aucun problème écrit). */
-export function controlesClasses(etat: ModeleAtelier): ControleClasse[] {
+/** Contrôle de toutes les règles de classe sur l'état donné (lecture pure, aucun problème écrit), ou sur `ids` seulement. */
+export function controlesClasses(etat: ModeleAtelier, ids?: readonly string[]): ControleClasse[] {
   const regles = Object.values(etat.definitions).filter((d) => d.classe === "regle" && typeof (d.params as { classe?: unknown }).classe === "string").sort((a, b) => (a.id < b.id ? -1 : 1));
   if (!regles.length) return [];
-  const objets = Object.values(etat.objets) as OccurrenceQuelconque[];
+  const objets = (ids ? ids.map((id) => etat.objets[id]).filter(Boolean) : Object.values(etat.objets)) as OccurrenceQuelconque[];
   return regles.map((d) => {
     const r = d.params as unknown as ParamsRegle & { classe: string };
     const cibles = objets.filter((o) => o.classe === r.classe).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -74,34 +74,57 @@ export function controlesClasses(etat: ModeleAtelier): ControleClasse[] {
   });
 }
 
+const deRegleDeClasse = (pb: Probleme) => pb.type === "regle" && (pb.objetId !== null || pb.message.includes("non évalué"));
+const idNonEvalue = (regleId: string) => `pb-regle-${regleId}-non-evalue`;
+const problemeNonTenu = (c: ControleClasse, nt: { objetId: string; message: string }): Probleme => ({ id: `pb-regle-${c.regleId}-${nt.objetId}`, type: "regle", objetId: nt.objetId, message: `${c.nom} : ${nt.message}` });
+const problemeNonEvalue = (c: ControleClasse, nombre: number, variables: Iterable<string>): Probleme => ({ id: idNonEvalue(c.regleId), type: "regle", objetId: null, message: `${c.nom} : ${nombre} objet(s) « ${c.classe} » non évalué(s) — variable absente : ${[...variables].sort().join(", ")}` });
+
 /**
  * Contrôle après chaque commande : les problèmes « regle » rattachés à un objet sont recalculés (les problèmes de famille,
  * sans objet, restent ceux de `regles.controler`). Identifiants stables : `pb-regle-<regle>-<objet>`.
+ *
+ * Pendant un import, une création simple ne change aucun autre objet : si l'état d'avant est celui jugé en dernier, seuls
+ * les objets créés sont jugés. Le résultat est celui du contrôle complet.
  */
-export function controlerReglesClasses(_avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
-  const controles = controlesClasses(etat);
-  const anciens = Object.values(etat.problemes).filter((pb) => pb.type === "regle" && (pb.objetId !== null || pb.message.includes("non évalué")));
-  if (!controles.length && !anciens.length) return { etat, effets: effetsVides() };
-  const problemes: Record<string, Probleme> = Object.fromEntries(Object.entries(etat.problemes).filter(([, pb]) => !(pb.type === "regle" && (pb.objetId !== null || pb.message.includes("non évalué")))));
-  const effets = effetsVides();
-  for (const c of controles) {
-    for (const nt of c.nonTenus) {
-      const id = `pb-regle-${c.regleId}-${nt.objetId}`;
-      const pb: Probleme = anciens.find((a) => a.id === id && a.message === `${c.nom} : ${nt.message}`) ?? { id, type: "regle", objetId: nt.objetId, message: `${c.nom} : ${nt.message}` };
-      problemes[id] = pb;
-      if (!anciens.some((a) => a.id === id)) effets.problemes.push(pb);
-    }
-    if (c.nonEvalues.length) {
-      const variables = [...new Set(c.nonEvalues.map((x) => x.variable))].sort();
-      const message = `${c.nom} : ${c.nonEvalues.length} objet(s) « ${c.classe} » non évalué(s) — variable absente : ${variables.join(", ")}`;
-      const id = `pb-regle-${c.regleId}-non-evalue`;
-      const pb: Probleme = anciens.find((a) => a.id === id && a.message === message) ?? { id, type: "regle", objetId: null, message };
-      problemes[id] = pb;
-      if (!anciens.some((a) => a.id === id)) effets.problemes.push(pb);
-    }
+export function controlerReglesClasses(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande, crees: readonly string[] = []): ResultatCommande {
+  const suivi = ctx.reglesClasses;
+  const r = suivi && suivi.etat === avant ? controlerCrees(etat, crees, suivi) : controlerTout(etat, suivi);
+  if (suivi) suivi.etat = r.etat;
+  return r;
+}
+
+function controlerCrees(etat: ModeleAtelier, crees: readonly string[], suivi: SuiviReglesClasses): ResultatCommande {
+  const nouveaux: Probleme[] = [], effets = effetsVides();
+  for (const c of controlesClasses(etat, crees)) {
+    for (const nt of c.nonTenus) nouveaux.push(problemeNonTenu(c, nt));
+    if (!c.nonEvalues.length) continue;
+    const n = suivi.nonEvalues.get(c.regleId) ?? { nombre: 0, variables: new Set<string>() };
+    n.nombre += c.nonEvalues.length;
+    for (const x of c.nonEvalues) n.variables.add(x.variable);
+    suivi.nonEvalues.set(c.regleId, n);
+    nouveaux.push(problemeNonEvalue(c, n.nombre, n.variables));
   }
-  void nouveauProbleme;
-  void ctx;
+  if (!nouveaux.length) return { etat, effets };
+  for (const pb of nouveaux) if (!etat.problemes[pb.id]) effets.problemes.push(pb);
+  return { etat: { ...etat, problemes: { ...etat.problemes, ...Object.fromEntries(nouveaux.map((pb) => [pb.id, pb])) } }, effets };
+}
+
+function controlerTout(etat: ModeleAtelier, suivi?: SuiviReglesClasses): ResultatCommande {
+  const controles = controlesClasses(etat);
+  if (suivi) suivi.nonEvalues = new Map(controles.filter((c) => c.nonEvalues.length).map((c) => [c.regleId, { nombre: c.nonEvalues.length, variables: new Set(c.nonEvalues.map((x) => x.variable)) }]));
+  const anciens = new Map(Object.values(etat.problemes).filter(deRegleDeClasse).map((pb) => [pb.id, pb]));
+  if (!controles.length && !anciens.size) return { etat, effets: effetsVides() };
+  const problemes: Record<string, Probleme> = Object.fromEntries(Object.entries(etat.problemes).filter(([, pb]) => !deRegleDeClasse(pb)));
+  const effets = effetsVides();
+  const retenir = (pb: Probleme) => {
+    const ancien = anciens.get(pb.id);
+    problemes[pb.id] = ancien?.message === pb.message ? ancien : pb;
+    if (!ancien) effets.problemes.push(pb);
+  };
+  for (const c of controles) {
+    for (const nt of c.nonTenus) retenir(problemeNonTenu(c, nt));
+    if (c.nonEvalues.length) retenir(problemeNonEvalue(c, c.nonEvalues.length, new Set(c.nonEvalues.map((x) => x.variable))));
+  }
   const inchange = Object.keys(problemes).length === Object.keys(etat.problemes).length && Object.entries(problemes).every(([k, v]) => etat.problemes[k] === v || (etat.problemes[k]?.message === v.message && etat.problemes[k]?.objetId === v.objetId));
   return inchange ? { etat, effets: effetsVides() } : { etat: { ...etat, problemes }, effets };
 }
