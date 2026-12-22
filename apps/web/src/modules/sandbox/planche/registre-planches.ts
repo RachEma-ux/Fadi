@@ -5,7 +5,7 @@
  * historique `CLE_BROUILLON` : aucun dessin déjà conservé n'est perdu ni migré. Partie pure (index) séparée des
  * écritures. Lecture tolérante : un index illisible est ignoré (jamais une erreur bloquante) et recomposé.
  */
-import type { OrigineVariante } from "@parcours/sandbox-planche-model";
+import { lireQualiteAltitude, type OrigineVariante, type QualiteAltitude } from "@parcours/sandbox-planche-model";
 import { localStore } from "../../../lib/local-store";
 import { cleDe } from "./brouillon";
 
@@ -22,6 +22,8 @@ export interface InfoPlanche {
   readonly nom: string;
   /** Niveau de référence : altitude déclarée (m) mémorisée avec la Planche ; `null` = aucun. Jamais appliquée à la géométrie. */
   readonly altitudeRef: number | null;
+  /** Système vertical et statut de cette altitude ; absent = non déclarés. */
+  readonly altitudeQualite?: QualiteAltitude;
   readonly creeA: string;
   readonly modifieA: string;
   /** (Cas 2, lot 7, n° 76) Variante : Planche et jalon d'origine ; absent = Planche d'origine. */
@@ -59,8 +61,9 @@ export function lireIndex(texte: string | null): IndexPlanches | null {
         estObjet(o) && typeof o["planche"] === "string" && typeof o["nomPlanche"] === "string" && (o["jalon"] === undefined || typeof o["jalon"] === "string") && (o["nomJalon"] === undefined || typeof o["nomJalon"] === "string")
           ? ({ planche: o["planche"], nomPlanche: o["nomPlanche"], ...(typeof o["jalon"] === "string" ? { jalon: o["jalon"] } : {}), ...(typeof o["nomJalon"] === "string" ? { nomJalon: o["nomJalon"] } : {}) } satisfies OrigineVariante)
           : undefined;
+      const altitudeQualite = lireQualiteAltitude(p["altitudeQualite"]);
       const brouillonDe = typeof p["brouillonDe"] === "string" ? p["brouillonDe"] : undefined;
-      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}) });
+      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, ...(altitudeQualite ? { altitudeQualite } : {}), creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}) });
     }
     if (planches.length === 0) return null;
     const courante = planches.some((p) => p.id === brut["courante"]) ? (brut["courante"] as string) : (planches[0] as InfoPlanche).id;
@@ -101,8 +104,18 @@ export function avecNouvelle(idx: IndexPlanches, info: InfoPlanche): IndexPlanch
   return { courante: info.id, planches: [...idx.planches, info] };
 }
 
-export function avecInfo(idx: IndexPlanches, id: string, changes: Partial<Pick<InfoPlanche, "nom" | "altitudeRef" | "modifieA">>): IndexPlanches {
-  return { ...idx, planches: idx.planches.map((p) => (p.id === id ? { ...p, ...changes } : p)) };
+export function avecInfo(idx: IndexPlanches, id: string, changes: Partial<Pick<InfoPlanche, "nom" | "altitudeRef" | "altitudeQualite" | "modifieA">>): IndexPlanches {
+  return {
+    ...idx,
+    planches: idx.planches.map((p) => {
+      if (p.id !== id) return p;
+      const { altitudeQualite: demandee, ...suite } = { ...p, ...changes };
+      // Une autre altitude n'hérite pas du statut de l'ancienne ; retirée, elle n'a plus ni système ni statut.
+      const changee = changes.altitudeQualite === undefined && suite.altitudeRef !== p.altitudeRef;
+      const qualite = suite.altitudeRef === null ? null : lireQualiteAltitude(changee && demandee ? { ...demandee, statut: null } : demandee);
+      return { ...suite, ...(qualite ? { altitudeQualite: qualite } : {}) };
+    }),
+  };
 }
 
 /** (Cas 2, lot 7) Le brouillon `id` devient une variante : il n'est plus un brouillon et garde le lien vers son origine. */

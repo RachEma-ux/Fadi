@@ -1,6 +1,7 @@
 import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
+import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -1134,7 +1135,18 @@ export interface StudioExempleEtat { etat: "absente" | "partielle" | "complete";
 export interface StudioExempleRapport {
   version: number;
   empreinte: string;
-  niveaux: { niveauId: string; nom: string; variantId: string | null; rapport: { absents: { famille: string; nombre: number; raison: string }[]; refus: { famille: string; id: string; raison: string }[] } }[];
+  niveaux: {
+    niveauId: string;
+    nom: string;
+    variantId: string | null;
+    rapport: {
+      absents: AbsentConversion[];
+      refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118 | CodeRefusDalleP118; sourceId?: string; repere?: string }[];
+      poteaux?: RapportPoteauxP118;
+      /** Conversion 4 (LOD-S2) : dalles reprises, vides, aires en plan dérivées. */
+      dalles?: RapportDallesP118;
+    };
+  }[];
 }
 /** Variante d'une étude : sa tête de révision est tenue par le serveur. */
 export interface StudioVariantSummary { id: string; name: string; headRevisionId: string; archived: boolean; derivedFrom: StudioProvenance | null }

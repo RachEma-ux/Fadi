@@ -84,12 +84,11 @@ await section.locator("[data-planche-point-de-base-enregistrer]").click();
 check("système horizontal manquant : refus nommé, rien d'enregistré", (await section.locator("[data-planche-point-de-base-erreur='systeme']").count()) === 1 && !(await modele()).annotations?.reglages?.pointDeBase);
 const pasAvant = await pas();
 await champ("systeme").fill("EPSG:2154");
-await champ("systemeVertical").fill("NGF-IGN69");
 await champ("rotation").fill("0");
 await champ("rotation").press("Enter");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasAvant);
 const pb = (await modele()).annotations?.reglages?.pointDeBase;
-check("point de base enregistré en un pas", pb && pb.e === 652410.25 && pb.n === 6862175.8 && pb.systeme === "EPSG:2154" && pb.systemeVertical === "NGF-IGN69" && pb.rotation === 0, JSON.stringify(pb));
+check("point de base enregistré en un pas", pb && pb.e === 652410.25 && pb.n === 6862175.8 && pb.systeme === "EPSG:2154" && pb.systemeVertical === undefined && pb.rotation === 0, JSON.stringify(pb));
 
 // --- Contrôle d'aller-retour : non évalué sans référence, puis exact ------------------------------------------------------
 const controle = (c) => section.locator(`[data-planche-point-de-base-controle='${c}']`);
@@ -106,6 +105,45 @@ await page.waitForTimeout(300);
 await page.locator("[data-planche-panneau-icone='emplacement']").click();
 await section.waitFor();
 check("H = niveau de référence", (await section.locator("[data-planche-point-de-base-h]").getAttribute("data-planche-point-de-base-h")) === "375.2");
+// Système vertical : une seule valeur, saisie avec le ±0,00 ; le point de base la montre et la garde.
+const verticalPointDeBase = section.locator("[data-planche-point-de-base-vertical]");
+check("système vertical du point de base : en lecture seule, non déclaré", (await verticalPointDeBase.getAttribute("data-planche-point-de-base-vertical")) === "" && (await section.locator("[data-planche-point-de-base-champ='systemeVertical']").count()) === 0);
+await page.locator("[data-planche-zero] summary").click();
+await page.locator("[data-planche-zero-systeme]").fill("NGF-IGN69");
+await page.locator("[data-planche-zero-systeme]").press("Enter");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "NGF-IGN69");
+check("système vertical saisi au ±0,00 : repris par le point de base", (await verticalPointDeBase.innerText()) === "NGF-IGN69");
+// Une autre saisie, annulée puis rétablie : le ±0,00 et le point de base reviennent ensemble, sans désaccord.
+const zeroLu = async () => [await page.locator("[data-planche-zero-systeme]").inputValue(), await verticalPointDeBase.getAttribute("data-planche-point-de-base-vertical"), await page.locator("[data-planche-zero-desaccord]").count()].join("|");
+const attendreSysteme = (s) => page.waitForFunction((x) => document.querySelector("[data-planche-zero-systeme]")?.value === x && window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === x, s);
+await page.locator("[data-planche-zero-systeme]").fill("EGM2008");
+await page.locator("[data-planche-zero-systeme]").press("Enter");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "EGM2008");
+await page.locator("[data-planche-annuler]").click();
+await attendreSysteme("NGF-IGN69");
+check("annuler rend le système du ±0,00 et du point de base ensemble", (await zeroLu()) === "NGF-IGN69|NGF-IGN69|0", await zeroLu());
+await page.locator("[data-planche-retablir]").click();
+await attendreSysteme("EGM2008");
+check("rétablir les rend ensemble", (await zeroLu()) === "EGM2008|EGM2008|0", await zeroLu());
+// Un système effacé puis l'effacement annulé : revenu des deux côtés, pas seulement par le point de base.
+await page.locator("[data-planche-zero-systeme]").fill("");
+await page.locator("[data-planche-zero-systeme]").press("Enter");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === undefined);
+check("système effacé : ni au ±0,00 ni au point de base", (await zeroLu()) === "||0", await zeroLu());
+await page.locator("[data-planche-annuler]").click();
+await attendreSysteme("EGM2008");
+await page.locator("[data-planche-annuler]").click();
+await attendreSysteme("NGF-IGN69");
+// La valeur et le statut aussi.
+await page.locator("[data-planche-zero-statut]").selectOption("estimee");
+await page.locator("[data-planche-zero-valeur]").click();
+await page.locator("[data-planche-zero-saisie]").fill("");
+await page.locator("[data-planche-zero-saisie]").press("Enter");
+await page.waitForFunction(() => document.querySelector("[data-planche-zero]")?.getAttribute("data-planche-zero") === "non-declare");
+check("altitude retirée : son système quitte aussi le point de base", (await zeroLu()) === "||0", await zeroLu());
+await page.locator("[data-planche-annuler]").click();
+await attendreSysteme("NGF-IGN69");
+check("annuler rend la valeur, le système et le statut", (await page.locator("[data-planche-zero]").getAttribute("data-planche-zero")) === "375.2" && (await page.locator("[data-planche-zero-statut]").inputValue()) === "estimee" && (await zeroLu()) === "NGF-IGN69|NGF-IGN69|0");
 await controle("e").fill("652 415,250");
 await controle("n").fill("6 862 180,800");
 await controle("h").fill("376,20");
@@ -136,9 +174,12 @@ await page.locator("[data-planche-panneau-icone='reperes']").click();
 const choix = page.locator("[data-reperes-exports='projete']");
 await choix.waitFor();
 check("Repères : le choix d'export « projetées » est offert", !(await choix.isDisabled()));
-const pasPoint = await pas();
-await page.locator("[data-planche-annuler]").click();
-await page.waitForFunction((k) => window.fadiPlanche.pas() === k - 1, pasPoint);
+// Quatre pas : le statut, le système vertical et l'altitude du ±0,00, puis l'enregistrement du point.
+for (const _ of [1, 2, 3, 4]) {
+  const pasPoint = await pas();
+  await page.locator("[data-planche-annuler]").click();
+  await page.waitForFunction((k) => window.fadiPlanche.pas() === k - 1, pasPoint);
+}
 check("Annuler retire le point de base", !(await modele()).annotations?.reglages?.pointDeBase);
 check("Repères : sans point de base, le choix « projetées » est grisé avec son motif", await choix.isDisabled());
 

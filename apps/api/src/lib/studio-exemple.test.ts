@@ -18,10 +18,12 @@ vi.mock("../lib/atelier-refexterne.js", () => ({ controlerRattachements: vi.fn()
 
 import { lotsDeCommandes } from "@parcours/atelier-model/studio-exemples";
 import { STUDIO_CONTRACT } from "@parcours/atelier-model";
-import { projects, studioRevisions, studioStudies, studioVariants } from "../db/schema.js";
+import { db } from "../db/client.js";
+import { projects, studioRevisions, studioStudies, studioVariants, type StudioExampleInstall } from "../db/schema.js";
 import { banc, initialiserProjet } from "../testing/studio-base-simulee.js";
-import { createStudioStudy, createStudioVariant, StudioRequestError, submitStudioCommands } from "./studio-commands.js";
-import { conversionExempleP118, etatExempleStudio, installerExempleStudio, STUDIO_EXEMPLE_P118 } from "./studio-exemple.js";
+import { createStudioStudy, createStudioVariant, readStudioContext, StudioRequestError, submitStudioCommands } from "./studio-commands.js";
+import { conversionExempleP118, empreinteConversionP118, etatExempleStudio, installerExempleStudio, STUDIO_EXEMPLE_P118 } from "./studio-exemple.js";
+import { setStudioStudyArchived } from "./studio-variantes.js";
 
 const refus = async (p: Promise<unknown>): Promise<{ status: number; body: Record<string, unknown> }> => {
   try { await p; } catch (e) { if (e instanceof StudioRequestError) return { status: e.status, body: e.body }; throw e; }
@@ -43,9 +45,17 @@ beforeEach(() => {
 });
 
 describe("Étude exemple Studio P.118 (base simulée)", () => {
-  it("préfixe versionné : exemple, version du convertisseur et empreinte des commandes", () => {
+  it("préfixe versionné : exemple, version du convertisseur et empreinte de la conversion", () => {
     expect(prefixe).toBe(`${STUDIO_EXEMPLE_P118.requete}.v${version}.${empreinte}`);
     expect(empreinte).toMatch(/^[0-9a-f]{12}$/);
+    expect(empreinteConversionP118(conversion)).toBe(empreinte);
+  });
+
+  it("l'empreinte couvre les niveaux refusés : un refus de plus change l'empreinte (P3)", () => {
+    const refuse = { niveauId: "fantome", nom: "fantome", rapport: { convertis: [], absents: [], refus: [{ famille: "niveau", id: "fantome", raison: "niveau annoncé sans plan ; niveau refusé en entier" }], conventions: [] } };
+    expect(empreinteConversionP118({ ...conversion, niveauxRefuses: [...conversion.niveauxRefuses, refuse] })).not.toBe(empreinte);
+    const autreMotif = { ...refuse, rapport: { ...refuse.rapport, refus: [{ ...refuse.rapport.refus[0]!, raison: "autre motif" }] } };
+    expect(empreinteConversionP118({ ...conversion, niveauxRefuses: [refuse] })).not.toBe(empreinteConversionP118({ ...conversion, niveauxRefuses: [autreMotif] }));
     expect(prefixe.length).toBeLessThan(80);
   });
 
@@ -69,7 +79,8 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
     expect(etude["creationRequestId"]).toBe(prefixe);
     expect(await etatExempleStudio("p", "proprietaire")).toEqual({ etat: "partielle", studyId: etude["id"] });
     expect(lignes(studioVariants).filter((v) => v["studyId"] === etude["id"])).toHaveLength(conversion.niveaux.length);
-    expect(revisionsDe(etude["id"] as string)).toHaveLength(conversion.niveaux.length);
+    const racinesAvantReprise = structuredClone(revisionsDe(etude["id"] as string));
+    expect(racinesAvantReprise).toHaveLength(conversion.niveaux.length);
 
     // Pendant l'état partiel, le verrou d'édition d'un autre compte s'oppose à la reprise (423), rien n'est écrit.
     const avant = banc.ecritures;
@@ -96,13 +107,26 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
     expect(await etatExempleStudio("p", "lecteur")).toMatchObject({ etat: "complete" });
     expect((await refus(installerExempleStudio("p", "editeur"))).status).toBe(403);
 
-    // Correspondance niveau ↔ variante : initiale pour le premier niveau, sinon creationRequestId.
+    // Les révisions initiales et toutes les têtes gardent les implantations exactes après les lots et leur rejeu.
     const variantes = lignes(studioVariants).filter((v) => v["studyId"] === etude["id"]);
+    const racines = revisionsDe(r.etude.study.id).filter((revision) => revision["parentRevisionId"] === null);
+    expect(racines).toEqual(racinesAvantReprise);
     for (const [i, n] of r.rapport.niveaux.entries()) {
       const v = variantes.find((x) => x["id"] === n.variantId)!;
-      expect(v["name"]).toBe(conversion.niveaux[i]!.nom);
+      const attendu = conversion.niveaux[i]!;
+      const racine = racines.find((x) => x["variantId"] === v["id"])!;
+      expect(v["name"]).toBe(attendu.nom);
       if (i === 0) expect(v["id"]).toBe(etude["initialVariantId"]);
       else expect(v["creationRequestId"]).toBe(`${prefixe}:${n.niveauId}`);
+      expect(racine["envelope"]).toBeNull();
+      const scope = { projectId: "p", studyId: r.etude.study.id, variantId: v["id"] as string };
+      const historique = await readStudioContext(db, scope, "lecteur", racine["id"] as string);
+      const tete = await readStudioContext(db, scope, "lecteur");
+      expect(attendu.poteauxSource).toHaveLength(20);
+      expect(historique.revision.document.poteauxSource).toEqual(attendu.poteauxSource);
+      expect(tete.revision.document.poteauxSource).toEqual(attendu.poteauxSource);
+      expect(historique.canWrite).toBe(false);
+      expect(tete.revision.document.architecture?.some((it) => it.type === "column")).toBe(false);
     }
     const tete = variantes.find((v) => v["id"] === r.rapport.niveaux[1]!.variantId)!;
     expect(lignes(studioRevisions).find((x) => x["id"] === tete["headRevisionId"])!["requestId"]).toBe(`${prefixe}:${conversion.niveaux[1]!.niveauId}:${lotsDeCommandes(conversion.niveaux[1]!.commandes).length}`);
@@ -120,6 +144,67 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
     expect(r2.rapport.niveaux.every((n) => n.variantId)).toBe(true);
     expect(r2.rapport).toMatchObject({ version, empreinte });
     expect(r2.rapport.niveaux[1]!.rapport.absents).toEqual(r1.rapport.niveaux[1]!.rapport.absents);
+
+    // La réutilisation forcée d'une clé d'installation avec une autre donnée de source est un conflit.
+    const marquage = etudeExemple()!["exampleInstall"] as StudioExampleInstall;
+    const premier = conversion.niveaux[0]!;
+    const second = conversion.niveaux[1]!;
+    expect((await refus(createStudioStudy("p", "proprietaire", STUDIO_EXEMPLE_P118.nom, prefixe, {
+      ecriture: "installation-exemple", exampleInstall: marquage, nomVarianteInitiale: premier.nom,
+      initialisationExemple: { poteauxSource: premier.poteauxSource.slice(1) },
+    }))).body).toMatchObject({ error: "request_conflict" });
+    expect((await refus(createStudioVariant("p", r1.etude.study.id, "proprietaire", second.nom, `${prefixe}:${second.niveauId}`,
+      undefined, "installation-exemple", { poteauxSource: second.poteauxSource.slice(1) }))).body).toMatchObject({ error: "request_conflict" });
+    expect(banc.ecritures).toBe(ecritures);
+
+    const scope = { projectId: "p", studyId: r1.etude.study.id, variantId: r1.etude.study.initialVariantId };
+    const avantArchive = await readStudioContext(db, scope, "proprietaire");
+    await setStudioStudyArchived("p", scope.studyId, "proprietaire", true);
+    const archive = await readStudioContext(db, scope, "proprietaire", avantArchive.revision.id);
+    expect(archive).toMatchObject({ archived: true, canWrite: false, revision: avantArchive.revision });
+    await setStudioStudyArchived("p", scope.studyId, "proprietaire", false);
+    expect((await readStudioContext(db, scope, "proprietaire")).revision).toEqual(avantArchive.revision);
+  });
+
+  it("installation v2 complète : conserve la révision sans poteaux de source et son rapport", async () => {
+    const ancien = { version: 2, empreinte: "0123456789ab" };
+    const ancienPrefixe = `${STUDIO_EXEMPLE_P118.requete}.v${ancien.version}.${ancien.empreinte}`;
+    const niveau = conversion.niveaux[0]!;
+    const rapport = {
+      ...ancien, niveaux: [{ niveauId: niveau.niveauId, nom: niveau.nom, variantId: null, elevation: niveau.elevation,
+        rapport: { absents: [{ famille: "columns", nombre: 20, raison: "Poteaux non convertis (version 2)." }] } }],
+    };
+    const creation = await createStudioStudy("p", "proprietaire", STUDIO_EXEMPLE_P118.nom, ancienPrefixe, {
+      ecriture: "installation-exemple",
+      exampleInstall: { ...ancien, exampleId: STUDIO_EXEMPLE_P118.exampleId, prefixe: ancienPrefixe, complete: true, rapport },
+    });
+    const ecritures = banc.ecritures;
+    const installation = await installerExempleStudio("p", "proprietaire");
+    expect(installation).toMatchObject({ created: false, etude: { study: { id: creation.study.id } }, rapport: ancien });
+    expect(installation.rapport.niveaux).toEqual([{ ...rapport.niveaux[0], variantId: creation.variant.id }]);
+    const contexte = await readStudioContext(db, { projectId: "p", studyId: creation.study.id, variantId: creation.variant.id }, "lecteur");
+    expect(contexte.revision.document).toEqual(creation.revision.document);
+    expect(contexte.revision.document).not.toHaveProperty("poteauxSource");
+    expect(banc.ecritures).toBe(ecritures);
+  });
+
+  it("installation v4 complète (LOD-S2, sans niveaux) : rendue telle quelle, aucun niveau ajouté en silence (LOD-S3)", async () => {
+    expect(conversion.version).toBe(5);
+    const ancien = { version: 4, empreinte: "abcdef012345" };
+    const ancienPrefixe = `${STUDIO_EXEMPLE_P118.requete}.v${ancien.version}.${ancien.empreinte}`;
+    const niveau = conversion.niveaux[0]!;
+    const rapport = { ...ancien, niveaux: [{ niveauId: niveau.niveauId, nom: niveau.nom, variantId: null, elevation: niveau.elevation, rapport: { absents: [] } }] };
+    const creation = await createStudioStudy("p", "proprietaire", STUDIO_EXEMPLE_P118.nom, ancienPrefixe, {
+      ecriture: "installation-exemple",
+      exampleInstall: { ...ancien, exampleId: STUDIO_EXEMPLE_P118.exampleId, prefixe: ancienPrefixe, complete: true, rapport },
+    });
+    const ecritures = banc.ecritures;
+    const installation = await installerExempleStudio("p", "proprietaire");
+    expect(installation).toMatchObject({ created: false, etude: { study: { id: creation.study.id } }, rapport: ancien });
+    const contexte = await readStudioContext(db, { projectId: "p", studyId: creation.study.id, variantId: creation.variant.id }, "lecteur");
+    expect(contexte.revision.document).toEqual(creation.revision.document);
+    expect(contexte.revision.document.niveaux ?? []).toEqual([]);
+    expect(banc.ecritures).toBe(ecritures);
   });
 
   it("installation partielle d'une autre version de la conversion : non reprise (409 exemple_version_changee)", async () => {
@@ -140,8 +225,13 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
       const lot = { contractVersion: STUDIO_CONTRACT, requestId: id, baseRevisionId: "r1", commands: [{ toolId: "studio.dessin.ligne", params: { id: "z", type: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } } }] };
       expect((await refus(submitStudioCommands({ projectId: "p", studyId: "s", variantId: "v" }, "editeur", lot))).status).toBe(400);
     }
+    const initialisationExemple = { poteauxSource: conversion.niveaux[0]!.poteauxSource };
+    expect((await refus(createStudioStudy("p", "proprietaire", "Étude", "etude-ordinaire-1", { initialisationExemple }))).body)
+      .toMatchObject({ error: "invalid_input", path: "poteauxSource" });
+    expect((await refus(createStudioVariant("p", "s", "proprietaire", "Variante", "variante-ordinaire-1",
+      undefined, "modify", initialisationExemple))).body).toMatchObject({ error: "invalid_input", path: "poteauxSource" });
     expect(banc.ecritures).toBe(ecritures);
-    // Un identifiant ordinaire reste admis.
+    // Un identifiant ordinaire reste admis pour une étude ordinaire.
     await expect(createStudioStudy("p", "editeur", "Étude", "etude-ordinaire-1")).resolves.toMatchObject({ replayed: false });
   });
 });

@@ -22,7 +22,7 @@ const horodatage = "2026-12-20T00:00:00Z"; // Horloge de recette Q01.
 
 function importerP118() {
   const brut = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
-  assert.equal(createHash("sha256").update(brut).digest("hex"), "590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  assert.equal(createHash("sha256").update(brut).digest("hex"), "160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
   const jeu = JSON.parse(brut.toString("utf8")) as Exemple;
   assert(jeu.nativeId && jeu.nativeId === jeu.registry.id);
   assert.equal(jeu.sourceVersion, "8.19.0");

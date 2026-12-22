@@ -27,6 +27,7 @@ import { IconeAnalyse } from "./etudes/IconeAnalyse";
 import { MESSAGES_ANALYSES } from "./etudes/messages";
 import type { BrouillonAnalyseProjet } from "./etudes/scenarios/OutilsAnalyseProjet";
 import { StudioRefus } from "./studio-ecrans";
+import { RapportExempleP118 } from "./exemple/RapportExempleP118";
 import { DemarrageStudio, PlancheDifferee } from "./chargement/DemarrageStudio";
 import { PageComparaison } from "./comparaison/PageComparaison";
 import { EtapesParcoursEtude } from "./liens/EtapesLiees";
@@ -412,8 +413,6 @@ function ChargerExempleP118({ projectId, etat }: { projectId: string; etat: "abs
     if (r) await client.invalidateQueries({ queryKey: ["studio-studies", projectId] });
   }
   if (etat === "complete" && !resultat) return null;
-  // Nombre d’éléments absents (une entrée peut en regrouper plusieurs : son `nombre`), pas le nombre de lignes du rapport.
-  const absents = resultat?.rapport.niveaux.reduce((n, x) => n + x.rapport.absents.reduce((m, a) => m + a.nombre, 0), 0) ?? 0;
   return (
     <div className="studio-create" data-studio-exemple-p118 data-studio-exemple-etat={resultat ? "complete" : etat} aria-busy={enCours}>
       <h3>Exemple Studio</h3>
@@ -429,18 +428,7 @@ function ChargerExempleP118({ projectId, etat }: { projectId: string; etat: "abs
       {resultat && (
         <>
           <Link to={cheminEtudeStudio(projectId, resultat.etude.study.id)} data-studio-ouvrir-exemple>Ouvrir l’étude exemple →</Link>
-          <details data-studio-exemple-rapport>
-            <summary>{`Rapport de conversion : éléments déclarés absents (${absents})`}</summary>
-            {resultat.rapport.niveaux.map((n) => (
-              <section key={n.niveauId} data-studio-exemple-niveau={n.niveauId}>
-                <h4 translate="no">{n.nom}</h4>
-                {n.rapport.absents.length ? (
-                  <ul translate="no">{n.rapport.absents.map((a, i) => <li key={`${i}-${a.famille}`}><code>{a.famille}</code> × {a.nombre} — {a.raison}</li>)}</ul>
-                ) : <p>Aucun élément déclaré absent.</p>}
-                {n.rapport.refus.length > 0 && <p>{`Éléments refusés : ${n.rapport.refus.length}.`}</p>}
-              </section>
-            ))}
-          </details>
+          <RapportExempleP118 rapport={resultat.rapport} />
         </>
       )}
     </div>

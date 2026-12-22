@@ -1,0 +1,69 @@
+/* Sections pliables d'une carte de la Planche : même dessin que les cartes d'Analyser (maquette validée le 22.12.2026). */
+.planche-section-pliable {
+  margin: 0.5rem 0;
+  border: 1px solid var(--line, var(--atelier-bordure, currentColor));
+  border-radius: 5px;
+}
+
+.planche-section-pliable > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.1rem 0.4rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.45rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.planche-section-pliable > summary::-webkit-details-marker {
+  display: none;
+}
+
+.planche-section-pliable > summary > svg {
+  grid-row: span 2;
+}
+
+.planche-section-pliable[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.planche-section-titre {
+  font-weight: 600;
+}
+
+/* Une ligne ; dans une carte trop étroite, un résumé composé passe à la ligne plutôt que de cacher un résultat. */
+.planche-section-resume {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  opacity: 0.8;
+  white-space: pre;
+}
+
+.planche-section-resume > * {
+  flex: none;
+}
+
+.planche-section-resume > .est-abregeable {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planche-section-corps {
+  padding: 0 0.45rem 0.45rem;
+}
+
+.planche-section-resume.est-alerte {
+  align-items: center;
+  opacity: 1;
+}
+
+.planche-section-resume.est-alerte > svg {
+  margin-right: 0.3rem;
+  color: rgba(178, 106, 0, 1);
+}
