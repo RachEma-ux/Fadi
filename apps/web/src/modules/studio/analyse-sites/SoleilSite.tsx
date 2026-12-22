@@ -4,6 +4,8 @@ import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_SOLEIL as M } from "./messages-soleil";
 import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
+import { etiquettesAzimut, joursDansAnnee, lectureAnimee, minuteCurseur, segmentsCourse } from "./course-affichage";
+import { LANGUE } from "../../../lib/i18n";
 import "./soleil.css";
 
 type Lecture = { etat: "chargement" } | { etat: "erreur" } | { etat: "revision" } | { etat: "prete"; valeur: SiteOuvert };
@@ -98,11 +100,13 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
     } catch { heure = null; }
   }
 
+  const fuseauValide = fuseauSaisi && instantsCivils(`${date}T12:00`, fuseau.trim()).length > 0;
+  const anime = lectureAnimee(lecture, heure !== null, lieuValide, fuseauValide);
   useEffect(() => {
-    if (!lecture || !heure) return;
+    if (!anime) return;
     const t = setInterval(() => definirMinute(m => (m + 10) % 1440), 250);
     return () => clearInterval(t);
-  }, [lecture, !!heure]);
+  }, [anime]);
 
   const x = (azimut: number) => (azimut / 360) * LARGEUR;
   const y = (hauteur: number) => HAUTEUR - (Math.max(0, hauteur) / 90) * HAUTEUR;
@@ -112,7 +116,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
     const r = svg.current.getBoundingClientRect();
     const az = ((e.clientX - r.left) / r.width) * 360;
     const proche = jour.reduce((a, b) => Math.abs(b.azimut - az) < Math.abs(a.azimut - az) ? b : a);
-    definirMinute(Math.round((proche.utc - 5 * MINUTE - minuit) / MINUTE / 10) * 10);
+    definirMinute(minuteCurseur(proche.utc, minuit, fuseau.trim()));
   }
   const position = heure?.position ?? null;
   const resumeEmplacement = !lieuValide ? M.nonEvalue
@@ -145,7 +149,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
       <SectionPliee titre={M.dateHeureCourt} resume={resumeDate}>
         <fieldset className="as-soleil-curseurs" disabled={!lieuValide}>
           <label>{M.jourAnnee} <output translate="no">{date}</output>
-            <input type="range" min={1} max={365} value={rangDuJour(date)}
+            <input type="range" min={1} max={joursDansAnnee(Number(date.slice(0, 4)))} value={rangDuJour(date)}
               onChange={e => definirDate(dateDuRang(Number(date.slice(0, 4)), Number(e.target.value)))} />
           </label>
           <label>{M.heureCivile} <output translate="no">{texteMinute(minute)}</output>
@@ -167,8 +171,8 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
             <svg ref={svg} viewBox={`-28 -8 ${LARGEUR + 40} ${HAUTEUR + 30}`} role="img" aria-label={M.diagramme}
               onPointerDown={deplacer} onPointerMove={deplacer}>
               {[0, 30, 60, 90].map(h => <g key={h}><line x1={0} x2={LARGEUR} y1={y(h)} y2={y(h)} className="as-soleil-grille" /><text x={-6} y={y(h) + 3} textAnchor="end">{h}°</text></g>)}
-              {[0, 90, 180, 270, 360].map(a => <g key={a}><line x1={x(a)} x2={x(a)} y1={0} y2={HAUTEUR} className="as-soleil-grille" /><text x={x(a)} y={HAUTEUR + 14} textAnchor="middle">{["N", "E", "S", "O", "N"][a / 90]}</text></g>)}
-              <polyline className="as-soleil-courbe" points={jour.map(p => `${x(p.azimut)},${y(p.hauteur)}`).join(" ")} />
+              {[0, 90, 180, 270, 360].map(a => <g key={a}><line x1={x(a)} x2={x(a)} y1={0} y2={HAUTEUR} className="as-soleil-grille" /><text x={x(a)} y={HAUTEUR + 14} textAnchor="middle">{etiquettesAzimut(LANGUE)[a / 90]}</text></g>)}
+              {segmentsCourse(jour, x, y).map((points, i) => <polyline key={i} className="as-soleil-courbe" points={points} />)}
               {position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
             </svg>
             <figcaption>{M.legendeDiagramme}</figcaption>
