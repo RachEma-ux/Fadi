@@ -58,6 +58,15 @@ export const sourcePlanche = (r: ImportPret, id: string, recuLe: string): Studio
 });
 export const sourcesPlanche = (doc: Pick<StudioDocument, "sources">): StudioSourceExterne[] => (doc.sources ?? []).filter((s) => s.format === "planche");
 
+const identifiants = (doc: object): string[] => Object.values(doc).flatMap((v: unknown) => (Array.isArray(v) ? v.flatMap((x: { id?: unknown } | null) => (typeof x?.id === "string" ? [x.id] : [])) : []));
+/** Des objets d'une Planche sont dans la variante, avec ou sans leur ligne « Source ». */
+export const portePlanche = (doc: Pick<StudioDocument, "sources">): boolean => sourcesPlanche(doc).length > 0 || identifiants(doc).some((id) => /-pl-[0-9a-f]{8}$/.test(id));
+/** Import interrompu : des objets de cette Planche sont déjà là, sans ligne « Source ». */
+export function importInterrompu(doc: Pick<StudioDocument, "sources">, commandes: readonly StudioCommand[]): boolean {
+  const la = new Set(identifiants(doc));
+  return commandes.some((c) => la.has(String((c.params as { id?: unknown }).id)));
+}
+
 /** Niveau montré en plan après l'import : celui qui porte des ouvrages et dont la cote est la plus proche de zéro. */
 export function niveauDAccueil(doc: Pick<StudioDocument, "niveaux" | "architecture">): string | null {
   const portes = new Set((doc.architecture ?? []).flatMap((x) => ("niveauId" in x && x.niveauId ? [x.niveauId] : [])));

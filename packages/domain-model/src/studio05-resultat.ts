@@ -61,14 +61,24 @@ export interface ResultatRatioDemande {
 
 const TOLERANCE_RELATIVE = 1e-9;
 
-export function resultatDepuisRatio(demande: ResultatRatioDemande): ResultatEtude {
-  const entrees = EntreesRatioSchema.parse(demande.entrees);
-  const mesure = MesureRatioSchema.parse(demande.mesure);
+/** Grandeurs d'une mesure de ratio, après contrôle de sa cohérence. */
+export function valeursDuRatio(mesure: MesureRatio): ResultatEtude["valeurs"] {
   const echelle = mesure.denominateurM2 * TOLERANCE_RELATIVE;
   if (Math.abs(mesure.numerateurM2 + mesure.nonClasseM2 - mesure.denominateurM2) > echelle ||
       Math.abs(mesure.pourcentage - 100 * mesure.numerateurM2 / mesure.denominateurM2) > 100 * TOLERANCE_RELATIVE) {
     throw new Error("La mesure n'est pas cohérente.");
   }
+  return [
+    { grandeur: "pourcentage", valeur: mesure.pourcentage, unite: "%" },
+    { grandeur: "numerateur", valeur: mesure.numerateurM2, unite: "m2" },
+    { grandeur: "denominateur", valeur: mesure.denominateurM2, unite: "m2" },
+    { grandeur: "non-classe", valeur: mesure.nonClasseM2, unite: "m2" },
+  ];
+}
+
+export function resultatDepuisRatio(demande: ResultatRatioDemande): ResultatEtude {
+  const entrees = EntreesRatioSchema.parse(demande.entrees);
+  const mesure = MesureRatioSchema.parse(demande.mesure);
   return ResultatEtudeSchema.parse({
     format: "studio.analysis-result/1",
     resultat: { id: demande.resultatId, revision: "1" },
@@ -77,12 +87,7 @@ export function resultatDepuisRatio(demande: ResultatRatioDemande): ResultatEtud
     empreinteEntrees: demande.empreinteEntrees,
     methode: METHODE_RATIO_SPATIAL,
     sources: [{ id: entrees.couche.version, revision: entrees.couche.empreinte }],
-    valeurs: [
-      { grandeur: "pourcentage", valeur: mesure.pourcentage, unite: "%" },
-      { grandeur: "numerateur", valeur: mesure.numerateurM2, unite: "m2" },
-      { grandeur: "denominateur", valeur: mesure.denominateurM2, unite: "m2" },
-      { grandeur: "non-classe", valeur: mesure.nonClasseM2, unite: "m2" },
-    ],
+    valeurs: valeursDuRatio(mesure),
     geometries: [{
       geometrie: { id: entrees.zone.id, revision: String(entrees.zone.revision) },
       repere: { type: "geographic", crs: "OGC:CRS84" },

@@ -33,7 +33,7 @@ describe("LOD-S2 · dalles P.118 reprises dans Studio", () => {
   const sources = Object.values(NIVEAUX).flatMap((n) => dallesSource(n).map((p) => ({ n, p })));
 
   it("une dalle par tracé floor-slab du corpus, avec ses vides, sans doublon ni polyligne", () => {
-    expect(conversion.version).toBe(5);
+    expect(conversion.version).toBe(6);
     const totalVides = sources.reduce((s, { p }) => s + (p.holes?.length ?? 0), 0);
     let dalles = 0, vides = 0;
     for (const c of conversion.niveaux) {

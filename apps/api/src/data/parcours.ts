@@ -275,6 +275,12 @@ export function exampleNativeModel(exampleId: string): { nativeId: string; regis
   return { nativeId: nativeModel.nativeId, registry: nativeModel.registry, domains: nativeModel.domains };
 }
 
+/** Projet de façade retenu de l'exemple complet, versé tel quel (extrait) : source des baies du corpus. */
+const facadeRetenue = readJson<unknown>("examples/p118-retenu-peau-flottante.json");
+export function exampleFacadeRetenue(exampleId: string): unknown {
+  return exampleId === exempleComplet.id ? facadeRetenue : null;
+}
+
 /** Le cas de programme (bibliothèque des bâtiments) et les 74 fiches d'espaces de l'exemple complet. */
 export function exampleProgrammeCase(exampleId: string): ProgrammeCaseFile | null {
   if (exampleId === exempleComplet.id) return programmeCase;

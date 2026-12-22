@@ -22,6 +22,8 @@ import { DialogueSystemeProjet } from "../graphismes/DialogueSystemeProjet";
 import { DialogueBlocs } from "../blocs/DialogueBlocs";
 import { DialogueContraintes } from "../blocs/DialogueContraintes";
 import { DialogueImportPlanche } from "../import/DialogueImportPlanche";
+import { DialogueMajPlanche, MajPlanche } from "../import/MajPlanche";
+import type { PlancheAMettreAJour } from "../import/maj-planche-client";
 import type { ImportPret } from "../import/planche-client";
 import type { Cible } from "../console/transfert";
 import { usePiegeFocus } from "./usePiegeFocus";
@@ -29,7 +31,7 @@ import type { RaisonIndisponible } from "./droits";
 
 const AIDE_IMPORT_VARIANTE = "Une copie datée de la Planche entre dans cette variante et sert aux cartes 01 à 04. Les membres du projet la verront. La Planche n’est jamais modifiée. Rien n’est enregistré avant « Enregistrer ».";
 
-export type DialogueStudio = "outils" | "palette" | "feuille" | "import-dxf" | "import-ifc" | "import-planche" | "modeles-externes" | "dossier" | "echanges" | "enregistrer-console" | "illustration" | "agents" | "graphismes" | "systeme-projet" | "approbation" | "blocs" | "contraintes" | "fusion" | "annulation-fusion" | null;
+export type DialogueStudio = "outils" | "palette" | "feuille" | "import-dxf" | "import-ifc" | "import-planche" | "maj-planche" | "modeles-externes" | "dossier" | "echanges" | "enregistrer-console" | "illustration" | "agents" | "graphismes" | "systeme-projet" | "approbation" | "blocs" | "contraintes" | "fusion" | "annulation-fusion" | null;
 
 export interface PropsDialoguesStudio {
   dialogue: DialogueStudio;
@@ -46,6 +48,8 @@ export interface PropsDialoguesStudio {
   surImporterIfc?: (cs: StudioCommand[], r: StudioIfcResultat) => boolean;
   /** Copie d'une Planche (IP-1b) ajoutée au brouillon ; faux si le lot est refusé. */
   surImporterPlanche?: (cs: StudioCommand[], r: ImportPret) => boolean;
+  /** Mise à jour depuis la Planche (IP-2) : Planches plus récentes que leur copie, celle à ouvrir, relecture après écriture. */
+  majPlanche?: { planches: readonly PlancheAMettreAJour[]; id: string | null; surEcrite: () => void | Promise<void> };
   /** Droit d'écriture du serveur sur la variante affichée (modèles externes) ; faux sur une révision historique. */
   ecritureServeur?: boolean;
   /** Révision affichée (la feuille la compose, jamais le brouillon). */
@@ -68,7 +72,7 @@ export interface PropsDialoguesStudio {
   surFusionEcrite?: () => void;
 }
 
-export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surExecuter, drawing, modifiable, surImporter, surImporterIfc, surImporterPlanche, ecritureServeur = false, revision, brouillonNonEnregistre, cartouche, portee, enregistrementConsole, captureIllustration = null, surAppliquer, calqueActif, selection = [], surFusionEcrite }: PropsDialoguesStudio) {
+export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surExecuter, drawing, modifiable, surImporter, surImporterIfc, surImporterPlanche, majPlanche, ecritureServeur = false, revision, brouillonNonEnregistre, cartouche, portee, enregistrementConsole, captureIllustration = null, surAppliquer, calqueActif, selection = [], surFusionEcrite }: PropsDialoguesStudio) {
   const { zone, tabulation } = usePiegeFocus(dialogue, surFermer);
   return <div ref={zone} onKeyDown={tabulation} data-studio-dialogues={dialogue ?? undefined}>
     {dialogue === "outils" && <GestionnaireOutils disponible={disponible} raison={raison} surExecuter={surExecuter} surFermer={surFermer} />}
@@ -76,7 +80,9 @@ export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surEx
     {dialogue === "import-dxf" && <DialogueImportDxf doc={drawing} modifiable={modifiable} surFermer={surFermer} surAjouter={surImporter} />}
     {dialogue === "import-ifc" && <DialogueImportIfc doc={drawing} modifiable={modifiable} surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
     {dialogue === "import-planche" && <DialogueImportPlanche doc={drawing} modifiable={modifiable} surFermer={surFermer} action="Ajouter à la variante" aide={AIDE_IMPORT_VARIANTE}
+      {...(majPlanche ? { misesAJour: majPlanche.planches, miseAJour: (id: string) => <MajPlanche key={id} portee={portee} plancheId={id} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} /> } : {})}
       surAjouter={(cs, r) => (surImporterPlanche?.(cs, r) ? null : "Ajout refusé par le modèle : le brouillon est inchangé.")} />}
+    {dialogue === "maj-planche" && majPlanche?.id && <DialogueMajPlanche portee={portee} plancheId={majPlanche.id} interrompu={majPlanche.planches.some((p) => p.id === majPlanche.id && p.interrompu)} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} surFermer={surFermer} />}
     {dialogue === "modeles-externes" && <PanneauModelesExternes {...portee} brouillon={drawing} modifiable={modifiable} ecriture={ecritureServeur} brouillonNonEnregistre={brouillonNonEnregistre}
       surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
     {dialogue === "feuille" && <PanneauFeuille doc={revision} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}

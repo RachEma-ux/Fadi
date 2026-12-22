@@ -413,11 +413,15 @@ export const localStore = {
    * rejoué ni montré sous un autre compte. Les files en mémoire sont vidées aussi.
    */
   oublierTout: async () => {
-    queueMemory.clear(); dirtyLots.clear(); removedLots.clear(); queueStates.clear();
-    for (const listener of queueListeners) listener();
+    localStore.oublierMemoire();
     await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
       await d.lots.clear(); await d.modelCache.clear(); await d.keyValue.clear(); await d.studioBrouillons.clear(); await d.studioContextes.clear(); await d.comPhotos.clear();
     }), undefined);
+  },
+  /** Files en mémoire de cet onglet seulement (compte changé dans un autre onglet) : la base partagée n'est pas touchée. */
+  oublierMemoire: () => {
+    queueMemory.clear(); dirtyLots.clear(); removedLots.clear(); queueStates.clear();
+    for (const listener of queueListeners) listener();
   },
   /**
    * Accès à un projet perdu (écart E7, CR-D5 (a)) : ce que l'appareil garde de CE projet est oublié — lots de l'Atelier
