@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
-import { ecartsDallesEmprise, TOLERANCE_RIVE_EMPRISE } from "./dalles-emprise.js";
+import { ecartsDallesEmprise, ecartsMursEmprise, TOLERANCE_RIVE_EMPRISE } from "./dalles-emprise.js";
 import { aire, type Vec } from "./geometrie.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
 import { modeleVide, type ModeleAtelier } from "./modele.js";
@@ -79,5 +79,52 @@ describe("DALLES-P118 : écart dalle / emprise", () => {
     const signalees = collisions(ancienne).filter((x) => x.type === "dalle-emprise");
     expect(signalees).toHaveLength(5);
     expect(signalees.every((x) => / : rive à 0\.01\d* m de l'emprise \(dalle 671\.908 m², emprise 673 m²\)$/.test(x.message))).toBe(true);
+  });
+});
+
+describe("Réserve DALLES-P118 : écart mur de façade / emprise", () => {
+  const emprise = rect(0, 0, 20, 10);
+  const murs = (...ms: { id: string; a: Vec; b: Vec; exterieur?: boolean; alignement?: "axe" | "gauche" | "droite" }[]) =>
+    appliquerLot(modeleVide(), {
+      requestId: "murs", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "murs",
+      commands: [
+        { type: "niveau.creer", params: { id: "n", nom: "Rez", elevation: 0, hauteur: 3 } },
+        ...ms.map((w): Commande => ({ type: "mur.tracer", params: { id: w.id, niveauId: "n", a: w.a, b: w.b, epaisseur: m(0.3), hauteur: m(3), exterieur: w.exterieur ?? true, ...(w.alignement ? { alignement: w.alignement } : {}) } })),
+      ],
+    }).etat;
+
+  it("un mur de façade dont le parement est sur l'emprise est conforme ; rentré d'un centimètre de moins, il est signalé", () => {
+    const etat = avecEmprise(murs(
+      { id: "rentre", a: pt(0.15, 0.15), b: pt(19.85, 0.15) },
+      { id: "sorti", a: pt(0.14, 0.14), b: pt(19.86, 0.14) },
+      { id: "cloison", a: pt(-1, 5), b: pt(5, 5), exterieur: false },
+    ), emprise);
+    const r = Object.fromEntries(ecartsMursEmprise(etat).map((e) => [e.murId, e]));
+    expect(Object.keys(r)).toEqual(["rentre", "sorti"]);
+    expect(r["rentre"]).toMatchObject({ etat: "conforme", debord: 0 });
+    expect(r["sorti"]).toMatchObject({ etat: "ecart" });
+    expect(r["sorti"]!.etat === "ecart" && r["sorti"]!.debord).toBeCloseTo(0.01, 9);
+  });
+
+  it("sous la tolérance, rien n'est signalé ; sans emprise, « non évalué »", () => {
+    const d = 0.15 - TOLERANCE_RIVE_EMPRISE / 2;
+    expect(ecartsMursEmprise(avecEmprise(murs({ id: "w", a: pt(1, d), b: pt(19, d) }), emprise))[0]).toMatchObject({ etat: "conforme" });
+    expect(ecartsMursEmprise(avecEmprise(murs({ id: "w", a: pt(1, 1), b: pt(19, 1) }), null)))
+      .toEqual([{ murId: "w", niveauId: "n", etat: "non-evalue", motif: "emprise-absente" }]);
+  });
+
+  it("témoin P.118 (réserve documentée) : les 24 murs de façade débordent de 0,010 m de l'emprise de 671,908 m², les dalles la suivent", () => {
+    const jeu = JSON.parse(readFileSync(new URL("../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
+    const etat = importerModeleNatif(jeu).modele;
+    const r = ecartsMursEmprise(etat);
+    // Réserve : la source (P118-baies-et-murs.json, 21.12.2026) rentre ces murs de 0,010 m ; le corpus 160c8566 ne l'a pas
+    // fait (dalles seules). Le lot « Façade P.118 » appliquera la révision ; ce témoin changera alors en conformes.
+    expect(r).toHaveLength(24);
+    expect(new Set(r.map((e) => e.murId.replace(/^EX118-[a-z0-9]+-/, "")))).toEqual(new Set(["EXT-0", "EXT-1", "EXT-2", "EXT-3"]));
+    for (const e of r) {
+      expect.soft(e.etat, e.murId).toBe("ecart");
+      if (e.etat !== "non-evalue") expect.soft(e.debord, e.murId).toBeCloseTo(0.01, 3);
+    }
+    expect(ecartsDallesEmprise(etat).every((e) => e.etat === "conforme")).toBe(true);
   });
 });

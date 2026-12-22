@@ -4,7 +4,7 @@
  * égale à `PART_PLATEAU` de l'emprise) doit en suivre la rive. Signalé, jamais corrigé. Sans emprise déclarée, ou sans
  * contour exploitable, l'écart est « non évalué » : aucune valeur n'est inventée. Pur.
  */
-import { aire, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
+import { aire, facesMur, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque } from "./modele.js";
 
 /** Écart de rive toléré entre une dalle et l'emprise (m). */
@@ -53,5 +53,35 @@ export function ecartsDallesEmprise(etat: ModeleAtelier): EcartDalleEmprise[] {
     const ecartRive = plateau ? Math.max(...contour.map((p) => distanceAuBord(p, emprise)), ...emprise.map((p) => distanceAuBord(p, contour))) : null;
     const ecart = debord > TOLERANCE_RIVE_EMPRISE || (ecartRive !== null && ecartRive > TOLERANCE_RIVE_EMPRISE);
     return { dalleId: d.id, niveauId: d.niveauId, etat: ecart ? "ecart" : "conforme", aireDalle, aireEmprise, plateau, debord, ecartRive };
+  });
+}
+
+export type EcartMurEmprise =
+  | { readonly murId: string; readonly niveauId: string | null; readonly etat: "non-evalue"; readonly motif: "emprise-absente" | "mur-courbe" | "geometrie-invalide" }
+  | { readonly murId: string; readonly niveauId: string | null; readonly etat: "conforme" | "ecart"; readonly debord: number };
+
+/**
+ * Écart mur de façade / emprise (réserve DALLES-P118) : le parement d'un mur extérieur ne doit pas sortir de l'emprise
+ * déclarée de plus de `TOLERANCE_RIVE_EMPRISE`. Les deux faces sont tirées de l'axe, de l'épaisseur et de l'alignement
+ * déclarés ; le débord est le plus grand écart hors de l'emprise de leurs extrémités et milieux. Signalé, jamais corrigé ;
+ * un mur courbe ou sans emprise déclarée est « non évalué ». Pur.
+ */
+export function ecartsMursEmprise(etat: ModeleAtelier): EcartMurEmprise[] {
+  const emprise = etat.site.emprise?.sommets;
+  const murs = (Object.values(etat.objets) as OccurrenceQuelconque[])
+    .filter((o): o is Occurrence<"mur"> => o.classe === "mur" && (o as Occurrence<"mur">).params.exterieur)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  return murs.map((m): EcartMurEmprise => {
+    if (!valide(emprise)) return { murId: m.id, niveauId: m.niveauId, etat: "non-evalue", motif: "emprise-absente" };
+    const { a, b, alignement, renflement } = m.params;
+    const epaisseur = m.params.epaisseur.value;
+    if (renflement) return { murId: m.id, niveauId: m.niveauId, etat: "non-evalue", motif: "mur-courbe" };
+    if (![a.x, a.y, b.x, b.y, epaisseur].every(Number.isFinite) || epaisseur <= 0 || (a.x === b.x && a.y === b.y)) {
+      return { murId: m.id, niveauId: m.niveauId, etat: "non-evalue", motif: "geometrie-invalide" };
+    }
+    const f = facesMur(a, b, epaisseur, alignement);
+    const points = [f.gauche, f.droite].flatMap(([p, q]) => [p, q, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]);
+    const debord = Math.max(0, ...points.filter((p) => !pointDansPolygone(p, emprise)).map((p) => distanceAuBord(p, emprise)));
+    return { murId: m.id, niveauId: m.niveauId, etat: debord > TOLERANCE_RIVE_EMPRISE ? "ecart" : "conforme", debord };
   });
 }
