@@ -172,6 +172,7 @@ export * from "./compression.js";
 export * from "./references.js";
 export * from "./enveloppe.js";
 export * from "./plan-de-vol.js";
+export * from "./designer-presentation.js";
 export * from "./controle-l3.js";
 export * from "./reparation-solide.js";
 export * from "./objets-lourds.js";

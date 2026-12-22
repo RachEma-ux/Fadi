@@ -695,6 +695,12 @@ const commandes: EntreeSandbox[] = [
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
   c("recalculer-plan-de-vol", "plan-de-vol", "route-scan", "Ctrl+Maj+Espace, Maj+M, Maj+C", "panneau-plan-de-vol", true),
   c("accepter-plan-de-vol", "plan-de-vol", "route-square", "Ctrl+Maj+Espace, Maj+M, Maj+F", "panneau-plan-de-vol", true),
+  // Designer de présentation (voie A, lot A16a, plan et maquette visés le 20.12.2026) : boutons du panneau Plan de vol.
+  // Lettres A à Z de la porte Maj+M toutes prises ou accordées au registre portes-lettres : chiffres 1 à 4.
+  c("ajouter-scene-vol", "plan-de-vol", "video-plus", "Ctrl+Maj+Espace, Maj+M, 1", "panneau-plan-de-vol", true),
+  c("retirer-plan-vol", "plan-de-vol", "trash", "Ctrl+Maj+Espace, Maj+M, 2", "panneau-plan-de-vol", true),
+  c("monter-plan-vol", "plan-de-vol", "arrow-up", "Ctrl+Maj+Espace, Maj+M, 3", "panneau-plan-de-vol", true),
+  c("descendre-plan-vol", "plan-de-vol", "arrow-down", "Ctrl+Maj+Espace, Maj+M, 4", "panneau-plan-de-vol", true),
   // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
   c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
   c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),

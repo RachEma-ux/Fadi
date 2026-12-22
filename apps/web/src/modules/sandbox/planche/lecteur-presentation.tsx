@@ -29,6 +29,7 @@ const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 1,
 export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");
   if (p.nature === "niveau") return p.nom ? t("planche.vol.titre.niveau", { niveau: p.nom }) : t("planche.vol.titre.niveau-absent");
+  if (p.nature === "scene") return p.nom ?? t("planche.vol.titre.scene-absente");
   return t(`planche.vol.titre.${p.nature}`);
 }
 

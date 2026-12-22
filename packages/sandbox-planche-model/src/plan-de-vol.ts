@@ -23,7 +23,8 @@ import { baseDesBaies, mursDuModele, segmentDeBaie } from "./murs.js";
 import { niveauxTries } from "./niveaux.js";
 import { type Vec3, add, dist, scale, sub, v3 } from "./vecteur.js";
 
-export type NaturePlanVol = "arrivee" | "entree" | "local" | "niveau" | "ensemble";
+/** « scene » (A16a) : plan ajouté dans le designer depuis une scène de « Mes scènes » (F14), `ref` = la scène. */
+export type NaturePlanVol = "arrivee" | "entree" | "local" | "niveau" | "ensemble" | "scene";
 
 /** Porte d'entrée : baie d'un mur. */
 export interface EntreeVol {
@@ -34,7 +35,7 @@ export interface EntreeVol {
 /** Un plan du vol : caméra (station et visée, repère du dessin), durée relative, texte libre facultatif. */
 export interface PlanVol {
   readonly nature: NaturePlanVol;
-  /** Local (« local »), niveau (« niveau ») ; absent sinon. */
+  /** Local (« local »), niveau (« niveau »), scène de « Mes scènes » (« scene ») ; absent sinon. */
   readonly ref?: Id;
   /** Porte (« entree »). */
   readonly entree?: EntreeVol;
@@ -74,7 +75,7 @@ const RETRAIT = 0.5;
 /** Part minimale d'un plan dans la progression, quand on règle une durée sur la frise. */
 export const PART_MINIMALE = 0.02;
 export const TEXTE_PLAN_MAX = 280;
-const DUREES: Readonly<Record<NaturePlanVol, number>> = { arrivee: 2, entree: 1.5, local: 1, niveau: 1.5, ensemble: 1.5 };
+const DUREES: Readonly<Record<Exclude<NaturePlanVol, "scene">, number>> = { arrivee: 2, entree: 1.5, local: 1, niveau: 1.5, ensemble: 1.5 };
 
 // ------------------------------------------------------------------------------------------------ Lecture du modèle
 
@@ -342,7 +343,7 @@ export function poserTextePlan(p: PlanDeVol, i: number, texte: string): PlanDeVo
 // ------------------------------------------------------------------------------------------------ Enregistrement
 
 const estVec3 = (v: unknown): v is Vec3 => typeof v === "object" && v !== null && ["x", "y", "z"].every((k) => typeof (v as Record<string, unknown>)[k] === "number" && Number.isFinite((v as Record<string, number>)[k]));
-const NATURES: readonly NaturePlanVol[] = ["arrivee", "entree", "local", "niveau", "ensemble"];
+const NATURES: readonly NaturePlanVol[] = ["arrivee", "entree", "local", "niveau", "ensemble", "scene"];
 
 export function estPlanDeVol(v: unknown): v is PlanDeVol {
   if (typeof v !== "object" || v === null) return false;
@@ -375,14 +376,16 @@ export function accepterPlanDeVol(m: Modele, p: PlanDeVol): Modele {
   }).modele;
 }
 
-/** Plans dont l'objet de référence a disparu du modèle (local, niveau, porte) : signalés, jamais corrigés seuls. */
+/** Plans dont l'objet de référence a disparu du modèle (local, niveau, porte, scène) : signalés, jamais corrigés seuls. */
 export function plansOrphelins(m: Modele, p: PlanDeVol): number[] {
   const locaux = m.annotations?.locaux ?? {};
   const niveaux = m.annotations?.niveaux ?? {};
+  const scenes = m.annotations?.scenes ?? {};
   const portes = new Set(portesDuModele(m).map((x) => `${x.mur.id} ${x.baie.id}`));
   return p.plans.flatMap((x, i) => {
     if (x.nature === "local" && (!x.ref || !locaux[x.ref])) return [i];
     if (x.nature === "niveau" && (!x.ref || !niveaux[x.ref])) return [i];
+    if (x.nature === "scene" && (!x.ref || !scenes[x.ref])) return [i];
     if (x.nature === "entree" && (!x.entree || !portes.has(`${x.entree.mur} ${x.entree.baie}`))) return [i];
     return [];
   });

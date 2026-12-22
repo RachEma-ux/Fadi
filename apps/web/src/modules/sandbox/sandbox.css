@@ -8924,6 +8924,128 @@
   padding: 0 5px;
   margin-left: 6px;
 }
+/* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
+   liste d'ajout des scènes de « Mes scènes ». */
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant {
+  border-radius: 8px;
+  background: rgba(179, 135, 47, 0.12);
+}
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant > button {
+  background: transparent;
+}
+.sandbox-planche .planche-plan-de-vol-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid var(--picto-camera, #1e8a5a);
+  border-radius: 999px;
+  color: var(--picto-camera, #1e8a5a);
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-plan-de-vol-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.sandbox-planche .planche-plan-de-vol-liste li .planche-plan-de-vol-actions button {
+  display: inline-grid;
+  grid-template-columns: none;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-actions button:disabled {
+  opacity: 0.45;
+}
+/* Au téléphone, la plage passe sous le texte : le titre et le détail gardent la largeur de la ligne. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste li > button {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-plan-de-vol-liste li > button .planche-plan-de-vol-plage {
+    grid-column: 3;
+  }
+}
+.sandbox-planche .planche-plan-de-vol-ajout {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.sandbox-planche .planche-plan-de-vol-ajout-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-fermer {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-ajout ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: min(30vh, 18rem);
+  overflow-y: auto;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-dossier {
+  padding: 6px 6px 2px;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--atelier-encre);
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):hover,
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):focus-visible {
+  background: rgba(179, 135, 47, 0.16);
+  font-weight: 600;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:disabled {
+  cursor: default;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button.est-refusee {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-ajout li .planche-plan-de-vol-vignette {
+  width: 40px;
+  height: 26px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li small {
+  color: var(--atelier-doux);
+  max-width: 14rem;
+}
 .sandbox-planche .planche-frise-vol {
   position: absolute;
   left: 5rem;
