@@ -47,8 +47,14 @@ try {
   await page.waitForSelector('[data-planche-natif-reimport="conforme"]');
   await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.niveaux ?? {}).length === 2);
   const avant = await page.evaluate(() => ({ pas: window.fadiPlanche.pas(), modele: JSON.stringify(window.fadiPlanche.modele()) }));
-  await page.locator("[data-planche-panneau-icone='locaux']").click();
-  await page.locator("[data-planche-ouvrir-recherche-locaux]").click();
+  // La commande par le menu par familles (Maj+B, Maj+7), puis fermée et reprise par la barre du panneau.
+  const recherche = page.locator("[data-planche-recherche-locaux]");
+  await vue.focus();
+  for (const t of ["Control+Shift+Space", "Shift+B", "Shift+Digit7"]) await page.keyboard.press(t);
+  await recherche.waitFor();
+  await page.locator("[data-planche-fermer-recherche-locaux]").click();
+  await recherche.waitFor({ state: "detached" });
+  await page.locator("[data-planche-commande='trouver-pieces']").click();
   const choisirNiveau = (label) => page.locator("[data-planche-recherche-niveau]").selectOption({ label });
   const chercher = () => page.locator("[data-planche-lancer-recherche-locaux]").click();
   const candidats = page.locator("[data-planche-candidat-local]");

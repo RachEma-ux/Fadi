@@ -8019,6 +8019,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [erreurLocal, setErreurLocal] = useState<ErreurLocal | null>(null);
   const [noteLocal, setNoteLocal] = useState<string | null>(null);
   const [rechercheLocaux, setRechercheLocaux] = useState<RechercheLocaux | null>(null);
+  const [rechercheLocauxOuverte, setRechercheLocauxOuverte] = useState(false);
   const [chargeRechercheLocaux, setChargeRechercheLocaux] = useState(false);
   const [messageRechercheLocaux, setMessageRechercheLocaux] = useState<string | null>(null);
   const demandeRechercheLocaux = useRef(0);
@@ -8028,7 +8029,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setChargeRechercheLocaux(false);
     setMessageRechercheLocaux(null);
   }, []);
-  useEffect(() => { if (panneau !== "locaux") annulerRechercheLocaux(); }, [panneau, annulerRechercheLocaux]);
+  useEffect(() => {
+    if (panneau === "locaux") return;
+    setRechercheLocauxOuverte(false);
+    annulerRechercheLocaux();
+  }, [panneau, annulerRechercheLocaux]);
   const lancerRechercheLocaux = async (niveau: string) => {
     if (readOnly) return;
     const numero = ++demandeRechercheLocaux.current;
@@ -8341,6 +8346,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (!disponibiliteCommandeLocal(id).disponible) return;
+    if (id === "trouver-pieces") {
+      setPanneau("locaux");
+      return setRechercheLocauxOuverte(true);
+    }
     if (id === "zones-thermiques") {
       setPanneau("locaux");
       return formerZone();
@@ -21105,7 +21114,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "locaux" && surfacesC3 === null && !programmeC3 && !logementC3 && (
               <PanneauLocaux
-                recherche={<RechercheLocauxPanneau
+                recherche={rechercheLocauxOuverte && <RechercheLocauxPanneau
                   niveaux={niveaux}
                   recherche={rechercheLocaux?.source === hist.present.modele ? rechercheLocaux : null}
                   lecture={readOnly}
@@ -21114,6 +21123,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   surChercher={lancerRechercheLocaux}
                   surValider={validerRechercheLocaux}
                   surAnnuler={annulerRechercheLocaux}
+                  surFermer={() => { annulerRechercheLocaux(); setRechercheLocauxOuverte(false); }}
                 />}
                 lignes={tableLocaux.lignes}
                 total={tableLocaux.total}
