@@ -1,6 +1,6 @@
 import type { BilanEnvironnement, BlocageEnvironnement, ClasseRaster } from "@parcours/geodata-model";
 import type { Executeur } from "./acces.js";
-import { decompresser, valeurAuPoint } from "./raster.js";
+import { dansGrille, decompresser, valeurAuPoint } from "./raster.js";
 
 const blocage = (motif: string): BlocageEnvironnement => ({ etat: "blocage qualifié", valeur: null, motif });
 
@@ -45,7 +45,7 @@ function classeAuPoint(ligne: Ligne, lon: number, lat: number): BilanEnvironneme
   const code = valeurAuPoint({
     largeur, hauteur, emprise: [ouest, sud, est, nord], nodata, valeurs: decompresser(valeurs, largeur * hauteur),
   }, lon, lat);
-  if (code === null) return blocage("Point hors emprise ou cellule sans donnée.");
+  if (code === null) return blocage(dansGrille([ouest, sud, est, nord], lon, lat) ? "Cellule sans donnée à cet endroit." : "Lieu hors de l’emprise de la source.");
   const choix = Array.isArray(classes) ? classes.filter(c => c?.valeur === code) : [];
   const libelle = choix[0]?.libelle;
   if (choix.length !== 1 || typeof libelle !== "string" || !libelle.trim()) return blocage("Classe absente ou ambiguë.");

@@ -50,10 +50,16 @@ export function decompresser(b: Buffer, n: number): Float32Array {
   return new Float32Array(o.buffer.slice(o.byteOffset, o.byteOffset + o.byteLength));
 }
 
+/** Le point (lon, lat) tombe dans une cellule de la grille, avec ou sans donnée. */
+export function dansGrille(emprise: GrilleRaster["emprise"], lon: number, lat: number): boolean {
+  const [ouest, sud, est, nord] = emprise;
+  return lon >= ouest && lon < est && lat > sud && lat <= nord;
+}
+
 /** Valeur d'une cellule au point (lon, lat), ou null (hors emprise, nodata). */
 export function valeurAuPoint(g: GrilleRaster, lon: number, lat: number): number | null {
   const [ouest, sud, est, nord] = g.emprise;
-  if (lon < ouest || lon >= est || lat <= sud || lat > nord) return null;
+  if (!dansGrille(g.emprise, lon, lat)) return null;
   const col = Math.min(g.largeur - 1, Math.floor(((lon - ouest) / (est - ouest)) * g.largeur));
   const lig = Math.min(g.hauteur - 1, Math.floor(((nord - lat) / (nord - sud)) * g.hauteur));
   const v = g.valeurs[lig * g.largeur + col]!;

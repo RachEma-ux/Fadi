@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -569,6 +569,8 @@ export const api = {
   // Terrain haute résolution (TER-05) : catalogue par emprise, altitude au point, profil, statistiques (portée de légende).
   terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null) =>
     appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`),
+  /** B3 : la position part dans le corps, jamais dans l'adresse (journaux d'accès). */
+  contextePoint: (lon: number, lat: number) => envoyer<ContextePoint>("/contexte-point", "POST", { lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }),
   terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
   terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
     appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
