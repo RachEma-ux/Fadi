@@ -10,6 +10,7 @@ const etat = vi.hoisted(() => ({
   cles: new Map<string, string>(),
   amont: [] as string[],
   hotes: [] as string[][],
+  horsListe: false,
   reponse: { ok: true, type: "image/png", octets: Buffer.from([137, 80, 78, 71]) } as Record<string, unknown>,
 }));
 vi.mock("../../db/client.js", () => ({ pool: {}, db: {} }));
@@ -21,6 +22,12 @@ vi.mock("../../lib/fournisseurs-carte/amont.js", async (orig) => ({
   ...(await orig<typeof import("../../lib/fournisseurs-carte/amont.js")>()),
   lireTuileAmont: async (url: string, o: { hotes: readonly string[] }) => { etat.amont.push(url); etat.hotes.push([...o.hotes]); return etat.reponse; },
 }));
+
+// Le modèle de test d'OpenStreetMap n'a pas d'entrée réelle dans la liste fermée : admis ici, sauf `horsListe`.
+vi.mock("../../lib/fournisseurs-carte/modele.js", async (orig) => {
+  const m = await orig<typeof import("../../lib/fournisseurs-carte/modele.js")>();
+  return { ...m, modeleAutorise: (id: string, modele: string) => (id === "openstreetmap" ? !etat.horsListe && modele === "https://tuiles.example.org/{z}/{x}/{y}.png?k={cle}" : m.modeleAutorise(id, modele)) };
+});
 
 const { coordonneesTuile, fondsRelaisRouter } = await import("./fonds-relais.js");
 const appAvec = (sitePrive: boolean) => {
@@ -38,7 +45,7 @@ const osm = {
 };
 
 beforeEach(() => {
-  etat.fournisseurs.clear(); etat.cles.clear(); etat.amont.length = 0;
+  etat.fournisseurs.clear(); etat.cles.clear(); etat.amont.length = 0; etat.horsListe = false;
   etat.reponse = { ok: true, type: "image/png", octets: Buffer.from([137, 80, 78, 71]) };
   etat.fournisseurs.set("openstreetmap", osm);
   etat.cles.set("openstreetmap", CLE);
@@ -94,6 +101,19 @@ describe("relais de tuiles", () => {
       expect(r.status, motif).toBe(502);
       expect(JSON.stringify(r.body)).not.toContain(CLE);
     }
+  });
+});
+
+describe("modèle hors de la liste fermée (contre-revue de A, P2)", () => {
+  it("même 404 qu'un style inconnu, sans ouvrir la clé ni appeler le fournisseur", async () => {
+    etat.horsListe = true;
+    const r = await request(app).get("/fonds-relais/openstreetmap/plan/0/0/0");
+    expect(r.status).toBe(404);
+    expect(etat.amont).toEqual([]);
+    etat.fournisseurs.set("openstreetmap", { ...osm, styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png?k={cle}&renvoi=https://ailleurs.example" }] });
+    etat.horsListe = false;
+    expect((await request(app).get("/fonds-relais/openstreetmap/plan/0/0/0")).status).toBe(404);
+    expect(etat.amont).toEqual([]);
   });
 });
 

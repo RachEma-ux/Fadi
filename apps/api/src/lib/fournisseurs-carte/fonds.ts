@@ -11,7 +11,7 @@
  */
 import { PREFIXE_FOND_SERVEUR } from "@parcours/geodata-model";
 import { lireFournisseurCarte, lireFournisseursCarte, ouvrirJetonNavigateur, type Ex } from "./depot.js";
-import { cleRequise, natureDuMode, type LigneFournisseur, type MetaSecret, type StyleCarte } from "./modele.js";
+import { cleRequise, modeleAutorise, natureDuMode, type LigneFournisseur, type MetaSecret, type StyleCarte } from "./modele.js";
 
 export interface FondServeur {
   readonly id: string;
@@ -52,11 +52,14 @@ export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolea
   const remises: string[] = [];
   for (const { ligne: l, secrets } of await lireFournisseursCarte(ex)) {
     if (!l.actif) continue;
-    const requise = cleRequise(l.styles);
+    // Contre-revue de A (P2) : seuls les styles dont le modèle est encore admis sont servis ; aucun, aucun fond.
+    const styles = l.styles.filter((s) => modeleAutorise(l.id, s.modele));
+    if (!styles.length) continue;
+    const requise = cleRequise(styles);
     if (requise && !secretUtilisable(l, secrets)) continue;
     if (relaye(l)) {
       if (!opts.relaisPermis) continue;
-      for (const s of l.styles) {
+      for (const s of styles) {
         fonds.push({ id: idFondServeur(l.id, s.id), libelle: libelle(l, s), type: "raster", tuiles: [`${RELAIS}/${l.id}/${s.id}/{z}/{x}/{y}`], attribution: l.attribution, export: l.conditions.exportAutorise, zoomMax: l.zoomMax });
       }
       continue;
@@ -69,7 +72,7 @@ export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolea
       if (!cle) continue;
       remises.push(l.id);
     }
-    for (const s of l.styles) {
+    for (const s of styles) {
       fonds.push({ id: idFondServeur(l.id, s.id), libelle: libelle(l, s), type: "raster", tuiles: [s.modele.replaceAll("{cle}", encodeURIComponent(cle))], attribution: l.attribution, export: l.conditions.exportAutorise, zoomMax: l.zoomMax });
     }
   }

@@ -17,7 +17,7 @@ export interface FicheFournisseur {
   cleRequise: boolean; utilisable: boolean;
 }
 export type SaisieFournisseur = Omit<FicheFournisseur, "revision" | "creeLe" | "modifieLe" | "secrets" | "natureCle" | "cleRequise" | "utilisable">;
-export type ResultatEssai = "valide" | "absente" | "refusee" | "interdite" | "invalide" | "indisponible" | "cle-absente";
+export type ResultatEssai = "valide" | "absente" | "refusee" | "interdite" | "invalide" | "indisponible" | "cle-absente" | "modele-non-admis";
 
 const BASE = "/admin/fournisseurs-carte";
 const id = (x: string) => encodeURIComponent(x);
@@ -42,6 +42,7 @@ export const TEXTE_ESSAI: Record<ResultatEssai, string> = {
   invalide: "réponse du fournisseur invalide.",
   indisponible: "le fournisseur ne répond pas.",
   "cle-absente": "aucune clé n’est posée.",
+  "modele-non-admis": "modèle d’adresse hors de la liste fermée de ce fournisseur.",
 };
 
 /** « 21.12.2026 » et « 22:41 », heure locale. */

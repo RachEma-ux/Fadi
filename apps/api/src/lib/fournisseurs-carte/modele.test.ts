@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleRequise, controlerModeleFournisseur, ficheFournisseur, HOTES_FOURNISSEURS, MODELES_FOURNISSEURS, jugerFournisseur, jugerValeurSecret, lienSecret, natureDuMode, type ContexteJugement } from "./modele.js";
+import { cleRequise, controlerModeleFournisseur, modeleAutorise, ficheFournisseur, HOTES_FOURNISSEURS, MODELES_FOURNISSEURS, jugerFournisseur, jugerValeurSecret, lienSecret, natureDuMode, type ContexteJugement } from "./modele.js";
 
 /** T11-1 : saisie d'un fournisseur de fonds par l'administrateur (arbitrages du 21.12.2026). */
 // Hôtes de test : `tuiles.example.org` pour openstreetmap, la liste réelle pour MapTiler.
@@ -117,5 +117,34 @@ describe("modèles d'adresse (revue de A, P2)", () => {
       "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?token={cle}",
     ]) expect(mt(refuse), refuse).toMatch(/modèle non admis/);
     expect(controlerModeleFournisseur("inconnu", "https://api.maptiler.com/maps/satellite/{z}/{x}/{y}.jpg?key={cle}", () => ["api.maptiler.com"]).join(" ")).toMatch(/modèle non admis/);
+  });
+
+  it("contre-revue de A (P2) : divergence entre l'analyse GeoData et l'analyse du modèle brut = refus, jamais zéro erreur", () => {
+    // Lisibles une fois les jetons remplacés (`validerModele` passe), illisibles bruts : l'ancien contrôle rendait [].
+    for (const divergent of [
+      "https://evil.example.org:{z}/{x}/{y}.png",
+      "https://api.maptiler.com:{z}/maps/satellite/{x}/{y}.jpg?key={cle}",
+    ]) {
+      expect(() => new URL(divergent), divergent).toThrow();
+      const e = controlerModeleFournisseur("maptiler", divergent).join(" ");
+      expect(e, divergent).toMatch(/modèle non admis/);
+      expect(e, divergent).toMatch(/illisible/);
+      expect(modeleAutorise("maptiler", divergent), divergent).toBe(false);
+      expect(erreurs(jugerFournisseur({ ...maptiler, styles: [{ id: "s", libelle: "S", modele: divergent }] }, ctx)).join(" "), divergent).toMatch(/modèle non admis/);
+    }
+  });
+
+  it("contre-revue de A (P2) : la liste fermée est jugée même quand la forme GeoData échoue déjà", () => {
+    const e = erreurs(jugerFournisseur({ ...maptiler, styles: [{ id: "s", libelle: "S", modele: "http://evil.example.org/{z}/{x}/{y}.png" }] }, ctx)).join(" ");
+    expect(e).toMatch(/https/);
+    expect(e).toMatch(/modèle non admis/);
+    expect(e).toMatch(/hôte non approuvé/);
+  });
+
+  it("modeleAutorise : les modèles MapTiler admis passent, tout le reste est refusé", () => {
+    expect(modeleAutorise("maptiler", "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}")).toBe(true);
+    expect(modeleAutorise("maptiler", "https://api.maptiler.com/geocoding/{z}/{x}/{y}.json?key={cle}")).toBe(false);
+    expect(modeleAutorise("openstreetmap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")).toBe(false);
+    expect(modeleAutorise("inconnu", "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}")).toBe(false);
   });
 });

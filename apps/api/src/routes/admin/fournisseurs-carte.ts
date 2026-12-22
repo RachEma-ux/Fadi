@@ -32,7 +32,7 @@ import { lireFournisseurs } from "../../lib/geodata/fournisseurs.js";
 import { EncryptionUnavailable } from "../../lib/security/secret-box.js";
 import { adresseTuile, lireTuileAmont } from "../../lib/fournisseurs-carte/amont.js";
 import { creerFournisseurCarte, lireFournisseurCarte, lireFournisseursCarte, ouvrirSecret, poserSecret, remplacerFournisseurCarte, retirerSecret, supprimerFournisseurCarte } from "../../lib/fournisseurs-carte/depot.js";
-import { cleRequise, estNatureSecret, ficheFournisseur, hotesApprouves, ID_MAPTILER, jugerFournisseur, jugerValeurSecret, natureDuMode, type ContexteJugement } from "../../lib/fournisseurs-carte/modele.js";
+import { cleRequise, estNatureSecret, ficheFournisseur, hotesApprouves, ID_MAPTILER, jugerFournisseur, jugerValeurSecret, modeleAutorise, natureDuMode, type ContexteJugement } from "../../lib/fournisseurs-carte/modele.js";
 
 export const adminFournisseursCarteRouter = Router();
 const BASE = "/fournisseurs-carte";
@@ -145,6 +145,11 @@ adminFournisseursCarteRouter.post(`${BASE}/:id/essai`, async (req, res) => {
   const l = await lireFournisseurCarte(db, id);
   if (!l) return void res.status(404).json({ error: "not_found" });
   const style = l.ligne.styles[0]!;
+  // Contre-revue de A (P2) : aucun essai sur un modèle hors de la liste fermée ; aucune clé n'est ouverte.
+  if (!modeleAutorise(id, style.modele)) {
+    await audit(db, { ...trace(req), action: "admin.fournisseur_carte.tested", target: cible(id), metadata: { resultat: "modele-non-admis" } });
+    return void res.json({ resultat: "modele-non-admis" });
+  }
   let cle: string | null = null;
   if (cleRequise([style])) {
     try {

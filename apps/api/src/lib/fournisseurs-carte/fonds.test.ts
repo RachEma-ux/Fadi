@@ -17,6 +17,13 @@ vi.mock("./depot.js", () => ({
     return etat.natureForcee && (etat.natureForcee.nature !== "jeton-navigateur" || !etat.natureForcee.origineConfirmee) ? null : etat.cles.get(id) ?? null;
   },
 }));
+// Liste fermée réelle pour MapTiler ; le modèle de test d'OpenStreetMap (sans entrée réelle) est admis ici, sauf
+// s'il est retiré de la liste (`osmHorsListe`, contre-revue de A, P2).
+const liste = vi.hoisted(() => ({ osmHorsListe: false }));
+vi.mock("./modele.js", async (orig) => {
+  const m = await orig<typeof import("./modele.js")>();
+  return { ...m, modeleAutorise: (id: string, modele: string) => (id === "openstreetmap" ? !liste.osmHorsListe && modele === "https://tuiles.example.org/{z}/{x}/{y}.png" : m.modeleAutorise(id, modele)) };
+});
 const { fondServeurPourExport, fondsServeur, fondsServeurEtRemises, fournisseursFournis } = await import("./fonds.js");
 
 const cond = (relais: boolean, exp = false) => ({ relaisAutorise: relais, exportAutorise: exp, reference: relais ? "r" : null, justification: exp ? "j" : null });
@@ -26,7 +33,7 @@ const osm = { id: "openstreetmap", nom: "OpenStreetMap", type: "xyz", mode: "rel
   styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png" }] };
 const ex = {} as never;
 
-beforeEach(() => { etat.lignes = [maptiler, osm]; etat.cles = new Map([["maptiler", "cle derivee"]]); etat.illisible = false; etat.natureForcee = null; });
+beforeEach(() => { liste.osmHorsListe = false; etat.lignes = [maptiler, osm]; etat.cles = new Map([["maptiler", "cle derivee"]]); etat.illisible = false; etat.natureForcee = null; });
 
 describe("fondsServeur", () => {
   it("relais : adresse de Fadi sans clé ; clé dérivée : modèle avec la clé encodée", async () => {
@@ -48,6 +55,19 @@ describe("fondsServeur", () => {
     expect(await fondsServeur(ex, { relaisPermis: true })).toEqual([]);
     etat.cles.set("maptiler", "k");
     etat.illisible = true;
+    expect(await fondsServeur(ex, { relaisPermis: true })).toEqual([]);
+  });
+
+  it("contre-revue de A (P2) : un style dont le modèle conservé n'est plus admis n'est jamais servi ; aucun, aucun jeton remis", async () => {
+    const hors = { id: "geocodage", libelle: "Géocodage", modele: "https://api.maptiler.com/geocoding/{z}/{x}/{y}.json?key={cle}" };
+    etat.lignes = [{ ...maptiler, styles: [maptiler.styles[0], hors] }, osm];
+    let r = await fondsServeurEtRemises(ex, { relaisPermis: true, jetonPermis: true });
+    expect(r.fonds.map((x) => x.id)).toEqual(["serveur:maptiler:satellite", "serveur:openstreetmap:plan"]);
+    etat.lignes = [{ ...maptiler, styles: [hors] }];
+    r = await fondsServeurEtRemises(ex, { relaisPermis: true, jetonPermis: true });
+    expect(r).toEqual({ fonds: [], remises: [] });
+    etat.lignes = [osm];
+    liste.osmHorsListe = true;
     expect(await fondsServeur(ex, { relaisPermis: true })).toEqual([]);
   });
 

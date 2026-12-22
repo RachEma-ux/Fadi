@@ -19,7 +19,7 @@ import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
 import { EncryptionUnavailable } from "../../lib/security/secret-box.js";
 import { adresseTuile, lireTuileAmont } from "../../lib/fournisseurs-carte/amont.js";
 import { lireFournisseurCarte, ouvrirCleServeur } from "../../lib/fournisseurs-carte/depot.js";
-import { hotesApprouves } from "../../lib/fournisseurs-carte/modele.js";
+import { hotesApprouves, modeleAutorise } from "../../lib/fournisseurs-carte/modele.js";
 import { cleRequise } from "../../lib/fournisseurs-carte/modele.js";
 
 export const fondsRelaisRouter = Router();
@@ -43,7 +43,8 @@ fondsRelaisRouter.get("/fonds-relais/:fournisseur/:style/:z/:x/:y", async (req, 
   // Fournisseur absent, inactif, non relayé ou MapTiler : même réponse (rien n'est révélé de la configuration).
   if (!f || !f.ligne.actif || f.ligne.mode !== "relais" || !f.ligne.conditions.relaisAutorise || f.ligne.type === "maptiler") return introuvable(res);
   const style = f.ligne.styles.find((s) => s.id === styleId);
-  if (!style) return introuvable(res);
+  // Contre-revue de A (P2) : un modèle hors de la liste fermée n'est jamais résolu (même réponse qu'un style absent).
+  if (!style || !modeleAutorise(f.ligne.id, style.modele)) return introuvable(res);
   const c = coordonneesTuile(z, x, y, f.ligne.zoomMax);
   if (!c) return erreur(res, 400, "invalid_input", "Coordonnées de tuile hors de la grille.");
   const refus = sortieRefusee("fond-relais");

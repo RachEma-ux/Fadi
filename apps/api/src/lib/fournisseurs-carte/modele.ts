@@ -55,11 +55,22 @@ export const modelesAdmis = (id: string): readonly RegExp[] => (Object.hasOwn(MO
 /** Paramètres d'adresse qui portent une authentification : leur valeur ne peut être que le jeton `{cle}`. */
 const PARAMETRE_SENSIBLE = /^(key|api[_-]?key|apikey|token|access[_-]?token|auth|authorization|signature|sig|secret|client[_-]?secret|password|pass|pwd)$/i;
 
-/** Contrôles propres à T11 sur un modèle d'adresse : hôte approuvé, aucune authentification en clair. */
+/**
+ * Contrôles propres à T11 sur un modèle d'adresse : modèle de la liste fermée, hôte approuvé, aucune authentification
+ * en clair. Contre-revue de A (P2) : la correspondance avec un modèle admis est exigée sur **tous** les chemins, sur le
+ * modèle brut, avant et indépendamment des autres contrôles ; un modèle que l'analyse d'adresse refuse est refusé
+ * (jamais « zéro erreur »).
+ */
 export function controlerModeleFournisseur(id: string, modele: string, hotesDe: (id: string) => readonly string[] = hotesApprouves, modelesDe: (id: string) => readonly RegExp[] = modelesAdmis): string[] {
-  let u: URL;
-  try { u = new URL(modele); } catch { return []; } // la forme est jugée par `validerModele`
   const erreurs: string[] = [];
+  if (!modelesDe(id).some((m) => m.test(modele))) {
+    erreurs.push("Adresse de tuiles : modèle non admis pour ce fournisseur (chemin, style, format et paramètres fixés ; la clé seulement dans le paramètre prévu, valant {cle}).");
+  }
+  let u: URL;
+  try { u = new URL(modele); } catch {
+    erreurs.push("Adresse de tuiles illisible : refusée.");
+    return erreurs;
+  }
   if (u.username || u.password) erreurs.push("Adresse de tuiles : aucun identifiant ni mot de passe dans l'adresse ; la clé se pose à part.");
   for (const [nom, valeur] of u.searchParams) {
     if (PARAMETRE_SENSIBLE.test(nom) && valeur !== "{cle}") erreurs.push(`Adresse de tuiles : le paramètre « ${nom} » ne peut valoir que {cle} ; la clé se pose à part.`);
@@ -67,11 +78,14 @@ export function controlerModeleFournisseur(id: string, modele: string, hotesDe: 
   const hotes = hotesDe(id);
   if (!hotes.length) erreurs.push("Aucun hôte n'est approuvé pour ce fournisseur : la liste fermée des hôtes se change par une revue de code.");
   else if (!hotes.includes(u.hostname.toLowerCase())) erreurs.push(`Adresse de tuiles : hôte non approuvé pour ce fournisseur (admis : ${hotes.join(", ")}).`);
-  else if (!modelesDe(id).some((m) => m.test(modele))) {
-    erreurs.push("Adresse de tuiles : modèle non admis pour ce fournisseur (chemin, style, format et paramètres fixés ; la clé seulement dans le paramètre prévu, valant {cle}).");
-  }
   return erreurs;
 }
+
+/**
+ * Un modèle conservé est-il encore autorisé (forme GeoData et contrôles T11) ? Vérifié avant toute résolution (relais,
+ * essai, remise d'un jeton navigateur) : une fiche enregistrée avant un resserrement de la liste fermée n'est plus servie.
+ */
+export const modeleAutorise = (id: string, modele: string): boolean => !validerModele(modele).length && !controlerModeleFournisseur(id, modele).length;
 
 export interface StyleCarte { readonly id: string; readonly libelle: string; readonly modele: string }
 export interface ConditionsFournisseur {
@@ -151,9 +165,10 @@ export function jugerFournisseur(corps: unknown, ctx: ContexteJugement, idImpose
     if (libelle.length < 1 || libelle.length > 60) erreurs.push("Le libellé d'un style compte de 1 à 60 caractères.");
     if (modele.length > 500) erreurs.push("Adresse de tuiles trop longue.");
     else {
-      const forme = validerModele(modele);
-      erreurs.push(...forme);
-      if (!forme.length && ID.test(id)) erreurs.push(...controlerModeleFournisseur(id, modele, ctx.hotes, ctx.modeles));
+      erreurs.push(...validerModele(modele));
+      // Contre-revue de A (P2) : la liste fermée est jugée même quand la forme GeoData a déjà échoué.
+      if (ID.test(id)) erreurs.push(...controlerModeleFournisseur(id, modele, ctx.hotes, ctx.modeles));
+      else erreurs.push("Adresse de tuiles : modèle non admis pour ce fournisseur (chemin, style, format et paramètres fixés ; la clé seulement dans le paramètre prévu, valant {cle}).");
     }
     styles.push({ id: sid, libelle, modele });
   }

@@ -147,6 +147,15 @@ describe("/admin/fournisseurs-carte", () => {
     expect(etat.secrets.size).toBe(0);
   });
 
+  it("contre-revue de A (P2) : essai refusé sur un modèle conservé hors de la liste fermée, sans ouvrir la clé ni appeler", async () => {
+    etat.lignes.set("maptiler", { ...maptiler, styles: [{ id: "geo", libelle: "Géo", modele: "https://api.maptiler.com/geocoding/{z}/{x}/{y}.json?key={cle}" }], revision: 1, creeLe: "x", modifieLe: "x" });
+    etat.secrets.set("maptiler/jeton-navigateur", { id: "maptiler", nature: "jeton-navigateur", valeur: VALEUR, origine: true });
+    const r = await request(app).post("/admin/fournisseurs-carte/maptiler/essai");
+    expect(r.body).toEqual({ resultat: "modele-non-admis" });
+    expect(etat.amont).toEqual([]);
+    expect(JSON.stringify(etat.audits)).toContain("modele-non-admis");
+  });
+
   it("la suppression emporte ses secrets et se journalise", async () => {
     await request(app).post("/admin/fournisseurs-carte").send(maptiler);
     await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/cle-api").send({ valeur: VALEUR });
