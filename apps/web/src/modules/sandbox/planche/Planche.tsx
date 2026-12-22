@@ -17664,10 +17664,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
-        ...COMMANDES_OBJETS.map((c) => {
+        ...COMMANDES_OBJETS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
+          // Lue au besoin (menu, raccourci, exécution), comme le contrôle IFC : pas à chaque rendu d'un geste.
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide");
+        }, executer: () => executerObjet(c.id) })),
         // A12 : Visite virtuelle, grisée sans WebGL.
         ...COMMANDES_VISITE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: webgl === "ok" ? null : t("planche.webgl"), executer: ouvrirVisite })),
         { id: commandeChiffrage.id, picto: commandeChiffrage.picto, nom: t(commandeChiffrage.libelle),
@@ -17734,10 +17735,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.numeroter.motif.selection"), executer: () => executerNumerotation(c.id) };
         }),
         // Niveaux d'étage (cas 4) : mêmes disponibilités et exécution que la barre du panneau Niveaux.
-        ...COMMANDES_NIVEAUX.map((c) => {
+        ...COMMANDES_NIVEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
+          // Lue au besoin, comme ci-dessus.
           const d = disponibiliteCommandeNiveau(c.id);
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.niveaux.motif.choisi"), executer: () => executerNiveau(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.niveaux.motif.choisi");
+        }, executer: () => executerNiveau(c.id) })),
         ...COMMANDES_FEUILLES.map((c) => {
           const d = disponibiliteCommandeFeuille(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.feuilles.motif.feuille"), executer: () => executerFeuille(c.id) };
