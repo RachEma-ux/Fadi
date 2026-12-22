@@ -1,7 +1,7 @@
 name: Aiguillage des jobs moyens
 # Jobs « moyens » (Roch, 20.12.2026) : quelques minutes chez GitHub, au plus ~10 sur le runner auto-hébergé lourd, donc
 # toujours plus courts que validate (≈ 28 min), qui fait le chemin critique des PR. Ils ne vont sur `fadi-lourd` que si
-# assez de runners lourds sont libres à cet instant ; sinon (recette de nuit en cours, autres PR), ils restent chez
+# assez de runners lourds sont libres à cet instant et qu'aucune recette de nuit n'est en cours ou en file ; sinon ils restent chez
 # GitHub. Aucun ralentissement possible des PR : au pire une course entre deux PR fait attendre un job quelques minutes.
 # Retombe sur GitHub sans la variable CI_RUNNER, pour une PR de fork et en cas d'erreur de lecture.
 on:
@@ -47,6 +47,12 @@ jobs:
               for statut in queued in_progress; do
                 ids+=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[].id') || return 1
                 ids+=$'\n'
+                # La recette de nuit, en cours ou en file, prend les lourds pour longtemps (7 tranches de ~30 min) : les
+                # jobs moyens n'attendent pas derrière elle, ils restent chez GitHub (22.12 : CI de main 9d3d2b21 en file
+                # derrière une recette lancée en même temps, l'aiguillage ayant compté avant que ses tranches existent).
+                nuit=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" \
+                  --jq '[.workflow_runs[] | select(.name == "Recette e2e de nuit")] | length') || return 1
+                if [ "$nuit" -gt 0 ]; then echo "recette de nuit $statut" >&2; echo 999; return 0; fi
               done
               for run in $(printf '%s\n' "$ids" | sort -u); do
                 n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
