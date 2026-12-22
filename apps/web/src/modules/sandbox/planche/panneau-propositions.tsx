@@ -95,7 +95,7 @@ export function PanneauPropositions({ picto, lecture, lire, appliquer, fermer }:
         }} /></label>
         {retour?.ok && (
           <div data-planche-proposition-apercu>
-            <h4>{retour.proposition.nom}</h4>
+            <h4 translate="no">{retour.proposition.nom}</h4>
             <p>{t("planche.propositions.bilan", { crees: String(retour.bilan.crees.length), modifies: String(retour.bilan.modifies.length), effaces: String(retour.bilan.effaces.length) })}</p>
             <ol>{retour.proposition.actions.map((a, i) => <li key={i}>{a.action} : <code>{JSON.stringify(a.params)}</code></li>)}</ol>
             {retour.proposition.hypotheses.length > 0 && <><h5>{t("planche.propositions.hypotheses")}</h5><ul>

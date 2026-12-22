@@ -15,6 +15,8 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-escalier";
@@ -26,7 +28,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -147,6 +149,7 @@ await page.screenshot({ path: `${OUT}/1-escalier.png` });
 // --- Info entité ----------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "escalier");
 await info.locator("[data-planche-info-escalier-contremarches]").waitFor();
 const hauteur = Number(await info.locator("[data-planche-info-escalier-hauteur]").getAttribute("data-planche-info-escalier-hauteur"));
 const giron = Number(await info.locator("[data-planche-info-escalier-giron]").getAttribute("data-planche-info-escalier-giron"));

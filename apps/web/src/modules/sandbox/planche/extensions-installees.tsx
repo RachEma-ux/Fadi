@@ -335,7 +335,7 @@ export function DialogueFichierExtension({ fichier }: { fichier: FichierDemande 
             </>
           ) : (
             <>
-              <div><dt>{t("extensions.fichier.nom")}</dt><dd data-planche-fichier-nom>{fichier.demande.nom}</dd></div>
+              <div><dt>{t("extensions.fichier.nom")}</dt><dd data-planche-fichier-nom translate="no">{fichier.demande.nom}</dd></div>
               <div><dt>{t("extensions.fichier.taille")}</dt><dd data-planche-fichier-taille>{tailleFichier(fichier.demande.texte)}</dd></div>
             </>
           )}

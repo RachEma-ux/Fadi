@@ -9,10 +9,10 @@ import { etatUi, type EtatUi } from "../etat-ui";
 import { arborescence, infoModele, masquer, materiauxEnUsage, reafficherDernier, reafficherTout, type NoeudArbre } from "../panneaux-modele";
 import { PanneauRelief } from "../../../../components/terrain-a10/PanneauRelief";
 import type { TerrainSceneA10 } from "../../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 
-const nombre = (n: number) => n.toLocaleString(LOCALE);
-const metres = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+const nombre = (n: number) => n.toLocaleString(NOMBRES);
+const metres = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
 
 export function masquerSelection(ui: EtatUi): void {
   const r = masquer(ui, ui.selection);

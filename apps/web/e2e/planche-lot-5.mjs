@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 mkdirSync(OUT, { recursive: true });
@@ -18,7 +19,7 @@ const resultats = [];
 const note = (sujet, cas, ok, detail = "") => { resultats.push({ sujet, cas, ok, detail }); console.log(`${ok ? "✓" : "✗"} [${sujet}] ${cas}${detail ? " — " + detail : ""}`); };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 } });
+const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 } }));
 const page = await ctx.newPage();
 // D-195 : la barre d'actions flottante est rangée hors du dessin (la recette clique à des coordonnées projetées).
 await ecarterBarreActions(page);

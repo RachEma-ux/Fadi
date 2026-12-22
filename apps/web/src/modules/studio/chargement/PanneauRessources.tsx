@@ -6,7 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { STUDIO_TOOLS } from "@parcours/atelier-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { LIBELLES_ETATS, LIBELLES_PHASES, MESSAGES_ERREUR_MOTEUR, type EtatMoteur } from "./gestionnaire-ressources";
 import { abonnerHorsConnexion, lireHorsConnexion, preparer, verifier } from "./hors-connexion-studio";
 import { moteur } from "./moteurs";
@@ -35,7 +35,7 @@ function LigneMoteur({ e }: { e: EtatMoteur }) {
   );
 }
 
-const nombre = (v: number | null, unite: string | null) => (v === null ? "" : unite === "octets" ? gabarit(T.tas, (v / 1_048_576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })) : unite === "ms" ? `${v.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} ms` : v.toLocaleString(LOCALE));
+const nombre = (v: number | null, unite: string | null) => (v === null ? "" : unite === "octets" ? gabarit(T.tas, (v / 1_048_576).toLocaleString(NOMBRES, { maximumFractionDigits: 1 })) : unite === "ms" ? `${v.toLocaleString(NOMBRES, { maximumFractionDigits: 1 })} ms` : v.toLocaleString(NOMBRES));
 
 function ReleverPerf() {
   useSyncExternalStore(perfStudio.abonner, perfStudio.lireVersion, perfStudio.lireVersion);

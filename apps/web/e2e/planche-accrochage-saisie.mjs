@@ -15,7 +15,9 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-accrochage";
@@ -27,7 +29,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -157,7 +159,8 @@ check("Sélection : l'arête de 1,20 m est sélectionnée", selArete.includes(id
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const ie = page.locator("[data-planche-panneau='info-entite']");
 await ie.locator("[data-planche-arete-longueur]").waitFor();
-check("Info entité · Arête : longueur 1,200 m, direction et sommets lisibles", ((await ie.locator("[data-planche-arete-longueur]").inputValue()) ?? "") === "1,200 m" && (await ie.locator("[data-planche-sommet-debut]").count()) === 1);
+await deplierInfo(page, "sommets");
+check("Info entité · Arête : longueur 1,200 m, direction et sommets lisibles", ((await ie.locator("[data-planche-arete-longueur]").inputValue()) ?? "") === "1,200 m" && (await ie.locator("[data-planche-sommet-debut]").isVisible()));
 await ie.locator("[data-planche-arete-longueur]").fill("1,5");
 await ie.locator("[data-planche-arete-longueur]").press("Enter");
 await page.waitForFunction(([a, b]) => {
