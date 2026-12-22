@@ -1,0 +1,32 @@
+.analyse-sites .as-detail > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.analyse-sites .as-detail > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-detail > summary svg {
+  flex: none;
+}
+
+.analyse-sites .as-detail-chevron {
+  transform: rotate(-90deg);
+}
+
+.analyse-sites .as-detail[open] > summary .as-detail-chevron {
+  transform: none;
+}
+
+.analyse-sites .as-detail-resume {
+  min-width: 0;
+  opacity: 0.75;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}

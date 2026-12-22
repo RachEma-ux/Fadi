@@ -23,6 +23,7 @@ import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
+import { ChampEnvironnement } from "./ChampEnvironnement";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
@@ -551,7 +552,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   enregistrerMesure={enregistrerMesureEtude(mode, vue)}
                 />
               )}
-              {famille > 5 && (
+              {famille === 10 && <ChampEnvironnement />}
+              {(famille > 5 && famille !== 10) && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>
