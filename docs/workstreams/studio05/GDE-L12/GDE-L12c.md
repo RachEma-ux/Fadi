@@ -17,8 +17,9 @@ rapport de cette publication porte déjà les cartes du récit citant un diagram
   publication (relecture complète). L'écran le dit : « Révision, zone et droits des couches vérifiés à chaque
   ouverture du Portfolio. »
 - `ElementPortfolio.diagrammes` (facultatif) : diagrammes cités par une publication Studio 05, dans l'ordre de
-  l'auteur, sans doublon (`diagrammesCitesSite`). Ils n'entrent dans l'empreinte de l'élément que s'il y en a : un
-  élément sans diagramme garde l'empreinte d'avant GDE-L12c (témoin qui recopie l'ancienne formule).
+  l'auteur, sans doublon (`diagrammesCitesSite`). Ils n'entrent pas dans l'empreinte de l'élément (r1) :
+  l'empreinte de la publication figée couvre déjà le récit, et tout élément garde l'empreinte d'avant GDE-L12c
+  (témoin qui recopie l'ancienne formule, avec et sans diagramme).
 - Portfolio (web) : section pliée par défaut « Diagrammes GeoData cités », nombre en résumé, une ligne par diagramme
   (révision et révision de zone), sans image ni lien. Étapes 01 à 21 inchangées.
 
@@ -28,6 +29,17 @@ rapport de cette publication porte déjà les cartes du récit citant un diagram
   `portfolio-projet.test.ts` (section pliée, singulier, rien sans diagramme), `src/lib/i18n/presenter-vues.test.ts`.
 - DB-3 : scénario « GDE-L12c » de `geodata-diagrammes.scenarios.ts` (auteur, empreinte, zone, révision, version
   retirée). Les suites DB-3 tournent en CI.
+
+## Correctif r1 (22.12.2026, trois P2 de la relecture)
+
+- Empreinte : `diagrammes` sort de l'empreinte de l'élément ; un Portfolio enregistré avant L12c dont la publication
+  cite un diagramme garde la sienne (témoin).
+- Un seul contrôle, `droitsCourantsPublication05` (sources autorisées, puis diagrammes cités relisibles), à la
+  proposition (422 `recit_reference_unavailable`), à l'approbation (même refus) et à chaque lecture de la décision :
+  contenu K5 et Portfolio par `droitsK5Studio05`, fiche de l'administrateur par le champ `referencesCourantes`
+  (`lisibles` ou le code du refus). Une passe par requête.
+- DB-3 `analyse-sites-publications.test.ts` : diagramme publié réel cité par une publication ; zone changée, couche
+  d'une source suspendue, version de la couche retirée, à la proposition, à l'approbation, au K5 et au Portfolio.
 
 ## Reste (backlog GDE)
 

@@ -4,7 +4,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ConfigurationStudio05 } from "@parcours/domain-model";
+import { ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
 import { anonymiseAccount } from "../lib/account-jobs.js";
@@ -529,6 +530,98 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     // Retrait : plus rien n'est reçu.
     expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." })).status).toBe(200);
     expect(await recevoir(pa, a.id)).toEqual([]);
+  });
+
+  /**
+   * GDE-L12c-r1 : diagramme GeoData publié par l'auteur, sur une couche d'une source commune, dans sa zone
+   * (même montage que les scénarios GeoData des diagrammes).
+   */
+  async function diagrammePublie(a: { client: Client; id: string }) {
+    const espace = await espacePersonnel(a.id);
+    const zoneId = randomUUID(), source = "gde-l12c-" + randomUUID(), versionId = source + "-v1", coucheId = randomUUID();
+    sourcesDeRecette.add(source);
+    await pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom)
+      VALUES ($1, $2, 'zone', 'Zone de recette', 'dessin', ST_MakeEnvelope(0, 0, 0.01, 0.01, 4326))`, [zoneId, espace.id]);
+    await pool.query(`INSERT INTO geodata_sources(id, cle, titre, producteur, theme, couverture)
+      VALUES ($1, $1, 'Essai', 'Essai', 'Essai', 'Essai')`, [source]);
+    await pool.query(`INSERT INTO geodata_versions(id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4, 'CRS84', 'preparation', 'qualifiee')`,
+    [versionId, source, "e".repeat(64), DROITS_IMPORT_PERSONNEL]);
+    await pool.query(`INSERT INTO geodata_couches(id, version_id, titre, type_geometrie, nombre_objets)
+      VALUES ($1, $2, 'Essai', 'point', 1)`, [coucheId, versionId]);
+    await pool.query("INSERT INTO geodata_objets(couche_id, code, geom) VALUES ($1, 'L12C', ST_GeomFromText('POINT(0 0)', 4326))", [coucheId]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [versionId]);
+    const carte = { ...COMPOSITION_INITIALE, couches: [{ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null }] };
+    const brouillon = await a.client.post("/geodata/api/diagrammes").send({
+      zoneId, revisionZone: 1, nom: "Diagramme de recette", mode: "cercle", carte,
+      traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })),
+    });
+    expect(brouillon.status).toBe(200);
+    expect((await a.client.post(`/geodata/api/diagrammes/${brouillon.body.id}/publier`).send({ attendue: 1 })).status).toBe(200);
+    const publies = await a.client.get(`/geodata/api/diagrammes/publies?zoneId=${zoneId}`);
+    return { zoneId, versionId, reference: ReferenceDiagrammeEtudeSchema.parse(publies.body.publies[0].reference) };
+  }
+
+  it("contrôle le diagramme cité à la proposition, à l'approbation et à chaque lecture de la décision (GDE-L12c-r1)", async () => {
+    const a = await compte("gde-l12c-auteur");
+    const { zoneId, versionId, reference } = await diagrammePublie(a);
+    const pa = await projet(a.client, "P.156");
+    const recit = [{ format: "studio05-recit/2", id: "c-diagramme", titre: "Plan", legende: "Texte de l'auteur.",
+      mode: "Territorial / SIG", vue: "Plan 2D", reference: { genre: "diagramme", diagramme: reference } }];
+    const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Étude P.156"), recit }, sources: [] });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
+    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    const prix = (fiche: boolean) => fiche
+      ? sourceSuspendue(versionId, true)
+      : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
+
+    // Proposition : zone changée depuis la publication, refus ; zone revenue, proposition acceptée.
+    await zone(1);
+    const refusee = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([refusee.status, refusee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await zone(-1);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+
+    // Lecture de la décision par l'administrateur, puis approbation, sous le même contrôle.
+    const admin = await administrateur("gde-l12c-admin");
+    const detail = () => admin.session.get(`/studio05/api/decisions/${t.body.id}`);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
+    await prix(true);
+    expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([bloquee.status, bloquee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await prix(false);
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+
+    // Après approbation : K5 et Portfolio relisent le diagramme (droitsK5Studio05) à chaque lecture.
+    const k5 = () => a.client.get(`${base}/${t.body.id}/k5`);
+    expect((await k5()).status).toBe(200);
+    const recus = await recevoir(pa, a.id);
+    expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ revision: reference.revision, zoneRevision: 1 }] }]);
+    const refuse = async () => {
+      expect((await k5()).status).toBe(409);
+      expect(await recevoir(pa, a.id)).toEqual([]);
+      expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    };
+    // Zone changée.
+    await zone(1);
+    await refuse();
+    await zone(-1);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Couche d'une source suspendue.
+    await prix(true);
+    await refuse();
+    await prix(false);
+    expect((await k5()).status).toBe(200);
+    // Révision de la couche retirée : définitif.
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'GDE-L12c-r1' WHERE id = $1", [versionId]);
+    await refuse();
   });
 
   it("refuse qu'un administrateur tranche sa propre proposition", async () => {

@@ -336,16 +336,21 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
     expect(element).not.toHaveProperty("diagrammes");
   });
 
-  it("liste les diagrammes cités, sans doublon, et les fait entrer dans l'empreinte", async () => {
+  it("liste les diagrammes cités, sans doublon, hors de l'empreinte de l'élément (GDE-L12c-r1)", async () => {
     const d1 = diagramme("d-a", 3, 2), d2 = diagramme("d-b", 1, 2);
     const element = await lire05([
       carte("c-1", { genre: "diagramme", diagramme: d1 }), carte("c-2", { genre: "situation", zone: { id: "z-1", revision: 2 } }),
       carte("c-3", { genre: "diagramme", diagramme: d2 }), carte("c-4", { genre: "diagramme", diagramme: d1 }),
     ]);
     expect(element?.diagrammes).toEqual([{ revision: 3, zoneRevision: 2 }, { revision: 1, zoneRevision: 2 }]);
-    const sans = await lire05([carte("c-2", { genre: "situation", zone: { id: "z-1", revision: 2 } })]);
-    expect(element?.ref.sha256).not.toBe(sans?.ref.sha256);
+    // Élément ancien (enregistré avant L12c) dont la publication cite un diagramme : son empreinte est celle de
+    // l'ancienne formule, recopiée ; la publication figée (empreinte h("1")) couvre déjà le récit.
+    const avant = empreintePortfolio([
+      "studio05.publication-site/1", "40", "12", 3, h("1"), "A", "A", "s05-7", "Étude de recette",
+      [JSON.stringify([JSON.stringify(["A", "s05-12", "40", "3"]), h("1")])].sort(), [],
+    ]);
+    expect(element?.ref.sha256).toBe(avant);
     const autre = await lire05([carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 4, 2) })]);
-    expect(autre?.ref.sha256).not.toBe((await lire05([carte("c-1", { genre: "diagramme", diagramme: d1 })]))?.ref.sha256);
+    expect(autre?.ref.sha256).toBe(avant);
   });
 });

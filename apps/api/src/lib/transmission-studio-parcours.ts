@@ -227,14 +227,13 @@ function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: Contenu
     source.publication.empreinte, contenu.dossier, contenu.projetStudio, contenu.decision, titre,
     lignes(contenu.etudes.map(identiteEtude)),
     lignes(conclusions.map((c) => [c.id, cleEtudeStudio(c.source), c.texte, c.empreinte])),
-    // GDE-L12c : les diagrammes cités n'entrent dans l'empreinte que s'il y en a ; un élément sans diagramme garde
-    // l'empreinte qu'il avait avant (versions du Portfolio déjà enregistrées).
-    ...(diagrammes.length ? [lignes(diagrammes.map((d) => ["diagramme", d.revision, d.zoneRevision]))] : []),
   ]);
   // Studio 05 et Studio 06 n'ont pas d'adresse native épinglée sur une publication : aucun lien n'est fabriqué.
   return {
     ref: { famille: "k5", decision: contenu.decision, sha256 },
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
+    // GDE-L12c-r1 : les diagrammes cités n'entrent pas dans l'empreinte de l'élément ; l'empreinte de la publication
+    // figée les couvre déjà (récit compris), et un élément enregistré avant L12c garde ainsi la sienne.
     ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
   };
 }

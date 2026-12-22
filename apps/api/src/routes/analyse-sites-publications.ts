@@ -173,6 +173,18 @@ export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: 
   return verifierSources(ex, auteur, sources, "export");
 }
 
+/**
+ * Droits courants d'une publication figée pour la remise K5 (QA-28, GDE-L12c-r1) : ses sources encore autorisées à
+ * l'export, puis chaque diagramme GeoData cité par son récit encore relisible, pour son auteur. Même contrôle à la
+ * proposition, à l'approbation et à chaque lecture de la décision, une seule fois par requête.
+ */
+export async function droitsCourantsPublication05(ex: Executeur, auteur: string, p: PublicationSite):
+  Promise<"source_reference_unavailable" | "recit_reference_unavailable" | null> {
+  if (!await sourcesEncoreAutorisees(ex, auteur, p)) return "source_reference_unavailable";
+  if (!await diagrammesCitesLisibles(ex, auteur, p.rapport.recit)) return "recit_reference_unavailable";
+  return null;
+}
+
 const publication = z.strictObject({
   requestId: z.uuid(),
   revision: z.int().positive().max(2147483647),
@@ -348,8 +360,7 @@ export async function droitsK5Studio05(
   const lu = await lirePublication05(String(d.publication_id), ex);
   // GDE-L12c : les diagrammes cités par le récit figé doivent encore se relire pour l'auteur (QA-28).
   const valide = lu !== null && lu.publication.projet === d.projet_id
-    && await sourcesEncoreAutorisees(ex, lu.ligne.auteur_id, lu.publication)
-    && await diagrammesCitesLisibles(ex, lu.ligne.auteur_id, lu.publication.rapport.recit);
+    && await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication) === null;
   const lisent = new Map<string, boolean>();
   for (const compte of new Set([d.demandeur_id, lecteur])) lisent.set(compte, valide && await lit(compte));
   const relire = (compte: string) => (r: Readonly<ReferenceK5>): ReferenceK5 | null => {
@@ -382,7 +393,8 @@ studio05PublicationsRouter.post("/:id/publications/:pid/transmissions", async (r
     if (!await projetPermis05(verrou.projet_id, utilisateur, "publish", ex)) return { statut: 403 as const };
     const lu = await lirePublication05(pid, ex);
     if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" };
-    if (!await sourcesEncoreAutorisees(ex, utilisateur, lu.publication)) return { statut: 422 as const, code: "source_reference_unavailable" };
+    const refus = await droitsCourantsPublication05(ex, utilisateur, lu.publication);
+    if (refus) return { statut: 422 as const, code: refus };
     const [rejeu] = await requete<{ id: string; etat: string; conclusions: unknown[] }>(
       "SELECT id, etat, conclusions FROM studio05_decisions_k5 WHERE publication_id = $1 AND requete_id = $2", [pid, entree.data.requestId], ex);
     if (rejeu) return (rejeu.conclusions.length > 0) === entree.data.conclusion
@@ -489,7 +501,10 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
   // l'administrateur n'en reçoit que la référence et l'empreinte (comme Studio 06).
   const conclusions = rapport ? d.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
-  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: rapport });
+  // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
+  // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
+  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);
+  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: rapport, referencesCourantes: refus ?? "lisibles" });
 });
 
 const MESSAGES_DECISION = {
@@ -497,6 +512,7 @@ const MESSAGES_DECISION = {
   study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
   invalid_stored_publication: "Publication enregistrée invalide.",
   source_reference_unavailable: "Une référence de source n’est plus autorisée à l’export : la transmission ne peut pas être approuvée.",
+  recit_reference_unavailable: "Un diagramme GeoData cité par le récit ne se relit plus : la transmission ne peut pas être approuvée.",
 } as const;
 
 const decision = z.strictObject({ etat: z.enum(["approuvee", "retiree"]), motif: z.string().trim().min(1).max(2000).nullable() });
@@ -521,7 +537,8 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
       if (!e || e.archivee) return { statut: 422 as const, code: "study_archived" as const };
       const lu = await lirePublication05(String(d.publication_id), ex);
       if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" as const };
-      if (!await sourcesEncoreAutorisees(ex, lu.ligne.auteur_id, lu.publication)) return { statut: 422 as const, code: "source_reference_unavailable" as const };
+      const refus = await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication);
+      if (refus) return { statut: 422 as const, code: refus };
     }
     await ex.query("UPDATE studio05_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
       [did, entree.data.etat, admin, entree.data.motif]);
