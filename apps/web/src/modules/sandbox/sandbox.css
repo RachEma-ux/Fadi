@@ -3832,6 +3832,10 @@
   }
 }
 @media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  /* Téléphone couché : même règle qu'en dessous de 760 px, un iPhone n'agrandit pas la page à la saisie. */
+  .sandbox-planche .planche-pied .planche-mesures input {
+    font-size: 16px;
+  }
   .sandbox-planche .planche-pied:not([data-clavier]) {
     position: relative;
   }

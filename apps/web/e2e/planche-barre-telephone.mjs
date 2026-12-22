@@ -76,6 +76,7 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
   await champ.fill("");
   await racine.locator('[data-planche-outil="ligne"]').first().click();
   let appuis = 1;
+  assert.equal(await champ.evaluate((e) => getComputedStyle(e).fontSize), "16px", `${la} : police du champ (pas de zoom à la saisie)`);
   for (const [nom, ouvrir, fermer] of cas) {
     await champ.tap();
     await ouvrir();
@@ -173,7 +174,6 @@ try {
     await racine.locator("[data-planche-mesures]").fill("12,345");
     assert.deepEqual((await page.evaluate(mesurer)).recouvrements, []);
     await racine.locator("[data-planche-mesures]").fill("");
-    assert.equal(await racine.locator("[data-planche-mesures]").evaluate((e) => getComputedStyle(e).fontSize), "16px", `${la} : police du champ (pas de zoom à la saisie)`);
 
     // Clavier ouvert pendant la saisie, page réduite ou fenêtre visible seule réduite (page parfois décalée).
     await verifierClavier(page, racine, { la, largeur, hauteur: 780, visible: 430, langue });
