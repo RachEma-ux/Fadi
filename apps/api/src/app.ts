@@ -24,7 +24,7 @@ import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
-import { sourcesScenariosStudio05 } from "./routes/studio05-scenarios.js";
+import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
 import { studio06DecisionsRouter, studio06TransmissionsRouter } from "./routes/analyse-economique-transmissions.js";
