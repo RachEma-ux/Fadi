@@ -16,8 +16,7 @@ import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
-import { motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
-import { terrainSiteDe } from "./terrain-site.js";
+import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
 
 /** `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
@@ -309,11 +308,12 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
     if (!image) return { ok: false, motif: "image-illisible" };
     images[t.id] = { ...garder(t, ["id", "empreinte", "reduction"]), image };
   }
-  // La grille de cotes posée sur un terrain chargé part avec lui.
-  const cotesDuTerrain = new Set<Id>(terrainSiteDe(source)?.info.cotes ?? []);
+  // Les cotes lues sur le terrain partent avec lui, même quand il a été éclaté, rangé ailleurs ou effacé.
+  const contextes = [source.racine, ...Object.values(source.definitions).map((d) => d.contenu)];
+  const cotesDuTerrain = new Set<Id>(contextes.flatMap((c) => Object.values(c.occurrences).flatMap((o) => cotesDuGroupe(o).ids)));
   const annotations: Partial<AnnotationsMutables> = {
     guides: {},
-    cotes: parId(a?.cotes, (c) => (cotesDuTerrain.has(c.id) ? null : copierCote(c))),
+    cotes: parId(a?.cotes, (c) => (estCoteDuTerrain(c) || cotesDuTerrain.has(c.id) ? null : copierCote(c))),
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
     materiaux: parId(a?.materiaux, (m) => copierMatiere(m, images)),

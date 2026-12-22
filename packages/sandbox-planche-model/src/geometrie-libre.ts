@@ -57,7 +57,7 @@ import {
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
 import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
-import { avecOrigines, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
+import { avecOrigines, cotesDuGroupe, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
@@ -1008,6 +1008,7 @@ class Travail {
     for (const { ctx, avant } of ouverts) {
       for (const o of Object.values(avant.occurrences)) if (!restants.has(o.id)) {
         const d = m.definitions[o.definition];
+        this.marquerCotes(o);
         recues.push(originesObjet(o, d, designes), d ? originesLibres(m, d) : []);
       }
       const libres = originesLibres(m, defDe(avant));
@@ -1025,6 +1026,17 @@ class Travail {
       if (!m.definitions[d.id] && !this.copiees.has(d.id) && !d.donnees?.["ifc"]) this.marquerDefinition(d, pourNeuves);
     }
     for (const { ctx, avant } of ouverts) if (!ctx.faces.size && !ctx.aretes.size && originesLibres(m, defDe(avant)).length) this.poserOriginesLibres(ctx, []);
+  }
+
+  /** Les cotes d'une ancienne grille ne sont connues que du groupe du terrain : quand il disparaît, chacune reçoit son zéro. */
+  private marquerCotes(o: Occurrence): void {
+    const { ids, altitudeZero } = cotesDuGroupe(o);
+    for (const id of ids) {
+      const c = this.annotations.cotes[id];
+      if (c?.genre !== "niveau" || c.altitudeZero !== undefined) continue;
+      this.annotations.cotes[id] = { ...c, altitudeZero };
+      this.annotationsSales = true;
+    }
   }
 
   fermer(): Modele {

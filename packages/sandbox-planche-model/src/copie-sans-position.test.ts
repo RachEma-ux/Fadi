@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
-import { ajouterRectangle, eclater, grouper, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, eclater, effacerEntites, grouper, modeleVide, modifierAnnotations, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
+import { construireTerrainSite, planTerrainSite, poserGrilleCotesTerrain, poserTerrainSite } from "./terrain-site.js";
 import { v3 } from "./vecteur.js";
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -21,7 +22,7 @@ const situee = () => ({
   annotations: {
     guides: {}, plansDeCoupe: {}, materiaux: {}, scenes: {},
     balises: { b: { id: "b", nom: "Murs", visible: true, couleur: "#112233" } },
-    cotes: { n: { id: "n", genre: "niveau", point: p(0, 0, 3), reference: "ngf", altitudeZero: 42.84, systeme: "Systeme-Secret" } },
+    cotes: { n: { id: "n", genre: "niveau", point: p(0, 0, 3), reference: "ngf", systeme: "Systeme-Secret" } },
     textes: { t: { id: "t", genre: "ecran", texte: "Séjour", ecran: { x: 0.5, y: 0.5 } } },
     photosSituees: { ph: { id: "ph", latitude: 33.7654321 } },
     champFutur: { inconnu: "Valeur-Future-Privee" },
@@ -68,6 +69,34 @@ describe("copie d'une Planche sans position", () => {
     Object.assign(m.racine.occurrences.terrain, { donnees: { "terrain-site": { cotes: ["n"], pas: 5, zero: 42.84 } } });
     const r = copieSansPosition(m);
     expect(r.ok && r.modele.annotations?.cotes).toEqual({});
+  });
+
+  it("les cotes lues sur le terrain partent avec lui, éclaté, regroupé, copié ou effacé, même posées par une version ancienne", () => {
+    const e = { latitude: 10, longitude: 20, altitude: 40, nord: 0, lieu: "Fictif" };
+    const plan = planTerrainSite(e, { largeur: 20, profondeur: 20, pas: 5, produit: "MNT" });
+    if (!plan.ok) throw new Error(plan.erreur);
+    const rangs = plan.lignes.map(([d, f]) => Array.from({ length: plan.nx }, (_, k) => ({ lon: d[0] + ((f[0] - d[0]) * k) / (plan.nx - 1), lat: d[1] + ((f[1] - d[1]) * k) / (plan.nx - 1), altitude: 40 + k, source: "s" })));
+    const lu = construireTerrainSite(e, rangs, 40);
+    if (!lu.ok) throw new Error(lu.erreur);
+    const mur = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele;
+    const avec = poserTerrainSite(grouper(mur, Object.keys(mur.racine.faces), { nom: "Mur" }).modele, lu.faces, { produit: "MNT", largeur: 20, profondeur: 20, pas: 5, zero: 40, referenceVerticale: "V", sources: [], points: 25, lacunes: 0, triangles: 32, charge: "2026-01-01T00:00:00.000Z" }, "Relief");
+    const grille = poserGrilleCotesTerrain(avec.modele, 5);
+    if (!grille.ok) throw new Error(grille.erreur);
+    const main = modifierAnnotations(grille.modele, (a, id) => { const c = id("c"); a.cotes[c] = { id: c, genre: "niveau", point: p(0, 0, 3), reference: "projet", position: p(1, 1, 3) }; return c; });
+    const ancienne = modifierAnnotations(main.modele, (a) => { for (const [k, c] of Object.entries(a.cotes)) if (c.genre === "niveau") { const { altitudeZero: _z, ...reste } = c; a.cotes[k] = reste; } }).modele;
+    expect(grille.cotes).toBe(25);
+    for (const [quoi, m] of Object.entries({ neuve: main.modele, ancienne })) {
+      const libre = verrouillerOccurrences(m, [avec.occurrence], false).modele;
+      const eclate = eclater(libre, avec.occurrence).modele;
+      const range = grouper(libre, [avec.occurrence], { nom: "Dossier" }).modele;
+      const copies = modifierAnnotations(eclate, (a, id) => { for (const c of Object.values(a.cotes)) if (c.id !== main.extra) { const n = id("c"); a.cotes[n] = { ...c, id: n }; } }).modele;
+      const cas = { pose: m, eclate, regroupe: grouper(eclate, Object.keys(eclate.racine.faces), { nom: "Forme" }).modele, range, copies, efface: effacerEntites(libre, [avec.occurrence]).modele };
+      for (const [nom, x] of Object.entries(cas)) {
+        const r = copieSansPosition(x);
+        if (!r.ok) throw new Error(`${quoi} ${nom} : ${r.motif}`);
+        expect(Object.keys(r.modele.annotations?.cotes ?? {}), `${quoi} ${nom}`).toEqual([main.extra]);
+      }
+    }
   });
 
   it("le terrain éclaté, regroupé, ou marqué sur sa définition, reste chez son auteur ; le bâtiment sort", () => {
