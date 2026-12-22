@@ -2016,6 +2016,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const empreinteEnCoursRef = useRef(new Map<string, Promise<void>>());
   /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
   const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
+  /** Planche du compte dont la première lecture des informations est en cours : son ±0,00 vide ici est inconnu. */
+  const [zeroEnLecture, setZeroEnLecture] = useState<string | null>(null);
+  const zeroEnLectureRef = useRef<string | null>(null);
+  const zeroNonLu = plancheDe(indexPlanches).nonLues === true || zeroEnLecture === indexPlanches.courante;
+  const zeroNonLuRef = useRef<() => boolean>(() => false);
+  zeroNonLuRef.current = () => plancheDe(indexRef.current).nonLues === true || zeroEnLectureRef.current === indexRef.current.courante;
   const reprendreViergeRef = useRef<(id: string) => Promise<IssueReprise>>(async () => ({ genre: "hors-ligne" }));
   /** Planche neuve, jamais touchée ici : ni dessin, ni pas d'historique, ni nom, ni niveau, ni origine. */
   const plancheVierge = (id: string, modele: Modele): boolean => {
@@ -4866,7 +4872,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
           await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, modifieA: new Date().toISOString() }));
-          const autreZero = altitude !== plancheDe(indexRef.current).altitudeRef;
+          const autreZero = altitude !== undefined && altitude !== plancheDe(indexRef.current).altitudeRef;
           const zeroFige = autreZero && sessionUiRef.current ? ` ${t(cleZeroSession(sessionUiRef.current.zero, estInvite(sessionUiRef.current)))}` : "";
           if (autreZero && !zeroFige) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
@@ -7559,7 +7565,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
-    if (g.emplacement.altitude !== undefined && !plancheDe(indexRef.current).nonLues && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
+    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -7780,6 +7786,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    */
   const changerZero = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>, { aligner = false, joindre = false } = {}) => {
     if (sessionUiRef.current) return setMessage(t(cleZeroSession(sessionUiRef.current.zero, estInvite(sessionUiRef.current))));
+    // Inconnu : ni changé, ni repris par Annuler comme s'il était vide.
+    if (zeroNonLuRef.current()) return setMessage(t("planche.zero.non-lu.aide"));
     const avant = zeroCourant();
     ecrireZeroRef.current(changes);
     const apres = zeroCourant();
@@ -11250,6 +11258,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
   registreRef.current = registre;
   const [jalonChoisi, setJalonChoisi] = useState<string | null>(null);
+  /**
+   * Relit informations et jalons de la Planche `id`. Connue du compte mais jamais lue ici, avec un ±0,00 vide : il est
+   * inconnu le temps de la lecture, et le reste (dit à l'écran, repris) si elle échoue.
+   */
+  const lireInfosCompte = async (id: string) => {
+    const jamaisLu = (p: InfoPlanche | undefined) => !!p && !p.compte && p.altitudeRef === null;
+    const inconnu = jamaisLu(indexRef.current.planches.find((p) => p.id === id)) && ((await lireSuivi()).versions[id] ?? 0) > 0;
+    const enLecture = (x: string | null) => { zeroEnLectureRef.current = x; setZeroEnLecture(x); };
+    if (inconnu && indexRef.current.courante === id) enLecture(id);
+    try {
+      const lu = await versionsCompteRef.current?.tirer(id);
+      if (lu || !inconnu || !jamaisLu(indexRef.current.planches.find((p) => p.id === id))) return;
+      const idx = { ...indexRef.current, planches: indexRef.current.planches.map((p) => (p.id === id ? { ...p, nonLues: true as const } : p)) };
+      indexRef.current = idx;
+      setIndexPlanches(idx);
+      void enregistrerIndex(idx).catch(() => undefined);
+    } finally {
+      if (zeroEnLectureRef.current === id) enLecture(null);
+    }
+  };
   useEffect(() => {
     let annule = false;
     const lu = (r: RegistreVersions) => {
@@ -11261,7 +11289,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // F19, jalons sur le compte : une fois le registre d'ici affiché, les jalons posés sur un autre appareil le rejoignent.
     chargerRegistre(plancheCourante)
       .then(lu, () => lu(registreVide()))
-      .then(() => (annule ? undefined : versionsCompteRef.current?.tirer(plancheCourante)))
+      .then(() => (annule ? undefined : lireInfosCompte(plancheCourante)))
       .catch(() => undefined);
     return () => {
       annule = true;
@@ -17099,6 +17127,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
+    // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
+    if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
     setSesOccupe(true);
     setSesErreur(null);
     try {
@@ -18895,7 +18925,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           flottante déplaçable (appui de 2 s), comme avant. L'état d'enregistrement reste annoncé aux lecteurs d'écran ;
           seule une erreur d'enregistrement s'affiche. */}
       <div className="planche-bandeau" role="group" aria-label={t("planche.bandeau")} data-planche-bandeau>
-        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} {...(etroit ? { reglages: choix } : {})} />
+        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} zeroNonLu={zeroNonLu} {...(etroit ? { reglages: choix } : {})} />
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
@@ -19784,7 +19814,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={positionFigee} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
-                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
+                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))} nonLu={zeroNonLu} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
                 systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={positionFigee} onSysteme={poserSysteme} />} />
             )}
             {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={positionFigee} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
@@ -19801,6 +19831,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onModifier={modifierUnNiveau}
                 onAjouter={ajouterUnNiveau}
                 referenceFigee={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))}
+                referenceNonLue={zeroNonLu}
                 onReference={poserReferenceNiveaux}
                 onCoupe={poserCoupeNiveau}
                 onSolFini={poserSolFini}

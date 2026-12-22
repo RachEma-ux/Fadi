@@ -33,7 +33,8 @@ export interface ActionsMenuPlanche {
   creer(nom: string, altitude: number | null, modele?: Modele, qualite?: QualiteAltitude): Promise<void>;
   enregistrer(): Promise<void>;
   enregistrerSous(nom: string): Promise<void>;
-  renommer(nom: string, altitude: number | null): Promise<void>;
+  /** `altitude` absente : le champ n'a pas été touché, le ±0,00 reste tel quel. */
+  renommer(nom: string, altitude?: number | null): Promise<void>;
   supprimer(): Promise<void>;
   partager(): Promise<void>;
   /** Liens de consultation (cas 4, étape 7d) : ouvre le panneau « Liens de consultation ». */
@@ -96,18 +97,22 @@ type Volet = "nouvelle" | "renommer" | "copier" | "supprimer" | null;
 /** Nom affiché d'une Planche : le nom choisi, sinon le nom par défaut du brouillon d'origine. */
 export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t("planche.sb.defaut"));
 
+const texteAltitude = (a: number | null): string => (a === null ? "" : String(a).replace(".", LANGUE_INTERFACE === "en" ? "." : ","));
+
 /**
  * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
  * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
  * `reglages` : au téléphone, langue de l'interface et périphérique de navigation, rangés dans la rubrique « Réglages » ;
  * à l'ordinateur ils restent dans la barre d'état et la rubrique n'existe pas.
  */
-export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true, reglages }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean; reglages?: ReactNode }) {
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true, reglages, zeroNonLu = false }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean; reglages?: ReactNode; /** Le ±0,00 du compte n'est pas encore lu : inconnu, pas vide. */ zeroNonLu?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
   const [nom, setNom] = useState("");
   const [altitude, setAltitude] = useState("");
+  /** Texte du ±0,00 rempli par le volet, tant que personne ne l'a touché : seul un texte différent est un changement. */
+  const [altitudeRemplie, setAltitudeRemplie] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
@@ -268,11 +273,20 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
       setAltitude("");
     } else if (v === "renommer") {
       setNom(nomAffiche(courante));
-      setAltitude(courante.altitudeRef === null ? "" : String(courante.altitudeRef).replace(".", LANGUE_INTERFACE === "en" ? "." : ","));
+      setAltitude(texteAltitude(courante.altitudeRef));
+      setAltitudeRemplie(texteAltitude(courante.altitudeRef));
     } else if (v === "copier") {
       setNom(`${nomAffiche(courante)} (${LANGUE_INTERFACE === "en" ? "copy" : "copie"})`);
     }
   };
+  // ±0,00 lu ou changé ailleurs pendant que le volet est ouvert : le champ le suit, sauf si une saisie y est commencée.
+  useEffect(() => {
+    if (volet !== "renommer") return;
+    const texte = texteAltitude(courante.altitudeRef);
+    if (texte === altitudeRemplie) return;
+    if (altitude === altitudeRemplie) setAltitude(texte);
+    setAltitudeRemplie(texte);
+  }, [volet, courante.altitudeRef, altitude, altitudeRemplie]);
   const ouvrirExtensions = () => {
     setVolet(null);
     setSection(null);
@@ -291,7 +305,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     const alt = altitudeSaisie(altitude);
     if ((volet === "nouvelle" || volet === "renommer") && alt === undefined) return setErreur(t("planche.sb.niveau.invalide"));
     if (volet === "nouvelle") void executer(() => actions.creer(n, alt as number | null));
-    else if (volet === "renommer") void executer(() => actions.renommer(n, alt as number | null));
+    else if (volet === "renommer") void executer(() => (altitude === altitudeRemplie ? actions.renommer(n) : actions.renommer(n, alt as number | null)));
     else if (volet === "copier") void executer(() => actions.enregistrerSous(n));
   };
   const choisirFichier = (format: FormatEchange) => {
@@ -530,8 +544,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
               {(volet === "nouvelle" || volet === "renommer") && (
                 <label>
                   {t("planche.sb.niveau")}
-                  <input value={altitude} inputMode="decimal" onChange={(e) => setAltitude(e.target.value)} autoComplete="off" data-planche-volet-niveau />
-                  <small className="inspecteur-aide">{t("planche.sb.niveau.aide")}</small>
+                  <input value={altitude} disabled={volet === "renommer" && zeroNonLu} placeholder={volet === "renommer" && zeroNonLu ? t("planche.zero.non-lu") : undefined} inputMode="decimal" onChange={(e) => setAltitude(e.target.value)} autoComplete="off" data-planche-volet-niveau />
+                  <small className="inspecteur-aide">{t(volet === "renommer" && zeroNonLu ? "planche.zero.non-lu.aide" : "planche.sb.niveau.aide")}</small>
                 </label>
               )}
               {erreur && <p role="alert" className="planche-menu-erreur" data-planche-volet-erreur>{erreur}</p>}

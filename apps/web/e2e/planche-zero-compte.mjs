@@ -7,6 +7,8 @@
  * - C l'ouvre avec une lecture lente : la valeur est là ;
  * - deux onglets de A : le second, resté sans la valeur, pose un jalon sans rien effacer ;
  * - A retire son ±0,00 : l'effacement voulu passe, la valeur d'avant reste dans l'historique du serveur ;
+ * - volet Renommer ouvert pendant que la valeur est lue, ou changée ailleurs : renommer seul ne la touche pas ;
+ * - tant qu'elle n'est pas lue, les trois champs du ±0,00 disent « non lu » et ne se modifient pas ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-zero-compte node apps/web/e2e/planche-zero-compte.mjs
@@ -53,6 +55,14 @@ const poserZero = async (page, nom, valeur) => {
   await page.locator("[data-planche-volet-niveau]").fill(valeur);
   await page.locator("[data-planche-volet-valider]").click();
   await page.waitForTimeout(1500);
+};
+const panneau = async (page, id) => {
+  await page.locator(`[data-planche-panneau-icone='${id}']`).click();
+  await page.locator(`[data-planche-panneau='${id}']`).waitFor();
+};
+const renommerSeul = async (page, nom) => {
+  await page.locator("[data-planche-volet-nom]").fill(nom);
+  await page.locator("[data-planche-volet-valider]").click();
 };
 const rectangle = async (page, fx, fy) => {
   const vue = page.locator("[data-planche-vue]");
@@ -178,9 +188,52 @@ try {
     await B.screenshot({ path: `${OUT}/b-informations-non-lues-${l}.png` });
   }
   await B.setViewportSize({ width: 1440, height: 900 });
+  const infosAutre = async () => (await lire(`/sandbox/planches/${autre.id}/versions`))?.infos;
+  // Annuler ne peut pas remettre « vide » : aucune valeur ne se pose avant la lecture, dans aucun des trois champs.
+  await panneau(B, "niveaux");
+  const champNiveaux = B.locator("[data-planche-niveaux-reference]");
+  await champNiveaux.waitFor();
+  check("Non lu : le champ des Niveaux le dit et ne se modifie pas", (await champNiveaux.isDisabled()) && (await champNiveaux.getAttribute("placeholder")) === "non lu");
+  await menu(B, "extensions");
+  await B.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+  await B.waitForTimeout(600);
+  await B.keyboard.press("Escape");
+  await B.keyboard.press("Escape");
+  await panneau(B, "emplacement");
+  await B.locator("[data-planche-zero] summary").click();
+  check("Non lu : l'Emplacement le dit et ne se modifie pas", (await B.locator("[data-planche-zero]").getAttribute("data-planche-zero")) === "non-lu" && (await B.locator("[data-planche-zero-valeur]").isDisabled().catch(() => false)));
+  const niveau = B.locator("[data-planche-volet-niveau]");
+  await menu(B, "renommer");
+  check("Non lu : le volet Renommer le dit et ne se modifie pas", (await niveau.isDisabled()) && (await niveau.getAttribute("placeholder")) === "non lu" && (await niveau.inputValue()) === "");
+  await B.screenshot({ path: `${OUT}/b-renommer-non-lu.png` });
   muette = false;
   await alerte.waitFor({ state: "detached", timeout: 45000 }).catch(() => undefined);
   check("L'alerte disparaît d'elle-même une fois la valeur lue", (await alerte.count()) === 0);
+  await B.waitForTimeout(300);
+  check("Volet resté ouvert : il montre la valeur lue", (await niveau.inputValue()) === "12,5" && !(await niveau.isDisabled()), await niveau.inputValue());
+  await renommerSeul(B, "Seconde renommée");
+  await attendre(async () => (await lire("/sandbox/planches")).planches.some((p) => p.nom === "Seconde renommée"), "nouveau nom sur le compte");
+  await B.waitForTimeout(2500);
+  check("Volet ouvert avant la lecture, renommage seul : le compte garde 12,5", (await infosAutre())?.altitudeRef === 12.5, JSON.stringify(await infosAutre()));
+
+  // --- Valeur changée ailleurs pendant que le volet est ouvert
+  await menu(B, "renommer");
+  const enPlace = await lire(`/sandbox/planches/${autre.id}/versions`);
+  const pose = await ctxA.request.put(`${BASE}/sandbox/planches/${autre.id}/versions`, { headers: { origin: BASE }, data: { infos: { ...enPlace.infos, altitudeRef: 13.75 }, base: enPlace.infos, registre: enPlace.registre } });
+  check("Autre appareil : 13,75 posé pendant que le volet de B est ouvert", pose.ok() && (await infosAutre())?.altitudeRef === 13.75, String(pose.status()));
+  await renommerSeul(B, "Seconde encore renommée");
+  await attendre(async () => (await lire("/sandbox/planches")).planches.some((p) => p.nom === "Seconde encore renommée"), "second nom sur le compte");
+  await B.waitForTimeout(2500);
+  check("Valeur changée ailleurs, renommage seul : le compte garde 13,75", (await infosAutre())?.altitudeRef === 13.75, JSON.stringify(await infosAutre()));
+
+  // --- Annuler une valeur posée après la lecture rend celle du compte, jamais le vide
+  await poserZero(B, "Seconde encore renommée", "14");
+  await attendre(async () => (await infosAutre())?.altitudeRef === 14, "14 sur le compte");
+  await B.locator("[data-planche-vue]").focus();
+  await B.keyboard.press("Control+z");
+  await attendre(async () => (await infosAutre())?.altitudeRef !== 14, "Annuler sur le compte").catch(() => undefined);
+  check("Annuler rend la valeur lue du compte", (await infosAutre())?.altitudeRef === 13.75, JSON.stringify(await infosAutre()));
+  await poserZero(B, "Seconde", "12,5");
   check("La reprise rend la valeur sans aucun geste", (await zero(B)) === "12,5", await zero(B));
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

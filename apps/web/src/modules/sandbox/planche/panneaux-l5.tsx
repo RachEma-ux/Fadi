@@ -47,7 +47,7 @@ export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut
 }
 
 /** ±0,00 du projet (n° 5) : valeur cliquée puis tapée en place. */
-export function SectionZeroProjet({ session = null, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule ; voici le motif. */ session?: string | null; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
+export function SectionZeroProjet({ session = null, nonLu = false, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule ; voici le motif. */ session?: string | null; /** Le ±0,00 du compte n'est pas encore lu : inconnu, pas vide. */ nonLu?: boolean; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
   const [saisie, setSaisie] = useState<string | null>(null);
   const systeme = qualite?.systemeVertical ?? "";
   const statut = qualite?.statut ?? null;
@@ -57,20 +57,20 @@ export function SectionZeroProjet({ session = null, desaccord = null, reference,
     if (systemeSaisi.trim() !== systeme) onQualite({ systemeVertical: systemeSaisi.trim(), statut });
   };
   useEffect(() => setSaisie(null), [reference]);
-  const texte = reference === null ? t("planche.l5.zero.non-declare") : altitudeSaisieTexte(reference);
+  const texte = nonLu ? t("planche.zero.non-lu") : reference === null ? t("planche.l5.zero.non-declare") : altitudeSaisieTexte(reference);
   return (
-    <div className="planche-l5-zero" data-planche-zero={reference === null ? "non-declare" : reference}>
+    <div className="planche-l5-zero" data-planche-zero={nonLu ? "non-lu" : reference === null ? "non-declare" : reference}>
     <SectionPliable
       nom="zero"
       titre={t("planche.l5.zero.titre")}
-      resume={reference === null ? <span>{texte}</span> : <><span>{texte}, </span><span>{desaccord ? t("planche.l5.zero.desaccord-resume") : systeme || t("planche.l5.zero.sans-systeme")}, </span><span>{libelleStatut(statut)}</span></>}
+      resume={nonLu || reference === null ? <span>{texte}</span> : <><span>{texte}, </span><span>{desaccord ? t("planche.l5.zero.desaccord-resume") : systeme || t("planche.l5.zero.sans-systeme")}, </span><span>{libelleStatut(statut)}</span></>}
       alerte={reference !== null && (systeme === "" || statut === null)}
     >
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
           <span>{t("planche.l5.zero.libelle")}</span>
           {saisie === null ? (
-            <button type="button" className="planche-l5-valeur" disabled={lecture} title={t("planche.l5.zero.modifier")} onClick={() => setSaisie(reference === null ? "" : String(reference).replace(".", separateur()))} data-planche-zero-valeur>
+            <button type="button" className="planche-l5-valeur" disabled={lecture || nonLu} title={t("planche.l5.zero.modifier")} onClick={() => setSaisie(reference === null ? "" : String(reference).replace(".", separateur()))} data-planche-zero-valeur>
               {texte}
             </button>
           ) : (
@@ -100,16 +100,17 @@ export function SectionZeroProjet({ session = null, desaccord = null, reference,
         </label>
         <label className="planche-debit-champ">
           <span>{t("planche.l5.zero.systeme")}</span>
-          <input value={systemeSaisi} maxLength={SYSTEME_VERTICAL_MAX} disabled={lecture || reference === null} onChange={(e) => setSystemeSaisi(e.target.value)} onBlur={poserSysteme} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") poserSysteme(); }} data-planche-zero-systeme />
+          <input value={systemeSaisi} maxLength={SYSTEME_VERTICAL_MAX} disabled={lecture || nonLu || reference === null} onChange={(e) => setSystemeSaisi(e.target.value)} onBlur={poserSysteme} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") poserSysteme(); }} data-planche-zero-systeme />
         </label>
         <label className="planche-debit-champ">
           <span>{t("planche.l5.zero.statut")}</span>
-          <ChoixStatut statut={statut} disabled={lecture || reference === null} onStatut={(x) => onQualite({ systemeVertical: systemeSaisi.trim(), statut: x })} data-planche-zero-statut="" />
+          <ChoixStatut statut={statut} disabled={lecture || nonLu || reference === null} onStatut={(x) => onQualite({ systemeVertical: systemeSaisi.trim(), statut: x })} data-planche-zero-statut="" />
         </label>
       </div>
       {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
       {session && <p className="inspecteur-aide" data-planche-zero-session>{session}</p>}
-      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}{!session && ` ${t("planche.l5.zero.aide.cliquer")}`}</p>
+      {nonLu && <p className="inspecteur-aide" data-planche-zero-non-lu>{t("planche.zero.non-lu.aide")}</p>}
+      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}{!session && !nonLu && ` ${t("planche.l5.zero.aide.cliquer")}`}</p>
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
     </SectionPliable>
