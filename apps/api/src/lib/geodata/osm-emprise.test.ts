@@ -243,12 +243,16 @@ describe("GEO-OSM, fiche de connecteur", () => {
     expect(ficheOsm(SOURCES)).toEqual(FICHE);
   });
 
-  it("fiche absente : aucune requête, maille non évaluée avec le motif, couche absente du catalogue, aucun objet servi", async () => {
+  it("fiche absente : aucune requête, cache non servi, maille non évaluée avec le motif, couche absente du catalogue", async () => {
     const absente = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec(null));
     expect(absente.etat).toBe("absente");
+    const st = stockageMemoire();
+    await lire(FICHE, st);
+    expect((await st.lire("voirie", BLOC)).every((m) => m.etat === "lue")).toBe(true);
     const tr = transportSynthetique();
-    const r = await lire(absente, stockageMemoire(), tr);
+    const r = await lire(absente, st, tr);
     expect(tr.appels).toHaveLength(0);
+    expect(r.lues).toHaveLength(0);
     expect(r.etats.every((e) => e.etat === "non-evaluee" && /^Fiche de source absente/.test(e.motif ?? ""))).toBe(true);
     expect(entreeCatalogueOsm("voirie", BLOC, absente)).toBeNull();
     expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [-7.3253, 33.7035, -7.3140, 33.7130], [], 5000, T, absente).statut).toBe(404);

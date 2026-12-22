@@ -189,16 +189,20 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
 }): Promise<{ readonly etats: EtatMaille[]; readonly lues: MailleStockee[] }> {
   const maintenant = o.maintenant ?? (() => new Date());
   const t0 = maintenant();
+  // Sans fiche valide couvrant la lecture, la couche est inactive : rien n'est lu ni servi, pas même le cache.
+  const motifFiche = motifFicheConnecteur(o.fiche, USAGES_OSM_LECTURE);
+  const empreinte = o.fiche.etat === "valide" && motifFiche === null ? o.fiche.empreinte : null;
+  if (empreinte === null) {
+    const motif = motifFiche ?? MOTIFS_OSM.nonLue;
+    return { etats: mailles.map((m) => ({ maille: m, etat: "non-evaluee", motif, cache: false, baseOsm: null, lueLe: null, nbObjets: 0, ecartes: 0, perimee: false })), lues: [] };
+  }
   const stock = new Map((await o.stockage.lire(couche, mailles)).map((m) => [m.maille, m]));
   const aLire = mailles.filter((m) => { const s = stock.get(m); return !(s?.etat === "lue" && mailleValide(s.lueLe, t0)); });
   const motifs = new Map<string, string>();
   if (aLire.length > 0) {
     // La décision porte sur l'appel entier (le bloc demandé), pas sur les seules mailles manquantes.
     const d = decisionLectureOsm(o.sitePriveActif, o.mode, mailles);
-    const motifFiche = motifFicheConnecteur(o.fiche, USAGES_OSM_LECTURE);
-    const empreinte = o.fiche.etat === "valide" && motifFiche === null ? o.fiche.empreinte : null;
-    if (empreinte === null) for (const m of aLire) motifs.set(m, motifFiche ?? MOTIFS_OSM.nonLue);
-    else if (!d.autorisee) for (const m of aLire) motifs.set(m, d.motif);
+    if (!d.autorisee) for (const m of aLire) motifs.set(m, d.motif);
     else if (!o.fournisseur) for (const m of aLire) motifs.set(m, o.refusFournisseur ? `${MOTIFS_OSM.fournisseurRefuse} ${o.refusFournisseur}.` : MOTIFS_OSM.fournisseurAbsent);
     // Défense en profondeur : l'hôte est recontrôlé contre la fiche de l'appel, même pour un fournisseur injecté.
     else if (o.fiche.etat !== "valide" || !hoteAutorise(o.fournisseur.url, o.fiche.fiche)) for (const m of aLire) motifs.set(m, `${MOTIFS_OSM.fournisseurRefuse} hôte absent de la fiche de source.`);
