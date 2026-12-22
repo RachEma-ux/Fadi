@@ -4,9 +4,9 @@ import { coucheBati, coucheContexte, empriseGeoJson, lireContexte } from "./cont
 const EMPRISE = [6.62, 46.51, 6.64, 46.53] as const;
 const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
 const couche = (x: Record<string, unknown> = {}, v: Record<string, unknown> = {}) => ({
-  id: "c1", titre: "Voirie", typeGeometrie: "ligne", raster: null,
+  id: "c1", titre: "Voirie", typeGeometrie: "ligne", raster: null, proprietesExposees: ["code", "highway", "largeur_m", "motif_largeur"],
   emprise: JSON.stringify({ type: "Polygon", coordinates: [[[6.6, 46.5], [6.7, 46.5], [6.7, 46.6], [6.6, 46.6], [6.6, 46.5]]] }),
-  version: { id: "v1", libelle: "base", licence: "ODbL 1.0", attribution: "© OSM", droits, source: { titre: "OpenStreetMap" }, ...v }, ...x,
+  version: { id: "v1", libelle: "base", licence: "ODbL 1.0", attribution: "© OSM", droits, source: { titre: "OpenStreetMap" }, qualification: { etat: "qualifiee" }, ...v }, ...x,
 });
 
 describe("F09.9 · couches proposées pour le contexte", () => {
@@ -64,5 +64,15 @@ describe("F09.9 · couches de bâti proposées", () => {
       { code: "way/1", nom: null, geometrie: null, proprietes: { height: "12.5", "building:levels": "4", n: 3 } },
       { code: "way/2", nom: null, geometrie: null },
     ]);
+  });
+});
+
+describe("F09.9 · voirie attestée (avis E-27 Claude)", () => {
+  it("écarte « Canaux d'eau » : couche linéaire qualifiée qui n'expose pas highway", () => {
+    expect(coucheContexte(couche({ id: "osm-mar-canaux", titre: "Canaux d'eau", proprietesExposees: ["code", "waterway"] }), EMPRISE)).toBeNull();
+  });
+  it("écarte une voirie provisoire ou sans déclaration de propriétés", () => {
+    expect(coucheContexte(couche({}, { qualification: { etat: "provisoire", motif: "relevé partiel", decision: "D-GD-1" } }), EMPRISE)).toBeNull();
+    expect(coucheContexte(couche({ proprietesExposees: null }), EMPRISE)).toBeNull();
   });
 });

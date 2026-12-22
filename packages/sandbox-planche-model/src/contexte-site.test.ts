@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
-import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, batiDuContexte, contexteSiteDe, estBatiment, hauteurBati, niveauxBati, empriseAutour, poserContexteSite } from "./contexte-site.js";
+import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, batiDuContexte, contexteSiteDe, estBatiment, estVoie, hauteurBati, niveauxBati, empriseAutour, poserContexteSite } from "./contexte-site.js";
 import { depuisDessin, versDessin } from "./terrain-site.js";
 
 const E = { latitude: 46.52, longitude: 6.63, nord: 0 };
 
+/** Objets de voirie : balise `highway` posée sauf si l'objet porte déjà ses propriétés. */
+const voies = (objets: ContexteLu["objets"]): ContexteLu["objets"] => objets.map((o) => ({ proprietes: { highway: "residential" }, ...o }));
 /** Lecture synthétique : coordonnées obtenues depuis le dessin par la conversion explicite. */
 function lu(objets: ContexteLu["objets"]): ContexteLu {
-  return { coucheId: "c1", versionId: "v1", titre: "Voirie témoin", source: "Témoin", libelle: "base témoin", licence: "ODbL 1.0", attribution: "© témoin", emprise: [6.62, 46.51, 6.64, 46.53], objets };
+  return { coucheId: "c1", versionId: "v1", titre: "Voirie témoin", source: "Témoin", libelle: "base témoin", licence: "ODbL 1.0", attribution: "© témoin", emprise: [6.62, 46.51, 6.64, 46.53], objets: voies(objets) };
 }
 const ligne = (...pts: [number, number][]) => ({ type: "LineString", coordinates: pts.map(([x, y]) => depuisDessin(E, x, y)) });
 
@@ -39,7 +41,7 @@ describe("F09.9 · emprise autour de l'Emplacement", () => {
 
 describe("F09.9 · axes de voirie", () => {
   it("convertit chaque sommet par versDessin, au sol, sans largeur", () => {
-    const r = axesDuContexte(E, [{ code: "way/1", nom: "Rue", geometrie: ligne([-100, 0], [0, 10], [100, 0]) }]);
+    const r = axesDuContexte(E, voies([{ code: "way/1", nom: "Rue", geometrie: ligne([-100, 0], [0, 10], [100, 0]) }]));
     expect(r.axes).toBe(1);
     expect(r.ignores).toBe(0);
     expect(r.segments).toHaveLength(2);
@@ -52,14 +54,14 @@ describe("F09.9 · axes de voirie", () => {
   });
   it("lit les MultiLineString et ignore (sans deviner) le reste", () => {
     const multi = { type: "MultiLineString", coordinates: [ligne([0, 0], [10, 0]).coordinates, ligne([0, 5], [0, 15], [5, 20]).coordinates] };
-    const r = axesDuContexte(E, [
+    const r = axesDuContexte(E, voies([
       { code: "a", nom: null, geometrie: multi },
       { code: "b", nom: null, geometrie: { type: "Point", coordinates: [6.63, 46.52] } },
       { code: "c", nom: null, geometrie: { type: "Polygon", coordinates: [] } },
       { code: "d", nom: null, geometrie: { type: "LineString", coordinates: [[6.63, 46.52]] } },
       { code: "e", nom: null, geometrie: { type: "LineString", coordinates: [[6.63, 46.52], ["x", 1]] } },
       { code: "f", nom: null, geometrie: null },
-    ]);
+    ]));
     expect(r).toMatchObject({ axes: 1, ignores: 5 });
     expect(r.segments).toHaveLength(3);
   });
@@ -179,10 +181,10 @@ describe("F09.9 · pose du bâti avec la voirie", () => {
 
 describe("F09.9 · revue E-27 : formes dégénérées et objets non bâtis", () => {
   it("une ligne aux sommets confondus n'est pas un axe : écartée, aucun segment nul", () => {
-    const r = axesDuContexte(E, [
+    const r = axesDuContexte(E, voies([
       { code: "nul", nom: null, geometrie: ligne([5, 5], [5, 5]) },
       { code: "doublons", nom: null, geometrie: ligne([0, 0], [0, 0], [10, 0], [10, 0]) },
-    ]);
+    ]));
     expect([r.axes, r.ignores, r.segments.length]).toEqual([1, 1, 1]);
   });
   it("une lecture dont le seul axe est dégénéré est refusée, le contexte en place n'est pas remplacé", () => {
@@ -204,9 +206,23 @@ describe("F09.9 · revue E-27 : formes dégénérées et objets non bâtis", () 
   it("un polygone sans balise building (commune, parcelle) n'est jamais un bâtiment", () => {
     expect(estBatiment({ building: "yes" })).toBe(true);
     expect(estBatiment({ building: "house" })).toBe(true);
-    for (const p of [undefined, {}, { building: "no" }, { building: "" }, { building: false }, { nom: "Commune" }]) expect(estBatiment(p), JSON.stringify(p)).toBe(false);
+    for (const p of [undefined, {}, { building: "no" }, { building: "" }, { building: false }, { building: true }, { nom: "Commune" }]) expect(estBatiment(p), JSON.stringify(p)).toBe(false);
     const commune = { code: "MA-001", nom: "Commune témoin", geometrie: polygone([-400, -400], [400, -400], [400, 400], [-400, 400]), proprietes: { population: 12000 } };
     const r = batiDuContexte(E, [commune]);
     expect([r.batiments.length, r.ignores, r.segments.length]).toEqual([0, 1, 0]);
+  });
+});
+
+describe("F09.9 · voirie attestée (avis E-27 Claude, « Canaux d'eau »)", () => {
+  it("une ligne sans balise highway (canal, cours d'eau, ligne électrique) n'est jamais une voie", () => {
+    expect(estVoie({ highway: "residential" })).toBe(true);
+    for (const p of [undefined, {}, { highway: "" }, { waterway: "canal" }, { power: "line" }, { highway: true as unknown as string }]) expect(estVoie(p), JSON.stringify(p)).toBe(false);
+    const canal = { code: "way/77", nom: "Canal témoin", geometrie: ligne([-100, 0], [100, 0]), proprietes: { waterway: "canal" } };
+    expect(axesDuContexte(E, [canal])).toMatchObject({ axes: 0, ignores: 1, segments: [] });
+    expect(poserContexteSite(modeleVide(), E, { ...lu([]), objets: [canal] }, 300, "Voirie")).toEqual({ ok: false, erreur: "vide" });
+  });
+  it("building : texte seul (le booléen n'est pas une balise OSM)", () => {
+    expect(estBatiment({ building: "roof" })).toBe(true);
+    expect(estBatiment({ building: true })).toBe(false);
   });
 });

@@ -260,7 +260,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
   const [cote, setCote] = useState("300");
   const valeur = lireNombreSaisi(cote);
   const emprise = e && valeur !== null ? empriseAutour(e, valeur) : null;
-  const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; bati: readonly CoucheContexte[]; complete: boolean } | "lecture" | "erreur" | null>(null);
+  const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; bati: readonly CoucheContexte[]; ecartees: number; complete: boolean } | "lecture" | "erreur" | null>(null);
   const [choix, setChoix] = useState("");
   const [choixBati, setChoixBati] = useState<string | null>(null);
   // Lecture rendue avec la demande qui l'a produite : une réponse arrivée après un changement de côté, d'emplacement ou de
@@ -283,7 +283,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
   async function chercher() {
     if (!emprise) return;
     setCouches("lecture"); effacer(); setChoix(""); setChoixBati(null);
-    try { const r = await lireCouchesContexte(emprise); setCouches({ emprise: cle, liste: r.couches, bati: r.bati, complete: r.complete }); }
+    try { const r = await lireCouchesContexte(emprise); setCouches({ emprise: cle, liste: r.couches, bati: r.bati, ecartees: r.ecartees, complete: r.complete }); }
     catch { setCouches("erreur"); }
   }
   async function lire() {
@@ -319,7 +319,8 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     {e && !emprise && valeur !== null && coteContexteValide(valeur) && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
     {couches === "erreur" && <p role="alert">GeoData indisponible.</p>}
-    {liste && liste.liste.length === 0 && <p>Aucune couche linéaire publiée et autorisée dans cette emprise.</p>}
+    {liste && liste.liste.length === 0 && <p role="alert" data-c3-sans-voirie>Aucune couche de voirie qualifiée dans cette emprise : la voirie n’est pas évaluée.</p>}
+    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{`${liste.ecartees} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)`}</p>}
     {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
     {liste && liste.liste.length === 1 && <div>Couche<span translate="no">{liste.liste[0]!.titre}</span></div>}
     {liste && liste.liste.length > 1 && <label>Couche

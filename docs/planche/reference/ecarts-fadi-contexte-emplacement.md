@@ -51,6 +51,12 @@ chargement par fichier (extension Contexte, #534) reste inchangé.
   en hauteur** (aucune hauteur d'étage supposée). Provenance du bâti (couche, version, licence, attribution) gardée
   dans le groupe à côté de celle de la voirie. Sans couche bâtie qualifiée dans l'emprise : « Non évalué (aucune couche
   bâtie qualifiée dans l'emprise) » ; sans choix : motif `non-lu`.
+- **Voirie attestée** (avis E-27 Claude, règle 7) : une couche n'est proposée comme voirie que si sa version est
+  **qualifiée** et qu'elle expose la balise OSM `highway` ; chaque axe doit porter `highway`, sinon il est écarté et
+  compté. Une couche linéaire qui ne se déclare pas voirie (« Canaux d'eau », cours d'eau, lignes électriques) n'est
+  jamais supposée en être : le panneau la compte (« couche(s) linéaire(s) écartée(s) ») et, sans voirie qualifiée,
+  affiche un refus explicite (« la voirie n'est pas évaluée »). `building` n'est retenu que comme texte différent de
+  `no` ; ses valeurs (`roof`, `ruins`…) sont reprises telles que la source les déclare (écart déclaré).
 - **Formes dégénérées** : une ligne dont tous les sommets sont confondus n'est pas un axe, un anneau de moins de trois
   sommets distincts ou d'aire nulle écarte son emprise ; un segment nul n'est jamais posé. Une lecture sans axe ni
   emprise utilisable est refusée (« vide ») et ne remplace pas le contexte en place.

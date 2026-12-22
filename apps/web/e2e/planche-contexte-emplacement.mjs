@@ -26,14 +26,18 @@ const { outputFiles } = await build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
-// Catalogue simulé : une couche linéaire autorisée, une couche de polygones sans qualification, une couche de polygones
+// Catalogue simulé : une couche de voirie qualifiée (highway), « Canaux d'eau » qualifiée mais non voirie (écartée et
+// comptée), une couche de polygones sans qualification, une couche de polygones
 // provisoire, une couche de communes qualifiée mais non bâtie et une couche linéaire sans droit d'export (écartées), et
 // une couche bâtie qualifiée qui expose `building`, autour du site d'essai.
 const empriseCouche = JSON.stringify({ type: "Polygon", coordinates: [[[6.62, 46.51], [6.64, 46.51], [6.64, 46.53], [6.62, 46.53], [6.62, 46.51]]] });
 const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
 const version = (id, x = {}) => ({ id, libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", droits, source: { titre: "Voirie d'essai" }, ...x });
 const CATALOGUE = { suivant: null, couches: [
-  { id: "c-voirie", titre: "Voirie d'essai", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, version: version("v-voirie") },
+  { id: "c-voirie", titre: "Voirie d'essai", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "highway"],
+    version: version("v-voirie", { qualification: { etat: "qualifiee" } }) },
+  { id: "osm-mar-canaux", titre: "Canaux d'eau", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "waterway"],
+    version: version("v-canaux", { qualification: { etat: "qualifiee" } }) },
   { id: "c-bati", titre: "Polygones d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, version: version("v-bati") },
   { id: "c-bati-p", titre: "Bâti provisoire", typeGeometrie: "polygone", raster: null, emprise: empriseCouche,
     version: version("v-bati-p", { qualification: { etat: "provisoire", motif: "Relevé partiel d'essai", decision: "D-GD-1" } }) },
@@ -46,9 +50,9 @@ const CATALOGUE = { suivant: null, couches: [
 const L = (pts) => ({ type: "LineString", coordinates: pts });
 // Deux axes qui se croisent (dont un brisé) et un point, à quelques dizaines de mètres de l'emplacement.
 const OBJETS = [
-  { code: "way/1", nom: "Rue A", geometrie: L([[6.6318, 46.5191], [6.6323, 46.5192], [6.6328, 46.5191]]) },
-  { code: "way/2", nom: null, geometrie: L([[6.6323, 46.5187], [6.6323, 46.5195]]) },
-  { code: "node/3", nom: null, geometrie: { type: "Point", coordinates: [6.6323, 46.5191] } },
+  { code: "way/1", nom: "Rue A", geometrie: L([[6.6318, 46.5191], [6.6323, 46.5192], [6.6328, 46.5191]]), proprietes: { highway: "residential" } },
+  { code: "way/2", nom: null, geometrie: L([[6.6323, 46.5187], [6.6323, 46.5195]]), proprietes: { highway: "service" } },
+  { code: "node/3", nom: null, geometrie: { type: "Point", coordinates: [6.6323, 46.5191] }, proprietes: { highway: "crossing" } },
 ];
 
 // Bâti : une emprise avec `height` en mètres, une avec ses seuls niveaux (hauteur non évaluée), un point et un polygone
@@ -150,6 +154,10 @@ try {
     await choixBati.selectOption("");
     assert.equal(await panneau.locator("[data-c3-bati-licence]").count(), 0);
     assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
+    // « Canaux d'eau » n'est pas proposée comme voirie : écartée et comptée, jamais supposée.
+    assert.equal(await panneau.locator("[data-c3-ecartees]").getAttribute("data-c3-ecartees"), "1");
+    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)" : "1 line layer(s) set aside: not qualified as streets (highway tag)");
+    assert.equal(await panneau.getByText("Canaux d'eau").count(), 0);
     // Une seule couche : son titre s'affiche quand même, non traduit.
     assert.ok(await panneau.locator("div", { hasText: fr ? "Couche" : "Layer" }).filter({ hasText: "Voirie d'essai" }).count() > 0);
 

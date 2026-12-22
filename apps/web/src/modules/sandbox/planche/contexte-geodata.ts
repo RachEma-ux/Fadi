@@ -2,7 +2,9 @@
  * Contexte du site depuis l'emplacement (F09.9, voirie et bâti) : lecture des couches publiées par GeoData, sur la
  * session du compte, sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
  * - `GET /geodata/api/catalogue` : couches consultables ; sont proposées les couches vectorielles qui recoupent
- *   l'emprise et autorisent consultation et export : linéaires pour la voirie, surfaciques **qualifiées** qui exposent
+ *   l'emprise et autorisent consultation et export : linéaires **qualifiées** qui exposent la balise OSM `highway` pour
+ *   la voirie (une couche de canaux, de cours d'eau ou de lignes électriques n'est pas de la voirie : écartée et comptée,
+ *   jamais supposée), surfaciques **qualifiées** qui exposent
  *   la balise OSM `building` pour le bâti (une version provisoire, ou une couche de polygones qui ne se déclare pas
  *   bâtie, commune ou parcelle, n'est pas proposée) ;
  * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
@@ -52,20 +54,31 @@ function coucheVectorielle(c: unknown, emprise: EmpriseWgs84, type: "ligne" | "p
   return { coucheId: r["id"], versionId: v["id"], titre: texte(r["titre"]) ?? r["id"], source: texte(objet(v["source"])["titre"]), libelle: texte(v["libelle"]), licence: texte(v["licence"]), attribution: texte(v["attribution"]) };
 }
 
-/** Couche de voirie retenue pour le contexte (linéaire), sinon `null`. Pur, testé. */
-export const coucheContexte = (c: unknown, emprise: EmpriseWgs84): CoucheContexte | null => coucheVectorielle(c, emprise, "ligne");
+const qualifieeAvec = (c: unknown, balise: string): boolean => {
+  const r = objet(c);
+  const exposees = Array.isArray(r["proprietesExposees"]) ? r["proprietesExposees"] : [];
+  return objet(objet(r["version"])["qualification"])["etat"] === "qualifiee" && exposees.includes(balise);
+};
+
+/**
+ * Couche de voirie retenue (linéaire, version qualifiée, balise `highway` exposée), sinon `null`. Une couche linéaire
+ * qui ne se déclare pas voirie (canaux, cours d'eau, lignes électriques) n'est jamais supposée en être. Pur, testé.
+ */
+export const coucheContexte = (c: unknown, emprise: EmpriseWgs84): CoucheContexte | null =>
+  qualifieeAvec(c, "highway") ? coucheVectorielle(c, emprise, "ligne") : null;
+
+/** Couche linéaire consultable dans l'emprise mais non attestée comme voirie : comptée pour le refus explicite. */
+const lineaireNonVoirie = (c: unknown, emprise: EmpriseWgs84): boolean => !qualifieeAvec(c, "highway") && coucheVectorielle(c, emprise, "ligne") !== null;
 
 /** Couche de bâti retenue (surfacique, version qualifiée, balise `building` exposée), sinon `null`. Pur, testé. */
 export function coucheBati(c: unknown, emprise: EmpriseWgs84): CoucheContexte | null {
-  const r = objet(c);
-  const exposees = Array.isArray(r["proprietesExposees"]) ? r["proprietesExposees"] : [];
-  if (objet(objet(r["version"])["qualification"])["etat"] !== "qualifiee" || !exposees.includes("building")) return null;
-  return coucheVectorielle(c, emprise, "polygone");
+  return qualifieeAvec(c, "building") ? coucheVectorielle(c, emprise, "polygone") : null;
 }
 
 /** Couches consultables qui recoupent l'emprise : linéaires (voirie) et surfaciques qualifiées (bâti). */
-export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ readonly couches: readonly CoucheContexte[]; readonly bati: readonly CoucheContexte[]; readonly complete: boolean }> {
+export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ readonly couches: readonly CoucheContexte[]; readonly bati: readonly CoucheContexte[]; readonly ecartees: number; readonly complete: boolean }> {
   const couches: CoucheContexte[] = [];
+  let ecartees = 0;
   const bati: CoucheContexte[] = [];
   let debut: number | null = 0;
   for (let page = 0; page < PAGES_MAX && debut !== null; page++) {
@@ -73,12 +86,13 @@ export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ read
     for (const c of Array.isArray(r["couches"]) ? r["couches"] : []) {
       const k = coucheContexte(c, emprise);
       if (k) couches.push(k);
+      else if (lineaireNonVoirie(c, emprise)) ecartees++;
       const b = coucheBati(c, emprise);
       if (b) bati.push(b);
     }
     debut = typeof r["suivant"] === "number" ? r["suivant"] : null;
   }
-  return { couches, bati, complete: debut === null };
+  return { couches, bati, ecartees, complete: debut === null };
 }
 
 /** Réponse relue : seuls les champs attendus sont gardés. Pur, testé. */

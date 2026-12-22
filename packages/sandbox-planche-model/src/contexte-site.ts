@@ -171,16 +171,23 @@ const CONFONDUS = 1e-6;
 const distincts = (a: Vec3, b: Vec3) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > CONFONDUS;
 
 /**
- * Segments au sol (repère du dessin) des axes lus. Chaque sommet passe par `versDessin` ; un objet qui n'est pas une
- * ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est compté dans `ignores`, jamais converti
- * ni deviné. Un segment de longueur nulle n'est pas posé.
+/** Balise OSM `highway` présente : l'objet se déclare voie. Pur, testé. */
+export function estVoie(proprietes: ObjetContexteLu["proprietes"]): boolean {
+  const h = proprietes?.["highway"];
+  return typeof h === "string" && h.trim() !== "";
+}
+
+/**
+ * Segments au sol (repère du dessin) des axes lus. Chaque sommet passe par `versDessin` ; un objet qui ne se déclare pas
+ * voie (`highway`), qui n'est pas une ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est
+ * compté dans `ignores`, jamais converti ni deviné. Un segment de longueur nulle n'est pas posé.
  */
 export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]): { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number } {
   const segments: [Vec3, Vec3][] = [];
   let axes = 0;
   let ignores = 0;
   for (const o of objets) {
-    const lignes = lignesDe(o.geometrie);
+    const lignes = estVoie(o.proprietes) ? lignesDe(o.geometrie) : null;
     const propres: [Vec3, Vec3][] = [];
     for (const l of lignes ?? []) {
       const p = l.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }));
@@ -212,10 +219,13 @@ function anneauxDe(g: unknown): (readonly (readonly [number, number])[])[] | nul
   return null;
 }
 
-/** Balise OSM `building` présente et différente de `no` : l'objet se déclare bâtiment. Pur, testé. */
+/**
+ * Balise OSM `building` (texte) présente et différente de `no` : l'objet se déclare bâtiment. Toute autre valeur est
+ * reprise telle quelle (`roof`, `ruins`… sont des emprises bâties déclarées par la source ; écart déclaré). Pur, testé.
+ */
 export function estBatiment(proprietes: ObjetContexteLu["proprietes"]): boolean {
   const b = proprietes?.["building"];
-  return (typeof b === "string" && b.trim() !== "" && b.trim() !== "no") || b === true;
+  return typeof b === "string" && b.trim() !== "" && b.trim() !== "no";
 }
 
 /** Anneau du dessin sans sommet répété, s'il garde trois sommets distincts et une aire non nulle ; sinon `null`. */
