@@ -17,6 +17,20 @@ positifs (messages de développeur, textes jamais affichés). Familles, par nomb
 - Escaliers : `escaliers-p118.ts` (16), `escaliers-supports.ts` (12), `escaliers-collisions.ts` (11).
 - Analyses : `irradiation.ts` (14), `ombres-capturees.ts` (13), `nuage-points.ts` (13).
 
+## Relevé du 22.12.2026 et lots accordés
+
+Relevé sur la branche réunie : 1 101 littéraux français candidats dans le modèle (plafond, faux positifs compris), 966 à
+l'écran, 136 dans un fichier seulement. Ce qui ne part que dans un fichier (en-têtes CSV, propriétés IFC, documents
+produits) reste en français. Ordre accordé : A outils, C refus et avis de saisie, D échanges et analyses, E feuilles et
+« autres ». Reportés : marque de provenance des noms fournis par Fadi (un nom enregistré s'affiche tel quel, même
+« Mur »), extensions (après leur pile), agents (non affichés).
+
+- Lot A, outils : fait. Le relevé brut (« 280 ») comptait les fiches de relevé de l'autre logiciel (`PANNEAUX`, jamais
+  affichées) et des morceaux de phrases déjà traduites entières. Restaient 101 textes affichés : conditions des étapes,
+  refus et consignes des machines d'outils, formes attendues par Mesures. Essai `lib/i18n/outils-anglais.test.ts`
+  (traduction et longueur) ; captures à 390 et 1280 px : `apps/web/e2e/planche-anglais-outils.mjs`, à jouer hors du
+  serveur de préproduction.
+
 ## Décisions prises, à garder
 
 - Noms d'outils : aucun renommage, ni en français ni en anglais (registre, raccourcis et recettes en dépendent). Quinze
