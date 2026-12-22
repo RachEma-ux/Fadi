@@ -3,13 +3,15 @@
 // point de GeoData que le Studio peut importer (scripts/frontieres.json,
 // web.interfacesPubliques). Aucune édition, aucun export, aucun texte propre :
 // l'appelant affiche lui-même l'état et le motif d'indisponibilité.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { COMPOSITION_INITIALE, resoudreDessinPlan, type AnnotationPlan, type Composition, type DefinitionDiagramme, type FeuillePlan, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { appeler } from "../client";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
+import { legendesEffectives } from "../etat/legende-effective";
 import type { Etat, Trace } from "../etat/revisions-diagramme";
-import { useAnnotations } from "../panneaux/AnnotationsPlan";
-import { usePlan } from "../panneaux/MiseEnPage";
+import { LegendeAnnotations, useAnnotations } from "../panneaux/AnnotationsPlan";
+import { PanneauLegende } from "../panneaux/consultation";
+import { LegendeRelief, usePlan } from "../panneaux/MiseEnPage";
 import { DessinDiagramme } from "../panneaux/DessinDiagramme";
 
 /** Même forme que ReferenceDiagrammeEtude (domain-model) et referenceDiagramme (API). */
@@ -38,9 +40,14 @@ type Lu = { cle: string; diagramme: Diagramme; lecture: LectureDiagramme } | { c
 const rien = () => {};
 const VIDE: Etat = { carte: COMPOSITION_INITIALE, traces: [], mode: "rectangle" };
 
-/** Relit la référence à chaque affichage (zone, droits, preuve, feuille) et dessine le diagramme en plan. */
-export function ApercuDiagramme({ reference, surEtat }: {
+/**
+ * Relit la référence à chaque affichage (zone, droits, preuve, feuille) et dessine le diagramme en plan.
+ * `legende` (GDE-L12b), facultatif : l'appelant reçoit la légende de GeoData et son nombre d'entrées, et la place
+ * lui-même (par exemple dans une section pliée). Sans lui, rien ne change.
+ */
+export function ApercuDiagramme({ reference, surEtat, legende }: {
   reference: ReferenceDiagrammePublique; surEtat?: (etat: EtatApercuDiagramme) => void;
+  legende?: (contenu: ReactNode, entrees: number) => ReactNode;
 }) {
   const cle = JSON.stringify([reference.id, reference.revision, reference.zone.id, reference.zone.revision, reference.empreinte]);
   const [lu, recevoir] = useState<Lu>();
@@ -83,9 +90,16 @@ export function ApercuDiagramme({ reference, surEtat }: {
   if (motif || !pret || !etat || !dessinable) {
     return <figure data-gd-diagramme-public={signal.etat} aria-busy={signal.etat === "lecture"} />;
   }
+  const terrain = dessin?.relief ? plan.terrain : undefined;
+  const legendes = legende ? legendesEffectives(etat.carte, dessinable.colorations, dessinable.categories, dessinable.couches) : [];
+  const entrees = legendes.length + notes.visibles.length + (terrain ? 1 : 0);
   return <div data-gd-diagramme-public="disponible" data-gd-diagramme-id={reference.id} data-gd-diagramme-revision={reference.revision}>
-    <DessinDiagramme notes={notes} lu={dessinable} mode={etat.mode} refuser={rien}
-      terrain={dessin?.relief ? plan.terrain : undefined}
+    <DessinDiagramme notes={notes} lu={dessinable} mode={etat.mode} refuser={rien} terrain={terrain}
       etat={dessin ? { ...etat, carte: { ...etat.carte, couches: dessin.couches }, traces: [...dessin.traces] } : etat} />
+    {legende?.(<div data-gd-diagramme-legende="">
+      {!!notes.visibles.length && <LegendeAnnotations outils={notes} />}
+      {!!legendes.length && <PanneauLegende couches={dessinable.couches} legendes={legendes} onRetour={rien} />}
+      {terrain && <LegendeRelief terrain={terrain} />}
+    </div>, entrees)}
   </div>;
 }

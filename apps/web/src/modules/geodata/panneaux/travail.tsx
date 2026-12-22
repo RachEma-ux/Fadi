@@ -9,6 +9,7 @@ import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type Collection
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
+import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
@@ -174,7 +175,11 @@ export function Etudes(p: {
   centreCarte?: PointGeographique | null;
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
+  /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
+  diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean;
 }) {
+  // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
+  const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [nom, setNom] = useState("");
@@ -240,6 +245,7 @@ export function Etudes(p: {
         </form>
       </details>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
+      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} />}
       <h3>Zones et annotations</h3>
       {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
       <ul className="gd-liste">
@@ -250,7 +256,11 @@ export function Etudes(p: {
             {z.texte && <p translate="no">{z.texte}</p>}
             {z.nature === "zone" && <>
               <PlanZone zone={z} />
-              <DiagrammeEtude zone={z} composition={p.composition} />
+              <DiagrammeEtude zone={z} composition={p.composition}
+                revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
+                  ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
+                  ? retourDe(p.diagrammeAdresse) : undefined} />
             </>}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
@@ -272,6 +282,22 @@ export function Etudes(p: {
       {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
     </div>
   );
+}
+
+/** GDE-L12d r1 : retour à la page d'origine, pour l'avis du volet et l'en-tête du dialogue. */
+const retourDe = (d: DiagrammeOuvert) => ({ libelle: d.retour === "portfolio" ? MA.retourPortfolio : MA.retourEtude, cle: d.retour ?? "etude",
+  revenir: () => revenirDiagrammeAdresse(d.retour) });
+
+/** GDE-L12d : état du diagramme de l'adresse, et retour à la page d'origine (étude ou Portfolio). */
+function DiagrammeAdresseAvis({ d, s }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse }) {
+  const r = retourDe(d);
+  return <div className="gd-diagramme-adresse" data-gd-diagramme-adresse={s.etat === "indisponible" ? s.motif : s.etat}>
+    {(s.etat === "lecture" || s.etat === "verifier") && <p role="status">{MA.lecture}</p>}
+    {s.etat === "indisponible" && <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> {MA[s.motif]}</p>}
+    {d.retour && <button type="button" onClick={r.revenir} data-gd-retour={d.retour}>
+      <IconeTabler nom="arrow-left" /> {r.libelle}
+    </button>}
+  </div>;
 }
 
 function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; onRecalculer(): void }) {

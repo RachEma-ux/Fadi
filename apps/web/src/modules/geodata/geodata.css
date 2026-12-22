@@ -777,3 +777,12 @@
 .geodata-page .gd-gabarit-couche{border-bottom:1px dashed var(--gd-ligne);padding-bottom:6px}
 .geodata-page .gd-gabarit-nouveau{margin-top:10px}
 .geodata-page .gd-gabarit-nouveau h3{margin:0 0 6px;font-size:15px}
+
+/* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
+.geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}
+.geodata-page .gd-diagramme-adresse p{margin:0}
+.geodata-page .gd-diagramme-adresse [data-gd-retour]{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px}
+.geodata-page .gd-diagramme-adresse svg{flex-shrink:0;vertical-align:middle}
+.geodata-page .gd-diagramme-retour{margin:0 0 6px}
+.geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.geodata-page .gd-diagramme-retour svg{flex-shrink:0}

@@ -1,8 +1,8 @@
 // Raccord du Récit à l'étude Studio 05 (ASP-L13c, ASP-L15d) : vue courante citable, relecture des situations de zone
 // et des mesures enregistrées. Le diagramme publié est relu par l'entrée publique GeoData (D6) dans RecitEtude.
 import {
-  mesureDuResultat, METHODE_RATIO_SPATIAL, PROJECTION_RATIO_SPATIAL, ResultatEtudeSchema, type CarteRecit, type ResultatEtude, type RevisionEtude,
-  type SelectionContexteStudio05,
+  mesureDuResultat, METHODE_RATIO_SPATIAL, PROJECTION_RATIO_SPATIAL, ResultatEtudeSchema, type CarteRecit, type ReferenceDiagrammeEtude,
+  type ResultatEtude, type RevisionEtude, type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { libelleDistance } from "@parcours/geodata-model";
 import { apiRequest } from "../../../lib/api";
@@ -11,8 +11,7 @@ import { MESSAGES_RATIOS as MR } from "./messages-ratios";
 import { remplir, MESSAGES_RECIT as R, type MotifRecit } from "./messages-recit";
 import type { RecitEtudeProps, RelectureRecit, VueCouranteRecit } from "./RecitEtude";
 import { lireSituation } from "./situation-etude";
-
-const numero = (v: string) => /^[1-9][0-9]{0,8}$/.test(v) ? Number(v) : null;
+import { diagrammeDeLaZone, VUE_DIAGRAMME, zoneRetenue } from "./diagramme-etude-client";
 
 /** Dernière mesure enregistrée dans Analyser (ASP-L15d) : elle devient la vue courante citable. */
 export interface MesureRecit {
@@ -21,12 +20,22 @@ export interface MesureRecit {
 }
 
 /**
- * La vue courante cite la dernière mesure enregistrée, sinon la zone d'étude retenue et relisible ;
- * sans l'une ni l'autre, il n'y a rien à ajouter.
+ * La vue courante cite le diagramme publié choisi dans Vues quand la vue est Plan 2D et que la zone retenue est la
+ * sienne (GDE-L12b, r2), sinon la dernière mesure enregistrée, sinon la zone d'étude retenue et relisible ; sans aucune, il n'y a rien à ajouter.
  */
 export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, indisponible: boolean,
-  mode: string, vue: string, mesure: MesureRecit | null = null): VueCouranteRecit {
+  mode: string, vue: string, mesure: MesureRecit | null = null,
+  diagramme: ReferenceDiagrammeEtude | null | undefined = null): VueCouranteRecit {
   const affichage = { mode: mode as CarteRecit["mode"], vue: vue as CarteRecit["vue"] };
+  const zone = zoneRetenue(selection, indisponible);
+  // Un diagramme hors de la zone retenue n'est pas cité (GDE-L12b-r2).
+  if (diagramme && vue === VUE_DIAGRAMME && diagrammeDeLaZone(diagramme, zone)) {
+    return {
+      etat: "disponible", ...affichage,
+      reference: { genre: "diagramme", diagramme },
+      libelle: remplir(R.genres.diagramme, diagramme.revision, diagramme.zone.revision),
+    };
+  }
   if (mesure) {
     return {
       etat: "disponible", ...affichage,
@@ -34,12 +43,10 @@ export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, in
       libelle: remplir(R.genres.resultat, mesure.resultat.revision),
     };
   }
-  const zone = indisponible ? undefined : selection?.zones.find(lien => lien.role === "zone-etude")?.zone;
-  const revision = zone && numero(zone.revision);
-  if (!zone || !revision) return { etat: "sans_reference" };
+  if (!zone) return { etat: "sans_reference" };
   return {
-    etat: "disponible", reference: { genre: "situation", zone: { id: zone.id, revision } }, ...affichage,
-    libelle: remplir(R.genres.situation, revision),
+    etat: "disponible", reference: { genre: "situation", zone }, ...affichage,
+    libelle: remplir(R.genres.situation, zone.revision),
   };
 }
 

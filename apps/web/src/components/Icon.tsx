@@ -20,6 +20,7 @@ export type IconName =
   | "plus"
   | "cube"
   | "arrow-right"
+  | "external-link"
   | "chevron-right"
   | "chevron-down"
   | "check"
@@ -200,6 +201,8 @@ const PATHS: Record<IconName, string> = {
   plus: "M12 5v14M5 12h14",
   cube: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 18V12M4 7.5 12 12l8-4.5",
   "arrow-right": "M4 12h16m-6-6 6 6-6 6",
+  // Tabler 3.x external-link (MIT).
+  "external-link": "M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5",
   "chevron-right": "m9 6 6 6-6 6",
   "chevron-down": "m6 9 6 6 6-6",
   check: "m5 12.5 4.5 4.5L19 7.5",

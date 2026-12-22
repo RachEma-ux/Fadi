@@ -9,6 +9,7 @@ import {
   type SelectionContexteStudio05,
   type CarteRecit,
   type EntreeRecit,
+  type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
 import { useAuth } from "../../../lib/auth-context";
 import { ColorgramEtude } from "./ColorgramEtude";
@@ -30,6 +31,7 @@ import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
 import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
+import { vueApresChoix, zoneRetenue } from "./diagramme-etude-client";
 
 import {
   configurationTravailEtude,
@@ -155,6 +157,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     indisponible: boolean;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
+  // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
+  const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude>();
+  // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
+  const vueAvantDiagramme = useRef<string | null>(null);
   // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
   const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
   const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
@@ -203,6 +209,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     famille: familleChoisie,
     globe,
     referenceSite,
+    ...(diagramme ? { diagramme } : {}),
   }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
@@ -289,7 +296,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
     });
-    setReprise({ ...configurationTravailEtude(c), references });
+    // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
+    const { diagramme: diagrammeLu, ...travail } = configurationTravailEtude(c);
+    setReprise({ ...travail, references });
+    setDiagramme(diagrammeLu);
+    // La vue importée est celle de l'étude : un retrait ultérieur la garde.
+    vueAvantDiagramme.current = null;
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
@@ -634,11 +646,21 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               <RecitEtude
                 recit={recit}
                 modifier={setRecit}
-                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue, derniereMesure)}
+                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue, derniereMesure, diagramme)}
                 relire={relireRecitEtude}
                 presenter={presenterRecit}
               />
             )}
+            diagramme={{
+              zone: zoneRetenue(contexte.selection, contexte.indisponible),
+              choisi: diagramme,
+              choisir: reference => {
+                const suite = vueApresChoix({ vue, avant: vueAvantDiagramme.current }, reference);
+                vueAvantDiagramme.current = suite.avant;
+                setDiagramme(reference);
+                setVue(suite.vue);
+              },
+            }}
           />
         )}
         {onglet === "livrer" && (
