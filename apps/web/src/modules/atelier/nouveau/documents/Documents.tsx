@@ -415,11 +415,19 @@ interface Sections {
   readonly basculer: (section: SectionDocuments, ouverte: boolean) => void;
 }
 
+/** Chevron des sections pliées : même dessin que celles de la Planche. */
+const CHEVRON = (
+  <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 6l6 6l-6 6" />
+  </svg>
+);
+
 /** Section pliée du détail d'une vue : son titre et son résumé d'une ligne restent visibles. */
 function SectionDocs({ id, titre, resume, sections, children }: { id: SectionDocuments; titre: string; resume: string; sections: Sections; children: ReactNode }) {
   return (
     <details className="docs-section" data-section-docs={id} open={sections.ouvertes.has(id)} onToggle={(e) => { if (e.target === e.currentTarget) sections.basculer(id, e.currentTarget.open); }}>
       <summary>
+        {CHEVRON}
         <span className="docs-section-titre">{titre}</span>
         <span className="docs-section-resume">{resume}</span>
       </summary>
@@ -432,7 +440,7 @@ function SectionDocs({ id, titre, resume, sections, children }: { id: SectionDoc
 function ReferencesTechniques({ empreinte, sections }: { empreinte: string | null; sections: Sections }) {
   return (
     <details className="docs-references" data-section-docs="references" open={sections.ouvertes.has("references")} onToggle={(e) => sections.basculer("references", e.currentTarget.open)}>
-      <summary>Références techniques</summary>
+      <summary>{CHEVRON}<span>Références techniques</span></summary>
       <p className="docs-meta">Empreinte du dessin <code>{empreinte ?? "…"}</code></p>
     </details>
   );

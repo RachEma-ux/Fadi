@@ -44,7 +44,7 @@ try{
     const erreurs=[],appels=[];
     page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    let contenu,piece,archive,droit=true,substitution=false;
+    let contenu,piece,archive,droit=true,substitution=false,refus=null;
     const projet="/sandbox/planches/emissions/projets/projet";
     const droits=()=>({deposer:true,verifier:false,approuver:true,publier:droit,exporter:true});
     const actions=[];
@@ -55,6 +55,7 @@ try{
       if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
       if(path===projet&&req.method()==="GET")return route.fulfill({json:{droits:droits(),pieces:piece?[piece]:[]}});
       if(path===projet&&req.method()==="POST"){
+        if(refus)return route.fulfill({status:503,json:{error:refus}});
         archive=req.postDataBuffer();
         const d=JSON.parse(decodeURIComponent(req.headers()["x-fadi-emission"]));
         piece={...d,id:"piece",nom:"Emission.zip",decisions:[]};
@@ -134,6 +135,18 @@ try{
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();
+    // Serveur occupé, puis jeu trop lourd : le refus dit la vraie cause, la liste et la pièce choisie restent.
+    const pieces=page.locator("[data-piece-emission]"),choisie=await pieces.inputValue();
+    assert.equal(choisie,"piece");
+    for(const [code,attendu] of [["emission_indisponible",langue==="fr"?/serveur est occupé/:/server is busy/],["emission_delai",langue==="fr"?/trop lourd à contrôler/:/too heavy to check/]]){
+      refus=code;
+      await page.locator("[data-partager-jalon]").click();
+      await page.getByRole("alert").filter({hasText:attendu}).waitFor();
+      assert.equal(await pieces.inputValue(),choisie);
+      assert(await pieces.isEnabled());
+      if(process.env.CAPTURES&&code==="emission_indisponible")await page.screenshot({path:`${process.env.CAPTURES}/emission-occupee-${width}-${langue}.png`,fullPage:true});
+    }
+    refus=null;
     console.log(width,langue,"Vérification fermée, approbation historique invalidée, relecture exacte et substitution refusée");
     await page.evaluate(()=>window.formats(["pdf"]));
     await bouton.waitFor({state:"detached"});

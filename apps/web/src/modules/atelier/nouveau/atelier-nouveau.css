@@ -1333,6 +1333,26 @@
 .docs-section {
   border-top: 1px solid var(--atelier-ligne);
 }
+.docs-section > summary,
+.docs-references > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.4rem;
+  list-style: none;
+}
+.docs-section > summary::-webkit-details-marker,
+.docs-references > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-section > summary > svg,
+.docs-references > summary > svg {
+  flex: none;
+}
+.docs-section[open] > summary > svg,
+.docs-references[open] > summary > svg {
+  transform: rotate(90deg);
+}
 .docs-section > summary {
   min-height: 34px;
   padding: 0.4rem 0;
@@ -1343,7 +1363,7 @@
   font-size: 0.9rem;
 }
 .docs-section-resume {
-  margin-left: 0.6rem;
+  margin-left: 0.2rem;
   font-size: 0.82rem;
   color: var(--atelier-doux);
 }
