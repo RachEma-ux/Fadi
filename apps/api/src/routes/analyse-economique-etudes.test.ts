@@ -1,0 +1,264 @@
+import { randomUUID } from "node:crypto";
+import request from "supertest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique } from "@parcours/domain-model";
+import { createApp } from "../app.js";
+import { pool } from "../db/client.js";
+import { inscrire } from "../test-helpers/inscription.js";
+import { transaction } from "../lib/geodata/acces.js";
+import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+
+const app = createApp();
+const etudes = "/studio06/api/etudes";
+// Fixtures synthétiques du registre GeoData (ECO-L02) : aucune donnée réelle.
+const SOURCE = "gdsrc_studio06_temoin";
+const V1 = "gdver_studio06_v1";
+const V2 = "gdver_studio06_v2";
+const C1 = "gdcouche_studio06_v1";
+const C2 = "gdcouche_studio06_v2";
+
+async function nettoyer() {
+  await pool.query("DELETE FROM geodata_source_retenues");
+  await pool.query("DELETE FROM geodata_couches WHERE id = ANY($1)", [[C1, C2]]);
+  await pool.query("DELETE FROM geodata_versions WHERE source_id = $1", [SOURCE]);
+  await pool.query("DELETE FROM geodata_sources WHERE id = $1", [SOURCE]);
+}
+
+async function version(id: string, coucheId: string, droits: Record<string, string>) {
+  await transaction(async (client) => {
+    await client.query(
+      `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id)
+        VALUES ($1, $1, 'Témoin ECO-L02', 'Producteur témoin', 'Témoin', 'Territoire témoin', NULL) ON CONFLICT (id) DO NOTHING`,
+      [SOURCE],
+    );
+    await client.query(
+      `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, espace_id, periode)
+        VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'Licence témoin', 'Attribution témoin', $3, 'EPSG:4326', true, NULL, '2026')`,
+      [id, SOURCE, JSON.stringify(droits)],
+    );
+    await client.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, $3, 'polygone')", [coucheId, id, "Couche " + id]);
+    await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [id]);
+  });
+  const [{ empreinte }] = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [id])).rows as [{ empreinte: string }];
+  return empreinte;
+}
+
+beforeEach(async () => {
+  await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+  await nettoyer();
+});
+
+afterAll(async () => {
+  try {
+    await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+    await nettoyer();
+  } finally {
+    await pool.end();
+  }
+});
+
+async function compte(nom: string) {
+  const client = request.agent(app);
+  expect((await inscrire(client, nom + "@example.com", "correct-horse-battery")).status).toBe(201);
+  return client;
+}
+
+// Document de recette : aucune valeur réelle, devise de test ISO « XTS ».
+function etude(question: string, extra: Partial<EtudeEconomique> = {}): EtudeEconomique {
+  return {
+    format: FORMAT_ETUDE_ECONOMIQUE, question, responsable: "valeur-recue", perimetre: "Recette", usage: null,
+    rattachement: { type: "autonome" },
+    conventions: { devise: "XTS", dateReference: "2026-12-20", taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null },
+    sources: [], scenarios: [], ...extra,
+  };
+}
+
+describe("Studio 06 · études économiques autonomes (DB-3)", () => {
+  it("conserve les seules études du compte, fixe le responsable et garde chaque révision", async () => {
+    const a = await compte("eco-l01-proprietaire");
+    const b = await compte("eco-l01-autre-compte");
+    expect((await request(app).get(etudes)).status).toBe(401);
+
+    const creation = { creationId: randomUUID(), etude: etude("Initiale") };
+    const cree = await a.post(etudes).send(creation);
+    expect(cree.status).toBe(201);
+    expect(cree.headers["cache-control"]).toBe("private, no-store");
+    expect((await a.post(etudes).send(creation)).body).toEqual(cree.body);
+    expect((await a.post(etudes).send({ ...creation, etude: etude("Autre") })).status).toBe(409);
+
+    const chemin = etudes + "/" + cree.body.id;
+    const req = { requestId: randomUUID(), expectedRevision: 1, etude: etude("Révisée") };
+    expect((await b.get(chemin)).status).toBe(404);
+    expect((await b.put(chemin).send(req)).status).toBe(404);
+    expect((await b.get(etudes)).body.etudes).toEqual([]);
+
+    const change = await a.put(chemin).send(req);
+    expect(change.body).toEqual({ id: cree.body.id, revision: 2 });
+    expect((await a.put(chemin).send(req)).body).toEqual(change.body);
+    expect((await a.put(chemin).send({ ...req, etude: etude("Différente") })).status).toBe(409);
+    expect((await a.put(chemin).send({ ...req, requestId: randomUUID() })).status).toBe(409);
+
+    const lue = await a.get(chemin);
+    expect(lue.body).toMatchObject({ revision: 2, tete: 2, etude: { question: "Révisée" } });
+    expect(lue.body.revisions.map((r: { revision: number }) => r.revision)).toEqual([2, 1]);
+    const me = await a.get("/auth/me");
+    expect(lue.body.etude.responsable).toBe(me.body.id);
+    expect((await a.get(chemin + "/versions/1")).body).toMatchObject({ revision: 1, tete: 2, etude: { question: "Initiale" } });
+    expect((await a.get(etudes)).body.etudes).toMatchObject([{ id: cree.body.id, revision: 2, question: "Révisée" }]);
+
+    await expect(pool.query("UPDATE studio06_etudes_versions SET document = document WHERE etude_id = $1", [cree.body.id]))
+      .rejects.toThrow();
+
+    expect((await a.post(chemin + "/archive").send({ expectedRevision: 1 })).status).toBe(409);
+    expect((await a.post(chemin + "/archive").send({ expectedRevision: 2 })).status).toBe(204);
+    expect((await a.get(chemin)).status).toBe(404);
+    expect((await a.get(etudes)).body.etudes).toEqual([]);
+  });
+
+  it("refuse un document invalide, rattaché à un projet, incohérent ou dont une valeur renvoie à une source", async () => {
+    const a = await compte("eco-l01-refus");
+    const poste = (id: string, couverture: object) => ({
+      id, libelle: id, categorie: "investissement",
+      valorisation: { mode: "forfait", montant: { etat: "manquante", motif: "Attendu" } }, couverture,
+    });
+    const scenario = (postes: object[]) => [{ id: "A", nom: "A", revision: 1, programme: null, postes, hypotheses: [] }];
+    const cas: [unknown, number, string][] = [
+      [{ ...etude("x"), format: "autre/1" }, 400, "invalid_input"],
+      [{ ...etude("x"), conventions: { ...etude("x").conventions, devise: "eur" } }, 400, "invalid_input"],
+      [etude("x", { rattachement: { type: "projet", projectId: "p1" } }), 422, "project_not_accessible"],
+      [etude("x", { sources: [{ id: "s", revision: "1" }] }), 422, "source_reference_unavailable"],
+      [etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }), 422, "inconsistent_study"],
+      [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [], hypotheses: [{
+        id: "h", enonce: "h", valeur: { etat: "observee", valeur: 1, unite: "u", source: { id: "s", revision: "1" } } }] }] as unknown as EtudeEconomique["scenarios"] }),
+      422, "source_not_in_study"],
+      [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: { id: "prog", revision: "1" }, postes: [], hypotheses: [] }] }),
+      422, "source_not_connected"],
+      [etude("x", { scenarios: scenario([poste("a", { relation: "inclus-dans", poste: "b" }), poste("b", { relation: "inclus-dans", poste: "a" })]) as EtudeEconomique["scenarios"] }), 422, "inconsistent_study"],
+      // ECO-L06 : une plage sur une valeur manquante n'est pas évaluable, elle est refusée avec son motif.
+      [etude("x", { scenarios: scenario([poste("a", { relation: "autonome" })]) as EtudeEconomique["scenarios"],
+        sensibilites: [{ scenario: "A", poste: "a", valeur: "montant", unite: "XTS", basse: 1, haute: 2, justification: "Recette", auteur: "x" }] }), 422, "sensitivity_refused"],
+
+      // ECO-L04b : métrés de la Planche non raccordés (décision réservée) ; la quantité se ressaisit.
+      [etude("x", { scenarios: scenario([{ ...poste("m", { relation: "autonome" }), valorisation: { mode: "unitaire", quantite: { etat: "manquante", motif: "Attendu" }, prixUnitaire: { etat: "manquante", motif: "Attendu" } },
+        metre: { origine: "planche.f11", modele: { origine: "planche", id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" } }]) as EtudeEconomique["scenarios"] }), 422, "metre_origin_not_connected"],
+      [etude("x", { scenarios: scenario([{ ...poste("m", { relation: "autonome" }), valorisation: { mode: "unitaire", quantite: { etat: "manquante", motif: "Attendu" }, prixUnitaire: { etat: "manquante", motif: "Attendu" } },
+        metre: { origine: "planche.f11", modele: { origine: "atelier", id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" } }]) as EtudeEconomique["scenarios"] }), 422, "metre_origin_not_connected"],
+    ];
+    for (const [document, statut, code] of cas) {
+      const r = await a.post(etudes).send({ creationId: randomUUID(), etude: document });
+      expect([r.status, r.body.error ?? r.body.code], code).toEqual([statut, code]);
+    }
+    // Une source en double est nommée comme telle, pas comme une contradiction de postes.
+    const double = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }) });
+    expect([double.body.message, double.body.problemes]).toEqual(["L’étude se contredit.", ["source-en-double"]]);
+    // ECO-L05 : un renvoi inconnu du diagnostic est nommé avec son préfixe.
+    const diag = { territoires: [], agregations: [], demandes: [], indicateurs: [{
+      id: "i", definition: "Ménages", territoire: "Z", periode: "2024", nature: "effectif", valeur: { etat: "manquante", motif: "Recette" } }] };
+    const incoherent = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...etude("x"), diagnostic: diag } });
+    expect([incoherent.status, incoherent.body.problemes]).toEqual([422, ["diagnostic:territoire-inconnu"]]);
+    expect((await a.get(etudes)).body.etudes).toEqual([]);
+  });
+
+  it("scelle les sources retenues dans GeoData et relit leurs droits à chaque enregistrement et ouverture (ECO-L02)", async () => {
+    const e1 = await version(V1, C1, { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "refuse" });
+    const e2 = await version(V2, C2, { consultation: "autorise", stockage: "refuse" });
+    const a = await compte("eco-l02-sources");
+    const b = await compte("eco-l02-autre");
+    expect((await a.put("/geodata/api/source/retenues").send({ revision: 0, selection: [
+      { type: "couche", coucheId: C1, versionId: V1 }, { type: "couche", coucheId: C2, versionId: V2 },
+    ] })).status).toBe(200);
+
+    const donnees = (await a.get(etudes + "/donnees-retenues")).body.donnees;
+    expect(donnees).toMatchObject([
+      { titre: "Couche " + V1, fournisseur: "Producteur témoin", etat: "consultable", source: { id: V1, revision: e1 } },
+      { titre: "Couche " + V2, etat: "consultable", source: { id: V2, revision: e2 } },
+    ]);
+    expect((await b.get(etudes + "/donnees-retenues")).body.donnees).toEqual([]);
+
+    // Stockage refusé par les conditions de la source : rien n'est enregistré.
+    const refus = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Refus", { sources: [{ id: V2, revision: e2 }] }) });
+    expect([refus.status, refus.body.error]).toEqual([422, "source_reference_unavailable"]);
+    expect(refus.body.sources).toEqual([{ id: V2, motif: "usage_refuse", usage: "stockage" }]);
+    // Empreinte différente : la version n'est pas celle qui a été retenue.
+    expect((await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Autre empreinte", { sources: [{ id: V1, revision: e2 }] }) })).status).toBe(422);
+
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Sourcée", { sources: [{ id: V1, revision: e1 }] }) });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const lue = await a.get(chemin);
+    expect(lue.body.sources).toEqual([{
+      id: V1, revision: e1, titre: "Couche " + V1, fournisseur: "Producteur témoin", version: V1, periode: "2026",
+      licence: "Licence témoin", attribution: "Attribution témoin",
+      droits: expect.objectContaining({ consultation: "autorise", stockage: "autorise", export: "refuse" }),
+      disponible: true, motif: null, usage: null,
+    }]);
+    expect((await pool.query("SELECT version_id, empreinte FROM studio06_etudes_sources WHERE etude_id = $1", [cree.body.id])).rows)
+      .toEqual([{ version_id: V1, empreinte: e1 }]);
+
+    // ECO-L03 : un poste observé sur une source de l'étude est enregistré ; l'auteur d'une hypothèse est le compte.
+    const poste = {
+      id: "p1", libelle: "Poste de recette", categorie: "investissement", couverture: { relation: "autonome" },
+      valorisation: {
+        mode: "unitaire",
+        quantite: { etat: "hypothese", valeur: 2, unite: "u", justification: "Recette", auteur: "valeur-recue" },
+        prixUnitaire: { etat: "observee", valeur: 3, unite: "XTS/u", source: { id: V1, revision: e1 } },
+      },
+    };
+    const estimee = etude("Estimée", { sources: [{ id: V1, revision: e1 }], scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [poste], hypotheses: [],
+      actualisation: { tauxPourcent: 5, justification: "Recette", auteur: "valeur-recue" } }] as EtudeEconomique["scenarios"] });
+    const cheminEstime = etudes + "/" + (await a.post(etudes).send({ creationId: randomUUID(), etude: estimee })).body.id;
+    const relue = (await a.get(cheminEstime)).body.etude;
+    const me = (await a.get("/auth/me")).body.id;
+    expect(relue.scenarios[0].postes[0].valorisation.quantite.auteur).toBe(me);
+    expect(relue.scenarios[0].actualisation).toEqual({ tauxPourcent: 5, justification: "Recette", auteur: me });
+    expect(relue.scenarios[0].postes[0].valorisation.prixUnitaire.source).toEqual({ id: V1, revision: e1 });
+    // ECO-L06 : une plage justifiée qui contient la valeur actuelle est enregistrée, son auteur est le compte connecté ;
+    // une plage dont la valeur actuelle tombe hors des bornes est refusée avec son motif.
+    const plage = { scenario: "A", poste: poste.id, valeur: "quantite", unite: "u", basse: 1, haute: 3, justification: "Recette", auteur: "valeur-recue" };
+    const avecPlage = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 1, etude: { ...estimee, sensibilites: [plage] } });
+    expect(avecPlage.status).toBe(200);
+    expect((await a.get(cheminEstime)).body.etude.sensibilites).toEqual([{ ...plage, auteur: me }]);
+    const hors = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 2, etude: { ...estimee, sensibilites: [{ ...plage, basse: 2.5 }] } });
+    expect([hors.status, hors.body.error, hors.body.refus]).toEqual([422, "sensitivity_refused", [{ index: 0, refus: { code: "hors-bornes", actuelle: 2 } }]]);
+    // La même valeur sans la source dans l'étude est refusée.
+    const orpheline = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...estimee, sources: [] } });
+    expect([orpheline.status, orpheline.body.error]).toEqual([422, "source_not_in_study"]);
+    // ECO-L05 : diagnostic et demande enregistrés ; une observation sur une source de l'étude est gardée,
+    // l'auteur des hypothèses, des taux et des transformations est le compte connecté.
+    const hypRecue = { etat: "hypothese", valeur: 800, unite: "ménages", justification: "Recette", auteur: "valeur-recue" };
+    const diagnostic = {
+      territoires: [{ id: "A", nom: "Zone A", role: "zone-projet", decoupage: "Recette" }, { id: "B", nom: "Zone B", role: "zone-chalandise", decoupage: "Recette" }],
+      indicateurs: [
+        { id: "mA", definition: "Ménages", territoire: "A", periode: "2023", nature: "effectif", valeur: { etat: "observee", valeur: 1200, unite: "ménages", source: { id: V1, revision: e1 } } },
+        { id: "mB", definition: "Ménages", territoire: "B", periode: "2024", nature: "effectif", valeur: hypRecue },
+      ],
+      agregations: [{ id: "s", nom: "A+B", methode: "somme", indicateurs: ["mA", "mB"], transformation: { enonce: "2023 vers 2024", justification: "Recette", auteur: "valeur-recue" } }],
+      demandes: [{ id: "d", scenario: "A", base: { type: "agregation", id: "s" }, etapes: [{ id: "e", nature: "segment", enonce: "Segment", taux: { ...hypRecue, valeur: 50, unite: "%" } }] }],
+    };
+    const avecDiag = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 2, etude: { ...estimee, diagnostic } });
+    expect(avecDiag.status).toBe(200);
+    const diagRelu = (await a.get(cheminEstime)).body.etude.diagnostic;
+    expect(diagRelu.indicateurs[1].valeur.auteur).toBe(me);
+    expect(diagRelu.agregations[0].transformation.auteur).toBe(me);
+    expect(diagRelu.demandes[0].etapes[0].taux.auteur).toBe(me);
+    expect(diagRelu.indicateurs[0].valeur.source).toEqual({ id: V1, revision: e1 });
+    const autreRevision = { ...diagnostic, indicateurs: [{ ...diagnostic.indicateurs[0], valeur: { ...diagnostic.indicateurs[0]!.valeur, source: { id: V1, revision: "autre" } } }, diagnostic.indicateurs[1]] };
+    const horsDiag = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 3, etude: { ...estimee, diagnostic: autreRevision } });
+    expect([horsDiag.status, horsDiag.body.error]).toEqual([422, "source_not_in_study"]);
+
+    // Version retirée après l'enregistrement (INV-07 : seul le retrait reste possible) : l'étude s'ouvre, la source
+    // est signalée avec son motif, et une révision qui la garde est refusée.
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V1]);
+    const ouverte = await a.get(chemin);
+    expect([ouverte.status, ouverte.body.etude.question]).toEqual([200, "Sourcée"]);
+    expect(ouverte.body.sources[0]).toMatchObject({ id: V1, disponible: false, motif: "version_retiree" });
+    const revision = await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Sourcée", { sources: [{ id: V1, revision: e1 }] }) });
+    expect([revision.status, revision.body.sources]).toEqual([422, [{ id: V1, motif: "version_retiree", usage: null }]]);
+    // Retirer la source permet d'enregistrer la révision suivante ; la révision 1 garde la sienne.
+    expect((await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Sans source") })).body.revision).toBe(2);
+    expect((await a.get(chemin + "/versions/1")).body.sources).toHaveLength(1);
+    expect((await a.get(chemin)).body.sources).toEqual([]);
+    // Une version retirée n'est plus proposée comme source.
+    expect((await a.get(etudes + "/donnees-retenues")).body.donnees[0]).toMatchObject({ etat: "indisponible", motif: "version_retiree", source: null });
+  });
+});

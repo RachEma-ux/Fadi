@@ -40,6 +40,8 @@ export function useMaptilerKey(key: string, remember: boolean): void {
   try {
     sessionStorage.setItem(SESSION_KEY, value);
     if (remember) localStorage.setItem(MAPTILER_KEY_STORAGE, value);
+    // Sans conservation demandée, une clé conservée auparavant ne doit pas revenir à la place de celle-ci.
+    else localStorage.removeItem(MAPTILER_KEY_STORAGE);
   } catch {
     /* stockage indisponible : la clé reste en mémoire de session si possible */
   }

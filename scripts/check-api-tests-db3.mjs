@@ -66,6 +66,22 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/sites.test.ts',
   'src/routes/studio-journal-acces.test.ts',
   'src/routes/analyse-sites-etudes.test.ts',
+  // Inventaire réactualisé au report de main de #881 (revue D) : suites Studio 06 et suites déjà refusées sur main.
+  'src/db/schema-ecart.test.ts',
+  'src/lib/sandbox-fichiers.test.ts',
+  'src/routes/analyse-economique-etudes.test.ts',
+  'src/routes/analyse-economique-publications.test.ts',
+  'src/routes/analyse-economique-transmissions.test.ts',
+  'src/routes/portfolio.test.ts',
+  'src/routes/sandbox-agents.test.ts',
+  'src/routes/sandbox-chiffrage-estimatifs.test.ts',
+  'src/routes/sandbox-chiffrage.test.ts',
+  'src/routes/sandbox-editions-feuilles.test.ts',
+  'src/routes/sandbox-fonds.test.ts',
+  'src/routes/sandbox-planches.test.ts',
+  'src/routes/sandbox-projections.test.ts',
+  'src/routes/sandbox-telemetres.test.ts',
+  'src/routes/sessions-dessin.test.ts',
 ]);
 
 function relative(name) {

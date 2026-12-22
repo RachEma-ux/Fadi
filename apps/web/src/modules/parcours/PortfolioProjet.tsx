@@ -18,7 +18,16 @@ const MAX_VALIDATIONS = 60;
 
 type EtatLecture = "attente" | "refus" | "erreur";
 type Lecture<T> = { etat: "charge"; donnees: T } | { etat: EtatLecture };
-type AvisEcriture = "conflit" | "refus" | "erreur";
+type AvisEcriture = "conflit" | "refus" | "refus-source" | "erreur";
+
+/**
+ * Motif d'un refus `source_indisponible` (relecture serveur L08c, P2-2) : le serveur ne distingue pas une famille sans
+ * autorité d'une source retirée ou altérée ; l'état des familles relu le dit. Une famille refusée qui n'est plus
+ * qualifiée donne « famille », sinon la validation a été retirée ou a changé (« source »).
+ */
+export function motifRefusPortfolio(refusees: readonly FamillePortfolio[], familles: EtatFamillesPortfolio): "famille" | "source" {
+  return refusees.some(f => !familles[f].qualifiee) ? "famille" : "source";
+}
 
 function useRelecture<T>(chemin: string | null, generation: string | number): Lecture<T> {
   const [reponse, setReponse] = useState<{
@@ -168,6 +177,7 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<AvisEcriture | null>(null);
+  const [famillesRefusees, setFamillesRefusees] = useState<readonly FamillePortfolio[]>([]);
   const sessionsEdition = useRef(0);
   const requete = useRef<AbortController | null>(null);
   const demande = useRef<{ contenu: string; id: string } | null>(null);
@@ -248,6 +258,10 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
       if (controle.signal.aborted) return;
       if (erreur instanceof ApiError && erreur.code === "version_concurrente") {
         setAvis("conflit");
+      } else if (erreur instanceof ApiError && erreur.code === "source_indisponible") {
+        setFamillesRefusees([...new Set(sources.map(ref => ref.famille))]);
+        setAvis("refus-source");
+        relire();
       } else if (erreur instanceof ApiError && [401, 403, 404, 409, 423].includes(erreur.status)) {
         setAvis("refus");
         relire();
@@ -326,6 +340,11 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
         </section>
       )}
       {avis === "refus" && <p role="alert">{M.refusEnregistrement}</p>}
+      {avis === "refus-source" && (
+        <p role="alert" data-portfolio-refus-source={motifRefusPortfolio(famillesRefusees, familles)}>
+          {motifRefusPortfolio(famillesRefusees, familles) === "famille" ? M.refusFamille : M.refusSource}
+        </p>
+      )}
     </>
   );
 }

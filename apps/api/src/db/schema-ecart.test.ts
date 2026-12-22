@@ -117,6 +117,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
+  // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.
+  "public.studio06_etudes", "public.studio06_etudes_sources", "public.studio06_etudes_versions", "public.studio06_publications", "public.studio06_decisions_k5",
   // P01 : versions privées du Portfolio d’un dossier Parcours.
   "public.portfolio_projet_versions",
 ];

@@ -150,7 +150,7 @@ function poster(f: Awaited<ReturnType<typeof dossierDeRecette>>, parent: number 
 }
 
 describe("P01 · Portfolio privé et historique (DB-3)", () => {
-  it("isole le montage de recette et laisse chaque famille non évaluée en production", async () => {
+  it("isole le montage de recette ; en production seule la famille K5 de Studio 06 est qualifiée (L08c)", async () => {
     const f = await dossierDeRecette();
     const [k4] = await references(f);
     const prod = "/produit" + f.chemin;
@@ -162,15 +162,16 @@ describe("P01 · Portfolio privé et historique (DB-3)", () => {
     expect(vue.headers["cache-control"]).toBe("private, no-store");
     expect(String(vue.headers["vary"]).split(/,\s*/)).toContain("Cookie");
     expect(vue.body).toEqual({
-      etat: "non-evalue", peutEnregistrer: false, tete: null, versions: [],
-      familles: { k4: nonQualifiee, k5: nonQualifiee },
+      etat: "disponible", peutEnregistrer: true, tete: null, versions: [],
+      familles: { k4: nonQualifiee, k5: qualifiee },
     });
+    // Aucune décision Studio 06 approuvée pour ce dossier : rien à proposer ; une référence K4 n'est pas acceptée.
     expect((await f.proprietaire.client.get(prod + "/validations")).body).toEqual({
-      etat: "non-evalue", elements: [], familles: { k4: nonQualifiee, k5: nonQualifiee },
+      etat: "disponible", elements: [], familles: { k4: nonQualifiee, k5: qualifiee },
     });
     const ecriture = await f.proprietaire.client.post(prod + "/versions").send({ demande: randomUUID(), parent: null, sources: [k4] });
     expect(ecriture.status).toBe(409);
-    expect(ecriture.body).toEqual({ error: "autorite_non_qualifiee" });
+    expect(ecriture.body).toEqual({ error: "source_indisponible" });
     expect((await f.proprietaire.client.get(prod)).body.versions).toEqual([]);
     const historique = await poster(f, null, [k4]);
     expect(historique.status).toBe(201);
@@ -178,7 +179,7 @@ describe("P01 · Portfolio privé et historique (DB-3)", () => {
     expect(version.status).toBe(200);
     expect(version.body).toEqual({
       version: historique.body, elements: [],
-      familles: { k4: { qualifiee: false, sourceIndisponible: true }, k5: nonQualifiee },
+      familles: { k4: { qualifiee: false, sourceIndisponible: true }, k5: qualifiee },
     });
   });
 

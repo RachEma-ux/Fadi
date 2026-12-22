@@ -31,6 +31,8 @@ export const MESSAGES_PORTFOLIO = {
   lectureImpossible: "Impossible de lire le Portfolio",
   enregistrement: "Enregistrement du Portfolio...",
   refusEnregistrement: "Enregistrement refusé : droit ou validation indisponible.",
+  refusFamille: "Enregistrement refusé : une famille choisie n’a plus de source d’approbation qualifiée.",
+  refusSource: "Enregistrement refusé : une validation choisie a été retirée ou a changé. Revoyez votre sélection.",
   erreurEnregistrement: "Impossible d’enregistrer le Portfolio.",
   selectionIndisponible: "Une validation sélectionnée n’est plus disponible. Revoyez votre sélection.",
   tropDeValidations: "Choisissez au plus 60 validations par version.",
