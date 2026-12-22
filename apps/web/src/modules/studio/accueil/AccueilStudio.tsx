@@ -24,6 +24,7 @@ import { cheminProjetStudio, cheminVarianteStudio } from "../routes-studio";
 import { type DomaineStudio } from "../domaines/definitions";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
 import { nomVariante } from "../variante/nom-variante";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 /** Boîte d'import chargée à la demande : l'accueil reste léger. */
 const ImportPlancheAccueil = lazy(() => import("../import/ImportPlancheAccueil").then((m) => ({ default: m.ImportPlancheAccueil })));
@@ -144,6 +145,7 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
   const [nom, setNom] = useState(nomPropose);
   const [enCours, setEnCours] = useState(false);
   const [echec, setEchec] = useState("");
+  const raisons = useRefusFormulaire();
   const [importer, setImporter] = useState(false);
   const verrou = useRef(false);
   const demande = useRef<{ nom: string; id: string } | null>(null);
@@ -153,13 +155,13 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
     e.preventDefault();
     const propre = nom.trim();
     if (!propre || verrou.current) return;
-    verrou.current = true; setEnCours(true); setEchec("");
+    verrou.current = true; setEnCours(true); setEchec(""); raisons.effacer();
     try {
       const c = await api.createStudioStudy(projectId, propre, demandeId(demande, `${projectId}\u0000${propre}`));
       demande.current = null;
       navigate(adresseOuverture({ projectId, studyId: c.study.id, variantId: c.variant.id }, domaine));
     } catch (err) {
-      setEchec(err instanceof ApiError && err.status < 500 ? "Création refusée par le serveur." : "Création non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      if (!raisons.noter(err)) setEchec(err instanceof ApiError && err.status < 500 ? "Création refusée par le serveur." : "Création non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally {
       verrou.current = false; setEnCours(false);
       void client.invalidateQueries({ queryKey: ["studio-studies", projectId] });
@@ -169,8 +171,10 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
     <form className="studio-nouvelle-etude" onSubmit={(e) => void ouvrir(e)} aria-labelledby="studio-nouvelle-etude-titre" data-studio-creer-etude>
       <h2 id="studio-nouvelle-etude-titre">Nouvelle étude</h2>
       <label htmlFor="studio-etude-nom">Nom de l’étude</label>
-      <input id="studio-etude-nom" required maxLength={160} value={nom} onChange={(e) => setNom(e.target.value)} />
+      <input id="studio-etude-nom" required maxLength={160} value={nom} onChange={(e) => setNom(e.target.value)} {...raisons.lie("name")} />
+      {raisons.sous("name")}
       {echec && <p role="alert">{echec}</p>}
+      {raisons.reste()}
       <div className="studio-nouvelle-etude-actions">
         <button className="studio-bouton-principal" disabled={enCours || !nom.trim()} data-studio-ouvrir-etude>{enCours ? "Ouverture…" : "Ouvrir"}</button>
         <button type="button" disabled={enCours || !nom.trim()} onClick={() => setImporter(true)} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer depuis la Planche</button>

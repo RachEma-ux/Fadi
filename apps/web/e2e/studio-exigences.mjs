@@ -109,8 +109,18 @@ try {
   await ex("valeur").fill("1");
   await ex("source").fill("Programme de recette, saisi");
   check("exigence : l'unité est celle de la métrique (m³), aucune autre proposée", /m³/.test(await form.textContent()) && (await ex("unite").count()) === 0);
+  // Saisie refusée par le serveur : la raison se lit sous le champ, le champ revient à l'écran, rien n'est enregistré.
+  await ex("libelle").fill("Volume net des murs ".repeat(12));
+  await form.locator("[data-studio-exigence-valider]").click();
+  await form.locator("[data-studio-refus]").waitFor();
+  const refus = await form.locator('[data-studio-refus-champ="libelle"]').innerText();
+  check("refus : raison sous le champ, sans chemin technique", refus === "Libellé de 200 caractères au plus." && (await form.locator("[data-studio-refus-champ]").count()) === 1, refus);
+  check("refus : champ marqué, décrit et repris au clavier", await ex("libelle").evaluate((e) => e.getAttribute("aria-invalid") === "true" && !!document.getElementById(e.getAttribute("aria-describedby") ?? "") && document.activeElement === e));
+  check("refus : aucune version créée, saisie gardée", (await api("get", `${racine}/${studyId}/exigences`)).body.courante === null && (await ex("source").inputValue()) === "Programme de recette, saisi");
+  await ex("libelle").fill("Volume net des murs");
   await form.locator("[data-studio-exigence-valider]").click();
   await panneau.locator('[data-studio-exigences-version="1"]').waitFor();
+  check("saisie corrigée : la raison disparaît", (await panneau.locator("[data-studio-refus], [data-studio-refus-champ]").count()) === 0);
   const v1 = (await api("get", `${racine}/${studyId}/exigences`)).body;
   check("exigence : version 1 enregistrée côté serveur, source déclarée", v1.courante?.version === 1 && v1.courante.exigences.length === 1 && v1.courante.exigences[0].source === "Programme de recette, saisi" && v1.courante.exigences[0].unite === "m3");
   const idExigence = v1.courante.exigences[0].id;

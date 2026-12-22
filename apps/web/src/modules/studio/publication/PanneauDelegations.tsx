@@ -16,6 +16,7 @@ import { declenche, propsRaccourci } from "../../collaboration/commandes-collabo
 import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/IconeCollaboration";
 import { court, LIBELLE_ETAT_DELEGATION, LIBELLE_PORTEE_DELEGATION, messageRefus } from "./publication-ui";
 import { useNomVariante } from "../variante/nom-variante";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }); };
 /** Valeur d'un champ `datetime-local` (heure locale) pour un instant. */
@@ -71,6 +72,7 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
   const [motif, setMotif] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useRef<{ cle: string; id: string } | null>(null);
   const choix = portee === "variante" ? variants.map((v) => ({ id: v.id, libelle: nommerVariante(v.id, v.name) })) : portee === "publication" ? publications.map((p) => ({ id: p.id, libelle: `${p.title} · ${court(p.id)}` })) : [];
   const scopeId = portee === "etude" ? studyId : portee === "projet" ? undefined : (cible || choix[0]?.id);
@@ -80,38 +82,44 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
     const input = { delegateId: delegue, scopeType: portee, ...(scopeId ? { scopeId } : {}), startsAt: new Date(debut).toISOString(), endsAt: new Date(fin).toISOString(), reason: motif.trim() };
     const cle = JSON.stringify(input);
     if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try {
       await api.createStudioDelegation(projectId, { ...input, requestId: demande.current.id });
       demande.current = null; setMotif("");
       await surCree();
     } catch (err) {
-      setErreur(err instanceof ApiError ? messageRefus(err.status, err.body) : "Délégation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      if (!raisons.noter(err)) setErreur(err instanceof ApiError ? messageRefus(err.status, err.body) : "Délégation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally { setEnCours(false); }
   }
   return (
     <form className="studio-create" onSubmit={(e) => void envoyer(e)} data-studio-delegation-formulaire>
       <label htmlFor="studio-delegation-delegue">Délégué</label>
-      <select id="studio-delegation-delegue" value={delegue} onChange={(e) => setDelegue(e.target.value)} data-studio-delegation-delegue>
+      <select {...raisons.lie("delegateId")} id="studio-delegation-delegue" value={delegue} onChange={(e) => setDelegue(e.target.value)} data-studio-delegation-delegue>
         {candidats.map((m) => <option key={m.userId} value={m.userId} translate="no">{m.email}</option>)}
       </select>
+      {raisons.sous("delegateId")}
       {candidats.length === 0 && <p className="studio-info">Aucun autre participant ne lit ce projet.</p>}
       <label htmlFor="studio-delegation-portee">Portée</label>
-      <select id="studio-delegation-portee" value={portee} onChange={(e) => { setPortee(e.target.value as StudioDelegationScopeType); setCible(""); }} data-studio-delegation-portee>
+      <select {...raisons.lie("scopeType")} id="studio-delegation-portee" value={portee} onChange={(e) => { setPortee(e.target.value as StudioDelegationScopeType); setCible(""); }} data-studio-delegation-portee>
         {(["etude", "variante", "publication", "projet"] as const).map((t) => <option key={t} value={t}>{LIBELLE_PORTEE_DELEGATION[t]}</option>)}
       </select>
+      {raisons.sous("scopeType")}
       {choix.length > 0 && (
         <select aria-label="Élément de la portée" value={cible || choix[0]!.id} onChange={(e) => setCible(e.target.value)} data-studio-delegation-cible>
           {choix.map((c) => <option key={c.id} value={c.id} translate="no">{c.libelle}</option>)}
         </select>
       )}
       <label htmlFor="studio-delegation-debut">Début</label>
-      <input id="studio-delegation-debut" type="datetime-local" required value={debut} onChange={(e) => setDebut(e.target.value)} data-studio-delegation-debut />
+      <input {...raisons.lie("startsAt")} id="studio-delegation-debut" type="datetime-local" required value={debut} onChange={(e) => setDebut(e.target.value)} data-studio-delegation-debut />
+      {raisons.sous("startsAt")}
       <label htmlFor="studio-delegation-fin">Fin (exclue)</label>
-      <input id="studio-delegation-fin" type="datetime-local" required value={fin} onChange={(e) => setFin(e.target.value)} data-studio-delegation-fin />
+      <input {...raisons.lie("endsAt")} id="studio-delegation-fin" type="datetime-local" required value={fin} onChange={(e) => setFin(e.target.value)} data-studio-delegation-fin />
+      {raisons.sous("endsAt")}
       <label htmlFor="studio-delegation-motif">Motif (requis)</label>
-      <textarea id="studio-delegation-motif" required maxLength={2000} value={motif} onChange={(e) => setMotif(e.target.value)} data-studio-delegation-motif />
+      <textarea {...raisons.lie("reason")} id="studio-delegation-motif" required maxLength={2000} value={motif} onChange={(e) => setMotif(e.target.value)} data-studio-delegation-motif />
+      {raisons.sous("reason")}
       {erreur && <p role="alert" data-studio-delegation-erreur>{erreur}</p>}
+      {raisons.reste()}
       <div className="studio-publication-actions">
         <button disabled={enCours || !delegue || !motif.trim() || (portee !== "projet" && portee !== "etude" && !scopeId)} data-studio-delegation-creer>Créer la délégation</button>
         <button type="button" onClick={surFermer}>Annuler</button>
@@ -124,13 +132,14 @@ function LigneDelegation({ projectId, d, surChange }: { projectId: string; d: St
   const [revoquer, setRevoquer] = useState(false);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const [enCours, setEnCours] = useState(false);
   async function confirmer(e: FormEvent) {
     e.preventDefault();
     if (enCours || !motif.trim()) return;
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try { await api.revokeStudioDelegation(projectId, d.id, motif.trim()); setRevoquer(false); setMotif(""); await surChange(); }
-    catch (err) { setErreur(err instanceof ApiError ? messageRefus(err.status, err.body) : "Révocation non confirmée : rechargez avant de réessayer."); }
+    catch (err) { if (!raisons.noter(err)) setErreur(err instanceof ApiError ? messageRefus(err.status, err.body) : "Révocation non confirmée : rechargez avant de réessayer."); }
     finally { setEnCours(false); }
   }
   return (
@@ -164,12 +173,14 @@ function LigneDelegation({ projectId, d, surChange }: { projectId: string; d: St
       {revoquer && (
         <form className="studio-publication-confirmer" onSubmit={(e) => void confirmer(e)}>
           <label htmlFor={`studio-delegation-revocation-${d.id}`}>Motif de la révocation (requis)</label>
-          <textarea id={`studio-delegation-revocation-${d.id}`} required maxLength={2000} value={motif} onChange={(e) => setMotif(e.target.value)} data-studio-delegation-revocation-motif />
+          <textarea {...raisons.lie("reason")} id={`studio-delegation-revocation-${d.id}`} required maxLength={2000} value={motif} onChange={(e) => setMotif(e.target.value)} data-studio-delegation-revocation-motif />
+          {raisons.sous("reason")}
           <button disabled={enCours || !motif.trim()} data-studio-delegation-revoquer-confirmer>Confirmer</button>
           <button type="button" onClick={() => setRevoquer(false)}>Annuler</button>
         </form>
       )}
       {erreur && <p role="alert">{erreur}</p>}
+      {raisons.reste()}
     </li>
   );
 }

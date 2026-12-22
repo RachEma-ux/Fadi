@@ -29,6 +29,7 @@ import { CONVERTISSEUR_PLANCHE, GENRES_COMMANDES } from "./planche-vers-studio.j
 import type { Querier } from "./step-rows.js";
 import { ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite } from "./studio-commands.js";
 import { empreinteCorps, grapheEtude } from "./studio-fusion.js";
+import { refusSaisie } from "./refus-saisie.js";
 
 const portee = { projectId: studioIdentifierSchema, studyId: studioIdentifierSchema, variantId: studioIdentifierSchema };
 const prendre = z.array(z.string().min(1).max(600)).max(2000).default([]);
@@ -39,7 +40,7 @@ const apercuSchema = z.object({ ...portee, prendre, aVerifier }).strict();
 const appliquerSchema = z.object({ ...portee, prendre, aVerifier, requestId: studioIdentifierSchema, baseRevisionId: studioIdentifierSchema, empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 function lire<T>(schema: z.ZodType<T>, corps: unknown): T {
   const r = schema.safeParse(corps);
-  if (!r.success) throw new StudioRequestError(400, { error: "invalid_input", details: r.error.flatten() });
+  if (!r.success) throw new StudioRequestError(400, refusSaisie(r.error));
   return r.data;
 }
 

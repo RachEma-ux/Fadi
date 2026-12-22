@@ -33,6 +33,7 @@ import { listStudioRapprochements, rapprocherSurDemande, studioRapprochementSche
 import { exporterObservationsBcf, importerObservationsBcf, lirePieceObservation, studioBcfImportSchema } from "../lib/studio-observations-bcf.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_OBSERVATIONS_LISTER, CONTRAT_OBSERVATION_CREER, CONTRAT_RAPPROCHEMENTS_LISTER, CONTRAT_RAPPROCHEMENT_DEMANDER, CONTRAT_OBSERVATION_LIRE, CONTRAT_OBSERVATION_TRANSITION, CONTRAT_OBSERVATION_LIER, CONTRAT_OBSERVATION_TACHE_CREER, CONTRAT_OBSERVATION_TACHE_TRANSITION, CONTRAT_OBSERVATION_DECISION, CONTRAT_OBSERVATIONS_BCF_EXPORTER, CONTRAT_OBSERVATIONS_BCF_IMPORTER, CONTRAT_OBSERVATION_PIECE } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioObservationsRouter = Router({ mergeParams: true });
 
@@ -57,7 +58,7 @@ function endpoint(handler: (req: Request, res: Response) => Promise<void>) {
 /** Corps validé, sinon 400 et `null`. */
 function corps<S extends z.ZodTypeAny>(schema: S, req: Request, res: Response): z.infer<S> | null {
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return null; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return null; }
   return parsed.data as z.infer<S>;
 }
 function repondre(res: Response, status: number, body: { replayed: boolean }) {

@@ -27,6 +27,7 @@ import {
 import { createStudioDelegation, listStudioDelegations, revokeStudioDelegation, studioDelegationCreateSchema, studioDelegationRevokeSchema } from "../lib/studio-delegations.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_PAQUETS_LISTER, CONTRAT_PUBLICATIONS_LISTER, CONTRAT_PUBLICATION_CREER, CONTRAT_PUBLICATION_LIRE, CONTRAT_PUBLICATION_CONTROLE_APPROBATION, CONTRAT_PUBLICATION_VERIFICATION, CONTRAT_PUBLICATION_FICHIER, CONTRAT_DELEGATIONS_LISTER, CONTRAT_DELEGATION_CREER, CONTRAT_DELEGATION_REVOQUER, CONTRAT_PUBLICATION_TRANSITION } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioPublicationsRouter = Router({ mergeParams: true });
 
@@ -52,7 +53,7 @@ studioPublicationsRouter.get("/studies/:studyId/publications", avecContrat(CONTR
 }));
 studioPublicationsRouter.post("/studies/:studyId/variants/:variantId/publications", avecContrat(CONTRAT_PUBLICATION_CREER), endpoint(async (req, res) => {
   const parsed = studioPublicationCreateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const created = await createStudioPublication(param(req, "projectId"), param(req, "studyId"), param(req, "variantId"), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(created.replayed));
   res.status(201).json(created);
@@ -90,20 +91,20 @@ studioPublicationsRouter.get("/delegations", avecContrat(CONTRAT_DELEGATIONS_LIS
 }));
 studioPublicationsRouter.post("/delegations", avecContrat(CONTRAT_DELEGATION_CREER), endpoint(async (req, res) => {
   const parsed = studioDelegationCreateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const created = await createStudioDelegation(param(req, "projectId"), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(created.replayed));
   res.status(created.replayed ? 200 : 201).json(created);
 }));
 studioPublicationsRouter.post("/delegations/:delegationId/revoquer", avecContrat(CONTRAT_DELEGATION_REVOQUER), endpoint(async (req, res) => {
   const parsed = studioDelegationRevokeSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", code: "motif_exige", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json({ ...refusSaisie(parsed.error), code: "motif_exige" }); return; }
   res.json(await revokeStudioDelegation(param(req, "projectId"), param(req, "delegationId"), req.user!.id, parsed.data.reason));
 }));
 studioPublicationsRouter.post(`${base}/:action`, avecContrat(CONTRAT_PUBLICATION_TRANSITION), endpoint(async (req, res) => {
   const action = param(req, "action");
   if (!(STUDIO_PUBLICATION_ACTIONS as readonly string[]).includes(action)) { res.status(404).json({ error: "not_found" }); return; }
   const parsed = studioPublicationTransitionSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   res.json(await transitionStudioPublication(param(req, "projectId"), param(req, "studyId"), param(req, "publicationId"), req.user!.id, action as StudioPublicationTransition, parsed.data, clientIp(req)));
 }));

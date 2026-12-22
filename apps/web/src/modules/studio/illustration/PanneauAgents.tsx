@@ -11,6 +11,7 @@ import { Dialogue } from "../planche2d/CatalogueOutils";
 import { apiAgents, ErreurLotF, type EvenementAgent, type JetonLu, type PropositionLue } from "./api-lot-f";
 import { adresseMcp, LIBELLES_ACTION_AGENT, LIBELLES_STATUT_PROPOSITION } from "./illustration-ui";
 import "./illustration.css";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString(LOCALE) : "");
 
@@ -22,6 +23,7 @@ export function PanneauAgents({ projectId, surFermer }: { projectId: string; sur
   const [nom, setNom] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const [info, setInfo] = useState("");
   const charger = useCallback(async () => {
     try {
@@ -31,8 +33,9 @@ export function PanneauAgents({ projectId, surFermer }: { projectId: string; sur
   }, [projectId]);
   useEffect(() => { void charger(); }, [charger]);
   const agir = async (f: () => Promise<unknown>, ok: string) => {
+    raisons.effacer();
     try { await f(); setInfo(ok); setErreur(""); await charger(); }
-    catch (e) { setErreur(e instanceof ErreurLotF ? e.message : "Action non confirmée : rechargez avant de réessayer."); }
+    catch (e) { setErreur(raisons.noter(e) ? "" : e instanceof ErreurLotF ? e.message : "Action non confirmée : rechargez avant de réessayer."); }
   };
 
   return (
@@ -56,8 +59,9 @@ export function PanneauAgents({ projectId, surFermer }: { projectId: string; sur
         <section aria-labelledby="studio-agents-jetons">
           <h3 id="studio-agents-jetons">Jetons d’agent</h3>
           <form onSubmit={(e) => { e.preventDefault(); if (nom.trim() && motDePasse) void agir(async () => { const r = await apiAgents.creerJeton(projectId, nom.trim(), 30, motDePasse); setNouveau({ nom: r.nom, jeton: r.jeton }); setNom(""); setMotDePasse(""); }, "Jeton créé : copiez-le maintenant, il ne sera plus montré."); }}>
-            <label>Nom du jeton <input value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} data-studio-jeton-nom /></label>
-            <label>Votre mot de passe <input type="password" autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} data-studio-jeton-mot-de-passe /></label>
+            <label>Nom du jeton <input value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} {...raisons.lie("nom")} data-studio-jeton-nom />{raisons.sous("nom", true)}</label>
+            <label>Votre mot de passe <input type="password" autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} {...raisons.lie("motDePasse")} data-studio-jeton-mot-de-passe />{raisons.sous("motDePasse", true)}</label>
+            {raisons.reste()}
             <button type="submit" disabled={!nom.trim() || !motDePasse} data-studio-jeton-creer><Icon name="studio-agents" size={16} /> Créer un jeton (30 jours)</button>
           </form>
           {nouveau && <p data-studio-jeton-nouveau>Jeton « {nouveau.nom} » : <code translate="no" data-studio-jeton-valeur>{nouveau.jeton}</code></p>}

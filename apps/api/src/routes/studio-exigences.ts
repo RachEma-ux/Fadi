@@ -28,6 +28,7 @@ import {
 } from "../lib/studio-exigences.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_EXIGENCES_LIRE, CONTRAT_EXIGENCES_VERSION, CONTRAT_EXIGENCES_ENREGISTRER, CONTRAT_EXIGENCES_ACCEPTER, CONTRAT_CONTROLES_LISTER, CONTRAT_CONTROLE_LIRE, CONTRAT_CONTROLE_EXECUTER } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioExigencesRouter = Router({ mergeParams: true });
 
@@ -133,7 +134,7 @@ async function enregistrerVersion(tx: Tx, studyId: string, actorId: string, requ
 
 studioExigencesRouter.post("/studies/:studyId/exigences", avecContrat(CONTRAT_EXIGENCES_ENREGISTRER), endpoint(async (req, res) => {
   const parsed = studioExigencesEditionSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const input = parsed.data;
   const actorId = req.user!.id;
   const out = await db.transaction(async (tx) => {
@@ -148,7 +149,7 @@ studioExigencesRouter.post("/studies/:studyId/exigences", avecContrat(CONTRAT_EX
 
 studioExigencesRouter.post("/studies/:studyId/exigences/acceptations", avecContrat(CONTRAT_EXIGENCES_ACCEPTER), endpoint(async (req, res) => {
   const parsed = studioExigenceAcceptationSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const input = parsed.data;
   const actor = req.user!;
   const out = await db.transaction(async (tx) => {
@@ -195,7 +196,7 @@ studioExigencesRouter.get(`${controlesPath}/:checkId`, avecContrat(CONTRAT_CONTR
 
 studioExigencesRouter.post(controlesPath, avecContrat(CONTRAT_CONTROLE_EXECUTER), endpoint(async (req, res) => {
   const parsed = studioControleSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const input = parsed.data;
   const actorId = req.user!.id;
   const out = await db.transaction(async (tx) => {

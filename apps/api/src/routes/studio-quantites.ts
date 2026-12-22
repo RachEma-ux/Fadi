@@ -23,6 +23,7 @@ import { ajustementDe, deciderAjustement, empreinteAjustement, resultatsDeRevisi
 import { studioDocumentHash } from "../lib/studio-publications.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_AJUSTEMENTS_LISTER, CONTRAT_AJUSTEMENT_CREER, CONTRAT_RESULTATS_QUANTITATIFS } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioQuantitesRouter = Router({ mergeParams: true });
 
@@ -95,7 +96,7 @@ studioQuantitesRouter.get("/studies/:studyId/variants/:variantId/resultats-quant
 
 studioQuantitesRouter.post(chemin, avecContrat(CONTRAT_AJUSTEMENT_CREER), endpoint(async (req, res) => {
   const parsed = studioAjustementSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const input = parsed.data;
   const actorId = req.user!.id;
   const out = await db.transaction(async (tx) => {

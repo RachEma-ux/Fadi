@@ -26,6 +26,7 @@ import { studioFusionRouter } from "./studio-fusion.js";
 import { lireContexteEtude, studioContexteSchema } from "../lib/studio-contexte.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_ETUDES_LISTER, CONTRAT_ETUDE_CREER, CONTRAT_ETUDE_LIRE, CONTRAT_ETUDE_RENOMMER, CONTRAT_ETUDE_PHASE, CONTRAT_EXEMPLE_INSTALLER, CONTRAT_ETUDE_ARCHIVAGE, CONTRAT_VARIANTE_ARCHIVAGE, CONTRAT_VARIANTE_RENOMMER, CONTRAT_VARIANTES_COMPARER, CONTRAT_VARIANTES_LISTER, CONTRAT_VARIANTE_CREER, CONTRAT_REVISIONS_LISTER, CONTRAT_VARIANTE_LIRE, CONTRAT_REVISION_CHANGEMENTS, CONTRAT_REVISION_LIRE, CONTRAT_VARIANTE_EXPORTER, CONTRAT_EXPORT_RAPPORT, CONTRAT_COMMANDES, CONTRAT_COMMENTAIRES_LISTER, CONTRAT_COMMENTAIRE_CREER, CONTRAT_COMMENTAIRE_AUDIENCE, CONTRAT_COMMENTAIRE_SUPPRIMER, CONTRAT_COMMENTAIRE_OBSERVATION, CONTRAT_COMMENTAIRE_OBSERVATION_TRANSITION, CONTRAT_ETAPES_LIRE, CONTRAT_ETAPES_REMPLACER, CONTRAT_ETAPE_ETUDES } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioRouter = Router({ mergeParams: true });
 // Journal d'accès (TR-EX-046) : avant l'authentification, pour tracer aussi les 401 (lib/studio-journal-acces.ts).
@@ -96,7 +97,7 @@ studioRouter.get("/studies", avecContrat(CONTRAT_ETUDES_LISTER), endpoint(async 
 }));
 studioRouter.post("/studies", avecContrat(CONTRAT_ETUDE_CREER), endpoint(async (req, res) => {
   const parsed = studySchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const etude = await createStudioStudy(scope(req).projectId, req.user!.id, parsed.data.name, parsed.data.requestId, parsed.data.contexte ? { contexte: parsed.data.contexte } : {});
   res.setHeader("Idempotent-Replayed", String(etude.replayed));
   res.status(201).json({ ...etude, contexte: await lireContexteEtude(db, etude.study.id) });
@@ -110,7 +111,7 @@ studioRouter.get("/studies/:studyId", avecContrat(CONTRAT_ETUDE_LIRE), endpoint(
 /** Renommage (`modify`) : nom épuré 1..200 ; une étude archivée → 409 archived. */
 studioRouter.patch("/studies/:studyId", avecContrat(CONTRAT_ETUDE_RENOMMER), endpoint(async (req, res) => {
   const parsed = studioRenameSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   res.json(await renameStudioStudy(s.projectId, s.studyId, req.user!.id, parsed.data.name));
 }));
@@ -120,7 +121,7 @@ studioRouter.patch("/studies/:studyId", avecContrat(CONTRAT_ETUDE_RENOMMER), end
  */
 studioRouter.patch("/studies/:studyId/workflow", avecContrat(CONTRAT_ETUDE_PHASE), endpoint(async (req, res) => {
   const parsed = studioWorkflowSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   res.json(await setStudioStudyWorkflowPhase(s.projectId, s.studyId, req.user!.id, parsed.data.phase));
 }));
@@ -148,7 +149,7 @@ for (const [action, archived] of [["archive", true], ["unarchive", false]] as co
 }
 studioRouter.patch("/studies/:studyId/variants/:variantId", avecContrat(CONTRAT_VARIANTE_RENOMMER), endpoint(async (req, res) => {
   const parsed = studioRenameSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   res.json(await renameStudioVariant(s.projectId, s.studyId, s.variantId, req.user!.id, parsed.data.name));
 }));
@@ -171,7 +172,7 @@ studioRouter.get("/studies/:studyId/variants", avecContrat(CONTRAT_VARIANTES_LIS
 }));
 studioRouter.post("/studies/:studyId/variants", avecContrat(CONTRAT_VARIANTE_CREER), endpoint(async (req, res) => {
   const parsed = variantSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   const { name, requestId, fromVariantId, fromRevisionId, mode } = parsed.data;
   const from = fromVariantId === undefined ? undefined : { variantId: fromVariantId, ...(fromRevisionId === undefined ? {} : { revisionId: fromRevisionId }), ...(mode === undefined ? {} : { mode }) };
@@ -194,7 +195,7 @@ studioRouter.get("/studies/:studyId/variants/:variantId/revisions/:revisionId", 
 /** Fichier SVG, DXF, IFC, OBJ, STL ou STEP d'une révision (tête par défaut) ; droits et refus identiques à la lecture de la variante. */
 studioRouter.get("/studies/:studyId/variants/:variantId/export", avecContrat(CONTRAT_VARIANTE_EXPORTER), endpoint(async (req, res) => {
   const parsed = exportSchema.safeParse(req.query);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const file = await exportStudioVariant(db, scope(req), req.user!.id, parsed.data.format, parsed.data.revision);
   res.setHeader("Content-Type", file.contentType);
   res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
@@ -212,7 +213,7 @@ studioRouter.get("/studies/:studyId/variants/:variantId/export", avecContrat(CON
  */
 studioRouter.get("/studies/:studyId/variants/:variantId/export/rapport", avecContrat(CONTRAT_EXPORT_RAPPORT), endpoint(async (req, res) => {
   const parsed = rapportSchema.safeParse(req.query);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const context = await readStudioContext(db, scope(req), req.user!.id, parsed.data.revision);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ revisionId: context.revision.id, ...studioRapportFidelite(context.revision.document, parsed.data.format) });
@@ -231,7 +232,7 @@ studioRouter.get(commentsPath, avecContrat(CONTRAT_COMMENTAIRES_LISTER), endpoin
 }));
 studioRouter.post(commentsPath, avecContrat(CONTRAT_COMMENTAIRE_CREER), endpoint(async (req, res) => {
   const parsed = studioCommentSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const comment = await createStudioComment(scope(req), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(comment.replayed));
   res.status(201).json(comment);
@@ -239,7 +240,7 @@ studioRouter.post(commentsPath, avecContrat(CONTRAT_COMMENTAIRE_CREER), endpoint
 /** Audience du fil (E1) : `{ audience }`, par l'auteur ou le propriétaire, journalisée ; 200 = le commentaire relu. */
 studioRouter.patch(`${commentsPath}/:commentId`, avecContrat(CONTRAT_COMMENTAIRE_AUDIENCE), endpoint(async (req, res) => {
   const parsed = z.object({ audience: audienceSchema }).strict().safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   res.json(await setStudioCommentAudience(scope(req), req.user!.id, req.params["commentId"] as string, parsed.data.audience, clientIp(req)));
 }));
 studioRouter.delete(`${commentsPath}/:commentId`, avecContrat(CONTRAT_COMMENTAIRE_SUPPRIMER), endpoint(async (req, res) => {
@@ -253,14 +254,14 @@ studioRouter.delete(`${commentsPath}/:commentId`, avecContrat(CONTRAT_COMMENTAIR
  */
 studioRouter.post(`${commentsPath}/:commentId/observation`, avecContrat(CONTRAT_COMMENTAIRE_OBSERVATION), endpoint(async (req, res) => {
   const parsed = studioObservationSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const observation = await createStudioObservation(scope(req), req.user!.id, req.params["commentId"] as string, parsed.data);
   res.setHeader("Idempotent-Replayed", String(observation.replayed));
   res.status(201).json(observation);
 }));
 studioRouter.post(`${commentsPath}/:commentId/observation/transitions`, avecContrat(CONTRAT_COMMENTAIRE_OBSERVATION_TRANSITION), endpoint(async (req, res) => {
   const parsed = studioObservationTransitionSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const observation = await transitionStudioObservation(scope(req), req.user!.id, req.params["commentId"] as string, parsed.data);
   res.setHeader("Idempotent-Replayed", String(observation.replayed));
   res.json(observation);
@@ -276,7 +277,7 @@ studioRouter.get("/studies/:studyId/steps", avecContrat(CONTRAT_ETAPES_LIRE), en
 }));
 studioRouter.put("/studies/:studyId/steps", avecContrat(CONTRAT_ETAPES_REMPLACER), endpoint(async (req, res) => {
   const parsed = studioStudyStepsSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   res.json(await setStudioStudySteps(s.projectId, s.studyId, req.user!.id, parsed.data.steps));
 }));

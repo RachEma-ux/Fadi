@@ -23,6 +23,7 @@ import { LIBELLE_EVENEMENT_AUTO, refusServeur } from "../../../lib/auto-controle
 import { AvisAutoControle, MarqueAutoControle } from "../../../components/AutoControle";
 import { NomsRevisions, useNommeRevision, useNomsRevisions } from "../variante/NomRevision";
 import { useNomVariante } from "../variante/nom-variante";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 export interface PanneauPublicationsProps {
   projectId: string;
@@ -80,6 +81,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
   const dossiers = useQuery({ queryKey: ["studio-publication-dossiers", projectId, studyId], queryFn: () => api.studioDossiers(projectId, studyId), enabled: contenu === "dossier-conception", retry: false });
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useRef<{ cle: string; id: string } | null>(null);
   async function envoyer(e: FormEvent) {
     e.preventDefault();
@@ -88,13 +90,13 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
     const autres = dessin2d ? [] : coordonnees.filter((id) => id !== variantId);
     const cle = `${variantId}\u0000${variante?.headRevisionId ?? ""}\u0000${titre.trim()}\u0000${[...autres].sort().join(",")}\u0000${contenu}\u0000${dossierId}\u0000${usage.trim()}`;
     if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try {
       await api.createStudioPublication(projectId, studyId, variantId, { ...(titre.trim() ? { title: titre.trim() } : {}), ...(variante ? { revisionId: variante.headRevisionId } : {}), ...(autres.length ? { coordinatedVariantIds: autres } : {}), ...(contenu !== "complet" ? { contenu } : {}), ...(contenu === "dossier-conception" ? { dossierId } : {}), ...(usage.trim() ? { usage: usage.trim() } : {}), requestId: demande.current.id });
       demande.current = null; setTitre(""); setCoordonnees([]); setContenu("complet"); setDossierId(""); setUsage("");
       await surCree();
     } catch (err) {
-      setErreur(err instanceof ApiError ? messageRefus(err.status, err.body, nommer) : "Préparation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      if (!raisons.noter(err)) setErreur(err instanceof ApiError ? messageRefus(err.status, err.body, nommer) : "Préparation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally { setEnCours(false); }
   }
   if (!variants.length) return null;
@@ -106,7 +108,8 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
         {variants.map((v) => <option key={v.id} value={v.id} title={v.headRevisionId} translate="no">{`${nommerVariante(v.id, v.name)} · ${nommer(v.headRevisionId)}`}</option>)}
       </select>
       <label htmlFor="studio-publication-titre">Titre (facultatif)</label>
-      <input id="studio-publication-titre" maxLength={200} value={titre} onChange={(e) => setTitre(e.target.value)} />
+      <input id="studio-publication-titre" maxLength={200} value={titre} onChange={(e) => setTitre(e.target.value)} {...raisons.lie("title")} />
+      {raisons.sous("title")}
       <label className="studio-publication-dessin2d">
         <input type="checkbox" checked={contenu === "dessin-2d"} onChange={(e) => setContenu(e.target.checked ? "dessin-2d" : "complet")} data-studio-publication-dessin2d />
         <span>Dessin 2D indépendant (SVG, DXF et feuille PDF, sans modèle 3D ni IFC)</span>
@@ -124,7 +127,8 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
         {dossiers.data && dossiers.data.dossiers.length === 0 && <p className="studio-info">Aucun dossier de conception dans cette étude : composez-en un dans le panneau Dossier.</p>}
       </>}
       <label htmlFor="studio-publication-usage">Usage (facultatif, porté par le manifeste)</label>
-      <input id="studio-publication-usage" maxLength={200} value={usage} onChange={(e) => setUsage(e.target.value)} data-studio-publication-usage />
+      <input id="studio-publication-usage" maxLength={200} value={usage} onChange={(e) => setUsage(e.target.value)} {...raisons.lie("usage")} data-studio-publication-usage />
+      {raisons.sous("usage")}
       {variants.length > 1 && !dessin2d && (
         <fieldset className="studio-publication-coordonnees" data-studio-publication-coordonnees>
           <legend>Variantes coordonnées (facultatif)</legend>
@@ -138,6 +142,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
       )}
       <p>La révision courante de la variante, celle des variantes coordonnées et les empreintes des documents sont figées dans le manifeste.</p>
       {erreur && <p role="alert">{erreur}</p>}
+      {raisons.reste()}
       <button disabled={enCours || !variantId || (contenu === "dossier-conception" && !dossierId)}>Préparer la publication</button>
     </form>
   );
@@ -146,6 +151,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
 function CartePublication({ projectId, studyId, publication: p, surChange }: { projectId: string; studyId: string; publication: StudioPublication; surChange: () => Promise<unknown> }) {
   const [action, setAction] = useState<StudioPublicationTransition | null>(null);
   const [commentaire, setCommentaire] = useState("");
+  const raisons = useRefusFormulaire();
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   // EX-016 : actualisation du manifeste en cours et son dernier refus (état « en calcul » / « échec » du contenu).
@@ -169,7 +175,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
     if (!action || enCours) return;
     if (COMMENTAIRE_REQUIS.has(action) && !commentaire.trim()) { setErreur("Un commentaire est requis pour cette action."); return; }
     if (action === "approuver" && (approbationFermee || confirmationManquante)) return;
-    setEnCours(true); setErreur(""); setActualisation(action === "actualiser");
+    setEnCours(true); setErreur(""); raisons.effacer(); setActualisation(action === "actualiser");
     try {
       await api.transitionStudioPublication(projectId, studyId, p.id, action, corpsTransition(p, action, commentaire));
       if (action === "actualiser") setEchecActualisation(null);
@@ -180,7 +186,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
       if (refus) { setControleRefus(refus); setAction(null); }
       const message = err instanceof ApiError ? messageRefus(err.status, err.body, nommer) : "Action non confirmée : rechargez la liste avant de réessayer.";
       if (action === "actualiser") setEchecActualisation(message);
-      setErreur(message);
+      if (!raisons.noter(err)) setErreur(message);
     } finally { setEnCours(false); setActualisation(false); }
   }
   const fraicheur = etatPublication({ ...p, enCours: actualisation, echec: echecActualisation }, nommer);
@@ -263,11 +269,13 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
           {action === "diffuser" && <p>{p.contenu === "dessin-2d" ? "La diffusion fige un paquet SVG, DXF et feuille PDF de la révision approuvée (dessin 2D, sans IFC)." : p.contenu === "dossier-conception" ? "La diffusion fige le PDF et le JSON du dossier de conception approuvé." : "La diffusion fige un paquet SVG, DXF, IFC et feuille PDF de la révision approuvée."}</p>}
           {action === "actualiser" && <p>Le manifeste est reconstruit depuis les révisions courantes ; l’approbation précédente ne vaut plus et le dossier repasse en brouillon.</p>}
           <label htmlFor={`studio-publication-commentaire-${p.id}`}>{COMMENTAIRE_REQUIS.has(action) ? "Commentaire (requis)" : "Commentaire (facultatif)"}</label>
-          <textarea id={`studio-publication-commentaire-${p.id}`} maxLength={2000} value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
+          <textarea id={`studio-publication-commentaire-${p.id}`} maxLength={2000} value={commentaire} onChange={(e) => setCommentaire(e.target.value)} {...raisons.lie("comment")} />
+          {raisons.sous("comment")}
           <button disabled={enCours || (action === "approuver" && (confirmationManquante || approbationFermee || apercu.isPending))}>Confirmer</button>
           <button type="button" onClick={() => setAction(null)}>Annuler</button>
         </form>
       )}
+      {raisons.reste()}
       {erreur && <p role="alert" data-studio-publication-erreur>{erreur}</p>}
       <button type="button" className="studio-publication-journal-bouton" aria-expanded={journal} onClick={() => setJournal(!journal)}>Journal</button>
       {journal && detail.data?.events && (

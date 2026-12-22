@@ -26,6 +26,7 @@ import { compterFiltres, FILTRE_LIBELLE, FILTRES, filtrerFils, type FiltreObserv
 import "./commentaires.css";
 import { CommunicationPanel } from "../../collaboration/communication/CommunicationPanel";
 import { NomRevision } from "../variante/NomRevision";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 export interface PanneauCommentairesProps {
   projectId: string;
@@ -115,6 +116,7 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
   const [lecteurs, setLecteurs] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const refus = useRefusFormulaire();
   const enCours = useRef(false);
   const demande = useRef<{ cle: string; id: string } | null>(null);
   const bodyCourant = useRef(body);
@@ -125,7 +127,7 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
     e.preventDefault();
     const texte = body.trim();
     if (!texte || enCours.current) return;
-    enCours.current = true; setEnvoi(true); setError("");
+    enCours.current = true; setEnvoi(true); setError(""); refus.effacer();
     // Une réponse suit l'audience de son fil ; sans choix, le serveur réserve le fil à l'équipe (un lecteur : tout le projet).
     const input = { body: texte, ...(props.parentId ? { parentId: props.parentId } : {}), ...(objets.length ? { objectIds: objets, revisionId: props.revisionId } : {}), ...(!props.parentId && props.equipe && lecteurs ? { audience: "projet" as const } : {}) };
     try {
@@ -135,7 +137,7 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
       // Le message commencé pendant l'envoi reste à l'écran.
       if (viderSiInchange(texte)(bodyCourant.current) === "") { setBody(""); setLecteurs(false); props.surFermer?.(); }
     } catch (err) {
-      setError(err instanceof ApiError && err.status < 500 && err.status !== 408 ? "Commentaire refusé par le serveur." : "Envoi non confirmé. Réessayez : le même commentaire sera rejoué sans doublon.");
+      if (!refus.noter(err)) setError(err instanceof ApiError && err.status < 500 && err.status !== 408 ? "Commentaire refusé par le serveur." : "Envoi non confirmé. Réessayez : le même commentaire sera rejoué sans doublon.");
     } finally { enCours.current = false; setEnvoi(false); }
   }
   const id = `studio-commentaire-${props.parentId ?? "nouveau"}`;
@@ -143,11 +145,13 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
   const raccourci = (e: KeyboardEvent) => { if (!props.parentId && props.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); setLecteurs((v) => !v); } };
   return <form className="studio-commentaires-form" onKeyDown={raccourci} onSubmit={(e) => void envoyer(e)} data-studio-commenter={props.parentId ? "reponse" : "nouveau"}>
     <label htmlFor={id}>{props.parentId ? "Votre réponse" : "Nouveau commentaire"}</label>
-    <textarea id={id} required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+    <textarea id={id} required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} {...refus.lie("body")} />
+    {refus.sous("body")}
     {!props.parentId && citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={ancrer} onChange={(e) => setAncrer(e.target.checked)} data-studio-ancrer /> {`Citer la sélection (${citables.length} objet(s))`}</label>}
     {!props.parentId && ancrer && nonEnregistres.length > 0 && <p className="studio-info">{`${nonEnregistres.length} objet(s) non enregistré(s) ne peuvent pas être cités.`}</p>}
     {!props.parentId && props.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => setLecteurs(e.target.checked)} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
     {error && <p role="alert">{error}</p>}
+    {refus.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !body.trim()}>{props.parentId ? "Répondre" : "Commenter"}</button>
       {props.surFermer && <button type="button" onClick={props.surFermer}>Fermer</button>}

@@ -25,7 +25,7 @@ export interface ReceptionModele {
 }
 
 export class ErreurModeleExterne extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string, readonly corps: unknown = null) { super(message); }
 }
 
 async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {
@@ -33,7 +33,7 @@ async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {
   const corps: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const c = (corps ?? {}) as { error?: unknown; message?: unknown };
-    throw new ErreurModeleExterne(res.status, typeof c.error === "string" ? c.error : `http_${res.status}`, typeof c.message === "string" ? c.message : `Refus du serveur (${res.status}).`);
+    throw new ErreurModeleExterne(res.status, typeof c.error === "string" ? c.error : `http_${res.status}`, typeof c.message === "string" ? c.message : `Refus du serveur (${res.status}).`, corps);
   }
   return corps as T;
 }

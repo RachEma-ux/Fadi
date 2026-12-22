@@ -32,6 +32,7 @@ import { studioRevisions, studioVariants, type StudioFusionRevision } from "../d
 import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
 import type { Querier } from "./step-rows.js";
 import { assertAccess, ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite, type StudioScope } from "./studio-commands.js";
+import { refusSaisie } from "./refus-saisie.js";
 
 /** Au plus tant de résolutions dans une requête (une par conflit ; au-delà, l'aperçu est trop large pour une décision). */
 export const STUDIO_FUSION_RESOLUTIONS_MAX = 2000;
@@ -60,7 +61,7 @@ export interface StudioFusionLue {
 export type { StudioFusionEcrite } from "./studio-commands.js";
 
 function invalide(error: z.ZodError): never {
-  throw new StudioRequestError(400, { error: "invalid_input", details: error.flatten() });
+  throw new StudioRequestError(400, refusSaisie(error));
 }
 const sansDocument = ({ document: _d, ...reste }: StudioApercuFusion): StudioApercuFusionPublic => reste;
 

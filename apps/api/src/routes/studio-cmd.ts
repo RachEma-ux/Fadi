@@ -15,6 +15,7 @@ import { lireDocumentMigre, lireMigrationEtude, listerMigrationsEtude, passerMig
 import { loadProjectAccess } from "../lib/owned-project.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_BASCULE_LIRE, CONTRAT_BASCULE_PASSAGE, CONTRAT_ESSAI_ABANDON, CONTRAT_ESSAI_CONFIRMER, CONTRAT_ESSAI_CREER, CONTRAT_ETUDE_CONTEXTE, CONTRAT_JOB_LIRE, CONTRAT_JOURNAL_REVISIONS, CONTRAT_MIGRATIONS_LISTER, CONTRAT_MIGRATION_DOCUMENT, CONTRAT_MIGRATION_LIRE, CONTRAT_MIGRATION_PASSAGE, CONTRAT_MIGRATION_SIMULER } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioCmdRouter = Router({ mergeParams: true });
 
@@ -75,7 +76,7 @@ studioCmdRouter.get(`${variante}/journal`, avecContrat(CONTRAT_JOURNAL_REVISIONS
 /** Migrations de schéma d'une étude (EX-091) : simuler (201), lire, accorder / appliquer / retour arrière. */
 studioCmdRouter.post("/studies/:studyId/migrations", avecContrat(CONTRAT_MIGRATION_SIMULER), endpoint(async (req, res) => {
   const parsed = z.object({ cible: z.literal("studio-document/2") }).strict().safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const s = scope(req);
   res.status(201).json(await simulerMigrationEtude(s.projectId, s.studyId, req.user!.id));
 }));
@@ -111,7 +112,7 @@ const bascule = (action: StudioActionBascule) => endpoint(async (req, res) => {
   let studyId: string | undefined;
   if (action === "preparer") {
     const parsed = z.object({ studyId: studioIdentifierSchema }).strict().safeParse(req.body ?? {});
-    if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+    if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
     studyId = parsed.data.studyId;
   }
   res.json(await passerBascule(scope(req).projectId, req.user!.id, action, studyId));

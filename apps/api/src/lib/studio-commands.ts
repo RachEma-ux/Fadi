@@ -21,6 +21,7 @@ import {
 } from "@parcours/atelier-model/studio-cmd";
 import { lireContexteEtude, validerContexteEtude, type StudioContexteDeclare } from "./studio-contexte.js";
 import { consignerEvenementRevision, controlerCheminEcriture, engagerPuisNotifier, lireEvenementRevision, nouvelleTransaction, type EvenementRevision } from "./studio-journal.js";
+import { refusSaisie } from "./refus-saisie.js";
 
 export interface StudioScope { projectId: string; studyId: string; variantId: string }
 export class StudioRequestError extends Error {
@@ -79,7 +80,7 @@ function parseEnveloppeComplete(value: unknown): z.infer<typeof envelopeSchema> 
     }
   }
   const parsed = envelopeSchema.safeParse(value);
-  if (!parsed.success) throw new StudioRequestError(400, { error: "invalid_input", details: parsed.error.flatten() });
+  if (!parsed.success) throw new StudioRequestError(400, refusSaisie(parsed.error));
   // Le noyau public valide les paramètres géométriques, sans second schéma concurrent.
   return structuredClone(parsed.data);
 }

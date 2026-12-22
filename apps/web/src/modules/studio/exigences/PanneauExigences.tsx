@@ -28,6 +28,7 @@ import {
 } from "./exigences-ui";
 import "./exigences.css";
 import { useNommeRevision } from "../variante/NomRevision";
+import { useRefusFormulaire, type RefusFormulaire } from "../RaisonsRefus";
 
 export interface PanneauExigencesProps {
   projectId: string;
@@ -127,35 +128,36 @@ function Proprietes({ doc, cibleId, modifiable, surCommandes, surErreur }: Pick<
   </div>;
 }
 
-function FormulaireExigence({ saisie, setSaisie, surValider, surAnnuler, edition }: { saisie: SaisieExigence; setSaisie: (f: (s: SaisieExigence) => SaisieExigence) => void; surValider: (e: FormEvent) => void; surAnnuler: () => void; edition: boolean }) {
+function FormulaireExigence({ saisie, setSaisie, surValider, surAnnuler, edition, refus }: { saisie: SaisieExigence; setSaisie: (f: (s: SaisieExigence) => SaisieExigence) => void; surValider: (e: FormEvent) => void; surAnnuler: () => void; edition: boolean; refus: RefusFormulaire }) {
   const maj = (k: keyof SaisieExigence, v: string) => setSaisie((s) => ({ ...s, [k]: v }));
   const imposee = uniteImposee(saisie);
   return <form className="studio-exigences-formulaire" onSubmit={surValider} data-studio-exigence-formulaire={edition ? "edition" : "creation"}>
-    <label>Libellé<input value={saisie.libelle} onChange={(e) => maj("libelle", e.target.value)} data-studio-champ-exigence="libelle" /></label>
-    <label>Métrique<select value={saisie.type} onChange={(e) => maj("type", e.target.value)} data-studio-champ-exigence="type">
+    <label>Libellé<input value={saisie.libelle} onChange={(e) => maj("libelle", e.target.value)} {...refus.lie("libelle")} data-studio-champ-exigence="libelle" />{refus.sous("libelle", true)}</label>
+    <label>Métrique<select value={saisie.type} onChange={(e) => maj("type", e.target.value)} {...refus.lie("type")} data-studio-champ-exigence="type">
       {(Object.keys(LIBELLE_TYPE_METRIQUE) as (keyof typeof LIBELLE_TYPE_METRIQUE)[]).map((t) => <option key={t} value={t}>{LIBELLE_TYPE_METRIQUE[t]}</option>)}
-    </select></label>
-    {(saisie.type === "total" || saisie.type === "objet") && <label>Grandeur<select value={saisie.grandeur} onChange={(e) => maj("grandeur", e.target.value)} data-studio-champ-exigence="grandeur">
+    </select>{refus.sous("type", true)}</label>
+    {(saisie.type === "total" || saisie.type === "objet") && <label>Grandeur<select value={saisie.grandeur} onChange={(e) => maj("grandeur", e.target.value)} {...refus.lie("grandeur")} data-studio-champ-exigence="grandeur">
       <option value="">Choisir…</option>{GRANDEURS.map((g) => <option key={g} value={g}>{LIBELLE_GRANDEUR[g]}</option>)}
-    </select></label>}
-    {saisie.type === "objet" && <label>Objet (identifiant)<input value={saisie.objetId} onChange={(e) => maj("objetId", e.target.value)} data-studio-champ-exigence="objetId" /></label>}
-    {saisie.type === "nombre" && <label>Nature (facultative)<select value={saisie.nature} onChange={(e) => maj("nature", e.target.value)} data-studio-champ-exigence="nature">
+    </select>{refus.sous("grandeur", true)}</label>}
+    {saisie.type === "objet" && <label>Objet (identifiant)<input value={saisie.objetId} onChange={(e) => maj("objetId", e.target.value)} {...refus.lie("objetId")} data-studio-champ-exigence="objetId" />{refus.sous("objetId", true)}</label>}
+    {saisie.type === "nombre" && <label>Nature (facultative)<select value={saisie.nature} onChange={(e) => maj("nature", e.target.value)} {...refus.lie("nature")} data-studio-champ-exigence="nature">
       <option value="">Tous les objets métrés</option>{(Object.keys(LIBELLE_NATURE) as (keyof typeof LIBELLE_NATURE)[]).map((n) => <option key={n} value={n}>{LIBELLE_NATURE[n]}</option>)}
-    </select></label>}
-    {(saisie.type === "total" || saisie.type === "nombre") && <label>Calque (identifiant, facultatif)<input value={saisie.calqueId} onChange={(e) => maj("calqueId", e.target.value)} data-studio-champ-exigence="calqueId" /></label>}
+    </select>{refus.sous("nature", true)}</label>}
+    {(saisie.type === "total" || saisie.type === "nombre") && <label>Calque (identifiant, facultatif)<input value={saisie.calqueId} onChange={(e) => maj("calqueId", e.target.value)} {...refus.lie("calqueId")} data-studio-champ-exigence="calqueId" />{refus.sous("calqueId", true)}</label>}
     {saisie.type === "propriete" && <>
-      <label>Objet (identifiant)<input value={saisie.cibleId} onChange={(e) => maj("cibleId", e.target.value)} data-studio-champ-exigence="cibleId" /></label>
-      <label>Nom de la propriété<input value={saisie.nom} onChange={(e) => maj("nom", e.target.value)} data-studio-champ-exigence="nom" /></label>
+      <label>Objet (identifiant)<input value={saisie.cibleId} onChange={(e) => maj("cibleId", e.target.value)} {...refus.lie("cibleId")} data-studio-champ-exigence="cibleId" />{refus.sous("cibleId", true)}</label>
+      <label>Nom de la propriété<input value={saisie.nom} onChange={(e) => maj("nom", e.target.value)} {...refus.lie("nom")} data-studio-champ-exigence="nom" />{refus.sous("nom", true)}</label>
     </>}
-    <label>Comparaison<select value={saisie.comparaison} onChange={(e) => maj("comparaison", e.target.value)} data-studio-champ-exigence="comparaison">
+    <label>Comparaison<select value={saisie.comparaison} onChange={(e) => maj("comparaison", e.target.value)} {...refus.lie("comparaison")} data-studio-champ-exigence="comparaison">
       <option value="">Choisir…</option>{COMPARAISONS.map((c) => <option key={c} value={c}>{LIBELLE_COMPARAISON[c]}</option>)}
-    </select></label>
-    <label>Valeur exigée<input value={saisie.valeur} inputMode="decimal" onChange={(e) => maj("valeur", e.target.value)} data-studio-champ-exigence="valeur" /></label>
-    {saisie.comparaison === "=" && <label>Tolérance (facultative)<input value={saisie.tolerance} inputMode="decimal" onChange={(e) => maj("tolerance", e.target.value)} data-studio-champ-exigence="tolerance" /></label>}
+    </select>{refus.sous("comparaison", true)}</label>
+    <label>Valeur exigée<input value={saisie.valeur} inputMode="decimal" onChange={(e) => maj("valeur", e.target.value)} {...refus.lie("valeur")} data-studio-champ-exigence="valeur" />{refus.sous("valeur", true)}</label>
+    {saisie.comparaison === "=" && <label>Tolérance (facultative)<input value={saisie.tolerance} inputMode="decimal" onChange={(e) => maj("tolerance", e.target.value)} {...refus.lie("tolerance")} data-studio-champ-exigence="tolerance" />{refus.sous("tolerance", true)}</label>}
     {imposee !== null ? <p className="studio-exigences-unite">{"Unité de la métrique : "}<strong>{uniteAffichee(imposee)}</strong></p>
-      : <label>Unité<input value={saisie.unite} onChange={(e) => maj("unite", e.target.value)} data-studio-champ-exigence="unite" /></label>}
-    <label>Source déclarée<input value={saisie.source} onChange={(e) => maj("source", e.target.value)} data-studio-champ-exigence="source" /></label>
-    <label>Référence partenaire (facultative)<input value={saisie.reference} onChange={(e) => maj("reference", e.target.value)} data-studio-champ-exigence="reference" /></label>
+      : <label>Unité<input value={saisie.unite} onChange={(e) => maj("unite", e.target.value)} {...refus.lie("unite")} data-studio-champ-exigence="unite" />{refus.sous("unite", true)}</label>}
+    <label>Source déclarée<input value={saisie.source} onChange={(e) => maj("source", e.target.value)} {...refus.lie("source")} data-studio-champ-exigence="source" />{refus.sous("source", true)}</label>
+    <label>Référence partenaire (facultative)<input value={saisie.reference} onChange={(e) => maj("reference", e.target.value)} {...refus.lie("reference")} data-studio-champ-exigence="reference" />{refus.sous("reference", true)}</label>
+    {refus.reste()}
     <div className="studio-exigences-actions">
       <button type="submit" className="studio-exigences-bouton" data-studio-exigence-valider>{edition ? "Enregistrer une nouvelle version" : "Ajouter l’exigence (nouvelle version)"}</button>
       {edition && <button type="button" className="studio-exigences-bouton" onClick={surAnnuler}>Annuler la modification</button>}
@@ -195,6 +197,8 @@ export function PanneauExigences(props: PanneauExigencesProps) {
   const [saisie, setSaisie] = useState<SaisieExigence>(SAISIE_EXIGENCE_VIDE);
   const [editee, setEditee] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  // Une version entière part au serveur : seule l’exigence saisie peut être refusée, les autres sont déjà enregistrées.
+  const refus = useRefusFormulaire(/^exigences\.\d+\.(metrique\.|origine\.)?/);
   // EX-068 : demande de contrôle en cours — « en attente » puis « délai dépassé » sans résultat ; jamais une conclusion.
   const [demande, setDemande] = useState<DemandeControle | null>(null);
   const [maintenant, setMaintenant] = useState(() => new Date());
@@ -221,13 +225,13 @@ export function PanneauExigences(props: PanneauExigencesProps) {
   const apercu = useMemo(() => (courante ? controlerExigences(studyId, "brouillon", doc, courante) : null), [courante, doc, studyId]);
 
   async function envoyer<T>(action: () => Promise<T>, ok: string): Promise<T | null> {
-    setOccupe(true); setMessage("");
+    setOccupe(true); setMessage(""); refus.effacer();
     try {
       const r = await action();
       setMessage(ok);
       return r;
     } catch (e) {
-      surErreur(e instanceof Error ? e.message : String(e));
+      if (!ecriture || !refus.noter(e)) surErreur(e instanceof Error ? e.message : String(e));
       return null;
     } finally {
       setOccupe(false);
@@ -279,7 +283,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
             <ol reversed>{jeu.data.versions.map((v) => <li key={v.version}>{`v${v.version} — ${v.nombre} exigence(s) — ${date(v.creeLe)}`}{v.motif ? <>{" — "}<span translate="no">{v.motif}</span></> : null}</li>)}</ol>
           </details>}
         </>)}
-      {ecriture && jeu.data && <FormulaireExigence saisie={saisie} setSaisie={setSaisie} surValider={valider} edition={editee !== null} surAnnuler={() => { setEditee(null); setSaisie(SAISIE_EXIGENCE_VIDE); }} />}
+      {ecriture && jeu.data && <FormulaireExigence refus={refus} saisie={saisie} setSaisie={setSaisie} surValider={valider} edition={editee !== null} surAnnuler={() => { refus.effacer(); setEditee(null); setSaisie(SAISIE_EXIGENCE_VIDE); }} />}
       {ecriture && jeu.data && <p className="studio-exigences-unite">{`L’enregistrement créera la version v${versionSuivante}.`}</p>}
     </div>
 

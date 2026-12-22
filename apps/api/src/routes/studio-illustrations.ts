@@ -9,6 +9,7 @@ import { StudioRequestError, type StudioScope } from "../lib/studio-commands.js"
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_ILLUSTRATION_CREER, CONTRAT_ILLUSTRATION_IMAGE, CONTRAT_ILLUSTRATIONS_FOURNISSEURS, CONTRAT_ILLUSTRATIONS_LISTER } from "../lib/studio-contrats-routes.js";
 import { creerIllustration, lireImageIllustration, listerFournisseursIllustration, listerIllustrations, studioIllustrationSchema } from "../lib/studio-illustrations.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioIllustrationsRouter = Router({ mergeParams: true });
 const base = "/studies/:studyId/variants/:variantId/illustrations";
@@ -30,7 +31,7 @@ studioIllustrationsRouter.get(base, avecContrat(CONTRAT_ILLUSTRATIONS_LISTER), e
 }));
 studioIllustrationsRouter.post(base, avecContrat(CONTRAT_ILLUSTRATION_CREER), endpoint(async (req, res) => {
   const parsed = studioIllustrationSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const r = await creerIllustration(scope(req), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(r.replayed));
   res.status(201).json(r);

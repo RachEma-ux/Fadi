@@ -25,6 +25,7 @@ import {
 import "./dossier.css";
 import { NomsRevisions, useNommeRevision, useNomsRevisions } from "../variante/NomRevision";
 import { useNomVariante } from "../variante/nom-variante";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 export interface PanneauDossierProps {
   projectId: string;
@@ -131,6 +132,7 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   const nommer = useNommeRevision();
   const [s, setS] = useState<SaisieFeuilleUi>(() => saisieInitiale(feuilles));
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const [enCours, setEnCours] = useState(false);
   const demande = useRef<{ cle: string; id: string } | null>(null);
   const calques = calquesProposes(revision);
@@ -145,19 +147,19 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
     const corps = corpsFeuille(s);
     const cle = JSON.stringify([variantId, revisionId, corps]);
     if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try {
       await api.createStudioSheet(projectId, studyId, variantId, { ...corps, revisionId, requestId: demande.current.id });
       demande.current = null;
       setS(saisieInitiale([...feuilles, { definition: { numero: corps.number } } as StudioSheet]));
       await surCree();
-    } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
+    } catch (err) { if (!raisons.noter(err)) setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
   return (
     <form className="studio-dossier-nouvelle" onSubmit={(e) => void envoyer(e)} data-studio-feuille-nouvelle>
       <h4>Nouvelle feuille sur la révision affichée <span translate="no" title={revisionId}>{nommer(revisionId)}</span></h4>
-      <label>Numéro<input value={s.numero} maxLength={20} onChange={(e) => regler({ numero: e.target.value })} data-studio-feuille-numero /></label>
-      <label>Titre<input value={s.titre} maxLength={200} onChange={(e) => regler({ titre: e.target.value })} data-studio-feuille-titre /></label>
+      <label>Numéro<input value={s.numero} maxLength={20} onChange={(e) => regler({ numero: e.target.value })} {...raisons.lie("number")} data-studio-feuille-numero />{raisons.sous("number", true)}</label>
+      <label>Titre<input value={s.titre} maxLength={200} onChange={(e) => regler({ titre: e.target.value })} {...raisons.lie("title")} data-studio-feuille-titre />{raisons.sous("title", true)}</label>
       <label>Format<select value={s.format} onChange={(e) => regler({ format: e.target.value as SaisieFeuilleUi["format"] })} data-studio-feuille-format-composee>
         {(["A4", "A3", "A2", "A1"] as const).map((k) => <option key={k} value={k}>{k}</option>)}
       </select></label>
@@ -180,9 +182,10 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
           </label>
         ))}
       </fieldset>
-      <label>Auteur du cartouche (facultatif)<input value={s.auteur} maxLength={200} onChange={(e) => regler({ auteur: e.target.value })} data-studio-feuille-auteur /></label>
+      <label>Auteur du cartouche (facultatif)<input value={s.auteur} maxLength={200} onChange={(e) => regler({ auteur: e.target.value })} {...raisons.lie("author")} data-studio-feuille-auteur />{raisons.sous("author", true)}</label>
       <p className="studio-dialogue-aide">Sans auteur saisi, le cartouche imprime « non évalué ». Projet, étude, variante et révision viennent des données enregistrées.</p>
       {erreur && <p role="alert" data-studio-feuille-erreur>{erreur}</p>}
+      {raisons.reste()}
       <button disabled={enCours} data-studio-feuille-creer><Icon name="studio-dossier" size={18} /> Composer la feuille</button>
     </form>
   );
@@ -203,11 +206,12 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
   const [hachure, setHachure] = useState<"aucune" | "diagonale" | "croisee">("diagonale");
   const [annotation, setAnnotation] = useState<Record<string, string>>({});
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire(/^definition\./);
   const [enCours, setEnCours] = useState(false);
   async function agir(action: () => Promise<unknown>) {
     if (enCours) return;
-    setEnCours(true); setErreur("");
-    try { await action(); await surChange(); } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
+    setEnCours(true); setErreur(""); raisons.effacer();
+    try { await action(); await surChange(); } catch (err) { if (!raisons.noter(err)) setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
   const nombre = (v: string) => Number(v.replace(",", "."));
   function creer(e: FormEvent) {
@@ -243,16 +247,17 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
       ))}</ul>}
       {ecriture && <form className="studio-dossier-editer" onSubmit={creer} data-studio-vue-coupe-nouvelle>
         <h4>Nouvelle vue de coupe (révision affichée)</h4>
-        <label>Nom<input value={nom} maxLength={200} onChange={(e) => setNom(e.target.value)} /></label>
-        <label>Cote du plan de coupe (m, repère local 3D)<input inputMode="decimal" value={z} onChange={(e) => setZ(e.target.value)} data-studio-vue-coupe-z /></label>
+        <label>Nom<input value={nom} maxLength={200} onChange={(e) => setNom(e.target.value)} {...raisons.lie("nom")} />{raisons.sous("nom", true)}</label>
+        <label>Cote du plan de coupe (m, repère local 3D)<input inputMode="decimal" value={z} onChange={(e) => setZ(e.target.value)} {...raisons.lie("niveau.z")} data-studio-vue-coupe-z />{raisons.sous("niveau.z", true)}</label>
         <fieldset><legend>Cadrage (m, repère local du plan)</legend>
-          {(["xMin", "yMin", "xMax", "yMax"] as const).map((k) => <label key={k}>{k}<input inputMode="decimal" value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} /></label>)}
+          {(["xMin", "yMin", "xMax", "yMax"] as const).map((k) => <label key={k}>{k}<input inputMode="decimal" value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} {...raisons.lie(`cadrage.${k}`)} />{raisons.sous(`cadrage.${k}`, true)}</label>)}
         </fieldset>
         <label>Échelle<select value={echelle} onChange={(e) => setEchelle(Number(e.target.value))}>{STUDIO_SHEET_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}</select></label>
         <label>Trait de coupe<select value={trait} onChange={(e) => setTrait(e.target.value as typeof trait)}><option value="fin">Fin</option><option value="moyen">Moyen</option><option value="fort">Fort</option></select></label>
         <label>Hachure<select value={hachure} onChange={(e) => setHachure(e.target.value as typeof hachure)}><option value="aucune">Aucune</option><option value="diagonale">Diagonale</option><option value="croisee">Croisée</option></select></label>
         <button disabled={enCours} data-studio-vue-coupe-creer>Enregistrer la vue de coupe</button>
       </form>}
+      {raisons.reste()}
       {erreur && <p role="alert" data-studio-vue-coupe-erreur>{erreur}</p>}
     </section>
   );
@@ -339,6 +344,7 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
   const [reepingler, setReepingler] = useState(false);
   const metreJoint = dossier?.quantities ?? null;
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   const [enCours, setEnCours] = useState(false);
   const demande = useRef<{ cle: string; id: string } | null>(null);
   const nom = (id: string) => { const f = feuilles.find((x) => x.id === id); return f ? `${f.definition.numero} — ${f.definition.titre}` : id; };
@@ -353,7 +359,7 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
     const repin = !!metreJoint && !nouveau && metre && reepingler;
     const quantities = metre ? (metreJoint && !nouveau && !repin ? metreJoint : { variantId, revisionId }) : null;
     const corps = { title: titre.trim(), sheetIds: ordre, quantities, includeFidelity: fidelite, ...(coupes.length || dossier?.sectionViewIds?.length ? { sectionViewIds: coupes } : {}) };
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try {
       if (dossier && !nouveau) await surEnregistre((await api.updateStudioDossier(projectId, studyId, dossier.id, repin ? { ...corps, repinQuantities: true } : corps)).id);
       else {
@@ -363,12 +369,12 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
         demande.current = null;
         await surEnregistre(cree.id);
       }
-    } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
+    } catch (err) { if (!raisons.noter(err)) setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
   return (
     <form className="studio-dossier-editer" onSubmit={(e) => void envoyer(e, dossier === null)} data-studio-dossier-editer={dossier?.id ?? "nouveau"}>
       <h4>{dossier ? "Modifier le dossier" : "Nouveau dossier"}</h4>
-      <label>Titre<input value={titre} maxLength={200} onChange={(e) => setTitre(e.target.value)} data-studio-dossier-titre-saisie /></label>
+      <label>Titre<input value={titre} maxLength={200} onChange={(e) => setTitre(e.target.value)} {...raisons.lie("title")} data-studio-dossier-titre-saisie />{raisons.sous("title", true)}</label>
       <fieldset>
         <legend>Feuilles, dans l’ordre du dossier</legend>
         <ol className="studio-dossier-ordre">
@@ -391,6 +397,7 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
         {vues.map((v) => <label key={v.id} className="studio-dossier-case"><input type="checkbox" checked={coupes.includes(v.id)} onChange={(e) => setCoupes(e.target.checked ? [...coupes, v.id] : coupes.filter((x) => x !== v.id))} data-studio-dossier-coupe={v.id} /> <span translate="no">{v.definition.nom}</span></label>)}
       </fieldset>}
       {erreur && <p role="alert" data-studio-dossier-erreur>{erreur}</p>}
+      {raisons.reste()}
       <button disabled={enCours} data-studio-dossier-enregistrer>{dossier ? "Enregistrer le dossier" : "Créer le dossier"}</button>
       {dossier && <button type="button" disabled={enCours} onClick={(e) => void envoyer(e as unknown as FormEvent, true)} data-studio-dossier-dupliquer>Créer un nouveau dossier</button>}
     </form>

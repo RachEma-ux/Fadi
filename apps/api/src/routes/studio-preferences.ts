@@ -36,6 +36,7 @@ import {
 } from "../lib/studio-profils.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_CATALOGUE_OUTILS, CONTRAT_PREFERENCES_ECRIRE, CONTRAT_PREFERENCES_LIRE, CONTRAT_PROFIL_EXPORTER, CONTRAT_PROFIL_IMPORTER } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioPreferencesRouter = Router({ mergeParams: true });
 
@@ -118,7 +119,7 @@ studioPreferencesRouter.get("/outils/export", avecContrat(CONTRAT_PROFIL_EXPORTE
 
 studioPreferencesRouter.post("/outils/import", avecContrat(CONTRAT_PROFIL_IMPORTER), endpoint(async (req, res, access) => {
   const corps = importProfilSchema.safeParse(req.body);
-  if (!corps.success) { res.status(400).json({ error: "invalid_input", details: corps.error.flatten() }); return; }
+  if (!corps.success) { res.status(400).json(refusSaisie(corps.error)); return; }
   const lu = profilExporteSchema.safeParse(corps.data.profil);
   if (!lu.success) { res.status(400).json({ error: "invalid_profile", message: "Fichier de profil illisible (format fadi-studio-profil/1 attendu).", details: lu.error.flatten() }); return; }
   const p = lu.data;

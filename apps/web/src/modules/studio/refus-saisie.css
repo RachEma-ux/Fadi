@@ -1,0 +1,5 @@
+.studio-refus-champ{display:grid;gap:2px;color:#a33d18;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.studio-refus{display:grid;gap:4px;color:#a33d18;font-size:13px;grid-column:1/-1}
+.studio-refus[role=alert]>:is(p,ul){margin:0;color:inherit}
+.studio-refus ul{padding-left:18px}
+.studio-shell [aria-invalid=true],.studio-workspace [aria-invalid=true]{border-color:#a33d18}

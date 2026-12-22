@@ -31,6 +31,7 @@ import {
 } from "./suivi-ui";
 import "./observations.css";
 import { type NommeRevision, useNommeRevision } from "../variante/NomRevision";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 export interface PanneauObservationsProps {
   projectId: string;
@@ -197,6 +198,7 @@ function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
   const [refLien, setRef] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [refus, setRefus] = useState<{ message: string; observationId: string | null } | null>(null);
+  const raisons = useRefusFormulaire();
   const [categorie, setCategorie] = useState<CategorieObservation | "">("");
   const [gravite, setGravite] = useState<GraviteObservation | "">("");
   const [pieces, setPieces] = useState<PieceSaisie[]>([]);
@@ -215,7 +217,7 @@ function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!body.trim() || !responsableId || envoi || deja) return;
-    setEnvoi(true); setRefus(null);
+    setEnvoi(true); setRefus(null); raisons.effacer();
     const input = {
       body: body.trim(), responsableId, ...(echeance ? { echeance } : {}), vue: { mode: ctx.vue },
       ...(citer && citables.length ? { objectIds: citables, revisionId: ctx.revisionId } : {}),
@@ -226,38 +228,45 @@ function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
     try {
       await apiObservations.ouvrir(ctx.projectId, ctx.studyId, ctx.variantId, { ...input, requestId: demande.id(JSON.stringify(input)) });
       demande.oublier(); surFermer(); ctx.relire();
-    } catch (err) { setRefus(lireRefus(err, "Observation refusée par le serveur.")); }
+    } catch (err) { if (!raisons.noter(err)) setRefus(lireRefus(err, "Observation refusée par le serveur.")); }
     finally { setEnvoi(false); }
   }
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-suivi-ouverture
     onKeyDown={(e) => { if (ctx.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); setLecteurs((v) => !v); } }}>
     <label htmlFor="studio-suivi-texte">Observation</label>
-    <textarea id="studio-suivi-texte" required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+    <textarea {...raisons.lie("body")} id="studio-suivi-texte" required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+    {raisons.sous("body")}
     <label htmlFor="studio-suivi-responsable">Responsable</label>
-    <select id="studio-suivi-responsable" required value={responsableId} onChange={(e) => setResponsable(e.target.value)} data-studio-suivi-responsable>
+    <select {...raisons.lie("responsableId")} id="studio-suivi-responsable" required value={responsableId} onChange={(e) => setResponsable(e.target.value)} data-studio-suivi-responsable>
       {assignables.map((p) => <option key={p.id} value={p.id} translate="no">{p.email}</option>)}
     </select>
+    {raisons.sous("responsableId")}
     {assignables.length === 0 && <p className="studio-info">Aucun membre ne peut être responsable (propriétaire ou éditeur requis).</p>}
     <label htmlFor="studio-suivi-echeance">Échéance (facultative)</label>
-    <input id="studio-suivi-echeance" type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    <input {...raisons.lie("echeance")} id="studio-suivi-echeance" type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    {raisons.sous("echeance")}
     <label htmlFor="studio-suivi-categorie">Catégorie</label>
-    <select id="studio-suivi-categorie" value={categorie} onChange={(e) => setCategorie(e.target.value as CategorieObservation | "")} data-studio-suivi-categorie>
+    <select {...raisons.lie("categorie")} id="studio-suivi-categorie" value={categorie} onChange={(e) => setCategorie(e.target.value as CategorieObservation | "")} data-studio-suivi-categorie>
       <option value="">Non évaluée</option>
       {CATEGORIES_OBSERVATION.map((c) => <option key={c} value={c}>{LIBELLE_CATEGORIE[c]}</option>)}
     </select>
+    {raisons.sous("categorie")}
     <label htmlFor="studio-suivi-gravite">Gravité</label>
-    <select id="studio-suivi-gravite" value={gravite} onChange={(e) => setGravite(e.target.value as GraviteObservation | "")} data-studio-suivi-gravite>
+    <select {...raisons.lie("gravite")} id="studio-suivi-gravite" value={gravite} onChange={(e) => setGravite(e.target.value as GraviteObservation | "")} data-studio-suivi-gravite>
       <option value="">Non évaluée</option>
       {GRAVITES_OBSERVATION.map((g) => <option key={g} value={g}>{LIBELLE_GRAVITE[g]}</option>)}
     </select>
+    {raisons.sous("gravite")}
     {gravite === "bloquante" && <p className="studio-info">Une observation bloquante empêche la publication tant qu’elle n’est ni clôturée ni dérogée par une décision du propriétaire.</p>}
     <label htmlFor="studio-suivi-pieces">Pièces justificatives (PDF, PNG ou JPEG ; 5 au plus, 2 Mo chacune)</label>
-    <input id="studio-suivi-pieces" type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => void lirePieces(e.target.files)} data-studio-suivi-pieces />
+    <input {...raisons.lie("pieces")} id="studio-suivi-pieces" type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => void lirePieces(e.target.files)} data-studio-suivi-pieces />
+    {raisons.sous("pieces")}
     {citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={citer} onChange={(e) => setCiter(e.target.checked)} /> {`Citer la sélection (${citables.length} objet(s))`}</label>}
     <p className="studio-info">{`Vue citée : ${LIBELLE_VUE[ctx.vue]}`}</p>
     {ctx.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => setLecteurs(e.target.checked)} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
     <ChoixLien ctx={ctx} domaine={domaine} refLien={refLien} surDomaine={setDomaine} surRef={setRef} />
     {refus && <p role="alert">{refus.message} {refus.observationId && <button type="button" onClick={() => ctx.montrer(refus.observationId!)}>Voir l’observation</button>}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !body.trim() || !responsableId || deja !== null} data-studio-suivi-envoyer>Ouvrir l’observation</button>
       <button type="button" onClick={surFermer}>Fermer</button>
@@ -370,29 +379,34 @@ function NouvelleTache({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; 
   const [echeance, setEcheance] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useDemande();
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!libelle.trim() || !assigneeId || envoi) return;
-    setEnvoi(true); setError("");
+    setEnvoi(true); setError(""); raisons.effacer();
     const input = { libelle: libelle.trim(), assigneeId, ...(echeance ? { echeance } : {}) };
     try {
       await apiObservations.creerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
       demande.oublier(); surFermer(); ctx.relire();
-    } catch (err) { setError(lireRefus(err, "Tâche refusée par le serveur.").message); }
+    } catch (err) { if (!raisons.noter(err)) setError(lireRefus(err, "Tâche refusée par le serveur.").message); }
     finally { setEnvoi(false); }
   }
   const id = `studio-tache-${o.id}`;
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-suivi-tache-form>
     <label htmlFor={`${id}-libelle`}>Tâche</label>
-    <input id={`${id}-libelle`} required maxLength={500} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
+    <input {...raisons.lie("libelle")} id={`${id}-libelle`} required maxLength={500} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
+    {raisons.sous("libelle")}
     <label htmlFor={`${id}-personne`}>Personne chargée</label>
-    <select id={`${id}-personne`} required value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
+    <select {...raisons.lie("assigneeId")} id={`${id}-personne`} required value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
       {assignables.map((p) => <option key={p.id} value={p.id} translate="no">{p.email}</option>)}
     </select>
+    {raisons.sous("assigneeId")}
     <label htmlFor={`${id}-echeance`}>Échéance (facultative)</label>
-    <input id={`${id}-echeance`} type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    <input {...raisons.lie("echeance")} id={`${id}-echeance`} type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    {raisons.sous("echeance")}
     {error && <p role="alert">{error}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !libelle.trim() || !assigneeId}>Ajouter la tâche</button>
       <button type="button" onClick={surFermer}>Fermer</button>
@@ -426,30 +440,34 @@ function PassageTacheForm({ o, t, ctx, action, surFermer }: { o: ObservationSuiv
   const [note, setNote] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useDemande();
   const reattribuer = action === "reattribuer";
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (envoi || (reattribuer && !assigneeId)) return;
-    setEnvoi(true); setError("");
+    setEnvoi(true); setError(""); raisons.effacer();
     const input = { action, ...(reattribuer ? { assigneeId } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
       await apiObservations.passerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, t.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
       demande.oublier(); surFermer(); ctx.relire();
-    } catch (err) { setError(lireRefus(err, "Passage refusé par le serveur.").message); }
+    } catch (err) { if (!raisons.noter(err)) setError(lireRefus(err, "Passage refusé par le serveur.").message); }
     finally { setEnvoi(false); }
   }
   const id = `studio-tache-passage-${t.id}`;
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-tache-passage-form={action}>
     {reattribuer && <>
       <label htmlFor={`${id}-personne`}>Nouvelle personne chargée</label>
-      <select id={`${id}-personne`} required value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
+      <select {...raisons.lie("assigneeId")} id={`${id}-personne`} required value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
         {candidats.map((p) => <option key={p.id} value={p.id} translate="no">{p.email}</option>)}
       </select>
+      {raisons.sous("assigneeId")}
     </>}
     <label htmlFor={`${id}-note`}>Note (facultative)</label>
-    <textarea id={`${id}-note`} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+    <textarea {...raisons.lie("note")} id={`${id}-note`} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+    {raisons.sous("note")}
     {error && <p role="alert">{error}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || (reattribuer && !assigneeId)}>{LIBELLE_PASSAGE_TACHE[action]}</button>
       <button type="button" onClick={surFermer}>Fermer</button>
@@ -463,39 +481,44 @@ function Decision({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; surFe
   const [texte, setTexte] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useDemande();
   // La décision de clôture se prend par le passage « Clôturer » (après recontrôle) : jamais ici ; la dérogation (IF-009) se décide ici.
   const porteeAdmise = nature === "decision" && portee === "cloture" ? "autre" : portee;
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!texte.trim() || envoi) return;
-    setEnvoi(true); setError("");
+    setEnvoi(true); setError(""); raisons.effacer();
     const input = { nature, portee: porteeAdmise, texte: texte.trim(), revisionId: ctx.revisionId };
     try {
       await apiObservations.decider(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
       demande.oublier(); surFermer(); ctx.relire();
-    } catch (err) { setError(lireRefus(err, "Décision refusée par le serveur.").message); }
+    } catch (err) { if (!raisons.noter(err)) setError(lireRefus(err, "Décision refusée par le serveur.").message); }
     finally { setEnvoi(false); }
   }
   const id = `studio-decision-${o.id}`;
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-suivi-decision-form>
     {o.peut.decider && <>
       <label htmlFor={`${id}-nature`}>Nature</label>
-      <select id={`${id}-nature`} value={nature} onChange={(e) => setNature(e.target.value as NatureDecision)} data-studio-decision-nature>
+      <select {...raisons.lie("nature")} id={`${id}-nature`} value={nature} onChange={(e) => setNature(e.target.value as NatureDecision)} data-studio-decision-nature>
         <option value="proposition">Proposition</option>
         <option value="decision">Décision</option>
       </select>
+      {raisons.sous("nature")}
     </>}
     <label htmlFor={`${id}-portee`}>Portée</label>
-    <select id={`${id}-portee`} value={porteeAdmise} onChange={(e) => setPortee(e.target.value as PorteeDecision)} data-studio-decision-portee>
+    <select {...raisons.lie("portee")} id={`${id}-portee`} value={porteeAdmise} onChange={(e) => setPortee(e.target.value as PorteeDecision)} data-studio-decision-portee>
       <option value="autre">Autre</option>
       {nature === "proposition" && <option value="cloture">Clôture de l’observation</option>}
       <option value="derogation">Dérogation pour la publication</option>
     </select>
+    {raisons.sous("portee")}
     {nature === "decision" && <p className="studio-info">La décision de clôture se prend par le passage « Clôturer », après recontrôle.</p>}
     <label htmlFor={`${id}-texte`}>Texte</label>
-    <textarea id={`${id}-texte`} required maxLength={2000} rows={2} value={texte} onChange={(e) => setTexte(e.target.value)} />
+    <textarea {...raisons.lie("texte")} id={`${id}-texte`} required maxLength={2000} rows={2} value={texte} onChange={(e) => setTexte(e.target.value)} />
+    {raisons.sous("texte")}
     {error && <p role="alert">{error}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !texte.trim()}>{nature === "decision" ? "Consigner la décision" : "Proposer"}</button>
       <button type="button" onClick={surFermer}>Fermer</button>

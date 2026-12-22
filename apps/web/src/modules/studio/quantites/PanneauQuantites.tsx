@@ -35,6 +35,8 @@ import { SectionOuvrages } from "./SectionOuvrages";
 import { SectionLocaux } from "../locaux/SectionLocaux";
 import "./quantites.css";
 import { useNommeRevision } from "../variante/NomRevision";
+import { useRefusFormulaire } from "../RaisonsRefus";
+import { champDuCode } from "../refus-saisie";
 
 export interface PanneauQuantitesProps {
   projectId: string;
@@ -151,6 +153,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   const [retour, setRetour] = useState(false);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  const refusSaisie = useRefusFormulaire();
   const [message, setMessage] = useState("");
   const [occupe, setOccupe] = useState(false);
   const tentative = useRef<TentativeAjustement | null>(null);
@@ -163,11 +166,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     e.preventDefault();
     if (!grandeur || !lecture.data) return;
     const valeur = retour ? null : lireNombre(saisie);
-    if (!retour && valeur === null) { setErreur(LIBELLE_REFUS_ENREGISTRE["valeur-invalide"]); return; }
+    if (!retour && valeur === null) { setErreur(null); refusSaisie.dire("valeur", LIBELLE_REFUS_ENREGISTRE["valeur-invalide"]); return; }
     const s = { cible: { type: typeCible, id: cibleId }, grandeur, unite: UNITE_GRANDEUR[grandeur], valeur, motif: motif.trim() };
     const refus = controlerSaisieAjustement(doc, brut, s);
-    if (refus) { setErreur(LIBELLE_REFUS_ENREGISTRE[refus]); return; }
-    setOccupe(true); setErreur(null); setMessage("");
+    if (refus) { setErreur(null); refusSaisie.dire(champDuCode(refus), LIBELLE_REFUS_ENREGISTRE[refus]); return; }
+    setOccupe(true); setErreur(null); setMessage(""); refusSaisie.effacer();
     // Même contenu qu'un envoi à l'issue inconnue : même corps et même requestId (le serveur rejoue, sans doublon).
     const t = preparerTentative(tentative.current, s, { baseSequence: lecture.data.sequence, revisionId }, () => crypto.randomUUID());
     tentative.current = t;
@@ -178,7 +181,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
       setMessage("Ajustement enregistré.");
     } catch (x) {
       tentative.current = apresEnvoi(t, { ok: false, ...(x instanceof ErreurQuantites ? { status: x.status } : {}) });
-      setErreur(x instanceof Error ? x.message : String(x));
+      if (!refusSaisie.noter(x)) setErreur(x instanceof Error ? x.message : String(x));
     } finally {
       setOccupe(false);
       await client.invalidateQueries({ queryKey: cle });
@@ -272,31 +275,32 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
           </select>
         </label>
         {typeCible === "objet" ? <label>Objet
-          <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
+          <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} {...refusSaisie.lie("cible")} data-studio-quantites-cible>
             <option value="">Choisir un objet</option>
             {brut.objets.filter((o) => o.valeurs.length).map((o) => <option key={o.objetId} value={o.objetId} translate={nomObjet(noms, o.objetId).donnee ? "no" : undefined}>{nomObjet(noms, o.objetId).texte}</option>)}
-          </select>
+          </select>{refusSaisie.sous("cible", true)}
         </label> : <label>Calque
-          <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
+          <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} {...refusSaisie.lie("cible")} data-studio-quantites-cible>
             <option value="">Choisir un calque</option>
             {brut.calques.filter((c) => c.totaux.length).map((c) => <option key={c.calqueId} value={c.calqueId} translate={c.implicite ? undefined : "no"}>{c.implicite ? "Calque par défaut" : c.nom}</option>)}
-          </select>
+          </select>{refusSaisie.sous("cible", true)}
         </label>}
         <label>Grandeur
-          <select required value={grandeur} onChange={(e) => setGrandeur(e.target.value as GrandeurQuantite)} data-studio-quantites-grandeur>
+          <select required value={grandeur} onChange={(e) => setGrandeur(e.target.value as GrandeurQuantite)} {...refusSaisie.lie("grandeur")} data-studio-quantites-grandeur>
             <option value="">Choisir une grandeur</option>
             {grandeursCible.map((g) => <option key={g} value={g}>{LIBELLE_GRANDEUR[g]}</option>)}
-          </select>
+          </select>{refusSaisie.sous("grandeur", true)}
         </label>
         <label className="studio-quantites-case"><input type="checkbox" checked={retour} onChange={(e) => setRetour(e.target.checked)} /> Revenir à la valeur brute</label>
         {!retour && <label>{"Valeur ajustée"}{grandeur && <> <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[grandeur]]})</span></>}
-          <input inputMode="decimal" required value={saisie} onChange={(e) => setSaisie(e.target.value)} data-studio-quantites-valeur />
+          <input inputMode="decimal" required value={saisie} onChange={(e) => setSaisie(e.target.value)} {...refusSaisie.lie("valeur")} data-studio-quantites-valeur />{refusSaisie.sous("valeur", true)}
         </label>}
         <label>Motif (obligatoire)
-          <textarea required value={motif} onChange={(e) => setMotif(e.target.value)} rows={2} data-studio-quantites-motif />
+          <textarea required value={motif} onChange={(e) => setMotif(e.target.value)} rows={2} {...refusSaisie.lie("motif")} data-studio-quantites-motif />{refusSaisie.sous("motif", true)}
         </label>
         {auteur ? <p>Auteur : <span translate="no">{auteur}</span></p> : <p role="note">Connectez-vous pour ajuster une quantité.</p>}
         {erreur && <p role="alert">{erreur}</p>}
+        {refusSaisie.reste()}
         {message && <p role="status">{message}</p>}
         <button type="submit" data-studio-quantites-ajouter>Enregistrer l’ajustement</button>
       </fieldset>

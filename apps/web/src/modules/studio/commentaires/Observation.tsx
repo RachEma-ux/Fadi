@@ -10,6 +10,7 @@ import { api, ApiError, type StudioComment, type StudioObservationTransition, ty
 import { LOCALE } from "../../../lib/i18n";
 import { enRetard, JOURNAL_LIBELLE, PASSAGE_AVEC_REVISION, PASSAGE_LIBELLE, STATUT_LIBELLE } from "./observations";
 import { useNommeRevision } from "../variante/NomRevision";
+import { useRefusFormulaire } from "../RaisonsRefus";
 
 export interface ContexteObservation {
   projectId: string;
@@ -77,30 +78,35 @@ function Promotion({ c, ctx, surFermer }: { c: StudioComment; ctx: ContexteObser
   const [note, setNote] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useRef<{ cle: string; id: string } | null>(null);
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!responsableId || envoi) return;
-    setEnvoi(true); setError("");
+    setEnvoi(true); setError(""); raisons.effacer();
     const input = { responsableId, ...(echeance ? { echeance } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
       await api.createStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
       demande.current = null; surFermer(); ctx.surModifie();
-    } catch (err) { setError(messageRefus(err, "Observation refusée par le serveur.")); }
+    } catch (err) { if (!raisons.noter(err)) setError(messageRefus(err, "Observation refusée par le serveur.")); }
     finally { setEnvoi(false); }
   }
   const id = `studio-observation-${c.id}`;
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-promotion>
     <label htmlFor={`${id}-responsable`}>Responsable</label>
-    <select id={`${id}-responsable`} required value={responsableId} onChange={(e) => setResponsable(e.target.value)}>
+    <select {...raisons.lie("responsableId")} id={`${id}-responsable`} required value={responsableId} onChange={(e) => setResponsable(e.target.value)}>
       {assignables.map((p) => <option key={p.id} value={p.id} translate="no">{p.email}</option>)}
     </select>
+    {raisons.sous("responsableId")}
     {assignables.length === 0 && <p className="studio-info">Aucun membre ne peut être responsable (propriétaire ou éditeur requis).</p>}
     <label htmlFor={`${id}-echeance`}>Échéance (facultative)</label>
-    <input id={`${id}-echeance`} type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    <input {...raisons.lie("echeance")} id={`${id}-echeance`} type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
+    {raisons.sous("echeance")}
     <label htmlFor={`${id}-note`}>Note (facultative)</label>
-    <textarea id={`${id}-note`} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+    <textarea {...raisons.lie("note")} id={`${id}-note`} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+    {raisons.sous("note")}
     {error && <p role="alert">{error}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || !responsableId}>Ouvrir l’observation</button>
       <button type="button" onClick={surFermer}>Fermer</button>
@@ -135,16 +141,17 @@ function Passage({ c, ctx, action, surFermer }: { c: StudioComment; ctx: Context
   const [note, setNote] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const demande = useRef<{ cle: string; id: string } | null>(null);
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (envoi || (reattribuer && !responsableId) || (cloturer && !note.trim())) return;
-    setEnvoi(true); setError("");
+    setEnvoi(true); setError(""); raisons.effacer();
     const input = { action, ...(avecRevision ? { revisionId } : {}), ...(reattribuer ? { responsableId } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
       await api.transitionStudioObservation(ctx.projectId, ctx.studyId, ctx.variantId, c.id, { ...input, requestId: demandeId(demande, JSON.stringify(input)) });
       demande.current = null; surFermer(); ctx.surModifie();
-    } catch (err) { setError(messageRefus(err, "Passage refusé par le serveur.")); }
+    } catch (err) { if (!raisons.noter(err)) setError(messageRefus(err, "Passage refusé par le serveur.")); }
     finally { setEnvoi(false); }
   }
   const id = `studio-passage-${c.id}`;
@@ -166,8 +173,10 @@ function Passage({ c, ctx, action, surFermer }: { c: StudioComment; ctx: Context
     </>}
     {/* La clôture est une décision du propriétaire : son motif est exigé et consigné au journal des décisions (E.2-04). */}
     <label htmlFor={`${id}-note`}>{cloturer ? "Motif de la décision de clôture" : "Note (facultative)"}</label>
-    <textarea id={`${id}-note`} required={cloturer} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-studio-passage-note />
+    <textarea {...raisons.lie("note")} id={`${id}-note`} required={cloturer} maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-studio-passage-note />
+    {raisons.sous("note")}
     {error && <p role="alert">{error}</p>}
+    {raisons.reste()}
     <div className="studio-commentaires-actions">
       <button type="submit" disabled={envoi || (reattribuer && !responsableId) || (cloturer && !note.trim())}>{PASSAGE_LIBELLE[action]}</button>
       <button type="button" onClick={surFermer}>Fermer</button>

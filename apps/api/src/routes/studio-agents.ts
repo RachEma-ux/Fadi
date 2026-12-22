@@ -22,6 +22,7 @@ import {
 import {
   confirmerProposition, contexteConfianceExtensions, creerJetonAgent, journalAgents, listerJetonsAgent, listerPropositions, refuserProposition, revoquerJetonAgent, studioJetonSchema,
 } from "../lib/studio-agents.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioAgentsRouter = Router({ mergeParams: true });
 const projet = (req: Request) => (req.params as Record<string, string>)["projectId"] ?? "";
@@ -47,7 +48,7 @@ const essaisMotDePasse = rateLimit({
 studioAgentsRouter.get("/agents/jetons", avecContrat(CONTRAT_AGENTS_JETONS_LISTER), endpoint(async (req, res) => { res.json(await listerJetonsAgent(projet(req), req.user!.id)); }));
 studioAgentsRouter.post("/agents/jetons", essaisMotDePasse, avecContrat(CONTRAT_AGENTS_JETON_CREER), endpoint(async (req, res) => {
   const parsed = studioJetonSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const [compte] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, req.user!.id)).limit(1);
   if (!compte?.passwordHash || !(await verifyPassword(compte.passwordHash, parsed.data.motDePasse))) {
     res.status(403).json({ error: "invalid_password", message: "Mot de passe incorrect." });

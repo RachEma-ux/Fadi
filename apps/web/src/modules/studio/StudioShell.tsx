@@ -37,6 +37,7 @@ import { libellePhase, PastilleWorkflow } from "./espace/EspaceStudio";
 import "./studio.css";
 import { NomRevision, rangRevision } from "./variante/NomRevision";
 import { nomVariante, useNomVariante } from "./variante/nom-variante";
+import { useRefusFormulaire } from "./RaisonsRefus";
 
 /** Une création non confirmée (réseau, 5xx) se rejoue avec le même requestId : le serveur rend la même étude ou variante, sans doublon. */
 function demandeId(demande: { current: { nom: string; id: string } | null }, nom: string): string {
@@ -264,20 +265,22 @@ function RenommerEnLigne({ nom, enregistrer, attribut }: { nom: string; enregist
   const [valeur, setValeur] = useState(nom);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
+  const raisons = useRefusFormulaire();
   if (!ouvert) return <button type="button" onClick={() => { setValeur(nom); setErreur(""); setOuvert(true); }} data-studio-renommer={attribut}>Renommer</button>;
   async function valider(e: FormEvent) {
     e.preventDefault();
     const propre = valeur.trim();
     if (!propre || enCours) return;
-    setEnCours(true); setErreur("");
+    setEnCours(true); setErreur(""); raisons.effacer();
     try { await enregistrer(propre); setOuvert(false); }
-    catch (err) { setErreur(echecAction(err)); }
+    catch (err) { if (!raisons.noter(err)) setErreur(echecAction(err)); }
     finally { setEnCours(false); }
   }
   return (
     <form onSubmit={(e) => void valider(e)} data-studio-renommer-formulaire={attribut}>
-      <label>Nouveau nom<input required maxLength={200} value={valeur} onChange={(e) => setValeur(e.target.value)} autoFocus /></label>
+      <label>Nouveau nom<input required maxLength={200} value={valeur} onChange={(e) => setValeur(e.target.value)} autoFocus {...raisons.lie("name")} />{raisons.sous("name", true)}</label>
       {erreur && <p role="alert">{erreur}</p>}
+      {raisons.reste()}
       <button disabled={enCours || !valeur.trim()}>Enregistrer le nom</button>
       <button type="button" onClick={() => setOuvert(false)}>Annuler le renommage</button>
     </form>
@@ -527,6 +530,7 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
   const [mode, setMode] = useState<"version" | "copie">("version");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const enCours = useRef(false);
   const demande = useRef<{ nom: string; id: string } | null>(null);
   const navigate = useNavigate();
@@ -538,13 +542,13 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
     e.preventDefault();
     const nom = name.trim();
     if (!nom || enCours.current) return;
-    enCours.current = true; setCreating(true); setError("");
+    enCours.current = true; setCreating(true); setError(""); raisons.effacer();
     try {
       const c = await api.createStudioVariant(projectId, studyId, nom, demandeId(demande, `${nom}\u0000${source.id}\u0000${revision}\u0000${mode}`), { fromVariantId: source.id, ...(revision ? { fromRevisionId: revision } : {}), ...(mode === "copie" ? { mode } : {}) });
       demande.current = null;
       navigate(cheminVarianteStudio(projectId, studyId, c.variant.id));
     } catch (err) {
-      setError(err instanceof ApiError && err.status < 500 ? "Dérivation refusée par le serveur." : "Dérivation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      if (!raisons.noter(err)) setError(err instanceof ApiError && err.status < 500 ? "Dérivation refusée par le serveur." : "Dérivation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally {
       enCours.current = false; setCreating(false);
       void client.invalidateQueries({ queryKey: ["studio-study", projectId, studyId] });
@@ -569,8 +573,10 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
         <label><input type="radio" name={`studio-deriver-mode-${source.id}`} value="copie" checked={mode === "copie"} onChange={() => setMode("copie")} data-studio-deriver-copie /> Copie indépendante : nouvelles identités, sans lien de mise à jour avec la source</label>
       </fieldset>
       <label htmlFor={`studio-deriver-nom-${source.id}`}>Nom de la variante dérivée</label>
-      <input id={`studio-deriver-nom-${source.id}`} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      <input id={`studio-deriver-nom-${source.id}`} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} {...raisons.lie("name")} />
+      {raisons.sous("name")}
       {error && <p role="alert">{error}</p>}
+      {raisons.reste()}
       <button disabled={creating || !name.trim()}>Créer la variante dérivée</button>
     </form>
   );
@@ -580,6 +586,7 @@ function CreerVariante({ projectId, studyId }: { projectId: string; studyId: str
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  const raisons = useRefusFormulaire();
   const enCours = useRef(false);
   const demande = useRef<{ nom: string; id: string } | null>(null);
   const navigate = useNavigate();
@@ -587,13 +594,13 @@ function CreerVariante({ projectId, studyId }: { projectId: string; studyId: str
   async function create(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || enCours.current) return;
-    enCours.current = true; setCreating(true); setError("");
+    enCours.current = true; setCreating(true); setError(""); raisons.effacer();
     try {
       const c = await api.createStudioVariant(projectId, studyId, name.trim(), demandeId(demande, name.trim()));
       demande.current = null;
       navigate(cheminVarianteStudio(projectId, studyId, c.variant.id));
     } catch (err) {
-      setError(err instanceof ApiError && err.status < 500 ? "Création refusée par le serveur." : "Création non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      if (!raisons.noter(err)) setError(err instanceof ApiError && err.status < 500 ? "Création refusée par le serveur." : "Création non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally {
       enCours.current = false; setCreating(false);
       void client.invalidateQueries({ queryKey: ["studio-study", projectId, studyId] });
@@ -603,8 +610,10 @@ function CreerVariante({ projectId, studyId }: { projectId: string; studyId: str
     <form className="studio-create" onSubmit={(e) => void create(e)} data-studio-creer-variante>
       <h3>Nouvelle variante</h3>
       <label htmlFor="studio-variante-nom">Nom de la variante</label>
-      <input id="studio-variante-nom" required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} />
+      <input id="studio-variante-nom" required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} {...raisons.lie("name")} />
+      {raisons.sous("name")}
       {error && <p role="alert">{error}</p>}
+      {raisons.reste()}
       <button disabled={creating || !name.trim()}>Créer la variante</button>
       <p>Une action explicite crée une variante au document vide.</p>
     </form>

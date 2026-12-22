@@ -19,6 +19,7 @@
  */
 import { z } from "zod";
 import { STUDIO_MANIFESTE_OUTILS, STUDIO_MANIFESTE_OUTILS_VERSION, STUDIO_TOOL_IDS, toolIdCanonique, type StudioDroitOutil } from "@parcours/atelier-model";
+import { refusSaisie } from "./refus-saisie.js";
 
 export const STUDIO_PROFIL_PATTERN = /^(standard|personnel|metier:[a-z0-9-]{1,40})$/;
 /** Borne : le registre entier tient largement dans chaque liste. */
@@ -73,7 +74,7 @@ export type LectureCorps = { ok: true; preferences: StudioToolPreferences } | { 
 /** Corps reçu → préférences valides, ou corps du refus 400 (forme, ou identifiant hors registre). */
 export function lireCorpsPreferences(body: unknown): LectureCorps {
   const parsed = studioToolPreferencesSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, body: { error: "invalid_input", details: parsed.error.flatten() } };
+  if (!parsed.success) return { ok: false, body: refusSaisie(parsed.error) };
   const inconnus = outilsInconnus(parsed.data);
   if (inconnus.length) return { ok: false, body: { error: "unknown_tool", message: "Outil absent du registre de Studio.", tools: inconnus } };
   const { groupes, raccourcis, ordre, ...reste } = parsed.data;

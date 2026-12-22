@@ -32,6 +32,8 @@ import { CONTRAT_DOSSIERS_PROJET, CONTRAT_FEUILLES_LISTER, CONTRAT_FEUILLE_CREER
 import {
   createStudioVueCoupe, deleteStudioVueCoupe, listStudioVuesCoupe, readStudioVueCoupe, studioVueCoupeCreateSchema, studioVueCoupeUpdateSchema, updateStudioVueCoupe,
 } from "../lib/studio-vues-coupe.js";
+import type { ZodError } from "zod";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioDossiersRouter = Router({ mergeParams: true });
 
@@ -45,7 +47,7 @@ function endpoint(handler: (req: Request, res: Response) => Promise<void>) {
   };
 }
 const param = (req: Request, key: string) => (req.params as Record<string, string>)[key] ?? "";
-const invalid = (res: Response, details: unknown) => res.status(400).json({ error: "invalid_input", details });
+const invalid = (res: Response, erreur: ZodError) => res.status(400).json(refusSaisie(erreur));
 const sheet = "/studies/:studyId/sheets/:sheetId";
 const dossier = "/studies/:studyId/dossiers/:dossierId";
 
@@ -70,14 +72,14 @@ studioDossiersRouter.get("/studies/:studyId/sheets", avecContrat(CONTRAT_FEUILLE
 }));
 studioDossiersRouter.post("/studies/:studyId/variants/:variantId/sheets", avecContrat(CONTRAT_FEUILLE_CREER), endpoint(async (req, res) => {
   const parsed = studioSheetCreateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   const out = await createStudioSheet(param(req, "projectId"), param(req, "studyId"), param(req, "variantId"), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(out.replayed));
   res.status(201).json(out);
 }));
 studioDossiersRouter.patch(sheet, avecContrat(CONTRAT_FEUILLE_MODIFIER), endpoint(async (req, res) => {
   const parsed = studioSheetUpdateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   res.json(await updateStudioSheet(param(req, "projectId"), param(req, "studyId"), param(req, "sheetId"), req.user!.id, parsed.data));
 }));
 studioDossiersRouter.delete(sheet, avecContrat(CONTRAT_FEUILLE_SUPPRIMER), endpoint(async (req, res) => {
@@ -96,7 +98,7 @@ studioDossiersRouter.get("/studies/:studyId/dossiers", avecContrat(CONTRAT_DOSSI
 }));
 studioDossiersRouter.post("/studies/:studyId/dossiers", avecContrat(CONTRAT_DOSSIER_CREER), endpoint(async (req, res) => {
   const parsed = studioDossierCreateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   const out = await createStudioDossier(param(req, "projectId"), param(req, "studyId"), req.user!.id, parsed.data);
   res.setHeader("Idempotent-Replayed", String(out.replayed));
   res.status(201).json(out);
@@ -107,7 +109,7 @@ studioDossiersRouter.get(dossier, avecContrat(CONTRAT_DOSSIER_LIRE), endpoint(as
 }));
 studioDossiersRouter.patch(dossier, avecContrat(CONTRAT_DOSSIER_MODIFIER), endpoint(async (req, res) => {
   const parsed = studioDossierUpdateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   res.json(await updateStudioDossier(param(req, "projectId"), param(req, "studyId"), param(req, "dossierId"), req.user!.id, parsed.data));
 }));
 studioDossiersRouter.get(`${dossier}/files/:format`, avecContrat(CONTRAT_DOSSIER_FICHIER), endpoint(async (req, res) => {
@@ -122,7 +124,7 @@ studioDossiersRouter.get("/studies/:studyId/section-views", avecContrat(CONTRAT_
 }));
 studioDossiersRouter.post("/studies/:studyId/variants/:variantId/section-views", avecContrat(CONTRAT_VUE_COUPE_CREER), endpoint(async (req, res) => {
   const parsed = studioVueCoupeCreateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   res.status(201).json(await createStudioVueCoupe(param(req, "projectId"), param(req, "studyId"), param(req, "variantId"), req.user!.id, parsed.data));
 }));
 studioDossiersRouter.get(vueCoupe, avecContrat(CONTRAT_VUE_COUPE_LIRE), endpoint(async (req, res) => {
@@ -131,7 +133,7 @@ studioDossiersRouter.get(vueCoupe, avecContrat(CONTRAT_VUE_COUPE_LIRE), endpoint
 }));
 studioDossiersRouter.patch(vueCoupe, avecContrat(CONTRAT_VUE_COUPE_MODIFIER), endpoint(async (req, res) => {
   const parsed = studioVueCoupeUpdateSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { invalid(res, parsed.error.flatten()); return; }
+  if (!parsed.success) { invalid(res, parsed.error); return; }
   res.json(await updateStudioVueCoupe(param(req, "projectId"), param(req, "studyId"), param(req, "viewId"), req.user!.id, parsed.data));
 }));
 studioDossiersRouter.delete(vueCoupe, avecContrat(CONTRAT_VUE_COUPE_SUPPRIMER), endpoint(async (req, res) => {

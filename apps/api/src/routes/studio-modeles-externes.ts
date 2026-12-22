@@ -25,6 +25,7 @@ import {
 } from "../lib/studio-modeles-externes.js";
 import { avecContrat } from "../lib/studio-contrats.js";
 import { CONTRAT_MODELES_EXTERNES_LISTER, CONTRAT_MODELE_EXTERNE_LIRE, CONTRAT_MODELE_EXTERNE_CONTENU, CONTRAT_MODELE_EXTERNE_PROVENANCE, CONTRAT_MODELE_EXTERNE_RECEVOIR, CONTRAT_MODELE_EXTERNE_ACTION } from "../lib/studio-contrats-routes.js";
+import { refusSaisie } from "../lib/refus-saisie.js";
 
 export const studioModelesExternesRouter = Router({ mergeParams: true });
 
@@ -157,7 +158,7 @@ async function ecriture(tx: Tx, req: Request) {
 
 studioModelesExternesRouter.post(base, avecContrat(CONTRAT_MODELE_EXTERNE_RECEVOIR), endpoint(async (req, res) => {
   const parsed = studioModeleReceptionSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const input = parsed.data;
   const actorId = req.user!.id;
   const out = await db.transaction(async (tx) => {
@@ -195,7 +196,7 @@ studioModelesExternesRouter.post(`${base}/:modelId/:action`, avecContrat(CONTRAT
   const action = param(req, "action");
   if (!(STUDIO_ACTIONS_MODELE_EXTERNE as readonly string[]).includes(action)) { res.status(404).json({ error: "not_found" }); return; }
   const parsed = studioModelePassageSchema.safeParse(req.body ?? {});
-  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  if (!parsed.success) { res.status(400).json(refusSaisie(parsed.error)); return; }
   const actorId = req.user!.id;
   const out = await db.transaction(async (tx) => {
     const e = await ecriture(tx, req);
