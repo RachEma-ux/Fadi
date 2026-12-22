@@ -7,7 +7,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
@@ -586,21 +586,37 @@ function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: 
 /** Rubrique BIM pliée par défaut ; la commande « Classer » la déplie et va à la liste des classes. */
 function BlocBim({ origine, modifiable, resume, children }: { origine: string; modifiable: boolean; resume: ReactNode; children: ReactNode }) {
   return (
-    <dd className="planche-info-large planche-info-bim" data-planche-info-bim={origine}>
+    <>
+      <dt className="sr-only">{t("planche.bim.titre")}</dt>
+      <dd className="planche-info-large planche-info-bim" data-planche-info-bim={origine}>
       <SectionPliable nom="bim" titre={t("planche.bim.titre")} icone={<IconeSandbox nom="classerIfc" />} raccourci={modifiable && COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : undefined} resume={resume}>
         <dl>{children}</dl>
       </SectionPliable>
-    </dd>
+      </dd>
+    </>
   );
 }
 
-/** Une ligne : classe IFC, codes de classification, nombre de propriétés ; ce qui manque n'est pas écrit. */
+/** Nom affiché d'une extension installée, posé par la Planche ; null si elle n'est pas installée. */
+export type NomExtension = (id: string) => string | null;
+
+/** Nom de la classe en clair, son code entre parenthèses ; le code seul pour une classe importée, qui est une donnée. */
+function NomClasseBim({ r }: { r: RubriqueBim }) {
+  const code = r.predefini ? `${r.classe}, ${r.predefini}` : r.classe;
+  const cle: CleMessage | null = r.modifiable ? (`planche.bim.classe.${choixClasseIfc(r)}` as CleMessage)
+    : r.origine === "mur" || r.origine === "dalle" || r.origine === "toiture" || r.origine === "escalier" ? `planche.metre-classe.genre.${r.origine}` : null;
+  if (!cle) return <span translate="no">{code}</span>;
+  const nom = t(cle);
+  return nom.includes(r.classe) ? <>{nom}</> : <>{nom} (<span translate="no">{code}</span>)</>;
+}
+
+/** Une ligne : classe, codes de classification, nombre de propriétés ; ce qui manque n'est pas écrit. */
 function ResumeBim({ r }: { r: RubriqueBim }) {
   const nombre = r.proprietes.reduce((s, j) => s + j.proprietes.length, 0);
-  const codes = [r.predefini ? `${r.classe}, ${r.predefini}` : r.classe, ...r.classifications.map((c) => c.code)].join(" · ");
   return (
     <span className="est-abregeable">
-      <span translate="no">{codes}</span>
+      <NomClasseBim r={r} />
+      {r.classifications.map((c) => <Fragment key={c.table}> · <span translate="no">{c.code}</span></Fragment>)}
       {nombre > 0 && ` · ${t("planche.bim.nombre-proprietes", { nombre: String(nombre) })}`}
     </span>
   );
@@ -630,7 +646,7 @@ function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; i
  * ou importé, choisie dans une liste fermée sinon, posée sur la définition), type, GlobalId, puis propriétés, données
  * attachées et baies du mur repliables, en lecture.
  */
-function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+function InfoBim({ modele, occurrence, separateur, lecture, actions, nomExtension }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite; nomExtension?: NomExtension }) {
   const r = rubriqueBim(modele, occurrence);
   const [type, setType] = useState(r?.type ?? "");
   useEffect(() => setType(r?.type ?? ""), [occurrence, r?.type]);
@@ -684,7 +700,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
       {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
       <dd className="planche-info-large">
         <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />
-        <DonneesBim r={r} separateur={separateur} />
+        <DonneesBim r={r} separateur={separateur} nomExtension={nomExtension} />
         {r.baies.length > 0 && (
           <div data-planche-info-bim-baies={r.baies.length}>
             <SectionPliable nom="bim-baies" titre={t("planche.bim.baies")} resume={<span className="est-abregeable" translate="no">{r.baies.map((b) => b.repere).join(", ")}</span>}>
@@ -894,10 +910,10 @@ function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: Rubriq
 }
 
 /** (F16, lot 2) Données attachées par les extensions : en lecture, écrites dans l'IFC en jeu « Fadi_<extension> ». */
-function DonneesBim({ r, separateur }: { r: RubriqueBim; separateur: "." | "," }) {
+function DonneesBim({ r, separateur, nomExtension }: { r: RubriqueBim; separateur: "." | ","; nomExtension?: NomExtension }) {
   return (
     <div data-planche-info-bim-donnees={r.donnees.length}>
-      <SectionPliable nom="bim-donnees" titre={t("planche.bim.donnees")} resume={<span className="est-abregeable">{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${d.extension} (${d.valeurs.length})`).join(", ") })}</span>}>
+      <SectionPliable nom="bim-donnees" titre={t("planche.bim.donnees")} resume={<span className="est-abregeable">{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${nomExtension?.(d.extension) ?? t("planche.bim.donnees.absente", { extension: d.extension })} (${d.valeurs.length})`).join(", ") })}</span>}>
       {r.donnees.map((d) => (
         <div key={d.extension} data-planche-info-bim-extension={d.extension}>
           <table className="planche-info-tableau planche-info-bim-donnees">
@@ -1424,7 +1440,7 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   </>;
 }
 
-export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
+export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe, nomExtension }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1589,7 +1605,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
         {(dans === undefined || chemin.length > 0) && <InfoTransformationObjet key={JSON.stringify([chemin,id])} modele={modele} id={id} chemin={chemin} lecture={lecture} separateur={separateur} appliquer={actions.poserPositionObjet} />}
         {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} systemeVertical={systemeVertical} onNiveau={(v) => actions.niveau(id, v)} />}
         {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
-        {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} nomExtension={nomExtension} />}
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
         <dt>

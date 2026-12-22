@@ -20645,6 +20645,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
+              nomExtension={(id) => { const p = paquetsInstalles.find((x) => x.fiche.id === id); return p ? texteFiche(p.fiche.nom) : null; }}
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
