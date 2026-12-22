@@ -12,6 +12,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { declenche } from "../commandes-collaboration";
 import { BoutonCommande, Reference } from "./CommunicationPanel";
 import { LIBELLE_STATUT_DEMANDE, nouvelIdRequete } from "./etats";
+import { accord } from "@parcours/atelier-model";
 
 const erreur = (err: unknown, repli: string) => (err instanceof ApiError && err.serverMessage ? err.serverMessage : repli);
 const ACTION_JOURNAL: Record<string, string> = { ouvrir: "a ouvert la demande", repondre: "a répondu", cloturer: "a clôturé", rouvrir: "a rouvert", reattribuer: "a réattribué" };
@@ -160,7 +161,7 @@ export function ResponsabilitesPanel({ projectId }: { projectId: string }) {
         <ul className="com-responsabilites">{q.data.map((p) => (
           <li key={p.userId} data-com-responsable={p.email} data-acces={p.aAcces ? "oui" : "non"}>
             <b translate="no">{p.email}</b>{!p.aAcces && <span className="h7-chip com-retard"> N’a plus accès au projet</span>}
-            <small className="h7-muted">{` · ${p.demandesARepondre.length} demande(s) à répondre · ${p.demandesOuvertes.length} demande(s) ouverte(s) · ${p.conversationsAnimees.length} conversation(s) animée(s) · ${p.accusesAttendus.length} accusé(s) attendu(s)`}</small>
+            <small className="h7-muted">{` · ${accord(p.demandesARepondre.length, "demande à répondre", "demandes à répondre")} · ${accord(p.demandesOuvertes.length, "demande ouverte", "demandes ouvertes")} · ${accord(p.conversationsAnimees.length, "conversation animée", "conversations animées")} · ${accord(p.accusesAttendus.length, "accusé attendu", "accusés attendus")}`}</small>
           </li>
         ))}</ul>
       )}

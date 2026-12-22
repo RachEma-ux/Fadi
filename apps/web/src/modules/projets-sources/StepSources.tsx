@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useProjectAccess } from "../../lib/access";
 import { api, ApiError, type StepFile } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
+import { accord } from "@parcours/atelier-model";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -159,7 +160,7 @@ export function ProjectSources({ projectId, stepTitle }: { projectId: string; st
   return (
     <section className="sources-card project-sources" aria-label="Sources du projet">
       <div className="sources-head">
-        <div className="source-meta">{rows.length ? `${rows.length} pièce(s) rattachée(s) aux étapes de ce projet. Les fichiers s’ajoutent depuis « Sources de l’étape » de chaque étape.` : "Aucune pièce rattachée aux étapes de ce projet. Les fichiers s’ajoutent depuis « Sources de l’étape » de chaque étape."}</div>
+        <div className="source-meta">{rows.length ? `${accord(rows.length, "pièce rattachée", "pièces rattachées")} aux étapes de ce projet. Les fichiers s’ajoutent depuis « Sources de l’étape » de chaque étape.` : "Aucune pièce rattachée aux étapes de ce projet. Les fichiers s’ajoutent depuis « Sources de l’étape » de chaque étape."}</div>
       </div>
       {[...byStep.entries()].map(([n, list]) => (
         <div className="sources-list" key={n} role="list" aria-label={`Étape ${pad2(n)}`}>

@@ -25,6 +25,7 @@ import {
   BUSINESS_ROLES, participantsApi, RESPONSIBILITIES, ROLE_SCOPES,
   type BusinessRole, type ContactInput, type ExistingMatches, type Participant, type ParticipationStatus, type Responsibility, type RoleScope, type StatusChange,
 } from "./participants-api";
+import { accord } from "@parcours/atelier-model";
 
 const STATUS_LABEL: Record<ParticipationStatus, string> = { contact: "Contact, sans accès", active: "Active", suspendue: "Suspendue", terminee: "Terminée" };
 const ACCOUNT_LABEL: Record<"active" | "suspended" | "closed", string> = { active: "Compte actif", suspended: "Compte suspendu", closed: "Compte fermé" };
@@ -191,7 +192,7 @@ export function ParticipantsSection({ projectId }: { projectId: string }) {
                     </td>
                     <td data-etat-compte={p.person?.account?.status ?? "aucun"}>{p.kind === "organisation" ? "—" : p.person?.account ? ACCOUNT_LABEL[p.person.account.status] : "Sans compte"}</td>
                     <td><span className="h7-chip" data-etat-participation={p.status}>{STATUS_LABEL[p.status]}</span></td>
-                    <td data-etat-invitation={p.pendingInvitations}>{v.you.responsible ? (p.pendingInvitations ? `${p.pendingInvitations} invitation(s) en attente` : "Aucune en attente") : "—"}</td>
+                    <td data-etat-invitation={p.pendingInvitations}>{v.you.responsible ? (p.pendingInvitations ? accord(p.pendingInvitations, "invitation en attente", "invitations en attente") : "Aucune en attente") : "—"}</td>
                     <td>
                       {p.roles.length ? (
                         <ul className="participants-roles">
@@ -545,7 +546,7 @@ function StatusDialog({ projectId, p, change, onClose, onDone }: { projectId: st
     else lines.push(<li key="a">Aucun accès en cours.</li>);
     lines.push(<li key="r">{`Rôles par portée : ${i.roles.length ? i.roles.map((r) => `${ROLE_LABEL[r.role]} — ${SCOPE_LABEL[r.scopeType]}`).join(" · ") : "aucun"}.`}</li>);
     lines.push(<li key="i">{change === "terminer" ? `Invitations en attente annulées : ${i.invitationsCancelled}.` : `Invitations en attente : ${i.pendingInvitations}.`}</li>);
-    lines.push(<li key="w">{`Travaux affectés à réaffecter : ${i.openObservations} observation(s) Studio, ${i.openTasks} tâche(s).`}</li>);
+    lines.push(<li key="w">{`Travaux affectés à réaffecter : ${accord(i.openObservations, "observation Studio", "observations Studio")}, ${accord(i.openTasks, "tâche")}.`}</li>);
     if (i.editingLockReleased) lines.push(<li key="l">La réservation d’édition de cette personne est libérée.</li>);
     if (i.responsibilities.length) lines.push(<li key="s">{`Responsabilités d’équipe : ${i.responsibilities.map((r) => RESP_LABEL[r]).join(" · ")}.`}</li>);
     if (change === "terminer") lines.push(<li key="h">La participation reste dans l’historique ; un retour ouvrira une nouvelle participation, sans restaurer les anciens droits.</li>);

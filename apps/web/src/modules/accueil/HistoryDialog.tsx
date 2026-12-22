@@ -9,6 +9,7 @@ import { useOnline, useReachable } from "../../components/SyncIndicator";
 import { Dialog } from "./Dialog";
 import { EMPTY_HISTORY_FILTERS, HISTORY_AREAS, HISTORY_TIME_ZONE, UNKNOWN_HISTORY_AUTHOR, filterHistory, historyDestination, invalidHistoryPeriod, type HistoryFilters } from "./history-view-model";
 import "./history.css";
+import { accord } from "@parcours/atelier-model";
 
 const dateTime = (value: string) => new Date(value).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short", timeZone: HISTORY_TIME_ZONE });
 
@@ -83,7 +84,7 @@ function HistoryContent({ projectId, userId, onClose }: { projectId?: string; us
           : null}
       </div>
       {data && <>
-        <p className="fadi-history-count" aria-live="polite" aria-atomic="true">{invalidPeriod ? "La date de fin doit être postérieure ou égale à la date de début." : <>{rows.length} événement(s) affiché(s) parmi {events.length} chargé(s).</>}</p>
+        <p className="fadi-history-count" aria-live="polite" aria-atomic="true">{invalidPeriod ? "La date de fin doit être postérieure ou égale à la date de début." : <>{accord(rows.length, "événement affiché", "événements affichés")} parmi {accord(events.length, "chargé.", "chargés.")}</>}</p>
         {invalidPeriod && <p id={`${prefix}-period-error`} className="fadi-history-error">Corrigez les dates pour afficher les résultats.</p>}
         <div className="fadi-history-table-region" role="region" aria-label="Tableau de l’historique, défilement horizontal si nécessaire" tabIndex={0}>
           <table className="fadi-history-table">

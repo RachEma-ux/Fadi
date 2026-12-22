@@ -32,6 +32,7 @@ import type { HarmonieTab } from "./HarmoniePanel";
 import { SiteHero } from "./SiteHarmonie";
 import { ouNonEvalue } from "../../lib/non-evalue";
 import { MapTilerCard } from "./MapTilerCard";
+import { accord } from "@parcours/atelier-model";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -335,7 +336,7 @@ export function ReferenceHarmoniePanel({
   return (
     <details className="h7-panel h7-panel-reference" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} ref={panelRef}>
       <summary>
-        Harmonie · {step.scope ?? step.title} · {step.retainedCount} choix retenu(s)
+        Harmonie · {step.scope ?? step.title} · {accord(step.retainedCount, "choix retenu", "choix retenus")}
         {step.stale ? " · à réexaminer" : ""}
       </summary>
       <div className="h7-content">

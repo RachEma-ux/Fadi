@@ -298,7 +298,7 @@ export async function openStudioObservation(scope: StudioScope, actorId: string,
       const doc = await documentDe(tx, v.id, revisionId);
       const known = new Set([...doc.objects.map((o) => o.id), ...(doc.dimensions ?? []).map((d) => d.id)]);
       const unknown = objectIds.filter((id) => !known.has(id));
-      if (unknown.length) throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_objects", objectIds: unknown, revisionId, message: "Objet(s) absent(s) de la révision citée." });
+      if (unknown.length) throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_objects", objectIds: unknown, revisionId, message: unknown.length < 2 ? "Objet absent de la révision citée." : "Objets absents de la révision citée." });
     }
     if ((input.liens?.length ?? 0) > 0 && !roleAllows(v.lecteur.role, "write")) {
       throw new StudioRequestError(403, { error: "forbidden", message: "Lier une observation à un domaine exige le droit d'écriture (propriétaire ou éditeur)." });

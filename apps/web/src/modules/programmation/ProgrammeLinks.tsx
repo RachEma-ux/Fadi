@@ -142,7 +142,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                       : "Non lié"}
                     <small>
                       {r.linked.length ? `${fmt(r.drawnArea ?? 0, 3)} m² calculés` : "—"}
-                      {r.missing.length ? " · liaison(s) devenue(s) absente(s) du modèle" : ""}
+                      {r.missing.length ? (r.missing.length < 2 ? " · liaison devenue absente du modèle" : " · liaisons devenues absentes du modèle") : ""}
                     </small>
                   </td>
                   <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : r.linked.length && r.space.target === null ? NON_EVALUE : "Non calculable"}</td>
