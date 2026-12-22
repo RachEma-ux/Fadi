@@ -358,6 +358,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
             </div>
             {afficher3D && presentation && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+              nomDe={id => nomCouche(lu.couches.get(id)?.titre, id, true)}
               presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
               })}

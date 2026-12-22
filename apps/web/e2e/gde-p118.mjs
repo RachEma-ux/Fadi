@@ -459,10 +459,12 @@ try {
   const vectoriels = jeu.calques.filter((c) => c.style.mode !== "raster").map((c) => id(c.fiche));
   // Révision analytique adossée au découpage L02 (gabarit Superposition, calques vectoriels du jeu) : sans `definition`
   // relue, le serveur ne sert ni lecture 3D ni GLB. Préparée une fois, à la demande du premier lot qui la vise.
-  const carteAnalytique = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
+  const carteVectorielle = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
   const NOM_ANALYTIQUE = "P.118 · L13b";
   let analytique;
-  const revisionAnalytique = () => (analytique ??= (async () => {
+  const revisionAnalytique = () => (analytique ??= enregistrerAnalytique(NOM_ANALYTIQUE));
+  /** Révision analytique, avec le récit du manifeste si `timeline` est donnée. */
+  async function enregistrerAnalytique(nom, timeline, carteAnalytique = carteVectorielle) {
     assert.ok(decoupage, "découpage L02 requis");
     const carte = await ok("POST", "cartes", { nom: "GDE P.118 · L13b", composition: carteAnalytique });
     const fiche = (coucheId) => [...couches.values()].find((k) => k.coucheId === coucheId);
@@ -481,13 +483,13 @@ try {
       // Le serveur exige des objets de chaque calque dans le résultat ; message fixe, aucune géométrie dans le rapport.
       assert.ok(calcul.resultat.objets.some((o) => o.coucheId === k.coucheId), "calque vectoriel sans objet dans le découpage de la zone");
     }
-    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: NOM_ANALYTIQUE, mode: "rectangle",
+    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom, mode: "rectangle",
       carte: carteAnalytique, traces, feuille: { gabarit: "superposition", version: "1", orientation: "paysage", legende: "droite", terrain: null },
-      definition: { ...d, resultats: [calcul.reference] } });
+      definition: { ...d, resultats: [calcul.reference], presentation: { ...d.presentation, ...(timeline ? { timeline } : {}) } } });
     const relue = lireDefinitionDiagramme(r.definition);
     assert.ok(relue && relue.resultats.length === 1 && relue.sources.every((s) => s.analytique), "révision analytique enregistrée");
     return r;
-  })());
+  }
   /** Lecture 3D d'une révision, préparée comme le client (lireAxonometrieDiagramme puis preparerAxonometrie). */
   const vue3D = async (rev) => {
     const lu = await ok("GET", `diagrammes/${rev.id}/${rev.revision}/axonometrie`);
@@ -687,7 +689,7 @@ try {
   // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
   await lot("L07 éclaté", async () => {
     const rev = await revisionAnalytique();
-    const rangs = carteAnalytique.couches.map((_, i) => i);
+    const rangs = carteVectorielle.couches.map((_, i) => i);
     const ESPACEMENT = 100;
     assert.deepEqual(decalagesEclates(rangs, 0), rangs.map(() => 0));
     assert.deepEqual(decalagesEclates(rangs, ESPACEMENT), rangs.map((r) => r * ESPACEMENT));
@@ -794,10 +796,65 @@ try {
     assert.equal(t.chapitreVoisin(tl, 0.5, "suivant"), null, "rien après le dernier chapitre");
     assert.equal(t.chapitreVoisin(tl, 0.5, "precedent"), 0, "chapitre précédent au clavier");
     assert.equal(t.chapitreVoisin(tl, 0, "precedent"), null, "rien avant le premier");
-    return { note: "modèle pur : pas, mouvement réduit et accès aux chapitres ; P.118 sans timeline : aucun lecteur affiché (L06)",
-      nonEvalue: ["caméra, clavier et toucher dans le lecteur sur une timeline P.118 enregistrée : aucune révision P.118 n'en porte",
-        "animation jouée : aucune ; éclatement pendant l'animation et absence de requête de calcul pendant l'animation non observés",
-        "chapitres au clavier dans l'interface : seule la fonction pure chapitreVoisin est contrôlée"] };
+
+    // Récit de démonstration du manifeste, enregistré avec le diagramme puis lu dans l'écran.
+    const timeline = jeu.recit.chapitres.map(({ fiches: f, ...c }) => ({ ...c, couches: f.map(id) }));
+    assert.ok(timeline.every((c) => c.titre.startsWith("Démonstration")), "récit marqué « Démonstration »");
+    const rev = await enregistrerAnalytique(jeu.recit.nom, timeline);
+    assert.deepEqual((await ok("GET", `diagrammes/${rev.id}/${rev.revision}`)).definition.presentation.timeline, timeline, "récit relu tel qu'enregistré");
+    const d = await rouvrir(jeu.recit.nom);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    const recit = d.locator("[data-gd-recit]");
+    await recit.waitFor();
+    const appels = [];
+    const relever = (q) => { if (/\/geodata\/api\/(decoupages|diagrammes)/.test(q.url())) appels.push(q.method()); };
+    page.on("request", relever);
+    try {
+      assert.deepEqual(await recit.locator(".gd-chapitres button span").allTextContents(), timeline.map((c) => c.titre));
+      assert.equal(await recit.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique dans le récit");
+      const progression = () => recit.locator("input[type=range]").inputValue().then(Number);
+      const compteur = (n) => recit.locator("[data-gd-compteur]").filter({ hasText: `Chapitre ${n} sur ${timeline.length}` }).waitFor();
+      const noms = recit.locator(".gd-chapitres ~ div[translate=no]");
+      await compteur(1);
+      assert.deepEqual(await noms.allTextContents(), [couches.get(jeu.recit.chapitres[0].fiches[0]).titre], "calque du premier chapitre, par son nom");
+      // Chapitres au clavier.
+      const actionner = async (cible) => { await cible.focus(); await page.keyboard.press("Enter"); };
+      await actionner(recit.getByRole("button", { name: "Suivant", exact: true }));
+      await compteur(2);
+      assert.equal(await noms.count(), 2);
+      await actionner(recit.getByRole("button", { name: "Précédent", exact: true }));
+      await compteur(1);
+      await actionner(recit.locator(".gd-chapitres button").nth(1));
+      await compteur(2);
+      await actionner(recit.getByRole("button", { name: "Début", exact: true }));
+      assert.equal(await progression(), 0);
+      // Lecture, pause, puis mouvement réduit.
+      const lecture = recit.locator("[data-gd-lecture]");
+      await page.evaluate(() => { window.fadiMesuresDiagramme.rendus.length = 0; });
+      await lecture.click();
+      await page.waitForFunction(() => Number(document.querySelector("[data-gd-recit] input[type=range]").value) > 0.05);
+      await lecture.filter({ hasText: "Mettre en pause" }).click();
+      await lecture.filter({ hasText: "Lire" }).waitFor();
+      const arret = await progression();
+      assert.ok(arret > 0 && arret < 1, "pause en cours de lecture");
+      assert.ok(await page.evaluate(() => window.fadiMesuresDiagramme.rendus.length) > 1, "la lecture dessine des images");
+      await page.evaluate(() => new Promise((fini) => { let n = 0; const image = () => ++n < 10 ? requestAnimationFrame(image) : fini(); requestAnimationFrame(image); }));
+      assert.equal(await progression(), arret, "en pause, plus aucun mouvement");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await recit.getByText("Mouvement réduit. Accès direct sans transition.", { exact: true }).waitFor();
+      await lecture.click();
+      await compteur(timeline.length);
+      assert.equal(await progression(), 1, "mouvement réduit : accès direct à la fin");
+      await capturer(page, join(OUT, "gde-p118-fr1280-recit.png"));
+      await recit.getByRole("button", { name: "Vue initiale", exact: true }).click();
+      await recit.locator("[data-gd-compteur]").waitFor({ state: "detached" });
+    } finally {
+      page.off("request", relever);
+      await page.emulateMedia({ reducedMotion: null });
+    }
+    assert.deepEqual(appels, [], "aucun calcul ni lecture pendant le récit");
+    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et mouvement réduit dans l'écran",
+      chapitres: timeline.length, nonEvalue: ["toucher dans le lecteur : page de recette sans écran tactile"] };
   });
 
   // L11 : export GLB relu (identifiants et calques égaux à la lecture 3D) ; raster visible refusé avec son motif.
@@ -850,7 +907,20 @@ try {
     assert.match(await d.locator("[data-gd-export-verdict]").innerText(), /Export refused\.[\s\S]*Raster layer/);
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "aucun débordement à 390 px");
     await capturer(page, join(OUT, "gde-p118-en390-export-refus.png"));
-    return { note: "textes traduits, aucun débordement" };
+    if (!timelinePresente) return { note: "textes traduits, aucun débordement" };
+    // Récit de démonstration en anglais : commandes traduites, chapitres (donnée) tels qu'écrits, sans débordement.
+    await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await d.getByRole("button", { name: "Reopen", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: jeu.recit.nom }).first().click();
+    await d.getByText("Revision opened", { exact: true }).waitFor();
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const recit = d.locator("[data-gd-recit]");
+    await recit.getByRole("button", { name: "Play", exact: true }).waitFor();
+    assert.deepEqual(await recit.locator(".gd-chapitres button span").allTextContents(), jeu.recit.chapitres.map((c) => c.titre));
+    assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit : aucun débordement à 390 px");
+    await recit.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-recit.png"));
+    return { note: "textes traduits, aucun débordement, récit compris" };
   });
 
   rapport.erreursPage = erreurs;

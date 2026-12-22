@@ -18,8 +18,9 @@ const zone = {
   },
 };
 const ids = ["triangle-synthetique", "milieu-synthetique", "haut-synthetique"];
-const couches = ids.map(id => ({
-  id, titre: id, description: "", typeGeometrie: "polygone", niveau: null,
+const titres = ["Triangle synthétique", "Milieu synthétique", "Haut synthétique"];
+const couches = ids.map((id, rang) => ({
+  id, titre: titres[rang], description: "", typeGeometrie: "polygone", niveau: null,
   proprietesExposees: [], styleDefaut: { mode: "simple", couleur: "#1a6b70" },
   nombreObjets: 1, emprise: null, indicateurs: [], raster: null,
   version: {
@@ -206,7 +207,7 @@ try {
             const visibles = await recit.locator(".gd-chapitres ~ div[translate=no]").allTextContents();
             console.log("Cadence", langue, width, pas, index * 3000, actif + 1, visibles);
             assert.equal(actif, index);
-            assert.deepEqual(visibles, ids.slice(0, index + 1));
+            assert.deepEqual(visibles, titres.slice(0, index + 1));
           }
           await lecture.press("Space");
         }
@@ -297,7 +298,7 @@ try {
           const vide=dialogue.locator("[data-gd-sans-recit]");
           await vide.waitFor({timeout:5000});
           assert.match(await vide.innerText(),francais?/Aucune narration disponible/:/No narrative available/);
-          for (const id of ids) assert.ok((await vide.innerText()).includes(id));
+          for (const titre of titres) assert.ok((await vide.innerText()).includes(titre));
           assert.equal(await vide.locator("button,input").count(),0);
           assert.equal(await recit.count(),0);
         }

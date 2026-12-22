@@ -15,8 +15,8 @@ const icone = (src: string) => <img src={src} alt="" width="18" height="18" />;
 // Cadence de présentation, indépendante de l'intervalle physique entre étapes.
 const DUREE_CHAPITRE_MS = 3000;
 
-export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}: {
-  auDebut: boolean; narration: Narration; calques: Calques; reduit: boolean;
+export function RecitDiagramme({narration, calques, nomDe, reduit, appliquer, auDebut}: {
+  auDebut: boolean; narration: Narration; calques: Calques; nomDe: NomDeCouche; reduit: boolean;
   appliquer(instant: Instant | null): void;
 }) {
   const {timeline} = narration;
@@ -79,27 +79,29 @@ export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}:
       <div className="gd-chapitres">{timeline.etapes.map((e, i) =>
         <button key={e.id} type="button" aria-pressed={position !== null && etat.index === i}
           onClick={() => aller(progressionDuChapitre(timeline, e.id))}>
-          <small translate="no">{String(i + 1).padStart(2, "0")}</small><span translate="no">{e.id}</span>
+          <small translate="no">{String(i + 1).padStart(2, "0")}</small><span translate="no">{e.titre ?? e.id}</span>
         </button>)}</div>
-      <CalquesVisibles visibles={visibles} />
+      <CalquesVisibles visibles={visibles} nomDe={nomDe} />
       <small>L’espacement est graphique. Les altitudes restent inchangées.</small>
     </div>
   </div>;
 }
 
 type Calques = readonly {coucheId: string}[];
+/** Nom lisible d'une couche (jamais son identifiant technique). */
+export type NomDeCouche = (coucheId: string) => string;
 
-function CalquesVisibles({visibles}: {visibles: Calques}) {
+function CalquesVisibles({visibles, nomDe}: {visibles: Calques; nomDe: NomDeCouche}) {
   return <>
       <h3>Calques visibles</h3>
-      {visibles.map(c => <div key={c.coucheId} translate="no">{c.coucheId}</div>)}
+      {visibles.map(c => <div key={c.coucheId} translate="no">{nomDe(c.coucheId)}</div>)}
       {!visibles.length && <span>Aucun calque visible</span>}
   </>;
 }
 
-export function SansRecit({calques}: {calques: Calques}) {
+export function SansRecit({calques, nomDe}: {calques: Calques; nomDe: NomDeCouche}) {
   return <div className="gd-recit" data-gd-sans-recit>
     <div><h3>{icone(recit)} <span>Aucune narration disponible.</span></h3></div>
-    <div><CalquesVisibles visibles={calques} /></div>
+    <div><CalquesVisibles visibles={calques} nomDe={nomDe} /></div>
   </div>;
 }
