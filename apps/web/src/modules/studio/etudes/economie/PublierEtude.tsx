@@ -6,7 +6,7 @@ import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
-  type PublicationDetail, type PublicationListee, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
+  redactionDe, redactionPubliee, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
@@ -43,15 +43,16 @@ function PastilleSituation({ situation, scenarios }: { situation: Situation | nu
   );
 }
 
-function FormulairePublication({ ouverte, scenarios, modifies, transition, publiee }: {
+function FormulairePublication({ ouverte, scenarios, modifies, transition, redaction, rediger, publiee }: {
   ouverte: EtudeOuverte; scenarios: readonly ScenarioNomme[]; modifies: boolean;
   /** Ouverture ou enregistrement d'une étude en cours : la soumission attend que l'identité et ses scénarios soient lus. */
-  transition: boolean; publiee: () => void;
+  transition: boolean; redaction: RedactionPublication; rediger: (r: RedactionPublication) => void; publiee: () => void;
 }) {
   const [retenus, setRetenus] = useState<ReadonlySet<string>>(() => new Set(scenarios.map((s) => s.id)));
   const [comparaison, setComparaison] = useState("");
-  const [conclusion, setConclusion] = useState("");
-  const [limites, setLimites] = useState<string[]>([""]);
+  const { conclusion, limites } = redaction;
+  const setConclusion = (texte: string) => rediger({ ...redaction, conclusion: texte });
+  const setLimites = (textes: string[]) => rediger({ ...redaction, limites: textes });
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<Avis>(null);
   const section = useSection("publier-formulaire");
@@ -70,6 +71,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
         method: "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" },
       });
       setAvis({ ton: "info", texte: M.publiee });
+      rediger(redactionPubliee(redaction));
       publiee();
     } catch (e) {
       setAvis({ ton: "erreur", texte: messageErreur(e, M.echec) });
@@ -114,7 +116,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
             {possibles.map((c) => <option key={cleComparaison(c)} value={cleComparaison(c)} translate="no">{gabarit(T.comparaison, nom(c.reference), nom(c.compare))}</option>)}
           </select>
         </label>
-        <label className="studio-economie-large"><span>{M.conclusion}</span>
+        <label className="studio-economie-large" data-studio-publier-redaction><span>{M.conclusion}</span>
           <textarea value={conclusion} maxLength={2000} disabled={occupe} onChange={(e) => setConclusion(e.target.value)} data-studio-publier-conclusion />
         </label>
         <fieldset className="studio-economie-large studio-economie-limites" data-studio-publier-limites>
@@ -285,8 +287,9 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
  * `enregistres` : scénarios de la révision enregistrée, seuls proposés au formulaire, car la publication fige cette
  * révision (revue D #881) ; `scenarios` : état courant, pour nommer ce qui a changé depuis une publication.
  */
-export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false }: {
+export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, redaction, rediger }: {
   ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[]; occupe?: boolean;
+  redaction: RedactionPublication | null; rediger: (r: RedactionPublication) => void;
 }) {
   // Revues B et D #881 : la liste porte l'étude et la révision qui l'ont produite ; une autre étude ou révision ne
   // l'affiche pas (ni ancien badge, ni publication d'une autre étude ouvrable) tant que sa relecture n'est pas revenue.
@@ -315,7 +318,8 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false }
   return (
     <div className="studio-economie-grille-publier">
       <FormulairePublication key={`${ouverte.id}-${ouverte.revision}`} ouverte={ouverte} scenarios={enregistres}
-        modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} transition={occupe} publiee={relire} />
+        modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} transition={occupe}
+        redaction={redactionDe(redaction, ouverte.id, ouverte.revision)} rediger={rediger} publiee={relire} />
       <ListePublications publications={publications} scenarios={scenarios} ouvrir={setDetail} />
     </div>
   );

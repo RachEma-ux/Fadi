@@ -22986,5 +22986,6 @@
 "Enregistrer d’abord": "Save first",
 "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».": "The previous save was not confirmed. If it completed, the study is listed under “My studies”.",
 "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.": "This study was archived in the meantime. Your input is kept: save again to create a new study.",
-"Continuer": "Continue"
+"Continuer": "Continue",
+"Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.": "A conclusion or limitation is written in Publish: publish it or clear it."
 }

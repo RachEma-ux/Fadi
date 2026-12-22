@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lireProjet, lirePublications, lireTransmissions, nomsScenarios,
+  redactionDe, redactionEnAttente, redactionPubliee,
 } from "./publication";
 
 const S = [{ id: "A", nom: "Programme A" }, { id: "B", nom: "Programme B" }, { id: "C", nom: "Programme C" }];
@@ -10,6 +11,21 @@ describe("L08c : logique de l'onglet Publier", () => {
     expect(dateDuJour("2026-12-21T23:30:00Z", "fr")).toBe("22.12.2026");
     expect(dateDuJour("2026-12-21T09:00:00Z", "en")).toBe("21/12/2026");
     expect(dateDuJour("pas une date", "fr")).toBe("pas une date");
+  });
+
+  it("garde une conclusion ou une limite écrite jusqu'à sa publication", () => {
+    const vide = redactionDe(null, "1", 1);
+    expect([redactionEnAttente(null), redactionEnAttente(vide), redactionEnAttente({ ...vide, limites: ["  "] })]).toEqual([false, false, false]);
+    const ecrite = { ...vide, conclusion: "À confirmer" };
+    expect(redactionEnAttente(ecrite)).toBe(true);
+    expect(redactionEnAttente({ ...vide, limites: ["", "Hors foncier"] })).toBe(true);
+    expect(redactionDe(ecrite, "1", 2)).toEqual({ ...ecrite, revision: 2 });
+    expect(redactionDe(ecrite, "2", 1)).toEqual({ ...vide, etude: "2" });
+    const publiee = redactionPubliee(ecrite);
+    expect(redactionEnAttente(publiee)).toBe(false);
+    expect(redactionDe(publiee, "1", 1)).toEqual(publiee);
+    expect(redactionDe(publiee, "1", 2)).toEqual({ ...vide, revision: 2 });
+    expect(redactionEnAttente({ ...publiee, conclusion: "Confirmé" })).toBe(true);
   });
 
   it("relit le projet de rattachement et refuse une forme incomplète", () => {

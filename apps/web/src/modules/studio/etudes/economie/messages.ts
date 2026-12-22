@@ -118,6 +118,7 @@ export const MESSAGES_QUITTER = {
   nonEnregistree: "Votre saisie n’est pas enregistrée.",
   enregistree: "Votre étude est enregistrée.",
   brouillon: "Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.",
+  publication: "Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.",
   enregistrer: "Enregistrer d’abord",
   attendre: "Attendre l’enregistrement",
   formulaire: "Revenir au formulaire",

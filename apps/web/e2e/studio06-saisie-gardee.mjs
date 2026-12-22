@@ -717,6 +717,22 @@ async function quitter(page, appels, etat, langue, largeur) {
   await ouvrirEtude();
   assert.equal(await fenetre.count(), 0, "Rien de saisi : « Ouvrir » agit sans question.");
 
+  // Étude jamais enregistrée, seul un formulaire est commencé : rien n'est dit enregistré.
+  await nouvelle.click();
+  await page.locator('[data-studio-economie-mode="session"]').waitFor();
+  await page.locator('[data-studio-economie-onglet="donnees"]').click();
+  await page.locator("[data-studio-territoire-ajouter]").click();
+  await page.locator("[data-studio-diagnostic-formulaire] input").first().fill("Territoire commencé");
+  await nouvelle.click();
+  await fenetre.waitFor();
+  assert.deepEqual(await fenetre.locator("[data-studio-quitter-saisie] p").allInnerTexts(), [Q.brouillon], "Seule la phrase du formulaire est dite.");
+  await vue("jamais-enregistree");
+  await choisir(Q.formulaire);
+  await fermee();
+  await page.waitForFunction(() => document.activeElement?.closest("[data-studio-diagnostic-formulaire]"));
+  await repartir();
+  await ouvrirEtude();
+
   // Saisie non enregistrée : trois choix ; « Annuler » et Échap gardent tout et n'envoient rien.
   await perimetre.fill("Saisie à garder");
   const avant = ecritures().length;

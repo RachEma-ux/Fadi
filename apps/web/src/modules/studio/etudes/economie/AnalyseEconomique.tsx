@@ -16,6 +16,7 @@ import { ComparaisonEtude } from "./ComparaisonEtude";
 import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
 import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
+import { redactionEnAttente, type RedactionPublication } from "./publication";
 import { PublierEtude } from "./PublierEtude";
 import { FournisseurBrouillons, useBrouillons, type LieuFormulaire } from "./brouillons";
 import { QuitterSaisie } from "./QuitterSaisie";
@@ -93,6 +94,12 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   }, [etudeInitiale, ouvrir, aPerdre]);
   // « Nouvelle étude » et « Ouvrir » : rien de saisi ne disparaît sans un choix (relecture du 22.12.2026, P2).
   const brouillons = useBrouillons();
+  const [redaction, setRedaction] = useState<RedactionPublication | null>(null);
+  /** « Revenir au formulaire » depuis une publication ouverte : l'onglet repart de son formulaire. */
+  const [retours, setRetours] = useState(0);
+  const publicationEnAttente = redactionEnAttente(redaction);
+  useEffect(() => (publicationEnAttente
+    ? brouillons.ajouter({ onglet: "publier", section: "publier-formulaire", bloc: "[data-studio-publier-redaction]" }) : undefined), [publicationEnAttente, brouillons]);
   const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);
   const [rappel, setRappel] = useState<object | null>(null);
   /** « Revenir au formulaire » : le formulaire commencé reçoit la vue et le focus, onglet et section ouverts. */
@@ -101,6 +108,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
     const l = brouillons.premier();
     if (!l) return;
     formulaire.current = l;
+    if (l.onglet === "publier") setRetours((n) => n + 1);
     setOnglet(l.onglet);
     basculer(l.section, true);
   };
@@ -116,6 +124,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   const partir = (d: NonNullable<typeof depart>) => {
     setDepart(null);
     setRappel(null);
+    setRedaction(null);
     if (d.vers === "nouvelle") { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }
     else { reinitialiser(); void ouvrir(d.id); }
   };
@@ -164,7 +173,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
         </button>
       </div>
       {depart && (
-        <QuitterSaisie vers={depart.vers} etat={etude.etatSaisie} brouillon={!brouillons.aucun()} enregistrer={etude.enregistrerDabord}
+        <QuitterSaisie vers={depart.vers} etat={etude.etatSaisie} brouillons={brouillons.enCours()} enregistrer={etude.enregistrerDabord}
           continuer={() => partir(depart)} annuler={() => setDepart(null)} corriger={(raison) => { setDepart(null); if (raison === "brouillon") revenir(); else setRappel({}); }} />
       )}
       {etude.avis && (
@@ -222,7 +231,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
           sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
-        {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} />}
+        {onglet === "publier" && <PublierEtude key={retours} ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} redaction={redaction} rediger={setRedaction} />}
       </div>
       </fieldset>
       </SourcesIndisponibles.Provider>

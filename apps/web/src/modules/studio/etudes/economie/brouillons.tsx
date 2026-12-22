@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 import type { ChampErreur } from "./champ-erreur";
 
 /** Où se trouve un formulaire : onglet, section (`data-section`) et sélecteur de son bloc. */
-export interface LieuFormulaire { onglet: ChampErreur["onglet"]; section: string; bloc: string }
+export interface LieuFormulaire { onglet: ChampErreur["onglet"] | "publier"; section: string; bloc: string }
 
 /**
  * Studio 06 · formulaires commencés mais pas encore dans l'étude (poste, étape, territoire, plage ou taux incomplet). Ils
@@ -11,6 +11,11 @@ export interface LieuFormulaire { onglet: ChampErreur["onglet"]; section: string
 export class Brouillons {
   private readonly actifs = new Set<LieuFormulaire>();
   ajouter(lieu: LieuFormulaire): () => void { const l = { ...lieu }; this.actifs.add(l); return () => { this.actifs.delete(l); }; }
+  /** Un formulaire de l'étude est-il commencé ? Un texte de publication est-il écrit ? L'un et l'autre ont leur phrase. */
+  enCours(): { formulaire: boolean; publication: boolean } {
+    const publier = [...this.actifs].filter((l) => l.onglet === "publier").length;
+    return { formulaire: this.actifs.size > publier, publication: publier > 0 };
+  }
   aucun(): boolean { return this.actifs.size === 0; }
   /** Formulaire commencé en premier, où « Revenir au formulaire » ramène ; `null` sans formulaire. */
   premier(): LieuFormulaire | null { return this.actifs.values().next().value ?? null; }

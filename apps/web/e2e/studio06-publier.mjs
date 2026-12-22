@@ -14,7 +14,7 @@ const L = {
     session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`, ouvrir: "Ouvrir",
     cadrer: "Cadrer", publier: "Publier", analyser: "Analyser", nomScenario: "Nom du scénario",
     nonEnregistre: "Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.", question: "Question étudiée", projet: "Projet PRJ-01, Résidence de recette", aucunePublication: "Aucune publication pour cette étude.",
-    revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", conclusion: "Conclusion de l’auteur (facultatif)",
+    revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", publicationEcrite: "Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.", conclusion: "Conclusion de l’auteur (facultatif)",
     comparaison: "A comparée à B", aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
     publieeLe: "Publiée le 21.12.2026", proposer: "Proposer la transmission", joindre: "Joindre la conclusion de l’auteur",
     proposee: "Transmission proposée.", enAttente: "En attente de décision", demande: (n) => `Demande ${n}`,
@@ -28,7 +28,7 @@ const L = {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
     cadrer: "Scope", publier: "Publish", analyser: "Analyse", nomScenario: "Scenario name",
     nonEnregistre: "Some scenarios have changed since the saved revision. Publishing uses the saved revision: save first to publish your changes.", question: "Question studied", projet: "Project PRJ-01, Résidence de recette", aucunePublication: "No publication for this study.",
-    revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", conclusion: "Author’s conclusion (optional)",
+    revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", publicationEcrite: "A conclusion or limitation is written in Publish: publish it or clear it.", conclusion: "Author’s conclusion (optional)",
     comparaison: "A compared with B", aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
     publieeLe: "Published on 21/12/2026", proposer: "Propose the transmission", joindre: "Attach the author’s conclusion",
     proposee: "Transmission proposed.", enAttente: "Awaiting decision", demande: (n) => `Request ${n}`,
@@ -238,6 +238,31 @@ async function verifier(page, appels, etat, langue) {
   await formulaire.locator("[data-studio-publier-comparaison]").selectOption({ label: T.comparaison });
   await formulaire.getByLabel(T.conclusion, { exact: true }).fill(CONCLUSION);
   await capturer(page, `l08c-publier-${langue}-${largeur}`);
+  // Conclusion pas encore publiée : un autre onglet la garde, « Nouvelle étude » demande avant de l'effacer et y ramène.
+  const conclusion = formulaire.locator("[data-studio-publier-conclusion]");
+  const fenetre = page.locator("dialog.confirm-dialog");
+  const demander = async () => {
+    await page.locator("[data-studio-etude-nouvelle]").click();
+    await fenetre.locator("[data-studio-quitter-publication]", { hasText: T.publicationEcrite }).waitFor();
+    assert.equal(await fenetre.locator("[data-studio-quitter-brouillon]").count(), 0, "Aucun formulaire de l'étude n'est commencé.");
+  };
+  const revenir = async () => {
+    await fenetre.locator("[data-confirm]").click();
+    await fenetre.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.matches("[data-studio-publier-conclusion]"));
+  };
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await demander();
+  await capturer(page, `quitter-publication-${langue}-${largeur}`);
+  await revenir();
+  assert.equal(await conclusion.inputValue(), CONCLUSION, "La conclusion est gardée.");
+  // La même question depuis une publication ouverte : le formulaire revient à l'écran.
+  await ancienne.locator("[data-studio-publication-ouvrir]").click();
+  await formulaire.waitFor({ state: "detached" });
+  await demander();
+  await revenir();
+  assert.equal(await conclusion.inputValue(), CONCLUSION);
+  await formulaire.locator("[data-studio-publier-comparaison]").selectOption({ label: T.comparaison });
   await formulaire.getByRole("button", { name: T.publierRapport, exact: true }).click();
   const nouvelle = panneau.locator('[data-studio-publication="11"]');
   await nouvelle.locator('[data-studio-publication-situation="a-jour"]').waitFor();

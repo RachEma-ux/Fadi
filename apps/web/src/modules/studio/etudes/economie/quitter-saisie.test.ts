@@ -14,6 +14,11 @@ describe("Studio 06 · quitter une étude dont la saisie n'est pas enregistrée"
     expect(b.aucun()).toBe(false);
     fermerTaux();
     expect(b.aucun()).toBe(true);
+    expect(b.enCours()).toEqual({ formulaire: false, publication: false });
+    b.ajouter({ onglet: "publier", section: "publier-formulaire", bloc: "[data-studio-publier-redaction]" });
+    expect(b.enCours()).toEqual({ formulaire: false, publication: true });
+    b.ajouter(poste);
+    expect(b.enCours()).toEqual({ formulaire: true, publication: true });
   });
 
   it("chaque texte de la fenêtre et de ses suites a sa traduction", () => {

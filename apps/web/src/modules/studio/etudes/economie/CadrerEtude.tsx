@@ -929,7 +929,7 @@ export function useEtudeEconomique() {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
     aPerdre, enregistrerDabord,
-    etatSaisie: (etat.envois.length > 0 ? "envoi" : !aPerdre() ? "enregistree" : etat.echec ? "echec" : "non-enregistree") as EtatSaisieQuittee,
+    etatSaisie: (etat.envois.length > 0 ? "envoi" : !aPerdre() ? (ouverte ? "enregistree" : "jamais-enregistree") : etat.echec ? "echec" : "non-enregistree") as EtatSaisieQuittee,
     modifiee, repartir, relire: () => void relire(), version: `${relue.cle}#${generation}`, reprise, aRelire,
     conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties, ...(conflit.rattacheA ? { rattacheA: conflit.rattacheA } : {}) }, reprendreAutre, remplacer,
   };
