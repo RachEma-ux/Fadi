@@ -182,6 +182,8 @@
 .as-globe aside {
   max-height: 560px;
   overflow: auto;
+  /* Un élément atteint au clavier s'arrête assez loin du bord pour montrer tout son contour. */
+  scroll-padding: 8px;
 }
 .analyse-sites aside button {
   display: block;
