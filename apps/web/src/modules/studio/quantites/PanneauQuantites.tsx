@@ -217,7 +217,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
 
     {metre.valeur !== undefined && vue.calques.length === 0 && <p role="status">Aucun objet à métrer.</p>}
     {vue.calques.map((c) => <div key={c.calqueId} className="studio-quantites-calque" data-studio-quantites-calque={c.calqueId} data-masque={c.masque || undefined}>
-      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</h3>
+      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.objets.length > 0 && c.objets.every((o) => o.local) ? <> <span className="studio-quantites-masque">(locaux : comptés à part)</span></> : c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</h3>
       <div className="studio-quantites-defile" tabIndex={0} role="region" aria-label="Tableau défilant des quantités">
         <table>
           <thead><tr><th scope="col">Objet</th><th scope="col">Nature</th>{grandeurs.map((g) => <th key={g} scope="col">{LIBELLE_GRANDEUR[g]} <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[g]]})</span></th>)}</tr></thead>
@@ -238,9 +238,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     {vue.calques.length > 0 && <div className="studio-quantites-defile" tabIndex={0} role="region" aria-label="Tableau défilant du total général" data-studio-quantites-total>
       <table>
         <thead><tr><td />{grandeurs.map((g) => <th key={g} scope="col">{LIBELLE_GRANDEUR[g]} <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[g]]})</span></th>)}</tr></thead>
-        <tbody><tr><th scope="row">Total général</th>{grandeurs.map((g) => <CelluleTotal key={g} t={vue.totaux.find((t) => t.grandeur === g)} />)}</tr></tbody>
+        <tbody><tr><th scope="row">Total général</th>{grandeurs.map((g) => <CelluleTotal key={g} t={vue.totaux.find((t) => t.grandeur === g)} />)}</tr>
+          {vue.locaux && <tr data-studio-quantites-locaux={vue.locaux.nombre}><th scope="row"><span>Locaux, à part</span> <small>{vue.locaux.nombre > 1 ? `${vue.locaux.nombre} locaux` : "1 local"}</small></th>{grandeurs.map((g) => g === "surface" ? <CelluleTotal key={g} t={vue.locaux!.surface} /> : <td key={g} className="studio-quantites-sans" aria-label="sans objet">—</td>)}</tr>}</tbody>
       </table>
     </div>}
+    {vue.locaux && <p>La surface des locaux n’est jamais additionnée à celle des murs, dalles et poteaux.</p>}
 
     <h3>Ajustements manuels</h3>
     <p>La quantité brute n’est jamais remplacée : brute, ajustement et ajustée s’affichent ensemble. Chaque ajustement est enregistré avec la variante (journal versionné, jamais réécrit), avec son motif, son auteur, sa date et sa révision ; si sa cible change ensuite, il est « à revoir » et n’est plus appliqué.</p>

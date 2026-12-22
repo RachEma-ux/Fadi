@@ -36,6 +36,17 @@ describe("CSV du métré Studio", () => {
     expect(celluleCsv("-0,05")).toBe('-0,05');
   });
 
+  it("locaux de la Planche : leur ligne à part, jamais dans le total général, avec ou sans les calques masqués", () => {
+    const carre = (id: string, c: number, layerId?: string) => ({ id, type: "polyline" as const, closed: true, ...(layerId ? { layerId } : {}), points: [{ x: 0, y: 0 }, { x: c, y: 0 }, { x: c, y: c }, { x: 0, y: c }] });
+    const d: StudioDocument = { ...newStudioDocument("d"), layers: [{ id: "locaux-n1-pl-7af4cdf3", name: "Locaux RDC", visible: false, locked: false }], objects: [carre("dalle", 10), carre("l12-pl-7af4cdf3", 3, "locaux-n1-pl-7af4cdf3")] };
+    const q = quantitesStudio(d), vue = (masques: boolean) => filtrerQuantites(q, { ...FILTRE_INITIAL, masques });
+    for (const masques of [true, false]) expect(vue(masques).totaux.find((t) => t.grandeur === "surface")!.valeur).toBe(100);
+    expect(vue(true).locaux).toMatchObject({ nombre: 1, surface: { valeur: 9 } });
+    expect(vue(false).locaux).toBeUndefined();
+    const l = lignes(csvQuantites(appliquerAjustementsQuantites(vue(true), []), { decimal: "," }));
+    expect(l.filter((x) => /TOTAL (GÉNÉRAL|DES LOCAUX);.*Surface;/.test(x)).map((x) => x.split(";").slice(2, 8).join(";"))).toEqual(["TOTAL GÉNÉRAL;;;Surface;m²;100", "TOTAL DES LOCAUX;;;Surface;m²;9"]);
+  });
+
   it("ouvrages à part : un total par classe, aucun pour les objets génériques, « estimé » gardé, superposition nommée", () => {
     const boite = (id: string, nom: string, classe: string | null, type: string | null, x: number) => ({ id, type: "surface-subdivision" as const, niveau: 0, ouvrage: { nom, classe, type },
       sommets: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, c]) => ({ x: x + a!, y: b!, z: c! })),

@@ -3,7 +3,7 @@
  * et à l'export ; le modèle (`quantitesStudio`) garde la pleine précision.
  */
 import {
-  totaliserQuantites, type GrandeurQuantite, type MotifNonEvalue, type MotifRevueAjustement, type NatureQuantite, type QuantitesStudio, type RefusAjustement,
+  additionnesDuCalque, horsLocaux, totaliserLocaux, totaliserQuantites, type GrandeurQuantite, type MotifNonEvalue, type MotifRevueAjustement, type NatureQuantite, type QuantitesStudio, type RefusAjustement,
   type RefusAjustementEnregistre, type StatutAjustementEnregistre, type UniteQuantite,
 } from "@parcours/atelier-model";
 
@@ -86,8 +86,9 @@ export function filtrerQuantites(q: QuantitesStudio, f: FiltreQuantites): Quanti
     .filter((c) => (f.calqueId === null || c.calqueId === f.calqueId) && (f.masques || !c.masque))
     .map((c) => {
       const objets = c.objets.filter(garde);
-      return { ...c, objets, totaux: totaliserQuantites(objets) };
+      return { ...c, objets, totaux: totaliserQuantites(additionnesDuCalque(objets)) };
     });
   const objets = q.objets.filter(garde);
-  return { ...q, calques, objets, totaux: totaliserQuantites(objets), nonPrisEnCharge: objets.filter((o) => o.nature === "non-pris-en-charge").length };
+  const { locaux: _tous, ...reste } = q, locaux = totaliserLocaux(objets);
+  return { ...reste, calques, objets, totaux: totaliserQuantites(horsLocaux(objets)), ...(locaux ? { locaux } : {}), nonPrisEnCharge: objets.filter((o) => o.nature === "non-pris-en-charge").length };
 }

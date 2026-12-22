@@ -104,6 +104,8 @@ export function csvQuantites(q: MetreExporte, { decimal }: OptionsCsvQuantites):
     for (const t of c.totaux) lignes.push(ligneTotal(nomCalque(c), c.masque ? "oui" : "non", "TOTAL DU CALQUE", t, decimal));
   }
   for (const t of q.totaux) lignes.push(ligneTotal("", "", "TOTAL GÉNÉRAL", t, decimal, "quantités brutes, déductions non déclarées"));
+  // Locaux : leur propre total, jamais dans le total général.
+  if (q.locaux) lignes.push(ligneTotal("", "", "TOTAL DES LOCAUX", q.locaux.surface, decimal, `${q.locaux.nombre} local(aux), compté(s) à part`));
   // Ouvrages (IP-4a) : après le total général, qui ne les contient pas ; aucun total pour les objets génériques.
   if (q.ouvrages) {
     const calque = new Map(q.calques.map((c) => [c.calqueId, c])), n = (v: number) => nombreCsv(v, decimal), noms = new Map(q.ouvrages.ouvrages.map((o) => [o.objetId, o.nom]));

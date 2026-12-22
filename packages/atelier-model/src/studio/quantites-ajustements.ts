@@ -223,10 +223,11 @@ export interface TotalAjusteEnregistre extends TotalAjuste {
 }
 export interface ObjetAjusteEnregistre extends Omit<QuantitesAjustees["objets"][number], "valeurs"> { valeurs: ValeurAjusteeEnregistree[] }
 export interface CalqueAjusteEnregistre extends Omit<QuantitesAjustees["calques"][number], "objets" | "totaux"> { objets: ObjetAjusteEnregistre[]; totaux: TotalAjusteEnregistre[] }
-export interface QuantitesAjusteesEnregistrees extends Omit<QuantitesAjustees, "calques" | "objets" | "totaux"> {
+export interface QuantitesAjusteesEnregistrees extends Omit<QuantitesAjustees, "calques" | "objets" | "totaux" | "locaux"> {
   calques: CalqueAjusteEnregistre[];
   objets: ObjetAjusteEnregistre[];
   totaux: TotalAjusteEnregistre[];
+  locaux?: { nombre: number; surface: TotalAjusteEnregistre };
   evaluation: EvaluationAjustementsQuantites;
   /** Faux quand les ajustements de calque ne s'appliquent pas à cette vue (sous-ensemble filtré d'un calque). */
   calquesAppliques: boolean;
@@ -259,8 +260,10 @@ export function appliquerAjustementsEnregistres(q: QuantitesStudio, evaluation: 
   const parId = new Map(objets.map((o) => [o.objetId, o]));
   const calqueEnVigueur = new Map(evaluation.calques.map((a) => [`${a.cible.id}\u0000${a.grandeur}`, a]));
   const calqueARevoir = new Map(evaluation.aRevoir.filter((a) => a.cible.type === "calque").map((a) => [`${a.cible.id}\u0000${a.grandeur}`, a]));
-  const decalage = new Map<GrandeurQuantite, { somme: number; reportes: number; nonReportes: number }>();
-  const calques = base.calques.map((c): CalqueAjusteEnregistre => ({
+  // Le total ajusté d'un calque de locaux décale le total des locaux, jamais celui du bâti.
+  type Decalage = Map<GrandeurQuantite, { somme: number; reportes: number; nonReportes: number }>;
+  const decalageBati: Decalage = new Map(), decalageLocaux: Decalage = new Map();
+  const calques = base.calques.map((c): CalqueAjusteEnregistre => { const decalage = c.objets.length > 0 && c.objets.every((o) => o.local) ? decalageLocaux : decalageBati; return {
     ...c,
     objets: c.objets.map((o) => parId.get(o.objetId)!),
     totaux: c.totaux.map((t): TotalAjusteEnregistre => {
@@ -277,13 +280,14 @@ export function appliquerAjustementsEnregistres(q: QuantitesStudio, evaluation: 
       decalage.set(t.grandeur, cumul);
       return { ...t, retenue: a.valeur, ajusteeCalque: a.valeur, ajustementCalque: a, ajustes: t.ajustes + 1, ecart: ecartDe(a.valeur, t.valeur) };
     }),
-  }));
-  const totaux = base.totaux.map((t): TotalAjusteEnregistre => {
+  }; });
+  const decaler = (decalage: Decalage) => (t: QuantitesAjustees["totaux"][number]): TotalAjusteEnregistre => {
     const d = decalage.get(t.grandeur);
     if (!d) return t;
     // Une base non évaluée reste non évaluée ; seuls les écarts calculables sont reportés.
     const retenue = t.retenue === null ? null : t.retenue + d.somme;
     return { ...t, retenue, ajustes: t.ajustes + d.reportes, ecart: ecartDe(retenue, t.valeur), ...(d.nonReportes ? { ajustementsNonReportes: d.nonReportes } : {}) };
-  });
-  return { ...base, calques, objets, totaux, evaluation, calquesAppliques: options.calques };
+  };
+  const { locaux, ...reste } = base;
+  return { ...reste, calques, objets, totaux: base.totaux.map(decaler(decalageBati)), ...(locaux ? { locaux: { nombre: locaux.nombre, surface: decaler(decalageLocaux)(locaux.surface) } } : {}), evaluation, calquesAppliques: options.calques };
 }

@@ -458,6 +458,8 @@ const AJOUTS = {
     // IP-4a : ouvrages (`objets-3d/ouvrages.ts`, `superpositions.ts`, `quantites-ouvrages.ts`), extension additive.
     "SCHEMA_OUVRAGE", "STUDIO_CLASSE_NON_CLASSEE", "STUDIO_LIMITES_OUVRAGES", "validerOuvrage", "STUDIO_SUPERPOSITION", "studioSuperpositions",
     "studioOuvrageEstime", "studioQuantitesOuvrages",
+    // Locaux comptés à part.
+    "additionnesDuCalque", "horsLocaux", "studioLocalImporte", "studioNomLocalImporte", "totaliserLocaux",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
