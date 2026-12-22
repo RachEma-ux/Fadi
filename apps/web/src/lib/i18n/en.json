@@ -19089,7 +19089,7 @@
 "{0} · côté {1} m": "{0} · side {1} m",
 "{0} · côté {1} m (archivé)": "{0} · side {1} m (archived)",
 "Le gabarit préremplit les couches, le côté et les plafonds. Vous pouvez ensuite les modifier sous les limites du serveur.": "The template prefills the layers, the side and the caps. You can then change them within the server limits.",
-"Aucun gabarit actif : l'administrateur GeoData les crée dans Paramètres.": "No active template: the GeoData administrator creates them in Settings.",
+"Aucun gabarit actif : l'administrateur GeoData les crée dans ☰ › Administration GeoData.": "No active template: the GeoData administrator creates them in ☰ › GeoData administration.",
 "Gabarit appliqué.": "Template applied.",
 "Gabarit appliqué ; aucune couche du catalogue pour : {0}.": "Template applied; no catalogue layer for: {0}.",
 "Bornage": "Bounds",

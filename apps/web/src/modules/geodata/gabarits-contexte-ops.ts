@@ -1,7 +1,8 @@
 /**
- * T12-4 · écran des gabarits de contexte (Paramètres, administrateur GeoData) : opérations pures. La saisie reste en
- * texte tant qu'elle est éditée ; elle n'est convertie et validée qu'à l'enregistrement, par la même fonction que le
- * serveur (`validerGabarit`). Les limites affichées sont lues du modèle, jamais recopiées.
+ * T12-4 · écran des gabarits de contexte (page GeoData, menu ☰ › Administration GeoData, administrateur GeoData
+ * seul) : opérations pures. La saisie reste en texte tant qu'elle est éditée ; elle n'est convertie et validée qu'à
+ * l'enregistrement, par la même fonction que le serveur (`validerGabarit`). Les limites affichées sont lues du modèle,
+ * jamais recopiées.
  */
 import {
   GEOMETRIES_CONTEXTE, LIMITES_LECTURE_EMPRISE, METRES_PAR_DEGRE, validerGabarit,

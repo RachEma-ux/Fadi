@@ -366,7 +366,7 @@ export function MiseADisposition(p: {
         </label>
         <p className="gd-discret">{gabaritsProposes(gabarits).length
           ? "Le gabarit préremplit les couches, le côté et les plafonds. Vous pouvez ensuite les modifier sous les limites du serveur."
-          : "Aucun gabarit actif : l'administrateur GeoData les crée dans Paramètres."}</p>
+          : "Aucun gabarit actif : l'administrateur GeoData les crée dans ☰ › Administration GeoData."}</p>
       </details>
 
       <details className="gd-rubrique" open={bornageOuvert} onToggle={(e) => setBornageOuvert(e.currentTarget.open)} data-gd-jeu-bornage>
