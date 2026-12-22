@@ -41,10 +41,12 @@ if (enBase) {
   console.log("· extension d'essai installée en base (addon_packages)");
 } else console.log("· DATABASE_URL absent ou distant : la liste des extensions installées est fournie par la recette");
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+// Échelle 2 réelle, comme un téléphone ou un écran fin. Émulée (`deviceScaleFactor`), Chromium complet ne l'applique pas au
+// cadre isolé, qui a son propre processus : la page y est mise en page à demi-largeur et les clics ne l'atteignent pas.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined, args: ["--force-device-scale-factor=2", "--window-size=1440,1000"] });
 const erreurs = [];
 async function ouvrir(langue) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, ...(langue === "en" ? { locale: "en-GB" } : { locale: "fr-CH" }) });
+  const context = await browser.newContext({ viewport: null, ...(langue === "en" ? { locale: "en-GB" } : { locale: "fr-CH" }) });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -161,6 +163,8 @@ const attendreReleve = (page, aretes) => cadre(page).locator("#aretes").filter({
     await dedans2.evaluate((a) => void (window.location.href = a), adresse).catch(() => {});
     await page.waitForTimeout(1200);
     check("la page ne peut pas conduire son cadre vers une autre adresse : aucune demande ne part", recus === 0, `demandes reçues ailleurs : ${recus}`);
+    // Chromium peut avoir ouvert une connexion d'avance, sans demande : sans cette ligne, l'arrêt du serveur l'attend.
+    ailleurs.closeAllConnections();
     await new Promise((r) => ailleurs.close(r));
   }
   await panneau(page).locator(".canevas-fermer").click();
