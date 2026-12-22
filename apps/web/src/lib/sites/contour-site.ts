@@ -75,7 +75,7 @@ export function zoneDepuisSitePrive(site: ContourSitePrive | null): ZoneIndicati
 }
 
 /** Contenu du site complété par ce que le module sait ; ce qu'il ne sait pas garde la valeur enregistrée. */
-export function fusionnerEtatModule(c: ContenuSite, etat: EtatModuleSite): ContenuSite {
+export function fusionnerEtatModule<C extends Pick<ContenuSite, "fiche" | "observations" | "zone">>(c: C, etat: EtatModuleSite): C {
   const o = etat.observations ?? {};
   return {
     ...c,

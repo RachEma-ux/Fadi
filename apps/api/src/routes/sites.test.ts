@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { FORMAT_FICHIER_SITE, VERSION_FICHIER_SITE } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -15,11 +16,34 @@ beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", 
 afterAll(async () => { await pool.end(); });
 
 const API = "/sites/api";
+const parcellesTemoins = [
+  { crs: "EPSG:26191", vertices: [[400000, 300000], [400020, 300000], [400020, 300020], [400000, 300020]] },
+  { crs: "EPSG:2154", vertices: [[650000, 6860000], [650020, 6860000], [650020, 6860020], [650000, 6860020]] },
+] as const;
+const unitesIncompatibles = [
+  { unite: "ft", motif: "unite_pied" },
+  { unite: "deg", motif: "unite_degre" },
+  { unite: "", motif: "unite_vide" },
+  { unite: "   ", motif: "unite_blanche" },
+  { unite: undefined, motif: "unite_absente" },
+] as const;
+const parcellesHistoriques = parcellesTemoins.flatMap(temoin => unitesIncompatibles.map(cas => ({ ...temoin, ...cas })));
+
+function fichierDeSite(fiche: { nom: string }, parcelle: object, indentation?: number): string {
+  return JSON.stringify({ format: FORMAT_FICHIER_SITE, version: VERSION_FICHIER_SITE, fiche, parcelle }, null, indentation);
+}
+
 async function compte(email: string) {
   const client = request.agent(app);
   const r = await inscrire(client, email, "correct-horse-battery");
   expect(r.status).toBe(201);
   return client;
+}
+
+async function lireEtatRattachement(cible: string, sites: readonly string[]) {
+  const liens = await pool.query("SELECT site_id, cree_le FROM sites_liens WHERE genre = 'planche' AND cible = $1 ORDER BY site_id", [cible]);
+  const revisions = await pool.query("SELECT id, revision, modifie_le FROM sites_projet WHERE id = ANY($1::text[]) ORDER BY id", [sites]);
+  return { liens: liens.rows, revisions: revisions.rows };
 }
 
 describe("Sites de projet — API /sites/api", () => {
@@ -51,7 +75,7 @@ describe("Sites de projet — API /sites/api", () => {
 
   it("sauvegarder sous, exporter puis importer : même contenu, fichier archivé tel quel", async () => {
     const a = await compte("site-c@example.com");
-    const parcelle = { vertices: [[400000, 300000], [400020, 300000], [400020, 300020], [400000, 300020]], crs: "EPSG:26191", parcelNumber: "T-12", commune: "Casablanca" };
+    const parcelle = { ...parcellesTemoins[0], units: "m", parcelNumber: "T-12", commune: "Casablanca" };
     const c = await a.post(`${API}/sites`).send({ fiche: { nom: "Parcelle T-12" }, parcelle });
     expect(c.body.position).toMatchObject({ hypothese: false });
     const copie = await a.post(`${API}/sites/${c.body.id}/copie`).send({ fiche: { nom: "Variante" } });
@@ -61,7 +85,7 @@ describe("Sites de projet — API /sites/api", () => {
     const ex = await a.get(`${API}/sites/${c.body.id}/export`);
     expect(ex.status).toBe(200);
     const fichier = JSON.parse(ex.text);
-    expect(fichier).toMatchObject({ format: "fadi-site-de-projet", version: 1, contour: { properties: { nature: "parcelle" } } });
+    expect(fichier).toMatchObject({ format: "fadi-site-de-projet", version: 1, revision: 1, contour: { properties: { nature: "parcelle" } } });
     const imp = await a.post(`${API}/import`).send({ nom: "t12.site.json", contenu: ex.text });
     expect(imp.status).toBe(201);
     expect(imp.body.parcelle).toEqual(c.body.parcelle);
@@ -70,17 +94,251 @@ describe("Sites de projet — API /sites/api", () => {
     expect((await a.post(`${API}/import`).send({ contenu: "{\"type\":\"FeatureCollection\"}" })).body.champs).toEqual(["format"]);
   });
 
-  it("une Planche ne suit qu'un site à la fois", async () => {
+  it.each(parcellesTemoins)("$crs : création, sauvegarde, copie et import exigent le mètre déclaré", async (temoin) => {
+    const a = await compte(`site-unites-${temoin.crs.slice(5)}@example.com`);
+    const fiche = { nom: "Parcelle métrique" };
+    const parcelle = { ...temoin, units: "m" };
+    const creation = await a.post(`${API}/sites`).send({ fiche, parcelle });
+    expect(creation.status).toBe(201);
+    expect(creation.body).toMatchObject({ parcelle, position: { hypothese: false } });
+    expect(creation.body).not.toHaveProperty("qualificationParcelle");
+    const id = creation.body.id as string;
+    const adresse = `${API}/sites/${id}`;
+    const sauvegarde = await a.put(adresse).send({ revisionAttendue: 1, fiche, parcelle });
+    expect(sauvegarde.status).toBe(200);
+    expect(sauvegarde.body).toMatchObject({ parcelle, revision: 2 });
+    const copie = await a.post(`${adresse}/copie`).send({ fiche: { nom: "Copie métrique" }, parcelle });
+    expect(copie.status).toBe(201);
+    expect(copie.body.parcelle).toMatchObject(parcelle);
+    const lien = { genre: "planche", cible: "brouillon" };
+    const nom = "parcelle-metrique.site.json";
+    const contenu = fichierDeSite(fiche, parcelle);
+    const importation = await a.post(`${API}/import`).send({ nom, contenu, lien });
+    expect(importation.status).toBe(201);
+    expect(importation.body).toMatchObject({ parcelle, liens: [lien] });
+
+    // Le lien demandé appartient à un autre site : une écriture prématurée le déplacerait.
+    const lireEtat = () => pool.query(
+      `SELECT s.id, s.revision,
+         COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.genre, l.cible)
+           FROM sites_liens l WHERE l.site_id = s.id), '[]'::jsonb) AS liens,
+         COALESCE((SELECT jsonb_agg(to_jsonb(f) || jsonb_build_object('contenu', encode(f.contenu, 'hex')) ORDER BY f.id)
+           FROM sites_fichiers f WHERE f.site_id = s.id), '[]'::jsonb) AS archives
+       FROM sites_projet s
+       WHERE s.proprietaire_id = (SELECT proprietaire_id FROM sites_projet WHERE id = $1)
+       ORDER BY s.id`,
+      [id],
+    );
+    const avant = (await lireEtat()).rows;
+    expect(avant).toHaveLength(3);
+    expect(avant).toContainEqual(expect.objectContaining({
+      id: importation.body.id,
+      liens: [expect.objectContaining(lien)],
+      archives: [expect.objectContaining({ nom, taille: Buffer.byteLength(contenu), contenu: Buffer.from(contenu).toString("hex") })],
+    }));
+
+    for (const { unite, motif } of unitesIncompatibles) {
+      const parcelleIncompatible = { ...temoin, ...(unite !== undefined ? { units: unite } : {}) };
+      const demandes = [
+        ["création", a.post(`${API}/sites`).send({ fiche, parcelle: parcelleIncompatible, lien })],
+        ["sauvegarde", a.put(adresse).send({ revisionAttendue: 2, fiche, parcelle: parcelleIncompatible, lien })],
+        ["copie", a.post(`${adresse}/copie`).send({ fiche: { nom: "Copie incompatible" }, parcelle: parcelleIncompatible, lien })],
+        ["import", a.post(`${API}/import`).send({ nom, contenu: fichierDeSite(fiche, parcelleIncompatible), lien })],
+      ] as const;
+      for (const [route, demande] of demandes) {
+        const refus = await demande;
+        expect(refus.status, `${route}, ${motif}`).toBe(400);
+        expect(refus.body, `${route}, ${motif}`).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif });
+        expect((await lireEtat()).rows, `${route}, ${motif}`).toEqual(avant);
+      }
+    }
+
+    const relu = await a.get(adresse);
+    expect(relu.body).toMatchObject({ fiche, parcelle, revision: 2 });
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(3);
+  });
+
+  it.each(parcellesHistoriques)("$crs, $motif : lecture sans dérivation puis correction historique sans écraser l'archive", async ({ crs, vertices, unite, motif }) => {
+    const a = await compte(`site-historique-${crs.slice(5)}-${motif.replace("_", "-")}@example.com`);
+    const fiche = { nom: "Site historique" };
+    const parcelle = { crs, vertices, ...(unite !== undefined ? { units: unite } : {}) };
+    const creation = await a.post(`${API}/sites`).send({ fiche });
+    expect(creation.status).toBe(201);
+    const id = creation.body.id as string;
+    const adresse = `${API}/sites/${id}`;
+    const octets = Buffer.from(`${fichierDeSite(fiche, parcelle, 2)}\n`, "utf8");
+    // Fixture d'un enregistrement antérieur au contrôle d'unité de l'API.
+    await pool.query("UPDATE sites_projet SET revision = 2 WHERE id = $1", [id]);
+    await pool.query("INSERT INTO sites_parcelles (site_id, revision, donnees) VALUES ($1, 2, $2)", [id, JSON.stringify(parcelle)]);
+    await pool.query(
+      "INSERT INTO sites_fichiers (id, site_id, nom, type, taille, contenu) VALUES ($1, $2, 'historique.site.json', 'application/json', $3, $4)",
+      [`archive-${id}`, id, octets.length, octets],
+    );
+    const lireRevision = () => pool.query("SELECT revision, modifie_le FROM sites_projet WHERE id = $1", [id]);
+    const lireParcelles = () => pool.query<{ revision: number; texte: string }>("SELECT revision, donnees::text AS texte FROM sites_parcelles WHERE site_id = $1 ORDER BY revision", [id]);
+    const lireArchives = () => pool.query("SELECT nom, taille, contenu FROM sites_fichiers WHERE site_id = $1", [id]);
+    const avant = { revision: (await lireRevision()).rows, parcelles: (await lireParcelles()).rows, archives: (await lireArchives()).rows };
+    expect(avant.parcelles).toHaveLength(1);
+    expect(avant.archives).toEqual([{ nom: "historique.site.json", taille: octets.length, contenu: octets }]);
+
+    const qualificationParcelle = { etat: "non évaluée", motif, uniteRecue: unite ?? null };
+    const lu = await a.get(adresse);
+    expect(lu.status).toBe(200);
+    expect(lu.body).toMatchObject({ revision: 2, parcelle, position: null, qualificationParcelle });
+    expect(lu.body.parcelle.units).toBe(unite);
+    const exporte = await a.get(`${adresse}/export`);
+    expect(exporte.status).toBe(200);
+    const fichier = JSON.parse(exporte.text);
+    expect(fichier).toMatchObject({ revision: 2, parcelle, contour: null, qualificationParcelle });
+    expect(fichier.parcelle.units).toBe(unite);
+    const sauvegardeSansParcelle = await a.put(adresse).send({ fiche, revisionAttendue: 2 });
+    expect(sauvegardeSansParcelle.status).toBe(400);
+    expect(sauvegardeSansParcelle.body).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif });
+
+    const copie = await a.post(`${adresse}/copie`).send({ fiche: { nom: "Copie historique" } });
+    expect(copie.status).toBe(400);
+    expect(copie.body).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif });
+
+    expect((await lireRevision()).rows).toEqual(avant.revision);
+    expect((await lireParcelles()).rows).toEqual(avant.parcelles);
+    expect((await lireArchives()).rows).toEqual(avant.archives);
+
+    const parcelleCorrigee = { crs, vertices, units: "m" };
+    const correctionPerimee = await a.put(adresse).send({ fiche, parcelle: parcelleCorrigee, revisionAttendue: 1 });
+    expect(correctionPerimee.status).toBe(409);
+    expect(correctionPerimee.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2 });
+    expect((await lireRevision()).rows).toEqual(avant.revision);
+    expect((await lireParcelles()).rows).toEqual(avant.parcelles);
+
+    const correction = await a.put(adresse).send({ fiche, parcelle: parcelleCorrigee, revisionAttendue: 2 });
+    expect(correction.status).toBe(200);
+    expect(correction.body).toMatchObject({ id, revision: 3, parcelle: parcelleCorrigee, position: { hypothese: false } });
+    expect(correction.body).not.toHaveProperty("qualificationParcelle");
+    const { rows: revisions } = await lireParcelles();
+    expect(revisions).toHaveLength(2);
+    expect(revisions[0]).toEqual(avant.parcelles[0]);
+    expect(revisions[1]!.revision).toBe(3);
+    expect(JSON.parse(revisions[1]!.texte)).toMatchObject(parcelleCorrigee);
+    expect((await lireArchives()).rows).toEqual(avant.archives);
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(1);
+
+    if (crs === "EPSG:26191" && unite === "ft") {
+      const ficheRenommee = { nom: "Site historique renommé" };
+      const renommage = await a.put(adresse).send({ fiche: ficheRenommee, parcelle: parcelleCorrigee, revisionAttendue: 3 });
+      expect(renommage.status).toBe(200);
+      const relu = await a.get(adresse);
+      expect(relu.status).toBe(200);
+      expect(relu.body).toMatchObject({ fiche: ficheRenommee, parcelle: parcelleCorrigee, revision: 4 });
+      const exportRenomme = await a.get(`${adresse}/export`);
+      expect(exportRenomme.status).toBe(200);
+      expect(JSON.parse(exportRenomme.text)).toMatchObject({
+        version: VERSION_FICHIER_SITE,
+        revision: relu.body.revision,
+        fiche: ficheRenommee,
+        parcelle: parcelleCorrigee,
+        contour: { properties: { nature: "parcelle" } },
+      });
+      expect((await lireParcelles()).rows).toEqual(revisions);
+      expect((await lireArchives()).rows).toEqual(avant.archives);
+    }
+  });
+
+  it("une reprise de l'étape 01 sans parcelle conserve la parcelle historique du site lié", async () => {
+    const a = await compte("site-parcours-historique@example.com");
+    const projet = await a.post("/projects").send({ code: "S.H", name: "Site historique lié" });
+    expect(projet.status).toBe(201);
+    const adresse = `/projects/${projet.body.id}/steps/1/site/site-projet`;
+    const repriseInitiale = await a.post(adresse).send({});
+    expect(repriseInitiale.status).toBe(201);
+    const id = repriseInitiale.body.site.id as string;
+    const parcelle = { ...parcellesTemoins[0], units: "ft" };
+    await pool.query("INSERT INTO sites_parcelles (site_id, revision, donnees) VALUES ($1, 1, $2)", [id, JSON.stringify(parcelle)]);
+
+    const reprise = await a.post(adresse).send({});
+    expect(reprise.status).toBe(422);
+    expect(reprise.body).toMatchObject({ error: "invalid_site", champs: ["parcelle"], motif: "unite_pied" });
+    const site = await a.get(`${API}/sites/${id}`);
+    expect(site.body).toMatchObject({ revision: 1, parcelle, position: null });
+  });
+
+  it("une Planche ne suit qu'un site à la fois et exige la révision courante pour la rattacher", async () => {
     const a = await compte("site-d@example.com");
-    const s1 = await a.post(`${API}/sites`).send({ fiche: { nom: "Un" }, lien: { genre: "planche", cible: "p1" } });
-    const s2 = await a.post(`${API}/sites`).send({ fiche: { nom: "Deux" }, lien: { genre: "planche", cible: "p1" } });
-    expect((await a.get(`${API}/sites?genre=planche&cible=p1`)).body.sites.map((s: { id: string }) => s.id)).toEqual([s2.body.id]);
-    expect((await a.get(`${API}/sites/${s1.body.id}`)).body.liens).toEqual([]);
+    const lien = { genre: "planche", cible: "p1" };
+    const s1 = await a.post(`${API}/sites`).send({ fiche: { nom: "Un" }, lien });
+    const s2 = await a.post(`${API}/sites`).send({ fiche: { nom: "Deux" }, lien });
+    expect(s1.status).toBe(201);
+    expect(s2.status).toBe(201);
+    const id1 = s1.body.id as string;
+    const id2 = s2.body.id as string;
+    const adresse = `${API}/sites/${id1}`;
+    const listeLiee = `${API}/sites?genre=planche&cible=${lien.cible}`;
+    expect((await a.get(listeLiee)).body.sites).toMatchObject([{ id: id2 }]);
+    const consulte = await a.get(adresse);
+    expect(consulte.body).toMatchObject({ id: id1, revision: 1, liens: [] });
+    const modifie = await a.put(adresse).send({ fiche: { nom: "Un renommé" }, revisionAttendue: 1 });
+    expect(modifie.status).toBe(200);
+    expect(modifie.body).toMatchObject({ revision: 2 });
+    const lireEtat = () => lireEtatRattachement(lien.cible, [id1, id2]);
+    const avant = await lireEtat();
+    expect(avant.liens).toMatchObject([{ site_id: id2 }]);
+
+    for (const revisionAttendue of [undefined, null, "2", 1.5, 0]) {
+      const refus = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue });
+      expect(refus.status, String(revisionAttendue)).toBe(400);
+      expect(refus.body).toMatchObject({ error: "invalid_input", champs: ["revisionAttendue"] });
+      expect(await lireEtat()).toEqual(avant);
+    }
+    const perime = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: consulte.body.revision });
+    expect(perime.status).toBe(409);
+    expect(perime.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2 });
+    expect(perime.body).not.toHaveProperty("motif");
+    expect(await lireEtat()).toEqual(avant);
+
     // Ouvrir un site depuis la Planche le rattache en base : la Planche suit le site ouvert, plus l'ancien.
-    const l = await a.post(`${API}/sites/${s1.body.id}/lien`).send({ lien: { genre: "planche", cible: "p1" } });
+    const l = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: 2 });
     expect(l.status).toBe(200);
-    expect((await a.get(`${API}/sites?genre=planche&cible=p1`)).body.sites.map((s: { id: string }) => s.id)).toEqual([s1.body.id]);
-    expect((await a.post(`${API}/sites/${s1.body.id}/lien`).send({ lien: { genre: "projet", cible: "x" } })).status).toBe(400);
+    expect(l.body).toMatchObject({ id: id1, revision: 2, liens: [lien] });
+    expect((await a.get(listeLiee)).body.sites).toMatchObject([{ id: id1 }]);
+    const apres = await lireEtat();
+    expect(apres.liens).toMatchObject([{ site_id: id1 }]);
+    expect(apres.revisions).toEqual(avant.revisions);
+    const refusProjet = await a.post(`${adresse}/lien`).send({ lien: { genre: "projet", cible: "x" }, revisionAttendue: 2 });
+    expect(refusProjet.status).toBe(400);
+    expect(refusProjet.body).toMatchObject({ error: "invalid_input", champs: ["lien"] });
+    expect(await lireEtat()).toEqual(apres);
+  });
+
+  it("un site historique incohérent ne remplace pas le rattachement, même avec la révision courante", async () => {
+    const a = await compte("site-lien-historique@example.com");
+    const lien = { genre: "planche", cible: "brouillon" };
+    const actif = await a.post(`${API}/sites`).send({ fiche: { nom: "Site rattaché" }, lien });
+    expect(actif.status).toBe(201);
+    const parcelle = { ...parcellesTemoins[0], units: "m" };
+    const candidat = await a.post(`${API}/sites`).send({ fiche: { nom: "Site consulté" }, parcelle });
+    expect(candidat.status).toBe(201);
+    const id = candidat.body.id as string;
+    const adresse = `${API}/sites/${id}`;
+    const consulte = await a.get(adresse);
+    expect(consulte.body).toMatchObject({ revision: 1, parcelle, position: { hypothese: false }, liens: [] });
+
+    // La fixture expose une révision historique incohérente entre la lecture et la demande de lien.
+    const parcelleHistorique = { ...parcelle, units: "ft" };
+    await pool.query("UPDATE sites_projet SET revision = 2 WHERE id = $1", [id]);
+    await pool.query("INSERT INTO sites_parcelles (site_id, revision, donnees) VALUES ($1, 2, $2)", [id, JSON.stringify(parcelleHistorique)]);
+    const lireEtat = () => lireEtatRattachement(lien.cible, [actif.body.id, id]);
+    const avant = await lireEtat();
+    expect(avant.liens).toMatchObject([{ site_id: actif.body.id }]);
+    const perime = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: consulte.body.revision });
+    expect(perime.status).toBe(409);
+    expect(perime.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2, motif: "unite_pied" });
+    expect(await lireEtat()).toEqual(avant);
+
+    const incoherent = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: 2 });
+    expect(incoherent.status).toBe(400);
+    expect(incoherent.body).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif: "unite_pied" });
+    expect(await lireEtat()).toEqual(avant);
+    const relu = await a.get(adresse);
+    expect(relu.body).toMatchObject({ revision: 2, parcelle: parcelleHistorique, position: null, liens: [] });
   });
 
   it("isolation : un autre compte ne voit ni ne sauvegarde le site ; sans session : 401", async () => {
@@ -111,5 +369,86 @@ describe("Sites de projet — API /sites/api", () => {
     expect((await a.get(`${API}/sites/${id}`)).body.observations.nord).toEqual({ valeur: 20, source: "plan" });
     const b = await compte("site-h@example.com");
     expect((await b.post(`/projects/${pid}/steps/1/site/site-projet`).send({})).status).toBe(404);
+  });
+
+  it.each(parcellesTemoins)("étape 01 : $crs exige le mètre déclaré dans la parcelle native", async ({ crs, vertices }) => {
+    const a = await compte(`site-etape-unites-${crs.slice(5)}@example.com`);
+    const creation = await a.post("/projects").send({ code: "P.UNITES", name: "Projet Site" });
+    expect(creation.status).toBe(201);
+    const pid = creation.body.id as string;
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const coordonnee = ([x, y]: readonly [number, number]) => ({ x, y, frame: "cadastral", crs, unit: "m" });
+    const parcelle = {
+      crs,
+      sourceCrs: null,
+      sommets: vertices.map((sommet, i) => ({ id: `S${i + 1}`, cadastral: coordonnee(sommet) })),
+      origineLocale: coordonnee(vertices[0]),
+      aire: null,
+      aireOfficielle: null,
+    };
+    // La projection native lit la déclaration du fichier dans champs.units.
+    const enregistrerParcelleNative = (unite: string | undefined) => pool.query(
+      "INSERT INTO atelier_site (project_id, parcelle) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET parcelle = EXCLUDED.parcelle",
+      [pid, JSON.stringify({ ...parcelle, champs: unite === undefined ? {} : { units: unite } })],
+    );
+
+    const refuserReprise = async ({ unite, motif }: (typeof unitesIncompatibles)[number]) => {
+      await enregistrerParcelleNative(unite);
+      const refus = await a.post(adresse).send({});
+      expect(refus.status, motif).toBe(422);
+      expect(refus.body, motif).toMatchObject({ error: "invalid_site", champs: ["parcelle"], motif });
+    };
+    for (const cas of unitesIncompatibles) await refuserReprise(cas);
+    expect((await a.get(adresse)).body).toEqual({ site: null });
+
+    await enregistrerParcelleNative("m");
+    const enregistre = await a.post(adresse).send({});
+    expect(enregistre.status).toBe(201);
+    const id = enregistre.body.site.id as string;
+    const adresseSite = `${API}/sites/${id}`;
+    const parcelleMetrique = { crs, units: "m", vertices };
+    const site = await a.get(adresseSite);
+    expect(site.body).toMatchObject({ parcelle: parcelleMetrique, position: { hypothese: false }, revision: 1 });
+
+    const nord = { valeur: 20, source: "plan" };
+    const declaration = await a.put(adresseSite).send({
+      revisionAttendue: 1,
+      fiche: site.body.fiche,
+      parcelle: parcelleMetrique,
+      observations: { nord },
+    });
+    expect(declaration.status).toBe(200);
+    const siteDejaLie = { id, parcelle: parcelleMetrique, observations: { nord }, revision: 2, liens: [{ genre: "projet", cible: pid }] };
+    expect(declaration.body).toMatchObject(siteDejaLie);
+    for (const cas of unitesIncompatibles) {
+      await refuserReprise(cas);
+      const site = await a.get(adresseSite);
+      expect(site.body, cas.motif).toMatchObject(siteDejaLie);
+      expect((await a.get(adresse)).body, cas.motif).toMatchObject({ site: { id, revision: 2 } });
+    }
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(1);
+  });
+
+  it("étape 01 : préserve la reprise documentaire d'un autre CRS", async () => {
+    const a = await compte("site-documentaire@example.com");
+    const creation = await a.post("/projects").send({ code: "P.DOC", name: "Site documentaire" });
+    expect(creation.status).toBe(201);
+    const pid = creation.body.id as string;
+    const crs = "EPSG:2056";
+    const vertices = parcellesTemoins[1].vertices;
+    const coordonnee = ([x, y]: readonly [number, number]) => ({ x, y, frame: "cadastral", crs, unit: "m" });
+    const parcelle = {
+      crs, sourceCrs: null, aire: null, aireOfficielle: null,
+      sommets: vertices.map((sommet, i) => ({ id: `S${i + 1}`, cadastral: coordonnee(sommet) })),
+      origineLocale: coordonnee(vertices[0]),
+      champs: { units: 42 },
+    };
+    await pool.query("INSERT INTO atelier_site (project_id, parcelle) VALUES ($1, $2)", [pid, JSON.stringify(parcelle)]);
+
+    const reprise = await a.post(`/projects/${pid}/steps/1/site/site-projet`).send({});
+    expect(reprise.status).toBe(201);
+    const lu = await a.get(`${API}/sites/${reprise.body.site.id}`);
+    expect(lu.body).toMatchObject({ parcelle: { crs, units: "42", vertices }, position: null });
+    expect(lu.body).not.toHaveProperty("qualificationParcelle");
   });
 });
