@@ -12,6 +12,7 @@ import {
   type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
 import { useAuth } from "../../../lib/auth-context";
+import { Icon } from "../../../components/Icon";
 import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
 import { globeInitial } from "./etat-globe";
@@ -98,45 +99,43 @@ function SelecteurFamille({
   famille: number;
   choisir: (index: number) => void;
 }) {
-  const [famillesOuvertes, setFamillesOuvertes] = useState(false);
-  const boutonFamilles = useRef<HTMLButtonElement>(null);
+  // Règle du 22.12.2026 : la liste des familles est une section pliée par défaut, son résumé dit la famille courante.
+  // Sur écran étroit, choisir une famille la replie (la scène redevient visible) ; Échap la replie aussi.
+  const liste = useRef<HTMLDetailsElement>(null);
   function fermerFamilles() {
-    setFamillesOuvertes(false);
-    if (boutonFamilles.current?.getClientRects().length)
-      boutonFamilles.current.focus();
+    const d = liste.current;
+    if (!d?.open) return;
+    d.open = false;
+    d.querySelector("summary")?.focus();
   }
   return (
     <aside
       className="as-familles"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && famillesOuvertes) fermerFamilles();
+        if (e.key === "Escape") fermerFamilles();
       }}
     >
-      <button
-        ref={boutonFamilles}
-        className="as-familles-bascule"
-        aria-expanded={famillesOuvertes}
-        aria-controls="as-liste-familles"
-        onClick={() => setFamillesOuvertes((v) => !v)}
-      >
-        Familles d’analyse{" "}
-        <span aria-hidden="true">{famillesOuvertes ? "▴" : "▾"}</span>
-      </button>
-      <div id="as-liste-familles" data-ouvert={famillesOuvertes}>
-        <h2>Familles d’analyse</h2>
-        {familles.map((f, i) => (
-          <button
-            key={f}
-            aria-pressed={i === famille}
-            onClick={() => {
-              choisir(i);
-              fermerFamilles();
-            }}
-          >
-            {String(i + 1).padStart(2, "0")} · {f}
-          </button>
-        ))}
-      </div>
+      <details ref={liste} className="as-section-pliee" data-analyser-section="familles">
+        <summary>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">Familles d’analyse</span>
+          <span className="as-section-ligne as-section-ligne-entiere">{String(famille + 1).padStart(2, "0")} · {familles[famille]}</span>
+        </summary>
+        <div id="as-liste-familles" className="as-section-corps">
+          {familles.map((f, i) => (
+            <button
+              key={f}
+              aria-pressed={i === famille}
+              onClick={() => {
+                choisir(i);
+                if (window.matchMedia("(max-width: 850px)").matches) fermerFamilles();
+              }}
+            >
+              {String(i + 1).padStart(2, "0")} · {f}
+            </button>
+          ))}
+        </div>
+      </details>
     </aside>
   );
 }
@@ -666,9 +665,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               )}
             </section>
             <aside>
-              <h2>Paramètres</h2>
-              <p>{liaisons.sources.length} références retenues</p>
-              <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
+              <SectionPliee titre="Paramètres" entier data-analyser-section="parametres"
+                resume={`${liaisons.sources.length.toLocaleString("fr-FR")} références retenues`}>
+                <p>{liaisons.sources.length.toLocaleString("fr-FR")} références retenues</p>
+                <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
+              </SectionPliee>
             </aside>
           </div>
         )}
