@@ -80,6 +80,14 @@ async function charger(page) {
 const resume = (page) => page.locator("[data-etages-resume]").innerText();
 const valeurs = async (page) => ((await page.locator("[data-etage-valeurs]").getAttribute("data-etage-valeurs")) ?? "").split(";").map(Number);
 
+/** Vise le sol du local de R+2, 6 m au-dessus de sa vraie place avec un écart de 3 m. */
+const viserHaut = async (page) => {
+  const p = await page.evaluate(() => window.fadiPlanche.versEcran({ x: 3, y: 3, z: 12 }));
+  const b = await page.locator("[data-planche-vue]").boundingBox();
+  return { x: b.x + p.x, y: b.y + p.y };
+};
+const pris = (page) => page.locator("[data-etage-pastille][aria-pressed=true] b").allInnerTexts().then((x) => x.join());
+
 async function souris() {
   const { c, page, erreurs } = await ouvrir(1280, false);
   const l = "1280 px";
@@ -105,6 +113,10 @@ async function souris() {
   check(`${l} : écart de départ = hauteur d'étage déclarée (3 m)`, Number(await page.locator("[data-etages-ecart]").getAttribute("data-etages-ecart")) === 3);
   check(`${l} : les deux accès montrent la vue active`, (await page.locator("[data-planche-etages]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-planche-menu-bandeau=vues]").getAttribute("data-actif")) !== null);
 
+  const haut = await viserHaut(page);
+  await page.mouse.click(haut.x, haut.y);
+  await page.waitForTimeout(300);
+  check(`${l} : cliquer l'étage lui-même le prend`, (await pris(page)) === "R+2", await pris(page));
   await pastilles.nth(1).click();
   const plat = page.locator("[data-etage-poignee=plat]");
   const b = await plat.boundingBox();
@@ -205,6 +217,10 @@ async function doigt() {
   for (let i = 0; i < 3; i++) check(`${l} : pastille ${i + 1} libre sous le doigt`, await libre(pastilles.nth(i)));
   await etages.scrollIntoViewIfNeeded();
   check(`${l} : vue éclatée, « Vues » et « Étages » restent à portée`, (await libre(vues)) && (await libre(etages)));
+  const haut = await viserHaut(page);
+  await page.touchscreen.tap(haut.x, haut.y);
+  await page.waitForTimeout(300);
+  check(`${l} : toucher l'étage lui-même le prend`, (await pris(page)) === "R+2", await pris(page));
   await pastilles.nth(1).tap();
   const plat = page.locator("[data-etage-poignee=plat]");
   await plat.waitFor();
