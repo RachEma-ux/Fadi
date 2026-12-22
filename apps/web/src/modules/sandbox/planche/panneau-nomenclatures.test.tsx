@@ -38,6 +38,10 @@ it("F11 · export HTML et Markdown à côté du CSV : mêmes lignes et mêmes no
   const modele=ajouterRectangle(modeleVide(),v3(0,0,0),v3(2,0,0),v3(0,3,0)).modele;
   const panneau=renderToStaticMarkup(createElement(PanneauNomenclatures,{onglet:"matieres",modele,portee:"tout",
     selection:[],chemin:[],visible:undefined,nombreChoisis:0,onPortee:vi.fn(),onMontrer:vi.fn(),onExporter:vi.fn()}));
+  // À 390 px, les trois exports tiennent sur une ligne : barre souple (retour à la ligne seulement faute de place).
+  const barre = panneau.slice(panneau.indexOf("data-planche-f11-exports"));
+  expect(panneau).toContain('<div class="planche-debit-barre" role="toolbar" aria-label="Exporter la nomenclature" data-planche-f11-exports="true">');
+  expect(barre.slice(0, barre.indexOf("</div>"))).toMatch(/data-planche-f11-csv[\s\S]*data-planche-f11-html[\s\S]*data-planche-f11-markdown/);
   for (const [attribut, icone] of [["csv","file-type-csv"],["html","file-type-html"],["markdown","file-description"]] as const) {
     expect(panneau).toMatch(new RegExp(`data-planche-f11-${attribut}[^>]*>[\\s\\S]*?${icone}`));
   }

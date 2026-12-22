@@ -41,8 +41,9 @@ export class Traducteur {
   private exact = new Map<string, string>();
   private motifs: Motif[] = [];
   private cache = new Map<string, string | null>();
-  /** Textes produits (différents de leur source) : relus, ils ressortent tels quels. */
-  private sorties = new Set<string>();
+  // Aucune mémoire des textes produits (relecture de la pile des extensions, P2-1) : une sortie peut être aussi un texte
+  // français (« Location » après « Emplacement ») ou un nombre français (« 12,345 m »). L'idempotence est tenue par
+  // l'appelant, nœud par nœud (`dom.ts` : valeur écrite retenue par nœud et par attribut, jamais retraduite).
 
   constructor(dico: Dictionnaire) {
     for (const [fr, en] of Object.entries(dico)) {
@@ -129,17 +130,15 @@ export class Traducteur {
 
   /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
   traduire(texte: string): string {
-    if (!/[A-Za-zÀ-ÿ0-9]/.test(texte) || this.sorties.has(texte)) return texte;
+    if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;
     const c = this.cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
     const coeur = normaliser(m[2]!);
     const tr = /[A-Za-zÀ-ÿ]/.test(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
     const res = tr === null ? null : `${m[1]}${tr}${m[3]}`;
-    if (this.cache.size > 20000) { this.cache.clear(); this.sorties.clear(); }
+    if (this.cache.size > 20000) this.cache.clear();
     this.cache.set(texte, res);
-    const sortie = res ?? decimales(texte);
-    if (sortie !== texte) this.sorties.add(sortie);
-    return sortie;
+    return res ?? decimales(texte);
   }
 }

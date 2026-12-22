@@ -37,3 +37,12 @@ describe("tableau exporté en Markdown", () => {
     expect(md).toContain("| Total | 1246,75 | 5 | 3 |");
   });
 });
+
+describe("notes sous le tableau", () => {
+  it("rendues après le tableau, échappées, en HTML comme en Markdown", () => {
+    const t2 = { ...tableau, notes: ["1 ligne non évaluée : <Plateau> | étiré"] };
+    expect(tableauHtml(t2)).toContain("</table>\n<p>1 ligne non évaluée : &lt;Plateau&gt; | étiré</p>");
+    expect(tableauMarkdown(t2).trimEnd().endsWith("1 ligne non évaluée : \\<Plateau\\> \\| étiré")).toBe(true);
+    expect(tableauHtml(tableau)).not.toContain("<p>");
+  });
+});

@@ -72,12 +72,22 @@ describe("traduction de l'interface (D-163)", () => {
     expect(d.traduire("Mur · 1\u202f000")).toBe("Wall · 1,000");
   });
 
-  it("relecture T12, P3-3 : idempotente, un texte produit relu ressort tel quel", () => {
-    for (const fr of ["Aucun texte connu 1\u202f000 et 12\u00a0345,5", "x 4,81 · y 7,46 m", "Valeur 1\u202f234,5"]) {
-      const une = t.traduire(fr);
-      expect(t.traduire(une)).toBe(une);
-      expect(t.traduire(t.traduire(une))).toBe(une);
+  it("pile des extensions, P2-1 : aucune mémoire des sorties, un texte français est traduit quel que soit l'ordre d'affichage", () => {
+    const d = new Traducteur(dico as Record<string, string>);
+    const couples: readonly (readonly [string, string, string])[] = [
+      ["Emplacement", "Location", "Rental"], ["Coulage", "Pour", "For"], ["Clôturer", "Close", "Closed"],
+      ["Panoramique", "Pan", "Roof plane"], ["Fichiers", "Files", "Lines"], ["Importer IFC", "Import IFC", "IFC import"],
+    ];
+    for (const [fr, sortie, ensuite] of couples) {
+      expect(d.traduire(fr)).toBe(sortie);
+      // Le même texte, cette fois français : sa propre traduction, jamais la sortie précédente gardée telle quelle.
+      expect(d.traduire(sortie)).toBe(ensuite);
     }
+    // Nombres à milliers : « 12 345 m » donne « 12,345 m » ; la longueur française « 12,345 m » donne ensuite « 12.345 m ».
+    expect(t.traduire("Longueur 12\u202f345 m")).toBe("Longueur 12,345 m");
+    expect(t.traduire("Longueur 12,345 m")).toBe("Longueur 12.345 m");
+    expect(t.traduire("Valeur 1\u202f000")).toBe("Valeur 1,000");
+    expect(t.traduire("Valeur 1,000")).toBe("Valeur 1.000");
   });
 
   it("nombres décimaux d'un texte inconnu passés au point", () => {

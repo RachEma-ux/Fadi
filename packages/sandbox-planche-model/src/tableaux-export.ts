@@ -13,6 +13,8 @@ export interface TableauExport {
   readonly lignes: readonly (readonly CelluleExport[])[];
   /** Dernière ligne (total) rendue à part dans le HTML, comme dans le panneau. */
   readonly total?: readonly CelluleExport[];
+  /** Phrases sous le tableau (ce qui n'y figure pas et pourquoi), échappées comme les cellules. */
+  readonly notes?: readonly string[];
 }
 
 const echapperHtml = (v: CelluleExport): string => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -39,6 +41,7 @@ export function tableauHtml(t: TableauExport): string {
     `<tbody>${t.lignes.map((l) => ligne(l, "td")).join("")}</tbody>`,
     ...(t.total ? [`<tfoot>${ligne(t.total, "td")}</tfoot>`] : []),
     "</table>",
+    ...(t.notes ?? []).map((n) => `<p>${echapperHtml(n)}</p>`),
     "</body>",
     "</html>",
     "",
@@ -58,6 +61,7 @@ export function tableauMarkdown(t: TableauExport): string {
     `|${t.entetes.map(() => "---").join("|")}|`,
     ...t.lignes.map(ligne),
     ...(t.total ? [ligne(t.total)] : []),
+    ...(t.notes?.length ? ["", ...t.notes.map(echapperMarkdown)] : []),
     "",
   ].join("\n");
 }

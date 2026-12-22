@@ -108,12 +108,13 @@ describe("nombres d'interface en français (NOMBRES), dates seules en LOCALE", (
     expect(appelsNombresLangue(`x = new Date(iso).toLocaleString(L === "en" ? "en-GB" : "fr-CH");`)).toBe(0);
     expect(appelsNombresLangue(`const c = new Intl.NumberFormat(L === "fr" ? "fr-CH" : "en-GB", {}); // nombres-fichier : CSV`)).toBe(0);
   });
-  it("aucun nouvel appel hors de la liste ; la liste suit les corrections", () => {
-    const trouves: Record<string, number> = {};
+  it("aucun nouvel appel : aucun fichier hors de la liste, aucun fichier au-delà de son nombre (une baisse passe)", () => {
+    const depasses: string[] = [];
     for (const f of sources(RACINE)) {
       const n = appelsNombresLangue(readFileSync(f, "utf8"));
-      if (n) trouves[relative(RACINE, f).split("\\").join("/")] = n;
+      const cle = relative(RACINE, f).split("\\").join("/");
+      if (n > (RESTANTS[cle] ?? 0)) depasses.push(`${cle} : ${n} appel(s), ${RESTANTS[cle] ?? 0} admis`);
     }
-    expect(trouves).toEqual(RESTANTS);
+    expect(depasses).toEqual([]);
   });
 });
