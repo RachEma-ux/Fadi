@@ -89,7 +89,7 @@ try {
     await groupe.getByText("Segment rattaché à la révision enregistrée.", { exact: true }).waitFor();
     assert.deepEqual(envoi, { revisionEtude: 1, producteur: "00", sourceId: "planche-1", incarnationSource: INCARNATION, revisionSource: "3", objetId: "e1" });
     await scenarios.getByRole("table").getByText("planche-1 · r3", { exact: true }).waitFor();
-    await scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4.5 ; 0 ; 0)").or(scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4,5 ; 0 ; 0)")).waitFor();
+    await scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4,5 ; 0 ; 0)").waitFor();
     await scenarios.getByText("1 segment rattaché à la révision 1", { exact: true }).waitFor();
     assert.equal(await scenarios.getByText("L’auteur de la source n’est plus disponible.", { exact: true }).count(), 0);
     await capture("scenarios-depliee");

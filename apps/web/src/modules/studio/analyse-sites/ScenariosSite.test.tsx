@@ -19,6 +19,7 @@ describe("ScenariosSite", () => {
   it("écrit les points dans le repère natif, sans troisième coordonnée inventée", () => {
     expect(textePoint({ x: 1, y: 2 })).toBe("(1 ; 2)");
     expect(textePoint({ x: 1, y: 2, z: 3 })).toBe("(1 ; 2 ; 3)");
+    expect(textePoint({ x: 4.5, y: 0 })).toBe("(4,5 ; 0)");
   });
 
   it("est pliée par défaut et refuse le rattachement d’un brouillon modifié", () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
 import { MESSAGES_SCENARIOS as M } from "./messages-scenarios";
 import "./scenarios.css";
 
@@ -24,7 +25,7 @@ export interface Recu {
 }
 type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
 
-const nombre = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+const nombre = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 export const textePoint = (p: Point) => `(${[p.x, p.y, ...(p.z === undefined ? [] : [p.z])].map(v => nombre.format(v)).join(" ; ")})`;
 
 /** Résumé d'une ligne de la section pliée. */
