@@ -10340,6 +10340,136 @@
   }
 }
 
+/* A16b : préparation et lecture d'un parcours dans le même dialogue de visite. */
+.sandbox-planche [data-planche-visite="parcours"] .planche-visite-panneau {
+  width: min(370px, calc(100% - var(--colonne-l) - 32px));
+}
+.sandbox-planche .planche-visite-panneau .planche-parcours-principal:not(:disabled) {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-visite-panneau .planche-parcours-principal:not(:disabled) .sandbox-picto {
+  color: inherit;
+}
+.sandbox-planche .planche-parcours {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sandbox-planche .planche-parcours label {
+  margin: 0;
+}
+.sandbox-planche .planche-parcours input,
+.sandbox-planche .planche-parcours select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+}
+.sandbox-planche .planche-parcours-ajout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-etapes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: parcours-etape;
+}
+.sandbox-planche .planche-parcours-etapes li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  counter-increment: parcours-etape;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-parcours-etapes li::before {
+  content: counter(parcours-etape);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-parcours-etapes small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sandbox-planche .planche-parcours-etapes small > span + span::before {
+  content: "· ";
+}
+.sandbox-planche .planche-parcours-etapes li[aria-current="step"] {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-survol, rgba(31, 122, 87, 0.12));
+}
+.sandbox-planche .planche-parcours-etapes li[data-refuse="true"] {
+  border-color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-parcours-actions-etape,
+.sandbox-planche .planche-parcours footer,
+.sandbox-planche .planche-parcours-motif {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-actions-etape {
+  justify-content: end;
+}
+.sandbox-planche .planche-parcours-actions-etape button,
+.sandbox-planche .planche-parcours-lecture button {
+  min-width: 44px;
+}
+.sandbox-planche .planche-parcours-lecture {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours footer {
+  justify-content: end;
+  padding-top: 8px;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-parcours button:disabled,
+.sandbox-planche .planche-parcours button[aria-disabled="true"] {
+  opacity: 0.58;
+}
+.sandbox-planche .planche-parcours-motif {
+  color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-parcours p svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+@media (max-width: 760px) {
+  .sandbox-planche [data-planche-visite="parcours"] .planche-visite-panneau {
+    width: auto;
+    max-height: min(calc(100% - 16px), 66dvh);
+  }
+  /* Trois boutons sur une ligne à 390 px, cibles de 44 px de haut gardées. */
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer,
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer button {
+    gap: 4px;
+  }
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer button {
+    padding-inline: 5px;
+  }
+}
+
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
   display: flex;

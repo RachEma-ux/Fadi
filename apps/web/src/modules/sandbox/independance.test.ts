@@ -52,11 +52,12 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // ADR-MOTEUR3D-02, A6 : le lecteur autonome n'emporte que la scène commune et WebGL2.
         if (f === join(RACINE, "planche", "lecteur-presentation.tsx")
           && (c === "lib/moteur-3d/lecteur-scene" || c === "lib/moteur-3d/webgl2")) continue;
-        // A12 : le panneau de visite consomme la navigation immersive pure.
-        if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
-        // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau.
+        // A12 et A16b : navigation et lecture communes aux deux panneaux de visite.
+        if ((f === join(RACINE, "planche", "visite-immersive.tsx") || f === join(RACINE, "planche", "designer-visite.tsx"))
+          && (c === "lib/moteur-3d/navigation-immersive" || c === "lib/moteur-3d/lecture-immersive")) continue;
+        // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau ; A16b : l'aperçu d'un parcours passe par le lecteur commun.
         if (f === join(RACINE, "planche", "vue-planche.ts")
-          && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu")) continue;
+          && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu" || c === "lib/moteur-3d/lecteur-scene")) continue;
         // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
         if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
           .some((nom) => f === join(RACINE, "planche", nom))) continue;

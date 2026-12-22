@@ -8,6 +8,62 @@ import { declarerTextesAnglais, LANGUE, type Langue } from "../../lib/i18n";
 export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
+// A16b : préparation d'un parcours de visite, français source et anglais repris de lib/i18n/en.json (D-163).
+const FR_PARCOURS = {
+  "planche.visite.designer.preparer": "Préparer un parcours",
+  "planche.visite.designer.titre-apercu": "Aperçu du parcours",
+  "planche.visite.designer.nom": "Nom du parcours",
+  "planche.visite.designer.local": "Local à ajouter",
+  "planche.visite.designer.ajouter": "Ajouter le local",
+  "planche.visite.designer.etapes": "Étapes du parcours",
+  "planche.visite.designer.aucune": "Aucune étape",
+  "planche.visite.designer.monter": "Monter cette étape",
+  "planche.visite.designer.descendre": "Descendre cette étape",
+  "planche.visite.designer.retirer": "Retirer cette étape",
+  "planche.visite.designer.apercu": "Prévisualiser",
+  "planche.visite.designer.enregistrer": "Enregistrer",
+  "planche.visite.designer.annuler": "Annuler",
+  "planche.visite.designer.revenir": "Retour à la préparation",
+  "planche.visite.designer.suivant": "Étape suivante du parcours",
+  "planche.visite.designer.precedent": "Étape précédente du parcours",
+  "planche.visite.designer.suspendue": "Lecture en pause",
+  "planche.visite.designer.incomplet": "Ajoutez un départ et une destination.",
+  "planche.visite.designer.revision": "La géométrie a changé. Revérifiez les passages.",
+  "planche.visite.designer.enregistre": "Parcours enregistré.",
+  "planche.visite.designer.echec": "Le parcours n’a pas pu être enregistré.",
+  "planche.visite.designer.reverifier": "Revérifier les passages",
+  "planche.visite.designer.position": "Étape {rang} sur {total}",
+  "planche.visite.designer.sans-local": "Aucun local dans cette Planche. Quittez la visite, sélectionnez une face de sol, puis « Créer un local ».",
+  "planche.visite.designer.arrivee": "Arrivée",
+};
+const EN_PARCOURS: Record<keyof typeof FR_PARCOURS, string> = {
+  "planche.visite.designer.preparer": "Prepare a route",
+  "planche.visite.designer.titre-apercu": "Route preview",
+  "planche.visite.designer.nom": "Route name",
+  "planche.visite.designer.local": "Room",
+  "planche.visite.designer.ajouter": "Add room",
+  "planche.visite.designer.etapes": "Route stops",
+  "planche.visite.designer.aucune": "No stops",
+  "planche.visite.designer.monter": "Move this stop up",
+  "planche.visite.designer.descendre": "Move this stop down",
+  "planche.visite.designer.retirer": "Remove this stop",
+  "planche.visite.designer.apercu": "Preview",
+  "planche.visite.designer.enregistrer": "Save",
+  "planche.visite.designer.annuler": "Cancel",
+  "planche.visite.designer.revenir": "Back to editing",
+  "planche.visite.designer.suivant": "Next stop",
+  "planche.visite.designer.precedent": "Previous stop",
+  "planche.visite.designer.suspendue": "Playback paused",
+  "planche.visite.designer.incomplet": "Add a start and destination.",
+  "planche.visite.designer.revision": "The geometry changed. Check the connections again.",
+  "planche.visite.designer.enregistre": "Route saved.",
+  "planche.visite.designer.echec": "The route could not be saved.",
+  "planche.visite.designer.reverifier": "Check connections again",
+  "planche.visite.designer.position": "Stop {rang} of {total}",
+  "planche.visite.designer.sans-local": "This Planche has no rooms. Exit the tour, select a floor face, then choose “Create a room”.",
+  "planche.visite.designer.arrivee": "Destination",
+};
+
 // D-163 : libellés de la toiture (F07.8a-b), français source et anglais repris de lib/i18n/en.json.
 const FR_TOITURE_V8 = {
   "planche.toiture.type.quatre-pans": "Quatre pans",
@@ -93,6 +149,7 @@ const EN_TOITURE_V8: Record<keyof typeof FR_TOITURE_V8, string> = {
 };
 
 const FR = {
+  ...FR_PARCOURS,
   ...FR_TOITURE_V8,
   "planche.percages-bois.titre": "Quincaillerie et perçages",
   "planche.percages-bois.source": "Référence de quincaillerie",
@@ -9979,6 +10036,7 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  ...EN_PARCOURS,
   ...EN_TOITURE_V8,
   "planche.percages-bois.titre": "Hardware and drilling",
   "planche.percages-bois.source": "Hardware reference",

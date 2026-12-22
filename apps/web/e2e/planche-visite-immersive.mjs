@@ -1,5 +1,5 @@
 /**
- * A12 : visite native de deux locaux raccordés par une porte et d'un local isolé.
+ * A12 et A16b : visites natives, préparation d'un parcours et sauvegarde de sa liste ordonnée.
  * Le témoin est enregistré dans la Planche du compte de recette par l'API publique,
  * puis ouvert depuis le menu normal. Aucun remplacement du graphe ou du rendu.
  * BASE_URL=http://localhost:3001 node apps/web/e2e/planche-visite-immersive.mjs
@@ -16,7 +16,7 @@ const OUT = process.env.OUT ?? "atelier-captures/planche-visite-immersive";
 const ORIGINE = new URL(BASE).origin;
 mkdirSync(OUT, { recursive: true });
 
-const { ajouterNiveau, modifierSolFini, ajouterRectangle, creerLocal, modeleVide, poserMurs, poserBaie, v3 } =
+const { ajouterNiveau, modifierSolFini, ajouterRectangle, creerLocal, modeleVide, poserMurs, poserBaie, poserEscalier, construireGrapheVisite, v3 } =
   await tsImport("@parcours/sandbox-planche-model", import.meta.url);
 function valeur(resultat) {
   assert(resultat.ok, JSON.stringify(resultat));
@@ -26,8 +26,8 @@ function valeur(resultat) {
 function temoin() {
   const niveau = valeur(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
   let modele = valeur(modifierSolFini(niveau.modele, niveau.id, 0)).modele;
-  function local(numero, nom, x) {
-    const sol = ajouterRectangle(modele, v3(x, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele;
+  function local(numero, nom, x, z = 0) {
+    const sol = ajouterRectangle(modele, v3(x, 0, z), v3(4, 0, 0), v3(0, 4, 0)).modele;
     const face = Object.keys(sol.racine.faces).find((id) => !modele.racine.faces[id]);
     assert(face, "Face du local de recette");
     const l = valeur(creerLocal(sol, face, { numero, nom, hauteur: 3 }));
@@ -36,22 +36,41 @@ function temoin() {
   }
   const depart = local("A", "Hall", 0);
   const arrivee = local("B", "Atelier", 4.2);
-  const isole = local("C", "Réserve", 12);
+  const isole = local("C", "Réserve", 24);
   const mur = valeur(poserMurs(modele, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
   modele = valeur(poserBaie(mur.modele, mur.ids[0], {
     genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche",
   })).modele;
-  return { modele, niveau: niveau.id, depart, arrivee, isole };
+  const haut = valeur(ajouterNiveau(modele, { nom: "Étage de la recette", altitude: 3, hauteur: 3 }));
+  modele = valeur(modifierSolFini(haut.modele, haut.id, 0)).modele;
+  const galerie = local("D", "Galerie", 12.2, 3);
+  modele = valeur(poserEscalier(modele, v3(8.2, 2, 0), v3(12.2, 2, 0), {
+    depart: niveau.id, arrivee: haut.id, largeur: 1, contremarches: 15, paillasse: 0.2,
+  })).modele;
+  const graphe = construireGrapheVisite(modele);
+  assert(graphe.liaisons.some((l) => l.genre === "escalier" && [l.de, l.vers].includes(galerie) && [l.de, l.vers].includes(arrivee)),
+    "Le témoin comporte un escalier qualifié de l’atelier à la galerie");
+  return { modele, niveau: niveau.id, depart, arrivee, isole, haut: haut.id, galerie };
 }
 
 const LANGUES = [
   {
     langue: "fr", titre: "Visite virtuelle", guidee: "Guidée", avancer: "Avancer",
     inaccessible: "La destination est inaccessible.", pause: "Mettre en pause", reprendre: "Reprendre",
+    preparer: "Préparer un parcours", nomParcours: "Nom du parcours", aucuneEtape: "Aucune étape", troisieme: "Étape 3 sur 3, Galerie", sansLocal: /Aucun local dans cette Planche/, ajouter: "Ajouter le local", etapes: "Étapes du parcours",
+    monter: "Monter cette étape", descendre: "Descendre cette étape", retirer: "Retirer cette étape",
+    previsualiser: "Prévisualiser", revenir: "Retour à la préparation", suivant: "Étape suivante du parcours",
+    precedent: "Étape précédente du parcours", enregistrer: "Enregistrer", enregistre: "Parcours enregistré.",
+    revision: "La géométrie a changé. Revérifiez les passages.", reverifier: "Revérifier les passages",
   },
   {
     langue: "en", titre: "Virtual tour", guidee: "Guided", avancer: "Move forward",
     inaccessible: "The destination cannot be reached.", pause: "Pause", reprendre: "Resume",
+    preparer: "Prepare a route", nomParcours: "Route name", aucuneEtape: "No stops", troisieme: "Stop 3 of 3, Galerie", sansLocal: /This Planche has no rooms/, ajouter: "Add room", etapes: "Route stops",
+    monter: "Move this stop up", descendre: "Move this stop down", retirer: "Remove this stop",
+    previsualiser: "Preview", revenir: "Back to editing", suivant: "Next stop",
+    precedent: "Previous stop", enregistrer: "Save", enregistre: "Route saved.",
+    revision: "The geometry changed. Check the connections again.", reverifier: "Check connections again",
   },
 ];
 const ECRANS = [
@@ -66,12 +85,13 @@ const etat = (page) => page.evaluate(() => {
 });
 
 async function recette(browser, profil) {
-  const context = await browser.newContext({
+  const optionsContexte = {
     viewport: { width: profil.width, height: profil.height },
     deviceScaleFactor: 1, hasTouch: profil.tactile, isMobile: profil.tactile,
     locale: profil.langue === "en" ? "en-GB" : "fr-CH",
     reducedMotion: profil.tactile ? "reduce" : "no-preference",
-  });
+  };
+  const context = await browser.newContext(optionsContexte);
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
@@ -96,68 +116,79 @@ async function recette(browser, profil) {
     const vue = page.locator("[data-planche-vue]");
     await vue.locator("canvas").waitFor();
     await page.waitForFunction(() => !!window.fadiPlanche);
-    const menu = page.locator("[data-planche-menu-ouvrir]");
-    await menu.click();
-    await page.locator('[data-planche-menu-item="ouvrir"]').click();
-    await page.locator('[data-planche-ouvrir-compte="' + id + '"]').click();
-    await page.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
-      [dessin.depart, dessin.arrivee, dessin.isole]);
+    const ouvrirDessin = async (cible) => {
+      await cible.locator("[data-planche-menu-ouvrir]").click();
+      await cible.locator('[data-planche-menu-item="ouvrir"]').click();
+      await cible.locator('[data-planche-ouvrir-compte="' + id + '"]').click();
+      await cible.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
+        [dessin.depart, dessin.arrivee, dessin.isole, dessin.galerie]);
+    };
+    await ouvrirDessin(page);
 
     const visite = page.locator("[data-planche-visite]");
-    const entree = page.locator('[data-outils-commande="visite-virtuelle"]');
-    const outils = page.locator("[data-planche-loupe-bouton]");
-    const categorie = page.locator('[data-outils-famille="matieres-rendu"]');
-    const raccourci = async () => {
-      await page.keyboard.press("Control+Shift+Space");
-      await page.keyboard.press("Shift+KeyM");
-      return page.locator('[data-planche-deux-temps-commande="visite-virtuelle"]');
+    const raccourci = async (cible) => {
+      await cible.keyboard.press("Control+Shift+Space");
+      await cible.keyboard.press("Shift+KeyM");
+      return cible.locator('[data-planche-deux-temps-commande="visite-virtuelle"]');
     };
-    const ouvrir = async () => {
+    const ouvrir = async (cible) => {
       if (profil.tactile) {
-        await outils.tap();
+        await cible.locator("[data-planche-loupe-bouton]").tap();
+        const categorie = cible.locator('[data-outils-famille="matieres-rendu"]');
         if (await categorie.getAttribute("aria-expanded") === "false") await categorie.tap();
-        await entree.tap();
+        await cible.locator('[data-outils-commande="visite-virtuelle"]').tap();
       } else {
-        await vue.focus();
-        await (await raccourci()).waitFor();
-        await page.keyboard.press("Shift+KeyZ");
+        await cible.locator("[data-planche-vue]").focus();
+        await (await raccourci(cible)).waitFor();
+        await cible.keyboard.press("Shift+KeyZ");
       }
-      await visite.waitFor();
-      assert.equal(await visite.getByRole("heading", { name: profil.titre, exact: true }).count(), 1);
+      const ouverte = cible.locator("[data-planche-visite]");
+      await ouverte.waitFor();
+      return ouverte;
     };
-    const activer = async () => {
-      await menu.click();
-      await page.locator('[data-planche-menu-item="extensions"]').click();
-      await page.locator('[data-planche-extensions-etat="compte"]').waitFor();
-      const inter = page.locator('[data-planche-extension-interrupteur="visite-virtuelle"]');
-      assert.equal(await inter.getAttribute("aria-checked"), "false");
-      await inter.click();
-      await page.waitForFunction(() => document.querySelector('[data-planche-extension-interrupteur="visite-virtuelle"]')?.getAttribute("aria-checked") === "true");
-      await page.locator("[data-planche-extensions-fermer]").click();
+    const ouvrirVisiteCourante = async () => {
+      const ouverte = await ouvrir(page);
+      assert.equal(await ouverte.getByRole("heading", { name: profil.titre, exact: true }).count(), 1);
+    };
+    const activer = async (cible) => {
+      await cible.locator("[data-planche-menu-ouvrir]").click();
+      await cible.locator('[data-planche-menu-item="extensions"]').click();
+      await cible.locator('[data-planche-extensions-etat="compte"]').waitFor();
+      const inter = cible.locator('[data-planche-extension-interrupteur="visite-virtuelle"]');
+      const active = await inter.getAttribute("aria-checked") === "true";
+      if (cible === page) assert.equal(active, false);
+      if (!active) await inter.click();
+      await cible.waitForFunction(() => document.querySelector('[data-planche-extension-interrupteur="visite-virtuelle"]')?.getAttribute("aria-checked") === "true");
+      await cible.locator("[data-planche-extensions-fermer]").click();
     };
     if (!profil.tactile) {
       await vue.focus();
-      const commande = await raccourci();
+      const commande = await raccourci(page);
       assert.equal(await commande.count(), 0, "Commande masquée avant l'activation");
       await page.keyboard.press("Shift+KeyZ");
       assert.equal(await visite.count(), 0);
     }
-    await activer();
+    await activer(page);
     if (!profil.tactile) {
       await vue.focus();
       await page.keyboard.press("Control+a");
       await page.waitForFunction(() => window.fadiPlanche.selection().length > 0);
     }
 
-    await ouvrir();
+    await ouvrirVisiteCourante();
     const quitter = visite.locator("[data-planche-visite-quitter]");
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-visite-quitter"));
     const cadre = await visite.locator(".planche-visite-panneau").boundingBox();
     assert(cadre && cadre.x >= 0 && cadre.y >= 0 && cadre.x + cadre.width <= profil.width + 1
       && cadre.y + cadre.height <= profil.height + 1, "Panneau entièrement visible");
-    assert.equal(await visite.locator("[data-planche-visite-niveau]").inputValue(), dessin.niveau);
-    assert.equal(await visite.locator("[data-planche-visite-depart]").locator("option").count(), 3);
-    await visite.locator("[data-planche-visite-depart]").selectOption(dessin.depart);
+    const niveauVisite = visite.locator("[data-planche-visite-niveau]");
+    const departVisite = visite.locator("[data-planche-visite-depart]");
+    assert.equal(await niveauVisite.inputValue(), dessin.haut, "La visite propose d’abord le niveau le plus haut");
+    assert.equal(await departVisite.inputValue(), dessin.galerie);
+    assert.equal(await departVisite.locator("option").count(), 1);
+    await niveauVisite.selectOption(dessin.niveau);
+    assert.equal(await departVisite.locator("option").count(), 3, "Le RDC propose les trois locaux du témoin");
+    await departVisite.selectOption(dessin.depart);
     await page.screenshot({ path: OUT + "/" + profil.nom + "-preparation.png" });
     const avant = await etat(page);
     await visite.locator("[data-planche-visite-demarrer]").click();
@@ -189,9 +220,10 @@ async function recette(browser, profil) {
     await page.waitForFunction((sel) => document.activeElement?.matches(sel), selecteurFocus);
     assert.deepEqual(await etat(page), avant, "Caméra, dessin, sélection, contexte et historique restaurés");
 
-    await ouvrir();
+    await ouvrirVisiteCourante();
     await visite.getByRole("button", { name: profil.guidee, exact: true }).click();
-    await visite.locator("[data-planche-visite-depart]").selectOption(dessin.depart);
+    await niveauVisite.selectOption(dessin.niveau);
+    await departVisite.selectOption(dessin.depart);
     const destination = visite.locator("[data-planche-visite-destination]");
     await destination.selectOption(dessin.isole);
     await visite.locator("[data-planche-visite-demarrer]").click();
@@ -215,9 +247,154 @@ async function recette(browser, profil) {
     assert.deepEqual(await etat(page), avant, "Sortie de la visite guidée sans mutation du dessin ni de l'historique");
     const relue = await context.request.get(urlPlanche);
     assert(relue.ok(), "Lecture de la Planche témoin");
-    assert.equal((await relue.json()).version, 1, "Aucun enregistrement de la visite");
+    assert.equal((await relue.json()).version, 1, "Les visites A12 ne sont pas des éditions");
+
+    await ouvrirVisiteCourante();
+    await visite.getByRole("button", { name: profil.preparer, exact: true }).click();
+    const designer = visite.locator("[data-planche-parcours]");
+    const bouton = (name) => designer.getByRole("button", { name, exact: true });
+    const rangees = designer.getByRole("list", { name: profil.etapes }).getByRole("listitem");
+    const noms = () => rangees.locator("strong").allTextContents();
+    const nom = designer.getByRole("textbox", { name: profil.nomParcours });
+    const niveaux = designer.locator("select").nth(0);
+    const locaux = designer.locator("select").nth(1);
+    const ajouter = async (niveau, idLocal) => {
+      await niveaux.selectOption(niveau);
+      await locaux.selectOption(idLocal);
+      await bouton(profil.ajouter).click();
+    };
+    const sectionEtapes = designer.locator('[data-section-pliable="parcours-etapes"]');
+    assert.equal(await sectionEtapes.getAttribute("open"), null, "Étapes pliées à l'ouverture");
+    assert.equal((await sectionEtapes.locator(".planche-section-resume").textContent()).trim(), profil.aucuneEtape);
+    await nom.fill("Parcours témoin A16b");
+    assert(await bouton(profil.previsualiser).isDisabled(), "Un parcours vide ne se joue pas");
+    await ajouter(dessin.niveau, dessin.depart);
+    await rangees.nth(0).getByRole("button", { name: profil.retirer, exact: true }).waitFor(); // la première étape ouvre la section
+    assert.match(await page.evaluate(() => document.activeElement?.getAttribute("data-parcours-focus") ?? ""), /-retirer$/, "Le focus suit l'étape ajoutée");
+    await ajouter(dessin.niveau, dessin.isole);
+    await designer.getByText(profil.inaccessible, { exact: true }).waitFor();
+    assert(await bouton(profil.previsualiser).isDisabled() && await bouton(profil.enregistrer).isDisabled());
+    assert.equal(await rangees.nth(1).getAttribute("data-refuse"), "true");
+    await rangees.nth(1).getByRole("button", { name: profil.retirer, exact: true }).click();
+    await ajouter(dessin.haut, dessin.galerie);
+    await ajouter(dessin.niveau, dessin.arrivee);
+    await rangees.nth(2).getByRole("button", { name: profil.monter, exact: true }).click();
+    assert.deepEqual(await noms(), ["Hall", "Atelier", "Galerie"]);
+    await rangees.nth(1).getByRole("button", { name: profil.descendre, exact: true }).click();
+    assert.deepEqual(await noms(), ["Hall", "Galerie", "Atelier"]);
+    await rangees.nth(2).getByRole("button", { name: profil.monter, exact: true }).click();
+    const panneau = await visite.locator(".planche-visite-panneau").boundingBox();
+    assert(panneau && panneau.x >= 0 && panneau.x + panneau.width <= profil.width + 1
+      && panneau.y >= 0 && panneau.y + panneau.height <= profil.height + 1, "Designer dans le viewport");
+    const boutonAjout = await bouton(profil.ajouter).boundingBox();
+    assert(boutonAjout && boutonAjout.width >= 44 && boutonAjout.height >= 44, "Cible tactile de 44 px");
+    const pied = await designer.locator("footer button").evaluateAll((l) => l.map((b) => Math.round(b.getBoundingClientRect().top)));
+    assert(pied.length === 3 && new Set(pied).size === 1, "Les trois boutons tiennent sur une ligne");
+    await page.screenshot({ path: OUT + "/" + profil.nom + "-parcours-preparation.png" });
+
+    await bouton(profil.previsualiser).click();
+    await designer.locator('[data-planche-parcours-arret="0"]').waitFor();
+    await bouton(profil.pause).click();
+    const cameraPause = (await etat(page)).camera;
+    await page.evaluate(() => new Promise((resoudre) => requestAnimationFrame(() => requestAnimationFrame(resoudre))));
+    assert.deepEqual((await etat(page)).camera, cameraPause, "L’aperçu en pause ne déplace pas la caméra");
+    await bouton(profil.suivant).click();
+    await designer.locator('[data-planche-parcours-arret="1"]').waitFor();
+    await bouton(profil.precedent).click();
+    await designer.locator('[data-planche-parcours-arret="0"]').waitFor();
+    assert.equal((await etat(page)).pas, avant.pas, "L’aperçu et les sauts sont sans effet sur l’historique");
+    await bouton(profil.reprendre).click();
+    await designer.locator('[data-planche-parcours-arret="2"]').waitFor();
+    const z = (await etat(page)).camera.position.z;
+    const oeil = await page.evaluate(() => window.fadiPlanche.hauteurOeil());
+    assert(Math.abs(z - oeil - 3) < 1e-6, "La galerie est atteinte par le franchissement A12");
+    const sectionLecture = designer.locator('[data-section-pliable="parcours-lecture"]');
+    assert.equal(await sectionLecture.getAttribute("open"), null, "Aperçu : liste pliée, la vue reste visible");
+    assert.equal((await sectionLecture.locator(".planche-section-resume").textContent()).trim(), profil.troisieme);
+    await page.screenshot({ path: OUT + "/" + profil.nom + "-parcours-apercu.png" });
+    await bouton(profil.revenir).click();
+    assert.deepEqual(await etat(page), avant, "Le retour rend l’état initial de la vue et du document");
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim().match(/^(Prévisualiser|Preview)$/));
+
+    const sauvegarde = page.waitForResponse((reponse) => reponse.url() === urlPlanche && reponse.request().method() === "PUT");
+    await bouton(profil.enregistrer).click();
+    await designer.getByText(profil.enregistre, { exact: true }).waitFor();
+    assert((await sauvegarde).ok(), "Écriture du parcours par Planche");
+    const sauvegardeRelue = await context.request.get(urlPlanche);
+    assert(sauvegardeRelue.ok());
+    const documentSauve = await sauvegardeRelue.json();
+    const parcours = { nom: "Parcours témoin A16b", locaux: [dessin.depart, dessin.arrivee, dessin.galerie] };
+    assert.deepEqual(documentSauve.modele.annotations.parcoursVisite, parcours);
+    assert.equal(documentSauve.version, 2, "Une seule édition persistée");
+    assert.equal((await etat(page)).pas, avant.pas + 1);
+    if (!profil.tactile) {
+      await bouton(profil.previsualiser).click();
+      await designer.locator('[data-planche-parcours-arret="0"]').waitFor();
+      // La commande réelle change la révision, comme le ferait une opération reçue pendant le dialogue modal.
+      const actionHistorique = async (action) => {
+        const ecriture = page.waitForResponse((reponse) => reponse.url() === urlPlanche && reponse.request().method() === "PUT");
+        await page.locator("button[data-planche-" + action + "]").first().evaluate((b) => {
+          if (b.disabled) throw new Error("Commande d’historique indisponible");
+          b.click();
+        });
+        assert((await ecriture).ok());
+      };
+      await actionHistorique("annuler");
+      await designer.getByText(profil.revision, { exact: true }).waitFor();
+      assert(await bouton(profil.previsualiser).isDisabled(), "La révision invalide l’aperçu");
+      assert.deepEqual((await etat(page)).camera, avant.camera, "La révision restitue la caméra initiale");
+      await actionHistorique("retablir");
+      assert(await bouton(profil.previsualiser).isDisabled(), "Le rétablissement exige encore une revérification");
+      await bouton(profil.reverifier).click();
+      assert.equal(await bouton(profil.previsualiser).isEnabled(), true);
+    }
+    await quitter.click();
+    await visite.waitFor({ state: "detached" });
+    // Reconnexion avec les cookies de session uniquement, dans un contexte sans copie du dessin.
+    const relecture = await browser.newContext({
+      ...optionsContexte,
+      storageState: { cookies: await context.cookies(BASE), origins: [] },
+    });
+    try {
+      const reluePage = await relecture.newPage();
+      reluePage.on("pageerror", (e) => erreurs.push(e.message));
+      if (profil.langue === "en") {
+        await reluePage.goto(BASE + "/accueil");
+        await reluePage.evaluate(() => window.localStorage.setItem("fadi.langue", "en"));
+      }
+      await reluePage.goto(BASE + "/sandbox");
+      await reluePage.locator("[data-planche-vue] canvas").waitFor();
+      await reluePage.waitForFunction(() => !!window.fadiPlanche);
+      // Planche neuve, sans local : le préparateur dit quoi faire.
+      await activer(reluePage);
+      const visiteVide = await ouvrir(reluePage);
+      await visiteVide.locator("[data-planche-parcours-ouvrir]").click();
+      assert.match(await visiteVide.locator('[data-planche-parcours="vide"]').textContent(), profil.sansLocal);
+      await reluePage.screenshot({ path: OUT + "/" + profil.nom + "-parcours-sans-local.png" });
+      await visiteVide.locator("[data-planche-visite-quitter]").click();
+      await visiteVide.waitFor({ state: "detached" });
+      const lectureServeur = reluePage.waitForResponse((r) => r.url() === urlPlanche && r.request().method() === "GET");
+      await ouvrirDessin(reluePage);
+      const reponse = await lectureServeur;
+      assert(reponse.ok(), "Réouverture du dessin depuis le compte");
+      assert.deepEqual((await reponse.json()).modele.annotations.parcoursVisite, parcours);
+
+      await activer(reluePage);
+      const visiteRelue = await ouvrir(reluePage);
+      await visiteRelue.locator("[data-planche-parcours-ouvrir]").click();
+      const preparationRelue = visiteRelue.locator('[data-planche-parcours="preparation"]');
+      assert.equal(await preparationRelue.getByRole("textbox").inputValue(), parcours.nom);
+      const etapesRelues = preparationRelue.locator('[data-section-pliable="parcours-etapes"]');
+      assert.equal(await etapesRelues.getAttribute("open"), null, "Étapes d'un parcours enregistré pliées à l'ouverture");
+      assert.equal((await etapesRelues.locator(".planche-section-resume").textContent()).trim(), "Hall · Atelier · Galerie");
+      await reluePage.screenshot({ path: OUT + "/" + profil.nom + "-parcours-relu.png" });
+      await etapesRelues.locator("summary").click();
+      assert.deepEqual(await preparationRelue.getByRole("listitem").locator("strong").allTextContents(), ["Hall", "Atelier", "Galerie"]);
+    } finally {
+      await relecture.close();
+    }
     assert.deepEqual(erreurs, []);
-    console.log(profil.nom + " : extension, libre, refus, passage natif, pause, sortie et restauration");
+    console.log(profil.nom + " : passage natif, refus, parcours ordonné, pause, restauration et réouverture en base");
   } finally {
     await context.close();
   }
