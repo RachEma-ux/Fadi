@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import * as web from "web-ifc";
-import { ajouterNiveau, exporterEscalierIfcDecompose, lireIfcStructure, modeleVide, modifierSolFini,
+import { ajouterNiveau, exporterEscalierIfcDecompose, exporterIfcStructure, lireIfcStructure, modeleVide, modifierSolFini,
   poserEscalier, poserObjetEscalierV2, v3, type DeclarationEscalier } from "@parcours/sandbox-planche-model";
 
 const api = new web.IfcAPI();
@@ -93,6 +93,29 @@ describe.each(["IFC2X3","IFC4"] as const)("Relecture web-ifc · %s", schema => {
     for (const type of ["l","u","palier"] as const) {
       const b = ok(poserObjetEscalierV2(m,{ ...p,type },pose,2,undefined,declaration));
       verifierWeb(ok(exporterEscalierIfcDecompose(b.modele,b.occurrence,o)),schema);
+    }
+  });
+});
+
+describe("Valeurs de foulée relues par leur nom · web-ifc", () => {
+  // Même place, nom différent selon le schéma ; longueurs dans l'unité du projet, le mètre.
+  it.each([["IFC2X3","NumberOfRiser"],["IFC4","NumberOfRisers"],["IFC4X3_ADD2","NumberOfRisers"]] as const)("%s : %s, NumberOfTreads, RiserHeight, TreadLength", (schema,nom) => {
+    const { m, pose } = jeu();
+    const a = ok(poserObjetEscalierV2(m,p,pose,2,undefined,declaration));
+    const { contenu } = exporterIfcStructure(a.modele,{ ...options, schema, georef: false, reference: null });
+    const id = api.OpenModel(Buffer.from(contenu));
+    try {
+      const unites = api.GetLineIDsWithType(id,web.IFCSIUNIT);
+      const longueur = Array.from({ length: unites.size() },(_,i) => api.GetLine(id,unites.get(i))).find(u => u.UnitType.value === "LENGTHUNIT");
+      expect([longueur.Prefix?.value ?? null,longueur.Name.value]).toEqual([null,"METRE"]);
+      const volees = api.GetLineIDsWithType(id,web.IFCSTAIRFLIGHT);
+      expect(volees.size()).toBe(2);
+      for (let i=0;i<2;i++) {
+        const v = api.GetLine(id,volees.get(i));
+        expect([v[nom]?.value,v.NumberOfTreads.value,v.RiserHeight.value,v.TreadLength.value]).toEqual([5,4,.3,.3]);
+      }
+    } finally {
+      api.CloseModel(id);
     }
   });
 });

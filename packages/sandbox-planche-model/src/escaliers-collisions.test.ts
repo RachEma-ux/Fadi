@@ -3,7 +3,7 @@ import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { controlerCollisionEscalier } from "./escaliers-collisions.js";
-import { ajouterRectangle, contexte, copier, deplacer, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, volume } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, deplacer, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, tourner, volume } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -109,6 +109,18 @@ it("recalcule le contact après percement confirmé et la collision après annul
   const retour = appliquerDeltaPlanche(perce.modele,perce.annulation)!;
   expect(etat(retour)).toBe("collision");
   expect(empreintePlanche(retour)).toBe(empreintePlanche(r.modele));
+});
+
+it.each([.2,-.2])("mesure l'échappée sous une sous-face inclinée de %s rad, à la verticale de la marche", angle => {
+  const { m,id } = jeu();
+  const g = grouperVide(m,{ nom: "Rampant" }), o = { dans: g.occurrence };
+  const plan = ajouterRectangle(g.modele,v3(-1,-1,4),v3(5,0,0),v3(0,2,0),o).modele;
+  const f = Object.values(contexte(plan,o.dans).faces)[0]!;
+  const rampant = pousserTirer(plan,f.id,.2*Math.sign(f.normale.z),o).modele;
+  // Pivot sur la sous-face, à 1 m du pied : elle y passe à 4 m ∓ tan(angle) × 1 m.
+  const incline = tourner(rampant,[o.dans],v3(1.15,0,4),v3(0,1,0),angle).modele;
+  const r = ok(controlerCollisionEscalier(incline,id,o.dans,pied));
+  expect(ok(r.echappee).hauteurM).toBeCloseTo(4+Math.tan(angle)-1.2);
 });
 
 it.each(["l","u","balance","palier"] as const)("contrôle en coordonnées monde les solides V2 de %s", type => {

@@ -3,6 +3,7 @@ import { dalleDeOccurrence, dalleIntacte } from "./dalles.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { couchesValides, geometrieMurIntacte, murDeOccurrence } from "./murs.js";
 import { isolerEscalier } from "./escaliers-f10.js";
+import { lireFouleeEscalier, surLigneFoulee, type FouleeEscalier } from "./escaliers-foulee.js";
 import { contexte, matriceChemin, type Face, type Id, type Modele } from "./geometrie-libre.js";
 import { collisionsEntreObjets, MAX_PAIRES_FACES } from "./intersections-extensions.js";
 import { maillageDuSolide } from "./maillage.js";
@@ -180,9 +181,12 @@ function relation(a: Triangle[], b: Triangle[]) {
   return contact ? "contact" : "separes";
 }
 
-/** Mesure locale contre le seul obstacle désigné, sans extrapolation à la volée. */
-function echappee(p: Vec3 | undefined, pieds: Triangle[], corps: Triangle[][]) {
+/** Mesure locale contre le seul obstacle désigné, depuis la foulée relue, sans extrapolation à la volée. */
+function echappee(p: Vec3 | undefined, foulee: FouleeEscalier | { ok: false; erreur: "non-evaluee"; motif: string },
+  pieds: Triangle[], corps: Triangle[][]) {
   if (!p || !xyz(p).every(Number.isFinite)) return refus("point de mesure absent ou invalide");
+  if (!foulee.ok) return refus(foulee.motif);
+  if (!surLigneFoulee(foulee,p)) return refus("point hors de la ligne de foulée");
   if (!pieds.some(t => t.n.z > 0 && sur(p,t))) return refus("point hors surface supérieure de l’escalier");
   const etats = corps.map(t => position(p,t));
   if (etats.includes("dedans")) return refus("point dans l’obstacle");
@@ -237,7 +241,7 @@ export function controlerCollisionEscalier(m: Modele, escalier: Id, obstacle: Id
     // Les faces mitoyennes des couches ne forment pas une enveloppe unique.
     const etats = r.collisions.length ? ["collision"] : pieces.flatMap(t => corps.map(b => relation(t,b)));
     const etat = etats.includes("collision") ? "collision" : etats.includes("contact") ? "contact" : "separes";
-    return { ok: true, escalier, obstacle, etat, traversees: r.collisions, echappee: echappee(point,a,corps) } as const;
+    return { ok: true, escalier, obstacle, etat, traversees: r.collisions, echappee: echappee(point,lireFouleeEscalier(m,escalier),a,corps) } as const;
   } catch {
     return refus("géométrie absente ou non exploitable");
   }
