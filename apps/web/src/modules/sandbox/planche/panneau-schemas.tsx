@@ -3,6 +3,7 @@ import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
+import { appliquerPortsSchema,changementsPortsSchema,type ChangementPortSchema } from "./schema-parametrique-liens";
 import type { IssueSchema } from "./schema-parametrique-execution";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 
@@ -14,7 +15,7 @@ const PICTO_AJOUTER = { source: "tabler", nom: "plus", teinte: "objets" } as con
 const PICTO_RETIRER = { source: "tabler", nom: "trash", teinte: "objets" } as const;
 /** M1 : sur téléphone, la fiche du nœud est une section pliée sous le graphe, résumée en une ligne. */
 function Fiche({mobile,resume,children}:{mobile:boolean;resume:string;children:ReactNode}){
-  return mobile?<details className="planche-schema-fiche" data-planche-schema-fiche><summary>{resume}</summary>{children}</details>:<>{children}</>;
+  return mobile?<details className="planche-schema-fiche" data-planche-schema-fiche><summary translate="no">{resume}</summary>{children}</details>:<>{children}</>;
 }
 /** Contenu comparable d'un schéma : l'ordre des clés ne compte pas ; un nombre laissé vide (NaN) se distingue de tout nombre. */
 const contenuSchema=(s:SchemaParametrique)=>{
@@ -92,8 +93,11 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [schema,setSchema]=useState<SchemaParametrique|null>(null);
   const [actif,setActif]=useState<string|null>(null);
   const [famille,setFamille]=useState<Famille|FonctionSchema>("parametre");
-  // M1 : chaque lien posé ou retiré (graphe ou listes de la fiche) est un pas d'annulation du brouillon.
-  const [historique,setHistorique]=useState<readonly SchemaParametrique[]>([]);
+  // M1 : chaque lien posé ou retiré (graphe ou listes de la fiche) est un pas d'annulation du brouillon. M1-r1 : un pas ne
+  // garde que les ports changés (nœud, port, ancienne et nouvelle source) ; Défaire ne perd rien de ce qui a été saisi depuis.
+  const [historique,setHistorique]=useState<readonly (readonly ChangementPortSchema[])[]>([]);
+  const [refaire,setRefaire]=useState<readonly (readonly ChangementPortSchema[])[]>([]);
+  const lienFiche=useRef(false);
   const [apercevoir,setApercevoir]=useState(true);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
   const [aConfirmer,setAConfirmer]=useState<Remplacement|null>(null);
@@ -118,7 +122,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setHistorique([]);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setHistorique([]);setRefaire([]);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
   };
   const recevoir=(r:Extract<ImportSchema,{ok:true}>)=>{
     // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
@@ -158,18 +162,30 @@ export function PanneauSchemas(p:ProprietesSchemas){
     if(oui)remplacer(aConfirmer);else setGarde(aConfirmer.genre);
     declencheur.current?.focus();
   };
-  const adj=(n:NoeudSchema)=>{if(schema)setSchema(modifierNoeudSchema(schema,n))};
-  const memoriser=()=>{if(schema)setHistorique(h=>[...h.slice(-49),schema])};
-  const modifierLien=(s:SchemaParametrique)=>{memoriser();setSchema(s)};
+  const modifierLien=(s:SchemaParametrique)=>{
+    if(!schema)return;
+    const pas=changementsPortsSchema(schema,s);
+    if(pas.length){setHistorique(h=>[...h.slice(-49),pas]);setRefaire([]);}
+    setSchema(s);
+  };
+  // Une liste de la fiche (mettreLien) passe par modifierLien : c'est aussi un pas.
+  const adj=(n:NoeudSchema)=>{
+    if(!schema)return;
+    const s=modifierNoeudSchema(schema,n);
+    if(lienFiche.current){lienFiche.current=false;modifierLien(s);}else setSchema(s);
+  };
   const annulerLien=()=>{
-    const precedent=historique[historique.length-1];if(!precedent)return;
-    setHistorique(historique.slice(0,-1));setSchema(precedent);
-    if(actif&&!precedent.noeuds.some(x=>x.id===actif))setActif(null);
+    const pas=historique[historique.length-1];if(!pas||!schema)return;
+    setHistorique(historique.slice(0,-1));setRefaire(r=>[...r,pas]);setSchema(appliquerPortsSchema(schema,pas,"avant"));
+  };
+  const retablirLien=()=>{
+    const pas=refaire[refaire.length-1];if(!pas||!schema)return;
+    setRefaire(refaire.slice(0,-1));setHistorique(h=>[...h,pas]);setSchema(appliquerPortsSchema(schema,pas,"apres"));
   };
   const mettreLien=(label:string,value:string,maj:(v:string)=>void)=> <label key={label} className="planche-debit-champ"><span>{label}</span>
-    <select value={schema?.noeuds.some(x=>x.id===value)?value:""} disabled={p.lecture} onChange={e=>{memoriser();maj(e.target.value)}}>
+    <select value={schema?.noeuds.some(x=>x.id===value)?value:""} disabled={p.lecture} onChange={e=>{lienFiche.current=true;maj(e.target.value);lienFiche.current=false}}>
       <option value="">{t("planche.schemas.aucun")}</option>
-      {schema?.noeuds.filter(x=>x.id!==actif).map(x=><option key={x.id} value={x.id}>{x.id}</option>)}
+      {schema?.noeuds.filter(x=>x.id!==actif).map(x=><option key={x.id} value={x.id} translate="no">{x.id}</option>)}
     </select>
   </label>;
   const champ=(label:string,valeur:string|number,maj:(v:string)=>void,inputMode?:"decimal")=>
@@ -247,10 +263,10 @@ export function PanneauSchemas(p:ProprietesSchemas){
         </select><button type="button" onClick={ajouter} disabled={schema.noeuds.length>=MAX_NOEUDS} data-planche-schema-ajouter><Pictogramme picto={PICTO_AJOUTER} /> {t("planche.schemas.ajouter")}</button>
       </div>}
       <SchemaGraphe schema={schema} actif={actif} erreur={compile&&!compile.ok?compile.noeud:undefined} onChoisir={setActif}
-        lecture={p.lecture} onModifier={modifierLien} onAnnuler={annulerLien} peutAnnuler={historique.length>0} tactile={mobile}/>
+        lecture={p.lecture} onModifier={modifierLien} onAnnuler={annulerLien} peutAnnuler={historique.length>0} onRetablir={retablirLien} peutRetablir={refaire.length>0} tactile={mobile}/>
       <Fiche mobile={mobile} resume={t("planche.schemas.fiche.resume",{id:n?n.id:t("planche.schemas.fiche.aucun")})}>
       <label className="planche-debit-champ"><span>{t("planche.schemas.objet")}</span><select value={actif??""} onChange={e=>setActif(e.target.value||null)}>
-        <option value="">{t("planche.schemas.aucun")}</option>{schema.noeuds.map(x=><option key={x.id} value={x.id}>{x.id} : {x.type==="appel"?`planche.${x.fonction}`:libelleNoeudSchema(x)}</option>)}
+        <option value="">{t("planche.schemas.aucun")}</option>{schema.noeuds.map(x=><option key={x.id} value={x.id} translate="no">{x.id} : {x.type==="appel"?`planche.${x.fonction}`:libelleNoeudSchema(x)}</option>)}
       </select></label>
       {n?.type==="parametre"&&<>
         {controls&&<label className="planche-debit-champ"><span>{t("planche.schemas.valeur")} : {afficherNombre(n.valeur)} {controls.unite==="m"?"m":controls.unite==="degres"?t("planche.schemas.degres"):""}</span><input type="range" min={controls.min} max={controls.max} step="any" value={Number.isFinite(n.valeur)?n.valeur:controls.min} disabled={p.lecture} onChange={e=>adj({...n,valeur:e.target.valueAsNumber})} data-planche-schema-curseur/></label>}
@@ -272,7 +288,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
       </Fiche>
       <label><input type="checkbox" checked={apercevoir} onChange={e=>setApercevoir(e.target.checked)}/> {t("planche.schemas.apercu")}</label>
       {p.calcul&&<p role="status">{t("planche.schemas.attente")}</p>}
-      {erreurs&&<p role="alert" data-planche-schema-erreur={erreurs}>{t(`planche.schemas.erreur.${erreurs}`)}{compile&&!compile.ok&&compile.noeud?` (${compile.noeud})`:""}</p>}
+      {erreurs&&<p role="alert" data-planche-schema-erreur={erreurs}>{t(`planche.schemas.erreur.${erreurs}`)}{compile&&!compile.ok&&compile.noeud?<> (<span translate="no">{compile.noeud}</span>)</>:null}</p>}
       {compile?.ok&&<details><summary>{t("planche.schemas.code")}</summary><pre data-planche-schema-code>{compile.code}</pre></details>}
       <div className="planche-debit-barre">
         <button type="button" onClick={exporter} disabled={!compile?.ok} data-planche-schema-exporter><Pictogramme picto={PICTO_EXPORTER} /> {t("planche.schemas.exporter")}</button>

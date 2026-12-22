@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { compilerSchema, lireSchemaImporte, type NoeudSchema, type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { CATALOGUE } from "../messages";
-import { cibleGrapheSchema, dispositionSchema, geometrieGrapheSchema, hauteurNoeudSchema } from "./schema-parametrique-edition";
-import { RAYON_TOUCHER_PX, SchemaGraphe } from "./schema-parametrique-graphe";
-import { controleLienSchema, delierSchema, portsCompatiblesSchema, portsEntreeSchema, relierSchema, typeSortieSchema } from "./schema-parametrique-liens";
+import { cibleGrapheSchema, dispositionSchema, distanceLienSchema, ECART_COLONNES_SCHEMA, geometrieGrapheSchema, hauteurNoeudSchema, LARGEUR_NOEUD_SCHEMA } from "./schema-parametrique-edition";
+import { RAYON_SOURIS_PX, RAYON_TOUCHER_PX, SchemaGraphe, toucheRetenueSchema } from "./schema-parametrique-graphe";
+import { appliquerPortsSchema, changementsPortsSchema, controleLienSchema, delierSchema, issueLienSchema, portsCompatiblesSchema, portsEntreeSchema, relierSchema, typeSortieSchema } from "./schema-parametrique-liens";
 
 const param = (id: string, valeur = 1): NoeudSchema => ({ id, type: "parametre", valeur });
 /** Exemple « volume coté », ports de la boîte encore à relier. */
@@ -111,12 +111,13 @@ describe("M1 · dessin et visée", () => {
     expect(html).toContain('data-planche-schema-lien="boite:mesure.2"');
     expect(html).toContain('data-planche-schema-sortie="hauteur"');
     expect(html).toContain('data-planche-schema-entree="boite:mesure.0"');
-    for (const [attr, icone] of [["relier", "link"], ["delier", "link-off"], ["annuler-lien", "arrow-back-up"], ["cadrer", "maximize"]] as const) {
+    for (const [attr, icone] of [["relier", "link"], ["delier", "link-off"], ["annuler-lien", "arrow-back-up"], ["retablir-lien", "arrow-forward"], ["cadrer", "maximize"]] as const) {
       expect(html).toMatch(new RegExp(`data-planche-schema-${attr}[^>]*>[\\s\\S]*?data-picto="tabler:${icone}"`));
     }
     // Délier attend un lien choisi ; Défaire, un pas à défaire.
     expect(html).toMatch(/disabled=""[^>]*data-planche-schema-delier/);
     expect(html).toMatch(/disabled=""[^>]*data-planche-schema-annuler-lien/);
+    expect(html).toMatch(/disabled=""[^>]*data-planche-schema-retablir-lien/);
     // Tab : les nœuds, puis les ports du nœud actif seulement.
     expect(html).toMatch(/data-planche-schema-entree="boite:mesure.0"[^>]*tabindex="0"/);
     expect(html).not.toMatch(/data-planche-schema-sortie="hauteur"[^>]*tabindex/);
@@ -136,11 +137,133 @@ describe("M1 · dessin et visée", () => {
     const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
     expect(panneau).toMatch(/const couper=[^\n]*\n[^\n]*\n\s*if\(e\.target\.closest\("input,select,textarea,summary"\)/);
     const graphe = readFileSync(new URL("./schema-parametrique-graphe.tsx", import.meta.url), "utf8");
-    expect(graphe).toContain('cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab"');
+    expect(graphe).toContain('cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || toucheRetenueSchema(e)');
   });
   it("chaque nouveau texte existe en français et en anglais, et diffère", () => {
-    const cles = Object.keys(CATALOGUE.fr).filter((k) => /^planche\.schemas\.(lien|sortie|aide-toucher|relier|delier|annuler-lien|cadrer|fiche)/.test(k));
-    expect(cles.length).toBeGreaterThanOrEqual(19);
+    const cles = Object.keys(CATALOGUE.fr).filter((k) => /^planche\.schemas\.(lien|sortie|aide-toucher|relier|delier|annuler-lien|retablir-lien|cadrer|fiche)/.test(k));
+    expect(cles.length).toBeGreaterThanOrEqual(21);
     for (const k of cles) expect(CATALOGUE.en[k as keyof typeof CATALOGUE.en], k).not.toBe(CATALOGUE.fr[k as keyof typeof CATALOGUE.fr]);
+  });
+});
+
+/** M1-r1 : corrections de la revue au navigateur (P1-1, P1-3, P1-4, P2, P3). */
+describe("M1-r1 · liens du graphe", () => {
+  const complet = () => {
+    let s = brouillon();
+    for (const [cle, src] of [["origine.0", "zero"], ["origine.1", "zero"], ["origine.2", "zero"], ["mesure.0", "largeur"], ["mesure.1", "profondeur"], ["mesure.2", "hauteur"]] as const) s = relie(s, "boite", cle, src);
+    return s;
+  };
+  it("P1-1 : à la souris, un clic sur le trait choisit ce lien (jamais un port ni un nœud), même près d'un port", () => {
+    const g = geometrieGrapheSchema(complet().noeuds);
+    expect(g.liens).toHaveLength(6);
+    // Point du trait à une abscisse donnée (balayage vertical sur la distance au trait).
+    const surTrait = (l: (typeof g.liens)[number], x: number) => {
+      let best = { x, y: l.sy }, d = Infinity;
+      for (let y = Math.min(l.sy, l.ey) - 2; y <= Math.max(l.sy, l.ey) + 2; y += 0.25) {
+        const e = distanceLienSchema(l, { x, y });
+        if (e < d) { d = e; best = { x, y }; }
+      }
+      return best;
+    };
+    for (const l of g.liens) {
+      // Au milieu, 2 px à côté du trait : ce lien-là, exactement.
+      const m = surTrait(l, (l.sx + l.ex) / 2);
+      expect(cibleGrapheSchema(g, { x: m.x, y: m.y + 2 }, RAYON_SOURIS_PX, "souris"), `${l.cible}:${l.cle}`).toEqual({ genre: "lien", cible: l.cible, cle: l.cle });
+      // Jusqu'à 4 px du port d'arrivée : toujours un lien, et celui-ci dès qu'il n'en croise pas un autre de même source.
+      for (const t of [0.15, 0.3, 0.7, 0.85, 0.97]) {
+        const q = surTrait(l, l.sx + (l.ex - l.sx) * t);
+        const c = cibleGrapheSchema(g, q, RAYON_SOURIS_PX, "souris");
+        expect(c?.genre, `${l.cle} à ${t}`).toBe("lien");
+        if (c?.genre === "lien" && (c.cible !== l.cible || c.cle !== l.cle)) {
+          const autre = g.liens.find((x) => x.cible === c.cible && x.cle === c.cle)!;
+          expect(distanceLienSchema(autre, q)).toBeLessThanOrEqual(distanceLienSchema(l, q));
+        }
+      }
+    }
+  });
+  it("P1-1 : à la souris le trait passe avant le port ; au doigt le plus proche l'emporte ; les colonnes sont écartées", () => {
+    const g = geometrieGrapheSchema(complet().noeuds);
+    const l = g.liens.find((x) => x.cle === "mesure.2")!;
+    // À 3 px du port d'arrivée, sur le trait : la souris prend le trait, le doigt le port (plus proche).
+    const pres = { x: l.ex - 3, y: l.ey };
+    expect(cibleGrapheSchema(g, pres, RAYON_SOURIS_PX, "souris")).toEqual({ genre: "lien", cible: "boite", cle: "mesure.2" });
+    expect(cibleGrapheSchema(g, { x: l.ex, y: l.ey }, RAYON_TOUCHER_PX, "doigt")).toEqual({ genre: "entree", noeud: "boite", cle: "mesure.2" });
+    expect(RAYON_SOURIS_PX).toBeGreaterThanOrEqual(6);
+    expect(RAYON_SOURIS_PX).toBeLessThanOrEqual(8);
+    expect(ECART_COLONNES_SCHEMA - LARGEUR_NOEUD_SCHEMA).toBeGreaterThanOrEqual(60);
+  });
+  it("P1-3 : Défaire ne reprend que le port ; valeur, nom et nœud saisis après le lien restent ; Rétablir le repose", () => {
+    const avant = brouillon();
+    const apres = relie(avant, "boite", "mesure.2", "hauteur");
+    const pas = changementsPortsSchema(avant, apres);
+    expect(pas).toEqual([{ noeud: "boite", cle: "mesure.2", avant: "", apres: "hauteur" }]);
+    // Saisi ensuite : une valeur, un nom, un nœud.
+    const saisi: SchemaParametrique = { ...apres, nom: "Volume B", noeuds: [...apres.noeuds.map((n) => (n.id === "largeur" ? param("largeur", 3) : n)), param("n-1", 7)] };
+    const defait = appliquerPortsSchema(saisi, pas, "avant");
+    expect(defait.nom).toBe("Volume B");
+    expect(defait.noeuds.find((n) => n.id === "largeur")).toEqual(param("largeur", 3));
+    expect(defait.noeuds.some((n) => n.id === "n-1")).toBe(true);
+    expect(portsEntreeSchema(defait.noeuds.find((n) => n.id === "boite")!).find((p) => p.cle === "mesure.2")!.valeur).toBe("");
+    const refait = appliquerPortsSchema(defait, pas, "apres");
+    expect(portsEntreeSchema(refait.noeuds.find((n) => n.id === "boite")!).find((p) => p.cle === "mesure.2")!.valeur).toBe("hauteur");
+    expect(refait.nom).toBe("Volume B");
+  });
+  it("P1-3 : délier une entrée facultative d'un appel puis Défaire rend toutes les entrées retirées", () => {
+    // « copier » : cible, vecteur, nombre facultatif ; délier le nombre le retire du nœud, l'ordre « apres » aussi.
+    const s0: SchemaParametrique = { id: "s", nom: "S", version: 2, noeuds: [param("a"), param("b"), { id: "f", type: "appel", fonction: "copier", entrees: ["a", "b", "b"], apres: "a" }] as NoeudSchema[] };
+    const s1 = delierSchema(delierSchema(s0, "f", "entrees.2"), "f", "apres");
+    expect(s1.noeuds[2]).toEqual({ id: "f", type: "appel", fonction: "copier", entrees: ["a", "b"] });
+    const pas = changementsPortsSchema(s0, s1);
+    expect(pas.map((c) => c.cle)).toEqual(["apres", "entrees.2"]);
+    expect(appliquerPortsSchema(s1, pas, "avant")).toEqual(s0);
+    expect(appliquerPortsSchema(s0, pas, "apres")).toEqual(s1);
+  });
+  it("P1-3 : le panneau garde des pas de ports, avec Rétablir (Ctrl+Y, Ctrl+Maj+Z)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
+    expect(panneau).toContain("changementsPortsSchema(schema,s)");
+    expect(panneau).toContain('appliquerPortsSchema(schema,pas,"avant")');
+    expect(panneau).toContain('appliquerPortsSchema(schema,pas,"apres")');
+    expect(panneau).not.toMatch(/setHistorique\(h=>\[\.\.\.h\.slice\(-49\),schema\]\)/);
+    const graphe = readFileSync(new URL("./schema-parametrique-graphe.tsx", import.meta.url), "utf8");
+    expect(graphe).toMatch(/touche === "y"/);
+    expect(graphe).toMatch(/e\.shiftKey && touche === "z"/);
+  });
+  it("P1-4 : Suppr et les lettres ne quittent pas le bloc ; Ctrl+Z hors du graphe et Tab passent ; chaque bouton rend le focus", async () => {
+    const k = (key: string, m: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...m });
+    expect(toucheRetenueSchema(k("Delete"))).toBe(true);
+    expect(toucheRetenueSchema(k("Backspace"))).toBe(true);
+    expect(toucheRetenueSchema(k("r"))).toBe(true);
+    expect(toucheRetenueSchema(k("R"))).toBe(true);
+    expect(toucheRetenueSchema(k("z", { ctrlKey: true }))).toBe(false);
+    expect(toucheRetenueSchema(k("Tab"))).toBe(false);
+    expect(toucheRetenueSchema(k("Escape"))).toBe(false);
+    const { readFileSync } = await import("node:fs");
+    const graphe = readFileSync(new URL("./schema-parametrique-graphe.tsx", import.meta.url), "utf8");
+    for (const attr of ["relier", "delier", "annuler-lien", "retablir-lien", "cadrer", "lien-arreter"]) {
+      expect(graphe).toMatch(new RegExp(`rendreFocus\\(\\); \\}\\} data-planche-schema-${attr}>`));
+    }
+    // « Appliquer » est hors du bloc d'édition : son Ctrl+Z reste celui de la Planche (couper du panneau inchangé).
+    const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
+    expect(panneau).toMatch(/if\(e\.target\.closest\("input,select,textarea,summary"\)\|\|\(e\.target\.closest\("button"\)&&\(e\.key==="Enter"\|\|e\.key===" "\)\)\)e\.stopPropagation\(\)/);
+  });
+  it("P2 : un refus garde son motif et arrête le lien en cours ; un lien posé efface le motif", () => {
+    const s = relie(brouillon(), "boite", "mesure.2", "hauteur");
+    // Relier la boîte à elle-même : refus.
+    expect(issueLienSchema(s, "boite", "mesure.0", "boite")).toEqual({ schema: null, motif: "soi", enCours: null });
+    const ok = issueLienSchema(s, "boite", "mesure.0", "largeur");
+    expect(ok.motif).toBeNull();
+    expect(ok.enCours).toBeNull();
+    expect(ok.schema).not.toBeNull();
+  });
+  it("P3 : les noms saisis (identifiants des nœuds) ne se traduisent jamais à l'écran", async () => {
+    const s = relie(brouillon(), "boite", "mesure.2", "hauteur");
+    const html = renderToStaticMarkup(createElement(SchemaGraphe, { schema: s, actif: "boite", onChoisir: vi.fn(), lecture: false, onModifier: vi.fn() }));
+    expect(html).toMatch(/class="planche-schema-graphe" translate="no"/);
+    const { readFileSync } = await import("node:fs");
+    const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
+    expect(panneau.match(/<option key=\{x\.id\} value=\{x\.id\} translate="no">/g)).toHaveLength(2);
+    expect(panneau).toContain('<summary translate="no">{resume}</summary>');
+    expect(panneau).toContain('<span translate="no">{compile.noeud}</span>');
   });
 });
