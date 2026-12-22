@@ -29,6 +29,9 @@ export const LARGEUR_NOEUD_SCHEMA=130, Y_SORTIE_SCHEMA=21;
 const Y_PORT0=50, PAS_PORT=16;
 export const yPortSchema=(i:number)=>Y_PORT0+i*PAS_PORT;
 export const hauteurNoeudSchema=(ports:number)=>ports?yPortSchema(ports-1)+14:42;
+/** Pas des colonnes (M1-r1) : 70 px entre deux nœuds, pour que les liens ne se collent plus aux ports. */
+export const ECART_COLONNES_SCHEMA=200;
+
 export function dispositionSchema(noeuds:readonly NoeudSchema[]){
   const table=new Map(noeuds.map(n=>[n.id,n])),niveaux=new Map<string,number>();
   function niveau(id:string,boucle:ReadonlySet<string>):number{
@@ -45,7 +48,7 @@ export function dispositionSchema(noeuds:readonly NoeudSchema[]){
   const places=noeuds.map(n=>{
     const col=niveau(n.id,new Set()),y=lignes.get(col)??12,h=hauteurNoeudSchema(portsEntreeSchema(n).length);
     lignes.set(col,y+h+16);
-    const x=12+col*156;
+    const x=12+col*ECART_COLONNES_SCHEMA;
     largeur=Math.max(largeur,x+142);hauteur=Math.max(hauteur,y+h+10);
     return {n,x,y,h};
   });
@@ -85,19 +88,31 @@ export type CibleGrapheSchema=
   |{readonly genre:"entree";readonly noeud:string;readonly cle:string}
   |{readonly genre:"lien";readonly cible:string;readonly cle:string}
   |{readonly genre:"noeud";readonly id:string};
+/** Distance d'un point au trait d'un lien (courbe découpée en 32 segments). */
+export function distanceLienSchema(l:GeometrieGrapheSchema["liens"][number],pt:{x:number;y:number}):number{
+  let d=Infinity,a=pointLien(l,0);
+  for(let i=1;i<=32;i++){
+    const b=pointLien(l,i/32),vx=b.x-a.x,vy=b.y-a.y,n=vx*vx+vy*vy;
+    const t=n?Math.max(0,Math.min(1,((pt.x-a.x)*vx+(pt.y-a.y)*vy)/n)):0;
+    d=Math.min(d,Math.hypot(a.x+t*vx-pt.x,a.y+t*vy-pt.y));a=b;
+  }
+  return d;
+}
+
 /**
- * Ce que vise un point du graphe : le port le plus proche dans le rayon (zone de toucher de 44 px : rayon 22 px
- * ramené à l'échelle du dessin), sinon un lien dans le rayon, sinon le nœud sous le point. Le dessin ne grossit pas.
+ * Ce que vise un point du graphe (M1-r1). À la souris (`mode` « souris », rayon de 6 à 8 px ramené à l'échelle du
+ * dessin) : le trait sous le pointeur d'abord, puis le port, puis le nœud. Au doigt (rayon de 22 px, zone de 44 px) :
+ * le plus proche du port ou du trait l'emporte, puis le nœud. Le dessin ne grossit pas.
  */
-export function cibleGrapheSchema(g:GeometrieGrapheSchema,pt:{x:number;y:number},rayon:number):CibleGrapheSchema|null{
-  let meilleur:CibleGrapheSchema|null=null,d0=rayon;
+export function cibleGrapheSchema(g:GeometrieGrapheSchema,pt:{x:number;y:number},rayon:number,mode:"souris"|"doigt"="doigt"):CibleGrapheSchema|null{
   const d=(x:number,y:number)=>Math.hypot(x-pt.x,y-pt.y);
-  for(const s of g.sorties){const e=d(s.x,s.y);if(e<=d0){d0=e;meilleur={genre:"sortie",id:s.id};}}
-  for(const p of g.entrees){const e=d(p.x,p.y);if(e<d0){d0=e;meilleur={genre:"entree",noeud:p.noeud,cle:p.cle};}}
-  if(meilleur)return meilleur;
-  d0=rayon;
-  for(const l of g.liens)for(let i=0;i<=24;i++){const q=pointLien(l,i/24),e=d(q.x,q.y);if(e<=d0){d0=e;meilleur={genre:"lien",cible:l.cible,cle:l.cle};}}
-  if(meilleur)return meilleur;
+  let port:CibleGrapheSchema|null=null,dp=rayon;
+  for(const s of g.sorties){const e=d(s.x,s.y);if(e<=dp){dp=e;port={genre:"sortie",id:s.id};}}
+  for(const p of g.entrees){const e=d(p.x,p.y);if(e<dp){dp=e;port={genre:"entree",noeud:p.noeud,cle:p.cle};}}
+  let lien:CibleGrapheSchema|null=null,dl=rayon;
+  for(const l of g.liens){const e=distanceLienSchema(l,pt);if(e<=dl){dl=e;lien={genre:"lien",cible:l.cible,cle:l.cle};}}
+  if(mode==="souris"){if(lien)return lien;if(port)return port;}
+  else if(port||lien)return port&&(!lien||dp<=dl)?port:lien;
   const n=g.places.find(({x,y,h})=>pt.x>=x&&pt.x<=x+LARGEUR_NOEUD_SCHEMA&&pt.y>=y&&pt.y<=y+h);
   return n?{genre:"noeud",id:n.n.id}:null;
 }

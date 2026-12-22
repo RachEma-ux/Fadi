@@ -90,6 +90,48 @@ export function delierSchema(s: SchemaParametrique, cible: string, cle: string):
   return m ? remplacer(s, m) : s;
 }
 
+/**
+ * M1-r1 : un pas de Défaire / Rétablir porte sur des ports, jamais sur le schéma entier ; ce qui a été saisi depuis
+ * (valeur, nom, nœud ajouté) reste. Un changement : nœud, port, ancienne et nouvelle source.
+ */
+export interface ChangementPortSchema {
+  readonly noeud: string;
+  readonly cle: string;
+  readonly avant: string;
+  readonly apres: string;
+}
+const ordreCle = (a: string, b: string) => {
+  const [ca, ra] = a.split(".");
+  const [cb, rb] = b.split(".");
+  return ca === cb ? Number(ra ?? -1) - Number(rb ?? -1) : ca! < cb! ? -1 : 1;
+};
+/** Ports changés entre deux états d'un schéma (nœuds présents des deux côtés), dans l'ordre des clés. */
+export function changementsPortsSchema(avant: SchemaParametrique, apres: SchemaParametrique): ChangementPortSchema[] {
+  const ancien = new Map(avant.noeuds.map((n) => [n.id, n]));
+  const r: ChangementPortSchema[] = [];
+  for (const n of apres.noeuds) {
+    const m = ancien.get(n.id);
+    if (!m) continue;
+    const va = new Map(portsEntreeSchema(m).map((x) => [x.cle, x.valeur]));
+    const vb = new Map(portsEntreeSchema(n).map((x) => [x.cle, x.valeur]));
+    for (const cle of [...new Set([...va.keys(), ...vb.keys()])].sort(ordreCle)) {
+      const x = va.get(cle) ?? "", y = vb.get(cle) ?? "";
+      if (x !== y) r.push({ noeud: n.id, cle, avant: x, apres: y });
+    }
+  }
+  return r;
+}
+/** Remet les ports d'un pas dans le schéma actuel (`avant` pour Défaire, `apres` pour Rétablir) ; un nœud retiré depuis est ignoré. */
+export function appliquerPortsSchema(s: SchemaParametrique, pas: readonly ChangementPortSchema[], sens: "avant" | "apres"): SchemaParametrique {
+  let r = s;
+  for (const c of pas) {
+    const n = r.noeuds.find((x) => x.id === c.noeud);
+    const m = n && ecrirePortSchema(n, c.cle, c[sens]);
+    if (m) r = remplacer(r, m);
+  }
+  return r;
+}
+
 /** Ancêtres d'un nœud (lui compris) : tout ce qu'il lit, de proche en proche. */
 function amont(s: SchemaParametrique, depart: string): Set<string> {
   const table = new Map(s.noeuds.map((n) => [n.id, n]));
@@ -218,4 +260,13 @@ export function portsCompatiblesSchema(s: SchemaParametrique, source: string): r
   const r: { noeud: string; cle: string }[] = [];
   for (const n of s.noeuds) for (const p of portsEntreeSchema(n)) if (!controleLienSchema(s, n.id, p.cle, source)) r.push({ noeud: n.id, cle: p.cle });
   return r;
+}
+
+/**
+ * M1-r1 (P2) : ce qui reste après une tentative de lien. Le lien en cours s'arrête toujours (relié ou refusé) ; un refus
+ * garde son motif à l'écran, un lien posé l'efface.
+ */
+export function issueLienSchema(s: SchemaParametrique, cible: string, cle: string, source: string): { readonly schema: SchemaParametrique | null; readonly motif: MotifLienSchema | null; readonly enCours: null } {
+  const r = relierSchema(s, cible, cle, source);
+  return r.ok ? { schema: r.schema, motif: null, enCours: null } : { schema: null, motif: r.motif, enCours: null };
 }

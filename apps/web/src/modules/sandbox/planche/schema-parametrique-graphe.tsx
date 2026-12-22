@@ -1,23 +1,31 @@
 /**
  * Graphe d'un schéma (F18) et, M1, son édition directe : relier en glissant d'une sortie à une entrée (souris), en deux
  * touchers (doigt), au clavier (Entrée, flèches, Échap) ; délier un lien choisi (Suppr ou Délier) ; Cadrer. La
- * disposition reste automatique : le fichier de schéma ne gagne aucune position (D-M1-1).
+ * disposition reste automatique : le fichier de schéma ne gagne aucune position (D-M1-1). M1-r1 : à la souris le trait
+ * l'emporte sur le port, un refus arrête le lien, Défaire et Rétablir portent sur un port, les boutons rendent le focus
+ * au graphe, et les noms saisis (identifiants) ne se traduisent jamais.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as EvPointeur } from "react";
 import { SIGNATURES_SCHEMA, type NoeudSchema, type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { cheminLienSchema, cibleGrapheSchema, geometrieGrapheSchema, LARGEUR_NOEUD_SCHEMA, type CibleGrapheSchema } from "./schema-parametrique-edition";
-import { delierSchema, portsCompatiblesSchema, relierSchema, type MotifLienSchema } from "./schema-parametrique-liens";
+import { delierSchema, issueLienSchema, portsCompatiblesSchema, type MotifLienSchema } from "./schema-parametrique-liens";
 
 const picto = (nom: string) => ({ source: "tabler", nom, teinte: "objets" }) as const;
 export const PICTO_RELIER = picto("link");
 export const PICTO_DELIER = picto("link-off");
 export const PICTO_CADRER = picto("maximize");
 export const PICTO_ANNULER_LIEN = picto("arrow-back-up");
+export const PICTO_RETABLIR_LIEN = picto("arrow-forward");
 const PICTO_ARRETER_LIEN = picto("x");
 /** Zone de toucher d'un port ou d'un lien : 44 × 44 px autour du point dessiné, à l'écran. */
 export const RAYON_TOUCHER_PX = 22;
+/** À la souris, le pointeur est précis : 7 px autour du trait ou du port, à l'écran. */
+export const RAYON_SOURIS_PX = 7;
+/** Touches qui ne quittent jamais le bloc d'édition du graphe : Suppr, Retour arrière et toute lettre sans modificateur. */
+export const toucheRetenueSchema = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) =>
+  e.key === "Delete" || e.key === "Backspace" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey);
 
 export function libelleNoeudSchema(n: NoeudSchema): string {
   if (n.type === "appel") return t(`planche.scripts.fonction.${n.fonction}`);
@@ -45,6 +53,8 @@ export interface ProprietesGrapheSchema {
   readonly onModifier?: (s: SchemaParametrique) => void;
   readonly onAnnuler?: () => void;
   readonly peutAnnuler?: boolean;
+  readonly onRetablir?: () => void;
+  readonly peutRetablir?: boolean;
   /** Téléphone : relier en deux touchers, aucune glisse. */
   readonly tactile?: boolean;
 }
@@ -86,13 +96,10 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
   };
   const relier = (cible: PortVise) => {
     if (!source || !p.onModifier) return;
-    const r = relierSchema(p.schema, cible.noeud, cible.cle, source);
-    if (!r.ok) {
-      setMotif(r.motif);
-      return;
-    }
-    p.onModifier(r.schema);
-    setMotif(null);
+    // Relié ou refusé, le lien s'arrête ; un refus garde son motif à l'écran (M1-r1, P2).
+    const r = issueLienSchema(p.schema, cible.noeud, cible.cle, source);
+    if (r.schema) p.onModifier(r.schema);
+    setMotif(r.motif);
     arreter();
   };
   const delier = (l: PortVise | null = lienChoisi) => {
@@ -102,17 +109,20 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
     setMotif(null);
   };
 
-  /** Point du graphe sous le pointeur, et rayon de 22 px écran ramené à l'échelle du dessin. */
-  const lire = (e: { clientX: number; clientY: number }) => {
+  /** Point du graphe sous le pointeur, et rayon écran (22 px au doigt, 7 px à la souris) ramené à l'échelle du dessin. */
+  const lire = (e: { clientX: number; clientY: number }, souris = false) => {
     const m = svg.current?.getScreenCTM();
     if (!m) return null;
     const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return { pt: { x: q.x, y: q.y }, rayon: RAYON_TOUCHER_PX / (m.a || 1) };
+    return { pt: { x: q.x, y: q.y }, rayon: (souris ? RAYON_SOURIS_PX : RAYON_TOUCHER_PX) / (m.a || 1) };
   };
-  const viser = (e: { clientX: number; clientY: number }): CibleGrapheSchema | null => {
-    const l = lire(e);
-    return l ? cibleGrapheSchema(g, l.pt, l.rayon) : null;
+  const viser = (e: { clientX: number; clientY: number; pointerType?: string }): CibleGrapheSchema | null => {
+    const souris = e.pointerType !== "touch" && e.pointerType !== "pen" && !p.tactile;
+    const l = lire(e, souris);
+    return l ? cibleGrapheSchema(g, l.pt, l.rayon, souris ? "souris" : "doigt") : null;
   };
+  /** Après un bouton de la barre, le clavier revient au graphe (Suppr ou une lettre n'atteignent plus la Planche). */
+  const rendreFocus = () => cadreRef.current?.focus({ preventScroll: true });
   /** Un geste qui ne relie pas : choisir un nœud, un lien, ou arrêter le lien en cours. */
   const toucherSimple = (c: CibleGrapheSchema | null) => {
     if (c?.genre === "sortie") return source === c.id ? arreter() : commencer(c.id);
@@ -197,11 +207,20 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
     const cible = e.target as Element;
     if (cible.closest("input,select,textarea")) return;
     // Dans le graphe, Suppr, Ctrl+Z et les autres touches restent au brouillon du schéma, jamais à la Planche (Tab parcourt).
-    if (cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") e.stopPropagation();
+    // Dans tout le bloc (barre comprise), Suppr et les lettres ne vont jamais à la Planche (M1-r1, P1-4).
+    if ((cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || toucheRetenueSchema(e)) e.stopPropagation();
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && !e.shiftKey && e.key.toLowerCase() === "z" && p.onAnnuler && p.peutAnnuler) {
+    const touche = e.key.toLowerCase();
+    if (mod && !e.shiftKey && touche === "z" && p.onAnnuler && p.peutAnnuler) {
       e.preventDefault();
+      e.stopPropagation();
       p.onAnnuler();
+      return;
+    }
+    if (mod && ((e.shiftKey && touche === "z") || (!e.shiftKey && touche === "y")) && p.onRetablir && p.peutRetablir) {
+      e.preventDefault();
+      e.stopPropagation();
+      p.onRetablir();
       return;
     }
     if (e.key === "Escape" && (source || lienChoisi)) {
@@ -256,7 +275,7 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
   };
   return (
     <div className="planche-schema-edition" onKeyDown={clavier}>
-      <div ref={cadreRef} tabIndex={-1} className="planche-schema-graphe" data-planche-schema-graphe data-cadre={cadre} data-lien-en-cours={source ?? undefined}>
+      <div ref={cadreRef} tabIndex={-1} className="planche-schema-graphe" translate="no" data-planche-schema-graphe data-cadre={cadre} data-lien-en-cours={source ?? undefined}>
         <svg
           ref={svg}
           role="group"
@@ -346,31 +365,34 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
           {p.tactile && !source && <p className="inspecteur-aide" data-planche-schema-aide-toucher>{t("planche.schemas.aide-toucher")}</p>}
           {source && (
             <div className="planche-schema-lien-en-cours" role="status" data-planche-schema-lien-en-cours={source}>
-              <span>{t("planche.schemas.lien-en-cours", { id: source, n: String(compatibles.length) })}</span>
-              <button type="button" onClick={arreter} data-planche-schema-lien-arreter>
+              <span translate="no">{t("planche.schemas.lien-en-cours", { id: source, n: String(compatibles.length) })}</span>
+              <button type="button" onClick={() => { arreter(); rendreFocus(); }} data-planche-schema-lien-arreter>
                 <Pictogramme picto={PICTO_ARRETER_LIEN} /> {t("planche.schemas.lien-arreter")}
               </button>
             </div>
           )}
           {motif && <p role="alert" data-planche-schema-motif-lien={motif}>{motifLienTexte(motif)}</p>}
-          {lienChoisi && choisi && <p className="inspecteur-aide" data-planche-schema-lien-choisi={`${lienChoisi.noeud}:${lienChoisi.cle}`}>{libelleLien(choisi)}</p>}
+          {lienChoisi && choisi && <p className="inspecteur-aide" translate="no" data-planche-schema-lien-choisi={`${lienChoisi.noeud}:${lienChoisi.cle}`}>{libelleLien(choisi)}</p>}
         </>
       )}
       <div className="planche-debit-barre planche-schema-graphe-barre">
         {editable && (
           <>
-            <button type="button" disabled={!p.actif || !!source} title={t("planche.schemas.relier.aide")} onClick={() => p.actif && commencer(p.actif)} data-planche-schema-relier>
+            <button type="button" disabled={!p.actif || !!source} title={t("planche.schemas.relier.aide")} onClick={() => { if (p.actif) commencer(p.actif); rendreFocus(); }} data-planche-schema-relier>
               <Pictogramme picto={PICTO_RELIER} /> {t("planche.schemas.relier")}
             </button>
-            <button type="button" disabled={!lienChoisi} title={t("planche.schemas.delier.aide")} onClick={() => delier()} data-planche-schema-delier>
+            <button type="button" disabled={!lienChoisi} title={t("planche.schemas.delier.aide")} onClick={() => { delier(); rendreFocus(); }} data-planche-schema-delier>
               <Pictogramme picto={PICTO_DELIER} /> {t("planche.schemas.delier")}
             </button>
-            <button type="button" disabled={!p.peutAnnuler} title={t("planche.schemas.annuler-lien.aide")} onClick={() => p.onAnnuler?.()} data-planche-schema-annuler-lien>
+            <button type="button" disabled={!p.peutAnnuler} title={t("planche.schemas.annuler-lien.aide")} onClick={() => { p.onAnnuler?.(); rendreFocus(); }} data-planche-schema-annuler-lien>
               <Pictogramme picto={PICTO_ANNULER_LIEN} /> {t("planche.schemas.annuler-lien")}
+            </button>
+            <button type="button" disabled={!p.peutRetablir} title={t("planche.schemas.retablir-lien.aide")} onClick={() => { p.onRetablir?.(); rendreFocus(); }} data-planche-schema-retablir-lien>
+              <Pictogramme picto={PICTO_RETABLIR_LIEN} /> {t("planche.schemas.retablir-lien")}
             </button>
           </>
         )}
-        <button type="button" aria-pressed={cadre} title={t("planche.schemas.cadrer.aide")} onClick={() => setCadre((c) => !c)} data-planche-schema-cadrer>
+        <button type="button" aria-pressed={cadre} title={t("planche.schemas.cadrer.aide")} onClick={() => { setCadre((c) => !c); rendreFocus(); }} data-planche-schema-cadrer>
           <Pictogramme picto={PICTO_CADRER} /> {t("planche.schemas.cadrer")}
         </button>
       </div>
