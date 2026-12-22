@@ -21244,5 +21244,10 @@
 "{0} choix non enregistrés": "{0} choices not saved",
 "À arbitrer": "To decide",
 "Données mobilisées et intentions reçues": "Data used and intentions received",
-"Propositions localisées sur les usages du modèle": "Localised proposals on the model's uses"
+"Propositions localisées sur les usages du modèle": "Localised proposals on the model's uses",
+"Questionnaire de l’étape": "Step questionnaire",
+"Aucune rubrique renseignée sur {0}": "No section filled in out of {0}",
+"1 rubrique sur {0} renseignée": "1 section out of {0} filled in",
+"{0} rubriques sur {1} renseignées": "{0} sections out of {1} filled in",
+"À remplir :": "To fill in:"
 }

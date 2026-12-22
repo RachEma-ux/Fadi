@@ -2303,8 +2303,9 @@ td .avis-champ {
 .h7-fold-body p {
   margin: 0;
 }
-/* Harmonie en section pliable (components/SectionPliable) : le corps garde ses marges d'origine. */
-.h7-panel.est-pliable {
+/* Harmonie et questionnaire en sections pliables (components/SectionPliable) : le corps garde ses marges d'origine. */
+.h7-panel.est-pliable,
+.biz-card.est-pliable {
   margin: 0;
 }
 .h7-panel.est-pliable > .section-pliable-corps {
@@ -2312,6 +2313,18 @@ td .avis-champ {
 }
 .h7-sous > .section-pliable-corps > .h7-fold-body {
   padding: 0;
+}
+.biz-card.est-pliable {
+  display: block;
+  padding: 0;
+}
+.biz-card.est-pliable > .section-pliable-corps {
+  padding: 0 20px 20px;
+  flex-direction: column;
+  gap: 12px;
+}
+.biz-card.est-pliable > .section-pliable-corps:not([hidden]) {
+  display: flex;
 }
 .h7-tabs {
   display: flex;
