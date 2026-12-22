@@ -28,7 +28,7 @@ if [ "${1:-}" != compose ]; then
     exec) echo '{"ok":true,"sources":["copernicus-glo30-mondial","gedtm30-v1-2-mondial"]}' ;;
     image)
       case "${2:-}" in
-        ls) for t in ${MOCK_IMAGES:-}; do echo "$t"; done ;;
+        ls) has image-ls && fail "image ls"; for t in ${MOCK_IMAGES:-}; do echo "$t"; done ;;
         rm) has image-rm && fail "image rm" ;;
       esac ;;
   esac

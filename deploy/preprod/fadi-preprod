@@ -14,7 +14,7 @@
 # Règle sudoers proposée (NON installée ; seulement après revue indépendante), qui borne aussi les sous-commandes :
 #   Cmnd_Alias FADI_PREPROD_OP = /usr/local/sbin/fadi-preprod garde, /usr/local/sbin/fadi-preprod build, \
 #     /usr/local/sbin/fadi-preprod up-db, /usr/local/sbin/fadi-preprod up, /usr/local/sbin/fadi-preprod migrate, \
-#     /usr/local/sbin/fadi-preprod nettoyer, /usr/local/sbin/fadi-preprod smoke, /usr/local/sbin/fadi-preprod check, /usr/local/sbin/fadi-preprod e2e, \
+#     /usr/local/sbin/fadi-preprod nettoyer, /usr/local/sbin/fadi-preprod place, /usr/local/sbin/fadi-preprod smoke, /usr/local/sbin/fadi-preprod check, /usr/local/sbin/fadi-preprod e2e, \
 #     /usr/local/sbin/fadi-preprod e2e *, /usr/local/sbin/fadi-preprod backup, /usr/local/sbin/fadi-preprod restore-check, \
 #     /usr/local/sbin/fadi-preprod show, /usr/local/sbin/fadi-preprod show *, /usr/local/sbin/fadi-preprod status, \
 #     /usr/local/sbin/fadi-preprod logs, /usr/local/sbin/fadi-preprod logs *, /usr/local/sbin/fadi-preprod down, \
@@ -126,6 +126,7 @@ Administrateur :
   edge on|off         rattache (ou non) l'application au réseau fadi-preprod-edge (phase 4, proxy partagé)
 Opérateur (code approuvé seulement) :
   garde               rend la configuration et vérifie l'isolation (aucune action Docker)
+  place               place libre sous le répertoire de Docker : 0 suffisante, 2 sous le seuil, 1 illisible
   build               construit les images fadi-preprod-app et fadi-preprod-recette (qui reprend les builds de app)
   nettoyer [<sha>…]   supprime les images fadi-preprod-app / fadi-preprod-recette des anciens commits ; garde le commit
                       approuvé et les commits donnés (version de retour arrière) ; borne le cache de construction
@@ -225,18 +226,26 @@ construire_app() {
 }
 
 # Place libre (Mo) du système de fichiers qui porte les données de Docker ; vide si illisible.
+# Le chemin mesuré est écrit sur la sortie d'erreur (journal) : repli sur RACINE_DOCKER si docker info échoue.
 place_libre_mo() {
   local racine
   racine=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || racine=""
-  [ -n "$racine" ] && [ -d "$racine" ] || racine=$RACINE_DOCKER
+  if [ -z "$racine" ] || [ ! -d "$racine" ]; then
+    echo "── docker info sans répertoire de données : place mesurée sur $RACINE_DOCKER" >&2
+    racine=$RACINE_DOCKER
+  fi
   df -Pm -- "$racine" 2> /dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'
 }
-controler_place() {
+# Code 0 : place suffisante ; 2 : sous le seuil ; 1 : illisible. Aucune action.
+mesurer_place() {
   local libre
   libre=$(place_libre_mo)
-  [ -n "$libre" ] || die "place libre illisible (docker info, df) : construction refusée, version en ligne inchangée"
-  log "place libre avant construction : $libre Mo (seuil $PLACE_MIN_MO Mo)"
-  [ "$libre" -ge "$PLACE_MIN_MO" ] || die "place disque insuffisante : $libre Mo libres, $PLACE_MIN_MO Mo exigés ; construction refusée, version en ligne inchangée (fadi-preprod nettoyer, puis place à libérer par l'administrateur)"
+  [ -n "$libre" ] || { echo "fadi-preprod : place libre illisible (docker info, df)" >&2; return 1; }
+  log "place libre : $libre Mo (seuil $PLACE_MIN_MO Mo)"
+  [ "$libre" -ge "$PLACE_MIN_MO" ] || { echo "fadi-preprod : place disque insuffisante : $libre Mo libres, $PLACE_MIN_MO Mo exigés" >&2; return 2; }
+}
+controler_place() {
+  mesurer_place || die "construction refusée, version en ligne inchangée (fadi-preprod nettoyer <version en ligne>, puis place à libérer par l'administrateur)"
 }
 
 # ── exécutions et journaux ───────────────────────────────────────────────────────────────────────────────────────────
@@ -549,7 +558,7 @@ cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   ""|-h|--help|help) usage; exit 0 ;;
   sync|init-env|edge) admin_seulement "$cmd" ;;
-  garde|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|show|ps|status|logs|down) ;;
+  garde|place|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|show|ps|status|logs|down) ;;
   # Terrain : lecture (--etat) ouverte à l'opérateur ; toute écriture (téléchargement depuis l'extérieur, import qui
   # consomme le disque partagé avec la production, levée de quarantaine = décision de publication TER-D13) choisit des
   # données comme sync choisit du code : réservée à l'administrateur.
@@ -644,6 +653,7 @@ case "$cmd" in
     [ -f "$r" ] && [ ! -L "$d/$f" ] || die "pas un fichier ordinaire : $f"
     cat -- "$r" ;;
   garde) verifier_disposition; garde ;;
+  place) mesurer_place ;;
   build)
     verifier_disposition; nouveau_run build; garde
     journal build.log controler_place
@@ -666,21 +676,25 @@ case "$cmd" in
     done
     n=0
     for depot in fadi-preprod-app fadi-preprod-recette; do
+      # Liste illisible : erreur, jamais « 0 image supprimée ».
+      etiquettes=$(docker image ls "$depot" --format '{{.Tag}}') || die "liste des images $depot illisible (docker image ls) : rien n'est supprimé"
       while read -r etiquette; do
         [[ $etiquette =~ ^[0-9a-f]{12}$ ]] || continue
         [[ $garder == *" $etiquette "* ]] && continue
         if docker image rm "$depot:$etiquette" > /dev/null; then n=$((n + 1)); else log "⚠ $depot:$etiquette conservée (en usage ?)"; fi
-      done < <(docker image ls "$depot" --format '{{.Tag}}')
+      done <<< "$etiquettes"
     done
     log "nettoyage : $n image(s) supprimée(s) ; conservées :$garder"
     # Option nouvelle (buildx ≥ 0.17) puis ancienne ; un échec n'en est pas un pour le déploiement.
-    if docker builder prune -f --max-used-space "$CACHE_MAX" > /dev/null 2>&1 \
-      || docker builder prune -f --keep-storage "$CACHE_MAX" > /dev/null 2>&1; then
+    # Sortie de builder prune journalisée (version de buildx, cause d'un refus).
+    if docker builder prune -f --max-used-space "$CACHE_MAX" 2>&1 \
+      || { log "repli sur --keep-storage (buildx ancien ?)"; docker builder prune -f --keep-storage "$CACHE_MAX" 2>&1; }; then
       log "cache de construction borné à $CACHE_MAX"
     else
-      log "⚠ cache de construction non borné (docker builder prune en échec)"
+      log "⚠ cache de construction non borné (docker builder prune en échec, sortie ci-dessus)"
     fi
-    log "place libre après nettoyage : $(place_libre_mo || true) Mo" ;;
+    libre=$(place_libre_mo || true)
+    log "place libre après nettoyage : ${libre:-illisible}${libre:+ Mo}" ;;
   up-db)
     verifier_disposition; garde; dc up -d db; attendre_sante db 120 ;;
   migrate)

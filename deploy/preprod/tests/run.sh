@@ -358,7 +358,20 @@ grep -qE ' builder prune -f --keep-storage 3gb$' "$T/trace-net2" \
   && { ok=$((ok + 1)); echo "✓ nettoyer : repli --keep-storage tracé"; } || { ko=$((ko + 1)); echo "✗ nettoyer : repli --keep-storage absent"; }
 attendu 0 "nettoyer : cache non borné sans échec du nettoyage" "cache de construction non borné" -- fpe MOCK_FAIL=prune nettoyer
 attendu 0 "nettoyer : place libre journalisée" "place libre après nettoyage" -- fp nettoyer
-attendu 0 "build : place libre journalisée avant construction" "place libre avant construction" -- fp build
+attendu 0 "build : place libre journalisée avant construction" "Mo (seuil 2048 Mo)" -- fp build
+attendu 0 "place : suffisante, code 0" "place libre : " -- fp place
+# Codes de `place` lus par fadi-preprod-auto : 2 sous le seuil, 1 illisible ; aucune action Docker hors info.
+for c in "2 sous-le-seuil FADI_PREPROD_PLACE_MIN_MO=999999999" "1 illisible MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant"; do
+  set -- $c; : > "$T/trace-pl"
+  fpe "$3" ${4:+"$4"} MOCK_TRACE="$T/trace-pl" place > /dev/null 2>&1; rc=$?
+  if [ "$rc" = "$1" ] && ! grep -qE ' (image|builder|compose|buildx|run) ' "$T/trace-pl"; then ok=$((ok + 1)); echo "✓ place : $2, code $1, aucune action"
+  else ko=$((ko + 1)); echo "✗ place : $2 (code $rc, attendu $1)"; cat "$T/trace-pl"; fi
+done
+attendu 0 "place : repli sur le répertoire déclaré journalisé" "place mesurée sur /tmp" -- fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/tmp place
+attendu nz "nettoyer : liste d'images illisible → erreur, jamais « 0 supprimée »" "liste des images fadi-preprod-app illisible" -- \
+  fpe MOCK_FAIL=image-ls nettoyer $PREC
+attendu 0 "nettoyer : place illisible après nettoyage écrite « illisible »" "place libre après nettoyage : illisible" -- \
+  fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant nettoyer
 attendu nz "build : refusé sous le seuil de place libre" "place disque insuffisante" -- \
   fpe FADI_PREPROD_PLACE_MIN_MO=999999999 MOCK_TRACE="$T/trace-place" build
 ! grep -qE 'buildx build| compose .* build' "$T/trace-place" 2>/dev/null \
