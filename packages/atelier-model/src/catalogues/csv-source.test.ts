@@ -15,19 +15,19 @@ describe("catalogues sourcés (D-180)", () => {
   it("refuse nominativement une ligne sans source et rend le fichier non importable", () => {
     const r = validerCatalogueCsv(`${ENTETE}\nA;100;55;Catalogue X;2024;p. 12\nB;120;60;;2024;p. 13\n`);
     expect(r.importable).toBe(false);
-    expect(r.refus).toEqual([{ ligne: 3, motif: "« source » vide." }]);
+    expect(r.refus.map(({ ligne, motif }) => ({ ligne, motif }))).toEqual([{ ligne: 3, motif: "« source » vide." }]);
     expect(r.retenues).toHaveLength(1);
   });
 
   it("désigne un refus par son numéro de ligne physique, lignes vides comprises", () => {
     const r = validerCatalogueCsv(`${ENTETE}\n\nA;100;55;Catalogue X;2024;p. 12\n\nB;120;60;;2024;p. 13\n`);
-    expect(r.refus).toEqual([{ ligne: 5, motif: "« source » vide." }]);
+    expect(r.refus.map(({ ligne, motif }) => ({ ligne, motif }))).toEqual([{ ligne: 5, motif: "« source » vide." }]);
     expect(r.retenues).toHaveLength(1);
   });
 
   it("refuse une cellule numérique non numérique mais admet la cellule vide (non évaluée)", () => {
     const r = validerCatalogueCsv(`${ENTETE}\nA;abc;;Catalogue X;2024;p. 12\nB;;;Catalogue X;2024;p. 13\n`);
-    expect(r.refus).toEqual([{ ligne: 2, motif: "« hauteur_mm » n'est pas un nombre (« abc »)." }]);
+    expect(r.refus.map(({ ligne, motif }) => ({ ligne, motif }))).toEqual([{ ligne: 2, motif: "« hauteur_mm » n'est pas un nombre (« abc »)." }]);
     expect(r.retenues[0]!.valeurs.hauteur_mm).toBeNull();
     expect(r.retenues[0]!.valeurs.largeur_mm).toBeNull();
   });

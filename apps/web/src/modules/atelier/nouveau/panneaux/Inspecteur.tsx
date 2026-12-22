@@ -23,6 +23,7 @@ import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInst
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
 import { NoyauAscenseur } from "./NoyauAscenseur";
+import { OutilsDonneesProjet } from "./DonneesProjet";
 
 export interface PropsInspecteur {
   etat: ModeleAtelier;
@@ -802,6 +803,7 @@ function ParametresOutil({ etat, ui, readOnly = false, onCommandes, projectId, o
       {ui.outil === "support-reseau" && <OutilSupportReseau etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}
       {ui.outil === "connexion-reseau" && <OutilConnexionReseau key={`cx-${ui.selection.join(",")}`} etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}
       {ui.outil === "specification-reseau" && <OutilSpecificationReseau etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}
+      <OutilsDonneesProjet etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />
       {ui.outil === "plafond" && <OutilPlafond key={`pl-${ui.selection.join(",")}`} etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}
       {ui.outil === "coque" && <OutilCoque key={`cq-${ui.selection.join(",")}`} etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}
       {ui.outil === "rampe" && <OutilRampe key={`ra-${ui.selection.join(",")}`} etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} />}

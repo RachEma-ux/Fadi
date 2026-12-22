@@ -16,11 +16,26 @@ export interface LigneCatalogue {
   source: { source: string; edition: string; page: string };
 }
 
+/** Écart d'une cellule, lisible sans le texte du motif (l'écran le dit en clair dans chaque langue). */
+export type EcartCellule =
+  | { nature: "vide"; colonne: string }
+  | { nature: "pas-un-nombre"; colonne: string; brut: string }
+  | { nature: "cellules"; trouvees: number; attendues: number };
+
+export interface RefusCatalogue {
+  ligne: number;
+  motif: string;
+  /** Les écarts de la ligne, un par cellule fautive. */
+  ecarts: EcartCellule[];
+  /** Les cellules de la ligne telles que lues dans le fichier (aperçu). */
+  cellules: string[];
+}
+
 export interface RapportCatalogueCsv {
   colonnes: string[];
   lignes: number;
   retenues: LigneCatalogue[];
-  refus: { ligne: number; motif: string }[];
+  refus: RefusCatalogue[];
   /** Vrai si et seulement si aucune ligne n'est refusée : alors seulement le catalogue peut être importé. */
   importable: boolean;
 }
@@ -84,27 +99,28 @@ export function validerCatalogueCsv(texte: string, colonnesAttendues?: readonly 
     const { l: ligne, numero } = physiques[i]!;
     const cells = cellules(ligne, sep);
     if (cells.length !== colonnes.length) {
-      refus.push({ ligne: numero, motif: `${cells.length} cellule(s) pour ${colonnes.length} colonne(s).` });
+      refus.push({ ligne: numero, motif: `${cells.length} cellule(s) pour ${colonnes.length} colonne(s).`, ecarts: [{ nature: "cellules", trouvees: cells.length, attendues: colonnes.length }], cellules: cells });
       continue;
     }
     const valeurs: Record<string, string | number | null> = {};
     const motifs: string[] = [];
+    const ecarts: EcartCellule[] = [];
     colonnes.forEach((c, k) => {
       const brut = cells[k]!;
       if ((COLONNES_SOURCE as readonly string[]).includes(c)) {
-        if (brut === "") motifs.push(`« ${c} » vide`);
+        if (brut === "") { motifs.push(`« ${c} » vide`); ecarts.push({ nature: "vide", colonne: c }); }
         valeurs[c] = brut;
       } else if (estColonneNumerique(c)) {
         if (brut === "") valeurs[c] = null;
         else {
           const n = lireNombre(brut);
-          if (n === null) motifs.push(`« ${c} » n'est pas un nombre (« ${brut} »)`);
+          if (n === null) { motifs.push(`« ${c} » n'est pas un nombre (« ${brut} »)`); ecarts.push({ nature: "pas-un-nombre", colonne: c, brut }); }
           valeurs[c] = n;
         }
       } else valeurs[c] = brut;
     });
     if (motifs.length) {
-      refus.push({ ligne: numero, motif: motifs.join(" ; ") + "." });
+      refus.push({ ligne: numero, motif: motifs.join(" ; ") + ".", ecarts, cellules: cells });
       continue;
     }
     retenues.push({ numero, valeurs, source: { source: String(valeurs.source), edition: String(valeurs.edition), page: String(valeurs.page) } });

@@ -1,0 +1,46 @@
+/* O60 / O61 : sections de l'inspecteur reprises de la maquette « Modifier un objet posé » (visée le 22.12.2026). */
+.dp-outil { min-width: 0; display: grid; gap: 10px; padding: 0 0.7rem 0.7rem; color: var(--atelier-encre); }
+.dp-section { min-width: 0; border: 1px solid var(--atelier-ligne); border-radius: 6px; background: #fff; }
+.dp-section > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; cursor: pointer; list-style: none; }
+.dp-section > summary::-webkit-details-marker { display: none; }
+.dp-section[open] > summary .dp-chevron { transform: rotate(90deg); }
+.dp-titres { display: grid; min-width: 0; }
+.dp-titre { font-weight: 700; }
+.dp-resume { color: var(--atelier-doux); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-corps { min-width: 0; display: grid; gap: 10px; padding: 0 12px 12px; }
+.dp-champ { display: grid; gap: 4px; }
+.dp-champ > span { color: var(--atelier-doux); font-size: 0.9em; }
+.dp-outil input:not([type="radio"]):not([type="file"]), .dp-outil select { min-height: 44px; padding: 0 10px; border: 1px solid var(--atelier-ligne); border-radius: 6px; font: inherit; color: inherit; background: #fff; min-width: 0; }
+.dp-outil button, .dp-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--atelier-ligne); border-radius: 6px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.dp-bouton input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dp-bouton:focus-within { outline: 2px solid var(--atelier-accent); }
+.dp-outil button:disabled { opacity: 0.5; cursor: default; }
+.dp-outil .dp-principal { background: #183d32; border-color: #183d32; color: #fff; }
+.dp-outil .dp-icone { padding: 0; width: 44px; }
+.dp-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-pied { justify-content: flex-end; }
+.dp-consigne { margin: 0; color: var(--atelier-doux); font-size: 0.9em; overflow-wrap: anywhere; }
+.dp-fichier { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.9em; overflow-wrap: anywhere; }
+.dp-erreur, .dp-ok, .dp-attention { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 6px; }
+.dp-erreur { background: #fbeeea; color: #9a3412; }
+.dp-erreur p { margin: 0 0 6px; }
+.dp-ok { background: #fff7ed; }
+.dp-attention { background: #fbf2e1; }
+.dp-erreur > svg, .dp-ok > svg, .dp-attention > svg { flex: none; margin-top: 2px; }
+.dp-refus { margin: 0 0 6px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.dp-refus li { display: grid; gap: 2px; }
+.dp-refus-tete { font-weight: 700; }
+.dp-refus-cellules { font-size: 0.85em; color: var(--atelier-encre); overflow-wrap: anywhere; }
+.dp-tableau-defile { min-width: 0; max-width: 100%; overflow-x: auto; }
+.dp-tableau { border-collapse: collapse; font-size: 0.9em; }
+.dp-tableau th, .dp-tableau td { padding: 4px 4px; border-bottom: 1px solid var(--atelier-ligne); text-align: left; white-space: nowrap; }
+.dp-tableau th { color: var(--atelier-doux); font-weight: 600; }
+.dp-tailles td { vertical-align: middle; }
+.dp-outil .dp-court { width: 4.6em; padding: 0 6px; }
+.dp-valeur { display: grid; gap: 2px; }
+.dp-calcule { color: var(--atelier-doux); font-size: 0.85em; }
+.dp-radio { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; }
+.dp-ligne-parametre { display: grid; grid-template-columns: 1fr 1.4fr 0.8fr 44px; gap: 8px; align-items: end; }
+.dp-invisible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.dp-liste { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.dp-liste li { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--atelier-ligne); }
