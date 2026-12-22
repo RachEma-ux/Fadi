@@ -33,8 +33,8 @@ export const COORDONNEE_LOCALE_MAX = 10_000;
 /** Écarts admis pour dire « repris » : 0,1 mm d'encombrement et un dix-millième du volume. */
 const TOL_LONGUEUR = 1e-4, TOL_VOLUME = 1e-4;
 
-/** Ligne du bilan : code stable (libellé par l'interface), nombre, et écart de volume mesuré (m³) s'il y en a un. */
-export interface LigneBilanPlanche { code: string; nombre: number; ecart?: number }
+/** Ligne du bilan : code stable (libellé par l'interface), nombre, écart de volume mesuré (m³) et noms des objets s'il y en a. */
+export interface LigneBilanPlanche { code: string; nombre: number; ecart?: number; noms?: string[] }
 export interface BilanPlanche { repris: LigneBilanPlanche[]; converti: LigneBilanPlanche[]; absent: LigneBilanPlanche[] }
 export type RefusPlanche = "vide" | "position" | "limites";
 export type ConversionPlanche =
@@ -56,6 +56,7 @@ class Compte {
     if (ecart !== undefined) l.ecart = (l.ecart ?? 0) + Math.abs(ecart);
     this.lignes.set(code, l);
   }
+  nommer(code: string, nom: string): void { this.ajouter(code); const l = this.lignes.get(code)!; if (nom) l.noms = [...(l.noms ?? []), nom]; }
   liste(): LigneBilanPlanche[] { return [...this.lignes.values()]; }
 }
 
@@ -404,7 +405,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     }
     const forme = recoudre(corps);
     const c: StudioCommand = { toolId: "studio.subdivision.creer", params: { id: cible, type: "surface-subdivision", ...calqueDe(o), sommets: forme.sommets, faces: forme.faces, niveau: 0 } };
-    if (!essayer([c])) { absent.ajouter("formes-refusees"); continue; }
+    if (!essayer([c])) { absent.nommer("formes-refusees", (o.nom ?? m.definitions[o.definition]?.nom ?? "").trim()); continue; }
     commandes.push(c);
     poses.set(occ, cible);
     converti.ajouter(dallesEnForme.has(occ) ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres");

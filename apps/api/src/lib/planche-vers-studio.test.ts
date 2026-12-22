@@ -1,6 +1,6 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioDocument } from "@parcours/atelier-model";
 import {
   ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
@@ -71,6 +71,15 @@ describe("convertirPlanche", () => {
     expect(doc.annotations).toMatchObject([{ type: "text", content: "01 Séjour" }]);
     expect(doc.layers?.filter((l) => l.name.startsWith("Locaux")).map((l) => l.visible)).toEqual([false]);
     expect(doc.scenes).toHaveLength(1);
+  });
+
+  it("une forme trop détaillée pour Studio reste dans la Planche, nommée ; le reste passe, en commandes plus légères qu'une enveloppe", () => {
+    const carreaux = Array.from({ length: 1500 }, (_, i) => { const x = 20 + (i % 50) / 7, y = Math.floor(i / 50) / 7; return [[v3(x, y, 0), v3(x + 0.1, y, 0), v3(x + 0.1, y + 0.1, 0)]]; });
+    const m = creerGroupeDepuisFaces(maison(), carreaux, { nom: "Grille", tolerance: 1e-6 }).modele;
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect(r.bilan.absent).toContainEqual({ code: "formes-refusees", nombre: 1, noms: ["Grille"] });
+    expect([nombre(r.bilan.repris, "murs") + nombre(r.bilan.converti, "angles-murs"), nombre(r.bilan.repris, "dalles")]).toEqual([3, 1]);
+    expect(Math.max(...r.commandes.map((c) => Buffer.byteLength(JSON.stringify(c))))).toBeLessThan(STUDIO_ENVELOPPE_OCTETS_MAX);
   });
 
   it("refuse une Planche vide, et un dessin posé en coordonnées géographiques (sa position se lirait dans ses nombres)", () => {

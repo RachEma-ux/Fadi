@@ -8,7 +8,7 @@ import { apiRequest } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 
 export interface PlancheDuCompte { id: string; nom: string; version: number; enregistreeLe: string; niveaux: number; vide: boolean }
-export interface LigneBilan { code: string; nombre: number; ecart?: number }
+export interface LigneBilan { code: string; nombre: number; ecart?: number; noms?: string[] }
 export interface BilanImport { repris: LigneBilan[]; converti: LigneBilan[]; absent: LigneBilan[] }
 interface Entete { planche: Pick<PlancheDuCompte, "id" | "nom" | "version" | "enregistreeLe">; convertisseur: string }
 export type MotifRefusPlanche = "vide" | "position" | "limites" | "illisible";
@@ -117,14 +117,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux", ["local devient un contour avec son nom", "locaux deviennent des contours avec leur nom"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

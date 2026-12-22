@@ -1,26 +1,45 @@
 /**
  * Enregistrement d'un brouillon en plusieurs enveloppes `studio-commands/1`. Le serveur borne une enveloppe à 500
- * commandes et le corps de la requête à 1 Mo : un brouillon plus grand (un import DXF, typiquement) part en lots
+ * commandes et le corps de la requête à 256 Ko : un brouillon plus grand (un import DXF, typiquement) part en lots
  * successifs, dans l'ordre, chacun sur la révision que le lot précédent a produite. Chaque lot a son `requestId` fixé
  * à la création du plan : un nouvel essai après une erreur réseau rejoue exactement le même lot (jamais de double
  * effet), puis reprend au suivant. Pur : ni React ni DOM ni réseau.
  */
-import { STUDIO_CONTRACT, type StudioCommand, type StudioEnvelope } from "@parcours/atelier-model";
+import { octetsCommandeStudio, STUDIO_CONTRACT, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioCommand, type StudioEnvelope } from "@parcours/atelier-model";
 
-/** Bornes de l'API (`apps/api/src/lib/studio-commands.ts` : 500 commandes ; `routes/studio.ts` : corps de 1 Mo). */
+/** Bornes de l'API : 500 commandes (`apps/api/src/lib/studio-commands.ts`), corps de 256 Ko (`apps/api/src/app.ts`). */
 export const ENVELOPPE_MAX_COMMANDES = 500;
-/** Marge sous le 1 Mo du serveur pour l'en-tête de l'enveloppe (contrat, identifiants). */
-export const ENVELOPPE_MAX_OCTETS = 900_000;
+export const ENVELOPPE_MAX_OCTETS = STUDIO_ENVELOPPE_OCTETS_MAX;
 
-const octets = (c: StudioCommand): number => new TextEncoder().encode(JSON.stringify(c)).length + 1;
+/** Une commande dépasse à elle seule une enveloppe : le serveur ne la lirait jamais. */
+export class CommandeTropLourde extends RangeError {
+  constructor(readonly commandes: readonly StudioCommand[]) { super("Commande trop volumineuse pour une enveloppe."); }
+}
+
+/**
+ * Commandes trop lourdes pour une enveloppe, avec celles qui citent un objet qu'elles créent (sa couleur, sa baie) ; le
+ * reste, dans l'ordre, peut partir sans elles.
+ */
+export function separerLourdes(commandes: readonly StudioCommand[], maxOctets = ENVELOPPE_MAX_OCTETS): { reste: StudioCommand[]; retenues: StudioCommand[]; lourdes: StudioCommand[] } {
+  const reste: StudioCommand[] = [], retenues: StudioCommand[] = [], lourdes: StudioCommand[] = [], cles: string[] = [];
+  const retenir = (c: StudioCommand) => { retenues.push(c); const id = (c.params as { id?: unknown }).id; if (typeof id === "string") cles.push(JSON.stringify(id)); };
+  for (const c of commandes) {
+    if (octetsCommandeStudio(c) > maxOctets) { lourdes.push(c); retenir(c); }
+    else if (cles.length && ((t) => cles.some((k) => t.includes(k)))(JSON.stringify(c))) retenir(c);
+    else reste.push(c);
+  }
+  return { reste, retenues, lourdes };
+}
+/** Nom d'un objet refusé : celui qu'il porte, sinon son identifiant. */
+export const nomsDesCommandes = (commandes: readonly StudioCommand[]): string => commandes.map((c) => { const p = c.params as { name?: unknown; nom?: unknown; id?: unknown }; return [p.name, p.nom, p.id].find((v) => typeof v === "string" && v.trim()) ?? c.toolId; }).join(", ");
 
 /** Lots consécutifs de ≤ `maxCommandes` commandes et ≤ `maxOctets` octets JSON, ordre conservé. */
 export function decouperCommandes(commandes: readonly StudioCommand[], maxCommandes = ENVELOPPE_MAX_COMMANDES, maxOctets = ENVELOPPE_MAX_OCTETS): StudioCommand[][] {
   const lots: StudioCommand[][] = [];
   let lot: StudioCommand[] = [], taille = 0;
   for (const c of commandes) {
-    const t = octets(c);
-    if (t > maxOctets) throw new RangeError("Commande trop volumineuse pour une enveloppe.");
+    const t = octetsCommandeStudio(c);
+    if (t > maxOctets) throw new CommandeTropLourde([c]);
     if (lot.length && (lot.length >= maxCommandes || taille + t > maxOctets)) {
       lots.push(lot);
       lot = [];

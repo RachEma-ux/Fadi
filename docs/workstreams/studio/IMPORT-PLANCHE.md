@@ -17,6 +17,7 @@ Conversion au serveur (`apps/api/src/lib/planche-vers-studio.ts`), par le propri
 
 - Un import IFC fait avant le 22 décembre 2026 n'a pas d'origine enregistrée : ses objets restent dans la Planche, listés avec le conseil de réimporter le fichier IFC. Un groupe dessiné avant cet ancien import et sans trace d'IFC reste aussi, car rien ne le distingue d'un objet importé sans identifiant lisible ; les ouvrages de la Planche (murs, dalles, toitures, escaliers) et ce qui est dessiné ensuite passent.
 - Une forme éclatée dans un groupe d'import IFC reste dans la Planche. Une forme redessinée à la main, ou éclatée puis regroupée hors de l'import, ne porte plus aucune trace : elle est copiée, et l'interface le dit avant l'import.
+- Enregistrement : les commandes partent en lots de 500 et de 240 000 octets au plus, sous les 256 Ko que l'API lit. Après un refus en cours d'envoi, « Enregistrer » reprend à la suite, sans doublon ; la ligne « Source » part en dernier. Une forme refusée par Studio reste dans la Planche et le bilan donne son nom.
 - Vides de dalle : les vides qui se touchent par un côté sont réunis au volume exact. Une dalle de la Planche dont deux vides se touchent par un seul coin devient une forme. Une dalle dessinée à la main dans Studio avec deux vides en contact ponctuel garde un volume exact, mais son maillage n'est pas étanche au sens strict en ce point et son IFC garde deux vides en contact ponctuel (limite acceptée par le coordinateur le 22 décembre 2026).
 
 ### Preuves
