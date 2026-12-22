@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
@@ -14,9 +14,11 @@ La recette Studio 05 a passé en Chromium avec le contour exact et les garde-fou
 
 Pour la suite de la légende, qualifier le résultat L05 persisté, le fournisseur autorisé et le point d’entrée vers G06. Reprendre les contrats K2/K3/K4 selon l’ordre visé dans #692. [Visa du découpage](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879158082)
 
+ASP-L08 (trajets et services) après ASP-L07. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+
 ## Tests et preuves
 
-Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts.
+Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs.
 
 ## Risques et blocages
 

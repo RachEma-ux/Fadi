@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
@@ -11,6 +11,8 @@ Les sous-parties 1 et 2 d’ASP-L06 / J2 et le raccord Présenter sont intégré
 Chromium a joué la recette Studio 05 avec le nouveau contour Situation, les 36 capacités GDE et la stabilité de la mesure L05 lors d’un changement d’affichage. Les bilans de L00 et L01 conservent les preuves des quarante-deux écrans et de la navigation au clavier.
 
 ASP-L10/J3 et ASP-L10-R (21.12) : profil documentaire GeoData des familles P20 et P21 et lecture API bornée, fin de validité masquée rendue indéterminée. Tests sans base verts ; recette PostGIS portée en suite DB-3 `geodata-contraintes-site-postgis.test.ts`, verte sur base locale migrée, rouge sans le correctif R. Voir ASP-L10/STATUS.md.
+
+ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
 
 ## Points ouverts
 
