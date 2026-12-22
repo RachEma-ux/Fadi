@@ -180,6 +180,22 @@ describe("objet non mesurable : déclaré comme tel, jamais comme une surface ou
     expect(exporterStlImpression(donnees, 100)).toMatchObject({ ok: false, raison: "non-mesurable", objets: [{ id: occ }] });
   });
 
+  it.each(cas)("%s : « Exporter quand même » écrit le STL ; seul un vrai écrasement par l'échelle est refusé", (_, { m }) => {
+    const donnees = donneesPourImpression(m, "tout");
+    expect(exporterStlImpression(donnees, 100, true)).toMatchObject({ ok: true, export: { objets: 1, nonMesurables: 1 } });
+    expect(exporterStlImpression(donnees, 1e10, true)).toEqual({ ok: false, raison: "degenerescence" });
+  });
+
+  it("loin de l'origine : l'arrondi binaire ne fait pas passer un triangle déjà plat pour un écrasement d'échelle", () => {
+    const donnees = donneesPourImpression(cas[0]![1].m, "tout");
+    for (const k of [0.1, 0.2, 0.3, 0.7]) {
+      // Trois sommets alignés en diagonale, comme un triangle de secours entre trois trémies.
+      const plat = [1, 2.3, 4.9].flatMap((d) => [1000000 + k + d, 2000000 + 3 * k + d, 0]);
+      const maillages = donnees.maillages.map((x) => ({ ...x, positions: [...x.positions, ...plat], triangles: [...x.triangles, ...[0, 1, 2].map((i) => x.positions.length / 3 + i)] }));
+      expect(exporterStlImpression({ ...donnees, maillages }, 100, true)).toMatchObject({ ok: true });
+    }
+  });
+
   it.each(cas)("%s : tous les exports le déclarent, glTF compris", (_, { m }) => {
     for (const r of [exporterObj(m), exporterStl(m), exporterIfc(m, "Dalle"), exporterGltf(m)]) {
       expect(r).toMatchObject({ objets: 1, nonEtanches: 1, nonMesurables: 1 });
