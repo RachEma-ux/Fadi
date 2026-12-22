@@ -5,7 +5,7 @@
  * page de droits d'auteur d'OpenStreetMap, et lien pour signaler une erreur.
  */
 import { useState } from "react";
-import { COUCHES_OSM, COUCHES_OSM_EMPRISE, LIEN_COPYRIGHT_OSM, LIEN_CORRECTION_OSM, type CoucheOsm } from "@parcours/geodata-model";
+import { COUCHES_OSM, COUCHES_OSM_EMPRISE, type CoucheOsm } from "@parcours/geodata-model";
 import { detailOsm, ficheInactive, mentionOsm, nonEvaluees, resumeOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
 
@@ -25,13 +25,17 @@ export function commandeCarteOsm(e: { key: string; altKey: boolean; ctrlKey: boo
   return (Object.keys(RACCOURCIS_CARTE_OSM) as CommandeCarteOsm[]).find((c) => RACCOURCIS_CARTE_OSM[c] === k) ?? null;
 }
 
-/** Attribution : celle de la fiche de source quand une lecture l'a rendue, sinon celle d'OpenStreetMap (affichage). */
+/**
+ * Attribution et liens : ceux de la fiche de source rendus par une lecture, seulement (aucune valeur de repli dans le
+ * code, revue P3-1). Sans fiche valide, rien n'est affiché : la couche est alors inactive et le dit.
+ */
 export function AttributionOsm(p: { attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
+  if (!p.attribution || !p.liens) return null;
   return (
     <p className="gd-discret gd-attribution-osm" data-gd-attribution-osm>
-      <a href={p.liens?.copyright ?? LIEN_COPYRIGHT_OSM} target="_blank" rel="noreferrer">{p.attribution ?? "© contributeurs OpenStreetMap (ODbL)"}</a>
+      <a href={p.liens.copyright} target="_blank" rel="noreferrer">{p.attribution}</a>
       {", "}
-      <a href={p.liens?.correction ?? LIEN_CORRECTION_OSM} target="_blank" rel="noreferrer">signaler une erreur</a>
+      <a href={p.liens.correction} target="_blank" rel="noreferrer">signaler une erreur</a>
     </p>
   );
 }
@@ -126,7 +130,7 @@ export function RubriqueContexteOsm(p: {
 }
 
 /** Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, mailles. */
-export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean }) {
+export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
   if (!p.voirie && !p.bati) return null;
   return (
     <section className="gd-legende-osm" aria-label="Légende du contexte OpenStreetMap" data-gd-legende-osm>
@@ -141,7 +145,7 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boo
         {p.bati && <li data-gd-legende-bati><span className="gd-aplat-osm" aria-hidden="true" />Bâti voisin</li>}
         {p.nonEvaluees && <li data-gd-legende-maille><span className="gd-hachure-osm" aria-hidden="true" />Maille non évaluée</li>}
       </ul>
-      <AttributionOsm />
+      <AttributionOsm attribution={p.attribution} liens={p.liens} />
     </section>
   );
 }

@@ -84,6 +84,17 @@ describe("GEO-OSM, légende", () => {
     expect(html).toContain('data-gd-legende-voirie="non-evaluee"');
     expect(renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false }))).toBe("");
   });
+
+  it("attribution et liens viennent de la fiche rendue par la lecture, jamais d'une valeur du code (revue P3-1)", () => {
+    const sans = renderToStaticMarkup(createElement(LegendeOsm, { voirie: true, bati: false, nonEvaluees: false }));
+    expect(sans).not.toContain("data-gd-attribution-osm");
+    expect(sans).not.toContain("openstreetmap.org");
+    const avec = renderToStaticMarkup(createElement(LegendeOsm, { voirie: true, bati: false, nonEvaluees: false,
+      attribution: "Attribution de la fiche", liens: { copyright: "https://exemple.invalid/droits", correction: "https://exemple.invalid/erreur" } }));
+    expect(avec).toContain("Attribution de la fiche");
+    expect(avec).toContain('href="https://exemple.invalid/droits"');
+    expect(avec).toContain('href="https://exemple.invalid/erreur"');
+  });
 });
 
 describe("GEO-OSM, fiche de source (règle du 22.12.2026)", () => {

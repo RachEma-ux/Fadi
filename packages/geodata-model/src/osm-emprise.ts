@@ -67,11 +67,6 @@ export function coucheOsmDeId(id: unknown): CoucheOsm | null {
   return COUCHES_OSM.find((c) => COUCHES_OSM_EMPRISE[c].id === id) ?? null;
 }
 
-/** Attribution exigée par la licence (ODbL) et les règles d'attribution d'OpenStreetMap. */
-export const ATTRIBUTION_OSM = "© contributeurs OpenStreetMap (ODbL)";
-export const LIEN_COPYRIGHT_OSM = "https://www.openstreetmap.org/copyright";
-export const LIEN_CORRECTION_OSM = "https://www.openstreetmap.org/fixthemap";
-
 export type EmpriseOsm = readonly [number, number, number, number];
 
 /** Indice de grille d'une coordonnée (arrondie au 10⁻⁷ degré, pour qu'une borne écrite pile ne glisse pas). */
