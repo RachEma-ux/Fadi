@@ -11,7 +11,8 @@ import { poserMenuiserie } from "./menuiseries-generees.js";
 import { surfaceClassee } from "./metre-classe.js";
 import { inventorierOccurrencesMetrees } from "./metres.js";
 import { poserMurs } from "./murs.js";
-import { REGLE_SURFACE, VIDES_IFC_LUS } from "./surface-definition.js";
+import { exporterIfcStructure, importerIfcStructure, lireIfcStructure } from "./ifc-structure.js";
+import { facesDisjointes, REGLE_SURFACE, VIDES_IFC_LUS } from "./surface-definition.js";
 import { poserToiture, surfaceRampante } from "./toitures.js";
 import { v3 } from "./vecteur.js";
 
@@ -72,6 +73,35 @@ describe("surface par définition", () => {
     }
   });
 
+  it("toiture en pente déplacée, tournée, en miroir, rangée dans un groupe ou copiée : sa surface ne change pas ; agrandie ou refaite : non évaluée", () => {
+    const m = ok(poserToiture(modeleVide(), contour, { type: "deux-pans", pente: 30, epaisseur: 0.3, decalage: 0 }, null)).modele;
+    const t = Object.values(m.annotations!.toitures!)[0]!, id = t.occurrence, attendue = { quantite: Math.round(surfaceRampante(t)! * 1e9) / 1e9 };
+    const place = deplacer(m, [id], v3(1, 2, 3)).modele;
+    expect(surface(place, id)).toEqual(attendue);
+    expect(surface(transformer(m, [id], [0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).modele, id)).toEqual(attendue);
+    expect(surface(transformer(m, [id], [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).modele, id)).toEqual(attendue);
+    const g = grouperVide(m);
+    expect(surface(deplacerVersContexte(g.modele, [id], g.occurrence).modele, id)).toEqual(attendue);
+    const paire = copier(m, [id], v3(20, 0, 0)).modele;
+    const copie = Object.keys(paire.racine.occurrences).find((x) => x !== id && !m.racine.occurrences[x])!;
+    expect(surface(deplacer(paire, [id], v3(0, 0, 5)).modele, copie)).toEqual(attendue);
+    expect(surface(transformer(m, [id], echelle(v3(0, 0, 0), v3(2, 1, 1))).modele, id)).toEqual({ quantite: null, motif: "geometrie-modifiee" });
+  });
+
+  it("deux faces d'un même plan qui se recouvrent, debout ou couchées, ne s'additionnent pas", () => {
+    const W = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
+    for (const debout of [false, true]) {
+      const p = (x: number, y: number) => (debout ? v3(0, x, y) : v3(x, y, 0));
+      const face = (x: number) => { const m = ajouterRectangle(modeleVide(), p(x, 0), p(x + 2, 0), p(0, 1)).modele; return m.racine; };
+      for (const [x, disjointes] of [[2, true], [3, true], [1, false], [0, false]] as const) {
+        const a = face(0), b = face(x), r = (t: object) => Object.fromEntries(Object.entries(t).map(([k, v]) => ["b" + k, v]));
+        const fb = Object.values(b.faces)[0]!;
+        const c = { ...a, sommets: { ...a.sommets, ...r(b.sommets) }, faces: { ...a.faces, bf: { ...fb, id: "bf", exterieur: fb.exterieur.map((s) => "b" + s) } } } as Modele["racine"];
+        expect(facesDisjointes(c, Object.values(c.faces), W), `${debout} ${x}`).toBe(disjointes);
+      }
+    }
+  });
+
   it("menuiserie : la baie, largeur × hauteur ; mur : jamais une surface sans qualification", () => {
     const w = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)]], { epaisseur: 0.3, hauteur: 2.7, reference: "axe" }));
     const id = w.ids[0]!;
@@ -113,7 +143,31 @@ describe("surface d'un objet importé d'IFC", () => {
   it("dalle à ressaut ou inclinée : non évaluée, jamais approchée", () => {
     const g = boite(modeleVide(), 4, 3, 0.2);
     const incline = transformer(videsLus(importe("IfcSlab", g.modele, g.occurrence), g.occurrence), [g.occurrence], [1, 0, 0, 0, 0, Math.cos(0.1), -Math.sin(0.1), 0, 0, Math.sin(0.1), Math.cos(0.1), 0, 0, 0, 0, 1]).modele;
-    expect(surface(incline, g.occurrence)).toEqual({ quantite: null, motif: "geometrie-modifiee" });
+    expect(surface(incline, g.occurrence)).toEqual({ quantite: null, motif: "plaque-non-horizontale" });
+  });
+
+  it.each([["jointifs", [0, 6], [6, 9], 36], ["qui se recouvrent sur 3 m", [0, 6], [3, 9], null], ["le même écrit deux fois", [0, 6], [0, 6], null],
+    ["séparés", [0, 6], [7, 9], 32]] as const)("dalle de deux corps %s, lue dans un IFC : %o et %o donnent %s m²", (_cas, a, b, attendu) => {
+    const contenu = exporterIfcStructure(dalle().m, { schema: "IFC4", georef: false, nom: "x", maintenant: new Date(0), reference: null }).contenu;
+    const forme = contenu.split("\n").find((x) => /SHAPEREPRESENTATION.*Body/.test(x))!;
+    const item = /\((#\d+)\)\);/.exec(forme)![1]!;
+    const corps = (n: number, [x0, x1]: readonly [number, number]) => `#${n}=IFCCARTESIANPOINT((${x0}.,0.));
+#${n + 1}=IFCCARTESIANPOINT((${x1}.,0.));
+#${n + 2}=IFCCARTESIANPOINT((${x1}.,4.));
+#${n + 3}=IFCCARTESIANPOINT((${x0}.,4.));
+#${n + 4}=IFCPOLYLINE((#${n},#${n + 1},#${n + 2},#${n + 3},#${n}));
+#${n + 5}=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#${n + 4});
+#${n + 6}=IFCCARTESIANPOINT((0.,0.,-0.2));
+#${n + 7}=IFCAXIS2PLACEMENT3D(#${n + 6},$,$);
+#${n + 8}=IFCDIRECTION((0.,0.,1.));
+#${n + 9}=IFCEXTRUDEDAREASOLID(#${n + 5},#${n + 7},#${n + 8},0.2);
+`;
+    const deux = contenu.replace(forme, corps(9000, a) + corps(9100, b) + forme.replace(`(${item})`, "(#9009,#9109)").replace(/'(Tessellation|Brep|SurfaceModel)'/, "'SweptSolid'"))
+      // Les trémies de la dalle témoin ne percent pas ces deux corps.
+      .replace(/^#\d+=IFCREL(?:VOIDS|FILLS)ELEMENT.*$/gm, "");
+    const m = importerIfcStructure(modeleVide(), lireIfcStructure(deux), { niveaux: true, trame: false, georef: false }, "x").modele;
+    const id = Object.values(m.racine.occurrences).find((o) => o.ifc?.classe === "IfcSlab")!.id;
+    expect(surface(m, id)).toEqual(attendu === null ? { quantite: null, motif: "corps-superposes" } : { quantite: attendu, surImport: true });
   });
 
   it.each([["IfcWall", "surface-mur-non-qualifiee"], ["IfcStair", "definition-absente"], ["IfcColumn", "definition-absente"],

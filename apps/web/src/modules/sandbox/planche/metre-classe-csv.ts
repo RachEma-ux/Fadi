@@ -5,7 +5,9 @@ const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
 const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
   "provenance-non-prouvee": "Surface non évaluée : provenance non prouvée",
-  "definition-absente": "Surface non évaluée : aucune surface définie pour ce genre d'objet",
+  "definition-absente": "Surface non évaluée : aucune surface définie pour cet objet (genre sans surface, ou copie dont l'original a été refait)",
+  "corps-superposes": "Surface non évaluée : des corps de l'objet se recouvrent",
+  "plaque-non-horizontale": "Surface non évaluée : dalle ou toiture importée en pente, à ressaut ou à plusieurs niveaux",
   "geometrie-modifiee": "Surface non évaluée : la forme ne suit plus sa définition",
   "vides-non-lus": "Surface non évaluée : trémies du fichier IFC non attestées",
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
