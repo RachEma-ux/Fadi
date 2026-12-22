@@ -36,7 +36,8 @@ const ACCEPTE: Record<string, number> = {
   "lib/stockage-objet/reprise.ts": 3,
   "lib/studio-archive.ts": 2,
   // ASP-L14b3 : clause fixe « FOR SHARE » ajoutée selon un booléen, aucune valeur interpolée.
-  "lib/studio05-recit-relecture.ts": 1,
+  // GDE-L12c : clause fixe « FOR SHARE » ajoutée selon un booléen, aucune valeur interpolée.
+  "lib/studio05-recit-relecture.ts": 2,
   "lib/volumes-gc.ts": 1,
   // Pile Studio 05 (#896) : fragments fixes du module — verrou « FOR SHARE OF v » seulement hors READ ONLY (etudes),
   // SELECTION_ADMIN et taille de page constante PAGE_DECISIONS (publications), SELECT_RESULTAT et verrou fixe
@@ -50,6 +51,9 @@ const ACCEPTE: Record<string, number> = {
   // Saisie gardée (7279f3d2) : relecture de la zone après ON CONFLICT DO NOTHING, liste fixe COLONNES_ZONE, aucune valeur interpolée.
   "routes/geodata/etudes.ts": 5,
   "routes/geodata/exports.ts": 1,
+  // T12 : listes fixes COLONNES_GABARIT / COLONNES_JEU et fragments fixes de selectionEmprise (valeurs en $1…$8).
+  "routes/geodata/jeux-contexte.ts": 5,
+  "routes/geodata/objets-emprise.ts": 1,
   "routes/geodata/prix.ts": 4,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
