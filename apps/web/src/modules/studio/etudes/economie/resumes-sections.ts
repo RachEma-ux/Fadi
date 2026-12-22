@@ -190,3 +190,19 @@ export function resumeSensibilite(etat: { valeurs: number; plages: number; refus
   if (etat.refus !== null) return resume(joindre([gabarit(T.bloquant, gabarit(T.plageRefusee, etat.refus)), etat.plages > 0 && compter(T.plages, etat.plages)], langue), true);
   return resume(joindre([compter(T.plages, etat.plages), etat.plage && gabarit(T.plage, ...etat.plage)], langue));
 }
+
+/** Formulaire de publication : changements non enregistrés en tête, puis révision, scénarios retenus, limites. */
+export function resumePublier(revision: number, scenarios: number, limites: number, nonEnregistres: boolean, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  return resume(joindre([nonEnregistres && T.nonEnregistres, gabarit(T.revisionN, revision), compter(T.scenariosPublies, scenarios), compter(T.limites, limites)], langue));
+}
+
+/** Publications : une publication dépassée par une révision postérieure en tête, puis le nombre, « à jour » si toutes le sont. */
+export function resumePublications(liste: readonly { id: string; situation: { etat: string } | null }[] | "erreur" | null, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (liste === null) return resume(T.lecture);
+  if (liste === "erreur") return resume(T.listeIllisible);
+  const posterieure = liste.find((p) => p.situation?.etat === "revision-posterieure");
+  const aJour = liste.length > 0 && liste.every((p) => p.situation?.etat === "a-jour");
+  return resume(joindre([posterieure && gabarit(T.posterieure, posterieure.id), compter(T.publications, liste.length), aJour && T.aJour], langue));
+}

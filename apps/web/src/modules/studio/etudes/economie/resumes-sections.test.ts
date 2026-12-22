@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nouvelleSaisieCadre } from "./cadre-etude";
 import { TEXTES_SECTIONS_STUDIO06 } from "./messages";
 import {
-  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeComparerScenarios, resumeDemande, resumeEcartsPostes, resumeFlux, resumePostes, resumeResultat, resumeSensibilite, resumeSources,
+  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeComparerScenarios, resumeDemande, resumeEcartsPostes, resumeFlux, resumePostes, resumePublications, resumePublier, resumeResultat, resumeSensibilite, resumeSources,
 } from "./resumes-sections";
 
 const saisie = { ...nouvelleSaisieCadre(), question: "Comparer deux variantes", perimetre: "Hors foncier" };
@@ -87,6 +87,17 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeSensibilite({ valeurs: 4, plages: 1, refus: null, plage: ["2 280 000", "2 520 000 XTS"] }, "fr").texte).toBe("1 plage · 2 280 000 à 2 520 000 XTS");
     expect(resumeSensibilite({ valeurs: 4, plages: 0, refus: "bornes inversées", plage: null }, "fr"))
       .toEqual({ texte: "Bloquant : plage refusée (bornes inversées)", bloquant: true });
+  });
+
+  it("Publier : révision, scénarios et limites ; publication dépassée en tête, « à jour » si toutes le sont", () => {
+    expect(resumePublier(2, 2, 0, false, "fr").texte).toBe("Révision 2 · 2 scénarios · sans limite");
+    expect(resumePublier(3, 1, 2, true, "en").texte).toBe("Unsaved changes · Revision 3 · 1 scenario · 2 limitations");
+    const p = (id: string, etat: string) => ({ id, situation: { etat } });
+    expect(resumePublications([p("1", "a-jour")], "fr").texte).toBe("1 publication · à jour");
+    expect(resumePublications([p("2", "a-jour"), p("1", "revision-posterieure")], "fr").texte).toBe("Révision postérieure : publication 1 · 2 publications");
+    expect(resumePublications([], "fr").texte).toBe("Aucune publication");
+    expect(resumePublications(null, "fr").texte).toBe("Lecture…");
+    expect(resumePublications("erreur", "en").texte).toBe("List unavailable");
   });
 
   it("textes français et anglais aux mêmes clés", () => {
