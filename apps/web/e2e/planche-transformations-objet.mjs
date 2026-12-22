@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
@@ -53,7 +54,7 @@ try {
     [1280, "fr"],
     [390, "en"],
   ]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await sectionsOuvertes(browser.newPage({ viewport: { width, height: 844 } }));
     const erreurs = [];
     page.on("pageerror", (e) => {
       console.error(e.message);

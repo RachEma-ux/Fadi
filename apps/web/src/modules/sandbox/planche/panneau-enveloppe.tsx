@@ -8,14 +8,14 @@
  */
 import type { LigneControle, ReglagesEnveloppe, RegleHauteur, ResultatControleEnveloppe } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ENVELOPPE, type Disponibilite, type IdCommandeEnveloppe } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const nombre = (v: number): string => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nombre = (v: number): string => v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const metres = (v: number | null): string => (v === null ? "—" : `${nombre(v)} m`);
 /** Marge signée : « +0,42 m », « −0,42 m » (signe moins typographique). */
 const marge = (v: number | null): string => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${nombre(Math.abs(v))} m`);

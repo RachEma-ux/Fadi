@@ -17,6 +17,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-reperes";
@@ -30,7 +31,7 @@ const proche = (a, b, tol = 1e-6) => !!a && !!b && Math.abs(a.x - b.x) <= tol &&
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const erreurs = [];
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 page.on("pageerror", (e) => erreurs.push(e.message));

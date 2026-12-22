@@ -13,9 +13,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep } from "../../lib/api";
 import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
 
-const fmt = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+const fmt = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 
 /** `toast()` du prototype : un message d'état éphémère en bas de l'écran. */
 export function HarmonieToast({ text, onDone }: { text: string | null; onDone: () => void }) {

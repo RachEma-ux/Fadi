@@ -1,3 +1,4 @@
+import { citer } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
@@ -9,11 +10,14 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 import { texteSource } from "./sections-planche";
 import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
+import { nomDateCompleteF17 } from "./panneaux-f17";
+import { SectionPliable } from "./section-pliable";
+import { resumeNombreScenes } from "./resumes-sections";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
@@ -444,7 +448,7 @@ export function TypeDesMurs({ modele, murs, separateur, lecture, actions }: { mo
               <span>{t("planche.types-murs.nouveau-type")}</span>
               <select value={cible.id} disabled={lecture} onChange={(e) => setChoix(e.target.value)} data-planche-remplacer-type-choix>
                 {types.map((x) => (
-                  <option key={x.id} value={x.id}>{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
+                  <option key={x.id} value={x.id} translate="no">{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
                 ))}
               </select>
             </label>
@@ -508,7 +512,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
                     <td data-planche-info-mur-couche-matiere={c.materiau ?? ""}>
                       {mat ? (
                         <>
-                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> {mat.nom}
+                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> <span translate="no">{mat.nom}</span>
                         </>
                       ) : (
                         t("planche.types-murs.matiere.aucune")
@@ -1376,7 +1380,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={nom} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.defaut")}</option>
       {materiaux.map((m) => (
-        <option key={m.id} value={m.id}>{m.nom}</option>
+        <option key={m.id} value={m.id} translate="no">{m.nom}</option>
       ))}
     </select>
   );
@@ -1384,7 +1388,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={t("planche.info.balise")} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.sans-balise")}</option>
       {balises.map((b) => (
-        <option key={b.id} value={b.id}>{b.nom}</option>
+        <option key={b.id} value={b.id} translate="no">{b.nom}</option>
       ))}
     </select>
   );
@@ -1638,7 +1642,7 @@ export function PanneauComposants({ modele, lecture, onModifier, onSelectionner,
             ) : (
               <>
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
-                  <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
+                  <strong translate="no">{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
                   {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
                 </button>
                 {!lecture && (
@@ -1723,6 +1727,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
     <div className="planche-options" data-planche-ombres data-planche-ombres-heure={s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
+      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} resume={t(s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
       <label>
         {t("planche.l5.ombres.date")}
         <input
@@ -1750,12 +1755,6 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
         </select>
       </label>
       {!emplacement && <p className="inspecteur-aide" data-planche-ombres-fuseau-absent>{t("planche.l5.ombres.fuseau-sans-emplacement")}</p>}
-      <label>
-        {t("planche.ombres.latitude")} : {virgule(options.latitude, 1)}°
-        <input type="range" min={-66} max={66} step={0.5} value={options.latitude} disabled={latitudeParcelle !== null} onChange={(e) => onOptions({ latitude: Number(e.target.value) })} data-planche-option="latitude" />
-      </label>
-      {latitudeParcelle === null ? <p className="inspecteur-aide">{t("planche.ombres.non-evalue")}</p> : <p className="inspecteur-aide" data-planche-ombres-emplacement>{t("planche.ombres.latitude.emplacement")}</p>}
-      {onNord && <ChampNordOmbres nord={emplacement?.nord ?? null} lecture={lecture} onNord={onNord} />}
       <dl data-planche-ombres-soleil>
         <dt>{t("planche.l5.ombres.solaire-vraie")}</dt>
         <dd data-planche-ombres-solaire={s.heureSolaire}>{`${hs % 24}:${String(ms % 60).padStart(2, "0")}`}</dd>
@@ -1767,6 +1766,16 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
         <dd data-planche-ombres-hauteur={s.hauteur}>{`${virgule(s.hauteur, 1)}°`}</dd>
       </dl>
       <p className="inspecteur-aide">{t("planche.l5.ombres.source")}</p>
+      </SectionPliable>
+      {/* La position ne se lit que section ouverte : le résumé ne donne ni latitude, ni nord, ni place du soleil. */}
+      <SectionPliable nom="position-nord" titre={t("planche.section.position-nord")} resume={t(latitudeParcelle === null ? "planche.section.position-absente" : "planche.section.position-definie")} alerte={latitudeParcelle === null}>
+      <label>
+        {t("planche.ombres.latitude")} : {virgule(options.latitude, 1)}°
+        <input type="range" min={-66} max={66} step={0.5} value={options.latitude} disabled={latitudeParcelle !== null} onChange={(e) => onOptions({ latitude: Number(e.target.value) })} data-planche-option="latitude" />
+      </label>
+      {latitudeParcelle === null ? <p className="inspecteur-aide">{t("planche.ombres.non-evalue")}</p> : <p className="inspecteur-aide" data-planche-ombres-emplacement>{t("planche.ombres.latitude.emplacement")}</p>}
+      {onNord && <ChampNordOmbres nord={emplacement?.nord ?? null} lecture={lecture} onNord={onNord} />}
+      </SectionPliable>
       {courseSolaire}
       <p className="inspecteur-aide">{t("planche.styles.note")}</p>
     </div>
@@ -1816,7 +1825,10 @@ function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lectu
   );
 }
 
+const AFFICHAGES = ["objetsMasques", "geometrieMasquee", "masquerReste", "masquerSemblables", "couleurParBalise", "plansDeCoupe", "axes", "guides"] as const;
+
 export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimerGuides, lecture }: { options: OptionsAffichage; onOptions: (o: Partial<OptionsAffichage>) => void; onReafficher: (quoi: "tout" | "selection" | "dernier") => void; onSupprimerGuides: () => void; lecture: boolean }) {
+  const actifs = AFFICHAGES.filter((cle) => options[cle]).length;
   return (
     <div className="planche-options" data-planche-affichage>
       <h4>{t("planche.affichage.reafficher")}</h4>
@@ -1825,7 +1837,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
         <button type="button" disabled={lecture} onClick={() => onReafficher("selection")} data-planche-reafficher="selection">{t("planche.affichage.selection")}</button>
         <button type="button" disabled={lecture} onClick={() => onReafficher("dernier")} data-planche-reafficher="dernier">{t("planche.affichage.dernier")}</button>
       </div>
-      <h4>{t("planche.affichage.voir")}</h4>
+      <SectionPliable nom="voir" titre={t("planche.affichage.voir")} resume={t(actifs === 0 ? "planche.section.affichages.aucun" : actifs === 1 ? "planche.section.affichages.un" : "planche.section.affichages", { n: String(actifs) })}>
       <Bascule cle="objetsMasques" libelle={t("planche.affichage.objets-masques")} options={options} onOptions={onOptions} />
       <Bascule cle="geometrieMasquee" libelle={t("planche.affichage.geometrie-masquee")} options={options} onOptions={onOptions} />
       <Bascule cle="masquerReste" libelle={t("planche.affichage.masquer-reste")} options={options} onOptions={onOptions} />
@@ -1835,6 +1847,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
       <Bascule cle="axes" libelle={t("planche.affichage.axes")} options={options} onOptions={onOptions} />
       <Bascule cle="guides" libelle={t("planche.affichage.guides")} options={options} onOptions={onOptions} />
       <button type="button" disabled={lecture} onClick={onSupprimerGuides} data-planche-supprimer-guides>{t("planche.affichage.supprimer-guides")}</button>
+      </SectionPliable>
     </div>
   );
 }
@@ -1842,7 +1855,11 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages }: {
+const VUES_STANDARD = ["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const;
+
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
+  /** Sections « Scènes types du projet » et état mémorisé (cas 2, lot 4). */
+  scenesTypes?: ReactNode;
   exportImages?: ReactNode;
   /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
   exclues?: ReadonlySet<Id>;
@@ -1873,13 +1890,17 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
         <button type="button" disabled={lecture} onClick={onAjouter} data-planche-scene-ajouter>{t("planche.scenes.ajouter")}</button>
         <button type="button" disabled={lecture || !active} onClick={() => active && onMettreAJour(active)} data-planche-scene-maj>{t("planche.scenes.mettre-a-jour")}</button>
       </div>
+      {/* Une ligne en cours de renommage (menu, raccourci) ouvre la section. */}
+      <SectionPliable nom="mes-scenes" titre={t("planche.scenes.mes")} resume={resumeNombreScenes(Object.keys(modele.annotations?.scenes ?? {}).length)} resultat={edition ?? undefined}>
       {onRappelerRepere && (
         <label>
           <input type="checkbox" checked={rappelerRepere} disabled={lecture} onChange={(e) => onRappelerRepere(e.target.checked)} data-planche-scene-repere />
           {t("planche.scenes.rappeler-repere")}
         </label>
       )}
-      <h4>{t("planche.scenes.camera")}</h4>
+        <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
+      </SectionPliable>
+      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t("planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
       <label>
         <input type="radio" name="planche-projection" checked={projection === "perspective"} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
       </label>
@@ -1890,17 +1911,18 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
         {t("planche.scenes.champ")} : {virgule(champDeVision, 0)}°
         <input type="range" min={1} max={120} step={1} value={Math.round(champDeVision)} onChange={(e) => onChampDeVision(Number(e.target.value))} data-planche-champ-vision />
       </label>
-      <h4>{t("planche.scenes.vues")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="vues-standard" titre={t("planche.scenes.vues")} resume={t("planche.section.vues", { n: String(VUES_STANDARD.length) })}>
       <div className="planche-vues-standard">
-        {(["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const).map((v) => (
+        {VUES_STANDARD.map((v) => (
           <button key={v} type="button" onClick={() => onVueStandard(v)} data-planche-vue-standard={v}>{t(`planche.scenes.vue.${v}`)}</button>
         ))}
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
-      <h4>{t("planche.scenes.mes")}</h4>
-      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
-      {exportImages}
+      </SectionPliable>
+      {scenesTypes}
       {serie}
+      {exportImages}
     </div>
   );
 }
@@ -1952,8 +1974,10 @@ function enregistrerStyle(r: ReglagesPlanche, nom: string): ReglagesPlanche {
   return { ...r, stylesCote: styles, styleCote: id };
 }
 
-export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme, textures }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart. */ unites?: ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode; /** (F12, lot 6) Section Textures : poids, réduction, textures manquantes. */ textures?: ReactNode }) {
-  const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
+export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme, textures }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart ; le résumé cite la précision d'affichage, et la section reçoit les réglages qui suivent. */ unites: (precision: string, suite: ReactNode) => ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode; /** (F12, lot 6) Section Textures : poids, réduction, textures manquantes. */ textures?: ReactNode }) {
+  // Un dessin importé peut n'avoir qu'une partie des réglages : les autres sont ceux par défaut.
+  const reglages = modele.annotations?.reglages;
+  const r = useMemo<ReglagesPlanche>(() => ({ ...REGLAGES_DEFAUT, ...reglages }), [reglages]);
   const [brouillon, setBrouillon] = useState(r);
   const [nomStyle, setNomStyle] = useState("");
   const [ressautTexte, setRessautTexte] = useState(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
@@ -1972,6 +1996,15 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       ))}
     </select>
   );
+  const nbChaines = useMemo(() => chainesDeCotes(modele, precision).length, [modele, precision]);
+  const ecartsCotes = controle.chaines.length + controle.orphelines.length + controle.horsPlage.length;
+  const ressautSaisi = ressautTexte.trim() !== "";
+  const ressautSansSource = ressautSaisi && ressautSource.trim() === "";
+  // Ce qui est tapé mais pas encore dans la Planche : dit à côté d'« Enregistrer », donc visible sections pliées.
+  const nonEnregistre = JSON.stringify(brouillon) !== JSON.stringify(r)
+    || ressautTexte !== (r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "")
+    || (ressautSaisi && ressautSource !== (r.ressautMax?.source ?? ""));
+  const textePrecision = precision === 0 ? "0" : `0,${"0".repeat(precision)}`;
   return (
     <form
       className="planche-options planche-creation"
@@ -1986,9 +2019,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         else onReglages(brouillon);
       }}
     >
-      <h4>{t("planche.infomodele.unites")}</h4>
       {rappelSysteme}
-      {unites}
+      {unites(textePrecision, <>
       <p className="inspecteur-aide">{t("planche.infomodele.longueur", { precision: `0,${"0".repeat(precision)} m` })}</p>
       <label>
         {t("planche.infomodele.precision")}
@@ -2006,9 +2038,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
       </label>
+      </>)}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
-      <h4>{t("planche.ressaut.titre")}</h4>
+      <SectionPliable nom="ressaut" titre={t("planche.ressaut.titre")} alerte={ressautSansSource}
+        resume={!ressautSaisi ? t("planche.section.ressaut.non-evalue") : ressautSansSource ? t("planche.section.ressaut.sans-source") : t("planche.section.ressaut.saisi", { valeur: ressautTexte.trim() })}>
       <label>
         {t("planche.ressaut.max")}
         <input inputMode="decimal" disabled={lecture} placeholder={t("planche.ressaut.placeholder")} value={ressautTexte} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautTexte(e.target.value)} data-planche-ressaut-max />
@@ -2020,7 +2054,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         </label>
       )}
       <p className="inspecteur-aide" data-planche-ressaut-aide>{t(brouillon.ressautMax ? "planche.ressaut.saisi" : "planche.ressaut.aide", brouillon.ressautMax ? { valeur: String(brouillon.ressautMax.valeur).replace(".", ","), source: brouillon.ressautMax.source } : {})}</p>
-      <h4>{t("planche.infomodele.texte")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="texte" titre={t("planche.infomodele.texte")} resume={`${t(`planche.infomodele.ext.${brouillon.extremitesTexte}`)} · ${t(`planche.infomodele.al.${brouillon.alignerTexte}`)}`}>
       <label>
         {t("planche.infomodele.extremites")}
         {ext(brouillon.extremitesTexte, (v) => setBrouillon({ ...brouillon, extremitesTexte: v }), t("planche.infomodele.extremites"))}
@@ -2032,7 +2067,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
           <option value="epingle">{t("planche.infomodele.al.epingle")}</option>
         </select>
       </label>
-      <h4>{t("planche.infomodele.cotes")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="cotes" titre={t("planche.infomodele.cotes")} resume={`${t(`planche.infomodele.format.${brouillon.formatCote ?? "metres"}`)} · ${t(`planche.infomodele.ext.${brouillon.extremitesCote}`)} · ${t(`planche.infomodele.al.${brouillon.alignerCote}`)}`}>
       <label>
         {t("planche.infomodele.extremites")}
         {ext(brouillon.extremitesCote, (v) => setBrouillon({ ...brouillon, extremitesCote: v }), t("planche.infomodele.extremites"))}
@@ -2058,7 +2094,7 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         <select value={brouillon.styleCote ?? ""} disabled={lecture} onChange={(e) => setBrouillon(avecStyleParDefaut(brouillon, e.target.value || null))} data-planche-style-cote>
           <option value="">{t("planche.infomodele.style-cote.reglages")}</option>
           {Object.values(brouillon.stylesCote ?? {}).map((st) => (
-            <option key={st.id} value={st.id}>{st.nom}</option>
+            <option key={st.id} value={st.id} translate="no">{st.nom}</option>
           ))}
         </select>
       </label>
@@ -2074,9 +2110,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
           {t("planche.infomodele.style-cote.appliquer", { nombre: String(nbCotes) })}
         </button>
       )}
-      <h4>{t("planche.infomodele.controle-chaines")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="controle-chaines" titre={t("planche.infomodele.controle-chaines")} alerte={ecartsCotes > 0}
+        resume={ecartsCotes > 0 ? t(ecartsCotes === 1 ? "planche.section.ecarts.un" : "planche.section.ecarts", { n: String(ecartsCotes) }) : t(nbChaines === 0 ? "planche.section.chaines.aucune" : "planche.section.ecarts.aucun")}>
       {controle.chaines.length === 0 && controle.orphelines.length === 0 && controle.horsPlage.length === 0 ? (
-        <p className="inspecteur-aide" data-planche-controle-chaines="ok">{t("planche.infomodele.controle-chaines.ok")}</p>
+        <p className="inspecteur-aide" data-planche-controle-chaines={nbChaines === 0 ? "aucune" : "ok"}>{t(nbChaines === 0 ? "planche.section.chaines.aucune-aide" : "planche.infomodele.controle-chaines.ok")}</p>
       ) : (
         <ul className="planche-controle-points" data-planche-controle-chaines={controle.chaines.length}>
           {controle.chaines.map((ch) => (
@@ -2090,8 +2128,12 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       )}
       <p className="inspecteur-aide">{t("planche.infomodele.arrondi")}</p>
       <p className="inspecteur-aide">{t("planche.infomodele.police")}</p>
-      <button type="submit" disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
+      </SectionPliable>
       {textures && <section className="planche-textures-modele-section" data-planche-info-textures>{textures}</section>}
+      <div className="planche-info-enregistrer">
+        <p role="status" data-planche-reglages-etat={nonEnregistre ? "non-enregistres" : "enregistres"}>{nonEnregistre && <><IconeSandbox nom="constatAttention" /> {t("planche.section.non-enregistre")}</>}</p>
+        <button type="submit" className={nonEnregistre ? "est-principal" : undefined} disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
+      </div>
     </form>
   );
 }
@@ -2308,7 +2350,7 @@ export function NavigateurPlanche({
           </select></label>
           <label>{t("planche.navigateur.balise")}<select value={filtres.balise} data-planche-navigateur-filtre="balise" onChange={(e) => filtrer("balise", e.target.value)}>
             <option value="">{t("planche.navigateur.toutes")}</option><option value={SANS_BALISE_NAVIGATEUR}>{t("planche.navigateur.sans-balise")}</option>
-            {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+            {balises.map((b) => <option key={b.id} value={b.id} translate="no">{b.nom}</option>)}
           </select></label>
           <label>{t("planche.navigateur.visibilite")}<select value={filtres.visibilite} data-planche-navigateur-filtre="visibilite" onChange={(e) => filtrer("visibilite", e.target.value as FiltresNavigateur["visibilite"])}>
             <option value="">{t("planche.navigateur.tous")}</option><option value="visible">{t("planche.navigateur.visible")}</option><option value="masque">{t("planche.info.masque")}</option>
@@ -2402,7 +2444,7 @@ export function NavigateurPlanche({
                 <ChampRenommer nom={n.nomPropre} onValider={(nom) => { onRenommer?.(n.id, n.parent, nom); onFinRenommage?.(); }} onAnnuler={() => onFinRenommage?.()} />
               ) : (
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(n.id, n.parent, n.chemin.slice(0, -1))} onDoubleClick={() => !n.verrouille && onEntrer(n.id, n.chemin)} title={n.verrouille ? t("planche.navigateur.verrouille") : `${t("planche.navigateur.entrer")} — ${t("planche.navigateur.glisser")}`}>
-                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> {n.nom}
+                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> <span translate="no">{n.nom}</span>
                   {n.balise && <span className="planche-navigateur-balise" data-planche-navigateur-balise={n.balise}>
                     {n.couleurBalise && <span aria-hidden="true" style={{ backgroundColor: n.couleurBalise }} />}
                     {n.nomBalise ?? t("planche.navigateur.balise-inconnue")}
@@ -2411,7 +2453,7 @@ export function NavigateurPlanche({
                   {n.masqueEffectif && <span className="inspecteur-aide"> ({t("planche.info.masque")})</span>}
                 </button>
               )}
-              <button type="button" className="canevas-icone planche-navigateur-menu-ligne" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} aria-haspopup="menu" aria-expanded={menu?.cle === cle} data-planche-navigateur-menu-bouton
+              <button type="button" className="canevas-icone planche-navigateur-menu-ligne" aria-label={t("planche.navigateur.menu-ligne", { nom: citer(n.nom) })} aria-haspopup="menu" aria-expanded={menu?.cle === cle} data-planche-navigateur-menu-bouton
                 onClick={(e) => menu?.cle === cle ? fermerMenu(true) : ouvrirMenu(cle, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
@@ -2437,7 +2479,7 @@ export function NavigateurPlanche({
           supprimer: () => onSupprimer(n.id, n.parent),
         };
         return (
-          <div ref={refMenu} role="menu" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} className="planche-menu planche-navigateur-menu" data-planche-navigateur-menu
+          <div ref={refMenu} role="menu" aria-label={t("planche.navigateur.menu-ligne", { nom: citer(n.nom) })} className="planche-menu planche-navigateur-menu" data-planche-navigateur-menu
             onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== boutonMenu.current) fermerMenu(false); }}
             onKeyDown={(e) => {
               e.stopPropagation();
@@ -2535,7 +2577,7 @@ export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: rea
           {cibles.map((c, i) => (
             <li key={cleCibleRangement(c.chemin)} style={{ paddingLeft: `${c.profondeur * 0.9}rem` }}>
               <button type="button" ref={i === 0 ? premier : undefined} className="planche-ligne-choix" onClick={() => onChoisir(c.chemin)} data-planche-deplacer-cible={c.id ?? "racine"}>
-                {c.nom} {c.apercu.instances > 1 && <span className="inspecteur-aide">({t("planche.f05.rangement.instances", { nombre: String(c.apercu.instances) })})</span>}
+                {c.id ? <span translate="no">{c.nom}</span> : c.nom} {c.apercu.instances > 1 && <span className="inspecteur-aide">({t("planche.f05.rangement.instances", { nombre: String(c.apercu.instances) })})</span>}
               </button>
             </li>
           ))}

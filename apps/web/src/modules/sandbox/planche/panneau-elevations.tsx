@@ -75,7 +75,7 @@ export function PanneauElevations(p: PropsPanneauElevations) {
             return (
               <tr key={w.id} className="sel" data-planche-elevation-mur={w.id}>
                 <td>{i + 1}</td>
-                <td>{w.nom}</td>
+                <td translate="no">{w.nom}</td>
                 <td className="n" data-planche-elevation-longueur={l ?? ""}>{l !== null ? t("planche.elevations.mm", { valeur: String(l).replace(/\B(?=(\d{3})+$)/g, " ") }) : ""}</td>
                 <td>
                   {!p.lecture && (
@@ -135,7 +135,7 @@ export function PanneauElevations(p: PropsPanneauElevations) {
         <select value={p.feuille} disabled={p.lecture} onKeyDown={arreter} onChange={(e) => p.onFeuille(e.target.value)} data-planche-elevation-champ="feuille">
           <option value="">{t("planche.elevations.feuille.nouvelle")}</option>
           {p.feuilles.map((f) => (
-            <option key={f.id} value={f.id}>{`${f.numero} ${f.nom}`.trim()}</option>
+            <option key={f.id} value={f.id} translate="no">{`${f.numero} ${f.nom}`.trim()}</option>
           ))}
         </select>
       </label>

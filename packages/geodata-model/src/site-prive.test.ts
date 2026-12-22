@@ -60,6 +60,18 @@ describe("site privé (SU-3) : validation", () => {
     }
   });
 
+  it("centre d'un petit site loin de l'origine : exact, et stable à l'arrondi à neuf décimales que le serveur relit", () => {
+    const anneau = (x: number, y: number): number[][] => [[x, y], [x + 0.001, y], [x + 0.001, y + 0.001], [x, y + 0.001], [x, y]];
+    const polygone = (a: number[][]) => ({ repere: "geographic", type: "Polygon", coordinates: [a] }) as unknown as GeometrieSite;
+    const g = polygone(anneau(6.632, 46.519));
+    const arrondi = polygone(anneau(6.632, 46.519).map((p) => p.map((v) => Number(v.toFixed(9)))));
+    const c = centreSite(g), r = centreSite(arrondi);
+    expect(c.lon).toBeCloseTo(6.6325, 9);
+    expect(c.lat).toBeCloseTo(46.5195, 9);
+    expect(Math.abs(c.lon - r.lon)).toBeLessThan(1e-9);
+    expect(Math.abs(c.lat - r.lat)).toBeLessThan(1e-9);
+  });
+
   it("centre, emprise et cercles des seuls périmètres définis (rayon mesuré sur la sphère)", () => {
     const g = poly(0, 0);
     const c = centreSite(g);
