@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdNiveau, guidIfc } from "./echanges-ifc.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, type Modele } from "./geometrie-libre.js";
 import { lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
@@ -327,7 +327,9 @@ describe("LOD-P4 · réimportation et réexportation en mémoire", () => {
   it.each(SCHEMAS_IFC)("%s · identité conservée si le niveau et le témoin importé concordent", schema => {
     const entree = temoinImporte(schema);
     const reexport = reimporter(entree.contenu, schema);
-    const attendu = guidIfc(`niveau|${entree.preuves[0]!.niveauId}`);
+    // Q15 : l'étage importé garde le GlobalId de sa source, d'un export à l'autre.
+    const attendu = globalIdNiveau(entree.modele.annotations!.niveaux![entree.preuves[0]!.niveauId]!);
+    expect(lireIfcStructure(entree.contenu).etages.map(e => e.globalId)).toEqual([attendu]);
     expect(lireIfcStructure(reexport.contenu).etages.map(e => e.globalId)).toEqual([attendu]);
     const rapport = qualifierNiveauxIfc({ ...entree, reexport });
     expect(rapport.lignes).toMatchObject([{

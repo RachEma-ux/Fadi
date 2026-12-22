@@ -56,6 +56,26 @@ export function guidIfc(graine: string): string {
   return s;
 }
 
+type EtageIfc = { readonly id: Id; readonly ifc?: { readonly globalId: string } | undefined };
+
+/** GlobalId d'étage d'un niveau pris seul : celui de son étage IFC d'origine (Q15), sinon dérivé de son identifiant. */
+export const globalIdNiveau = (n: EtageIfc): string => n.ifc?.globalId ?? guidIfc(`niveau|${n.id}`);
+
+/**
+ * GlobalId des étages d'un document, sans doublon. Un niveau importé garde celui de son étage source s'il est seul à le
+ * porter. Un niveau de la Planche dont le GlobalId dérivé est déjà celui d'un étage importé (fichier venu d'une autre
+ * Planche) en reçoit un autre : deux étages ne partagent jamais une identité.
+ */
+export function globalIdsNiveaux(niveaux: readonly EtageIfc[]): ReadonlyMap<Id, string> {
+  const portes = new Map<string, number>();
+  for (const n of niveaux) if (n.ifc) portes.set(n.ifc.globalId, (portes.get(n.ifc.globalId) ?? 0) + 1);
+  return new Map(niveaux.map((n) => {
+    if (n.ifc && portes.get(n.ifc.globalId) === 1) return [n.id, n.ifc.globalId];
+    const derive = guidIfc(`niveau|${n.id}`);
+    return [n.id, portes.get(derive) === 1 ? guidIfc(`niveau|${n.id}|planche`) : derive];
+  }));
+}
+
 const reel = (x: number): string => {
   const v = Math.abs(x) < 5e-7 ? 0 : x;
   // Réel STEP : toujours un point décimal (« 2. »).

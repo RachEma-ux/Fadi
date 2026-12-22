@@ -1,5 +1,5 @@
 /** Décomposition d'un escalier natif. Les noms et l'ordre des sous-groupes ne sont jamais des preuves. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { niveauFini } from "./escaliers.js";
 import { isolerEscalier } from "./escaliers-f10.js";
 import { lireFouleeEscalier } from "./escaliers-foulee.js";
@@ -23,6 +23,8 @@ export interface DecompositionEscalier {
   readonly globalId: string;
   readonly nom: string;
   readonly depart: Id;
+  /** GlobalId de l'étage de départ dans l'IFC exporté (Q15). */
+  readonly etage: string;
   readonly arrivee: Id;
   readonly parties: readonly Partie[];
   readonly limites: readonly string[];
@@ -91,7 +93,8 @@ export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonl
   for (const [i, p] of surfaces.entries()) if (p.classe === "IfcStairFlight") parties[parties.indexOf(p)] = { ...p, mesure: mesures[i]! };
   if (restants.size || new Set([globalId,...parties.map(p => p.globalId)]).size !== parties.length+1)
     return { ok: false, motif: "pièce non attribuée ou identité IFC ambiguë" };
-  return { ok: true, escalier: { occurrence, globalId, nom, depart, arrivee, parties, limites } };
+  const etage = globalIdsNiveaux(Object.values(m.annotations?.niveaux ?? {})).get(depart) ?? guidIfc("niveau|" + depart);
+  return { ok: true, escalier: { occurrence, globalId, nom, depart, etage, arrivee, parties, limites } };
 }
 
 /** Contrôler la relation, les classes et chaque triangle en coordonnées monde après relecture. */
@@ -110,7 +113,7 @@ export function verifierDecomposition(contenu: string, lu: LectureIfcStructure, 
     const e = enfants.find(x => x && texteDe(x.args[0]) === p.globalId);
     const objet = lu.objets.find(x => x.globalId === p.globalId);
     if (!e || !objet || e.type !== p.classe.toUpperCase() || objet.classe !== p.classe ||
-        objet.etage !== guidIfc("niveau|" + escalier.depart) ||
+        objet.etage !== escalier.etage ||
         (p.classe === "IfcSlab" && enumDe(e.args[8]) !== "LANDING")) return false;
     let i = 0;
     for (const t of p.maillages) for (const indice of t.triangles) {
