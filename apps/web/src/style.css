@@ -1344,6 +1344,42 @@ h3 {
   font-size: 17px;
   text-decoration: none;
 }
+/* Création et exemples repliés sous les projets, avec leur résumé d'une ligne. */
+.projects-page .projects-fold {
+  padding: 0;
+  margin: 18px 0 0;
+}
+.projects-fold > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  align-content: center;
+  min-height: 60px;
+  padding: 14px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.projects-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.projects-fold > summary h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.projects-fold > summary small {
+  grid-row: 2;
+  font-size: 13px;
+}
+.projects-fold > summary svg {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.projects-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+.projects-fold-body {
+  padding: 0 18px 18px;
+}
 
 /* ---------------------------------------------------------------------- */
 /* Project shell (inside a single project)                                 */

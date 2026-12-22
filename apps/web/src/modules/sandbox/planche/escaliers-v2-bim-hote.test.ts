@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, deplacer, lireEscalierBimV2, lireIfcStructure, modeleVide, modifierAnnotations, modifierEscalier, modifierSolFini, poserEscalier, poserObjetEscalierV2, v3 } from "@parcours/sandbox-planche-model";
-import { capacitesLectureBimNatives } from "./escaliers-v2-bim-hote";
+import { ajouterNiveau, deplacer, ecrireEscalierBimV2, lireEscalierBimV2, lireIfcStructure, modeleVide, modifierAnnotations, modifierEscalier, modifierSolFini, poserEscalier, poserObjetEscalierV2, v3 } from "@parcours/sandbox-planche-model";
+import { capacitesLectureBimNatives, documentBimFormeRadiale } from "./escaliers-v2-bim-hote";
 import { preparerActionsBimEscalier, projeterEscalierBimNatif, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
 const ok = <T extends { readonly ok: boolean }>(r: T): Extract<T, { ok: true }> => {
   if (!r.ok) throw Error(JSON.stringify(r));
@@ -32,6 +32,75 @@ describe("étude tournante native lue par la carte BIM", () => {
     expect(apres.executer("bim-ifc-json")).toMatchObject({ etat: "refusee" });
     expect(apres.executer("bim-plans-coupes")).toMatchObject({ etat: "refusee" });
     expect(JSON.stringify(r.modele)).toEqual(avant);
+  });
+});
+
+describe("F07.4 P1 : contrat BIM v2 des formes natives courbe et hélicoïdale", () => {
+  const commun = { hauteurM: 3.2, contremarches: 16, gironM: 0.3, largeurM: 1, epaisseurM: 0.1, materiau: "bois", contexte: "interieur" } as const;
+  const jeu = () => {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "Départ", altitude: 1.2, hauteur: 3.2 }));
+    const b = ok(ajouterNiveau(a.modele, { nom: "Arrivée", altitude: 4.4, hauteur: 3 }));
+    const m = ok(modifierSolFini(ok(modifierSolFini(b.modele, a.id, 0.08)).modele, b.id, 0.08)).modele;
+    return { m, pose: { depart: a.id, arrivee: b.id, xM: 10, yM: -4, angleRad: Math.PI / 2 } };
+  };
+
+  it.each([
+    ["courbe sur rayon", { ...commun, type: "courbe", rayonInterieurM: 1.5, sens: "gauche" }, { sens: "gauche", rayonInterieurM: 1.5 }, [1]],
+    ["courbe sur tracé", { ...commun, type: "courbe", trajetM: [[0, 0], [3, 0], [3, 2]], fouleeM: 0.5, sens: "gauche" }, { sens: "gauche", fouleeM: 0.5, traceM: [[0, 0], [3, 0], [3, 2]] }, [2]],
+    ["hélicoïdal", { ...commun, type: "helicoidal", rayonInterieurM: 0.35, sens: "droite", degagementEntreToursM: 2 }, { sens: "droite", rayonInterieurM: 0.35, degagementEntreToursM: 2 }, [1, 2]],
+  ] as const)("%s : document v2 déclaré, relu à l’identique, non évalué sans mesure", (_nom, parametres, radial, versions) => {
+    const { m, pose } = jeu();
+    // Versions admises par la forme : courbe sur rayon historique (1), sur tracé (2), hélicoïdal (1 et 2).
+    for (const version of versions) {
+      const r = ok(poserObjetEscalierV2(m, parametres, pose, version));
+      const avant = JSON.stringify(r.modele);
+      const d = documentBimFormeRadiale(r.modele, r.occurrence)!;
+      expect(d).toMatchObject({ format: "fadi-escalier/2", id: r.id, parametres: { type: parametres.type, H: 3.2, n: 16, g: 0.3, w: 1, portee: "" },
+        radial, materiau: "bois", contexte: "interieur" });
+      expect(d).not.toHaveProperty("etatGeometrie");
+      expect(d.implantation.orientationDeg).toBeCloseTo(90, 9);
+      expect(d.implantation.origine[0]).toBeCloseTo(10, 9);
+      expect(d.implantation.origine[1]).toBeCloseTo(-4, 9);
+      expect(ok(lireEscalierBimV2(ok(ecrireEscalierBimV2(d)).contenu)).document).toStrictEqual(d);
+      const services = capacitesLectureBimNatives(r.modele, r.occurrence);
+      const q = services.quantifier!({ modele: r.modele, occurrence: r.occurrence, revision: 1, planche: "P1", lecture: false, objetV2Identifie: true })!;
+      expect(q).toMatchObject({ hauteurDeclareeM: 3.2, radial: { sens: radial.sens } });
+      const c = services.controler!({ modele: r.modele, occurrence: r.occurrence, revision: 1, planche: "P1", lecture: false, objetV2Identifie: true })!;
+      expect(c).toMatchObject({ signatureIntacte: true, conformiteReglementaire: null,
+        dimensions: { hauteur: { etat: "non-evaluee", raison: "geometrie-absente" }, reglementaire: { etat: "non-evaluee", raison: "pas-de-regles" } } });
+      // Géométrie touchée : plus de document, ni de contrôle dimensionnel.
+      const change = deplacer(r.modele, [r.occurrence], v3(1, 0, 0)).modele;
+      expect(documentBimFormeRadiale(change, r.occurrence)).toBeNull();
+      expect(capacitesLectureBimNatives(change, r.occurrence).controler!({ modele: change, occurrence: r.occurrence, revision: 2, planche: "P1", lecture: false, objetV2Identifie: true })).toEqual({ signatureIntacte: false });
+      expect(JSON.stringify(r.modele)).toBe(avant);
+    }
+  });
+
+  // Revue E (#884) : au-delà des anciennes bornes (40 contremarches, tracé de 256 points), l’objet natif intact garde
+  // son document, ses quantités radiales et ses contrôles.
+  it.each([
+    ["hélicoïdal de 41 contremarches", { ...commun, contremarches: 41, gironM: 0.12, epaisseurM: 0.05, type: "helicoidal", rayonInterieurM: 0.35, sens: "droite", degagementEntreToursM: 2 }, 1],
+    ["hélicoïdal de 150 contremarches", { ...commun, contremarches: 150, gironM: 0.03, epaisseurM: 0.02, type: "helicoidal", rayonInterieurM: 0.35, sens: "gauche", degagementEntreToursM: 2 }, 2],
+    ["courbe sur tracé de 512 points", { ...commun, type: "courbe", sens: "gauche", fouleeM: 0.5,
+      trajetM: Array.from({ length: 512 }, (_, i) => { const a = i / 511 * 0.9; return [5 * Math.sin(a), 5 - 5 * Math.cos(a)] as [number, number]; }) }, 2],
+  ] as const)("%s : document, quantités radiales et contrôles portés", (_nom, parametres, version) => {
+    const { m, pose } = jeu();
+    const r = ok(poserObjetEscalierV2(m, parametres, pose, version));
+    const d = documentBimFormeRadiale(r.modele, r.occurrence);
+    expect(d).not.toBeNull();
+    expect(d!.parametres.n).toBe(parametres.contremarches);
+    expect(ok(lireEscalierBimV2(ok(ecrireEscalierBimV2(d)).contenu)).document).toStrictEqual(d);
+    const cible = { modele: r.modele, occurrence: r.occurrence, revision: 1, planche: "P1", lecture: false, objetV2Identifie: true };
+    const services = capacitesLectureBimNatives(r.modele, r.occurrence);
+    expect(services.quantifier!(cible)).toMatchObject({ contremarchesDeclarees: parametres.contremarches, radial: { sens: parametres.sens } });
+    expect(services.controler!(cible)).toMatchObject({ signatureIntacte: true, dimensions: { reglementaire: { etat: "non-evaluee", raison: "pas-de-regles" } } });
+  });
+
+  it("aucun document pour une autre forme native ni pour un droit", () => {
+    const { m, pose } = jeu();
+    const divergent = ok(poserObjetEscalierV2(m, { ...commun, type: "divergent", contremarchesAvantPalier: 8, profondeurPalierM: 1.25 }, pose));
+    expect(documentBimFormeRadiale(divergent.modele, divergent.occurrence)).toBeNull();
+    expect(capacitesLectureBimNatives(divergent.modele, divergent.occurrence).quantifier!({ modele: divergent.modele, occurrence: divergent.occurrence, revision: 1, planche: "P1", lecture: false, objetV2Identifie: true })).not.toHaveProperty("radial");
   });
 });
 

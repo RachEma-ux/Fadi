@@ -56,7 +56,7 @@ function piedsVolee(s: readonly SurfaceEscalierV2[], p: ParametresTypologieEscal
       return { pied: v3((x0+x1)/2 - direction[1] * decalage, (y0+y1)/2 + direction[0] * decalage, f.dessusM), rang: f.rang };
     });
   }
-  if (rive.volee !== "principale") return [];
+  if (rive.volee !== "principale" || !("rayonInterieurM" in p)) return [];
   const r0 = p.rayonInterieurM + p.largeurM/2;
   const rotationPas = p.gironM/r0;
   const r = rive.cote === p.sens ? p.rayonInterieurM + retraitM : p.rayonInterieurM + p.largeurM - retraitM;
@@ -138,7 +138,7 @@ export function previsualiserGardeEscalierV2(m: Modele, source: SourceGardeEscal
   }
   if (pieds.length < 2) return echec("rive");
 
-  if (ep.type !== "divergent" && rive.volee !== "palier-arriere") {
+  if ("rayonInterieurM" in ep && rive.volee !== "palier-arriere") {
     const increment = ep.gironM / (ep.rayonInterieurM + ep.largeurM/2);
     const rayon = rive.cote === ep.sens ? ep.rayonInterieurM+retraitM : ep.rayonInterieurM+ep.largeurM-retraitM;
     // Ne pas laisser la corde d'une main courante facettée couper le noyau intérieur.

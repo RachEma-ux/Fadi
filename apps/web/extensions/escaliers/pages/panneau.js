@@ -92,10 +92,45 @@
     });
     return x;
   };
-  var btn = function (label) {
+  // Icônes Tabler outline 3.49.0 (MIT, Paweł Kuna), mêmes chemins que src/modules/sandbox/planche/icones-escaliers.ts.
+  var ICONES_TABLER = {
+    "box": "M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5 M12 12l8 -4.5 M12 12l0 9 M12 12l-8 -4.5",
+    "section": "M20 20h.01 M4 20h.01 M8 20h.01 M12 20h.01 M16 20h.01 M20 4h.01 M4 4h.01 M8 4h.01 M12 4h.01 M16 4l0 .01 M4 9a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1l0 -6",
+    "calculator": "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -14 M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1l0 -1 M8 14l0 .01 M12 14l0 .01 M16 14l0 .01 M8 17l0 .01 M12 17l0 .01 M16 17l0 .01",
+    "square-dashed": "M5 3a2 2 0 0 0 -2 2 M19 3a2 2 0 0 1 2 2 M21 19a2 2 0 0 1 -2 2 M5 21a2 2 0 0 1 -2 -2 M9 3h1 M9 21h1 M14 3h1 M14 21h1 M3 9v1 M21 9v1 M3 14v1 M21 14v1",
+    "file-export": "M14 3v4a1 1 0 0 0 1 1h4 M11.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v5m-5 6h7m-3 -3l3 3l-3 3",
+    "list-check": "M3.5 5.5l1.5 1.5l2.5 -2.5 M3.5 11.5l1.5 1.5l2.5 -2.5 M3.5 17.5l1.5 1.5l2.5 -2.5 M11 6l9 0 M11 12l9 0 M11 18l9 0",
+    "vector-bezier": "M3 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M17 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M10 7a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M10 8.5a6 6 0 0 0 -5 5.5 M14 8.5a6 6 0 0 1 5 5.5 M10 8l-6 0 M20 8l-6 0 M2 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M20 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+    "cut": "M4 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M14 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M9.15 14.85l8.85 -10.85 M6 4l8.85 10.85",
+    "json": "M20 16v-8l3 8v-8 M15 8a2 2 0 0 1 2 2v4a2 2 0 1 1 -4 0v-4a2 2 0 0 1 2 -2 M1 8h3v6.5a1.5 1.5 0 0 1 -3 0v-.5 M7 15a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-2a1 1 0 0 0 -1 -1h-1a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1h1a1 1 0 0 1 1 1",
+    "file-3d": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2 M12 13.5l4 -1.5 M8 11.846l4 1.654v4.5l4 -1.846v-4.308l-4 -1.846l-4 1.846 M8 12v4.2l4 1.8",
+    "eye": "M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0 M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6",
+    "stairs-up": "M22 6h-5v5h-5v5h-5v5h-5 M6 10v-7 M3 6l3 -3l3 3",
+    "spiral": "M10 12.057a1.9 1.9 0 0 0 .614 .743c1.06 .713 2.472 .112 3.043 -.919c.839 -1.513 -.022 -3.368 -1.525 -4.08c-2 -.95 -4.371 .154 -5.24 2.086c-1.095 2.432 .29 5.248 2.71 6.246c2.931 1.208 6.283 -.418 7.438 -3.255c1.36 -3.343 -.557 -7.134 -3.896 -8.41c-3.855 -1.474 -8.2 .68 -9.636 4.422c-1.63 4.253 .823 9.024 5.082 10.576c4.778 1.74 10.118 -.941 11.833 -5.59a9.354 9.354 0 0 0 .577 -2.813",
+    "list-search": "M11 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M18.5 18.5l2.5 2.5 M4 6h16 M4 12h4 M4 18h4",
+    "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
+    "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
+  };
+  // Règle d'or : une icône par commande, jamais partagée ; trait en couleur du texte du bouton.
+  var IconeCarteBim = { "modele-3d": "box", "plans-coupes": "section", quantitatifs: "calculator", tremies: "square-dashed",
+    "ifc-json": "file-export", controles: "list-check", "modifier-forme": "vector-bezier" };
+  var icone = function (nom) {
+    var ns = "http://www.w3.org/2000/svg";
+    var s = document.createElementNS(ns, "svg");
+    s.setAttribute("class", "icone");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    s.dataset.tabler = nom;
+    var p = document.createElementNS(ns, "path");
+    p.setAttribute("d", ICONES_TABLER[nom]);
+    s.appendChild(p);
+    return s;
+  };
+  var btn = function (label, nomIcone) {
     var x = document.createElement("button");
     x.type = "button";
     x.textContent = label;
+    if (nomIcone && ICONES_TABLER[nomIcone]) x.prepend(icone(nomIcone));
     return x;
   };
   var dessinerTypes = function (champ, select) {
@@ -154,17 +189,51 @@
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
   var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
+  // Rien d'inventé à la pose : l'exemple ne sert qu'à l'aperçu. Ses déclarations (matière, usage, fonction, exposition),
+  // l'orientation et ses dimensions (nombre de marches, giron, largeur, épaisseur, hauteur cible ; revue de A sur #890,
+  // P6) restent « non renseignées » à la pose tant que l'utilisateur ne les a pas saisies ou retouchées.
+  var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle", "nombre", "giron", "largeur", "epaisseurMarche", "hauteurCible"];
+  // La hauteur à franchir d'exemple n'est pas une déclaration effacée à la pose (les niveaux la confirment), mais sa
+  // provenance est gardée : un nombre de contremarches déduit d'elle reste une valeur d'exemple (revue de A, 3e lecture).
+  var PROVENANCE_EXEMPLE = DECLARATIONS_EXEMPLE.concat(["hauteur"]);
+  var exemplesNonTouches = {};
+  // Champs saisis ou réglés dans ce document : la provenance relue ensuite ne peut plus les remarquer comme exemple,
+  // même si l'état qui la porte arrive après la saisie (Worker lent, clics rapprochés).
+  var saisis = {};
+  var provenanceRelue = false;
   var appliquerExemple = function () {
     Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
       var champ = el("champ-" + id);
       if (!champ) return;
       if (champ.tagName === "SELECT" && !Array.from(champ.options).some(function (o) { return o.value === valeur && !o.disabled; })) return;
       champ.value = valeur;
+      exemplesNonTouches[id] = true;
     });
+    provenanceRelue = true;
+  };
+  /** Saisie transmise à une pose : celle du formulaire, sans les déclarations venues de l'exemple et non retouchées. */
+  var valeursPose = function () {
+    var v = lireValeurs();
+    DECLARATIONS_EXEMPLE.forEach(function (id) { if (exemplesNonTouches[id] && Object.hasOwn(v, id)) v[id] = ""; });
+    return v;
+  };
+  // Réouverture de la carte : le Worker a gardé les valeurs ; la marque « exemple non retouché » est relue avec elles,
+  // une fois par document, pour qu'aucune valeur d'exemple ne parte à la pose comme une saisie.
+  var relireProvenance = function (e) {
+    if (provenanceRelue || !e || !Array.isArray(e.exemples)) return;
+    provenanceRelue = true;
+    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0 && !saisis[id]) exemplesNonTouches[id] = true; });
+  };
+  /** Dimensions de pose encore tirées de l'exemple (aucune saisie ni réglage). */
+  var dimensionsExemplePose = function (valeurs) {
+    var r = ["largeur", "nombre", "giron"].filter(function (id) { return exemplesNonTouches[id]; });
+    if (valeurs.modeHauteur === "cible" && exemplesNonTouches.hauteurCible && r.indexOf("nombre") < 0) r.push("hauteurCible");
+    if (valeurs.modeHauteur === "cible" && exemplesNonTouches.hauteur && r.indexOf("nombre") < 0) r.push("hauteur");
+    return r;
   };
   var exempleInitialise = false;
   var regulateurs = null;
-  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
+  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0){n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));if(exemplesNonTouches.hauteurCible||exemplesNonTouches.hauteur)exemplesNonTouches.nombre=true;else delete exemplesNonTouches.nombre;}};
   var synchroniserRegulateurs = function () {
     recalculerNombre();
     if (!regulateurs) return;
@@ -202,11 +271,14 @@
         var H=el("champ-hauteur"),N=el("champ-nombre"),G=el("champ-giron"),W=el("champ-largeur");
         var oldB=100*(2*numeroSimulation(H.value)/numeroSimulation(N.value)+numeroSimulation(G.value));
         var v=Number(input.value),B=s[0]==="blondel"?v:oldB;
-        if(s[0]==="hauteur")H.value=String(v);
+        if(s[0]==="hauteur"){H.value=String(v);delete exemplesNonTouches.hauteur;}
         if(s[0]==="nombre"){N.value=String(v);if(el("champ-modeHauteur"))el("champ-modeHauteur").value="fixe";}
         recalculerNombre();
         if(s[0]==="largeur")W.value=String(v);
         if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
+        // Revue de A (P6) : un réglage du curseur est une adoption explicite des valeurs qu'il écrit.
+        if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}
+        if(s[0]==="largeur")saisis.largeur=true;else{saisis.giron=true;if(s[0]==="nombre"||s[0]==="hauteur")saisis[s[0]]=true;}
         synchroniserRegulateurs();
         clearTimeout(minuterie);requete++;
         minuterie=setTimeout(function(){appeler("etat");},60);
@@ -218,20 +290,99 @@
     reset.addEventListener("click",function(){appliquerExemple();synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
     sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
+  // Une notification ou le résultat de la simulation ne doit pas déplacer
+  // la cible entre l’appui et le clic, ni reconstruire le formulaire de pose.
+  var pointeur = null, clavier = false, poseFormeEnCours = false;
+  var etatDiffere = null, simulationDifferee = false;
+  // Boutons d’action protégés pendant un geste, à la souris comme au clavier (Tab puis Entrée ou Espace).
+  var ZONES_ACTIONS = "#onglets button, #actions-etudes-natives button, #barre button, #apercu-natif button, #vues-simulation button";
+  var renduSuspendu = function () {
+    return pointeur !== null || clavier || poseEtudeEnCours || poseFormeEnCours;
+  };
+  var reprendreRendu = function () {
+    if (renduSuspendu()) return;
+    var etat = etatDiffere, simulation = simulationDifferee;
+    etatDiffere = null;
+    simulationDifferee = false;
+    if (etat && etat.onglet === onglet) montrer(etat);
+    else if (simulation && dernier && dernier.onglet === onglet) dessinerSimulation(dernier);
+  };
+  document.addEventListener("pointerdown", function (ev) {
+    var cible = ev.target.closest && ev.target.closest(ZONES_ACTIONS);
+    if (!cible) derniereCible = null;
+    if (ev.isPrimary && ev.button === 0 && cible) {
+      pointeur = ev.pointerId;
+    }
+  }, true);
+  // Clavier : Entrée active au keydown, Espace au keyup. Entre les deux, aucune notification ne reconstruit le bouton.
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest && ev.target.closest(ZONES_ACTIONS)) clavier = true;
+  }, true);
+  var finirTouche = function () {
+    if (!clavier) return;
+    clavier = false;
+    requestAnimationFrame(reprendreRendu);
+  };
+  document.addEventListener("keyup", function (ev) { if (ev.key === "Enter" || ev.key === " ") requestAnimationFrame(finirTouche); }, true);
+  window.addEventListener("blur", finirTouche);
+  // Un rendu reconstruit les boutons : le focus clavier est rendu au bouton équivalent, jamais perdu sur le corps de page.
+  var derniereCible = null;
+  var decrireBouton = function (b) {
+    var zone = b.closest("#onglets, #actions-etudes-natives, #barre, #apercu-natif, #vues-simulation");
+    var cles = Object.keys(b.dataset).sort();
+    return { zone: zone && zone.id, cles: cles.join(" "), valeurs: cles.map(function (k) { return b.dataset[k]; }).join(" "), texte: b.textContent };
+  };
+  document.addEventListener("focusin", function (ev) {
+    var b = ev.target.closest && ev.target.closest(ZONES_ACTIONS);
+    derniereCible = b ? decrireBouton(b) : null;
+  });
+  // Un rafraîchissement ne rend le focus que si la carte l’a encore : quand la Planche (vue, autre panneau) a le focus,
+  // le corps du cadre est actif sans que la carte soit focalisée, et le reprendre détournerait le clavier (Ctrl+Z…).
+  // Seule la fin d’une pose lancée depuis la carte le rend sans condition (le dialogue de l’hôte l’avait pris).
+  var rendreFocus = function (apresPose) {
+    var actif = document.activeElement;
+    if (!derniereCible || (actif && actif !== document.body && actif.isConnected)) return;
+    if (apresPose !== true && !document.hasFocus()) return;
+    var zone = derniereCible.zone && el(derniereCible.zone);
+    if (!zone || zone.hidden) return;
+    var candidats = Array.prototype.slice.call(zone.querySelectorAll("button"));
+    var memes = candidats.filter(function (b) { var d = decrireBouton(b); return d.cles === derniereCible.cles && d.valeurs === derniereCible.valeurs; });
+    var cible = derniereCible.cles ? memes[0] : memes.filter(function (b) { return b.textContent === derniereCible.texte; })[0];
+    if (cible && !cible.disabled) cible.focus({ preventScroll: true });
+  };
+  var finirAppui = function (ev) {
+    if (pointeur === null || (ev.type !== "blur" && ev.pointerId !== pointeur)) return;
+    pointeur = null;
+    // Laisser le clic de ce geste s’exécuter avant la prochaine peinture.
+    requestAnimationFrame(reprendreRendu);
+  };
+  document.addEventListener("pointerup", finirAppui, true);
+  document.addEventListener("pointercancel", finirAppui, true);
+  // Un relâchement hors du cadre ne lui envoie pas toujours pointerup.
+  document.addEventListener("pointermove", function (ev) {
+    if (!ev.buttons) finirAppui(ev);
+  }, true);
+  window.addEventListener("blur", finirAppui);
   var cleSimulationEtude="",resultatSimulationEtude=null;
   var dessinerSimulation = function (e) {
+    if (renduSuspendu()) { simulationDifferee = true; return; }
     var sec = el("simulation");
     var champ = e.formulaire.find(function (c) { return c.id === "type"; });
     sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
+    sec.setAttribute("aria-busy", "false");
     if (sec.hidden) return;
     synchroniserRegulateurs();
     var type = el("champ-type").value;
     var simulation = e.simulation || {};
-    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
+    // Hélicoïdal et courbe sur rayon : le paquet calcule lui-même la simulation, sans demande à l'hôte.
+    var simulationPaquet=onglet==="generer"&&simulation.source==="paquet";
+    if(simulationPaquet){cleSimulationEtude="";resultatSimulationEtude=simulation;}
+    else if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
       var cle=JSON.stringify(lireValeurs());
       if(cle!==cleSimulationEtude){cleSimulationEtude=cle;resultatSimulationEtude=null;
         fadi.action("poser-etude-native",{mode:"simulation",type:type,conception:lireValeurs()}).then(function(s){if(cle===cleSimulationEtude&&cle===JSON.stringify(lireValeurs())&&onglet==="generer"){resultatSimulationEtude=s;if(dernier)dessinerSimulation(dernier);}},function(){if(cle===cleSimulationEtude){resultatSimulationEtude={erreur:"indisponible"};if(dernier)dessinerSimulation(dernier);}});
       }
+      sec.setAttribute("aria-busy", String(!resultatSimulationEtude));
       if(resultatSimulationEtude)simulation=resultatSimulationEtude;
     }
     var apercu = el("apercu-natif");
@@ -240,7 +391,7 @@
     var poserDroitDisponible = type === "droit" && onglet === "generer" && Number.isFinite(simulation.largeur) && Number.isFinite(simulation.nombre);
     apercu.hidden = !native && !poserDroitDisponible;
     if (native) {
-      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"));
+      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"), "eye");
       lancer.disabled = typeof native.action !== "string" || !native.action || !!native.motif;
       if (!lancer.disabled) lancer.addEventListener("click", function () { appeler(native.action); });
       apercu.appendChild(lancer);
@@ -251,7 +402,7 @@
       }
     }
     if (poserDroitDisponible) {
-      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"));
+      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"), "stairs-up");
       var etatPose = document.createElement("small");
       poserDroit.dataset.poserDroit = "";
       etatPose.id = "etat-pose-droit";
@@ -277,6 +428,10 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
+    var source = el("source-simulation");
+    source.hidden = !simulationPaquet || !!simulation.erreur;
+    source.querySelector("strong").textContent = t("Calcul du paquet Escaliers, hors ligne", "Stairs package calculation, offline");
+    source.querySelector("span").textContent = t("Mêmes marches que la Planche ; aucune demande à l’hôte.", "Same treads as Planche; no request to the host.");
     if(onglet==="generer"&&Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
       note.textContent=resultatSimulationEtude?t("Étude non calculable : vérifiez les paramètres.","Study cannot be calculated: check parameters.")+" ("+resultatSimulationEtude.erreur+")":t("Calcul natif en cours…","Native calculation…");return;
     }
@@ -328,7 +483,7 @@
     p.hidden = !carte.description;
     carte.commandes.forEach(function (commande) {
       var bloc = document.createElement("div");
-      var b = btn(commande.libelle);
+      var b = btn(commande.libelle, IconeCarteBim[commande.id]);
       b.dataset.commandeBim = commande.id;
       var dispo = typeof commande.action === "string" && !!commande.action && !commande.motif;
       b.disabled = !dispo;
@@ -363,6 +518,12 @@
     clearTimeout(minuterie);
     var valeurs = lireValeurs();
     if (valeurs.type !== "droit") return;
+    // Revue de A sur #890 (P6) : la pose prend largeur, nombre et giron du calcul ; ils ne peuvent pas venir de l'exemple.
+    // En mode « hauteur cible », un nombre déduit d'une hauteur cible d'exemple reste une valeur d'exemple.
+    if (dimensionsExemplePose(valeurs).length) {
+      etatPoseDroit(t("Dimensions de l’exemple non retouchées : saisissez ou réglez la largeur, le nombre de marches et le giron avant de poser.", "Example dimensions not changed: enter or adjust the width, the number of steps and the going before placing."));
+      return;
+    }
     var id = ++requete;
     poseEnCours = true;
     etatPoseDroit(t("Vérification des paramètres…", "Checking the parameters…"));
@@ -382,13 +543,14 @@
         return;
       }
       montrer(courant);
-      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeurs}:{}));
+      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeursPose()}:{}));
       etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
     } catch (e) {
       etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
     } finally {
       poseEnCours = false;
       etatPoseDroit(textePose);
+      rendreFocus(true);
     }
   };
   var appeler = function (nom, donnees) {
@@ -397,21 +559,30 @@
     d.langue = fadi.langue;
     d.onglet = onglet;
     d.valeurs = lireValeurs();
+    // Provenance gardée par le Worker : une réouverture de la carte relit quelles déclarations viennent encore de l'exemple.
+    // Seulement une fois la provenance relue (ou l'exemple posé) dans ce document : jamais une liste vide par défaut.
+    if (provenanceRelue) d.exemples = Object.keys(exemplesNonTouches);
     var id = ++requete;
-    return fadi.action(nom, d).then(function (e) { if (id === requete) montrer(e); }, function (e) { if (id === requete) erreur(e); });
+    return fadi.action(nom, d).then(function (e) { if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
-    barre.textContent = "";
-    ONGLETS.forEach(function (o) {
+    // Une notification entre pointerdown et click ne doit pas détacher la cible.
+    ONGLETS.forEach(function (o, index) {
+      var actif = o.id === onglet ? "true" : "false";
+      var existant = barre.children[index];
+      if (existant) {
+        existant.setAttribute("aria-selected", actif);
+        return;
+      }
       var x = document.createElement("button");
       x.type = "button";
       x.setAttribute("role", "tab");
-      x.setAttribute("aria-selected", o.id === onglet ? "true" : "false");
+      x.setAttribute("aria-selected", actif);
       x.textContent = o.nom;
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
-          clearTimeout(minuterie);
+        clearTimeout(minuterie);
         changerOngletEtude(o.id);
         onglet = o.id;
         choisie = null;
@@ -440,6 +611,31 @@
       });
       barre.appendChild(x);
     });
+    var forme = el("champ-type") && el("champ-type").value;
+    if (onglet === "generer" && ["palier", "l", "u", "balance", "helicoidal", "courbe"].indexOf(forme) >= 0) {
+      var natif = btn(forme === "courbe" ? t("Prévisualiser depuis la courbe sélectionnée", "Preview from selected curve") : t("Prévisualiser l’escalier natif", "Preview native stair"), "stairs");
+      natif.dataset.poserFormeNative = "";
+      natif.addEventListener("click", function () {
+        if (poseFormeEnCours) return;
+        var donnees = valeursPose();
+        poseFormeEnCours = true;
+        barre.setAttribute("aria-busy", "true");
+        natif.disabled = true;
+        fadi.action("poser-forme-escalier-native", {conception: donnees}).then(function(r) {
+          if (natif.isConnected) el("etat-etudes-natives").textContent = r && r.change ? t("Escalier natif implanté", "Native stair placed") : t("Pose annulée", "Placement cancelled");
+          if (natif.isConnected) el("etudes-natives").hidden = false;
+        }, function(e) {
+          if(natif.isConnected) erreur(e);
+        }).finally(function () {
+          poseFormeEnCours = false;
+          natif.disabled = false;
+          reprendreRendu();
+          rendreFocus(true);
+          barre.setAttribute("aria-busy", "false");
+        });
+      });
+      barre.appendChild(natif);
+    }
     if(onglet==="generer"||onglet==="rouvrir"){
       [["importer-conception",t("Importer JSON","Import JSON")],["exporter-conception",t("Exporter JSON","Export JSON")],["exporter-marches",t("Exporter CSV des marches","Export tread CSV")]].forEach(function(a){var b=btn(a[1]);b.addEventListener("click",function(){if(a[0]==="importer-conception")formulaireDe=null;appeler(a[0]);});barre.appendChild(b);});
     }
@@ -487,6 +683,8 @@
           i.appendChild(op);
         });
         i.addEventListener("change", function () {
+          saisis[c.id] = true;
+          delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           recalculerNombre();
           appeler("etat");
@@ -496,7 +694,10 @@
         i.type = "text";
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
+          saisis[c.id] = true;
+          delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
+          if (onglet === "generer") el("simulation").setAttribute("aria-busy", "true");
           // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
           requete++;
           synchroniserRegulateurs();
@@ -599,10 +800,15 @@
   var droitNatifRelu = false;
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
-    var selectionType=el("champ-type"),cleEtude=onglet+":"+(selectionType?selectionType.value:"");
+    var selectionType = el("champ-type");
+    // Le bouton Poser relit le type au clic. Conserver la cible, même si la
+    // notification du type précédent arrive après le choix de la courbe.
     section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
-    if (section.hidden || etudeOnglet === cleEtude) { montrerPoseEtude(); return; }
-    etudeOnglet=cleEtude;
+    // Une forme sans étude masque aussi les actions. À la prochaine ouverture,
+    // le même onglet doit reconstruire ses actions au lieu de les laisser masquées.
+    if (section.hidden) etudeOnglet = null;
+    if (section.hidden || etudeOnglet === onglet) { montrerPoseEtude(); return; }
+    etudeOnglet = onglet;
     droitNatifRelu = false;
     el("titre-etudes-natives").textContent = t("Implantation et réouverture natives", "Native placement and reopening");
     el("aide-etudes-natives").textContent = t(
@@ -615,7 +821,7 @@
     actions.hidden = false;
     el("aide-etudes-natives").hidden = false;
     var estPose = onglet === "generer";
-    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
+    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"), estPose ? "spiral" : "list-search");
     if (estPose) bouton.dataset.poserEtude = "";
     var modifierDroit;
     bouton.addEventListener("click", function () {
@@ -633,10 +839,11 @@
         }
         var session = sessionEtude;
         poseEtudeEnCours = true;
+        section.setAttribute("aria-busy", "true");
         recuEtude = "";
         montrerPoseEtude();
         var recevoir = function (texte) { if (session === sessionEtude) recuEtude = texte; };
-        fadi.action("poser-etude-native", { type: typeCourant, conception: lireValeurs() }).then(function (r) {
+        fadi.action("poser-etude-native", { type: typeCourant, conception: valeursPose() }).then(function (r) {
           recevoir(r && r.annule === true ? t("Pose annulée", "Placement cancelled")
             : r && r.annule === false ? t("Étude implantée", "Study placed")
             : t("Étude non disponible", "Study unavailable"));
@@ -644,7 +851,10 @@
           recevoir(e && e.message ? e.message : t("Étude non disponible", "Study unavailable"));
         }).finally(function () {
           poseEtudeEnCours = false;
+          reprendreRendu();
           montrerPoseEtude();
+          rendreFocus(true);
+          section.setAttribute("aria-busy", "false");
         });
         return;
       }
@@ -673,7 +883,7 @@
             r.geometrie === "intacte" ? t("Géométrie intacte", "Geometry intact") : t("Géométrie modifiée", "Geometry changed"),
           ].join(" · ");
           if (r.cibleEdition) {
-            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"), "pencil");
             modifierDroit.dataset.modifierDroitNatif = "";
             modifierDroit.addEventListener("click", function () {
               var action = modifierDroit;
@@ -694,6 +904,22 @@
             });
             actions.appendChild(modifierDroit);
           }
+        } else if (r && r.formeParametrable) {
+          statut.textContent = t("Escalier natif", "Native stair") + " · " + r.type + " · " + r.contremarches + " " + t("contremarches", "risers");
+          if (r.cibleEditionForme) {
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"), "vector-bezier");
+            modifierDroit.dataset.modifierFormeNative = "";
+            modifierDroit.addEventListener("click", function () {
+              var action=modifierDroit;
+              action.disabled=true;
+              fadi.action("modifier-forme-escalier-native",r.cibleEditionForme).then(function(reponse){
+                if(action.isConnected&&reponse&&reponse.change)bouton.click();
+              },function(e){
+                if(action.isConnected)statut.textContent=e&&e.message?e.message:t("Modification refusée","Edit declined");
+              }).finally(function(){if(action.isConnected)action.disabled=false;});
+            });
+            actions.appendChild(modifierDroit);
+          } else statut.textContent += " · " + t("Géométrie modifiée ou édition indisponible", "Geometry changed or edit unavailable");
         } else if (r && Object.hasOwn(typesEtude, r.type)) {
           statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
             + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
@@ -717,7 +943,13 @@
   };
   var montrer = function (e) {
     if (!e) return;
+    if (renduSuspendu() && !e.navigation) {
+      if (e.onglet === onglet) etatDiffere = e;
+      return;
+    }
+    etatDiffere = null;
     dernier = e;
+    relireProvenance(e);
     if (e.onglet && e.onglet !== onglet) {
       changerOngletEtude(e.onglet);
       onglet = e.onglet;
@@ -778,11 +1010,19 @@
     el("suivante").disabled = e.page >= e.pages - 1;
     dessinerBoutons();
   };
+  var montrerSansFocus = montrer, simulationSansFocus = dessinerSimulation;
+  montrer = function (e) { montrerSansFocus(e); rendreFocus(); };
+  dessinerSimulation = function (e) { simulationSansFocus(e); rendreFocus(); };
   el("formulaire").addEventListener("submit", function (ev) { ev.preventDefault(); appeler("etat"); });
   el("precedente").addEventListener("click", function () { if (dernier) appeler("page", { page: dernier.page - 1 }); });
   el("suivante").addEventListener("click", function () { if (dernier) appeler("page", { page: dernier.page + 1 }); });
   dessinerOnglets();
   dessinerBoutons();
-  fadi.surDonnees(montrer);
+  fadi.surDonnees(function (e) {
+    // Un rafraîchissement de la sélection peut arriver après un changement
+    // d’onglet. Seule une commande explicite peut alors imposer un autre onglet.
+    if (e && !e.navigation && e.onglet !== onglet) return;
+    montrer(e);
+  });
   appeler("etat");
 })();

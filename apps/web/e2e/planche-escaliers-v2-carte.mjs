@@ -191,7 +191,8 @@ try {
       langue === "fr" ? /même profil pour les deux volées/ : /Both flights share the same profile/);
     assert.equal(await page.evaluate(() =>
       window.appels.filter(a => a.nom === "poser-etude-native").every(a => a.donnees.mode === "simulation")), true);
-    // Un rafraîchissement du Worker peut remplacer le bouton pendant l’accord natif.
+    // Un rafraîchissement du Worker pendant l’accord natif est différé (E-16, 3a4cac4e) : le bouton n’est pas
+    // reconstruit, reste désactivé, et l’état reçu s’applique à la fin de la pose.
     const boutonEtude = page.locator("#actions-etudes-natives button");
     const lancerEtude = async () => {
       await page.evaluate(() => { window.terminerPoseEtude = null; });
@@ -207,8 +208,9 @@ try {
     await lancerEtude();
     await page.evaluate(() => { window.ancienBoutonEtude = document.querySelector("#actions-etudes-natives button"); });
     await changerEtude("courbe");
-    await page.waitForFunction(() => !window.ancienBoutonEtude.isConnected);
+    assert.equal(await page.evaluate(() => window.ancienBoutonEtude.isConnected), true, "rendu différé pendant la pose");
     assert.equal(await boutonEtude.isDisabled(), true, "pas de deuxième pose après le rafraîchissement");
+    assert.equal(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-etude-native" && a.donnees.mode !== "simulation").length), 1);
     await changerEtude("droit");
     await page.evaluate(() => window.terminerPoseEtude("succès"));
     const succès = langue === "fr" ? "Étude implantée" : "Study placed";
@@ -223,6 +225,43 @@ try {
     await lancerEtude();
     await page.evaluate(() => window.terminerPoseEtude("refus"));
     await verifierRecu(langue === "fr" ? "Pose refusée" : "Placement declined");
+    // Revue F2 (clavier) : les trois boutons de pose sont atteints au Tab et activés au clavier, sans raccourci dédié,
+    // et un rafraîchissement du Worker pendant le focus rend le focus au bouton reconstruit.
+    const atteindreAuTab = async (selecteur) => {
+      await page.evaluate(() => document.activeElement?.blur());
+      for (let i = 0; i < 150; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate((s) => !!document.activeElement?.matches(s), selecteur)) return;
+      }
+      throw new Error("bouton non atteint au Tab : " + selecteur);
+    };
+    const focusSur = (selecteur) => page.evaluate((s) => !!document.activeElement?.matches(s), selecteur);
+    const nombreAppels = (nom) => page.evaluate((nom) => window.appels.filter((a) => a.nom === nom && a.donnees.mode !== "simulation").length, nom);
+    await changerEtude("divergent");
+    await atteindreAuTab("[data-poser-etude]");
+    await changerEtude("divergent");
+    assert.equal(await focusSur("[data-poser-etude]"), true, "focus gardé sur Poser l’étude après rafraîchissement");
+    await page.evaluate(() => { window.terminerPoseEtude = null; });
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => typeof window.terminerPoseEtude === "function");
+    await page.evaluate(() => window.terminerPoseEtude("annulation"));
+    await verifierRecu(langue === "fr" ? "Pose annulée" : "Placement cancelled");
+    assert.equal(await focusSur("[data-poser-etude]"), true, "focus rendu au bouton après la pose");
+    await changerEtude("droit");
+    await page.locator("[data-poser-droit]:not(:disabled)").waitFor();
+    await atteindreAuTab("[data-poser-droit]");
+    const droitsAvant = await nombreAppels("poser-droit-natif");
+    await changerEtude("droit");
+    assert.equal(await focusSur("[data-poser-droit]"), true, "focus rendu au bouton Poser un droit reconstruit");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((n) => window.appels.filter((a) => a.nom === "poser-droit-natif").length > n, droitsAvant);
+    await changerEtude("l");
+    await page.locator("[data-poser-forme-native]").waitFor();
+    await atteindreAuTab("[data-poser-forme-native]");
+    await changerEtude("l");
+    assert.equal(await focusSur("[data-poser-forme-native]"), true, "focus rendu au bouton de forme native reconstruit");
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => window.appels.some((a) => a.nom === "poser-forme-escalier-native"));
     assert.deepEqual(erreurs, []);
     await page.close();
     console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");
