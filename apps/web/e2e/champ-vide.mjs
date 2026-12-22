@@ -35,7 +35,7 @@ async function devient(lire, attendu, timeout = 15_000) {
 }
 
 const TEXTES = {
-  fr: { ne: "Non évalué", partiel: /partiel : 1 non évalué\(s\), .+ connus/, position: "Position non évaluée : une coordonnée manque.",
+  fr: { ne: "Non évalué", partiel: /partiel : 1 non évalué, .+ connus/, position: "Position non évaluée : une coordonnée manque.",
     attente: ["0 commande en attente", "1 commande en attente"], aides2d: ["X en m", "Y en m", "Largeur en m", "Hauteur en m"], manque2d: "Il manque : X, Y, Largeur, Hauteur", hauteur2d: "Il manque : Hauteur", ligne2d: "Il manque : X final, Y final",
     manqueCoupe: "Il manque : Cote du plan de coupe, X minimum, Y minimum, X maximum, Y maximum" },
   en: { ne: "Not evaluated", partiel: /partial: 1 not evaluated, .+ known/, position: "Position not evaluated: one coordinate is missing.",
