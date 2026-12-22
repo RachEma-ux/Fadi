@@ -1,0 +1,60 @@
+/**
+ * Refus des paquets partagés affichés à l'écran (anglais) : géométrie exacte et lecture de fichiers de la Planche. Le paquet
+ * garde son texte français ; la traduction se fait à l'affichage (`en.json`). Une erreur nouvelle sans anglais fait
+ * échouer l'essai. Les noms de champs et de colonnes (`epaisseur`, « libellé ») restent tels qu'ils s'écrivent dans le fichier.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import dico from "./en.json";
+import { Traducteur } from "./traduire";
+
+const PAQUETS = join(__dirname, "..", "..", "..", "..", "..", "packages");
+const t = new Traducteur(dico);
+
+/** Textes des erreurs levées (`new Erreur…("texte")` ou `new Erreur…("chemin", "texte")`), `${…}` remplacé par 3. */
+export function textesErreurs(source: string): string[] {
+  const out: string[] = [];
+  for (const ligne of source.split("\n")) {
+    const debut = ligne.search(/new Erreur\w+\(|\brefuse\(|throw new Error\(/);
+    if (debut < 0) continue;
+    for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
+      const lit = (m[1] ?? m[2])!.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
+      if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit);
+    }
+  }
+  return out;
+}
+
+describe("refus des paquets partagés traduits à l'affichage", () => {
+  it.each([
+    ["geometry-exact/src/index.ts", 50],
+    ["sandbox-planche-model/src/formats-3d.ts", 20],
+    ["sandbox-planche-model/src/gltf-lot.ts", 15],
+    ["sandbox-planche-model/src/ifc-step.ts", 8],
+  ])("%s : chaque erreur levée a sa traduction", (fichier, minimum) => {
+    const textes = textesErreurs(readFileSync(join(PAQUETS, fichier), "utf8"));
+    expect(textes.length).toBeGreaterThanOrEqual(minimum);
+    expect(textes.filter((x) => t.traduire(x) === x)).toEqual([]);
+  });
+
+  it.each([
+    ["operandes[0].extrusion.hauteur : ≥ 0.000001 attendu", "operandes[0].extrusion.hauteur: enter a value ≥ 0.000001"],
+    ["angleDeg : ≤ 360 attendu", "angleDeg: enter a value ≤ 360"],
+    ["type : opération inconnue : pli", "type: unknown operation: pli"],
+    ["solide : plusieurs solides : fusionnez-les d'abord", "solide: several solids: merge them first"],
+    ["resultat : résultat vide : aucun solide", "resultat: empty result: no solid"],
+    ["ligne 12 (3/2, 5 h) : rayonnement illisible ou négatif", "line 12 (3/2, 5 h): unreadable or negative radiation"],
+    ["Matière inconnue : « Bois clair ». Créez-la dans le panneau Matériaux.", "Unknown material: “Bois clair”. Create it in the Materials panel."],
+  ])("phrase entière : %s", (fr, en) => {
+    expect(t.traduire(fr)).toBe(en);
+  });
+
+  it("en.json : aucune clé en double, chaque clé suivie de son texte", () => {
+    const cles = [...readFileSync(join(__dirname, "en.json"), "utf8").matchAll(/"(?:[^"\\]|\\.)*"/g)].map((m) => m[0]).filter((_, i) => i % 2 === 0);
+    const vues = new Set<string>();
+    const doubles = cles.filter((c) => vues.size === vues.add(c).size);
+    expect(doubles).toEqual([]);
+    expect(cles.length).toBe(Object.keys(dico).length);
+  });
+});
