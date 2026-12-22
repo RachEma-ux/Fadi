@@ -25,7 +25,11 @@ const close = (id: string) => ({ projet: partage, session: { id, nom: "Esquisse 
 describe("panneau « Session de dessin »", () => {
   it("hors session : listes pliées par défaut, résumé visible ; « Sessions sans hôte » au propriétaire seulement", () => {
     const html = rendu(hors({ sansHote: [orpheline] }));
-    expect(html.match(/<details/g)).toHaveLength(4);
+    expect(html.match(/<details/g)).toHaveLength(3);
+    // Propriétaire : la liste des clôtures faites par le propriétaire ne paraît que si elle a une ligne.
+    expect(html).not.toContain('data-planche-session-liste="closes"');
+    expect(rendu(hors({ closes: [close("s1")] }))).toContain('data-planche-session-liste="closes"');
+    expect(texte(rendu(hors({ projets: [partage] })))).toContain("Sessions closes par le propriétaire du projet aucune");
     expect(html).not.toMatch(/<details[^>]*\sopen/);
     // L'explication est la dernière section, repliée ; elle est aussi là pendant une session.
     for (const h of [html, rendu(enSession(mien, false))]) expect(h).toMatch(/data-planche-session-liste="regles"><summary>.*?Règles d’une session.*?<\/summary><p[^>]*>La session s’ouvre sur la Planche/);

@@ -141,13 +141,16 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
           </ListePliee>
         )}
         {orpheline && <ConfirmerCloture nom={orpheline.session.nom} occupe={p.occupe} onAnnuler={() => setAClore(null)} onClore={() => { setAClore(null); p.onClore(orpheline); }} />}
-        <ListePliee cle="closes" titre={t("planche.session.closes")} resume={nombreDe("planche.session.nombre", closes.length)} vide={closes.length ? null : t("planche.session.closes.aucune")}>
-          {closes.map((s) => (
-            <li key={s.session.id} data-planche-session-close={s.session.id}>
-              <span>{nomSession(s.session.nom, s.projet)}<br /><span className="planche-session-hote">{t("planche.session.closes.detail", { par: s.session.par, ...dateHeureSuisse(s.session.le) })}</span></span>
-            </li>
-          ))}
-        </ListePliee>
+        {/* Ce qu'un autre a clos parmi les sessions suivies : vide, elle contredirait la clôture que le propriétaire vient de faire. */}
+        {(closes.length > 0 || !e.projets.some((x) => x.proprietaire)) && (
+          <ListePliee cle="closes" titre={t("planche.session.closes")} resume={nombreDe("planche.session.nombre", closes.length)} vide={closes.length ? null : t("planche.session.closes.aucune")}>
+            {closes.map((s) => (
+              <li key={s.session.id} data-planche-session-close={s.session.id}>
+                <span>{nomSession(s.session.nom, s.projet)}<br /><span className="planche-session-hote">{t("planche.session.closes.detail", { par: s.session.par, ...dateHeureSuisse(s.session.le) })}</span></span>
+              </li>
+            ))}
+          </ListePliee>
+        )}
         {p.erreur && <p className="planche-session-erreur" role="alert">{p.erreur}</p>}
         {p.note && <p className="planche-session-note" role="status">{p.note}</p>}
         <ReglesSession />
