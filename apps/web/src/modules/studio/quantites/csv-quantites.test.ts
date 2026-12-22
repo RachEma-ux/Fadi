@@ -15,7 +15,9 @@ const doc: StudioDocument = {
     { id: "r", type: "rectangle", layerId: "m", origin: { x: 0, y: 0 }, width: 0.2, height: 0.1 },
   ],
 };
-const lignes = (csv: string) => csv.slice(BOM.length).split("\r\n").filter(Boolean);
+const toutes = (csv: string) => csv.slice(BOM.length).split("\r\n").filter(Boolean);
+/** Lignes sans leur dernière colonne (« Identifiant »), qui a son propre essai. */
+const lignes = (csv: string) => toutes(csv).map((l) => l.slice(0, l.lastIndexOf(";")));
 
 describe("CSV du métré Studio", () => {
   it("échappement : séparateur, guillemets, retours, espaces de bord, formules", () => {
@@ -34,6 +36,15 @@ describe("CSV du métré Studio", () => {
     expect(celluleCsv("-0.05")).toBe("-0.05");
     expect(celluleCsv("-12")).toBe("-12");
     expect(celluleCsv("-0,05")).toBe('-0,05');
+  });
+
+  it("« Objet » porte le nom, « Identifiant » ferme la ligne ; sans nom connu, l'identifiant", () => {
+    const q = appliquerAjustementsQuantites(quantitesStudio(doc), []), objets = (noms?: ReadonlyMap<string, { texte: string; donnee: boolean }>) =>
+      toutes(csvQuantites(q, { decimal: ",", ...(noms ? { noms } : {}) })).map((l) => [l.replace(/"[^"]*(?:""[^"]*)*"/, "M").split(";")[2], l.split(";").at(-1)]);
+    expect(objets()[0]).toEqual(["Objet", "Identifiant"]);
+    expect(objets()[1]).toEqual(["l", "l"]);
+    expect(objets(new Map([["l", { texte: "Ligne 1", donnee: false }]]))[1]).toEqual(["Ligne 1", "l"]);
+    expect(objets().at(-1)![1]).toBe("");
   });
 
   it("locaux de la Planche : leur ligne à part, jamais dans le total général, avec ou sans les calques masqués", () => {
@@ -99,7 +110,7 @@ describe("CSV du métré Studio", () => {
     expect(csv.startsWith(BOM)).toBe(true);
     expect(csv.endsWith("\r\n")).toBe(true);
     const l = lignes(csv);
-    expect(l[0]).toBe(ENTETES_CSV.join(";"));
+    expect(toutes(csv)[0]).toBe(ENTETES_CSV.join(";"));
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Longueur;m;0,1;;0,1;;;;;;;;");
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Volume;m³;non évalué;;non évalué;;;;dérivée non évaluée : non extrudé;;;;");
     // Nom de calque échappé, identifiant de formule neutralisé, calque masqué signalé.

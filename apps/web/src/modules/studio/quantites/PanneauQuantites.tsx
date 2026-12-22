@@ -29,6 +29,8 @@ import {
   FILTRE_INITIAL, filtrerQuantites, lienCsvExportable, formaterQuantite, LIBELLE_GRANDEUR, LIBELLE_MOTIF, LIBELLE_NATURE, LIBELLE_REFUS_ENREGISTRE, LIBELLE_REVUE,
   LIBELLE_STATUT_AJUSTEMENT, lireNombre, NON_EVALUE, SYMBOLE_UNITE, type FiltreQuantites,
 } from "./quantites-vue";
+import { NomObjet } from "../NomObjet";
+import { nomObjet, nomsObjets } from "../noms-objets";
 import { SectionOuvrages } from "./SectionOuvrages";
 import "./quantites.css";
 
@@ -126,7 +128,8 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     return derniere.current;
   }, [aJour, doc, brut, journal]);
   const vue = useMemo(() => appliquerAjustementsEnregistres(filtrerQuantites(brut, filtre), evaluation, { calques: filtre.nature === null }), [brut, filtre, evaluation]);
-  const csv = useMemo(() => csvQuantites(vue, { decimal }), [vue, decimal]);
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
+  const csv = useMemo(() => csvQuantites(vue, { decimal, noms }), [vue, decimal, noms]);
   const lienCsv = lienCsvExportable(useLienCsv(csv), aJour);
   // Formes sans déclaration d'ouvrage : aucune quantité ; les ouvrages ont leur section, à part (IP-4a).
   const formes = doc.subdivisions?.filter((x) => !x.ouvrage).length ?? 0;
@@ -224,7 +227,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
           <tbody>
             {c.objets.length === 0 && <tr><td colSpan={2 + grandeurs.length}>Aucun objet.</td></tr>}
             {c.objets.map((o) => <tr key={o.objetId} data-studio-quantites-objet={o.objetId}>
-              <th scope="row"><code translate="no">{o.objetId}</code></th>
+              <th scope="row"><NomObjet noms={noms} id={o.objetId} /></th>
               <td>{LIBELLE_NATURE[o.nature]}{o.nature === "non-pris-en-charge" && <> (<code translate="no">{o.type}</code>)</>}</td>
               {o.nature === "non-pris-en-charge"
                 ? grandeurs.map((g) => <td key={g}><span className="studio-quantites-ne" data-non-evalue>{NON_EVALUE}</span></td>)
@@ -262,7 +265,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
         {typeCible === "objet" ? <label>Objet
           <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
             <option value="">Choisir un objet</option>
-            {brut.objets.filter((o) => o.valeurs.length).map((o) => <option key={o.objetId} value={o.objetId} translate="no">{o.objetId}</option>)}
+            {brut.objets.filter((o) => o.valeurs.length).map((o) => <option key={o.objetId} value={o.objetId} translate={nomObjet(noms, o.objetId).donnee ? "no" : undefined}>{nomObjet(noms, o.objetId).texte}</option>)}
           </select>
         </label> : <label>Calque
           <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
@@ -293,7 +296,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
       : <ol className="studio-quantites-journal" data-studio-quantites-journal>
         {evaluation.journal.map(({ ajustement: a, statut, revue }) => <li key={a.id} data-sequence={a.sequence} data-statut={statut} data-en-vigueur={statut === "en-vigueur" || undefined}>
           <span translate="no">{`n° ${a.sequence}`}</span> · <span translate="no">{new Date(a.date).toLocaleString(LOCALE)}</span> · <span translate="no">{auteurDe(a)}</span>
-          {" · "}{a.cible.type === "objet" ? <code translate="no">{a.cible.id}</code> : <>{"total du calque "}<code translate="no">{a.cible.id}</code></>}
+          {" · "}{a.cible.type === "objet" ? <NomObjet noms={noms} id={a.cible.id} /> : <>{"total du calque "}<span translate="no" title={a.cible.id}>{brut.calques.find((c) => c.calqueId === a.cible.id)?.nom ?? a.cible.id}</span></>}
           {" · "}{LIBELLE_GRANDEUR[a.grandeur]}
           {" · brute "}{a.derivee === null ? NON_EVALUE : <span translate="no">{fmt(a.derivee)}</span>}
           {" → "}{a.valeur === null ? "retour à la valeur brute" : <span translate="no">{`${fmt(a.valeur)} ${SYMBOLE_UNITE[a.unite]}`}</span>}

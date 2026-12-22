@@ -2,10 +2,12 @@
  * Panneau « Propriétés du dessin » : effectifs, sélection (valeur mesurée d'une cote), extrusion de la sélection, saisie
  * numérique de l'outil actif, calques, note. Lecture seule : tout est affiché, rien n'est modifiable.
  */
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { formatStudioAngle, studioAngularValue, type StudioAnnotation, type StudioDimension, type StudioDocument, type StudioShape } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
+import { NomObjet } from "../NomObjet";
+import { nomsObjets } from "../noms-objets";
 import { formaterMetres, valeurCote } from "../planche2d/geometrie-2d";
 import type { ValeursExtrusion } from "../vue3d/extrusion";
 import { FormulaireExtrusion } from "../vue3d/FormulaireExtrusion";
@@ -31,9 +33,10 @@ export interface PropsPanneauProprietes {
 }
 
 export function PanneauProprietes({ titre, drawing, selectionIds, selected, writable, formesChoisies, extrusion, surExtrusion, surExtruder, surAplatir, surSupprimer, formulaire, calques, architecture }: PropsPanneauProprietes) {
+  const noms = useMemo(() => nomsObjets(drawing), [drawing]);
   return <aside className="studio-properties" aria-label="Propriétés du dessin"><h2>{titre}</h2><p>{`${drawing.objects.length} objets · ${drawing.dimensions?.length ?? 0} cotes`}</p>
     {selectionIds.length > 0 && <div className="studio-selection" data-studio-selection={selected?.id} data-studio-selection-compte={selectionIds.length}>
-      {selected ? <p>Objet sélectionné : <span translate="no">{selected.id.slice(0, 8)}</span></p> : <p>{`${selectionIds.length} objets sélectionnés`}</p>}
+      {selected ? <p>Objet sélectionné : <NomObjet noms={noms} id={selected.id} /></p> : <p>{`${selectionIds.length} objets sélectionnés`}</p>}
       {selected?.type === "dimension" && (selected.toResolve
         ? <p data-studio-cote-statut="a-resoudre">À résoudre : un objet coté a été supprimé.</p>
         : <p data-studio-cote-statut={selected.links.start || selected.links.end ? "liee" : "libre"}>Valeur mesurée : <span translate="no">{formaterMetres(valeurCote(selected) ?? 0, LOCALE)}</span> · {selected.links.start || selected.links.end ? "Associée : suit l’objet coté." : "Libre."}</p>)}

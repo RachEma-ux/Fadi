@@ -9,10 +9,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { studioQuantitesArchitecture, type StudioCommand, type StudioDocument, type StudioOpeningKind, type StudioWallJustification } from "@parcours/atelier-model";
 import { Icon } from "../../../../components/Icon";
 import { LOCALE } from "../../../../lib/i18n";
+import { NomObjet } from "../../NomObjet";
+import { nomsObjets } from "../../noms-objets";
 import { lireSommets } from "../geometrie-2d";
 import type { StudioToolId } from "../raccourcis";
 import {
-  commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, echellesDu, editionDe, elementArchitectural, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu,
+  commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, editionDe, elementArchitectural, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu,
   type ContexteArchitecture, type EditionArchitecture, type ParametresArchitecture, type ResultatArchitecture,
 } from "./architecture-ui";
 import "../rendus/architecture.css";
@@ -57,7 +59,7 @@ function TypeOuverture({ valeur, surValeur }: { valeur: StudioOpeningKind | ""; 
 export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection, feuille }: PropsPanneauArchitecture) {
   const choisi = elementArchitectural(doc, selection);
   const murs = mursDu(doc);
-  const echelles = echellesDu(doc);
+  const noms = nomsObjets(doc);
   const [pied, setPied] = useState("");
   const [axe, setAxe] = useState("");
   const [hote, setHote] = useState("");
@@ -158,7 +160,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
       <h3>Murs, ouvertures, échelles et structure</h3>
       <ul>{(doc.architecture ?? []).map((x) => <li key={x.id}>
         <button type="button" aria-pressed={x.id === selection} onClick={() => surSelection(x.id === selection ? null : x.id)} data-studio-architecture-choisir={x.id} data-studio-type={x.type}>
-          <Icon name={x.type === "wall" ? "studio-wall" : x.type === "ladder" ? "studio-ladder" : x.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> {x.type === "wall" ? `Mur ${murs.findIndex((w) => w.id === x.id) + 1}` : x.type === "ladder" ? `Échelle d’accès ${echelles.findIndex((e) => e.id === x.id) + 1}` : x.type === "opening" ? (x.kind ? LIBELLES_TYPE_OUVERTURE[x.kind] : "Ouverture") : LIBELLES_STRUCTURE[x.type]} <span translate="no">{x.id.slice(0, 8)}</span>
+          <Icon name={x.type === "wall" ? "studio-wall" : x.type === "ladder" ? "studio-ladder" : x.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> <NomObjet noms={noms} id={x.id} />
         </button>
       </li>)}</ul>
     </div>}

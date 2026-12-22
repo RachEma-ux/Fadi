@@ -18,6 +18,8 @@ import { etatDemandeControle, type DemandeControle } from "@parcours/atelier-mod
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { LIBELLE_GRANDEUR, LIBELLE_NATURE } from "../quantites/quantites-vue";
+import { NomObjet } from "../NomObjet";
+import { nomsObjets } from "../noms-objets";
 import { apiExigences, type ControleLu } from "./api-exigences";
 import {
   COMPARAISONS, commandePropriete, commandeRetrait, exigenceDe, GRANDEURS, LIBELLE_COMPARAISON, LIBELLE_CONCLUSION, LIBELLE_EXECUTION, LIBELLE_MOTIF_EXECUTION,
@@ -100,7 +102,7 @@ function Proprietes({ doc, cibleId, modifiable, surCommandes, surErreur }: Pick<
   return <div className="studio-exigences-bloc" data-studio-proprietes-bim={cibleId ?? ""}>
     <h3>Propriétés BIM</h3>
     {!cibleId ? <p>Sélectionnez un mur, une ouverture ou un objet extrudé pour voir ou déclarer ses propriétés.</p> : <>
-      <p>{"Objet "}<code translate="no">{cibleId}</code>{" — une valeur absente reste « non évaluée » ; rien n’est rempli à votre place."}</p>
+      <p><strong><NomObjet noms={nomsObjets(doc)} id={cibleId} /></strong>{" — une valeur absente reste « non évaluée » ; rien n’est rempli à votre place."}</p>
       {liste.length === 0 ? <p data-studio-proprietes-vide>Aucune propriété déclarée.</p>
         : <ul className="studio-exigences-liste" data-studio-proprietes-liste>{liste.map((p) => <li key={p.nom} data-studio-propriete={p.nom}>
           <strong translate="no">{p.nom}</strong>{" : "}

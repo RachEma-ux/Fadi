@@ -73,6 +73,8 @@ import { CouvertureTypes3d } from "./CouvertureTypes3d";
 import { etatProjection3d, LIBELLES_DOMAINES, type SourceProjection } from "./etat-projection";
 import { traceGeste } from "../taches/trace-geste";
 import { architectureDesignable, estOuverture, solidesDesignables } from "./designation";
+import { NomObjet } from "../NomObjet";
+import { nomsObjets } from "../noms-objets";
 import { Icon } from "../../../components/Icon";
 import { estSelectionnable } from "../planche2d/calques";
 import { LOCALE } from "../../../lib/i18n";
@@ -1171,6 +1173,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
 
   const libres = (mesh.freeSolids?.length ?? 0) + (mesh.exacts?.length ?? 0);
   const architecture = mesh.architecture ?? [];
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
   return (
     <section className="studio-vue3d" aria-label="Vue 3D" data-studio-vue3d data-studio-maillage={maillage.etat} data-studio-maillage-revision={maillage.revision ?? ""} data-studio-revision-courante={empreinte.revision}
       data-studio-projection-version={version ? `${version.revision}:${version.contenu}` : ""} data-studio-remailles={assemble?.remailles ?? ""} data-studio-invalidation={assemble ? (assemble.invalidation.complet ? `complet:${assemble.invalidation.raison}` : "partiel") : ""} data-studio-volumes={mesh.solids.length} data-studio-non-extrudes={mesh.nonExtruded} data-studio-solides-libres={libres} data-studio-surfaces-libres={mesh.surfaces?.length ?? 0} data-studio-subdivisions={mesh.subdivisions?.length ?? 0} data-studio-occurrences-3d={mesh.occurrences?.length ?? 0} data-studio-architecture-3d={architecture.length} data-studio-navigation={navigation}
@@ -1466,7 +1469,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         </div>}
         {choisi && lienChoisi && <div className="studio-vue3d-lien" data-studio-lien-solide={choisi.id} data-studio-lien-etat={lienChoisi.etat} data-studio-lien-relation={lienChoisi.relation}>
           <h4><Icon name="studio-solid-link" size={16} /> Profil source</h4>
-          <p role="status">{descriptionLien(lienChoisi)} <span translate="no">{lienChoisi.objectId.slice(0, 8)}</span></p>
+          <p role="status">{descriptionLien(lienChoisi)} <NomObjet noms={noms} id={lienChoisi.objectId} /></p>
           {lienChoisi.relation !== "copie-independante" && <fieldset disabled={!modifiable}>
             <legend>Résoudre le lien du solide</legend>
             <button type="button" disabled={lienChoisi.etat !== "a-resoudre" || lienChoisi.motif !== "source-modifiee"} onClick={() => envoyer(commandeResolution(choisi.id, "mettre-a-jour"), () => {})} data-studio-lien-mettre-a-jour>Mettre à jour depuis la source</button>
@@ -1482,7 +1485,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
           {architecture.map((a) => (
             <li key={a.id}>
               <button type="button" aria-pressed={a.id === selectionArchitecture} disabled={!estSelectionnable(doc, a.layerId)} onClick={() => surSelectionArchitecture?.(a.id === selectionArchitecture ? null : a.id)} data-studio-architecture-3d-objet={a.id} data-studio-type={a.type}>
-                <Icon name={a.type === "wall" ? "studio-wall" : a.type === "ladder" ? "studio-ladder" : a.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> {a.type === "wall" ? "Mur" : a.type === "ladder" ? "Échelle d’accès" : a.type === "opening" ? "Ouverture" : a.type === "column" ? "Poteau" : a.type === "beam" ? "Poutre" : "Dalle"} <span translate="no">{a.id.slice(0, 8)}</span>
+                <Icon name={a.type === "wall" ? "studio-wall" : a.type === "ladder" ? "studio-ladder" : a.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> <NomObjet noms={noms} id={a.id} />
               </button>
             </li>
           ))}

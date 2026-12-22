@@ -1,0 +1,39 @@
+/**
+ * Nom montré d'un objet de l'étude, à la place de son identifiant : celui que le projet lui donne (local de la Planche,
+ * ouvrage, composant), sinon sa nature et son rang dans le dessin (« Mur 3 », « Porte 2 »), comme dans le panneau
+ * Architecture. Le rang n'est jamais enregistré. Pur : ni React, ni DOM.
+ */
+import { studioLocalImporte, studioNomLocalImporte, type StudioDocument } from "@parcours/atelier-model";
+import { LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE } from "./planche2d/architecture/architecture-ui";
+
+/** `donnee` : nom saisi dans le projet, jamais traduit. */
+export interface NomObjet { texte: string; donnee: boolean }
+export type NomsObjets = ReadonlyMap<string, NomObjet>;
+
+const FORMES = { line: "Ligne", rectangle: "Rectangle", circle: "Cercle", arc: "Arc", polyline: "Polyligne" } as const;
+
+export function nomsObjets(doc: StudioDocument): NomsObjets {
+  const noms = new Map<string, NomObjet>(), rangs = new Map<string, number>();
+  const ranger = (id: string, nature: string, nom?: string | null) => {
+    const rang = (rangs.get(nature) ?? 0) + 1, propre = nom?.trim();
+    rangs.set(nature, rang);
+    noms.set(id, propre ? { texte: propre, donnee: true } : { texte: `${nature} ${rang}`, donnee: false });
+  };
+  for (const a of doc.architecture ?? []) {
+    ranger(a.id, a.type === "wall" ? "Mur" : a.type === "ladder" ? "Échelle d’accès" : a.type === "opening" ? (a.kind ? LIBELLES_TYPE_OUVERTURE[a.kind] : "Ouverture") : LIBELLES_STRUCTURE[a.type]);
+  }
+  for (const o of doc.objects) {
+    if (studioLocalImporte(o)) ranger(o.id, "Local", studioNomLocalImporte(doc, o.id));
+    else ranger(o.id, FORMES[o.type] ?? "Objet");
+  }
+  for (const d of doc.dimensions ?? []) ranger(d.id, "Cote");
+  for (const a of doc.annotations ?? []) ranger(a.id, a.type === "text" ? "Texte" : "Cote angulaire");
+  for (const s of doc.solides ?? []) ranger(s.id, "Volume");
+  for (const s of doc.subdivisions ?? []) ranger(s.id, "Volume", s.ouvrage?.nom);
+  const composants = new Map((doc.composants ?? []).map((c) => [c.id, c.nom]));
+  for (const o of doc.occurrences ?? []) ranger(o.id, "Composant", composants.get(o.composantId));
+  return noms;
+}
+
+/** Nom d'un objet ; un objet absent de cette révision garde son identifiant, seule trace qui reste de lui. */
+export const nomObjet = (noms: NomsObjets, id: string): NomObjet => noms.get(id) ?? { texte: id, donnee: true };
