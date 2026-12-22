@@ -109,7 +109,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:atelier/nouveau/plan2d/outils-2d.ts": { textes: 5, motif: "À traiter : étape 4 (Atelier web et atelier-model)." },
   "web:atelier/nouveau/plan2d/rendu.tsx": { textes: 4, motif: "À traiter : étape 4 (Atelier web et atelier-model)." },
   "web:atelier/nouveau/vue3d/Vue3D.tsx": { textes: 2, motif: "À traiter : étape 4 (Atelier web et atelier-model)." },
-  "web:parcours/HarmoniePanel.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:parcours/MapTilerCard.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:sandbox/messages.ts": { textes: 397, motif: "Catalogue FR/EN de la Planche : étape 5, sur signal du coordinateur (lots en cours sur ce fichier)." },
   "web:sandbox/planche/panneau-parametrique.tsx": { textes: 1, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },

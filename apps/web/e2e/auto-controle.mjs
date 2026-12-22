@@ -259,7 +259,7 @@ try {
   await avertEn.waitFor({ timeout: 10_000 });
   await en.waitForTimeout(300);
   const texteEn = (await avertEn.textContent()) ?? "";
-  check("anglais : avertissement traduit", texteEn.includes("You produced 1 revision(s) of this package and submitted it: this approval will be marked as self-checking.") && texteEn.includes("I confirm approving as self-checking"), texteEn);
+  check("anglais : avertissement traduit", texteEn.includes("You produced 1 revision of this package and submitted it: this approval will be marked as self-checking.") && texteEn.includes("I confirm approving as self-checking"), texteEn);
   check("anglais : marque traduite sur la publication approuvée", ((await en.locator(`li[data-studio-publication="${d2.id}"] [data-studio-publication-auto-controle]`).textContent()) ?? "").trim() === "Self-checking");
   const adminEn = { ...admin, ctx: await browser.newContext(desktop) };
   await adminEn.ctx.addInitScript(() => { try { localStorage.setItem("fadi.langue", "en"); } catch { /* indisponible */ } });

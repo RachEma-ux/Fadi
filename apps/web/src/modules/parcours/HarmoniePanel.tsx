@@ -1,5 +1,5 @@
 /**
- * Harmonie · ‹périmètre› · N choix retenu(s) — le panneau d'une étape, tel
+ * Harmonie · ‹périmètre› · N choix retenus — le panneau d'une étape, tel
  * que `h7-app` le compose dans le prototype : données mobilisées et
  * intentions reçues, onglets Proposer / Comparer / Choix & transmission,
  * trois propositions A/B/C avec leurs arbitrages (retenir, adapter /
@@ -10,6 +10,7 @@
  * s'exécutent côté serveur ; ses refus sont affichés tels quels sous la
  * proposition concernée.
  */
+import { accord } from "@parcours/atelier-model";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep } from "../../lib/api";
 import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
@@ -290,7 +291,7 @@ export function HarmoniePanel({
   return (
     <details className="h7-panel" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} ref={panelRef}>
       <summary>
-        Harmonie · {step.scope ?? step.title} · {step.retainedCount} choix retenu(s)
+        Harmonie · {step.scope ?? step.title} · {accord(step.retainedCount, "choix retenu", "choix retenus")}
         {step.stale ? " · à réexaminer" : ""}
       </summary>
       <div className="h7-content">
