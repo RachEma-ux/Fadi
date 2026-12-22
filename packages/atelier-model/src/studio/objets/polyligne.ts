@@ -7,6 +7,7 @@ import { array, boolean, extrusionRef, fail, finite, identifier, layerRef, point
 import type { StudioExtrusion, StudioPoint } from "../noyau/types.js";
 import type { StudioShape } from "./formes.js";
 import { id, layerId, point as pointSchema, rectangleExtrusion } from "../registre/schemas-base.js";
+import { SCHEMA_LOCAL, transformerLocal, validerLocal, type StudioLocal } from "./local.js";
 import type { StudioTypeObjet } from "./type.js";
 
 /**
@@ -14,6 +15,7 @@ import type { StudioTypeObjet } from "./type.js";
  * facultatif, un renflement par segment (`tan(θ/4)`, 0 = droit, comme le DXF), omis quand tous sont nuls (forme
  * canonique). Extrusion sans épaisseur seulement : fermée, prisme sur son emprise (contour simple exigé) ; ouverte,
  * surface verticale. Une épaisseur (mur) n'y est pas définie aux jonctions : elle est refusée.
+ * `local` (IP-4b, `local.ts`) : la polyligne fermée est le contour d'une pièce déclarée à la source, rattachée à son niveau.
  */
 export interface StudioPolyline {
   id: string;
@@ -23,6 +25,8 @@ export interface StudioPolyline {
   closed: boolean;
   bulges?: number[];
   extrusion?: Omit<StudioExtrusion, "thickness">;
+  niveauId?: string;
+  local?: StudioLocal;
 }
 
 export const SCHEMA_POLYLIGNE = {
@@ -30,6 +34,7 @@ export const SCHEMA_POLYLIGNE = {
   properties: {
     id, type: { const: "polyline" }, layerId, points: { type: "array", minItems: 2, maxItems: STUDIO_LIMITS.polylinePoints, items: pointSchema }, closed: { type: "boolean" },
     bulges: { type: "array", maxItems: STUDIO_LIMITS.polylinePoints, items: { type: "number", minimum: -STUDIO_BULGE_MAX, maximum: STUDIO_BULGE_MAX } }, extrusion: rectangleExtrusion,
+    niveauId: { ...id, description: "niveau d’un local" }, local: SCHEMA_LOCAL,
   },
 } as const;
 
@@ -61,7 +66,7 @@ export const POLYLIGNE: StudioTypeObjet<StudioPolyline> = {
   type: "polyline",
   outilCreation: "studio.dessin.polyligne",
   valider(value, path) {
-    const o = record(value, ["id", "type", "points", "closed"], path, ["layerId", "bulges", "extrusion"]);
+    const o = record(value, ["id", "type", "points", "closed"], path, ["layerId", "bulges", "extrusion", "niveauId", "local"]);
     const raw = array(o.points, `${path}.points`);
     if (raw.length < 2) fail(`${path}.points`, "deux sommets au moins attendus");
     if (raw.length > STUDIO_LIMITS.polylinePoints) fail(`${path}.points`, `${STUDIO_LIMITS.polylinePoints} sommets au plus`);
@@ -83,7 +88,11 @@ export const POLYLIGNE: StudioTypeObjet<StudioPolyline> = {
     }
     if (closed && points.length < 3 && !bulges) fail(`${path}.points`, "une polyligne fermée sans segment courbe a trois sommets au moins");
     const extrusion = extrusionRef(o, path, false, REFUS_EPAISSEUR_COURBE);
-    const out: StudioPolyline = { id: identifier(o.id, `${path}.id`), type: "polyline", ...layerRef(o, path), points, closed, ...(bulges ? { bulges } : {}), ...extrusion };
+    const local = Object.hasOwn(o, "local") ? { local: validerLocal(o.local, `${path}.local`) } : {};
+    if (local.local && !closed) fail(`${path}.closed`, "le contour d’un local est fermé");
+    if (Object.hasOwn(o, "niveauId") && !local.local) fail(`${path}.niveauId`, "seul un local se rattache à un niveau");
+    const niveau = Object.hasOwn(o, "niveauId") ? { niveauId: identifier(o.niveauId, `${path}.niveauId`) } : {};
+    const out: StudioPolyline = { id: identifier(o.id, `${path}.id`), type: "polyline", ...layerRef(o, path), points, closed, ...(bulges ? { bulges } : {}), ...extrusion, ...niveau, ...local };
     if (extrusion.extrusion && closed) {
       const ring = studioPolylinePath(out);
       if (ring.length > STUDIO_LIMITS.extrudedRing) fail(`${path}.extrusion`, `contour de ${STUDIO_LIMITS.extrudedRing} sommets discrétisés au plus pour une extrusion`);
@@ -98,7 +107,7 @@ export const POLYLIGNE: StudioTypeObjet<StudioPolyline> = {
     if (m[1] === "vertex") return i < target.points.length ? { ...target.points[i]! } : null;
     return i < studioPolylineSegmentCount(target) ? studioSegmentMid(studioPolylineSegments(target)[i]!) : null;
   },
-  translater: (o, t) => ({ ...o, points: o.points.map(t) }),
+  translater: (o, t) => ({ ...o, points: o.points.map(t), ...(o.local ? { local: transformerLocal(o.local, t) } : {}) }),
   svg: (o) => `<path data-id="${xml(o.id)}" data-type="${o.type}" d="${studioSvgPath(o, true, nb)}" vector-effect="non-scaling-stroke"/>`,
   /** POLYLINE (70 = 1 si fermée) ; chaque VERTEX porte le renflement de son segment (code 42, omis s'il est nul). */
   dxf: (o, layer, w) => w.polyline(layer, o.points, o.closed, o.bulges),

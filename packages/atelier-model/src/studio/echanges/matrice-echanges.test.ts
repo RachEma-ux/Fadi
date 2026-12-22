@@ -136,6 +136,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       // Révision 19, IP-4a : ouvrages venus de la Planche (volume fermé, classe déclarée) écrits en IFC, raisons « ouvrage-en-classe » et
       // « ouvrage-en-generique », jeu Fadi_StudioOuvrage.
       19: "15140eabec285ab4a73d721049ce03880ff5a9d5b4d20ce39269c52bb72803ce",
+      // Révision 20, IP-4b : locaux de la Planche écrits en IfcSpace, raisons « local-en-espace » et « local-sans-volume », jeu Fadi_StudioLocal.
+      20: "1353cb36f68ff299ee2da13daaa7c6fd0c0202b4bf913c7798ad57889d7fcaa4",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
@@ -293,6 +295,8 @@ const complet = (): StudioDocument => ({
     { id: "p2", type: "polyline", points: [{ x: 30, y: 0 }, { x: 34, y: 0 }, { x: 34, y: 3 }], closed: false, bulges: [0.5, 0], extrusion: { base: 0, height: 1 } },
     { id: "p3", type: "polyline", points: [{ x: 40, y: 0 }, { x: 44, y: 0 }], closed: false, bulges: [0.3] },
     { id: "p4", type: "polyline", points: [{ x: 50, y: 0 }, { x: 54, y: 0 }], closed: false },
+    // Locaux (IP-4b) : avec une hauteur, volume percé ; sans hauteur, emprise au sol.
+    ...([2.8, null] as const).map((hauteur, i) => ({ id: `local${i}`, type: "polyline" as const, points: [{ x: 60, y: 20 + 10 * i }, { x: 64, y: 20 + 10 * i }, { x: 64, y: 23 + 10 * i }, { x: 60, y: 23 + 10 * i }], closed: true, local: { numero: `0${i}`, nom: "Séjour", usage: null, vides: i ? [] : [[{ x: 61, y: 21 }, { x: 62, y: 21 }, { x: 62, y: 22 }]], base: 0, surfaceSource: 11.5, hauteur, origineHauteur: hauteur === null ? null : "mesuree" as const } })),
     { id: "p5", type: "polyline", points: [{ x: 70, y: 0 }, { x: 74, y: 0 }, { x: 74, y: 2 }], closed: false, extrusion: { base: 0, height: 1 } },
   ],
   dimensions: [{ id: "d1", type: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, offset: -0.5, links: { start: { objectId: "l1", anchor: "start" }, end: { objectId: "l1", anchor: "end" } }, toResolve: false }],

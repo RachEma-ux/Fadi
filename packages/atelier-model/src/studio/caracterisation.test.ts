@@ -460,6 +460,8 @@ const AJOUTS = {
     "studioOuvrageEstime", "studioQuantitesOuvrages",
     // Locaux comptés à part.
     "additionnesDuCalque", "horsLocaux", "studioLocalImporte", "studioNomLocalImporte", "totaliserLocaux",
+    // IP-4b : locaux déclarés (`objets/local.ts`, `locaux-importes.ts`), extension additive.
+    "nomLocal", "STUDIO_ECART_SURFACE_LOCAL", "studioLocauxMesures", "studioSurfaceLocal",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
@@ -477,6 +479,8 @@ function sansAjouts(value: unknown): unknown {
   // Lot F1 (extension additive consignée) : direction d'extrusion facultative (`extrusion.direction`, `extruder`) et,
   // pour le prisme, direction et source facultatives ; retirées pour comparer à la base.
   if (props && "base" in props && "height" in props) delete props.direction;
+  // IP-4b : local d'une polyligne et son niveau, facultatifs.
+  if (props && "bulges" in props) { delete props.local; delete props.niveauId; }
   if (props && "profile" in props) { delete props.direction; delete props.source; }
   return out;
 }

@@ -24,7 +24,7 @@
  * - un dessin posé en coordonnées géographiques est refusé, car ses nombres révèlent sa position.
  */
 import {
-  applyStudioCommands, newStudioDocument, STUDIO_LIMITS, STUDIO_LIMITES_OUVRAGES, STUDIO_LIMITES_SCENES, studioMesh3d, studioSuperpositions, studioVolumeSubdivision, surfaceNetteDalle,
+  applyStudioCommands, newStudioDocument, STUDIO_ECART_SURFACE_LOCAL, STUDIO_LIMITS, STUDIO_LIMITES_OUVRAGES, STUDIO_LIMITES_SCENES, studioMesh3d, studioSuperpositions, studioSurfaceLocal, studioVolumeSubdivision, surfaceNetteDalle,
   type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
@@ -336,7 +336,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const repris = new Compte(), converti = new Compte(), absent = new Compte();
   const id = (x: string) => `${x}-${marque}`;
   const elements: Element[] = [], contenants: StudioCommand[] = [];
-  const calqueNiveau = (n: Id) => id(`calque-${n}`), calqueLocaux = (n: Id | null) => id(`locaux-${n ?? "sans-niveau"}`);
+  const calqueNiveau = (n: Id) => id(`calque-${n}`);
   const connus = new Set<Id>();
   for (const n of niveauxTries(m)) {
     connus.add(n.id);
@@ -468,20 +468,19 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   absent.ajouter("noms-matieres", nombreDe(an?.materiaux));
   absent.ajouter("textures-matieres", Object.values(an?.materiaux ?? {}).filter((x) => x.texture || x.motif || x.parametrique).length);
 
-  // Locaux : contour fermé et nom, sur un calque masqué par niveau.
-  const calquesLocaux = new Set<string>();
+  // Locaux (IP-4b) : contour, vides et déclaration, rangés avec leur niveau ; surface recalculée par Studio et comparée.
   for (const l of locauxTries(m)) {
     const q = mesurerLocal(m, l), f = m.racine.faces[l.face];
     if (q.etat !== "ferme" || !f) { absent.ajouter("locaux-ouverts"); continue; }
-    const pos = positionsFace(m.racine, f), calque = calqueLocaux(q.niveau?.id ?? null);
-    const nouveau: StudioCommand[] = calquesLocaux.has(calque) ? [] : [{ toolId: "studio.calque.creer", params: { id: calque, name: `Locaux ${q.niveau?.nom ?? "sans niveau"}`.slice(0, STUDIO_LIMITS.layerName), visible: false, locked: false } }];
-    const contour: StudioCommand = { toolId: "studio.dessin.polyligne", params: { id: id(l.id), type: "polyline", layerId: calque, points: pos.exterieur.map(plan), closed: true } };
-    const nom: StudioCommand[] = q.centre ? [{ toolId: "studio.dessin.texte", params: { id: id(`${l.id}-nom`), type: "text", layerId: calque, position: plan(q.centre), height: 0.25, rotation: 0, content: `${l.numero} ${l.nom}`.trim(), justification: "center" } }] : [];
-    const calqueEssai: StudioCommand[] = [{ toolId: "studio.calque.creer", params: { id: calque, name: "Locaux", visible: true, locked: false } }];
-    if (!essayer([...calqueEssai, contour, ...nom])) { absent.ajouter("locaux-ouverts"); continue; }
-    calquesLocaux.add(calque);
-    if (nouveau.length) elements.push({ commandes: nouveau, lignes: [] });
-    elements.push({ commandes: [contour, ...nom], nom: `${l.numero} ${l.nom}`.trim(), lignes: [["converti", "locaux"]] });
+    const pos = positionsFace(m.racine, f), cible = id(l.id), niveau = q.niveau && connus.has(q.niveau.id) ? { layerId: calqueNiveau(q.niveau.id), niveauId: id(q.niveau.id) } : {};
+    const local: StudioCommand = { toolId: "studio.dessin.polyligne", params: { id: cible, type: "polyline", ...niveau, points: pos.exterieur.map(plan), closed: true, local: {
+      numero: l.numero, nom: l.nom, usage: l.usage?.trim() ? l.usage : null, vides: pos.trous.map((v) => v.map(plan)), base: net(q.altitude!), surfaceSource: q.surface! > 0 ? net(q.surface!) : null,
+      hauteur: q.hauteur !== null ? net(q.hauteur) : null, origineHauteur: q.origineHauteur,
+    } } };
+    const pose = essayer([local])?.objects.find((o) => o.id === cible), surface = pose?.type === "polyline" ? studioSurfaceLocal(pose) : null;
+    if (!pose) { absent.ajouter("locaux-ouverts"); continue; }
+    const pareil = surface !== null && Math.abs(surface - q.surface!) <= STUDIO_ECART_SURFACE_LOCAL;
+    elements.push({ commandes: [local], nom: `${l.numero} ${l.nom}`.trim(), lignes: [[pareil ? "repris" : "converti", pareil ? "locaux" : "locaux-surface"], ...(q.hauteur === null ? [["absent", "hauteurs-locaux"] as [keyof BilanPlanche, string]] : [])] });
   }
 
   const visibles = [...connus].map(calqueNiveau);

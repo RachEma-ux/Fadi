@@ -3,7 +3,8 @@ import { studioArcSweep, studioBulgeArc, studioPolylinePath, studioPolylineSegme
 import { STUDIO_DEFAULT_LAYER_ID, STUDIO_LIMITS, type StudioDocument, type StudioPoint } from "./document-2d.js";
 import { studioQuantitesArchitecture } from "./architecture/quantites.js";
 import { studioVolumeComposant } from "./batiment/composants.js";
-import { studioLocalImporte } from "./locaux-importes.js";
+import { studioLocalImporte, studioSurfaceLocal } from "./locaux-importes.js";
+import { validerForme } from "./objets/index.js";
 import { studioQuantitesOuvrages, type QuantitesOuvrages } from "./quantites-ouvrages.js";
 
 /**
@@ -45,6 +46,8 @@ export type MotifNonEvalue =
   | "contour-non-simple"
   /** Contour discrétisé au-delà de la borne de contrôle de simplicité (`STUDIO_LIMITS.extrudedRing`) : non évaluée. */
   | "contour-non-controle"
+  /** Local (IP-4b) sans hauteur à la source ; vide d'un local sorti de son contour, ou contour qui se croise. */
+  | "hauteur-non-declaree" | "vides-hors-contour"
   /** Dalle dont l'épaisseur n'est qu'une représentation d'esquisse (LOD-S2) : hauteur et volume non évalués. */
   | "epaisseur-representation";
 
@@ -282,6 +285,17 @@ export function totaliserQuantites(objets: readonly QuantitesObjet[]): TotalQuan
   return totaux;
 }
 
+/** Local déclaré (IP-4b) : surface nette de ses vides, hauteur et volume seulement si la source donne une hauteur. */
+function valeursLocal(brut: Record<string, unknown>, lu: QuantitesObjet): ValeurQuantite[] {
+  const perimetre = lu.valeurs.filter((v) => v.grandeur === "perimetre");
+  let o: ReturnType<typeof validerForme>;
+  try { o = validerForme(brut, "local"); } catch { return [...perimetre, val("surface", null), val("hauteur", null), val("volume", null)]; }
+  if (o.type !== "polyline" || !o.local) return lu.valeurs;
+  const contour = lu.valeurs.find((v) => v.grandeur === "surface"), surface = studioSurfaceLocal(o), h = o.local.hauteur;
+  const s = val("surface", surface, contour?.valeur === null ? contour.motif : "vides-hors-contour");
+  return [...perimetre, s, val("hauteur", h, "hauteur-non-declaree"), val("volume", mult(surface, h), h === null ? "hauteur-non-declaree" : s.motif)];
+}
+
 /** Objets du bâti : tout sauf les locaux, qui ont leur propre total. */
 export const horsLocaux = <T extends { local?: true }>(objets: readonly T[]): T[] => objets.filter((o) => !o.local);
 /** Objets additionnés dans le total d'un calque : le bâti ; un calque qui ne porte que des locaux garde leur total. */
@@ -305,7 +319,7 @@ export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
     const calqueId = typeof o.layerId === "string" ? o.layerId : STUDIO_DEFAULT_LAYER_ID;
     // Un calque référencé mais non déclaré (document non validé) est rapporté sous son identifiant.
     if (!infos.has(calqueId)) infos.set(calqueId, { nom: calqueId, masque: false, implicite: false });
-    const lu = objet(o, calqueId, infos.get(calqueId)!.masque), q: QuantitesObjet = studioLocalImporte(o) ? { ...lu, local: true } : lu;
+    const lu = objet(o, calqueId, infos.get(calqueId)!.masque), q: QuantitesObjet = studioLocalImporte(o) ? { ...lu, local: true, ...(o.local ? { valeurs: valeursLocal(o, lu) } : {}) } : lu;
     objets.push(q);
     parCalque.set(calqueId, [...(parCalque.get(calqueId) ?? []), q]);
   }
