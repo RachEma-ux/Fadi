@@ -1832,6 +1832,7 @@ try {
       json: { studies: [{ id: "82", revision: 1, nom: cadre.nom }] },
     }));
     await ratiosPage.route(url => url.pathname === etudes + "/82", r => r.fulfill({ json: revisions }));
+    await ratiosPage.route(url => url.pathname === etudes + "/82/scenarios", r => r.fulfill({ json: { scenarios: [] } }));
 
     const lectures = [];
     await ratiosPage.route(url => url.pathname === "/geodata/api/catalogue", r => {
