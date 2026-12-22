@@ -20,7 +20,7 @@ import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
 import { calculerRatioVariante } from "./geodata/ratio-variante.js";
-import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
+import { lireApercuVariantes, sqlApercuCouche } from "../lib/studio05-apercu-variantes.js";
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -478,6 +478,23 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(Math.abs(deplace.largeurM - apercu.largeurM) < 1e-3).toBe(true);
     expect(deplace.etude.flat().every((point, i) => point.every((n, axe) => Math.abs(n - apercu.etude.flat()[i]![axe]!) < 0.5))).toBe(true);
 
+    // Même site, trois degrés plus au nord : les degrés y changent de longueur, les mètres dessinés restent les mêmes.
+    const { rows: origine } = await pool.query("SELECT id, geom::text AS geom FROM geodata_zones WHERE id = ANY($1)", [[etude.id, ouest.id, est.id]]);
+    await pool.query(`
+      WITH c AS (SELECT (ST_XMin(geom) + ST_XMax(geom)) / 2 AS x, (ST_YMin(geom) + ST_YMax(geom)) / 2 AS y FROM geodata_zones WHERE id = $2),
+      k AS (SELECT x, y,
+        ST_Distance(ST_SetSRID(ST_MakePoint(x, y), 4326)::geography, ST_SetSRID(ST_MakePoint(x + 0.001, y), 4326)::geography)
+          / ST_Distance(ST_SetSRID(ST_MakePoint(x, y + 3), 4326)::geography, ST_SetSRID(ST_MakePoint(x + 0.001, y + 3), 4326)::geography) AS kx,
+        ST_Distance(ST_SetSRID(ST_MakePoint(x, y - 0.0005), 4326)::geography, ST_SetSRID(ST_MakePoint(x, y + 0.0005), 4326)::geography)
+          / ST_Distance(ST_SetSRID(ST_MakePoint(x, y + 2.9995), 4326)::geography, ST_SetSRID(ST_MakePoint(x, y + 3.0005), 4326)::geography) AS ky FROM c)
+      UPDATE geodata_zones z SET geom = ST_Affine(z.geom, k.kx, 0, 0, k.ky, k.x - k.kx * k.x, k.y + 3 - k.ky * k.y) FROM k WHERE z.id = ANY($1)`,
+    [[etude.id, ouest.id, est.id], etude.id]);
+    const auNord = await lire(etude, intention([ouest, est], []));
+    if (auNord.etat !== "dessine") throw new Error("Aperçu attendu.");
+    expect(Math.abs(auNord.largeurM - apercu.largeurM) < 0.01).toBe(true);
+    expect(auNord.etude.flat().every((point, i) => point.every((n, axe) => Math.abs(n - apercu.etude.flat()[i]![axe]!) < 0.5))).toBe(true);
+    for (const { id, geom } of origine) await pool.query("UPDATE geodata_zones SET geom = $2::geometry WHERE id = $1", [id, geom]);
+
     // Petites variantes : cadre resserré, le même pour toutes. Loin du bord, la zone d'étude n'y passe pas.
     const petites = [await poserLoin("Petite", "POLYGON((100 100,104 100,104 104,100 104,100 100))"),
       await poserLoin("Voisine", "POLYGON((110 100,114 100,114 104,110 104,110 100))")];
@@ -492,7 +509,22 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const { rows: [autre] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [refusee.versionId]);
     const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: refusee.coucheId, empreinte: autre.empreinte }) }] });
-    expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesIllisibles]).toEqual([[], 1]);
+    expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesDisparues, sansDroit.couchesIllisibles]).toEqual([[], 0, 1]);
+
+    // Plafond : une couche de plus de 5 000 objets est nommée, sans qu'aucun objet soit validé, projeté ni découpé.
+    const lourde = await publierReference({ cle: "apercu-lourde", publier: false });
+    await pool.query(`INSERT INTO geodata_objets (couche_id, code, nom, geom)
+      SELECT $1, 'lourd-' || i, 'Objet ' || i, ST_Multi(ST_MakeEnvelope(x, y, x + 1e-6, y + 1e-6, 4326)) FROM generate_series(1, 5001) i,
+        (SELECT ST_XMin(geom) + 1e-5 AS x, ST_YMin(geom) + 1e-5 AS y FROM geodata_zones WHERE id = $2) coin`, [lourde.coucheId, etude.id]);
+    const { rows: [pesee] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [lourde.versionId]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [lourde.versionId]);
+    const espace = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [auteur.id])).rows[0].id;
+    const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], lourde.coucheId]);
+    expect(brute).toEqual({ trop: true, refuses: null, traces: null, entiere: null });
+    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+      { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: lourde.coucheId, empreinte: pesee.empreinte }) },
+      { id: "r", intitule: "Remplacée", definition: definitionDeCritere({ id: v.coucheId, empreinte: "0".repeat(64) }) }] });
+    expect(chargee.etat === "dessine" && [chargee.couches.map(c => c.etat), chargee.couchesDisparues, chargee.couchesIllisibles]).toEqual([["trop_detaillee"], 1, 0]);
 
     const etudeId = await etudeVide(auteur.client);
     const chemin = `/studio05/api/studies/${etudeId}/versions/1`;

@@ -402,14 +402,14 @@ export const MComparaison = {
     conditions: { "<=": "Au plus", ">=": "Au moins" },
     seuil: "Seuil en %",
     aideSeuil: "Une mesure trop proche du seuil, dans sa précision, reste « Non évaluée ».",
-    aideContact: "Une variante qui touche la couche, ou presque, reste « Non évaluée ».",
-    aideBord: "Une variante qui touche le bord de la couche, ou presque, reste « Non évaluée ».",
+    aideContact: "Une variante qui ne fait que toucher la couche reste « Non évaluée ».",
+    aideBord: "Une variante contenue qui touche le bord de la couche reste « Non évaluée ».",
     couvertureAbsente: "Emprise couverte non déclarée : cette contrainte restera « Non évaluée ».",
     nonEvaluee: "Non évaluée",
     corriger: "Corrigez les contraintes signalées avant d’enregistrer.",
     inchange: "Aucune modification des contraintes.",
     seuils: { "<=": "Au plus {0} %", ">=": "Au moins {0} %" },
-    bornes: { "<=": "au plus {0} %", ">=": "au moins {0} %" },
+    bornes: { "<=": "au plus", ">=": "au moins" },
     erreurs: {
       couche: "Choisissez une couche, ou retirez cette contrainte.",
       condition: "Choisissez « Au plus » ou « Au moins ».",
@@ -476,6 +476,7 @@ export const MComparaison = {
       au_dela: "Couche non dessinée : trois couches au plus."
     },
     illisibles: "Couches non lisibles avec vos droits : {0}",
+    disparues: "Couches qui ne sont plus disponibles : {0}",
     resserre: "Cadre resserré sur les variantes, le même pour toutes.",
     contourNonConserve: "Le contour de la révision {0} n’est pas conservé.",
     motifs: {

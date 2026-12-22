@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import { calculerRatioVariante } from "../routes/geodata/ratio-variante.js";
 import { requete, type Executeur } from "./geodata/acces.js";
-import { lirePartCertaine } from "./geodata/contrainte-variante.js";
+import { comparateurAdmis, lirePartCertaine, partAccordee } from "./geodata/contrainte-variante.js";
 import { definitionRatioSpatial, toleranceAire } from "./geodata/ratio-spatial.js";
 import type { AutoriteComparaisonStudio05, ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
@@ -151,8 +151,10 @@ async function capturer(
     }
     const contraintes: PreuveContrainteComparaison[] = [];
     for (const { id: contrainteId, definition, controle } of intention.contraintes) {
-      // Le contrôle d'un seuil s'admet à part de sa mesure ; une règle documentaire n'a pas encore d'autorité.
-      const mesure = controle.type === "seuil" && admises.has(CONTROLE_SEUIL) ? await lire(definition) : "methode_indisponible";
+      // Le contrôle d'un seuil s'admet à part de sa mesure et ne couvre que ses comparateurs ; une règle documentaire n'a
+      // pas encore d'autorité.
+      const couverte = controle.type === "seuil" && admises.has(CONTROLE_SEUIL) && comparateurAdmis(controle.comparateur);
+      const mesure = couverte ? await lire(definition) : "methode_indisponible";
       if (typeof mesure === "string") {
         contraintes.push({ contrainteId, definition, etat: "non_evaluee", motif: mesure });
         continue;
@@ -183,6 +185,7 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
         ...preuve.criteres.filter(c => c.etat === "qualifiee").map(c => ({ ...c, perimetre: c.base.perimetre })),
         ...preuve.contraintes.filter(c => c.etat === "mesuree").map(c => ({ ...c, perimetre: c.portee })),
       ];
+      if (preuve.contraintes.some(c => c.etat === "mesuree" && c.exacte !== undefined && !partAccordee(c.exacte, c))) return false;
       if (mesures.length === 0) return true;
       const espace = await espacePersonnel(ex, utilisateur);
       if (!espace) return false;

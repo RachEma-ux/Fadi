@@ -24,12 +24,13 @@ const intention = (...ids: string[]): IntentionComparaison => ({
 
 const query = vi.fn();
 const ex = { query } as unknown as Executeur;
-function base({ actives = [{ id: "etude", revision: 2 }, { id: "va", revision: 1 }], lue = zones as object, dessin = {} } = {}) {
-  query.mockImplementation(async (sql: string) => ({
+function base({ actives = [{ id: "etude", revision: 2 }, { id: "va", revision: 1 }], lue = zones as object, dessin = {}, publiees = [] as string[] } = {}) {
+  query.mockImplementation(async (sql: string, valeurs: unknown[] = []) => ({
     rows: sql.includes("FROM geodata_espaces") ? [{ id: "espace" }]
       : sql === sqlApercuZones ? [lue]
       : sql === sqlApercuCouche ? [{ trop: false, refuses: false, traces: carre, entiere: true, ...dessin }]
-      : sql.startsWith("SELECT id, revision FROM geodata_zones") ? actives : [],
+      : sql.startsWith("SELECT id, revision FROM geodata_zones") ? actives
+      : sql.startsWith("SELECT 1 FROM geodata_couches") && publiees.includes(String(valeurs[0])) ? [{}] : [],
   }));
 }
 const lire = (voulue = intention("a")) => lireApercuVariantes(ex, "moi", etude, voulue);
@@ -43,7 +44,7 @@ beforeEach(() => {
 
 it("lit une seule fois la couche d'un critère et d'une contrainte", async () => {
   expect(await lire()).toEqual({
-    etat: "dessine", largeurM: 400, resserre: false, etude: [[[-90, 0], [90, 0]]], couchesIllisibles: 0,
+    etat: "dessine", largeurM: 400, resserre: false, etude: [[[-90, 0], [90, 0]]], couchesDisparues: 0, couchesIllisibles: 0,
     variantes: [{ scenario: { id: "va", revision: "1" }, etat: "dessinee", traces: carre[0] }],
     couches: [{ etat: "dessinee", titre: "Couche a", libelle: "v1", emprise: "entiere", traces: carre[0] }],
   });
@@ -52,25 +53,37 @@ it("lit une seule fois la couche d'un critère et d'une contrainte", async () =>
 
 it("ne dessine rien au-delà du plafond de sommets, et le dit", async () => {
   const cercle = Array.from({ length: SOMMETS_APERCU_MAX + 1 }, (_, i) => [i / 100, 0]);
-  for (const dessin of [{ trop: true, traces: null }, { traces: [[cercle]] }]) {
+  for (const dessin of [{ trop: true, refuses: null, entiere: null, traces: null }, { traces: [[cercle]] }]) {
     base({ dessin });
     expect(await lire()).toMatchObject({ couches: [{ etat: "trop_detaillee", titre: "Couche a", libelle: "v1" }] });
   }
   base({ dessin: { traces: [[cercle.slice(1)]] } });
   expect(await lire()).toMatchObject({ couches: [{ etat: "dessinee" }] });
+  // Le plafond porte sur la somme des contours, pas sur chacun.
+  base({ dessin: { traces: [[cercle.slice(0, 3000)], [cercle.slice(0, 3000)]] } });
+  expect(await lire()).toMatchObject({ couches: [{ etat: "trop_detaillee" }] });
   base({ dessin: { refuses: true, traces: null } });
   expect(await lire()).toMatchObject({ couches: [{ etat: "non_mesurable" }] });
 });
 
+it("juge le plafond avant tout calcul géométrique, et rend la largeur au millimètre", async () => {
+  const [, compte = ""] = /compte AS MATERIALIZED \(([\s\S]*?)\), volume AS/.exec(sqlApercuCouche) ?? [];
+  expect(compte.match(/ST_\w+/g)).toEqual(["ST_NPoints", "ST_NPoints"]);
+  base({ lue: { ...zones, largeur: 400.123456789 } });
+  expect(await lire()).toMatchObject({ largeurM: 400.123 });
+});
+
 it("dessine trois couches au plus et nomme les autres, sauf celles que le lecteur ne peut pas lire", async () => {
   const refusees: Record<string, object | null> = {
-    b: null, c: { ...couche("c"), droits: { ...droits, consultation: "refuse" } }, d: { ...couche("d"), empreinte: "autre" },
+    // b : retirée ; h : refusée par sa source, mais toujours publiée ; c : droit refusé ; d : contenu remplacé.
+    b: null, h: null, c: { ...couche("c"), droits: { ...droits, consultation: "refuse" } }, d: { ...couche("d"), empreinte: "autre" },
   };
   catalogue.coucheConsultable.mockImplementation(async (_e: string, id: string) => id in refusees ? refusees[id] : couche(id));
-  const lu = await lire(intention("a", "b", "c", "d", "e", "f", "g"));
-  expect(lu).toMatchObject({ couchesIllisibles: 3, couches: [{}, {}, {}, { etat: "au_dela", titre: "Couche g" }] });
+  base({ publiees: ["h"] });
+  const lu = await lire(intention("a", "b", "c", "d", "e", "f", "g", "h"));
+  expect(lu).toMatchObject({ couchesDisparues: 2, couchesIllisibles: 2, couches: [{}, {}, {}, { etat: "au_dela", titre: "Couche g" }] });
   expect(lectures().map(([, valeurs]) => valeurs.at(-1))).toEqual(["a", "e", "f"]);
-  expect(JSON.stringify(lu)).not.toMatch(/Couche [bcd]/);
+  expect(JSON.stringify(lu)).not.toMatch(/Couche [bcdh]/);
 });
 
 it("distingue une zone révisée d'une zone retirée, et n'ouvre rien sans zone d'étude", async () => {

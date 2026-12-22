@@ -18,7 +18,7 @@ interface Zone { id: string; revision: number }
 const { largeur: LARGEUR, hauteur: HAUTEUR, marge: MARGE, varianteMinimale: MINIMUM } = CADRE_APERCU;
 /** Côté du cadre au-delà duquel une seule échelle ne vaut plus pour tout le dessin. */
 const ETENDUE_MAX_DEGRES = 2;
-/** Lecture d'une couche avant découpe : au-delà, elle est trop détaillée. */
+/** Lecture d'une couche avant tout calcul : au-delà, elle est trop détaillée. Vaut aussi pour son emprise couverte. */
 const OBJETS_MAX = 5000;
 const SOMMETS_SOURCE_MAX = 200_000;
 
@@ -68,21 +68,26 @@ SELECT (SELECT g IS NOT NULL FROM etude) AS etude_lue,
   (SELECT ${enMetres("ST_Multi(ST_CollectionExtract(ST_Intersection(ST_Boundary(e.g), c.fenetre), 2))")} FROM etude e CROSS JOIN cadre c) AS etude,
   (SELECT json_object_agg(v.id, ${enMetres("ST_Multi(v.g)")}) FROM variantes v CROSS JOIN cadre c WHERE v.g IS NOT NULL) AS variantes`;
 
-// $6 couche. Les volumes sont bornés avant toute découpe ; un objet non mesurable suspend le dessin de la couche.
+// $6 couche. Le plafond se juge sur le seul compte des objets et des sommets ; `CASE` garantit qu'une couche trop détaillée
+// n'est ni validée, ni projetée, ni découpée. Un objet non mesurable suspend le dessin de la couche.
 export const sqlApercuCouche = `${sqlCadre}, voulu AS MATERIALIZED (
   SELECT ST_Intersection(e.g, c.fenetre) AS g FROM etude e CROSS JOIN cadre c
 ), candidats AS MATERIALIZED (
   SELECT o.geom FROM geodata_objets o JOIN voulu w ON o.geom && w.g WHERE o.couche_id = $6 LIMIT ${OBJETS_MAX + 1}
+), source AS MATERIALIZED (
+  SELECT v.emprise_couverte AS emprise FROM geodata_couches l JOIN geodata_versions v ON v.id = l.version_id WHERE l.id = $6
+), compte AS MATERIALIZED (
+  SELECT count(*) > ${OBJETS_MAX} OR coalesce(sum(ST_NPoints(geom)), 0) > ${SOMMETS_SOURCE_MAX}
+    OR coalesce((SELECT ST_NPoints(emprise) FROM source), 0) > ${SOMMETS_SOURCE_MAX} AS trop FROM candidats
 ), volume AS MATERIALIZED (
-  SELECT count(*) > ${OBJETS_MAX} OR coalesce(sum(ST_NPoints(geom)), 0) > ${SOMMETS_SOURCE_MAX} AS trop,
-    count(*) FILTER (WHERE ${polygoneGeographique("geom")} IS NULL) > 0 AS refuses FROM candidats
+  SELECT trop, CASE WHEN NOT trop THEN EXISTS (SELECT 1 FROM candidats WHERE ${polygoneGeographique("geom")} IS NULL) END AS refuses FROM compte
 ), dessin AS MATERIALIZED (
   SELECT ST_Multi(ST_CollectionExtract(ST_Union(ST_Intersection(k.geom, w.g)), 3)) AS g
   FROM candidats k CROSS JOIN voulu w CROSS JOIN volume q WHERE NOT q.trop AND NOT q.refuses
 )
 SELECT q.trop, q.refuses, (SELECT ${enMetres("d.g")} FROM dessin d CROSS JOIN cadre c) AS traces,
-  (SELECT ST_CoveredBy(e.g, ST_Buffer(v.emprise_couverte, ${definitionRatioVariante.ecartBordDegres}))
-     FROM geodata_couches l JOIN geodata_versions v ON v.id = l.version_id CROSS JOIN etude e WHERE l.id = $6) AS entiere
+  CASE WHEN NOT q.trop THEN (SELECT ST_CoveredBy(e.g, ST_Buffer(s.emprise, ${definitionRatioVariante.ecartBordDegres}))
+    FROM source s CROSS JOIN etude e) END AS entiere
 FROM volume q`;
 
 type Contours = Trace[][] | Trace[] | null;
@@ -97,7 +102,7 @@ interface LigneZones {
   etude_lue: boolean | null; trop_etendue: boolean | null; largeur: number | null; resserre: boolean | null;
   etude: Contours; variantes: Record<string, Contours> | null;
 }
-interface LigneCouche { trop: boolean; refuses: boolean; traces: Contours; entiere: boolean | null }
+interface LigneCouche { trop: boolean; refuses: boolean | null; traces: Contours; entiere: boolean | null }
 
 /** Une erreur PostGIS peut citer un point : elle ne sort pas d'ici. */
 async function lireGeometrie<T extends object>(ex: Executeur, sql: string, valeurs: unknown[]): Promise<T | undefined> {
@@ -120,6 +125,14 @@ function couchesDe({ criteres, contraintes }: IntentionComparaison): { id: strin
     return couche ? [[JSON.stringify([couche.id, couche.empreinte]), couche] as const] : [];
   }));
   return [...couches.values()];
+}
+
+/** Distingue une couche refusée, toujours publiée avec ce contenu, d'une couche retirée ou remplacée. */
+async function encorePubliee(ex: Executeur, coucheId: string, empreinte: string): Promise<boolean> {
+  const lignes = await requete(
+    "SELECT 1 FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id WHERE c.id = $1 AND v.empreinte = $2 AND v.etat = 'publiee'",
+    [coucheId, empreinte], ex);
+  return lignes.length > 0;
 }
 
 export async function lireApercuVariantes(
@@ -151,12 +164,16 @@ export async function lireApercuVariantes(
 
   type Couche = Extract<ApercuVariantes, { etat: "dessine" }>["couches"][number];
   const couches: Couche[] = [];
+  let couchesDisparues = 0;
   let couchesIllisibles = 0;
   for (const { id, empreinte } of couchesDe(intention)) {
     const couche = await coucheConsultable(espace.id, id, ex);
-    const droits = couche && lireDroits(couche["droits"]);
-    if (!couche || !droits || couche["empreinte"] !== empreinte
-      || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "calcul").ok) {
+    const droits = couche && couche["empreinte"] === empreinte && lireDroits(couche["droits"]);
+    if (!droits && !await encorePubliee(ex, id, empreinte)) {
+      couchesDisparues++;
+      continue;
+    }
+    if (!droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "calcul").ok) {
       couchesIllisibles++;
       continue;
     }
@@ -175,9 +192,9 @@ export async function lireApercuVariantes(
       couches.push({ etat: "dessinee", ...nom, traces, emprise });
     }
   }
-  // Le schéma strict garantit qu'aucun autre champ ne sort, et borne chaque nombre à une distance.
+  // Le schéma strict garantit qu'aucun autre champ ne sort. Que les nombres soient des mètres relatifs tient au seul SQL.
   return ApercuVariantesSchema.parse({
-    etat: "dessine", largeurM: zones.largeur, resserre: zones.resserre === true,
-    etude: aplatir(zones.etude), variantes, couches, couchesIllisibles,
+    etat: "dessine", largeurM: Math.round(zones.largeur * 1000) / 1000, resserre: zones.resserre === true,
+    etude: aplatir(zones.etude), variantes, couches, couchesDisparues, couchesIllisibles,
   });
 }

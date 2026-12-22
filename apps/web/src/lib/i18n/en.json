@@ -19538,15 +19538,15 @@
 "Au moins": "At least",
 "Seuil en %": "Threshold in %",
 "Une mesure trop proche du seuil, dans sa précision, reste « Non évaluée ».": "A measurement too close to the threshold, within its precision, stays “Not evaluated”.",
-"Une variante qui touche la couche, ou presque, reste « Non évaluée ».": "A variant that touches the layer, or almost does, stays “Not evaluated”.",
-"Une variante qui touche le bord de la couche, ou presque, reste « Non évaluée ».": "A variant that touches the edge of the layer, or almost does, stays “Not evaluated”.",
+"Une variante qui ne fait que toucher la couche reste « Non évaluée ».": "A variant that only touches the layer stays “Not evaluated”.",
+"Une variante contenue qui touche le bord de la couche reste « Non évaluée ».": "A variant inside the layer that touches its edge stays “Not evaluated”.",
 "Emprise couverte non déclarée : cette contrainte restera « Non évaluée ».": "Covered extent not declared: this constraint will stay “Not evaluated”.",
 "Corrigez les contraintes signalées avant d’enregistrer.": "Correct the flagged constraints before saving.",
 "Aucune modification des contraintes.": "No change to the constraints.",
 "Au plus {0} %": "At most {0}%",
 "Au moins {0} %": "At least {0}%",
-"au plus {0} %": "at most {0}%",
-"au moins {0} %": "at least {0}%",
+"au plus": "at most",
+"au moins": "at least",
 "Choisissez une couche, ou retirez cette contrainte.": "Choose a layer, or remove this constraint.",
 "Choisissez « Au plus » ou « Au moins ».": "Choose “At most” or “At least”.",
 "Saisissez un nombre de 0 à 100.": "Enter a number from 0 to 100.",
@@ -19581,5 +19581,6 @@
 "Zone d’étude renseignée par la source": "Study area covered by the source",
 "Projection à surfaces égales": "Equal-area projection",
 "Nom indisponible": "Name unavailable",
-"Contraintes dures : aucune saisie": "Hard constraints: none entered"
+"Contraintes dures : aucune saisie": "Hard constraints: none entered",
+"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}"
 }

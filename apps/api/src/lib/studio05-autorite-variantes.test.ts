@@ -155,7 +155,7 @@ describe("autorité native des variantes", () => {
 
   describe("contraintes dures", () => {
     const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]));
-    const seuil = (comparateur: "<=" | ">=", valeur: number): IntentionComparaison => ({
+    const seuil = (comparateur: "<=" | ">=" | "<" | "=" | ">", valeur: number): IntentionComparaison => ({
       ...intention, format: "studio.comparison-intent/2", criteres: [critere],
       contraintes: [{ id: "k", definition: critere.definition, controle: { type: "seuil", comparateur, seuil: valeur, unite: "%" } }],
     });
@@ -191,6 +191,12 @@ describe("autorité native des variantes", () => {
       expect(await lus(seuil("<=", 30), autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"])))).toEqual([refus("methode_indisponible"), refus("methode_indisponible")]);
       const documentaire = { ...seuil("<=", 30), contraintes: [{ id: "k", definition: critere.definition, controle: { type: "documentaire" } }] } as IntentionComparaison;
       expect(await lus(documentaire)).toEqual([refus("methode_indisponible"), refus("methode_indisponible")]);
+      // Un comparateur que la définition ne couvre pas ne tranche rien, et rien n'est mesuré pour lui.
+      pilote.calcul.mockClear();
+      for (const comparateur of ["<", "=", ">"] as const) {
+        expect(await lus({ ...seuil(comparateur, 30), criteres: [], profils: [] })).toEqual([refus("methode_indisponible"), refus("methode_indisponible")]);
+      }
+      expect(pilote.calcul).not.toHaveBeenCalled();
       base({ sans: "vb" });
       expect(await lus(seuil("<=", 30))).toEqual([["admissible", "satisfaite", null], refus("resultat_introuvable")]);
     });
@@ -202,6 +208,9 @@ describe("autorité native des variantes", () => {
       const occultee = { etat: "non_evaluee", motif: "droit_indisponible" };
       const falsifie = JSON.parse(JSON.stringify(sceau).replaceAll('"valeur":20', '"valeur":21'));
       expect(await relireComparaisonStudio05(ex, "a", falsifie, "consultation", admise)).toEqual(occultee);
+      // Une part établie ajoutée après coup ne s'accorde pas avec la mesure.
+      const etablie = JSON.parse(JSON.stringify(sceau).replaceAll('"valeur":20,', '"valeur":20,"exacte":0,'));
+      expect(await relireComparaisonStudio05(ex, "a", etablie, "consultation", admise)).toEqual(occultee);
       pilote.couche.mockResolvedValue(null);
       expect(await relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).toEqual(occultee);
     });

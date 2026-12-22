@@ -252,10 +252,11 @@ function mesuresDecisives(
     const declare = seuils.get(controle.contrainteId);
     if (!declare || controle.etat !== decisif || !("valeur" in controle)) return [];
     const nom = coucheDe(declare.definition, couches)?.titre ?? texte(M.contraintes.sansTitre, entier.format(index + 1));
-    // Le seuil est un texte à part : noyé dans la ligne, il ne serait pas traduit.
+    // Le comparateur est un texte à part, sans le seuil : la traduction ne dépend pas de la longueur du nombre.
     return [<>
       <span translate="no">{nom} : {avecUnite(formatDe(controle).format.format(controle.valeur), controle.unite)}</span>,{" "}
-      <span>{texte(M.contraintes.bornes[declare.comparateur], nombre.format(declare.seuil))}</span>
+      <span>{M.contraintes.bornes[declare.comparateur]}</span>{" "}
+      <span translate="no">{avecUnite(nombre.format(declare.seuil), "%")}</span>
     </>];
   });
 }

@@ -51,6 +51,7 @@ export function LegendeApercu({ apercu }: { apercu: ApercuDessine }) {
       </Cle>)}
     </ul>
     {absentes.map((couche, i) => <p key={i}><NomCouche couche={couche} /><small>{M.absente[couche.etat]}</small></p>)}
+    {apercu.couchesDisparues > 0 && <p>{remplir(M.disparues, distance.format(apercu.couchesDisparues))}</p>}
     {apercu.couchesIllisibles > 0 && <p>{remplir(M.illisibles, distance.format(apercu.couchesIllisibles))}</p>}
     {apercu.resserre && <p>{M.resserre}</p>}
   </div>;

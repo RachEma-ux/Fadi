@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Executeur } from "./acces.js";
 
 vi.mock("../../db/client.js", () => ({ pool: { query: vi.fn() } }));
-import { definitionContrainteVariante, lirePartCertaine, partCertaine, sqlBordVariante, type BordVariante } from "./contrainte-variante.js";
+import { comparateurAdmis, definitionContrainteVariante, lirePartCertaine, partAccordee, partCertaine, sqlBordVariante, type BordVariante } from "./contrainte-variante.js";
 
 const ECART = 1.8e-7;
 const bord = (b: Partial<BordVariante> = {}): BordVariante => ({ refuses: 0, distance: 0, contenue: false, distanceBord: 0, ...b });
@@ -39,8 +39,15 @@ describe("seuil-emprise-couche-sur-variante/1", () => {
     expect(await lire(99.99, dedans)).toBe(100);
     expect(await lire(100, loin)).toBeNull();
   });
+  it("n'accepte que les comparateurs de sa définition, et une part de 0 ou 100 accordée à la mesure", () => {
+    expect(["<", "<=", "=", ">=", ">"].filter(comparateurAdmis)).toEqual(["<=", ">="]);
+    expect([[0, 0.02], [100, 99.98], [0, 0.03], [100, 99.97], [50, 50]].map(([part, valeur]) => partAccordee(part!, { valeur: valeur!, precision: 0.02 })))
+      .toEqual([true, true, false, false, false]);
+  });
   it("écrit dans sa définition l'écart que le calcul emploie", () => {
     const d = definitionContrainteVariante;
+    expect(d.conditions).toContain("3,6e-7 degré");
+    expect(d.contact).toContain("1,8e-7 degré");
     expect(d.ecartBordDegres).toBe(ECART);
     for (const texte of [d.recouvrementNul, d.recouvrementTotal]) expect(texte).toContain("1,8e-7 degré");
     expect(sqlBordVariante).toContain(`ST_Expand(v.g, ${2 * ECART})`);

@@ -922,7 +922,7 @@ try {
     ]);
     let secondeCouche = [];
     const dessinerApercu = ({ comparaison }) => ({
-      etat: "dessine", largeurM: 400, resserre: false, etude: [rectangle(-150, -90, 300, 180)], couchesIllisibles: 0,
+      etat: "dessine", largeurM: 400, resserre: false, etude: [rectangle(-150, -90, 300, 180)], couchesDisparues: 0, couchesIllisibles: 0,
       couches: comparaison.intention.criteres.some(c => c.definition) ? [{
         etat: "dessinee", titre: "Couche d’exemple", libelle: "v2, 2025", emprise: "entiere",
         traces: comparaison.preuves.flatMap(({ scenario, criteres: [critere] }) =>
@@ -1195,7 +1195,7 @@ try {
     await contraintes.getByRole("combobox", { name: "Couche et version", exact: true }).selectOption("couche-a");
     await condition.selectOption("<=");
     await seuil.fill("0");
-    await contraintes.getByText("Une variante qui touche la couche, ou presque, reste « Non évaluée ».", { exact: true }).waitFor();
+    await contraintes.getByText("Une variante qui ne fait que toucher la couche reste « Non évaluée ».", { exact: true }).waitFor();
     await seuil.fill("30");
     await exact(resumeDe(contraintes), "Non évaluées : 1");
     await deplier(variantes);

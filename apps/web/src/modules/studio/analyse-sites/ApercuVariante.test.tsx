@@ -8,7 +8,7 @@ import { chemin, longueurEchelle, situer, type ApercuDessine, type Traces } from
 const carre = (x: number, y: number, cote: number): Traces => [[[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote], [x, y]]];
 const scenario = { id: "va", revision: "1" };
 const apercu: ApercuDessine = {
-  etat: "dessine", largeurM: 400, resserre: false, etude: [[[-150, -80], [150, -80], [150, 80]]], couchesIllisibles: 0,
+  etat: "dessine", largeurM: 400, resserre: false, etude: [[[-150, -80], [150, -80], [150, 80]]], couchesDisparues: 0, couchesIllisibles: 0,
   variantes: [{ scenario, etat: "dessinee", traces: carre(-140, -60, 60) }],
   couches: [{ etat: "dessinee", titre: "Couche d’exemple", libelle: "v2", emprise: "entiere", traces: carre(0, 0, 40) }],
 };
@@ -51,11 +51,11 @@ it("dit dans la légende tout ce qui n'est pas dessiné", () => {
   const [couche] = apercu.couches;
   if (couche?.etat !== "dessinee") throw new Error("Couche attendue.");
   const lue = legende({
-    resserre: true, etude: [], couchesIllisibles: 2,
+    resserre: true, etude: [], couchesDisparues: 1, couchesIllisibles: 2,
     couches: [{ ...couche, traces: [], emprise: "non_declaree" }, { etat: "trop_detaillee", titre: "Haies", libelle: "v1" }],
   });
   expect(lue).toBe("|Variante|Couche d’exemple · v2|Aucun objet dans ce cadre.|Emprise couverte non déclarée : un vide ne prouve pas une absence."
-    + "|Haies · v1|Trop détaillée pour l’aperçu : couche non dessinée.|Couches non lisibles avec vos droits : 2"
+    + "|Haies · v1|Trop détaillée pour l’aperçu : couche non dessinée.|Couches qui ne sont plus disponibles : 1|Couches non lisibles avec vos droits : 2"
     + "|Cadre resserré sur les variantes, le même pour toutes.|");
 });
 

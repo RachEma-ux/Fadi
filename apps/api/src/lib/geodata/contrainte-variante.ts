@@ -9,11 +9,13 @@ import { definitionRatioVariante, polygoneGeographique } from "./ratio-variante.
 export const definitionContrainteVariante = {
   id: METHODE_SEUIL_VARIANTE.id, version: 1, unite: "%",
   mesure: `${definitionRatioVariante.id}, révision ${definitionRatioVariante.version}`,
-  controle: "seuil saisi par la personne, « au plus » ou « au moins » ; aucun seuil n'est fourni",
-  comparaison: "la mesure est respectée ou non quand son écart au seuil dépasse sa précision ; sinon la contrainte est non évaluée",
-  recouvrementNul: "la part vaut exactement 0 % quand la variante et tous les morceaux de la couche sont distants de plus de 1,8e-7 degré : l'arrondi des sommets ne peut pas cacher un recouvrement",
-  recouvrementTotal: "la part vaut exactement 100 % quand la variante est contenue dans l'union des morceaux de la couche, à plus de 1,8e-7 degré de son bord, trous et interstices compris",
-  contact: "une variante qui touche la couche ou son bord, ou qui en est plus proche, garde sa précision : un seuil de 0 % ou de 100 % reste alors non évalué",
+  controle: "seuil saisi par la personne, « au plus » ou « au moins » ; tout autre comparateur est refusé et aucun seuil n'est fourni",
+  comparaison: "la contrainte est respectée ou non quand l'écart entre la part mesurée et le seuil dépasse la précision de la mesure ; sinon elle est non évaluée, sauf si la part est établie",
+  partEtablie: "une part établie à 0 % ou à 100 % tranche la contrainte sans tenir compte de la précision ; la valeur enregistrée reste la mesure",
+  recouvrementNul: "la part est établie à 0 % quand tous les morceaux de la couche sont à plus de 1,8e-7 degré de la variante : l'arrondi des sommets ne peut pas cacher un recouvrement",
+  recouvrementTotal: "la part est établie à 100 % quand la variante est contenue dans l'union des morceaux de la couche, à plus de 1,8e-7 degré de son bord, trous et interstices compris",
+  conditions: "rien n'est établi si un objet de la couche dont l'enveloppe est à 3,6e-7 degré ou moins de celle de la variante n'est pas mesurable, ni si la part établie s'écarte de la mesure de plus que sa précision",
+  contact: "à 1,8e-7 degré ou moins de la couche, ou de son bord pour une variante contenue, la part n'est pas établie : la contrainte reste non évaluée si le seuil est à portée de la précision de la mesure, et la mesure tranche sinon",
   repere: "distances et inclusion jugées en longitude et latitude, côtés droits en degrés",
   effet: "une contrainte non respectée écarte la variante ; une contrainte non évaluée suspend son classement",
   limites: [
@@ -24,6 +26,9 @@ export const definitionContrainteVariante = {
 } as const;
 
 const ECART = definitionContrainteVariante.ecartBordDegres;
+
+/** Comparateurs que la définition couvre. */
+export const comparateurAdmis = (comparateur: string): boolean => comparateur === "<=" || comparateur === ">=";
 
 // $1 espace, $2-$3 variante et révision, $4 couche. L'enveloppe est élargie pour voir les morceaux voisins sans contact.
 export const sqlBordVariante = `
@@ -64,6 +69,9 @@ export async function lirePartCertaine(
   if (valeur > precision && valeur < 100 - precision) return null;
   const [bord] = await requete<BordVariante>(sqlBordVariante, [espaceId, variante.id, variante.revision, coucheId], ex);
   const part = partCertaine(bord);
-  // La mesure et la géométrie doivent s'accorder ; sinon la mesure garde sa précision.
-  return part !== null && Math.abs(part - valeur) <= precision ? part : null;
+  return part !== null && partAccordee(part, { valeur, precision }) ? part : null;
 }
+
+/** Une part établie vaut 0 ou 100 et s'accorde avec la mesure ; sinon la mesure garde sa précision. */
+export const partAccordee = (part: number, { valeur, precision = 0 }: { valeur: number; precision?: number | undefined }): boolean =>
+  (part === 0 || part === 100) && Math.abs(part - valeur) <= precision;
