@@ -10,6 +10,8 @@
  *   = non évaluée, niveau) ;
  * - dans `scenes[0].extras.fadi` : le format, la version (complète ou allégée), le nom, le champ de vision, les plans
  *   (nature, référence, caméra, plage de progression, texte, station, visée, durée, nom du local ou du niveau, coupe) ; aucun texte d'interface (le lecteur compose les titres).
+ * Les objets lus d'une source géographique sont marqués (`extras.situe`) et la scène le dit (`extras.fadi.objetsSitues`) :
+ * une présentation montrée aux membres d'un projet part sans eux (`presentation-sans-position.ts`).
  * Deux versions : **complète** (ordinateur) et **allégée** (téléphone) : au-delà du budget de triangles, chaque maillage
  * est réduit (réduction de maillage du cas 4, `reduireMaillageIndexe`) dans la proportion du budget ; un maillage dont
  * l'écart réel dépasserait l'écart admis est gardé tel quel et compté : le budget non atteint est dit, jamais caché.
@@ -384,7 +386,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const base = decomposerGlb(e.octets);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
   const complete = ecrireAccesseurs(jsonComplet, tableaux);

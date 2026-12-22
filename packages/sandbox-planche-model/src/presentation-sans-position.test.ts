@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
+import { presentationSansPosition, type PresentationLue } from "./presentation-sans-position.js";
+import type { SonPlan } from "./presentation.js";
+import { ambiancePubliee } from "./publication-presentation.js";
+import { decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
+import { v3 } from "./vecteur.js";
+
+const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
+const carre = (d: number, cote = 4) => ajouterRectangle(modeleVide(), v3(d, 0, 0), v3(cote, 0, 0), v3(0, cote, 0)).modele.racine;
+/** Un mur, et un terrain dont chaque sommet porte la marque 77.125. */
+function modele(mur = "Mur"): Modele {
+  const occ = (id: string, definition: string, plus = {}) => ({ id, definition, transformation: I, ...plus });
+  return {
+    ...modeleVide(),
+    racine: { ...modeleVide().racine, occurrences: { m: occ("m", "dm", { nom: mur }), t: occ("t", "dt", { nom: "Relief", donnees: { "terrain-geodata": {} } }) } },
+    definitions: { dm: { id: "dm", nom: "Mur", genre: "groupe", contenu: carre(1) }, dt: { id: "dt", nom: "Terrain-Secret", genre: "groupe", contenu: carre(77.125) } },
+  } as Modele;
+}
+const publiee = (m = modele(), plus: Partial<PresentationLue> = {}): PresentationLue => {
+  const s = preparerScenePresentation(m, { nom: "Villa" });
+  return { nom: "Villa", scenes: { complete: glbDeScene(s.complete), allegee: glbDeScene(s.allegee) }, ambiance: ambiancePubliee(undefined), sons: {}, ...plus };
+};
+const flottants = (o: Uint8Array) => { const { bin } = decomposerGlb(o); return [...new Float32Array(bin.slice().buffer)]; };
+const modifier = (p: PresentationLue, f: (j: Record<string, never>) => void): PresentationLue => {
+  const s = decomposerGlb(p.scenes.complete);
+  f(s.json as Record<string, never>);
+  return { ...p, scenes: { ...p.scenes, complete: glbDeScene(s) } };
+};
+
+describe("présentation publiée, sans position", () => {
+  it("retire le terrain avec ses octets, garde le bâtiment, laisse les noms techniques", () => {
+    const avant = publiee();
+    expect(flottants(avant.scenes.complete)).toContain(77.125);
+    const r = presentationSansPosition(avant);
+    if (!r.ok) throw new Error(r.motif);
+    for (const o of [r.scenes.complete, r.scenes.allegee]) {
+      const s = decomposerGlb(o), texte = JSON.stringify(s.json);
+      expect(flottants(o)).not.toContain(77.125);
+      expect(s.json["meshes"]).toHaveLength(1);
+      expect((s.json["accessors"] as { min?: number[] }[])[0]!.min).toEqual([1, 0, 0]);
+      for (const x of ["Secret", "Relief", "Mur", "77.125", "situe\""]) expect(texte).not.toContain(x);
+      expect(Math.max(...(s.json["bufferViews"] as { byteOffset: number; byteLength: number }[]).map((v) => v.byteOffset + v.byteLength))).toBeLessThanOrEqual(s.bin.byteLength);
+    }
+  });
+
+  it("refuse une présentation publiée avant la marque des objets situés, ou illisible", () => {
+    const ancienne = modifier(publiee(), (j) => { delete (j as unknown as { scenes: { extras: { fadi: { objetsSitues?: boolean } } }[] }).scenes[0]!.extras.fadi.objetsSitues; });
+    expect(presentationSansPosition(ancienne)).toEqual({ ok: false, motif: "a-republier" });
+    expect(presentationSansPosition({ ...publiee(), scenes: { complete: new Uint8Array(30), allegee: new Uint8Array(30) } })).toEqual({ ok: false, motif: "illisible" });
+    expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign(j, { extensionsUsed: ["AUTRE"] })))).toEqual({ ok: false, motif: "illisible" });
+  });
+
+  it("refuse un bâtiment tracé en coordonnées projetées ou en degrés", () => {
+    const situe = (o: { x: number; y: number }, cote: number): Modele => ({ ...modeleVide(), racine: ajouterRectangle(modeleVide(), v3(o.x, o.y, 0), v3(cote, 0, 0), v3(0, cote, 0)).modele.racine });
+    expect(presentationSansPosition(publiee(situe({ x: 318_765, y: 345_678 }, 10)))).toEqual({ ok: false, motif: "geometrie-projetee" });
+    expect(presentationSansPosition(publiee(situe({ x: 7.12, y: 33.76 }, 0.01)))).toEqual({ ok: false, motif: "geometrie-projetee" });
+  });
+
+  it("nomme à l'auteur le texte qui porte des coordonnées : nom, plan de vol, son", () => {
+    expect(presentationSansPosition(publiee(undefined, { nom: "Villa 33.76543, -7.12345" }))).toEqual({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "presentation", texte: "Villa …, -…" }] });
+    const plan = modifier(publiee(), (j) => { (j as unknown as { scenes: { extras: { fadi: { plans: unknown[] } } }[] }).scenes[0]!.extras.fadi.plans = [{ nature: "ensemble", texte: "Vue EPSG:26191", position: { x: 0, y: 0, z: 1 }, cible: { x: 0, y: 0, z: 0 } }]; });
+    expect(presentationSansPosition(plan)).toMatchObject({ objets: [{ genre: "plan", texte: "Vue EPSG:…" }] });
+    const son = { nom: "mer.mp3", type: "audio/mpeg", donnees: `data:audio/mpeg;base64,${Buffer.from("ID3 lieu 33.76543, -7.12345 fin").toString("base64")}`, taille: 30, origine: "fichiers" } as SonPlan;
+    expect(presentationSansPosition(publiee(undefined, { sons: { p: son } }))).toMatchObject({ objets: [{ genre: "son", texte: "mer.mp3" }] });
+  });
+
+  it("un nom d'objet technique ne sort pas et ne fait donc pas refuser", () => {
+    expect(presentationSansPosition(publiee(modele("Borne 33.76543, -7.12345"))).ok).toBe(true);
+  });
+});

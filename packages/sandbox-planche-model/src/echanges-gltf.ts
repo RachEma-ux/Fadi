@@ -12,6 +12,7 @@
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
+import { estObjetSitue } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
 
 export interface ExportGltf {
@@ -246,7 +247,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre },
+        extras: { genre: d.genre, ...(estObjetSitue(o) ? { situe: true } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }

@@ -21,6 +21,14 @@ async function compte(email: string) {
   expect(r.status).toBe(201);
   return { client, id: r.body.id as string };
 }
+/** Accès support accordé, avec une session dont le second facteur est prouvé. */
+async function support(projet: string, accordePar: string) {
+  const s = await compte("contenus-support@example.com");
+  await pool.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [s.id]);
+  await pool.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [s.id]);
+  await pool.query("INSERT INTO project_support_grants (id, project_id, admin_id, granted_by, purpose, granted_at, expires_at) VALUES ('sg_contenus', $1, $2, $3, 'Diagnostic', now(), now() + interval '1 hour')", [projet, s.id, accordePar]);
+  return s;
+}
 const LAT = 33.7654321;
 const dessin = (texte = "Séjour") => ({
   ...JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele)),
@@ -91,6 +99,73 @@ describe("Contenus du projet — API", () => {
     expect((await a.client.get(url)).body.contenus[0].refus).toMatchObject({ motif: "texte-coordonnees", objets: [{ genre: "texte", texte: "Borne …, -…" }], autres: 0 });
     await a.client.put(`${url}/${id}/montre`).send({ montre: false });
     expect((await a.client.put(`${url}/${id}/montre`).send({ montre: true })).body).toMatchObject({ error: "non_montrable", code: "position" });
+  });
+
+  it("renommée avec des coordonnées après avoir été montrée, la Planche ne livre son nom à aucun membre", async () => {
+    const { a, b, url, id } = await projetPartage();
+    expect((await a.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(204);
+    expect((await b.client.get(url)).body.contenus[0].nom).toBe("Planche-Secrete");
+    expect((await a.client.put("/sandbox/planches/p1").send({ nom: `Villa ${LAT}, -7.1234567`, versionBase: 1, modele: dessin() })).status).toBe(200);
+    const liste = await b.client.get(url), lue = await b.client.get(`${url}/${id}/planche`);
+    expect(liste.body.contenus[0]).toMatchObject({ nom: "", refus: { motif: "texte-coordonnees" } });
+    expect(lue.status).toBe(409);
+    for (const x of [liste.text, lue.text]) expect(x).not.toMatch(/Villa|33\.76|7\.12|objets/);
+    expect((await a.client.get(url)).body.contenus[0].refus.objets).toEqual([{ genre: "planche", texte: "Villa …, -…" }]);
+  });
+
+  it("l'accès support ne reçoit que des nombres : ni nom, ni objet à corriger, ni contenu", async () => {
+    const { a, projet, url, id } = await projetPartage();
+    await a.client.put(`${url}/${id}/montre`).send({ montre: true });
+    await a.client.put("/sandbox/planches/p1").send({ nom: "Planche-Secrete", versionBase: 1, modele: dessin(`Borne ${LAT}, -7.1234567`) });
+    const s = await support(projet, a.id);
+    const vu = await s.client.get(url);
+    expect(vu.body).toMatchObject({ role: "support", contenus: [], prives: { planche: 1 } });
+    expect(vu.text).not.toMatch(/Secrete|Borne|objets/);
+    for (const x of ["etat", "planche", "apercu"]) expect([403, 404]).toContain((await s.client.get(`${url}/${id}/${x}`)).status);
+  });
+
+  it("un contenu n'est lu que par son propre projet", async () => {
+    const { a, b, url, id } = await projetPartage();
+    await a.client.put(`${url}/${id}/montre`).send({ montre: true });
+    const autre = `/projects/${(await b.client.post("/projects").send({ code: "PC.2", name: "Autre" })).body.id}/contenus`;
+    for (const x of ["etat", "planche", "apercu"]) expect((await b.client.get(`${autre}/${id}/${x}`)).status).toBe(404);
+    expect((await b.client.delete(`${autre}/${id}`)).status).toBe(404);
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(200);
+  });
+
+  it("le propriétaire détache ce qu'un membre montre, jamais ce qui est privé ; l'auteur en lit la date et garde son contenu", async () => {
+    const { a, b, projet, url } = await projetPartage();
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "editeur", { invitedBy: a.id });
+    expect((await b.client.put("/sandbox/planches/p2").send({ nom: "De B", versionBase: 0, modele: dessin() })).status).toBeLessThan(300);
+    expect((await b.client.post(url).send({ genre: "planche", cible: "p2" })).status).toBe(204);
+    const deB = async () => (await b.client.get(url)).body.contenus.find((x: { cible: string | null }) => x.cible === "p2");
+    const id = (await deB()).id as string;
+    expect((await a.client.delete(`${url}/${id}`)).status).toBe(404);
+    expect((await b.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(204);
+    expect((await a.client.delete(`${url}/${id}`)).status).toBe(204);
+    expect(await deB()).toMatchObject({ montre: false, detacheLe: expect.stringMatching(/^\d{4}-/) });
+    expect((await a.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    expect((await a.client.get(url)).body).toMatchObject({ prives: { planche: 0 } });
+    expect((await b.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(404);
+    expect((await b.client.get("/sandbox/planches/p2")).status).toBe(200);
+    expect((await b.client.post(url).send({ genre: "planche", cible: "p2" })).status).toBe(204);
+    expect(await deB()).toMatchObject({ montre: false, detacheLe: null });
+  });
+
+  it("un auteur invité de nouveau ne montre pas sans un nouveau geste ce qu'il montrait avant", async () => {
+    const { a, b, projet, url } = await projetPartage();
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "editeur", { invitedBy: a.id });
+    await b.client.put("/sandbox/planches/p2").send({ nom: "De B", versionBase: 0, modele: dessin() });
+    await b.client.post(url).send({ genre: "planche", cible: "p2" });
+    const id = (await b.client.get(url)).body.contenus.find((x: { cible: string | null }) => x.cible === "p2").id as string;
+    await b.client.put(`${url}/${id}/montre`).send({ montre: true });
+    expect((await a.client.get(`${url}/${id}/planche`)).status).toBe(200);
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "editeur", { invitedBy: a.id });
+    expect((await a.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    expect((await a.client.get(url)).body.prives.planche).toBe(1);
   });
 
   it("accès retiré : ni liste, ni contenu ; un auteur sans accès ne montre plus rien", async () => {

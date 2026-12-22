@@ -56,9 +56,22 @@ describe("copie d'une Planche sans position", () => {
     expect(copieSansPosition({})).toEqual({ ok: false, motif: "illisible" });
   });
 
+  it("refuse un dessin en degrés, une texture calée en coordonnées projetées ; garde un petit bâtiment", () => {
+    const degres = { ...modeleVide().racine, sommets: { a: { id: "a", position: p(-7.1234, 33.7654) }, b: { id: "b", position: p(-7.1231, 33.7657, 12) } }, aretes: { ab: { id: "ab", a: "a", b: "b" } } };
+    expect(copieSansPosition({ ...situee(), racine: degres })).toEqual({ ok: false, motif: "geometrie-projetee" });
+    expect(copieSansPosition({ ...situee(), racine: contenu("r", 50) }).ok).toBe(true);
+  });
+
+  it("retire la grille de cotes d'un terrain chargé", () => {
+    const m = situee();
+    Object.assign(m.racine.occurrences.terrain, { donnees: { "terrain-site": { cotes: ["n"], pas: 5, zero: 42.84 } } });
+    const r = copieSansPosition(m);
+    expect(r.ok && r.modele.annotations?.cotes).toEqual({});
+  });
+
   it("reconnaît les coordonnées sans prendre les textes ordinaires pour telles", () => {
-    for (const t of ["33°45'55\" N", "X 318765.43 Y 345678.91", "lat: 33.7", "altitude 42,84 NGF", "https://maps.google.com/x"]) expect(texteSitue(t), t).toBe(true);
-    for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
+    for (const t of ["33°45'55\" N", "X 318765.43 Y 345678.91", "lat: 33.7", "altitude 42,84 NGF", "33.76 N, 7.12 W", "2'600'000 / 1'200'000", "X = 318765.43", "8CFGJV2G+5X", "https://maps.google.com/x"]) expect(texteSitue(t), t).toBe(true);
+    for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
   });
 
   it("retire les métadonnées des images et refuse celles qu'il ne sait pas lire", () => {

@@ -11,13 +11,21 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
   (`copieSansPosition`) : ni Emplacement, ni point de base, ni terrain, parcelle, photos ou références. Si une position ne
   sait pas être retirée, la lecture est refusée avec un motif qui ne répète pas la donnée. L'auteur voit quel objet corriger, ses nombres masqués. Une carte montrée n'est que
   l'adresse de ses couches publiques, sans cadrage. Le site et l'étude ne sont jamais montrés.
+- **Présentation montrée : même règle.** Le terrain, la parcelle et les objets du site sont marqués à la publication, puis
+  retirés avec leurs octets à chaque lecture (`presentationSansPosition`), ainsi que la direction du soleil. Une présentation
+  publiée avant cette marque n'est pas montrée : son auteur la publie de nouveau.
+- **Tout nom servi à un membre est contrôlé à la lecture**, pas seulement au moment de montrer : un nom qui contient des
+  coordonnées n'est pas servi, et la lecture est refusée.
+- **Le propriétaire du projet peut détacher un contenu qu'un membre montre.** Le contenu reste à son auteur, qui lit
+  « Détaché par le propriétaire le … ». Le propriétaire ne voit toujours pas les contenus privés d'un membre.
+- **Un auteur dont l'accès a été retiré** ne montre plus rien. Invité de nouveau, il retrouve ses contenus privés.
 - **Une couche publique peut révéler un lieu.** Celle dont l'emprise fait moins de 25 km est nommée à l'auteur avant qu'il
   accepte ; Fadi ne la retire pas de lui-même.
 - **« Ne plus montrer » et « Détacher »** valent dès la lecture suivante au serveur : une Planche ou une présentation
   ouverte vérifie toutes les 20 s et au retour dans l'onglet. Rien n'est gardé dans le navigateur du membre.
 
 Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-contenus/`,
-`packages/sandbox-planche-model/src/copie-sans-position.ts`, `apps/web/src/modules/projet-contenus/`. Table
+`packages/sandbox-planche-model/src/copie-sans-position.ts` et `presentation-sans-position.ts`, `apps/web/src/modules/projet-contenus/`. Table
 `projets_contenus` (migration 0128) ; GeoData n'en sait rien. Recette : `apps/web/e2e/projet-contenus.mjs`.
 
 ## Limites connues

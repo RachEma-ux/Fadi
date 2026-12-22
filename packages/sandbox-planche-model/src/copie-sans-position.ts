@@ -15,16 +15,17 @@ import type { AnnotationsMutables, Cote, Materiau, Scene, TexteAnnotation } from
 import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { terrainSiteDe } from "./terrain-site.js";
 import type { ImageTexture } from "./textures.js";
 
-export type MotifPosition = "illisible" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible";
-export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composant" | "scene" | "coupe" | "matiere" | "balise" | "reglage";
+/** `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
+export type MotifPosition = "illisible" | "a-republier" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible";
+export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composant" | "scene" | "coupe" | "matiere" | "balise" | "reglage" | "carte" | "presentation" | "local" | "plan" | "son";
 /** Objet dont un texte porte des coordonnées, pour que l'auteur le retrouve : ses nombres sont remplacés par « … ». */
 export interface ObjetSitue { readonly genre: GenreObjetSitue; readonly texte: string }
-export type CopieSansPosition =
-  | { readonly ok: true; readonly modele: Modele }
-  /** `objets` : renseigné pour `texte-coordonnees`. À l'auteur seulement, jamais dans une réponse faite à un membre. */
-  | { readonly ok: false; readonly motif: MotifPosition; readonly objets?: readonly ObjetSitue[] };
+/** `objets` : renseigné pour `texte-coordonnees`. À l'auteur seulement, jamais dans une réponse faite à un membre. */
+export interface CopieRefusee { readonly ok: false; readonly motif: MotifPosition; readonly objets?: readonly ObjetSitue[] }
+export type CopieSansPosition = { readonly ok: true; readonly modele: Modele } | CopieRefusee;
 
 /**
  * Éloignement de l'origine (m) au-delà duquel un dessin est tenu pour tracé en coordonnées projetées : aucune Planche ne
@@ -50,14 +51,15 @@ const parId = <T extends { readonly id: Id }>(r: Readonly<Record<Id, T>> | undef
   return sortie;
 };
 
-const situe = (o: Occurrence) => Object.keys(o.donnees ?? {}).some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite";
+/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite). */
+export const estObjetSitue = (o: Occurrence): boolean => Object.keys(o.donnees ?? {}).some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite";
 
 const copierContexte = (c: Contexte): Contexte => ({
   sommets: parId(c.sommets, (s) => garder(s, ["id", "position"])),
   aretes: parId(c.aretes, (a) => garder(a, ["id", "a", "b", "adoucie", "masquee", "courbe", "balise"])),
   faces: parId(c.faces, (f) => garder(f, ["id", "exterieur", "trous", "normale", "materiauRecto", "materiauVerso", "masquee", "balise", "calage"])),
   courbes: parId(c.courbes, (k) => garder(k, ["id", "genre", "aretes", "centre", "rayon", "normale"])),
-  occurrences: parId(c.occurrences, (o) => (situe(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
+  occurrences: parId(c.occurrences, (o) => (estObjetSitue(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
 });
 
 /** Définitions encore posées depuis la racine : celle d'un objet retiré part avec lui. */
@@ -182,6 +184,10 @@ const COORDONNEES: readonly RegExp[] = [
   /[-−]?\d{1,3}[.,]\d{4,}\s*°?\s*[NSEOW]?[\s,;/|]+[-−]?\d{1,3}[.,]\d{4,}/i,
   /\b\d{6,7}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{6,7}(?:[.,]\d+)?\b/i,
   /\b(geo:|maps\.|goo\.gl|openstreetmap|plus\.codes)/i,
+  /\d{1,3}[.,]\d+\s*°?\s*[NS]\b.{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
+  /\d{1,3}(?:['’]\d{3}){1,2}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{1,3}(?:['’]\d{3}){1,2}\b/i,
+  /\b[XYEN]\s*[:=]?\s*\d{6,7}(?:[.,]\d+)?\b/,
+  /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/,
 ];
 /** Un texte porte-t-il des coordonnées, un système de repérage ou un lien de carte ? */
 export const texteSitue = (t: string): boolean => COORDONNEES.some((r) => r.test(t));
@@ -200,8 +206,11 @@ function textesDe(racine: unknown): string[] {
   return textes;
 }
 
-/** Le texte en cause, reconnaissable par son auteur, sans ses nombres ; un repère court (« B1 ») reste. */
-const masquer = (t: string) => t.replace(/([A-Za-z]\d{1,2}\b(?![.,°]\d))|\d+(?:[.,°'’′"″]\d+)*[°'’′"″]?/g, (_n, repere?: string) => repere ?? "…").trim().slice(0, 80);
+/**
+ * Le texte en cause, reconnaissable par son auteur, sans ses nombres ; un repère court (« B1 ») reste. Ce n'est pas une
+ * protection : le résultat ne sort que vers l'auteur, jamais vers un membre.
+ */
+export const masquer = (t: string) => t.replace(/([A-Za-z]\d{1,2}\b(?![.,°]\d))|\d+(?:[.,°'’′"″]\d+)*[°'’′"″]?/g, (_n, repere?: string) => repere ?? "…").trim().slice(0, 80);
 
 function objetsSitues(nom: string, racine: Contexte, definitions: Readonly<Record<Id, Definition>>, a: Partial<AnnotationsMutables>): ObjetSitue[] {
   const contextes = [racine, ...Object.values(definitions).map((d) => d.contenu)];
@@ -226,7 +235,43 @@ function objetsSitues(nom: string, racine: Contexte, definitions: Readonly<Recor
 const loin = (...n: number[]) => n.some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
 const contexteLoin = (c: Contexte) =>
   Object.values(c.sommets).some((s) => loin(s.position.x, s.position.y, s.position.z)) ||
+  Object.values(c.faces).some((f) => f.calage && loin(f.calage.origine.x, f.calage.origine.y, f.calage.origine.z)) ||
   Object.values(c.occurrences).some((o) => loin(o.transformation[3]!, o.transformation[7]!, o.transformation[11]!));
+
+/**
+ * Un dessin entier tracé en degrés tient au sol dans quelques centimètres, loin de l'origine, dans les plages de la longitude
+ * et de la latitude ; sa hauteur, elle, peut être en mètres. `min` et `max` : les deux axes du sol. Un vrai bâtiment mesure plus de `COTE_EN_DEGRES` ; un petit objet seul, dessiné loin de l'origine, est
+ * refusé à tort plutôt que montré.
+ */
+const COTE_EN_DEGRES = 0.1;
+export function enDegres(min: readonly number[], max: readonly number[]): boolean {
+  const centre = min.map((v, k) => Math.abs((v + max[k]!) / 2));
+  return min.every((v, k) => max[k]! - v < COTE_EN_DEGRES) && centre.some((c) => c >= 1) && centre.every((c) => c <= 180);
+}
+type Boite = { readonly min: number[]; readonly max: number[] };
+/** Boîte de tout ce que pose un contexte, objets compris ; chaque définition n'est mesurée qu'une fois. */
+function boiteDe(c: Contexte, definitions: Readonly<Record<Id, Definition>>, deja = new Map<Id, Boite | null>()): Boite | null {
+  const b: Boite = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  const ajouter = (q: readonly number[]) => q.forEach((v, k) => {
+    b.min[k] = Math.min(b.min[k]!, v);
+    b.max[k] = Math.max(b.max[k]!, v);
+  });
+  for (const { position: p } of Object.values(c.sommets)) ajouter([p.x, p.y, p.z]);
+  for (const { definition, transformation: t } of Object.values(c.occurrences)) {
+    if (!deja.has(definition)) {
+      deja.set(definition, null);
+      const d = definitions[definition];
+      if (d) deja.set(definition, boiteDe(d.contenu, definitions, deja));
+    }
+    const e = deja.get(definition);
+    if (!e) continue;
+    for (let coin = 0; coin < 8; coin += 1) {
+      const q = [0, 1, 2].map((k) => ((coin >> k) & 1 ? e.max : e.min)[k]!);
+      ajouter([0, 1, 2].map((l) => t[l * 4]! * q[0]! + t[l * 4 + 1]! * q[1]! + t[l * 4 + 2]! * q[2]! + t[l * 4 + 3]!));
+    }
+  }
+  return Number.isFinite(b.min[0]!) ? b : null;
+}
 
 /** Points des annotations gardées : une cote ou une scène restée en coordonnées projetées dit aussi la position. */
 function pointsLoin(racine: unknown): boolean {
@@ -257,9 +302,11 @@ export function copieSansPosition(brut: unknown, nom = ""): CopieSansPosition {
     if (!image) return { ok: false, motif: "image-illisible" };
     images[t.id] = { ...garder(t, ["id", "empreinte", "reduction"]), image };
   }
+  // La grille de cotes posée sur un terrain chargé part avec lui.
+  const cotesDuTerrain = new Set<Id>(terrainSiteDe(source)?.info.cotes ?? []);
   const annotations: Partial<AnnotationsMutables> = {
     guides: {},
-    cotes: parId(a?.cotes, copierCote),
+    cotes: parId(a?.cotes, (c) => (cotesDuTerrain.has(c.id) ? null : copierCote(c))),
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
     materiaux: parId(a?.materiaux, (m) => copierMatiere(m, images)),
@@ -270,6 +317,8 @@ export function copieSansPosition(brut: unknown, nom = ""): CopieSansPosition {
       ? { reglages: garder(a.reglages, ["accrochageLongueur", "accrochageAngle", "extremitesTexte", "alignerTexte", "extremitesCote", "alignerCote", "formatCote", "styleCote", "stylesCote", "uniteSaisie"]) }
       : {}),
   };
+  const boite = boiteDe(racine, definitions);
+  if (boite && enDegres(boite.min.slice(0, 2), boite.max.slice(0, 2))) return { ok: false, motif: "geometrie-projetee" };
   if (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations)) return { ok: false, motif: "geometrie-projetee" };
   const objets = objetsSitues(nom, racine, definitions, annotations);
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };

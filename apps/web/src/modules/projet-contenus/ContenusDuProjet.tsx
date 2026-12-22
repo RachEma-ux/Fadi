@@ -13,7 +13,7 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, resume, textePrive, VIDES } from "./textes";
+import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -57,12 +57,13 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
     );
   }
   const auteur = peutEcrire || c.contenus.some((x) => x.mien);
+  const proprietaire = c.role === "proprietaire";
   const lignes = GENRES.flatMap((g): ReactNode[] => {
     const liste = c.contenus.filter((x) => x.genre === g);
     const prives = c.prives[g];
     return [
       ...liste.map((x) => (
-        <Ligne key={x.id} projectId={projectId} contenu={x} peutEcrire={peutEcrire} occupe={occupe} panneau={ouvert === x.id}
+        <Ligne key={x.id} projectId={projectId} proprietaire={proprietaire} contenu={x} peutEcrire={peutEcrire} occupe={occupe} panneau={ouvert === x.id}
           onMontrer={() => { setErreur(null); setOuvert(x.id); }}
           onAnnuler={() => setOuvert(null)}
           onConfirmer={() => void agir(() => montrer(projectId, x.id, true), () => setOuvert(null))}
@@ -91,7 +92,7 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
       </summary>
       {detache && (
         <div className="pc-note" role="status">
-          <Icon name="detach" size={16} /><span>{DETACHES[detache.genre]}</span>
+          <Icon name="detach" size={16} /><span>{detache.mien ? (detache.detacheLe ? "Retiré de la liste." : DETACHES[detache.genre]) : "Contenu détaché du projet. Il reste chez son auteur, qui en verra la date."}</span>
           {peutEcrire && detache.present && detache.cible !== null && <button type="button" className="pc-bouton" disabled={occupe} onClick={() => void agir(() => rattacher(projectId, detache.genre, detache.cible!), () => setDetache(null))} data-contenu-rattacher-de-nouveau>Rattacher de nouveau</button>}
         </div>
       )}
@@ -108,8 +109,8 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
   );
 }
 
-function Ligne({ projectId, contenu: x, peutEcrire, occupe, panneau, onMontrer, onAnnuler, onConfirmer, onCacher, onDetacher }: {
-  projectId: string; contenu: Contenu; peutEcrire: boolean; occupe: boolean; panneau: boolean;
+function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, panneau, onMontrer, onAnnuler, onConfirmer, onCacher, onDetacher }: {
+  projectId: string; contenu: Contenu; proprietaire: boolean; peutEcrire: boolean; occupe: boolean; panneau: boolean;
   onMontrer(): void; onAnnuler(): void; onConfirmer(): void; onCacher(): void; onDetacher(): void;
 }) {
   const montrable = x.genre !== "site" && x.genre !== "etude";
@@ -121,14 +122,14 @@ function Ligne({ projectId, contenu: x, peutEcrire, occupe, panneau, onMontrer, 
         <span className="pc-genre">{LIBELLES[x.genre]}</span>
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
-        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x)}</span></span>}
-        {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : "Cette Planche ne peut pas être ouverte."}</span> <span>{x.refus.message}</span><ObjetsACorriger de={x.refus} /></span>}
+        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
+        {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : REFUSES[x.genre]}</span> <span>{x.refus.message}</span><ObjetsACorriger genre={x.genre} de={x.refus} /></span>}
       </div>
       <div className="pc-actions">
         {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
         {x.mien && montrable && x.montre && <button type="button" className="pc-bouton" disabled={occupe} onClick={onCacher} data-contenu-cacher><Icon name="lock" size={16} />Ne plus montrer</button>}
-        {x.mien && montrable && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
-        {x.mien && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name="detach" size={16} />Détacher</button>}
+        {x.mien && montrable && !x.detacheLe && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
+        {(x.mien || proprietaire) && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name={x.detacheLe ? "close" : "detach"} size={16} />{x.detacheLe ? "Retirer de la liste" : "Détacher"}</button>}
       </div>
       {panneau && !x.montre && montrable && <Accord projectId={projectId} contenu={x} occupe={occupe} onConfirmer={onConfirmer} onAnnuler={onAnnuler} />}
     </li>
@@ -149,16 +150,16 @@ const ACCORDS: Record<Exclude<Genre, "site" | "etude">, { titre: string; visible
   presentation: {
     titre: "Montrer cette présentation aux membres ?",
     visibles: ["Le nom, les scènes et les sons de la présentation, tels que vous les avez publiés."],
-    caches: ["Aucune modification possible par un membre."],
+    caches: ["Jamais montrés : le terrain, la parcelle, les objets du site et la direction du soleil.", "Aucune modification possible par un membre."],
   },
 };
 
 /** Où corriger, pour l'auteur : l'objet et son texte, sans les nombres. */
-function ObjetsACorriger({ de }: { de: ACorriger }) {
+function ObjetsACorriger({ genre, de }: { genre: Genre; de: ACorriger }) {
   if (!de.objets?.length) return null;
   return (
     <span className="pc-objets" data-contenu-objets>
-      <span>À corriger dans la Planche :</span>
+      <span>{CORRIGER[genre]}</span>
       {de.objets.map((o, i) => <span key={i}><span>{OBJETS[o.genre]}</span> <q translate="no">{o.texte}</q></span>)}
       {!!de.autres && <span>{`et ${de.autres} autre${de.autres > 1 ? "s" : ""}`}</span>}
     </span>
@@ -185,7 +186,7 @@ function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projec
           <ul>{q.data.situees.map((s) => <li key={s.titre}><span translate="no">{s.titre}</span> <span>{`(${etendue(s.km)})`}</span></li>)}</ul>
         </div>
       )}
-      {refus && <p className="pc-erreur" role="alert" data-contenu-empechement><span>{refus.message}</span><ObjetsACorriger de={refus} /></p>}
+      {refus && <p className="pc-erreur" role="alert" data-contenu-empechement><span>{refus.message}</span><ObjetsACorriger genre={contenu.genre} de={refus} /></p>}
       {q.isError && <p className="pc-erreur" role="alert">{messageDe(q.error)}</p>}
       <div className="pc-actions">
         <button type="button" className="pc-bouton pc-principal" disabled={occupe || !q.data || refus !== null} onClick={onConfirmer} data-contenu-accorder><Icon name="members" size={16} />Montrer aux membres</button>

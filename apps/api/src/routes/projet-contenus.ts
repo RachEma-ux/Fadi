@@ -6,7 +6,8 @@
  *                                  montrent ; des autres, seulement le **nombre** par genre (ni nom, ni identifiant)
  *   GET    /candidats?genre=     → { candidats } : contenus du compte pas encore rattachés à ce projet
  *   POST   /  { genre, cible }   → 204 : rattache un contenu du compte, privé tant qu'il n'est pas montré
- *   DELETE /:id                  → 204 : détache ; le contenu reste chez son auteur
+ *   DELETE /:id                  → 204 : détache ; le contenu reste chez son auteur. Le propriétaire du projet détache aussi
+ *                                  un contenu qu'un membre montre : l'auteur en lit la date (`detacheLe`)
  *   GET    /:id/apercu           → ce que les membres verraient, et ce qui empêche de montrer (auteur seulement)
  *   PUT    /:id/montre { montre } → 204 : montre aux membres, ou ne montre plus (auteur seulement)
  *
@@ -16,22 +17,25 @@
  *   GET    /:id/planche          → { nom, version, modifieLe, modele } : copie composée sans aucune position
  *                                  (`copieSansPosition`) ; 409 `position_presente` si une position ne sait pas être retirée
  *   GET    /:id/carte            → { nom, fragment } : couches publiques et leurs versions, sans cadrage
- *   GET    /:id/presentation     → { nom, creeLe, publication }
+ *   GET    /:id/presentation     → { nom, creeLe, publication } : copie sans position (`presentationSansPosition`) ; 409 idem
  *
- * Droits : rattacher et montrer demandent de pouvoir écrire dans le projet ; cacher et détacher, d'être l'auteur. L'accès
+ * Tout nom ou texte servi à un membre est contrôlé au moment de la lecture, jamais seulement au moment de montrer.
+ *
+ * Droits : rattacher et montrer demandent de pouvoir écrire dans le projet ; cacher, d'être l'auteur. L'accès
  * support ne lit que des nombres. Tout est relu à chaque appel et jamais mis en cache : « Ne plus montrer » et
  * « Détacher » valent dès la lecture suivante.
  */
 import { Router, type Request, type Response } from "express";
-import { copieSansPosition, type MotifPosition, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { z } from "zod";
+import { copieSansPosition, FORMAT_PUBLICATION, masquer, presentationSansPosition, texteSitue, type CopieRefusee, type MotifPosition, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { composerCarteMembre, couchesCitees } from "../lib/projet-contenus/carte-membre.js";
 import {
-  couchesPubliques, detacher, detacherSite, etudesDuProjet, GENRES_RATTACHABLES, lireComposition, lireFiches, lireLien, lirePlanche,
+  couchesPubliques, detacher, detacherParProprietaire, detacherSite, etudesDuProjet, GENRES_RATTACHABLES, lireComposition, lireFiches, lireLien, lirePlanche,
   listerLiens, montrer, nombreDeMembres, rattacher, sitesDuProjet, type FicheContenu, type GenreContenu, type GenreRattachable, type LienContenu,
 } from "../lib/projet-contenus/depot.js";
 import { lierSeul, lireSite, listerSites, transaction } from "../lib/sites/depot.js";
-import { lirePublicationMontree } from "./sandbox-presentations.js";
+import { lirePublicationActive } from "./sandbox-presentations.js";
 
 export const projetContenusRouter = Router({ mergeParams: true });
 projetContenusRouter.use((_req, res, next) => {
@@ -43,9 +47,10 @@ const introuvable = (res: Response) => void res.status(404).json({ error: "not_f
 const invalide = (res: Response, champ: string) => void res.status(400).json({ error: "invalid_input", message: "Contenu à rattacher invalide.", champs: [champ] });
 
 const MESSAGES_POSITION: Record<MotifPosition, string> = {
-  illisible: "Le dessin rangé de cette Planche est illisible.",
+  illisible: "Ce contenu ne peut pas être relu.",
+  "a-republier": "Cette présentation a été publiée avant que Fadi sache en retirer le terrain et la parcelle. Publiez-la de nouveau pour la montrer.",
   "geometrie-projetee": "Le dessin est tracé en coordonnées géographiques ou projetées : sa position ne peut pas être retirée.",
-  "texte-coordonnees": "Un nom ou un texte du dessin contient des coordonnées ou un système de repérage.",
+  "texte-coordonnees": "Un nom ou un texte contient des coordonnées ou un système de repérage.",
   "image-illisible": "Une image du dessin ne peut pas être débarrassée de ses métadonnées.",
 };
 const refusPosition = (motif: MotifPosition) => ({ motif, message: MESSAGES_POSITION[motif] });
@@ -55,6 +60,9 @@ const objetsACorriger = (objets: readonly ObjetSitue[] = []) => ({ objets: objet
 
 /** `objets` et `autres` : ce que l'auteur doit corriger ; absents pour un autre membre. */
 interface Refus { motif: MotifPosition; message: string; objets?: readonly ObjetSitue[]; autres?: number }
+
+/** Refus servi à un membre : le motif seul, jamais l'objet en cause. */
+const refuser = (res: Response, motif: MotifPosition) => void res.status(409).json({ error: "position_presente", ...refusPosition(motif) });
 
 export interface ContenuVu {
   id: string;
@@ -66,15 +74,34 @@ export interface ContenuVu {
   mien: boolean;
   montre: boolean;
   present: boolean;
+  /** Détaché par le propriétaire du projet, à cette date ; dit à l'auteur seulement. */
+  detacheLe: string | null;
   /** Montré mais non ouvrable : une position ne sait pas être retirée. Le motif ne répète pas la donnée. */
   refus: Refus | null;
 }
 
-async function refusDe(l: LienContenu, mien: boolean): Promise<Refus | null> {
-  if (l.genre !== "planche" || !l.montre) return null;
-  const p = await lirePlanche(l.auteur, l.cible);
-  const copie = p && copieSansPosition(p.modele, p.nom);
-  return copie && !copie.ok ? { ...refusPosition(copie.motif), ...(mien ? objetsACorriger(copie.objets) : {}) } : null;
+/** Verdicts déjà rendus : le contenu entier n'est relu que s'il a changé (sa date fait partie de la clé). */
+const verdicts = new Map<string, CopieRefusee | null>();
+const VERDICTS_GARDES = 500;
+
+/** Ce qui empêche de servir un contenu aux membres, relu sur sa version actuelle ; `null` s'il peut l'être. */
+async function verdictDe(l: LienContenu, f: FicheContenu): Promise<CopieRefusee | null> {
+  if (l.genre === "carte") return texteSitue(f.nom) ? { ok: false, motif: "texte-coordonnees", objets: [{ genre: "carte", texte: masquer(f.nom) }] } : null;
+  const cle = [l.genre, l.auteur, l.cible, f.date, f.nom].join("|");
+  const garde = verdicts.get(cle);
+  if (garde !== undefined) return garde;
+  const contenu = l.genre === "planche" ? await lirePlanche(l.auteur, l.cible) : await lirePublicationActive(l.auteur, l.cible);
+  if (!contenu) return null;
+  const copie = "modele" in contenu ? copieSansPosition(contenu.modele, contenu.nom) : presentationSansPosition(contenu);
+  const verdict = copie.ok ? null : copie;
+  if (verdicts.size >= VERDICTS_GARDES) verdicts.delete(verdicts.keys().next().value!);
+  verdicts.set(cle, verdict);
+  return verdict;
+}
+
+async function refusDe(l: LienContenu, f: FicheContenu | undefined, mien: boolean): Promise<Refus | null> {
+  const v = l.montre && f?.present ? await verdictDe(l, f) : null;
+  return v && { ...refusPosition(v.motif), ...(mien ? objetsACorriger(v.objets) : {}) };
 }
 
 /** Fiches des contenus liés, lues chez leur auteur ; une requête par auteur et par genre. */
@@ -104,36 +131,41 @@ projetContenusRouter.get("/", async (req, res) => {
   for (const l of liens) {
     const f = fiches.get(l.id);
     const mien = l.auteur === moi && !support;
-    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, montre: l.montre, present: f?.present === true, refus: await refusDe(l, true) });
+    if (l.detacheLe && !mien) continue;
+    if (mien) contenus.push({ id: l.id, genre: l.genre, cible: l.cible, nom: f?.nom ?? "", date: f?.date ?? null, nombre: f?.nombre ?? null, mien, montre: l.montre, present: f?.present === true, detacheLe: l.detacheLe?.toISOString() ?? null, refus: await refusDe(l, f, true) });
     else if (!f?.present) continue;
-    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: f.nom, date: f.date, nombre: null, mien, montre: true, present: true, refus: await refusDe(l, false) });
+    else if (l.montre && !support) contenus.push({ id: l.id, genre: l.genre, cible: null, nom: texteSitue(f.nom) ? "" : f.nom, date: f.date, nombre: null, mien, montre: true, present: true, detacheLe: null, refus: await refusDe(l, f, false) });
     else prives[l.genre] += 1;
   }
   for (const s of sites) {
-    if (s.auteur === moi && !support) contenus.push({ id: s.id, genre: "site", cible: s.id, nom: s.nom, date: null, nombre: s.altitude ? 1 : 0, mien: true, montre: false, present: true, refus: null });
+    if (s.auteur === moi && !support) contenus.push({ id: s.id, genre: "site", cible: s.id, nom: s.nom, date: null, nombre: s.altitude ? 1 : 0, mien: true, montre: false, present: true, detacheLe: null, refus: null });
     else prives.site += 1;
   }
   for (const e of etudes) {
-    if (e.auteur === moi && !support) contenus.push({ id: e.id, genre: "etude", cible: e.id, nom: e.nom, date: null, nombre: e.revision, mien: true, montre: false, present: true, refus: null });
+    if (e.auteur === moi && !support) contenus.push({ id: e.id, genre: "etude", cible: e.id, nom: e.nom, date: null, nombre: e.revision, mien: true, montre: false, present: true, detacheLe: null, refus: null });
     else prives.etude += 1;
   }
   res.json({ role: projet.role, membres, contenus, prives });
 });
 
-const genreDe = (v: unknown): GenreRattachable | "site" | null => (v === "site" || GENRES_RATTACHABLES.includes(v as GenreRattachable) ? (v as GenreRattachable | "site") : null);
+const genre = z.enum([...GENRES_RATTACHABLES, "site"]);
+const candidatsDemandes = z.strictObject({ genre });
+const aRattacher = z.strictObject({ genre, cible: z.string().min(1).max(200) });
+const aMontrer = z.strictObject({ montre: z.boolean() });
 
 projetContenusRouter.get("/candidats", async (req, res) => {
   const projet = await projectOr404(req, res, "write");
   if (!projet) return;
-  const genre = genreDe(req.query["genre"]);
-  if (!genre) return invalide(res, "genre");
+  const demande = candidatsDemandes.safeParse(req.query);
+  if (!demande.success) return invalide(res, "genre");
+  const { genre } = demande.data;
   const moi = req.user!.id;
   if (genre === "site") {
     const lies = new Set((await sitesDuProjet(projet.id)).filter((s) => s.auteur === moi).map((s) => s.id));
     const sites = await listerSites(moi, null);
     return void res.json({ candidats: sites.filter((s) => !lies.has(s.id)).map((s) => ({ cible: s.id, nom: s.nom, date: s.modifieLe, nombre: null })) });
   }
-  const lies = new Set((await listerLiens(projet.id)).filter((l) => l.auteur === moi && l.genre === genre).map((l) => l.cible));
+  const lies = new Set((await listerLiens(projet.id)).filter((l) => l.auteur === moi && l.genre === genre && !l.detacheLe).map((l) => l.cible));
   const fiches = await lireFiches(genre, moi, null);
   res.json({ candidats: fiches.filter((f) => !lies.has(f.cible)).map(({ cible, nom, date, nombre }) => ({ cible, nom, date, nombre })) });
 });
@@ -141,10 +173,9 @@ projetContenusRouter.get("/candidats", async (req, res) => {
 projetContenusRouter.post("/", async (req, res) => {
   const projet = await projectOr404(req, res, "write");
   if (!projet) return;
-  const { genre: g, cible } = (req.body ?? {}) as Record<string, unknown>;
-  const genre = genreDe(g);
-  if (!genre) return invalide(res, "genre");
-  if (typeof cible !== "string" || !cible || cible.length > 200) return invalide(res, "cible");
+  const demande = aRattacher.safeParse(req.body);
+  if (!demande.success) return invalide(res, String(demande.error.issues[0]?.path[0] ?? "genre"));
+  const { genre, cible } = demande.data;
   const moi = req.user!.id;
   if (genre === "site") {
     if (!(await lireSite(moi, cible))) return invalide(res, "cible");
@@ -160,14 +191,18 @@ projetContenusRouter.delete("/:id", async (req, res) => {
   const projet = await projectOr404(req, res, "read");
   if (!projet) return;
   const id = req.params["id"]!;
-  if (!(await detacher(projet.id, req.user!.id, id)) && !(await detacherSite(projet.id, req.user!.id, id))) return introuvable(res);
+  const moi = req.user!.id;
+  const l = await lireLien(projet.id, id);
+  // Un contenu privé d'un membre reste introuvable, pour le propriétaire du projet aussi.
+  if (l && l.auteur !== moi && l.montre && projet.role === "proprietaire") await detacherParProprietaire(projet.id, id);
+  else if (!(await detacher(projet.id, moi, id)) && !(await detacherSite(projet.id, moi, id))) return introuvable(res);
   res.status(204).end();
 });
 
 /** Le lien, s'il est au compte ; 404 sinon : l'existence d'un contenu d'un autre n'est pas révélée. */
 async function monLien(req: Request, res: Response, projet: AccessibleProject): Promise<LienContenu | null> {
   const l = await lireLien(projet.id, (req.params as Record<string, string>)["id"]!);
-  if (l && l.auteur === req.user!.id && projet.role !== "support") return l;
+  if (l && l.auteur === req.user!.id && !l.detacheLe && projet.role !== "support") return l;
   introuvable(res);
   return null;
 }
@@ -181,19 +216,12 @@ async function carteMembre(l: LienContenu) {
 
 type Empechement = { code: "absent" | "position" | "sans-couche"; message: string; objets?: readonly ObjetSitue[]; autres?: number };
 async function empechement(l: LienContenu): Promise<Empechement | null> {
-  const absent: Empechement = { code: "absent", message: "Ce contenu n’est plus disponible." };
-  if (l.genre === "planche") {
-    const p = await lirePlanche(l.auteur, l.cible);
-    if (!p) return absent;
-    const copie = copieSansPosition(p.modele, p.nom);
-    return copie.ok ? null : { code: "position", message: MESSAGES_POSITION[copie.motif], ...objetsACorriger(copie.objets) };
-  }
-  if (l.genre === "carte") {
-    const c = await carteMembre(l);
-    if (!c) return absent;
-    return c.fragment === null ? { code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." } : null;
-  }
-  return (await lireFiches(l.genre, l.auteur, [l.cible]))[0]?.present ? null : absent;
+  const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
+  if (!f?.present) return { code: "absent", message: "Ce contenu n’est plus disponible." };
+  const v = await verdictDe(l, f);
+  if (v) return { code: "position", message: MESSAGES_POSITION[v.motif], ...objetsACorriger(v.objets) };
+  if (l.genre === "carte" && !(await carteMembre(l))?.fragment) return { code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." };
+  return null;
 }
 
 projetContenusRouter.get("/:id/apercu", async (req, res) => {
@@ -205,8 +233,9 @@ projetContenusRouter.get("/:id/apercu", async (req, res) => {
 });
 
 projetContenusRouter.put("/:id/montre", async (req, res) => {
-  const oui = (req.body as Record<string, unknown> | undefined)?.["montre"];
-  if (typeof oui !== "boolean") return void res.status(400).json({ error: "invalid_input", message: "Montrer : oui ou non.", champs: ["montre"] });
+  const demande = aMontrer.safeParse(req.body);
+  if (!demande.success) return void res.status(400).json({ error: "invalid_input", message: "Montrer : oui ou non.", champs: ["montre"] });
+  const oui = demande.data.montre;
   // Cacher reste possible à qui a perdu le droit d'écrire, ou pendant une édition réservée par un autre.
   const projet = await projectOr404(req, res, oui ? "write" : "read");
   const l = projet && (await monLien(req, res, projet));
@@ -240,7 +269,7 @@ projetContenusRouter.get("/:id/planche", async (req, res) => {
   const p = await lirePlanche(l.auteur, l.cible);
   if (!p) return introuvable(res);
   const copie = copieSansPosition(p.modele, p.nom);
-  if (!copie.ok) return void res.status(409).json({ error: "position_presente", ...refusPosition(copie.motif) });
+  if (!copie.ok) return refuser(res, copie.motif);
   res.json({ nom: p.nom, version: p.version, modifieLe: p.modifieLe.toISOString(), modele: copie.modele });
 });
 
@@ -249,13 +278,18 @@ projetContenusRouter.get("/:id/carte", async (req, res) => {
   if (!l) return;
   const c = await carteMembre(l);
   if (!c || c.fragment === null) return introuvable(res);
+  if (texteSitue(c.nom)) return refuser(res, "texte-coordonnees");
   res.json({ nom: c.nom, fragment: c.fragment });
 });
 
 projetContenusRouter.get("/:id/presentation", async (req, res) => {
   const l = await lienMontre(req, res, "presentation");
   if (!l) return;
-  const p = await lirePublicationMontree(l.auteur, l.cible);
+  const p = await lirePublicationActive(l.auteur, l.cible);
   if (!p) return introuvable(res);
-  res.json(p);
+  const copie = presentationSansPosition(p);
+  if (!copie.ok) return refuser(res, copie.motif);
+  const { nom, scenes, ambiance, sons } = copie;
+  const base64 = (o: Uint8Array) => Buffer.from(o.buffer, o.byteOffset, o.byteLength).toString("base64");
+  res.json({ nom, creeLe: p.creeLe, publication: { format: FORMAT_PUBLICATION, nom, scenes: { complete: base64(scenes.complete), allegee: base64(scenes.allegee) }, ambiance, sons, soleil: null } });
 });

@@ -24,6 +24,8 @@ export interface LienContenu {
   readonly genre: GenreRattachable;
   readonly cible: string;
   readonly montre: boolean;
+  /** Retiré par le propriétaire du projet : plus un contenu du projet, seul son auteur le voit encore. */
+  readonly detacheLe: Date | null;
 }
 
 /** Ce que l'auteur lit de son contenu ; `present` faux : supprimé, archivé ou retiré depuis le rattachement. */
@@ -59,26 +61,36 @@ export async function lireFiches(genre: GenreRattachable, auteur: string, cibles
      ) p WHERE present OR $2::text[] IS NOT NULL ORDER BY date DESC LIMIT 500`, [auteur, cibles])).map(fiche);
 }
 
-/** Liens du projet dont l'auteur a encore accès au projet. */
-export async function listerLiens(projet: string): Promise<LienContenu[]> {
-  return requete<LienContenu & QueryResultRow>(
-    `SELECT c.id, c.auteur_id AS auteur, c.genre, c.cible, c.montre_le IS NOT NULL AS montre
-       FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
-      WHERE c.projet_id = $1 ORDER BY c.rattache_le, c.id`, [projet]);
-}
+/**
+ * Lien lu avec l'accès actuel de son auteur. Un auteur dont l'accès a pris fin ne montre plus rien ; invité de nouveau, il
+ * retrouve ses liens privés : ce qu'il montrait avant (`montre_le` antérieur à sa participation en cours) reste caché
+ * jusqu'à ce qu'il le montre encore.
+ */
+const LIEN = `SELECT c.id, c.auteur_id AS auteur, c.genre, c.cible, c.detache_le AS "detacheLe",
+         c.detache_le IS NULL AND c.montre_le IS NOT NULL AND (a.role = 'proprietaire' OR EXISTS (
+           SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
+            WHERE pp.project_id = c.projet_id AND pe.user_id = c.auteur_id AND pp.status = 'active' AND pp.created_at <= c.montre_le)) AS montre
+    FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
+   WHERE c.projet_id = $1`;
+
+/** Liens du projet dont l'auteur a encore accès au projet, ceux que le propriétaire a détachés compris. */
+export const listerLiens = (projet: string) => requete<LienContenu & QueryResultRow>(LIEN + " ORDER BY c.rattache_le, c.id", [projet]);
 
 export async function lireLien(projet: string, id: string): Promise<LienContenu | null> {
-  const [l] = await requete<LienContenu & QueryResultRow>(
-    `SELECT c.id, c.auteur_id AS auteur, c.genre, c.cible, c.montre_le IS NOT NULL AS montre
-       FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
-      WHERE c.projet_id = $1 AND c.id = $2`, [projet, id]);
-  return l ?? null;
+  return (await requete<LienContenu & QueryResultRow>(LIEN + " AND c.id = $2", [projet, id]))[0] ?? null;
 }
 
+/** Rattache, privé ; un contenu que le propriétaire avait détaché redevient un contenu privé du projet. */
 export async function rattacher(projet: string, auteur: string, genre: GenreRattachable, cible: string): Promise<void> {
   await pool.query(
     `INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT ON CONSTRAINT projets_contenus_uniq DO NOTHING`, [newId("pcont"), projet, auteur, genre, cible]);
+     ON CONFLICT ON CONSTRAINT projets_contenus_uniq DO UPDATE SET detache_le = NULL, montre_le = NULL, rattache_le = now()
+       WHERE projets_contenus.detache_le IS NOT NULL`, [newId("pcont"), projet, auteur, genre, cible]);
+}
+
+/** Le propriétaire du projet détache un contenu qu'un membre lui montre : le lien reste daté, le contenu chez son auteur. */
+export async function detacherParProprietaire(projet: string, id: string): Promise<void> {
+  await pool.query("UPDATE projets_contenus SET detache_le = now(), montre_le = NULL WHERE projet_id = $1 AND id = $2 AND detache_le IS NULL", [projet, id]);
 }
 
 export async function detacher(projet: string, auteur: string, id: string): Promise<boolean> {
@@ -87,8 +99,8 @@ export async function detacher(projet: string, auteur: string, id: string): Prom
 
 export async function montrer(projet: string, auteur: string, id: string, oui: boolean): Promise<boolean> {
   return ((await pool.query(
-    `UPDATE projets_contenus SET montre_le = CASE WHEN $4 THEN coalesce(montre_le, now()) END
-      WHERE projet_id = $1 AND auteur_id = $2 AND id = $3`, [projet, auteur, id, oui])).rowCount ?? 0) > 0;
+    `UPDATE projets_contenus SET montre_le = CASE WHEN $4 THEN now() END
+      WHERE projet_id = $1 AND auteur_id = $2 AND id = $3 AND detache_le IS NULL`, [projet, auteur, id, oui])).rowCount ?? 0) > 0;
 }
 
 // ————————————————————————————————————————————————————————————— Site de projet et étude économique (liens existants)

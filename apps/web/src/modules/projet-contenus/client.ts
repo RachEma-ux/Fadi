@@ -24,6 +24,8 @@ export interface Contenu {
   readonly mien: boolean;
   readonly montre: boolean;
   readonly present: boolean;
+  /** Date à laquelle le propriétaire du projet a détaché ce contenu ; `null` sinon. Dite à l'auteur seulement. */
+  readonly detacheLe: string | null;
   readonly refus: ({ readonly motif: string; readonly message: string } & ACorriger) | null;
 }
 export interface ContenusDuProjet {

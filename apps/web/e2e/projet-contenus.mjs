@@ -30,7 +30,7 @@ const NOM = "P.118 bis témoin";
 /** Un compte : ses appels (`appel`) et son état de session, repris par chaque page. */
 async function compte(role, nom) {
   const ctx = await navigateur.newContext();
-  const r = await inscrireAvecContexte(ctx.request, BASE, { email: `contenus-${role}-${T}@example.test`, password: "projet-contenus-123", displayName: nom });
+  const r = await inscrireAvecContexte(ctx.request, BASE, { email: `contenus-${role}-${T}@example.test`, password: `${crypto.randomUUID()}-Aa1`, displayName: nom });
   if (r.status !== 201) throw new Error(`compte ${role} : ${JSON.stringify(r)}`);
   const appel = async (methode, chemin, corps) => {
     const x = await ctx.request.fetch(BASE + chemin, { method: methode, headers: { origin: BASE }, ...(corps === undefined ? {} : { data: corps }) });
@@ -104,25 +104,45 @@ const composee = (cles) => ({ ...initiale, camera: { ...initiale.camera, lon: LO
 const carte = ok(await proprio.appel("POST", "/geodata/api/cartes", { nom: `${NOM} · couches du site`, composition: composee(["nationale", "abords", "privee"]) }), 201, "carte");
 const cartePrivee = ok(await proprio.appel("POST", "/geodata/api/cartes", { nom: "Carte tout privée", composition: composee(["privee"]) }), 201, "carte privée");
 const site = ok(await proprio.appel("POST", "/sites/api/sites", { fiche: { nom: "Site-Temoin-Secret", lieu: LIEU }, observations: { geographic: { longitude: LON, latitude: LAT, source: "recette" } } }), 201, "site");
-const glb = (() => { const j = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }] }).padEnd(80)); const t = Buffer.alloc(20); t.write("glTF"); t.writeUInt32LE(2, 4); t.writeUInt32LE(20 + j.length, 8); t.writeUInt32LE(j.length, 12); t.write("JSON", 16); return Buffer.concat([t, j]).toString("base64"); })();
-const presentation = ok(await proprio.appel("POST", "/sandbox/presentations", { publication: { format: "fadi-presentation-publiee/1", nom: NOM, scenes: { complete: glb, allegee: glb }, ambiance: { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false }, sons: {}, soleil: null } }), 201, "présentation");
-const jeton = presentation.presentation.jeton;
+/** Scène publiée : un triangle de bâtiment et un triangle de terrain dont un sommet porte `MARQUE`. */
+const MARQUE = 77.125;
+const octetsMarque = Buffer.from(new Float32Array([MARQUE]).buffer).toString("hex");
+const glb = (marquee = true) => {
+  const tri = (x) => [x, 0, 0, x + 4, 0, 0, x, 3, 0];
+  const bin = Buffer.concat([Buffer.from(new Float32Array([...tri(1), ...tri(MARQUE)]).buffer), Buffer.from(new Uint32Array([0, 1, 2]).buffer)]);
+  const pos = (i, x) => ({ bufferView: i, componentType: 5126, count: 3, type: "VEC3", min: [x, 0, 0], max: [x + 4, 3, 0] });
+  const prim = (i) => ({ primitives: [{ attributes: { POSITION: i }, indices: 2, mode: 4 }] });
+  const json = {
+    asset: { version: "2.0" }, scene: 0,
+    scenes: [{ nodes: [0, 1], extras: { fadi: { format: "fadi-scene-presentation/1", version: "complete", nom: NOM, ...(marquee ? { objetsSitues: true } : {}), plans: [] } } }],
+    nodes: [{ name: "Mur", mesh: 0 }, { name: "Terrain-Temoin-Secret", mesh: 1, extras: { situe: true } }], meshes: [prim(0), prim(1)],
+    accessors: [pos(0, 1), pos(1, MARQUE), { bufferView: 2, componentType: 5125, count: 3, type: "SCALAR" }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 }, { buffer: 0, byteOffset: 36, byteLength: 36, target: 34962 }, { buffer: 0, byteOffset: 72, byteLength: 12, target: 34963 }],
+    buffers: [{ byteLength: bin.length }],
+  };
+  const texte = Buffer.from(JSON.stringify(json)), j = Buffer.concat([texte, Buffer.alloc((4 - (texte.length % 4)) % 4, " ")]);
+  const tete = (n, type) => { const t = Buffer.alloc(8); t.writeUInt32LE(n, 0); t.writeUInt32LE(type, 4); return t; };
+  const t = Buffer.alloc(12); t.write("glTF"); t.writeUInt32LE(2, 4); t.writeUInt32LE(28 + j.length + bin.length, 8);
+  return Buffer.concat([t, tete(j.length, 0x4e4f534a), j, tete(bin.length, 0x004e4942), bin]).toString("base64");
+};
+const publier = async (nom, scene) => ok(await proprio.appel("POST", "/sandbox/presentations", { publication: { format: "fadi-presentation-publiee/1", nom, scenes: { complete: scene, allegee: scene }, ambiance: { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false }, sons: {}, soleil: { x: 0.123456, y: -0.654321, z: 0.745 } } }), 201, "présentation").presentation.jeton;
+const jeton = await publier(NOM, glb()), jetonAncien = await publier("Publication ancienne", glb(false));
 ok(await proprio.appel("POST", "/studio06/api/etudes", { creationId: crypto.randomUUID(), etude: { format: "studio06.etude-economique/1", question: "Etude-Economique-Secrete", responsable: "compte-connecte", perimetre: "Recette", usage: null, rattachement: { type: "projet", projectId: projet }, conventions: { devise: null, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null }, sources: [], scenarios: [] } }), 201, "étude");
 
 /** Tout ce que le membre reçoit par l'API est relu ici : aucun marqueur de position ni nom privé n'y figure. */
-const SECRETS = [String(LAT), String(LON), LIEU, String(E0), String(N0), "42.84", "1.054", "EPSG:26191", "Couche-Privee-Secrete", couches.privee.coucheId, "Site-Temoin-Secret", site.id, "Etude-Economique-Secrete", carte.id, PL];
+const SECRETS = [String(LAT), String(LON), LIEU, String(E0), String(N0), "42.84", "1.054", "EPSG:26191", "Couche-Privee-Secrete", couches.privee.coucheId, "Site-Temoin-Secret", site.id, "Etude-Economique-Secrete", "Terrain-Temoin-Secret", "0.654321", String(MARQUE), carte.id, PL];
 const recus = [];
 const lire = async (chemin) => { const r = await membre.appel("GET", chemin); recus.push([chemin, r.texte]); return r; };
 const fuites = () => recus.flatMap(([ch, x]) => SECRETS.filter((s) => x.includes(s)).map((s) => `${ch} : ${s}`));
 
 // --- Rattacher : privé tant que rien n'est montré -------------------------------------------------------------------
-for (const [genre, cible] of [["planche", PL], ["planche", PLX], ["carte", carte.id], ["carte", cartePrivee.id], ["site", site.id], ["presentation", jeton]]) check(`rattacher : ${genre}`, (await proprio.appel("POST", C, { genre, cible })).status === 204);
-check("rattacher deux fois ne double pas", (await proprio.appel("POST", C, { genre: "planche", cible: PL })).status === 204 && ok(await proprio.appel("GET", C), 200, "contenus").contenus.length === 7);
+for (const [genre, cible] of [["planche", PL], ["planche", PLX], ["carte", carte.id], ["carte", cartePrivee.id], ["site", site.id], ["presentation", jeton], ["presentation", jetonAncien]]) check(`rattacher : ${genre}`, (await proprio.appel("POST", C, { genre, cible })).status === 204);
+check("rattacher deux fois ne double pas", (await proprio.appel("POST", C, { genre: "planche", cible: PL })).status === 204 && ok(await proprio.appel("GET", C), 200, "contenus").contenus.length === 8);
 const miens = ok(await proprio.appel("GET", C), 200, "contenus").contenus;
 const id = (genre, cible) => miens.find((x) => x.genre === genre && x.cible === cible).id;
-const [iPl, iPlx, iCarte, iCarteP, iPres] = [id("planche", PL), id("planche", PLX), id("carte", carte.id), id("carte", cartePrivee.id), id("presentation", jeton)];
+const [iPl, iPlx, iCarte, iCarteP, iPres, iAnc] = [id("planche", PL), id("planche", PLX), id("carte", carte.id), id("carte", cartePrivee.id), id("presentation", jeton), id("presentation", jetonAncien)];
 let vu = (await lire(C)).body;
-check("membre : rien de montré, des nombres seulement", vu.contenus.length === 0 && JSON.stringify(vu.prives) === JSON.stringify({ planche: 2, carte: 2, site: 1, presentation: 1, etude: 1 }), vu);
+check("membre : rien de montré, des nombres seulement", vu.contenus.length === 0 && JSON.stringify(vu.prives) === JSON.stringify({ planche: 2, carte: 2, site: 1, presentation: 2, etude: 1 }), vu);
 for (const [i, g] of [[iPl, "planche"], [iCarte, "carte"], [iPres, "presentation"], [iPl, "etat"], [iPl, "apercu"]]) check(`membre : ${g} non montrée, 404 (403 pour l'aperçu)`, [404, 403].includes((await lire(`${C}/${i}/${g}`)).status));
 
 // --- Droits ----------------------------------------------------------------------------------------------------------
@@ -138,6 +158,8 @@ for (const i of [iPl, iCarte, iPres]) check("montrer aux membres", (await propri
 const r1 = await proprio.appel("PUT", `${C}/${iPlx}/montre`, { montre: true });
 check("Planche dont un texte porte des coordonnées : refus motivé, sans la donnée", r1.status === 409 && r1.body.code === "position" && /coordonnées/.test(r1.body.message) && !r1.texte.includes(String(LAT)), r1.texte);
 const r2 = await proprio.appel("PUT", `${C}/${iCarteP}/montre`, { montre: true });
+const r3 = await proprio.appel("PUT", `${C}/${iAnc}/montre`, { montre: true });
+check("présentation publiée avant la marque du terrain : à publier de nouveau", r3.status === 409 && r3.body.code === "position" && /Publiez-la de nouveau/.test(r3.body.message), r3.texte);
 check("carte sans couche publique : refus motivé", r2.status === 409 && r2.body.code === "sans-couche", r2.texte);
 
 // --- Lecture du membre : aucune position -----------------------------------------------------------------------------
@@ -148,12 +170,30 @@ check("membre : le dessin de la Planche est là, sans réglage de position", pl.
 check("réponses jamais mises en cache", /no-store/.test(pl.entetes["cache-control"]));
 const ca = await lire(`${C}/${iCarte}/carte`);
 check("membre : adresse de carte sans cadrage ni couche privée", ca.status === 200 && ca.body.fragment.includes(couches.nationale.coucheId) && !new URLSearchParams(ca.body.fragment.replace(/^#/, "")).has("v"), ca.texte);
-check("membre : présentation lue", (await lire(`${C}/${iPres}/presentation`)).body?.publication?.nom === NOM);
+const pres = (await lire(`${C}/${iPres}/presentation`)).body?.publication;
+const scenes = ["complete", "allegee"].map((v) => Buffer.from(pres?.scenes[v] ?? "", "base64"));
+check("témoin : la présentation rangée porte le terrain", Buffer.from(glb(), "base64").toString("hex").includes(octetsMarque));
+check("membre : présentation lue sans terrain, ni nom technique, ni direction du soleil", pres?.nom === NOM && pres.soleil === null && scenes.every((o) => o.length > 100 && !o.toString("hex").includes(octetsMarque) && !/Secret|Mur|situe"/.test(o.toString("latin1"))), pres?.soleil);
 for (const chemin of [`/sandbox/planches/${PL}`, `/geodata/api/cartes/${carte.id}`, `/sites/api/sites/${site.id}`, `/sites/api/sites?genre=projet&cible=${projet}`, `/geodata/api/couches/${couches.privee.coucheId}`]) { const r = await membre.appel("GET", chemin); check(`membre : ${chemin.split("/").slice(0, 4).join("/")} d'origine reste fermé`, r.status === 404 || r.body?.sites?.length === 0, r.status); }
 check("aucune position ni nom privé dans ce que le membre reçoit", fuites().length === 0, fuites());
 
+// Un nom changé après avoir montré est contrôlé à la lecture : le membre ne reçoit ni le nom, ni la donnée.
+const situe = `Villa-Renommee ${LAT}, ${LON}`;
+const nommer = async (genre, nom) => {
+  if (genre === "planche") return ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version, modele: modele() }), 200, "renommer la Planche");
+  const c = ok(await proprio.appel("GET", `/geodata/api/cartes/${carte.id}`), 200, "carte");
+  return ok(await proprio.appel("PUT", `/geodata/api/cartes/${carte.id}`, { nom, revisionAttendue: c.revision }), 200, "renommer la carte");
+};
+for (const [genre, i, nom] of [["planche", iPl, NOM], ["carte", iCarte, `${NOM} · couches du site`]]) {
+  await nommer(genre, situe);
+  const l = await lire(C), c = l.body.contenus.find((x) => x.id === i), x = await lire(`${C}/${i}/${genre}`);
+  check(`${genre} renommée avec des coordonnées : nom non servi, lecture refusée avec son motif`, c.nom === "" && c.refus?.motif === "texte-coordonnees" && x.status === 409 && !(l.texte + x.texte).includes("Renommee"), [c, x.texte]);
+  await nommer(genre, nom);
+}
+check("aucune position après renommage", fuites().length === 0, fuites());
+
 // Une position ajoutée après coup : la Planche déjà montrée se ferme d'elle-même, avec son motif.
-ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: 1, modele: situee }), 200, "Planche modifiée");
+ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: 1, modele: situee, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version }), 200, "Planche modifiée");
 const apres = await lire(`${C}/${iPl}/planche`);
 check("position ajoutée après avoir montré : lecture refusée avec un motif clair, sans la donnée", apres.status === 409 && /coordonnées/.test(apres.body.message) && !apres.texte.includes(String(LAT)), apres.texte);
 {
@@ -173,8 +213,8 @@ check("position ajoutée après avoir montré : lecture refusée avec un motif c
   await page.locator(`[data-contenu-id="${iPl}"]`).screenshot({ path: `${OUT}/auteur-refus-390.png` });
   await page.context().close();
 }
-ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: 2, modele: modele() }), 200, "Planche rétablie");
-for (const x of [iPlx, iCarteP]) ok(await proprio.appel("DELETE", `${C}/${x}`), 204, "détacher");
+ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version, modele: modele() }), 200, "Planche rétablie");
+for (const x of [iPlx, iCarteP, iAnc]) ok(await proprio.appel("DELETE", `${C}/${x}`), 204, "détacher");
 
 // --- Interface du membre ----------------------------------------------------------------------------------------------
 for (const largeur of [390, 1280]) {
@@ -182,7 +222,7 @@ for (const largeur of [390, 1280]) {
   const section = page.locator("[data-projet-contenus='pret']");
   await section.waitFor();
   check(`membre ${largeur} : section repliée, résumé d'une ligne`, (await section.getAttribute("open")) === null && (await page.locator("[data-projet-contenus-resume]").innerText()) === "3 contenus à ouvrir : 1 Planche, 1 carte, 1 présentation · 2 contenus privés", await page.locator("[data-projet-contenus-resume]").innerText());
-  await page.waitForTimeout(500);
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${OUT}/membre-plie-${largeur}.png` });
   await section.locator("summary").first().click();
   check(`membre ${largeur} : trois « Ouvrir », aucune commande d'auteur, aucun débordement`, (await section.locator("[data-contenu-ouvrir]").count()) === 3 && (await section.locator("[data-contenu-montrer], [data-contenu-detacher], [data-contenu-rattacher]").count()) === 0 && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
@@ -192,10 +232,10 @@ for (const largeur of [390, 1280]) {
 {
   const page = await ouvrirPage(membre, `/projets/${projet}`, { langue: "en" });
   await page.locator("[data-projet-contenus='pret'] > summary").click();
-  check("membre, anglais : section traduite", (await page.locator("[data-projet-contenus-resume]").innerText()) === "3 items to open : 1 drawing, 1 map, 1 presentation · 2 private items", await page.locator("[data-projet-contenus-resume]").innerText());
+  check("membre, anglais : section traduite", (await page.locator("[data-projet-contenus-resume]").innerText()) === "3 items to open: 1 drawing, 1 map, 1 presentation · 2 private items", await page.locator("[data-projet-contenus-resume]").innerText());
   await page.locator("[data-contenu='carte'] [data-contenu-ouvrir]").click();
   await page.waitForURL(/\/geodata/);
-  check("membre : la carte s'ouvre dans GeoData, sans cadrage dans l'adresse d'arrivée", !page.url().includes(String(LAT)) && !page.url().includes(carte.id));
+  check("membre : la carte s'ouvre dans GeoData, sans cadrage dans l'adresse d'arrivée", !/33[.,]7|-7[.,]1/.test(decodeURIComponent(page.url())) && !page.url().includes(carte.id), page.url());
   await page.context().close();
 }
 
@@ -204,7 +244,7 @@ async function coupure(nom, i, couper, retablir) {
   const page = await ouvrirPage(membre, `/projets/${projet}/contenus/${i}/planche`, { largeur: 390 });
   await page.clock.install().catch(() => undefined);
   await page.locator("[data-consultation='pret']").waitFor({ timeout: 60_000 });
-  await page.waitForTimeout(600);
+  await page.locator("[data-consultation='pret'] canvas").first().waitFor();
   await page.screenshot({ path: `${OUT}/membre-planche-390.png` });
   await couper();
   await page.clock.fastForward(25_000);
@@ -261,7 +301,67 @@ for (const [genre, attendre] of [
   if (e) await page.screenshot({ path: `${OUT}/echec-${genre}.png` });
   await page.context().close();
 }
+// --- Un contenu montré par un membre : le propriétaire le détache, l'auteur le lit et garde son contenu -----------------
+{
+  await retirerPartagesEnBase(sql, projet);
+  await partagerEnBase(sql, projet, membre.id, "editeur", "Propriétaire");
+  const PM = `pm${T}`;
+  ok(await membre.appel("PUT", `/sandbox/planches/${PM}`, { nom: "Planche du membre", versionBase: 0, modele: modele() }), [200, 201], "Planche du membre");
+  ok(await membre.appel("POST", C, { genre: "planche", cible: PM }), 204, "rattacher");
+  const deM = async () => (await membre.appel("GET", C)).body.contenus.find((x) => x.cible === PM);
+  const i = (await deM()).id;
+  check("propriétaire : le contenu privé d'un membre reste introuvable", (await proprio.appel("DELETE", `${C}/${i}`)).status === 404 && !(await proprio.appel("GET", C)).texte.includes("Planche du membre"));
+  ok(await membre.appel("PUT", `${C}/${i}/montre`, { montre: true }), 204, "montrer");
+  for (const largeur of [390, 1280]) {
+    const page = await ouvrirPage(proprio, `/projets/${projet}`, { largeur });
+    await page.locator("[data-projet-contenus='pret'] > summary").click();
+    await page.locator(`[data-contenu-id="${i}"] [data-contenu-detacher]`).waitFor();
+    check(`propriétaire ${largeur} : « Détacher » sur le contenu du membre, sans « Montrer »`, (await page.locator(`[data-contenu-id="${i}"] [data-contenu-montrer], [data-contenu-id="${i}"] [data-contenu-cacher]`).count()) === 0);
+    await page.locator("[data-projet-contenus='pret']").screenshot({ path: `${OUT}/proprietaire-contenu-membre-${largeur}.png` });
+    if (largeur === 1280) {
+      await page.locator(`[data-contenu-id="${i}"] [data-contenu-detacher]`).click();
+      await page.locator(`[data-contenu-id="${i}"]`).waitFor({ state: "detached" });
+      await page.locator("[data-projet-contenus='pret']").screenshot({ path: `${OUT}/proprietaire-contenu-detache-1280.png` });
+    }
+    await page.context().close();
+  }
+  check("détaché par le propriétaire : daté chez l'auteur, contenu intact", (await deM()).detacheLe !== null && (await deM()).montre === false && (await membre.appel("GET", `/sandbox/planches/${PM}`)).status === 200);
+  for (const largeur of [390, 1280]) {
+    const page = await ouvrirPage(membre, `/projets/${projet}`, { largeur });
+    await page.locator("[data-projet-contenus='pret'] > summary").click();
+    const ligne = page.locator(`[data-contenu-id="${i}"]`);
+    check(`auteur ${largeur} : « Détaché par le propriétaire le … »`, /Détaché par le propriétaire le \d/.test(await ligne.innerText()) && (await ligne.locator("[data-contenu-montrer]").count()) === 0, await ligne.innerText());
+    await page.locator("[data-projet-contenus='pret']").screenshot({ path: `${OUT}/auteur-detache-${largeur}.png` });
+    if (largeur === 1280) { await ligne.locator("[data-contenu-detacher]").click(); await ligne.waitFor({ state: "detached" }); check("auteur : « Retirer de la liste »", (await deM()) === undefined); }
+    await page.context().close();
+  }
+}
 await coupure("« Détacher »", iPl, () => proprio.appel("DELETE", `${C}/${iPl}`));
+
+// --- Accès support : des nombres, ni nom, ni objet à corriger, ni contenu ----------------------------------------------
+{
+  const support = await compte("support", "Support");
+  await sql.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [support.id]);
+  await sql.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [support.id]);
+  await sql.query("INSERT INTO project_support_grants (id, project_id, admin_id, granted_by, purpose, granted_at, expires_at) VALUES ($1, $2, $3, $4, 'Recette', now(), now() + interval '1 hour')", [`sg_${T}`, projet, support.id, proprio.id]);
+  const r = await support.appel("GET", C);
+  check("support : des nombres seulement", r.body?.role === "support" && r.body.contenus.length === 0 && r.body.prives.presentation === 1 && !r.texte.includes(NOM) && !r.texte.includes("objets"), r.texte);
+  check("support : aucun contenu lu", (await support.appel("GET", `${C}/${iPres}/presentation`)).status === 404);
+}
+
+// --- Auteur dont l'accès a pris fin, puis invité de nouveau : il ne montre rien sans un nouveau geste -----------------
+{
+  const PM = `pm${T}`, lie = async () => (await membre.appel("GET", C)).body.contenus.find((x) => x.cible === PM);
+  ok(await membre.appel("POST", C, { genre: "planche", cible: PM }), 204, "rattacher");
+  const i = (await lie()).id;
+  ok(await membre.appel("PUT", `${C}/${i}/montre`, { montre: true }), 204, "montrer");
+  const lue = async () => (await proprio.appel("GET", `${C}/${i}/planche`)).status;
+  const avant = await lue();
+  await retirerPartagesEnBase(sql, projet);
+  const pendant = await lue();
+  await partagerEnBase(sql, projet, membre.id, "editeur", "Propriétaire");
+  check("accès de l'auteur retiré puis rendu : son contenu reste caché jusqu'à un nouveau « Montrer »", avant === 200 && pendant === 404 && (await lue()) === 404 && (await lie())?.montre === false, [avant, pendant, await lie()]);
+}
 
 // --- Accès retiré, contenu supprimé ----------------------------------------------------------------------------------
 ok(await proprio.appel("DELETE", `/sandbox/planches/${PL}?version=${(await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version}`), [200, 204], "suppression");

@@ -24,7 +24,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -118,15 +118,19 @@ const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: Pu
   },
 });
 
-/** Copie encore active d'un compte, lue pour les membres du projet auxquels il la montre ; `null` si elle ne l'est plus. */
-export async function lirePublicationMontree(auteur: string, jeton: string) {
+/**
+ * Copie encore active d'un compte, telle que rangée ; `null` si elle ne l'est plus. Elle porte la position : elle n'est
+ * servie aux membres d'un projet qu'après `presentationSansPosition`.
+ */
+export async function lirePublicationActive(auteur: string, jeton: string): Promise<(PresentationLue & { creeLe: string }) | null> {
   const r = await pool.query<LigneCopie>(
     `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
       WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
         AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,
     [jeton, auteur],
   );
-  return r.rows[0] ? copieLue(r.rows[0]) : null;
+  const l = r.rows[0];
+  return l ? { nom: l.nom, creeLe: l.cree_le.toISOString(), scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons } : null;
 }
 
 /** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */

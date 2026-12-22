@@ -3,7 +3,7 @@ import { NON_PERSISTED_QUERIES } from "../../lib/query-persister";
 import type { Contenu, ContenusDuProjet } from "./client";
 import { adresse, detail, etendue, resume } from "./textes";
 
-const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, montre: false, present: true, refus: null, ...x });
+const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, montre: false, present: true, detacheLe: null, refus: null, ...x });
 const page = (contenus: Contenu[], prives: Partial<ContenusDuProjet["prives"]> = {}): ContenusDuProjet => ({ role: "lecteur", membres: 1, contenus, prives: { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0, ...prives } });
 const texte = (x: ContenusDuProjet) => resume(x).join("");
 

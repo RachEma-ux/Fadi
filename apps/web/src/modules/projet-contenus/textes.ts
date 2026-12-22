@@ -8,9 +8,16 @@ export const LIBELLES: Record<Genre, string> = { planche: "Planche", carte: "Car
 export const ICONES: Record<Genre, IconName> = { planche: "cube", carte: "map", site: "site", presentation: "presentation", etude: "economic-study" };
 export const OBJETS: Record<GenreObjetSitue, string> = {
   planche: "Nom de la Planche", texte: "Texte", cote: "Cote", objet: "Objet", composant: "Composant", scene: "Scène", coupe: "Plan de coupe", matiere: "Matière", balise: "Balise", reglage: "Style de cote",
+  carte: "Nom de la carte", presentation: "Nom de la présentation", local: "Local", plan: "Plan de vol", son: "Son",
 };
 export const VIDES: Record<Genre, string> = {
   planche: "Aucune Planche rattachée", carte: "Aucune carte rattachée", site: "Aucun site rattaché", presentation: "Aucune présentation rattachée", etude: "Aucune étude rattachée",
+};
+export const CORRIGER: Record<Genre, string> = {
+  planche: "À corriger dans la Planche :", carte: "À corriger dans la carte :", presentation: "À corriger dans la Planche, puis à publier de nouveau :", site: "", etude: "",
+};
+export const REFUSES: Record<Genre, string> = {
+  planche: "Cette Planche ne peut pas être ouverte.", carte: "Cette carte ne peut pas être ouverte.", presentation: "Cette présentation ne peut pas être ouverte.", site: "", etude: "",
 };
 export const DETACHES: Record<Genre, string> = {
   planche: "Planche détachée du projet. Elle reste dans vos Planches.",
@@ -33,7 +40,8 @@ function parGenre(liste: readonly Contenu[]): string[] {
 }
 
 /** Résumé d'une ligne, en fragments : la section repliée dit déjà ce qui peut être ouvert et ce qui reste privé. */
-export function resume(c: ContenusDuProjet): string[] {
+export function resume(page: ContenusDuProjet): string[] {
+  const c = { ...page, contenus: page.contenus.filter((x) => !x.detacheLe) };
   const prives = Object.values(c.prives).reduce((a, b) => a + b, 0);
   const suitePrives = prives ? [" · ", compte(prives, ["contenu privé", "contenus privés"])] : [];
   const miens = c.contenus.filter((x) => x.mien);
@@ -42,7 +50,7 @@ export function resume(c: ContenusDuProjet): string[] {
     return [...parGenre(c.contenus), " · ", montres ? compte(montres, ["montré aux membres", "montrés aux membres"]) : "aucun montré aux membres", ...suitePrives];
   }
   const ouvrables = c.contenus.filter((x) => !x.refus);
-  if (ouvrables.length) return [compte(ouvrables.length, ["contenu à ouvrir", "contenus à ouvrir"]), " : ", ...parGenre(ouvrables), ...suitePrives];
+  if (ouvrables.length) return [compte(ouvrables.length, ["contenu à ouvrir :", "contenus à ouvrir :"]), " ", ...parGenre(ouvrables), ...suitePrives];
   return prives || c.contenus.length ? ["Aucun contenu à ouvrir", ...suitePrives] : ["Aucun contenu rattaché"];
 }
 
@@ -57,7 +65,8 @@ export function detail(c: Pick<Contenu, "genre" | "nombre">, date: string | null
   }
 }
 
-export function etatDe(c: Contenu): string {
+export function etatDe(c: Contenu, detacheLe: string | null = null): string {
+  if (detacheLe) return `Détaché par le propriétaire le ${detacheLe}`;
   if (!c.present) return "Ce contenu n’est plus disponible.";
   if (!c.mien) return c.genre === "planche" ? "Lecture seule, sans l’Emplacement" : c.genre === "carte" ? "Lecture seule, sans le cadrage du site" : "Lecture seule";
   if (c.montre) return "Montrée aux membres, en lecture seule";
