@@ -42,7 +42,7 @@ import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
-export const LIMITE_PLANCHE = "8mb";
+export const LIMITE_PLANCHE = BORNES_PLANCHE_SERVEUR.octets;
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
