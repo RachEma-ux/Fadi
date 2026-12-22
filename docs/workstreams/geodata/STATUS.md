@@ -10,6 +10,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
+  `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
+  modèle 0, vitest web 2 817 ; recettes `planche-contexte-jeu`, 12 recettes Planche C3 / contexte, `studio06-cadrer`,
+  `studio-quantites`, `geodata-source-retenues` vertes (essai sur base locale). **Non joué ici** : suites DB-3 (CI).
+
 - **T12-2, jeux de contexte et gabarits côté serveur (22 décembre 2026)** — migration 0127 (`geodata_gabarits_contexte`,
   `geodata_jeux_contexte`, `geodata_jeux_contexte_couches`, contraintes nommées, identifiants UUIDv7, jeu supprimé avec son espace ; à la suppression d'un site privé, un déclencheur efface en base le centre des jeux d'origine « site », qui restent avec leurs couches) ; routes
   `GET /couches/:id/objets-emprise/compte` (compte arrêté à la limite plus un, filtre par propriété exposée, couche
