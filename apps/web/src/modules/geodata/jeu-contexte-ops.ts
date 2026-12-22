@@ -87,7 +87,7 @@ export function resumeCouche(e: EtatCoucheJeu | null): { readonly chiffres: stri
   if (!e) return { chiffres: "Non évalué", etat: libelleMotif("compte-non-demande") };
   const plafond = `plafond ${nombreFr(e.plafond)}`;
   if (e.etat === "non-evaluee") return { chiffres: "Non évalué", etat: texteZones(e) ?? libelleMotif(e.motif) };
-  const disponibles = e.disponibles === null ? `Disponibles : plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : `${nombreFr(e.disponibles)} disponibles`;
+  const disponibles = e.disponibles === null ? `Disponibles : plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : `${nombreFr(e.disponibles)} ${e.disponibles > 1 ? "disponibles" : "disponible"}`;
   return { chiffres: `${disponibles} · ${plafond}`, etat: e.etat === "prete" ? "Prête" : "Dépassement" };
 }
 

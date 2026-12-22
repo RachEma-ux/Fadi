@@ -870,6 +870,13 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # T12 : jeux de contexte de bout en bout sur la vraie API (base jetable) : préparer, dépasser, filtrer, enregistrer dans
+      # GeoData, importer dans Studio 05, enregistrer l'étude, recharger, relire. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData T12 — jeux de contexte, de GeoData à Studio 05 (apps/web/e2e/geodata-jeux-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)

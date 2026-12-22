@@ -19127,6 +19127,8 @@
 "{0} disponibles · plafond {1}": "{0} available · cap {1}",
 "Plus de {0} disponibles · plafond {1}": "More than {0} available · cap {1}",
 "{0} disponibles · plafond {1} · Prête": "{0} available · cap {1} · Ready",
+"{0} disponible · plafond {1}": "{0} available · cap {1}",
+"{0} disponible · plafond {1} · Prête": "{0} available · cap {1} · Ready",
 "{0} disponibles · plafond {1} · Dépassement": "{0} available · cap {1} · Over the cap",
 "Plus de {0} disponibles · plafond {1} · Dépassement": "More than {0} available · cap {1} · Over the cap",
 "Non évalué · {0}": "Not evaluated · {0}",

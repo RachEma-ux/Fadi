@@ -41,3 +41,13 @@ describe("T12-3 r1 · au-delà de la limite du serveur, le plafond est traduit (
     expect(t.traduire(`${r.chiffres} · ${r.etat}`)).toBe(`Available: more than 5 000 · cap 5 000 · Over the cap`);
   });
 });
+
+describe("T12 · un seul objet disponible s'accorde au singulier (recette du parcours complet)", () => {
+  it("« 1 disponible · plafond 1 · Prête », traduit", () => {
+    const t = new Traducteur(en as Record<string, string>);
+    const un = ops.resumeCouche(etatCoucheJeu({ plafond: 1 }, { etat: "compte", nombre: 1, auDela: false }));
+    expect(`${un.chiffres} · ${un.etat}`).toBe("1 disponible · plafond 1 · Prête");
+    expect(t.traduire(`${un.chiffres} · ${un.etat}`)).toBe("1 available · cap 1 · Ready");
+    expect(ops.resumeCouche(etatCoucheJeu({ plafond: 5 }, { etat: "compte", nombre: 2, auDela: false })).chiffres).toBe("2 disponibles · plafond 5");
+  });
+});
