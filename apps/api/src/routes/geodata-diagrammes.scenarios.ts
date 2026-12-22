@@ -417,7 +417,9 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.deepEqual((await lire(coucheId, versionId, "0.002,0.002,0.003,0.003")).objets, []);
     // Emprise invalide, inversée ou au-delà de la borne : 400.
     for (const b of ["0,0,0", "0.003,0,0.001,0.001", "0,0,0.05,0.001", "a,b,c,d", "0,0,0.001,"]) assert.equal((await lire(coucheId, versionId, b)).status, 400, b);
-    // Géométrie exacte : une ligne garde ses sommets (ni découpe, ni simplification), même au-delà de l'emprise.
+    // Géométrie exacte : une ligne garde ses sommets (ni découpe, ni simplification), même au-delà de l'emprise, écrits
+    // à sept décimales comme le contrat le déclare (0.00012346 rendu 0.0001235 ; 0.00012345 donnerait 0.0001234 en
+    // flottant, sans arrondi au plus proche garanti : valeur de témoin non ambiguë).
     const nouvelle = async (cle: string, droits: Record<string, unknown>, type = "ligne") => {
       const s0 = randomUUID(), v0 = randomUUID(), c0 = randomUUID();
       await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,$2,$2,$2)`, [s0, cle]);
@@ -428,11 +430,11 @@ export const scenariosDiagrammes: Scenario[] = [
     };
     const voirie = await nouvelle("F09-9-voirie", DROITS_IMPORT_PERSONNEL);
     await pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,geom) VALUES ($1,'way/1','Rue témoin',
-      ST_GeomFromText('LINESTRING(-0.0123456 0.0001,0.00012345 0.0002,0.0100001 0.0003)',4326))`, [voirie.couche]);
+      ST_GeomFromText('LINESTRING(-0.0123456 0.0001,0.00012346 0.0002,0.0100001 0.0003)',4326))`, [voirie.couche]);
     await voirie.publier();
     const ligne = await lire(voirie.couche, voirie.version, "-0.001,-0.001,0.001,0.001");
     assert.equal(ligne.status, 200, JSON.stringify(ligne));
-    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.00012345, 0.0002], [0.0100001, 0.0003]] }, proprietes: {} }]);
+    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.0001235, 0.0002], [0.0100001, 0.0003]] }, proprietes: {} }]);
     assert.deepEqual([ligne.licence, ligne.attribution], ["ODbL 1.0", "© OpenStreetMap contributors"]);
     // Bâti : seules les propriétés exposées par la couche sont rendues, telles que la source les écrit (rien converti).
     const bati = await nouvelle("F09-9-bati", DROITS_IMPORT_PERSONNEL, "polygone");
