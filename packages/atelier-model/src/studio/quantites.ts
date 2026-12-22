@@ -3,6 +3,7 @@ import { studioArcSweep, studioBulgeArc, studioPolylinePath, studioPolylineSegme
 import { STUDIO_DEFAULT_LAYER_ID, STUDIO_LIMITS, type StudioDocument, type StudioPoint } from "./document-2d.js";
 import { studioQuantitesArchitecture } from "./architecture/quantites.js";
 import { studioVolumeComposant } from "./batiment/composants.js";
+import { studioQuantitesOuvrages, type QuantitesOuvrages } from "./quantites-ouvrages.js";
 
 /**
  * Métré du document 2D Studio (E.3-04 / E.3-05). Pur : ni React, ni DOM, ni stockage.
@@ -22,6 +23,8 @@ import { studioVolumeComposant } from "./batiment/composants.js";
  *   centré, e < 2r) : faces r ± e/2, surface des deux faces 2rθh, volume = secteur annulaire θ·r·e × h (exact).
  *   Une polyligne fermée dont le contour se croise n'a pas d'aire définie : non évaluée (`contour-non-simple`).
  *   Une polyligne ouverte ne prend pas d'épaisseur (refusée) : elle n'a pas de volume, pas même « non évalué ».
+ * - Les ouvrages (IP-4a, volumes fermés nommés et classés à la source) ont leur métré **à part** (`ouvrages`,
+ *   `quantites-ouvrages.ts`) : ils n'entrent ni dans `objets`, ni dans aucun total.
  * - Les cotes sont exclues ; les objets des calques masqués sont comptés mais signalés.
  * - Un type d'objet inconnu de ce métré est rapporté « non évalué » par son `type`, jamais ignoré en silence.
  * - Aucun arrondi ici : l'arrondi appartient à l'affichage.
@@ -99,6 +102,8 @@ export interface QuantitesStudio {
   nonPrisEnCharge: number;
   /** Éléments non natifs du document (lot F3) : exclus du métré, avec mention ; absent quand il n'y en a aucun. */
   nonNatifsExclus?: number;
+  /** Ouvrages, comptés à part (IP-4a) ; absent quand le document n'en a aucun. */
+  ouvrages?: QuantitesOuvrages;
 }
 
 const val = (grandeur: GrandeurQuantite, valeur: number | null, motif?: MotifNonEvalue): ValeurQuantite => {
@@ -333,12 +338,14 @@ export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
     if (info.implicite && liste.length === 0) continue;
     calques.push({ calqueId: id, nom: info.nom, masque: info.masque, implicite: info.implicite, objets: liste, totaux: totaliserQuantites(liste) });
   }
+  const ouvrages = studioQuantitesOuvrages(doc);
   return {
     documentId: doc.id, unites: "m", repere: "local-2d", deductions: architecture.some((x) => x.type === "opening") ? "ouvertures-declarees" : "non-declarees",
     calques, objets, totaux: totaliserQuantites(objets),
     cotesExclues: doc.dimensions?.length ?? 0,
     nonPrisEnCharge: objets.filter((o) => o.nature === "non-pris-en-charge").length,
     ...(doc.nonNatifs?.length ? { nonNatifsExclus: doc.nonNatifs.length } : {}),
+    ...(ouvrages ? { ouvrages } : {}),
   };
 }
 

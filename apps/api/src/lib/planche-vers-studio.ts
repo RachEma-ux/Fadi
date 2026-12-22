@@ -11,7 +11,8 @@
  * - « repris » se prouve : le volume et l'encombrement de chaque mur, dalle et poteau sont recalculés par Studio et
  *   comparés à ceux de la Planche ; un écart range l'objet dans « converti », avec l'écart mesuré ;
  * - la Planche raccourcit un mur dans ses raccords, Studio non : l'axe envoyé est celui du corps réellement construit ;
- * - une forme sans équivalent devient un maillage exact (surface de subdivision au niveau 0), sans quantités ;
+ * - un volume fermé sans équivalent devient un **ouvrage** (IP-4a) : volume exact, nom, classe et type déclarés, compté à
+ *   part ; une forme ouverte reste un maillage exact, sans quantités ;
  * - chaque objet de la Planche est compté **une seule fois** : repris, converti ou laissé (`CODES_OBJETS`) ;
  * - rien de ce qui décrit le site ne passe (`sansSite`) : seuls entrent les objets dont **toutes** les données sont
  *   connues et sans position (liste blanche), à toute profondeur de groupe ; terrain, limite, voisinage, gabarit et toute
@@ -23,8 +24,8 @@
  * - un dessin posé en coordonnées géographiques est refusé, car ses nombres révèlent sa position.
  */
 import {
-  applyStudioCommands, newStudioDocument, STUDIO_LIMITS, STUDIO_LIMITES_SCENES, studioMesh3d, surfaceNetteDalle,
-  type StudioCommand, type StudioDocument, type StudioPoint,
+  applyStudioCommands, newStudioDocument, STUDIO_LIMITS, STUDIO_LIMITES_OUVRAGES, STUDIO_LIMITES_SCENES, studioMesh3d, studioSuperpositions, studioVolumeSubdivision, surfaceNetteDalle,
+  type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
   CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
@@ -308,8 +309,8 @@ export function sansSite(m: Modele): { modele: Modele; site: number; ifc: number
 
 /** Codes du bilan qui comptent des **objets** de la Planche ; chaque objet visible de la racine relève d'un seul, ou de `aVerifier`. */
 export const CODES_OBJETS = {
-  repris: ["murs", "dalles", "poteaux"],
-  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-dalles", "formes-autres"],
+  repris: ["murs", "dalles", "poteaux", "ouvrages"],
+  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "ouvrages-dalles", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-dalles", "formes-autres"],
   absent: ["formes-refusees", "objets-traits", "objets-masques", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus"],
 } as const;
 
@@ -347,7 +348,6 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     elements.push({ commandes: l, nom: n.nom.trim(), lignes: [["repris", "niveaux"]] });
   }
   const lieu = (o: Occurrence | undefined) => (o?.niveau && connus.has(o.niveau) ? { layerId: calqueNiveau(o.niveau), niveauId: id(o.niveau) } : {});
-  const calqueDe = (o: Occurrence | undefined) => (o?.niveau && connus.has(o.niveau) ? { layerId: calqueNiveau(o.niveau) } : {});
   const vierge = newStudioDocument("conversion"), socle = contenants.length ? applyStudioCommands(vierge, contenants) : vierge;
   /** Commandes acceptées par le modèle Studio, et le document qui les porte ; null : refusées, rien n'est ajouté. */
   const essayer = (l: StudioCommand[]): StudioDocument | null => { try { return applyStudioCommands(socle, l); } catch { return null; } };
@@ -405,20 +405,36 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const escaliers = new Set([...Object.values(an?.escaliers ?? {}), ...Object.values(an?.escaliersV2 ?? {})].map((e) => (e as { occurrence?: Id }).occurrence));
   const toitures = new Set(Object.values(an?.toitures ?? {}).map((t) => (t as { occurrence?: Id }).occurrence));
   const NATURES: Readonly<Record<string, string>> = { IfcMember: "formes-lineaires", IfcPlate: "formes-plaques", IfcCovering: "formes-revetements" };
+  const ouvrages = new Map<Element, StudioCorpsFerme>();
   for (const g of objetsMailles) {
     const occ = g.id as Id, o = occurrences[occ];
     if (poses.has(occ) || !o) continue;
-    const classe = (m.definitions[o.definition]?.classeIfc as { classe?: string } | undefined)?.classe, cible = id(occ), corps = souder(g);
+    const declaree = m.definitions[o.definition]?.classeIfc as { classe?: string; type?: string } | undefined, classe = declaree?.classe, cible = id(occ), corps = souder(g);
     if (classe === "IfcColumn") {
       const s = sectionPoteau(corps);
       if (s && typer(occ, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "column", ...lieu(o), ...s } }], "poteaux")) continue;
     }
-    const forme = recoudre(corps), nom = nomDe(o);
-    const c: StudioCommand = { toolId: "studio.subdivision.creer", params: { id: cible, type: "surface-subdivision", ...calqueDe(o), sommets: forme.sommets, faces: forme.faces, niveau: 0 } };
-    if (!essayer([c])) { absent.nommer("formes-refusees", nom); continue; }
+    const forme = recoudre(corps), nom = nomDe(o), dalle = dallesEnForme.has(occ);
+    const poser = (ouvrage: StudioOuvrage | null): StudioCommand | null => {
+      const c: StudioCommand = { toolId: "studio.subdivision.creer", params: { id: cible, type: "surface-subdivision", ...lieu(o), ...(ouvrage ? { ouvrage } : {}), sommets: forme.sommets, faces: forme.faces, niveau: 0 } };
+      return essayer([c]) ? c : null;
+    };
+    // Ouvrage (IP-4a) : volume fermé, avec le nom, la classe et le type que la Planche déclare. La classe n'est jamais
+    // déduite du nom ; seule une dalle, dessinée comme telle dans la Planche, a la sienne.
+    const L = STUDIO_LIMITES_OUVRAGES, type = declaree?.type?.trim();
+    const ouvrage = poser({ nom: (nom || "Ouvrage sans nom").slice(0, L.nom), classe: classe ?? (dalle ? "IfcSlab" : null), type: type ? type.slice(0, L.type) : null });
+    const c = ouvrage ?? poser(null);
+    if (!c) { absent.nommer("formes-refusees", nom); continue; }
     poses.set(occ, cible);
-    const code = dallesEnForme.has(occ) ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres";
-    elements.push({ commandes: [c], prouve: prouve(o), nom, lignes: [["converti", code]] });
+    const lignes: Element["lignes"] = !ouvrage
+      ? [["converti", dalle ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres"]]
+      : dalle ? [["converti", "ouvrages-dalles"]] : [["repris", "ouvrages"], ...(classe ? [] : ([["repris", "ouvrages-sans-classe"]] satisfies Element["lignes"]))];
+    const element: Element = { commandes: [c], prouve: prouve(o), nom, lignes };
+    elements.push(element);
+    if (ouvrage) {
+      const forme = c.params as unknown as StudioSurfaceSubdivision;
+      ouvrages.set(element, { id: cible, sommets: forme.sommets, faces: forme.faces, volume: studioVolumeSubdivision(forme) ?? 0 });
+    }
   }
   absent.ajouter("objets-masques", Object.values(occurrences).filter((o) => o.masquee).length);
   absent.ajouter("objets-traits", Object.values(occurrences).filter((o) => !o.masquee && !parOccurrence.has(o.id)).length);
@@ -494,7 +510,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   if (an?.reglages?.emplacement) absent.ajouter("emplacement");
   if (an?.reglages?.pointDeBase) absent.ajouter("point-de-base");
 
-  // Noms de la Planche, pour nommer un ouvrage à son propriétaire (IP-2) : jamais copiés dans l'étude.
+  // Noms de la Planche, pour nommer un ouvrage à son propriétaire (IP-2) : l'étude ne garde que celui des ouvrages (IP-4a).
   const noms: Record<string, string> = {};
   for (const [occ, cible] of poses) { const nom = nomDe(occurrences[occ]); if (nom) noms[cible] = nom; }
   for (const w of Object.values(an?.murs ?? {})) for (const b of w.baies ?? []) if (b.repere?.trim()) noms[id(`${w.id}-${b.id}`)] = b.repere.trim();
@@ -507,12 +523,15 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const compter = (l: readonly Element[], c: typeof comptes) => { for (const e of l) for (const [section, code, ecart] of e.lignes) c[section].ajouter(code, 1, ecart); };
   const matieres = (l: readonly Element[]) => new Set(l.flatMap((e) => matieresPosees.get(e) ?? []));
   compter(office, comptes);
+  const superposes = (l: readonly Element[]) => studioSuperpositions(l.flatMap((e) => ouvrages.get(e) ?? [])).superpositions.length, enOffice = superposes(office);
+  repris.ajouter("ouvrages-superposes", enOffice);
   repris.ajouter("couleurs", matieres(office).size);
   converti.ajouter("couleurs-principales", principales);
   const compris = aVerifier.filter((e) => e.nom !== undefined);
   if (!compris.length) return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
   const enPlus = { repris: new Compte(), converti: new Compte(), absent: new Compte() };
   compter(aVerifier, enPlus);
+  enPlus.repris.ajouter("ouvrages-superposes", superposes(elements) - enOffice);
   enPlus.repris.ajouter("couleurs", matieres(elements).size - matieres(office).size);
   return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
     nombre: compris.length, volumes: compris.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length, objets: compterObjets(reste),

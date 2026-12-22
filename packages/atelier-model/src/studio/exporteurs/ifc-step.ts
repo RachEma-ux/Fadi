@@ -118,6 +118,8 @@ export interface StudioIfcSummary {
     /** Lot W3-B : poteaux, poutres, dalles (IfcColumn, IfcBeam, IfcSlab), présents seulement s’il y en a. */
     columns?: number; beams?: number; slabs?: number;
   };
+  /** Ouvrages (IP-4a) écrits dans leur classe déclarée, présent seulement s’il y en a. */
+  ouvrages?: number;
   /** Lot W3-B : niveaux écrits en `IfcBuildingStorey` (en plus du niveau de référence), présent seulement s’il y en a. */
   storeys?: number;
   /** Lot W3-B : définitions de composants (`IfcBuildingElementProxyType`) et occurrences (`IfcMappedItem`). */

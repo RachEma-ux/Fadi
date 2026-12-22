@@ -393,6 +393,8 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   const hote = useRef<HTMLDivElement>(null);
   const moteur = useRef<Moteur | null>(null);
   const cadre = useRef(false);
+  /** Objet à cadrer dès que le maillage le porte. */
+  const aCadrer = useRef<string | null>(null);
   const [indisponible, setIndisponible] = useState(false);
   // Moteur (TR-EX-056) : WebGL2 par défaut ; WebGPU demandé en option, repli WebGL2 déclaré avec sa raison (`moteur-3d.ts`).
   const [webgpuDemande, setWebgpuDemande] = useState(false);
@@ -927,6 +929,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     el.dataset.studioRenduReconstruits = String(bilans.reduce((n, b) => n + b.construits + b.lotsConstruits, 0));
     el.dataset.studioRenduConserves = String(bilans.reduce((n, b) => n + b.conserves, 0));
     el.dataset.studioRenduLots = String(m.rendus.contenu.taille.lots + m.rendus.architecture.taille.lots);
+    if (aCadrer.current !== null) cadrerDemande();
     if (!cadre.current && mesh !== MAILLAGE_VIDE) { cadrer(m, mesh); cadre.current = true; }
     else m.rendre();
   }, [mesh, assemble, version, selection, selectionArchitecture, indisponible, doc, mode]);
@@ -992,7 +995,17 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     setStatut("Scène rappelée : la vue suit son réglage, le modèle n’est pas modifié.");
   }
   function reglages() { return { nom: nomScene.trim() || prochainNomScene(doc), calques: calquesVue, mode }; }
+  /** Cadre un objet demandé d'un autre panneau (IP-4a) ; il attend, s'il le faut, que le maillage le porte. */
+  function cadrerDemande() {
+    const m = moteur.current, id = aCadrer.current, s = id === null ? undefined : mesh.subdivisions?.find((x) => x.id === id);
+    if (!m || !s) return;
+    aCadrer.current = null;
+    cadre.current = true;
+    const de = (f: (...v: number[]) => number) => ({ x: s.vertices.reduce((t, v) => f(t, v.x), s.vertices[0]!.x), y: s.vertices.reduce((t, v) => f(t, v.y), s.vertices[0]!.y), z: s.vertices.reduce((t, v) => f(t, v.z), s.vertices[0]!.z) });
+    cadrer(m, { ...mesh, bounds: { min: de(Math.min), max: de(Math.max) } });
+  }
   function visualisation(action: string) {
+    if (action.startsWith("cadrer:")) { aCadrer.current = action.slice("cadrer:".length); cadrerDemande(); return; }
     const m = moteur.current;
     const mutation = action !== "studio.scene.rappeler" && action !== "exporter-png" && action !== "illustration";
     if (mutation && !modifiable) { setErreur("Lecture seule : les scènes et les apparences ne se modifient pas ici."); return; }

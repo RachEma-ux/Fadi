@@ -40,7 +40,7 @@ type Nature = readonly [un: string, plusieurs: string, feminin?: true];
 const AUTRE: Nature = ["objet", "objets"];
 const NATURES: Readonly<Record<string, Nature>> = {
   wall: ["mur", "murs"], porte: ["porte", "portes", true], fenetre: ["fenêtre", "fenêtres", true], baie: ["ouverture", "ouvertures", true], slab: ["dalle", "dalles", true], column: ["poteau", "poteaux"],
-  beam: ["poutre", "poutres", true], ladder: ["échelle d’accès", "échelles d’accès", true], "surface-subdivision": ["forme", "formes", true], niveaux: ["niveau", "niveaux"], layers: ["calque", "calques"],
+  beam: ["poutre", "poutres", true], ladder: ["échelle d’accès", "échelles d’accès", true], "surface-subdivision": ["forme", "formes", true], ouvrage: ["ouvrage", "ouvrages"], niveaux: ["niveau", "niveaux"], layers: ["calque", "calques"],
   scene: ["scène", "scènes", true], appearance: ["couleur", "couleurs", true], polyline: ["contour", "contours"], text: ["texte", "textes"], line: ["trait", "traits"],
   dimensions: ["cote", "cotes", true], dimension: ["cote", "cotes", true],
 };
@@ -81,7 +81,7 @@ export function nommer(o: StudioObjetMaj): Morceau[] {
 
 const PROPRIETES: Readonly<Record<string, string>> = {
   thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", contour: "contour", holes: "vides",
-  points: "tracé", sommets: "forme", faces: "forme", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
+  points: "tracé", sommets: "forme", faces: "forme", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
   locked: "verrouillage", justification: "côté de référence", kind: "genre", hostId: "mur porteur", rotation: "rotation",
 };
 export const nomPropriete = (p: string): string => PROPRIETES[p] ?? "autre réglage";

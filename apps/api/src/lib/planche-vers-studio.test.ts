@@ -1,7 +1,7 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
   ajouterNiveau, collerDepuisInstantane, contexte, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
@@ -42,6 +42,24 @@ describe("convertirPlanche", () => {
     const dalle = doc.architecture?.find((x) => x.type === "slab");
     expect(dalle).toMatchObject({ thickness: 0.25, base: -0.25 });
     expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
+  });
+
+  it("un volume fermé devient un ouvrage : nom, classe et type déclarés, niveau, volume exact ; jamais une classe devinée", () => {
+    let m = maison();
+    const boite = (x: number, h: number) => { const p = (a: number, b: number, z: number) => v3(x + a, 20 + b, z); return [[p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)], [p(0, 0, h), p(1, 0, h), p(1, 1, h), p(0, 1, h)], [p(0, 0, 0), p(1, 0, 0), p(1, 0, h), p(0, 0, h)], [p(1, 0, 0), p(1, 1, 0), p(1, 1, h), p(1, 0, h)], [p(1, 1, 0), p(0, 1, 0), p(0, 1, h), p(1, 1, h)], [p(0, 1, 0), p(0, 0, 0), p(0, 0, h), p(0, 1, h)]].map((c) => [c]); };
+    const poser = (nom: string, x: number, h: number, faces = boite(x, h)) => { const g = creerGroupeDepuisFaces(m, faces, { nom, tolerance: 1e-6 }); m = g.modele; return g; };
+    const gc = poser("Garde-corps A", 0, 1), sans = poser("Garde-corps B", 5, 2);
+    poser("Garde-corps B bis", 5, 2);
+    poser("Tôle", 9, 1, boite(9, 1).slice(0, 5));
+    m = modifierDefinition(m, gc.definition, { classeIfc: { classe: "IfcRailing", type: "GC-1" } } as never).modele;
+    void sans;
+    const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
+    expect(["ouvrages", "ouvrages-sans-classe", "ouvrages-superposes"].map((c) => nombre(r.bilan.repris, c) + nombre(r.bilan.converti, c))).toEqual([3, 2, 1]);
+    expect(doc.subdivisions!.map((s) => s.ouvrage?.classe)).toEqual(["IfcRailing", null, null, undefined]);
+    const q = studioQuantitesOuvrages(doc)!;
+    expect(q.ouvrages.map((o) => [o.nom, Math.round(o.volume * 1e6) / 1e6])).toEqual([["Garde-corps A", 1], ["Garde-corps B", 2], ["Garde-corps B bis", 2]]);
+    expect(q.superpositions).toMatchObject([{ etendue: "entier" }]);
+    expect(r.bilan.converti.some((l) => l.code.startsWith("formes-"))).toBe(true);
   });
 
   it("rend les mêmes commandes pour la même Planche, et des identifiants propres à chaque préfixe", () => {
@@ -503,7 +521,7 @@ describe("convertirPlanche", () => {
     });
   });
 
-  it("vides de dalle qui se touchent : réunis au volume exact, ou dalle en forme avec son motif, jamais une dalle fausse", () => {
+  it("vides de dalle qui se touchent : réunis au volume exact, ou ouvrage au volume exact, jamais une dalle fausse", () => {
     const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
     const avec = (...vides: ReturnType<typeof carre>[]): Modele => {
       const m = oui(poserDalle(modeleVide(), carre(0, 0, 10), [carre(1, 1, 2), carre(6, 6, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
@@ -520,7 +538,7 @@ describe("convertirPlanche", () => {
     expect((ouvrir(bord).architecture![0] as { contour: unknown[] }).contour).toHaveLength(8);
     const coin = pret(convertirPlanche(avec(carre(1, 1, 2), carre(3, 3, 2)), "pl-a"));
     expect(ouvrir(coin).architecture ?? []).toEqual([]);
-    expect(nombre(coin.bilan.converti, "formes-dalles")).toBe(1);
+    expect(nombre(coin.bilan.converti, "ouvrages-dalles")).toBe(1);
   });
 
   it("refuse comme vide une Planche qui ne contient que le site", () => {

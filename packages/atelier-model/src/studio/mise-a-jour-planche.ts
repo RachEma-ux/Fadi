@@ -81,7 +81,7 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
   const decrire = (cle: string): StudioObjetMaj => {
     const x = C.get(cle) ?? S.get(cle) ?? B.get(cle) ?? {}, id = idDe(cle), tous = [C, S, B];
     const trouver = (k: string) => tous.map((m) => m.get(k)).find((v) => v !== undefined);
-    const nomDe = (i: string, o: Item | undefined): string | null => noms[i] ?? (typeof o?.name === "string" ? o.name : typeof o?.nom === "string" ? o.nom : null);
+    const nomDe = (i: string, o: Item | undefined): string | null => noms[i] ?? (estObjet(o?.ouvrage) && typeof o.ouvrage.nom === "string" ? o.ouvrage.nom : typeof o?.name === "string" ? o.name : typeof o?.nom === "string" ? o.nom : null);
     const visee = estObjet(x.target) && typeof x.target.id === "string" ? x.target.id : typeof x.cibleId === "string" ? x.cibleId : null;
     const porteur = typeof x.hostId === "string" ? `architecture:${x.hostId}` : visee === null ? null : tous.flatMap((m) => [...m.keys()]).find((k) => idDe(k) === visee) ?? null;
     const lieu = porteur ? trouver(porteur) : x, niveau = typeof lieu?.niveauId === "string" ? trouver(`niveaux:${lieu.niveauId}`) : undefined;
@@ -114,6 +114,7 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
 function typeDe(cle: string, x: Item): string {
   const famille = cle.slice(0, cle.indexOf(":"));
   if (x.type === "opening") return x.kind === "porte" || x.kind === "fenetre" ? x.kind : "baie";
+  if (x.type === "surface-subdivision" && estObjet(x.ouvrage)) return "ouvrage";
   return typeof x.type === "string" ? x.type : famille;
 }
 

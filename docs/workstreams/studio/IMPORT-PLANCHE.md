@@ -71,3 +71,24 @@ Aucune migration. La copie de référence est retrouvée dans l'historique (comm
 ### Preuves
 
 `packages/atelier-model/src/studio/mise-a-jour-planche.test.ts`, `apps/api/src/routes/studio-planche-maj.test.ts` (base simulée), `apps/web/src/modules/studio/import/maj-planche.test.ts`, étapes 7a à 7n de la recette.
+
+## IP-4a — Ouvrages
+
+Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, ni une baie, ni un escalier arrive dans Studio comme **« Ouvrage »** : volume exact, nom, classe IFC déclarée et type écrits à la source. C'est une surface de subdivision au niveau 0 qui porte la déclaration `ouvrage` (`packages/atelier-model/src/studio/objets-3d/ouvrages.ts`).
+
+### Règles
+
+- La classe n'est jamais proposée ni déduite du nom : sans classe à la source, « Classe non déclarée ».
+- Le type écrit à la main reste un texte. Une « Réservation » ne perce pas les dalles ; elle n'est comptée comme vide que si la Planche la déclare ainsi.
+- La règle d'origine IFC d'IP-1b s'applique aussi aux ouvrages.
+- Quantités : les ouvrages sont comptés à part, jamais dans les totaux des murs, dalles et poteaux. Un total par classe ; aucun total pour « Objet générique », détaillé par type déclaré. Un volume que la source dit « estimé » garde la mention, jusque dans le total de sa classe.
+- Superpositions entre ouvrages (`superpositions.ts`) : volume commun calculé sur les faces, signalé à partir de 0,001 m³ et de 1 % du plus petit volume. Au-delà du plafond de calcul (1 000 000 de couples de faces par paire, 5 000 000 en tout), la paire est « Non évalué », jamais « aucune superposition ». Rien n'est corrigé ni déduit.
+
+### Limites
+
+- Les superpositions entre un ouvrage et un mur, une dalle ou un poteau ne sont pas cherchées.
+- Un volume ouvert ou retourné n'est pas un ouvrage : il reste une forme, sans volume compté.
+
+### Preuves
+
+`packages/atelier-model/src/studio/ouvrages.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/quantites/csv-quantites.test.ts`, étapes 3b, 3c et 8a à 8c de la recette.
