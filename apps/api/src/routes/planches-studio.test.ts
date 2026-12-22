@@ -5,6 +5,8 @@ import { ajouterRectangle, modeleVide, poserMurs, v3 } from "@parcours/sandbox-p
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { STUDIO_CONTRAT_ENTETE } from "../lib/studio-contrats.js";
+import { CONTRAT_PLANCHE_IMPORT, CONTRAT_PLANCHES_LISTER } from "./planches-studio.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -34,7 +36,14 @@ describe("Planches lues par Studio — /studio/api/planches", () => {
     expect(liste.headers["cache-control"]).toBe("private, no-store");
     expect(liste.body.planches.map((p: { id: string; vide: boolean; niveaux: number }) => [p.id, p.vide, p.niveaux]).sort()).toEqual([["p1", false, 0], ["p2", true, 0]]);
 
+    expect(liste.headers[STUDIO_CONTRAT_ENTETE.toLowerCase()]).toBe(CONTRAT_PLANCHES_LISTER.id);
+    expect(CONTRAT_PLANCHES_LISTER.reponse!.safeParse(liste.body).error).toBeUndefined();
+    // Une version de contrat que la route ne sert pas est refusée avant toute lecture.
+    await a.get("/studio/api/planches/p1/import").set(STUDIO_CONTRAT_ENTETE, "studio-api-planche-import/9").expect(400);
+
     const r = await a.get("/studio/api/planches/p1/import").expect(200);
+    expect(r.headers[STUDIO_CONTRAT_ENTETE.toLowerCase()]).toBe(CONTRAT_PLANCHE_IMPORT.id);
+    for (const id of ["p1", "p2"]) expect(CONTRAT_PLANCHE_IMPORT.reponse!.safeParse((await a.get(`/studio/api/planches/${id}/import`)).body).error, id).toBeUndefined();
     expect(r.headers["cache-control"]).toBe("private, no-store");
     expect(r.body).toMatchObject({ statut: "pret", convertisseur: "planche-studio/1", planche: { id: "p1", nom: "Maison", version: 1 }, objets: 1 });
     expect(r.body.empreinteSha256).toMatch(/^[0-9a-f]{64}$/);

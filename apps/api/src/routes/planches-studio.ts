@@ -9,27 +9,50 @@
  *                       commandes, objets, bilan }, ou { planche, convertisseur, statut: "refuse", motif } ;
  *                      Planche absente **ou d'un autre compte** → 404, sans distinction.
  *
+ * Routes **du compte**, hors de `/projects/:projectId/studio` : la matrice des droits X.2-02 et l'inventaire G1-03, qui
+ * jugent des rôles d'un projet, ne les portent pas (d'où le nom du fichier). Leur droit est la propriété de la Planche ;
+ * leurs contrats versionnés sont déclarés ici et vérifiés par `planches-studio.test.ts`.
+ *
  * Le propriétaire seul importe sa Planche. La réponse ne porte ni Emplacement, ni point de base, ni parcelle
  * (`lib/planche-vers-studio.ts`).
  */
 import { createHash } from "node:crypto";
 import { Router, type Response } from "express";
 import { IDENTIFIANT_PLANCHE, lireModelePlanche } from "@parcours/sandbox-planche-model";
+import { z } from "zod";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { CONVERTISSEUR_PLANCHE, convertirPlanche } from "../lib/planche-vers-studio.js";
+import { avecContrat, contratRoute } from "../lib/studio-contrats.js";
 
 interface Ligne { id: string; nom: string; version: number; modifie_le: Date }
 const fiche = (l: Ligne) => ({ id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() });
 const sha256 = (texte: string): string => createHash("sha256").update(texte).digest("hex");
 
-export const studioPlanchesRouter = Router();
-studioPlanchesRouter.use(requireAuth);
-studioPlanchesRouter.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
+const ficheReponse = { id: z.string(), nom: z.string(), version: z.number().int(), enregistreeLe: z.string() };
+const ligneBilan = z.strictObject({ code: z.string(), nombre: z.number().int(), noms: z.array(z.string()).optional(), ecart: z.number().optional() });
+export const CONTRAT_PLANCHES_LISTER = contratRoute({
+  id: "studio-api-planches-lister/1", routes: ["GET /studio/api/planches"], objet: "Planches enregistrées sur le compte, sans leur contenu.",
+  entree: "Aucune.", statuts: [200], corps: "json", reponse: z.strictObject({ planches: z.array(z.strictObject({ ...ficheReponse, niveaux: z.number().int(), vide: z.boolean() })) }),
+});
+const enteteReponse = { planche: z.strictObject(ficheReponse), convertisseur: z.literal(CONVERTISSEUR_PLANCHE) };
+export const CONTRAT_PLANCHE_IMPORT = contratRoute({
+  id: "studio-api-planche-import/1", routes: ["GET /studio/api/planches/:id/import"], objet: "Copie d'une Planche du compte en commandes Studio, avec son bilan ; sans position.",
+  entree: "`id` : identifiant de la Planche.", statuts: [200], corps: "json",
+  reponse: z.discriminatedUnion("statut", [
+    z.strictObject({ ...enteteReponse, statut: z.literal("refuse"), motif: z.string() }),
+    z.strictObject({ ...enteteReponse, statut: z.literal("pret"), empreinteSha256: z.string().regex(/^[0-9a-f]{64}$/), commandes: z.array(z.looseObject({ toolId: z.string() })), objets: z.number().int(),
+      bilan: z.strictObject({ repris: z.array(ligneBilan), converti: z.array(ligneBilan), absent: z.array(ligneBilan) }) }),
+  ]),
+});
+
+export const planchesStudioRouter = Router();
+planchesStudioRouter.use(requireAuth);
+planchesStudioRouter.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
 
 const introuvable = (res: Response) => void res.status(404).json({ error: "not_found", message: "Planche introuvable." });
 
-studioPlanchesRouter.get("/", async (req, res) => {
+planchesStudioRouter.get("/", avecContrat(CONTRAT_PLANCHES_LISTER), async (req, res) => {
   const r = await pool.query<Ligne & { niveaux: number; vide: boolean }>(
     `SELECT id, nom, version, modifie_le,
        (SELECT count(*)::int FROM jsonb_object_keys(CASE jsonb_typeof(modele #> '{annotations,niveaux}') WHEN 'object' THEN modele #> '{annotations,niveaux}' ELSE '{}'::jsonb END)) AS niveaux,
@@ -38,7 +61,7 @@ studioPlanchesRouter.get("/", async (req, res) => {
   res.json({ planches: r.rows.map((l) => ({ ...fiche(l), niveaux: l.niveaux, vide: l.vide })) });
 });
 
-studioPlanchesRouter.get("/:id/import", async (req, res) => {
+planchesStudioRouter.get("/:id/import", avecContrat(CONTRAT_PLANCHE_IMPORT), async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
   const l = (await pool.query<Ligne & { modele: unknown }>(

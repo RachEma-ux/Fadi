@@ -294,7 +294,9 @@ describe("convertirPlanche", () => {
       const colle = collerDepuisInstantane(vide, e, ids, v3(1, 0, 0)).modele;
       attendre(grouper(colle, nus(colle), { nom: "Forme" }).modele, base, 0, /objets-site/);
       const site = poserTerrainSite(base, [[[v3(-61.616, 71.717, 1.919), v3(-31, 71.717, 1.919), v3(-31, 99, 1.919)]]], { pas: 5, source: "fictive", emprise: "e" } as never, "Terrain").modele;
-      const s = eclater(site, trouver(site, "Terrain").id).modele;
+      // Le terrain est posé verrouillé : son propriétaire le déverrouille avant de l'éclater.
+      const pose = trouver(site, "Terrain"), libre = { ...site, racine: { ...site.racine, occurrences: { ...site.racine.occurrences, [pose.id]: { ...pose, verrouille: false } } } };
+      const s = eclater(libre, pose.id).modele;
       attendre(grouper(s, nus(s), { nom: "Forme" }).modele, base, 0, /objets-site/);
     });
 

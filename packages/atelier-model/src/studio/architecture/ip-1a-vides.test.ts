@@ -261,13 +261,14 @@ describe("IP-1a · échanges : IFC, relecture et SVG (fiche § 1 et § 4.5)", ()
     expect(ifc).toMatch(/'Volume',\$,IFCVOLUMEMEASURE\(5\.6\d*\)/);
   });
 
-  it("relue par Studio, une dalle percée n'est jamais une dalle pleine : conservée non native avec son motif", () => {
-    const lecture = lireIfcStudio(exportStudioIfc(avec(structure(dalle([VIDE_1]))), META));
+  it("relue par Studio, une dalle percée garde ses vides : jamais une dalle pleine, rien de conservé non natif", () => {
+    const source = dalle([VIDE_1]), lecture = lireIfcStudio(exportStudioIfc(avec(structure(source)), META));
     const creees = lecture.commandes.filter((c) => c.toolId === "studio.structure.element").map((c) => c.params as StudioSlab);
-    expect(creees.filter((e) => e.type === "slab" && !e.holes?.length)).toEqual([]);
-    const conservee = lecture.commandes.filter((c) => c.toolId === "studio.nonnatif.conserver").map((c) => c.params as { origine: { entite: string; nom: string }; raison: string; detail?: string })
-      .find((c) => c.origine.entite === "IfcSlab" && c.origine.nom === "d1");
-    expect(conservee).toMatchObject({ raison: "representation-non-interpretable", detail: "IfcArbitraryProfileDefWithVoids" });
+    expect(creees).toHaveLength(1);
+    expect(creees[0]).toMatchObject({ id: source.id, type: "slab", thickness: source.thickness, base: source.base });
+    expect(creees[0]!.holes).toHaveLength(1);
+    expect(metreStructurel(creees[0]!).volume).toBeCloseTo(metreStructurel(source).volume!, 9);
+    expect(lecture.commandes.filter((c) => c.toolId === "studio.nonnatif.conserver")).toEqual([]);
   });
 
   it("SVG : le vide est dessiné ; IFC et SVG d'une dalle sans vide inchangés (empreintes de la tête S2 + S3)", () => {
