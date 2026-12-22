@@ -22,6 +22,7 @@ import { api, type HarmonieProposalStatus, type ParcoursFieldValue } from "../li
 import { adoptStep, canReplayFieldConflict, clearConflict, MUTATION_KEYS, recordConflictRetryFailure, type DecideVars, type StepPatchVars, type SyncConflict } from "../lib/mutations";
 import type { LotEnAttente } from "@parcours/atelier-model";
 import { deciderLot, useFileAtelier } from "../modules/atelier/bus/etat-projet";
+import { phraseAction } from "../modules/atelier/bus/phrase-action";
 import { useOnline, useReachable, useSyncConflicts } from "./SyncIndicator";
 import { useProjectAccess } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
@@ -167,7 +168,7 @@ function ModelConflictItem({ projectId, c, access, canWrite, saved }: { projectI
   const motif = c.detail && typeof c.detail["message"] === "string" ? (c.detail["message"] as string) : c.detail && Array.isArray(c.detail["conflits"]) ? ((c.detail["conflits"] as { motif?: string }[])[0]?.motif ?? "") : "";
   return (
     <li data-conflict={c.enveloppe.requestId} data-kind="modele">
-      <b>Atelier · {c.enveloppe.label || "lot de commandes"}</b> · {new Date(c.creeA).toLocaleString(LOCALE)} — {c.etat === "conflit" ? "ne s’applique plus sur la version du serveur" : "refusé par le serveur"}
+      <b>Atelier · {phraseAction(c.enveloppe.label, c.enveloppe.commands) || "lot de commandes"}</b> · {new Date(c.creeA).toLocaleString(LOCALE)} — {c.etat === "conflit" ? "ne s’applique plus sur la version du serveur" : "refusé par le serveur"}
       {motif ? ` (${motif})` : ""}. {saved ? "Le lot est conservé sur cet appareil." : "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée."}
       <span className="conflict-actions">
         <button type="button" className="button-secondary" disabled={busy} onClick={() => void decide("abandonner")}>

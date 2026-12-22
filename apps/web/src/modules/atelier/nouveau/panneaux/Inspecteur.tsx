@@ -22,6 +22,7 @@ import { FicheReseau, FicheSupportReseau, OutilConnexionReseau, OutilEquipementR
 import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInstallationChantier, OutilMurRideau, OutilPlafond, OutilRampe, OutilReservation, OutilSurfaceLibre, OutilTerrain } from "./BatimentP2";
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
+import { phraseAction } from "../../bus/phrase-action";
 import { NoyauAscenseur } from "./NoyauAscenseur";
 
 export interface PropsInspecteur {
@@ -909,7 +910,7 @@ function HistoriqueObjet({ projectId, objetId }: { projectId: string; objetId: s
         <ol>
           {historique.data.entrees.map((h) => (
             <li key={h.journalId} data-historique={h.action}>
-              <strong>{ACTIONS[h.action]}</strong> · {h.label} <span className="nav-detail">r{h.revision} · {new Date(h.date).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}{h.auteur ? ` · ${h.auteur}` : ""}{h.successeurs.length ? ` · remplacé par ${h.successeurs.join(", ")}` : ""}</span>
+              <strong>{ACTIONS[h.action]}</strong> · {phraseAction(h.label)} <span className="nav-detail">r{h.revision} · {new Date(h.date).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}{h.auteur ? ` · ${h.auteur}` : ""}{h.successeurs.length ? ` · remplacé par ${h.successeurs.join(", ")}` : ""}</span>
             </li>
           ))}
         </ol>

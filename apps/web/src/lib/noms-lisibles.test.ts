@@ -11,6 +11,13 @@ describe("noms-lisibles : aucun nom interne montré à une personne", () => {
     ["operandes[0].extrusion.hauteur", "Hauteur (opérande 1)", "Height (operand 1)"],
     ["exigences[2].libelle", "Libellé (exigence 3)", "Label (requirement 3)"],
     ["walls[0]", "Mur 1", "Wall 1"],
+    ["brep", "Volume exact", "Exact solid"],
+    ["surface.degreU", "Degré de la surface en U", "Surface degree in U"],
+    ["surface.degreV", "Degré de la surface en V", "Surface degree in V"],
+    ["decalageBase", "Décalage de la base", "Base offset"],
+    ["epaisseurPalier", "Épaisseur du palier", "Landing thickness"],
+    ["lignes", "Lignes", "Rows"],
+    ["rayonExterieur", "Rayon extérieur", "Outer radius"],
     ["systemeProjet.versions[1].origine.x", "Origine, x (version 2)", "Origin, x (version 2)"],
     ["modele.restrictions", "Restrictions d’utilisation", "Usage restrictions"],
   ])("%s", (chemin, fr, en) => {
@@ -18,7 +25,7 @@ describe("noms-lisibles : aucun nom interne montré à une personne", () => {
     expect(nomLisible(chemin, "en")).toBe(en);
   });
 
-  it.each(["degreU", "objets[3].hauteur", "__proto__", "constructor", "exigences[0]..libelle", "Poteau refusé"])("%s : nom inconnu, rien n'est inventé", (chemin) => {
+  it.each(["paramètreInconnu", "cleInconnue", "objets[3].hauteur", "__proto__", "constructor", "exigences[0]..libelle", "Poteau refusé"])("%s : nom inconnu, rien n'est inventé", (chemin) => {
     expect(nomLisible(chemin, "fr")).toBeNull();
   });
 

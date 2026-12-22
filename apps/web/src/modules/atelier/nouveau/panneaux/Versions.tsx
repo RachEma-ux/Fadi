@@ -17,6 +17,7 @@ import type { DifferenceModeles, ModeleAtelier } from "@parcours/atelier-model";
 import { libelleCleReservation, accord } from "@parcours/atelier-model";
 import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { phraseAction } from "../../bus/phrase-action";
 import { etatUi } from "../etat-ui";
 import { LOCALE } from "../../../../lib/i18n";
 import { texteLisible } from "../../../../lib/noms-lisibles";
@@ -227,7 +228,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
               <p>
                 {accord(miseAJour.lots.length, "lot du tronc à reprendre", "lots du tronc à reprendre")} (révision {miseAJour.tronc.revision}, depuis {miseAJour.tronc.depuis === "derniere-mise-a-jour" ? "la dernière mise à jour" : "la bifurcation"}) : {accord(miseAJour.affectes.crees.length, "création")}, {accord(miseAJour.affectes.modifies.length, "modification")}, {accord(miseAJour.affectes.supprimes.length, "suppression")} ; {accord(miseAJour.variante.lotsPropres, "lot propre à la variante.", "lots propres à la variante.")}
               </p>
-              {!miseAJour.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {miseAJour.rejeu.lot} » — {miseAJour.rejeu.message}</p>}
+              {!miseAJour.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {phraseAction(miseAJour.rejeu.lot)} » — {miseAJour.rejeu.message}</p>}
               {miseAJour.conflits.length > 0 && (
                 <>
                   <p className="ver-erreur">{accord(miseAJour.conflits.length, "conflit")} : objet modifié dans la variante et dans le tronc.</p>
@@ -265,14 +266,14 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
               <p>
                 {accord(fusion.lots.length, "lot à rejouer sur le tronc", "lots à rejouer sur le tronc")} (révision {fusion.tronc.revision}, {accord(fusion.tronc.lotsDepuisBifurcation, "lot du tronc", "lots du tronc")} depuis {fusion.tronc.depuis === "derniere-fusion" ? "la dernière fusion" : "la bifurcation"}{fusion.dejaFusionnes ? ` ; ${accord(fusion.dejaFusionnes, "lot déjà fusionné", "lots déjà fusionnés")}` : ""}) : {accord(fusion.affectes.crees.length, "création")}, {accord(fusion.affectes.modifies.length, "modification")}, {accord(fusion.affectes.supprimes.length, "suppression")}.
               </p>
-              {!fusion.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {fusion.rejeu.lot} » — {fusion.rejeu.message}</p>}
+              {!fusion.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {phraseAction(fusion.rejeu.lot)} » — {fusion.rejeu.message}</p>}
               {fusion.conflits.length > 0 && (
                 <>
                   <p className="ver-erreur">{accord(fusion.conflits.length, "conflit")} : objet modifié dans le tronc et dans la variante.</p>
                   <ul className="ver-conflits">
                     {fusion.conflits.map((c) => (
                       <li key={c.objetId}>
-                        {c.objetId} <span className="nav-detail">tronc : « {c.tronc.label} » r{c.tronc.revision} · variante : « {c.variante.label} »</span>
+                        {c.objetId} <span className="nav-detail">tronc : « {phraseAction(c.tronc.label)} » r{c.tronc.revision} · variante : « {phraseAction(c.variante.label)} »</span>
                       </li>
                     ))}
                   </ul>

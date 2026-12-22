@@ -43,7 +43,7 @@ export interface InstantaneClient {
   chargement: EtatChargement;
   erreur: string | null;
   lots: LotEnAttente[];
-  journal: EntreeJournal[];
+  journal: (EntreeJournal & { types?: string[] })[];
   /** Dernier résultat d'un lot (effets renvoyés par le serveur ou calculés localement). */
   dernierEffets: Effets | null;
   envoiEnCours: boolean;
@@ -494,8 +494,9 @@ export class AtelierClient {
   }
 }
 
-function versJournal(e: AtelierJournalEntry): EntreeJournal {
-  return { id: e.id, kind: e.kind, requestId: e.requestId, label: e.label, baseRevision: e.baseRevision, resultRevision: e.resultRevision, inverseOf: e.inverseOf, inverse: e.inverse };
+function versJournal(e: AtelierJournalEntry): EntreeJournal & { types: string[] } {
+  const types = [...new Set((e.commands ?? []).map((c) => (c as { type?: unknown } | null)?.type).filter((t): t is string => typeof t === "string"))];
+  return { types, id: e.id, kind: e.kind, requestId: e.requestId, label: e.label, baseRevision: e.baseRevision, resultRevision: e.resultRevision, inverseOf: e.inverseOf, inverse: e.inverse };
 }
 
 const clients = new Map<string, AtelierClient>();
