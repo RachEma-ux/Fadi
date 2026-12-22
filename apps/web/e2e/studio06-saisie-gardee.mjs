@@ -23,7 +23,7 @@ const L = {
     reprise: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`,
     repriseEnCours: "Reprise en cours… La saisie est bloquée jusqu’à la fin de la reprise.",
     conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.",
-    conflitTitre: "Conflit d’enregistrement", reprendre: "Reprendre l’autre version", remplacer: "Garder celle-ci",
+    conflitTitre: "Conflit d’enregistrement", reprendre: "Reprendre l’autre version", remplacer: "Garder ma saisie",
     conflitDetail: (n) => `Révision ${n}, enregistrée le 22.12.2026 à 12 h 45 par vous, depuis un autre onglet ou un autre appareil.`,
     conflitParties: "Sections modifiées : cadre de l’étude, sources",
     conflitCadre: "Sections modifiées : cadre de l’étude",
@@ -44,7 +44,7 @@ const L = {
     reprise: (n, r) => `Revision ${n} created from revision ${r}.`,
     repriseEnCours: "Starting again… Editing is blocked until it is done.",
     conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.",
-    conflitTitre: "Save conflict", reprendre: "Take the other version", remplacer: "Keep this one",
+    conflitTitre: "Save conflict", reprendre: "Take the other version", remplacer: "Keep my input",
     conflitDetail: (n) => `Revision ${n}, saved on 22.12.2026 12:45 by you, from another tab or device.`,
     conflitParties: "Changed sections: study framework, sources",
     conflitCadre: "Changed sections: study framework",
@@ -327,7 +327,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.deepEqual(repris.scenarios[0].postes.map((x) => x.id), ["p1"]);
 
   // Conflit : un autre onglet enregistre entre-temps. Rien n'est enregistré avant le choix ; l'écran dit quelle révision,
-  // quand, et quelles sections diffèrent. « Garder celle-ci » écrit sur cette révision.
+  // quand, et quelles sections diffèrent. « Garder ma saisie » écrit sur cette révision.
   await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
   const ailleurs = (perimetreAilleurs, sources) => etat.versions.push({ etude: { ...structuredClone(etat.versions.at(-1).etude), perimetre: perimetreAilleurs, sources }, le: "2026-12-22T11:45:00Z" });
   ailleurs("Modifié dans un autre onglet", []);

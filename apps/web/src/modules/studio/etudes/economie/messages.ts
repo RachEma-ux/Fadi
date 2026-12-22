@@ -87,7 +87,7 @@ export const MESSAGES_CADRE = {
   conflitChoix: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.",
   conflitTitre: "Conflit d’enregistrement",
   reprendreAutre: "Reprendre l’autre version",
-  garderCelleCi: "Garder celle-ci",
+  garderMaSaisie: "Garder ma saisie",
   versionReprise: "Version enregistrée entre-temps reprise ; vos changements non enregistrés sont abandonnés.",
   repriseEnCours: "Reprise en cours… La saisie est bloquée jusqu’à la fin de la reprise.",
   echecGarde: "Enregistrement impossible. Votre saisie est gardée.",

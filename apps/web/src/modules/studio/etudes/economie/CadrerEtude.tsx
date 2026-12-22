@@ -555,7 +555,7 @@ export function useEtudeEconomique() {
   const intacte = () => controle.etat().envois.length === 0 && empreinteDe(controle.etat().saisie) === empreinteDe(controle.etat().base);
 
   const enregistrer = useCallback(async () => {
-    // Conflit en attente : la personne choisit d'abord (« Reprendre l’autre version » ou « Garder celle-ci »).
+    // Conflit en attente : la personne choisit d'abord (« Reprendre l’autre version » ou « Garder ma saisie »).
     if (conflitEnAttente.current || enReprise.current) return;
     const e0 = controle.etat().saisie;
     // Rattachement de la tête lue (à jour dès « Garder ma saisie », avant le rendu suivant) : une étude rattachée le reste.
@@ -801,7 +801,7 @@ export function ConflitEnregistrement({ conflit, reprendre, remplacer }: { confl
       <p translate="no" data-studio-conflit-parties>{parties ? gabaritValeurs(T.conflitParties, parties) : T.conflitAucune}</p>
       <div className="studio-economie-actions">
         <button type="button" onClick={reprendre} data-studio-conflit-reprendre>{M.reprendreAutre}</button>
-        <button type="button" className="studio-bouton-principal" onClick={remplacer} data-studio-conflit-remplacer>{M.garderCelleCi}</button>
+        <button type="button" className="studio-bouton-principal" onClick={remplacer} data-studio-conflit-remplacer>{M.garderMaSaisie}</button>
       </div>
     </section>
   );

@@ -128,7 +128,7 @@ describe("Saisie gardée · conflit d'enregistrement", () => {
     expect(html).toContain("Révision 7, enregistrée le 22.12.2026 à 12 h 45 par vous, depuis un autre onglet ou un autre appareil.");
     expect(html).toContain("Sections modifiées : cadre de l’étude, sources");
     expect(html).toContain("Reprendre l’autre version");
-    expect(html).toContain("Garder celle-ci");
+    expect(html).toContain("Garder ma saisie");
     expect(html).toMatch(/translate="no" data-studio-conflit-detail/);
   });
   it("sans date relue ni section différente, ne l'invente pas", () => {
