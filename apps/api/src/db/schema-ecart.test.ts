@@ -58,6 +58,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_matieres_textures",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
+  // T11-1 (migration 0121) : fournisseurs de fonds de carte et leurs secrets scellés, en SQL brut.
+  "public.fournisseurs_carte", "public.fournisseurs_carte_secrets",
   "public.sandbox_classification_tables",
   // F16, lot 5 (migration 0018) : ensembles d'exigences BIM importés par l'administrateur.
   "public.sandbox_exigences_ensembles",
@@ -121,6 +123,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.studio05_representations", "public.studio05_resultats",
   // ASP-L14b (migration 0117) : publications figées ; ASP-L14c (0118) : décisions K5.
   "public.studio05_publications", "public.studio05_decisions_k5",
+  // ASP-L11 (migration 0125) : reçus figés des scénarios Sandbox et Dessin rattachés à une révision d’étude.
+  "public.studio05_scenarios",
   // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.
   "public.studio06_etudes", "public.studio06_etudes_sources", "public.studio06_etudes_versions", "public.studio06_publications", "public.studio06_decisions_k5",
   // P01 : versions privées du Portfolio d’un dossier Parcours.

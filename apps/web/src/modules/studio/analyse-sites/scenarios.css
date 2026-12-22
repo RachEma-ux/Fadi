@@ -1,0 +1,78 @@
+.analyse-sites .as-scenarios {
+  border: 1px solid var(--line);
+  margin-top: .75rem;
+}
+
+.analyse-sites .as-scenarios > summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .15rem .75rem;
+  align-items: baseline;
+  padding: .6rem .75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-scenarios > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-scenarios > summary > svg {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--acc);
+}
+
+.analyse-sites .as-scenarios[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.analyse-sites .as-scenarios-titre {
+  font-weight: 600;
+}
+
+.analyse-sites .as-scenarios-ligne {
+  grid-column: 2;
+  opacity: .75;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analyse-sites .as-scenarios > :not(summary) {
+  margin: 0 .75rem .75rem;
+}
+
+.analyse-sites .as-scenarios fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-scenarios fieldset > :is(p, button, legend) {
+  grid-column: 1 / -1;
+}
+
+.analyse-sites .as-scenarios label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-scenarios select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Le tableau défile dans la section sans élargir les fieldsets parents (largeur minimale nulle). */
+.analyse-sites .as-scenarios > .as-profile-table {
+  width: 0;
+  min-width: calc(100% - 1.5rem);
+}
+
+.analyse-sites .as-scenarios td {
+  white-space: nowrap;
+}

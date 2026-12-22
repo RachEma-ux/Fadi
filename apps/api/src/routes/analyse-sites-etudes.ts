@@ -2,21 +2,33 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import {
   avecContextesGeoData,
+  IntentionComparaisonSchema,
   lireConfigurationStudio05,
   RevisionEtudeSchema,
   selectionDuContexteStudio05,
   SelectionContexteStudio05Schema,
   SiteContextSchema,
+  type ApercuVariantes,
   type ConfigurationStudio05,
+  type IntentionComparaison,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
+import {
+  SceauComparaisonStudio05Schema,
+  relireComparaisonStudio05,
+  scellerComparaisonStudio05,
+  type SceauComparaisonStudio05,
+} from "../lib/studio05-comparaison.js";
+import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
+import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { scenariosEtudesStudio05 } from "./studio05-scenarios.js";
 
 export const studio05Router = Router();
 studio05Router.use((_req, res, next) => {
@@ -24,11 +36,15 @@ studio05Router.use((_req, res, next) => {
   next();
 });
 studio05Router.use(requireAuth);
+// ASP-L11 : reçus de scénarios Sandbox et Dessin d’une révision enregistrée (/:id/scenarios).
+studio05Router.use(scenariosEtudesStudio05);
 
+const autoriteVariantes = autoriteVariantesStudio05();
+const schemaRevisionComparaison = "studio05-revision-comparaison/1";
 const configuration = z.custom<ConfigurationStudio05>(value => {
   try {
-    lireConfigurationStudio05(value);
-    return true;
+    const brouillon = lireConfigurationStudio05(value);
+    return !Object.hasOwn(brouillon, "comparaison") && !Object.hasOwn(brouillon, "schemaBrouillon");
   } catch {
     return false;
   }
@@ -38,13 +54,17 @@ const sources = z.array(RevisionEtudeSchema)
   .default([]);
 const revisionPositive = z.int().positive().max(2147483647);
 const selectionContexte = SelectionContexteStudio05Schema.nullable().optional();
-const creation = z.strictObject({ creationId: z.uuid(), configuration, sources, selectionContexte });
+const intentionComparaison = IntentionComparaisonSchema.nullable().optional();
+const creation = z.strictObject({
+  creationId: z.uuid(), configuration, sources, selectionContexte, comparaison: intentionComparaison,
+});
 const modification = z.strictObject({
   requestId: z.uuid(),
   expectedRevision: revisionPositive,
   configuration,
   sources,
   selectionContexte,
+  comparaison: intentionComparaison,
 });
 const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/)
   .transform(Number).pipe(revisionPositive);
@@ -53,13 +73,34 @@ const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 interface RevisionStockee {
   id: string;
   revision: number;
-  configuration: ConfigurationStudio05;
+  configuration: unknown;
   sources: RevisionEtude[];
 }
 
 export interface ContenuRevision {
   configuration: ConfigurationStudio05;
   sources: readonly RevisionEtude[];
+}
+
+/** Configuration d'une révision enregistrée, scellée par une comparaison (ASP-L12) ou non : seule lecture à employer sur `studio05_etudes_versions`. */
+export function lireConfigurationStockee(raw: unknown): {
+  configuration: ConfigurationStudio05;
+  comparaison: SceauComparaisonStudio05 | null;
+} {
+  if (typeof raw === "object" && raw !== null && "schema" in raw && raw.schema === schemaRevisionComparaison) {
+    const { schema: _schema, schemaBrouillon, comparaison, ...brouillon } = raw as Record<string, unknown>;
+    return {
+      configuration: lireConfigurationStudio05({ ...brouillon, schema: schemaBrouillon }),
+      comparaison: SceauComparaisonStudio05Schema.parse(comparaison),
+    };
+  }
+  // Les anciens brouillons acceptaient des clés libres. Aucun champ de ce format n'atteste un sceau L12.
+  const ancien = lireConfigurationStudio05(raw) as ConfigurationStudio05 & {
+    comparaison?: unknown;
+    schemaBrouillon?: unknown;
+  };
+  const { comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, ...configuration } = ancien;
+  return { configuration, comparaison: null };
 }
 
 function configurationSansContexte(configuration: ConfigurationStudio05): ConfigurationStudio05 {
@@ -172,15 +213,25 @@ export async function verifierSources(
 
 async function ecrireRevision(
   ex: Executeur,
+  utilisateur: string,
   id: string,
   revision: number,
   requestId: string,
   contenu: ContenuRevision,
+  intention: IntentionComparaison | null,
 ): Promise<void> {
+  const stockage = intention === null ? contenu.configuration : {
+    ...contenu.configuration,
+    schema: schemaRevisionComparaison,
+    schemaBrouillon: contenu.configuration.schema,
+    comparaison: await scellerComparaisonStudio05(ex, utilisateur, {
+      etudeId: id, revision, configuration: contenu.configuration, sources: contenu.sources,
+    }, intention, autoriteVariantes),
+  };
   await ex.query(
     `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
      VALUES ($1, $2, $3, $4::jsonb, $5)`,
-    [id, revision, requestId, JSON.stringify(contenu.configuration), contenu.sources.length],
+    [id, revision, requestId, JSON.stringify(stockage), contenu.sources.length],
   );
   if (contenu.sources.length === 0) return;
   await ex.query(
@@ -196,15 +247,27 @@ async function relireRequete(
   id: string,
   requestId: string,
   contenu: ContenuRevision,
+  intention: IntentionComparaison | null,
 ): Promise<{ revision: number; identique: boolean } | undefined> {
+  // Le rejeu compare les déclarations d'origine, sans recalculer la preuve déjà scellée.
   const [relecture] = await requete<{ revision: number; identique: boolean }>(`
-    SELECT v.revision, v.configuration = $3::jsonb
+    SELECT v.revision,
+      CASE WHEN v.configuration->>'schema' = $6
+           THEN (v.configuration - 'comparaison' - 'schemaBrouillon')
+                 || jsonb_build_object('schema', v.configuration->'schemaBrouillon')
+           ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END = $3::jsonb
       AND COALESCE((
         SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
           FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
-      ), '[]'::jsonb) = $4::jsonb AS identique
+      ), '[]'::jsonb) = $4::jsonb
+      AND CASE WHEN v.configuration->>'schema' = $6
+               THEN v.configuration->'comparaison'->'intention'
+               ELSE 'null'::jsonb END = $5::jsonb AS identique
       FROM studio05_etudes_versions v WHERE v.etude_id = $1 AND v.requete_id = $2`,
-  [id, requestId, JSON.stringify(contenu.configuration), JSON.stringify(contenu.sources)], ex);
+  [
+    id, requestId, JSON.stringify(contenu.configuration), JSON.stringify(contenu.sources),
+    JSON.stringify(intention), schemaRevisionComparaison,
+  ], ex);
   return relecture;
 }
 
@@ -242,6 +305,7 @@ studio05Router.post("/", async (req, res) => {
   if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration d’étude invalide.");
   const utilisateur = req.user!.id;
   const saisie = entree.data;
+  const intention = saisie.comparaison ?? null;
   const resultat = await transaction<ResultatEcriture>(async ex => {
     if (!declarationsResolues(saisie) || !await verifierSources(ex, utilisateur, saisie.sources, "stockage")) {
       return { statut: 422 };
@@ -256,7 +320,7 @@ studio05Router.post("/", async (req, res) => {
       VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
     [utilisateur, saisie.creationId], ex);
     if (nouvelle) {
-      await ecrireRevision(ex, nouvelle.id, 1, saisie.creationId, contenu);
+      await ecrireRevision(ex, utilisateur, nouvelle.id, 1, saisie.creationId, contenu, intention);
       return { statut: 201, id: nouvelle.id, revision: 1 };
     }
     const [existante] = await requete<{ id: string }>(
@@ -264,7 +328,7 @@ studio05Router.post("/", async (req, res) => {
       [utilisateur, saisie.creationId], ex,
     );
     if (!existante) return { statut: 409 };
-    const precedente = await relireRequete(ex, existante.id, saisie.creationId, contenu);
+    const precedente = await relireRequete(ex, existante.id, saisie.creationId, contenu, intention);
     return precedente?.identique ? { statut: 200, id: existante.id, revision: precedente.revision } : { statut: 409 };
   });
   repondreEcriture(res, resultat);
@@ -291,6 +355,59 @@ async function jeuxLisibles(ex: Executeur, utilisateur: string, configuration: C
   return new Set(lignes.map(l => l.id));
 }
 
+/** Révision relue avec les droits courants du compte : contexte, sources et comparaison. `null` : la dernière. */
+async function lireRevision(
+  ex: Executeur, utilisateur: string, id: string, revision: number | null, usage: "consultation" | "export",
+) {
+  const [ligne] = await requete<RevisionStockee>(`
+    SELECT e.id, v.revision, v.configuration,
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
+          FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
+      ), '[]'::jsonb) AS sources
+      FROM studio05_etudes e
+      JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
+  [id, utilisateur, revision], ex);
+  if (!ligne) return { statut: 404 as const };
+  let stockee: ReturnType<typeof lireConfigurationStockee>;
+  try {
+    stockee = lireConfigurationStockee(ligne.configuration);
+  } catch {
+    return { statut: 422 as const, code: "invalid_stored_configuration" as const };
+  }
+  let configuration = stockee.configuration;
+  if (!declarationsResolues({ configuration, sources: ligne.sources })
+    || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
+    return { statut: 422 as const, code: "source_reference_unavailable" as const };
+  }
+  configuration = occulterContextesGeoData(configuration,
+    usage === "export" ? null : await jeuxLisibles(ex, utilisateur, configuration));
+  const selection = selectionDeConfiguration(configuration);
+  if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
+    if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
+    return {
+      statut: 200 as const,
+      ligne: {
+        ...ligne,
+        configuration: configurationSansContexte(configuration),
+        contexteIndisponible: true,
+        ...(stockee.comparaison !== null
+          ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
+          : {}),
+      },
+    };
+  }
+  const projectionComparaison = stockee.comparaison === null
+    ? {}
+    : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
+  // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
+  const configurationLue = usage === "export" && configuration.contexteSite
+    ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
+    : configuration;
+  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison } };
+}
+
 async function lireEtude(
   res: Response,
   utilisateur: string,
@@ -302,46 +419,7 @@ async function lireEtude(
   const demandee = version === undefined ? null : revisionChemin.safeParse(version);
   if (demandee && !demandee.success) return introuvable(res);
   const revision = demandee?.success ? demandee.data : null;
-  const lecture = await transaction(async ex => {
-    const [ligne] = await requete<RevisionStockee>(`
-      SELECT e.id, v.revision, v.configuration,
-        COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
-            FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
-        ), '[]'::jsonb) AS sources
-        FROM studio05_etudes e
-        JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
-       WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
-    [id, utilisateur, revision], ex);
-    if (!ligne) return { statut: 404 as const };
-    try {
-      lireConfigurationStudio05(ligne.configuration);
-    } catch {
-      return { statut: 422 as const, code: "invalid_stored_configuration" as const };
-    }
-    if (!declarationsResolues(ligne) || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
-      return { statut: 422 as const, code: "source_reference_unavailable" as const };
-    }
-    ligne.configuration = occulterContextesGeoData(ligne.configuration,
-      usage === "export" ? null : await jeuxLisibles(ex, utilisateur, ligne.configuration));
-    const selection = selectionDeConfiguration(ligne.configuration);
-    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
-      if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
-      return {
-        statut: 200 as const,
-        ligne: {
-          ...ligne,
-          configuration: configurationSansContexte(ligne.configuration),
-          contexteIndisponible: true,
-        },
-      };
-    }
-    // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
-    if (usage === "export" && ligne.configuration.contexteSite) {
-      return { statut: 200 as const, ligne: { ...ligne, configuration: { ...ligne.configuration, contexteSite: contexteSansOriginePrivee(ligne.configuration.contexteSite) } } };
-    }
-    return { statut: 200 as const, ligne };
-  });
+  const lecture = await transaction(ex => lireRevision(ex, utilisateur, id, revision, usage));
   if (lecture.statut === 404) return introuvable(res);
   if (lecture.statut === 422) {
     if (lecture.code === "invalid_stored_configuration") {
@@ -357,6 +435,25 @@ studio05Router.get("/:id", async (req, res) => {
 });
 studio05Router.get("/:id/versions/:revision", async (req, res) => {
   await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "consultation");
+});
+/**
+ * Aperçu géométrique des variantes, avec les droits exacts de la comparaison. Réponse à part : ni la révision, ni son
+ * export, ni une publication ne le portent.
+ */
+studio05Router.get("/:id/versions/:revision/apercu-variantes", async (req, res) => {
+  const { id } = req.params;
+  const revision = revisionChemin.safeParse(req.params.revision);
+  if (!idValide(id) || !revision.success) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const apercu = await transaction<ApercuVariantes | null>(async ex => {
+    const lecture = await lireRevision(ex, utilisateur, id, revision.data, "consultation");
+    if (lecture.statut === 404) return null;
+    const comparaison = lecture.statut === 200 && "comparaison" in lecture.ligne ? lecture.ligne.comparaison : undefined;
+    if (lecture.statut !== 200 || !comparaison || !("format" in comparaison)) return { etat: "indisponible" };
+    return lireApercuVariantes(ex, utilisateur, zoneEtudeStudio05(lecture.ligne.configuration), comparaison.intention);
+  });
+  if (!apercu) return introuvable(res);
+  res.json(apercu);
 });
 studio05Router.get("/:id/versions/:revision/export", async (req, res) => {
   await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "export");
@@ -387,14 +484,17 @@ studio05Router.put("/:id", async (req, res) => {
     }
 
     let selection = saisie.selectionContexte;
-    if (selection === undefined) {
-      const [depart] = await requete<{ configuration: ConfigurationStudio05 }>(
+    let intention = saisie.comparaison;
+    if (selection === undefined || intention === undefined) {
+      const [depart] = await requete<{ configuration: unknown }>(
         "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2",
         [id, saisie.expectedRevision], ex,
       );
       if (!depart) return { statut: 409, revision: tete.revision };
       try {
-        selection = selectionDeConfiguration(lireConfigurationStudio05(depart.configuration));
+        const stockee = lireConfigurationStockee(depart.configuration);
+        if (selection === undefined) selection = selectionDeConfiguration(stockee.configuration);
+        if (intention === undefined) intention = stockee.comparaison?.intention ?? null;
       } catch {
         return { statut: 422 };
       }
@@ -407,14 +507,14 @@ studio05Router.put("/:id", async (req, res) => {
     if (!contenu) return { statut: 422 };
 
     if (rejeu) {
-      const precedente = await relireRequete(ex, id, saisie.requestId, contenu);
+      const precedente = await relireRequete(ex, id, saisie.requestId, contenu, intention);
       if (!precedente?.identique) return { statut: 409, revision: tete.revision };
     }
     if (!await verifierSources(ex, utilisateur, contenu.sources, usage)) return { statut: 422 };
     if (rejeu) return { statut: 200, id, revision: rejeu.revision };
 
     const revision = tete.revision + 1;
-    await ecrireRevision(ex, id, revision, saisie.requestId, contenu);
+    await ecrireRevision(ex, utilisateur, id, revision, saisie.requestId, contenu, intention);
     await ex.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [id, revision]);
     return { statut: 200, id, revision };
   });
