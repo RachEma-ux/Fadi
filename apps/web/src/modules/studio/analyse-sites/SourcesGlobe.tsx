@@ -11,7 +11,7 @@ interface Notice {
   categories: string[];
   lien: string | null;
   anneeDeclaree: number | null;
-  derive: boolean;
+  derive: boolean | null;
   licenceDeclaree: string | null;
 }
 
@@ -21,6 +21,13 @@ interface Catalogue {
   fournisseurs: { id: string; nom: string }[];
   notices: Notice[];
 }
+
+type CatalogueActif = { catalogue: Catalogue } | { catalogue: null; motif: "aucun_import" | "non_consultable" };
+
+const motifs = {
+  aucun_import: "Aucune source n’a encore été chargée sur ce serveur.",
+  non_consultable: "Les sources du catalogue ne sont pas consultables pour le moment.",
+} as const;
 
 const cleActif = ["studio05", "catalogue-actif"];
 
@@ -34,26 +41,34 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
     queryKey: epingle ? ["studio05", "catalogue", epingle.id, epingle.revision] : cleActif,
     // Un choix dans le catalogue affiché l'épingle : la version est déjà lue, l'écran ne repasse pas par un chargement.
     initialData: () => {
-      const actif = cache.getQueryData<{ catalogue: Catalogue | null }>(cleActif);
+      const actif = cache.getQueryData<CatalogueActif>(cleActif);
       const reference = actif?.catalogue?.reference.catalogue;
       return epingle && reference?.id === epingle.id && reference.revision === epingle.revision ? actif : undefined;
     },
     initialDataUpdatedAt: () => cache.getQueryState(cleActif)?.dataUpdatedAt,
-    queryFn: ({ signal }) => epingle
+    queryFn: ({ signal }): Promise<CatalogueActif> => epingle
       ? apiRequest<Catalogue>(`/studio05/api/catalogues/${encodeURIComponent(epingle.id)}/versions/${encodeURIComponent(epingle.revision)}`, { signal })
         .then(catalogue => ({ catalogue }))
-      : apiRequest<{ catalogue: Catalogue | null }>("/studio05/api/catalogues/actif", { signal }),
+      : apiRequest<CatalogueActif>("/studio05/api/catalogues/actif", { signal }),
     retry: (essais, erreur) => essais < 1 && !(erreur instanceof ApiError && erreur.status === 404),
   });
-  const catalogue = lecture.data?.catalogue;
   if (epingle && lecture.error instanceof ApiError && lecture.error.status === 404) return <section>
     <h3>Sources du catalogue</h3>
     <p role="status">La version du catalogue retenue par l’étude n’est plus disponible.</p>
     <button onClick={() => modifier({ catalogue: null, pays: "", notice: "" })}>Passer au catalogue actuel</button>
   </section>;
-  if (lecture.isError) return <button onClick={() => void lecture.refetch()}>Réessayer le catalogue</button>;
+  if (lecture.isError) return <section>
+    <h3>Sources du catalogue</h3>
+    <p role="alert">Le catalogue n’a pas pu être lu.</p>
+    <button onClick={() => void lecture.refetch()}>Réessayer le catalogue</button>
+  </section>;
   if (lecture.isPending) return <p role="status">Chargement du catalogue…</p>;
-  if (!catalogue) return <p>Aucun catalogue disponible.</p>;
+  const { catalogue } = lecture.data;
+  if (!catalogue) return <section>
+    <h3>Sources du catalogue</h3>
+    <p role="status">Aucun catalogue du globe disponible.</p>
+    <p>{motifs[lecture.data.motif]}</p>
+  </section>;
   return <Notices catalogue={catalogue} etat={etat} modifier={modifier} />;
 }
 
@@ -80,7 +95,7 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
         event.preventDefault();
         choisir({ notice: etat.notice === notice.id ? "" : notice.id });
       }}>{catalogue.fournisseurs.find(f => f.id === notice.fournisseurId)?.nom} · {catalogue.pays.find(p => p.id === notice.paysId)?.nom}</summary>
-      <p>{notice.derive ? "Dérivé" : "Référencé"}</p>
+      <p>{notice.derive === null ? "Non renseigné" : notice.derive ? "Dérivé" : "Référencé"}</p>
       <p>Année déclarée <span>{notice.anneeDeclaree ?? "Non déclaré"}</span></p>
       <p>Licence déclarée <span>{notice.licenceDeclaree ?? "Non déclaré"}</span></p>
       {notice.lien && /^https?:\/\//i.test(notice.lien) && <a href={notice.lien} target="_blank" rel="noreferrer">Consulter la source</a>}

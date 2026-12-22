@@ -20,6 +20,7 @@ import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { planchesStudioRouter } from "./routes/planches-studio.js";
+import { studio05CataloguesRouter } from "./routes/analyse-sites-catalogues.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
@@ -171,6 +172,7 @@ export function createApp() {
   app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
+  app.use("/studio05/api/catalogues", apiLimiter, studio05CataloguesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
   app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
