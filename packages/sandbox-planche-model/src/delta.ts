@@ -242,6 +242,8 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
   if (delta.annotations) {
     const an = { ...(m.annotations ?? annotationsVides()) } as Record<string, unknown>;
     for (const k of CLES_ANNOTATIONS) an[k] = appliquerTable((m.annotations?.[k] ?? {}) as Readonly<Record<Id, unknown>>, delta.annotations[k] as DeltaTable<unknown> | undefined) ?? {};
+    // Un delta de classement ou de mur ne crée pas une table de scènes absente.
+    if (!m.annotations?.scenes && !delta.annotations.scenes) delete an["scenes"];
     // Table facultative (D-196) : absente plutôt que vide, comme la produit le noyau.
     if (Object.keys(an["extrusions"] as object).length === 0) delete an["extrusions"];
     if (an["pieces"] !== undefined && Object.keys(an["pieces"] as object).length === 0) delete an["pieces"];
@@ -433,7 +435,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"])) && (d["provenanceMetre"] === undefined || d["provenanceMetre"] === "mur") && sansCleReservee(d["donnees"]);
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"])) && (d["provenanceMetre"] === undefined || d["provenanceMetre"] === "mur" || d["provenanceMetre"] === "groupement") && sansCleReservee(d["donnees"]);
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {
