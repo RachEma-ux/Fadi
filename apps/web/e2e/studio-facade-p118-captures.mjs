@@ -4,7 +4,8 @@
  * rapprochée (murs, baies et poteaux), et vue 3D de la variante RDC. Lancée avant puis après la reprise de la source
  * (projet retenu « Peau flottante »), avec un OUT différent, pour comparer. Contrôle que la variante s'ouvre et que le mur
  * EXT-0 est dessiné ; après la reprise (APRES=1), contrôle aussi la conversion 6, le rapport des façades et son volet
- * « Façades du projet retenu » à l'écran (capturé plié, ouvert, puis sous-sections ouvertes).
+ * « Façades du projet retenu » à l'écran (capturé plié, ouvert, puis sous-sections ouvertes), puis le même volet en
+ * anglais (désignations des baies traduites, sections pliées au départ), aux deux largeurs.
  *
  * BASE_URL=http://localhost:3001 OUT=/chemin [APRES=1] node apps/web/e2e/studio-facade-p118-captures.mjs
  */
@@ -79,6 +80,47 @@ try {
     return w.__cadreStable >= 5;
   }, { sel: PLANCHE, avant }, { polling: 50 });
   const deuxImages = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(undefined)))));
+
+  /** Même volet en anglais, sur sa propre copie : sections pliées au départ, désignations traduites partout, codes intacts. */
+  const controlerEnAnglais = async (largeur, hauteur) => {
+    const ctxEn = await browser.newContext({ viewport: { width: largeur, height: hauteur }, storageState: await context.storageState(),
+      ...(largeur === 390 ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {}) });
+    await ctxEn.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
+    const p = await ctxEn.newPage();
+    p.setDefaultTimeout(30000);
+    const cid = (await api("post", `/projects/${pid}/copies`, {})).body.id;
+    await p.goto(`${BASE}/studio/projets/${cid}`);
+    await p.locator("[data-studio-charger-exemple]").click();
+    await p.locator("[data-studio-ouvrir-exemple]").waitFor({ timeout: 120000 });
+    if (OUT) await p.addStyleTag({ content: ".fadi-skip,.fd-barre-bas{visibility:hidden}" });
+    const rapportUi = p.locator("[data-studio-exemple-rapport]");
+    check(`${largeur} en anglais : rapport et toutes ses sections pliés au départ`,
+      await rapportUi.evaluate((r) => !r.open && [...r.querySelectorAll("details")].every((d) => !d.open)));
+    await rapportUi.locator(":scope > summary").click();
+    const cadre = rapportUi.locator("[data-studio-facade-source]");
+    const facadeUi = cadre.locator(":scope > details");
+    await facadeUi.locator(":scope > summary").click();
+    const sous = facadeUi.locator(".as-sections-pliees > div > details");
+    // La traduction suit le rendu : on attend le titre anglais avant de lire.
+    await sous.first().locator(":scope > summary .as-section-titre").filter({ hasText: "Crossed openings: 11" }).waitFor();
+    const titres = (await sous.locator(":scope > summary .as-section-titre").allTextContents()).map((t) => t.trim());
+    check(`${largeur} en anglais : quatre sous-sections pliées, titres traduits`,
+      titres.join(" | ") === "Crossed openings: 11 | Doors onto the ramp: none | Doors near the pit: 1 | Not represented: 10"
+      && (await facadeUi.locator("details").evaluateAll((ds) => ds.every((d) => !d.open))), titres.join(" | "));
+    for (const s of await sous.all()) await s.locator(":scope > summary").click();
+    for (const s of await facadeUi.locator("[data-studio-facade-references] > details > summary").all()) await s.click();
+    const lire = async (sel) => (await facadeUi.locator(sel).allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    const croises = await lire("[data-studio-facade-croisement]"), proches = await lire("[data-studio-facade-proche-fosse]");
+    const references = await lire("[data-studio-facade-references] li");
+    const designation = (t) => /(Window|Door) \d+ \([^)]+\)/.exec(t)?.[0];
+    check(`${largeur} en anglais : baies nommées « Window » ou « Door » dans les listes et dans « Model references », mêmes désignations, codes intacts`,
+      croises.length === 11 && proches.length === 1 && references.length === 12
+      && references.every((t, i) => designation(t) !== undefined && designation(t) === designation([...croises, ...proches][i]) && / : EX118-/.test(t))
+      && ![...croises, ...proches, ...references].some((t) => /Fenêtre|Porte /.test(t)), `${references[0]} | ${references.at(-1)}`);
+    await blur(p);
+    if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-detail-en-${largeur}.png` });
+    await ctxEn.close();
+  };
 
   for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
     const ctx = largeur === 1280 ? context : await browser.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
@@ -163,6 +205,7 @@ try {
       await facadeUi.locator('[data-studio-facade-element="socle"] summary').click();
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-detail-${largeur}.png` });
+      await controlerEnAnglais(largeur, hauteur);
     }
     if (p !== page) await ctx.close();
   }
