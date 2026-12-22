@@ -189,7 +189,8 @@ export const scenariosRecus: Scenario[] = [
         } catch {
           return false;
         } finally {
-          await client.query("ROLLBACK");
+          // Après un refus, le pool gardé détruit la session (annulation implicite) et refuse toute requête suivante.
+          await client.query("ROLLBACK").catch(() => undefined);
           client.release();
         }
       };
