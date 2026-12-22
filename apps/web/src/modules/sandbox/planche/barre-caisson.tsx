@@ -58,6 +58,8 @@ const PICTO_AMENAGER = { source:"tabler", nom:"layout-columns", teinte:"objets" 
 
 export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, lecture, valide, onConfirmer, onAmenager }: BarreCaissonProps) {
   const outil = entreeOutil(outilId);
+  // L'armoire est propre à l'outil Caisson : « Boîte en caisson » garde ses rangées, même si la case reste cochée ailleurs.
+  const armoire = outilId === "caisson" && saisie.armoire;
   const modifier = <K extends keyof SaisieCaisson>(k: K, v: SaisieCaisson[K]) => onSaisie({ ...saisie, [k]:v });
   const arreter = (e:{ stopPropagation():void }) => e.stopPropagation();
   const champ = (k: ChampCaisson) => <label key={k} className="planche-mur-champ">
@@ -101,9 +103,9 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     </label>
     {saisie.fond && champ("fondEpaisseur")}
     {saisie.fond === "rainure" && (["fondRecul","rainure"] as const).map(champ)}
-    {repartition("colonnes")}{!saisie.armoire && repartition("rangees")}
+    {repartition("colonnes")}{!armoire && repartition("rangees")}
     {outilId === "caisson" && <label className="planche-mur-champ"><input type="checkbox" checked={saisie.armoire} disabled={lecture} onChange={e=>{ modifier("armoire",e.target.checked); if (e.target.checked) onAmenager?.(); }} onKeyDown={arreter} data-planche-caisson-armoire /><span>{t("planche.armoire.bascule")}</span></label>}
-    {outilId === "caisson" && saisie.armoire && onAmenager && <button type="button" onClick={onAmenager} data-planche-caisson-amenager><Pictogramme picto={PICTO_AMENAGER} /> {t("planche.armoire.amenager")}</button>}
+    {armoire && onAmenager && <button type="button" onClick={onAmenager} data-planche-caisson-amenager><Pictogramme picto={PICTO_AMENAGER} /> {t("planche.armoire.amenager")}</button>}
     <label className="planche-mur-champ"><span>{t("planche.caisson.assise")}</span>
       <select value={saisie.assise} onChange={e=>modifier("assise",e.target.value as SaisieCaisson["assise"])} onKeyDown={arreter} disabled={lecture}>
         {(["aucune","socle","pieds"] as const).map(x=><option key={x} value={x}>{t(`planche.caisson.${x}`)}</option>)}

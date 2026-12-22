@@ -10001,6 +10001,36 @@
   fill: currentColor;
   fill-opacity: 0.12;
 }
+/* Le croquis est à l'échelle du mètre : un contour de focus en pixels y couvrirait plusieurs mètres. Le focus au clavier se
+   lit sur le rectangle de la colonne, trait en pixels d'écran. */
+.sandbox-planche .planche-armoire-croquis .planche-armoire-colonne:focus,
+.sandbox-planche .planche-armoire-croquis .planche-armoire-colonne:focus-visible {
+  outline: none;
+}
+/* Au doigt, la tache bleue du navigateur masquerait la colonne touchée. */
+.sandbox-planche .planche-armoire-croquis .planche-armoire-colonne {
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-armoire-croquis .planche-armoire-colonne:focus-visible rect {
+  stroke: currentColor;
+  stroke-width: 3;
+}
+/* « 0,0125 » se lit en entier. */
+.sandbox-planche .planche-armoire .planche-reduire-saisie input {
+  width: 4.2rem;
+}
+.sandbox-planche .planche-armoire .planche-reduire-saisie.est-large {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+}
+.sandbox-planche .planche-armoire .planche-reduire-saisie.est-large input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  text-align: left;
+}
 .sandbox-planche .planche-armoire-piece {
   fill: currentColor;
   fill-opacity: 0.35;
@@ -10016,7 +10046,8 @@
   align-items: center;
   gap: 0.25rem;
 }
-.sandbox-planche .planche-armoire-pas input {
+.sandbox-planche .planche-armoire-pas input,
+.sandbox-planche .planche-armoire-pas output {
   width: 4rem;
   text-align: center;
 }
@@ -10036,6 +10067,19 @@
   .sandbox-planche .planche-debit-reservations button {
     min-height: 44px;
     min-width: 44px;
+  }
+  .sandbox-planche .planche-armoire select,
+  .sandbox-planche .planche-armoire input:not([type="checkbox"]) {
+    min-height: 44px;
+  }
+  .sandbox-planche .planche-armoire summary {
+    padding-block: 0.7rem;
+  }
+  .sandbox-planche .planche-armoire-copie label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
   }
 }
 /* Congé et chanfrein (cas 4, lot C1, suite point 6) */
