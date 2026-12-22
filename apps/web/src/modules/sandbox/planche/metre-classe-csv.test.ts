@@ -32,3 +32,14 @@ it.each(["＝A", " ＋42", "－1", "＠CALCUL"])("neutralise le préfixe pleine 
   expect(cell).toBe("'" + valeur);
   expect(csvMetreClasse(r)).toContain(`"Catégorie";"${cell}";"${cell}";"${cell}";"m²";"";"1";"0";"Non évaluée";"Surface de mur non qualifiée"`);
 });
+
+it("laisse la quantité vide et explique la provenance non prouvée", () => {
+  const couverture = { unite: "m²", quantite: null, objets: 1, evalues: 0 } as const;
+  const csv = csvMetreClasse({ ok: true, geometrieNue: false, orphelins: [], nonClasses: { chemins: [], parUnite: [] },
+    lots: [{ lot: "Lot", sousTotaux: [couverture], lignes: [{
+      categorie: { id: "c", lot: "Lot", codeOuvrage: "P", libelle: "Plateau", unite: "m²" },
+      couverture, objets: [{ chemin: ["i"], unite: "m²", quantite: null, motif: "provenance-non-prouvee" }],
+    }] }],
+  });
+  expect(csv).toContain('"Plateau";"m²";"";"1";"0";"Non évaluée";"Provenance non prouvée"');
+});

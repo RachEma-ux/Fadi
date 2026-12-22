@@ -1,0 +1,58 @@
+import { expect, it } from "vitest";
+import { lignesChiffrables } from "./chiffrage.js";
+import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
+import { ajouterRectangle, deplacer, deplacerVersContexte, effacerEntites, grouperVide, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ecrireClassementMetre, preparerReglesMetre } from "./metre-classe.js";
+import { poserPanneau } from "./panneaux-bois.js";
+import { poserToiture, toitureDeOccurrence } from "./toitures.js";
+import { v3 } from "./vecteur.js";
+
+function reprises(avant: Modele, apres: Modele) {
+  const delta = JSON.parse(JSON.stringify(differencePlanche(avant, apres)));
+  if (!estDeltaPlanche(delta)) throw Error("Delta invalide");
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(apres)))!;
+  const rejoue = appliquerDeltaPlanche(avant, delta);
+  for (const m of [relu, rejoue]) expect(empreintePlanche(m)).toBe(empreintePlanche(apres));
+  return [apres, relu, rejoue];
+}
+
+it.each([true, false])("R7 : un plateau ne reprend pas le genre de la toiture supprimée (ID recyclé=%s)", recycle => {
+  const r = poserToiture(modeleVide(), [v3(0, 0, 0), v3(4, 0, 0), v3(4, 3, 0), v3(0, 3, 0)],
+    { type: "plate", pente: null, epaisseur: 0.3, decalage: 0 }, null);
+  if (!r.ok) throw Error(r.erreur);
+  const id = r.modele.annotations!.toitures![r.id]!.occurrence;
+  const source = ecrireClassementMetre(r.modele, {
+    version: 1, categories: [{ id: "c", lot: "Essai", codeOuvrage: "T", libelle: "Toiture", unite: "m²" }],
+    affectations: [], regles: [{ id: "r", categorieId: "c", critere: "genre", valeur: "toiture", active: true }],
+  })!;
+  const cible = grouperVide(source);
+  const deplace = deplacer(cible.modele, [id], v3(2, 0, 0)).modele;
+  const range = deplacerVersContexte(deplace, [id], cible.occurrence).modele;
+  const retour = deplacerVersContexte(range, [id], undefined, { dans: cible.occurrence }).modele;
+  expect(preparerReglesMetre(retour, { portee: "tout" })).toMatchObject({ propositions: [{ chemin: [id], categorieId: "c" }] });
+  const retire = effacerEntites(retour, [id]).modele;
+  const g = grouperVide(retire);
+  const plateau = ajouterRectangle(g.modele, v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), { dans: g.occurrence }).modele;
+  // Réutiliser seulement l’ID d’occurrence, en gardant la définition neuve.
+  const { [g.occurrence]: neuf, ...autres } = plateau.racine.occurrences;
+  const fin = recycle ? { ...plateau, racine: { ...plateau.racine, occurrences: { ...autres, [id]: { ...neuf!, id } } } } : plateau;
+  expect(neuf!.definition).not.toBe(source.racine.occurrences[id]!.definition);
+  for (const m of [...reprises(retour, fin), ...reprises(retire, fin)]) {
+    expect(preparerReglesMetre(m, { portee: "tout" })).toMatchObject({ ok: true, propositions: [] });
+    expect(toitureDeOccurrence(m, recycle ? id : g.occurrence)).toBeNull();
+  }
+});
+
+it("limite connue : panneau bois F08 neuf sans provenance de métré, surface non évaluée", () => {
+  const r = poserPanneau(modeleVide(), { origine: v3(0, 0, 0), x: v3(1, 0, 0), y: v3(0, 1, 0), z: v3(0, 0, 1) },
+    { longueur: 0.8, largeur: 0.4, epaisseur: 0.019 }, { nom: "Panneau" });
+  if (!r.ok) throw Error(r.erreur);
+  expect(r.modele.definitions[r.definition]!.provenanceMetre).toBeUndefined();
+  const classe = ecrireClassementMetre(r.modele, {
+    version: 1, categories: [{ id: "c", lot: "Essai", codeOuvrage: "P", libelle: "Panneau", unite: "m²" }],
+    affectations: [{ chemin: [r.occurrence], categorieId: "c" }], regles: [],
+  })!;
+  for (const m of reprises(r.modele, classe)) expect(lignesChiffrables(m, "metre-classe")).toMatchObject([
+    { grandeurs: [{ unite: "m²", quantite: null }], motifsQuantite: ["provenance-non-prouvee"] },
+  ]);
+});

@@ -4,6 +4,7 @@ import { celluleTexteCsvChiffrage as texte, type RapportMetreClasse } from "@par
 const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
 const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
+  "provenance-non-prouvee": "Provenance non prouvée",
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
   "orientation-incoherente": "Volume : orientation des faces incohérente",
   "relation-coques-non-qualifiee": "Volume : relation entre les coques non qualifiée" } as const;

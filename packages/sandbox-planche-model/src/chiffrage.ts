@@ -10,7 +10,7 @@ export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres", "metre-classe"] a
 export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
-type MotifQuantiteContractuelle = "surface-mur-non-qualifiee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
+type MotifQuantiteContractuelle = "surface-mur-non-qualifiee" | "provenance-non-prouvee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
@@ -67,7 +67,7 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
         const objets = l.objets.filter(o => (o.quantite === null) === horsQuantite);
         const chemins = objets.map(o => o.chemin);
         const motifsQuantite = [...new Set(objets.flatMap(o =>
-          o.motif === "surface-mur-non-qualifiee" || o.motif === "orientation-incoherente" || o.motif === "relation-coques-non-qualifiee" ? [o.motif] : []))].sort();
+          o.motif === "surface-mur-non-qualifiee" || o.motif === "provenance-non-prouvee" || o.motif === "orientation-incoherente" || o.motif === "relation-coques-non-qualifiee" ? [o.motif] : []))].sort();
         if (!chemins.length) continue;
         lignes.push({
           id: `classe:${lignes.length}`, origine: "metre-classe", libelle: c.libelle,
