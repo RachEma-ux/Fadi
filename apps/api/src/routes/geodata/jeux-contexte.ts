@@ -58,7 +58,12 @@ export async function compterObjets(userId: string, coucheId: string, version: s
     const mailles = maillesDeEmprise(emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
     const r = selectionObjetsOsm(osm, version, emprise, await stockage.lire(osm, mailles), max, maintenant, filtre);
     if (r.statut === 404) return null;
-    if (r.statut === 409) return { etat: "non-evalue", motif: "maille-non-lue" };
+    if (r.statut === 409) {
+      // Emprises des mailles à lire (grille publique de 0,03°, dans le bornage que l'écran connaît déjà) : l'écran dit
+      // « 2 zones non lues », les hachure sur la carte et propose de les lire.
+      const zones = (Array.isArray(r.extra["mailles"]) ? r.extra["mailles"] : []).map((m) => (m as { emprise: EmpriseContexte }).emprise);
+      return zones.length ? { etat: "non-evalue", motif: "maille-non-lue", zones } : { etat: "non-evalue", motif: "maille-non-lue" };
+    }
     if (r.statut === 400) return r.extra["champs"] && (r.extra["champs"] as string[]).includes("propriete") ? "filtre-refuse" : { etat: "non-evalue", motif: "emprise-refusee" };
     if (r.statut !== 200) return { etat: "non-evalue", motif: "emprise-refusee" };
     return r.auDela ? { etat: "compte", nombre: max, auDela: true } : { etat: "compte", nombre: r.objets.length, auDela: false };

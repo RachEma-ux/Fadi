@@ -7,7 +7,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { COUCHES_OSM_EMPRISE, LIMITES_LECTURE_EMPRISE, lireFiltreClasse, maillesDeEmprise, reponseObjetsEmpriseOsm, type ObjetOsm } from "@parcours/geodata-model";
+import { COUCHES_OSM_EMPRISE, empriseMaille, LIMITES_LECTURE_EMPRISE, lireFiltreClasse, maillesDeEmprise, reponseObjetsEmpriseOsm, type ObjetOsm } from "@parcours/geodata-model";
 import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.js";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -112,7 +112,7 @@ describe("T12-2 · compte d'une couche OpenStreetMap depuis le cache", () => {
   });
   it("rend « non évalué » quand une maille n'est pas lue, jamais zéro", async () => {
     expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, stock([], false), T))
-      .toEqual({ etat: "non-evalue", motif: "maille-non-lue" });
+      .toEqual({ etat: "non-evalue", motif: "maille-non-lue", zones: maillesDeEmprise(emprise, 16)!.map(empriseMaille) });
   });
   it("refuse une propriété non exposée et une autre version (même 404)", async () => {
     const s = stock([route("w1", "primary")]);

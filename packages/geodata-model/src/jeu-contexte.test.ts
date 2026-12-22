@@ -130,6 +130,11 @@ describe("T12-1 · état des couches", () => {
       .toEqual({ etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5000, motif: "maille-non-lue" });
     expect(lireCompteObjets({ etat: "compte", nombre: -1, auDela: false })).toEqual({ etat: "non-evalue", motif: "compte-illisible" });
     expect(lireCompteObjets(null)).toEqual({ etat: "non-evalue", motif: "compte-illisible" });
+    const z: [number, number, number, number] = [6.6, 46.5, 6.63, 46.53];
+    expect(lireCompteObjets({ etat: "non-evalue", motif: "maille-non-lue", zones: [z, z] })).toEqual({ etat: "non-evalue", motif: "maille-non-lue", zones: [z, z] });
+    expect(lireCompteObjets({ etat: "non-evalue", motif: "maille-non-lue", zones: [] })).toEqual({ etat: "non-evalue", motif: "maille-non-lue" });
+    expect(lireCompteObjets({ etat: "non-evalue", motif: "maille-non-lue", zones: [[1, 2, 3]] })).toEqual({ etat: "non-evalue", motif: "maille-non-lue" });
+    expect(etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue", zones: [z] })).toMatchObject({ etat: "non-evaluee", zones: [z] });
     expect(lireCompteObjets({ etat: "non-evalue", motif: "droit-inconnu" })).toEqual({ etat: "non-evalue", motif: "droit-inconnu" });
     expect(lireCompteObjets({ etat: "compte", nombre: 12, auDela: false })).toEqual(compte(12));
   });

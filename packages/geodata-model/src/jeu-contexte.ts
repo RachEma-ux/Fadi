@@ -15,6 +15,7 @@
  */
 import { z } from "zod";
 import { BORNES_FILTRE_CLASSE } from "./filtre-classe.js";
+import { MAILLES_MAX_EMPRISE_OSM } from "./osm-emprise.js";
 
 // ——— Limites et choix ———
 
@@ -47,6 +48,9 @@ export const METRES_PAR_DEGRE = (Math.PI * 6_371_008.8) / 180;
 
 /** Emprise [ouest, sud, est, nord] en WGS 84 (repère `geographic`, degrés), comme `bbox` de la lecture par emprise. */
 export type EmpriseContexte = readonly [number, number, number, number];
+
+/** Valeurs d'un jeu neuf sans gabarit (T12-3) : lues par l'écran, jamais recopiées. */
+export const JEU_CONTEXTE_PAR_DEFAUT = { nom: "Jeu de contexte", coteM: 1000 } as const;
 /** Centre du bornage : WGS 84, repère tagué `geographic` (jamais cadastral ni local), longitude puis latitude en degrés. */
 export interface CentreContexte { readonly repere: "geographic"; readonly longitude: number; readonly latitude: number }
 export const ORIGINES_CENTRE = ["site", "vue"] as const;
@@ -240,7 +244,11 @@ export function preremplirJeu(gabarit: GabaritContexte, entrees: readonly unknow
  */
 export type CompteObjets =
   | { readonly etat: "compte"; readonly nombre: number; readonly auDela: boolean }
-  | { readonly etat: "non-evalue"; readonly motif: string };
+  /**
+   * `zones` : emprises des mailles OpenStreetMap du bornage encore à lire (motif `maille-non-lue`), si connues — l'écran
+   * dit leur nombre et les hachure sur la carte ; elles ne disent rien de plus que le bornage, déjà connu de l'écran.
+   */
+  | { readonly etat: "non-evalue"; readonly motif: string; readonly zones?: readonly EmpriseContexte[] };
 
 /** Lit un compte reçu ; toute forme inattendue est « non évalué », jamais zéro. */
 export function lireCompteObjets(x: unknown): CompteObjets {
@@ -248,7 +256,11 @@ export function lireCompteObjets(x: unknown): CompteObjets {
   if (r["etat"] === "compte" && typeof r["nombre"] === "number" && Number.isSafeInteger(r["nombre"]) && r["nombre"] >= 0 && typeof r["auDela"] === "boolean") {
     return { etat: "compte", nombre: r["nombre"], auDela: r["auDela"] };
   }
-  return { etat: "non-evalue", motif: texte(r["motif"]) ?? "compte-illisible" };
+  const motif = texte(r["motif"]) ?? "compte-illisible";
+  const zones = Array.isArray(r["zones"]) && r["zones"].length >= 1 && r["zones"].length <= MAILLES_MAX_EMPRISE_OSM
+    && r["zones"].every((z) => Array.isArray(z) && z.length === 4 && z.every((v) => typeof v === "number" && Number.isFinite(v)))
+    ? (r["zones"] as EmpriseContexte[]) : null;
+  return zones ? { etat: "non-evalue", motif, zones } : { etat: "non-evalue", motif };
 }
 
 export const GESTES_DEPASSEMENT = ["reduire-cote", "filtrer-classe", "relever-plafond"] as const;
@@ -257,7 +269,7 @@ export type GesteDepassement = (typeof GESTES_DEPASSEMENT)[number];
 export type EtatCoucheJeu =
   | { readonly etat: "prete"; readonly disponibles: number; readonly retenus: number; readonly plafond: number }
   | { readonly etat: "depassement"; readonly disponibles: number | null; readonly retenus: 0; readonly plafond: number; readonly gestes: readonly GesteDepassement[] }
-  | { readonly etat: "non-evaluee"; readonly disponibles: null; readonly retenus: null; readonly plafond: number; readonly motif: string };
+  | { readonly etat: "non-evaluee"; readonly disponibles: null; readonly retenus: null; readonly plafond: number; readonly motif: string; readonly zones?: readonly EmpriseContexte[] };
 
 /**
  * État d'une couche : prête si ses objets disponibles tiennent sous son plafond (tous retenus) ; en dépassement sinon
@@ -266,7 +278,10 @@ export type EtatCoucheJeu =
  */
 export function etatCoucheJeu(couche: Pick<CoucheJeu, "plafond">, compte: CompteObjets): EtatCoucheJeu {
   const { plafond } = couche;
-  if (compte.etat === "non-evalue") return { etat: "non-evaluee", disponibles: null, retenus: null, plafond, motif: compte.motif };
+  if (compte.etat === "non-evalue") {
+    const e = { etat: "non-evaluee", disponibles: null, retenus: null, plafond, motif: compte.motif } as const;
+    return compte.zones === undefined ? e : { ...e, zones: compte.zones };
+  }
   if (!compte.auDela && compte.nombre <= plafond) return { etat: "prete", disponibles: compte.nombre, retenus: compte.nombre, plafond };
   const gestes: GesteDepassement[] = ["reduire-cote", "filtrer-classe"];
   if (plafond < LIMITES_LECTURE_EMPRISE.objetsMax && (compte.auDela ? false : compte.nombre <= LIMITES_LECTURE_EMPRISE.objetsMax)) gestes.push("relever-plafond");
