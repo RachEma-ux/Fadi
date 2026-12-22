@@ -30,6 +30,7 @@ const TEXTES = {
   fr: {
     exporter: "Exporter le brouillon JSON", etudes: "Études", choisirEtude: "Choisir une étude", ouvrir: "Ouvrir",
     regles: "Règles et contraintes", eau: "Eau et risques", couche: "Couche documentaire", date: "Date d’examen", examiner: "Examiner les sources",
+    resumeClause: "Non compensables : 1 · Constats lus : 1 · Références écartées : 2",
     sansZone: "Retenez une zone d’étude dans Parcelles et repères.", incomplet: "Choisissez une couche et une date d’examen.",
     dure: "Contrainte non compensable déclarée par la source", sansFin: "Sans fin déclarée", ecartes: "Références écartées", masquees: "Fin de validité non consultable",
     vide: "Aucun constat qualifié pour ce périmètre et cette date.", preuve: "Une liste vide ne prouve pas l’absence de contrainte.",
@@ -40,6 +41,7 @@ const TEXTES = {
   en: {
     exporter: "Export draft as JSON", etudes: "Studies", choisirEtude: "Choose a study", ouvrir: "Open",
     regles: null, eau: null, couche: "Document layer", date: "Review date", examiner: "Examine sources",
+    resumeClause: "Non-compensable: 1 · Findings read: 1 · References set aside: 2",
     sansZone: "Retain a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
     dure: "Non-compensable constraint declared by the source", sansFin: "No declared end", ecartes: "References set aside", masquees: "End of validity not viewable",
     vide: "No qualified finding for this perimeter and date.", preuve: "An empty list does not prove that there is no constraint.",
@@ -143,16 +145,28 @@ async function recette(browser, langue, viewport) {
     await page.goto(BASE + "/studio/analyse-sites?onglet=analyser");
     const module = page.locator(".analyse-sites");
     const panneau = module.getByTestId("studio05-contraintes");
-    const resultat = module.getByTestId("studio05-contraintes-resultat");
+    const sections = module.locator('[data-testid="studio05-contraintes"] details.as-section-pliee');
+    const resume = (i) => sections.nth(i).locator(".as-section-ligne");
+    const resultat = sections.nth(1).locator(".as-section-corps");
+    const basculer = async () => { for (let i = 0; i < 3; i++) await sections.nth(i).locator("summary").click(); };
+    // Toutes les sections sont pliées à l'ouverture ; l'état « non évalué » se lit dans le résumé.
+    const ouvrirSections = async (motif) => {
+      await sections.nth(2).waitFor();
+      assert.equal(await panneau.locator("details[open]").count(), 0, "Toutes les sections sont pliées par défaut.");
+      await resume(1).getByText(`${t.nonEvalue} · ${motif}`, { exact: true }).waitFor();
+      await basculer();
+    };
     const photo = async (nom) => { if (OUT) await panneau.screenshot({ path: `${OUT}/${nom}-${langue}-${viewport.width}.png` }); };
     const examiner = panneau.getByRole("button", { name: t.examiner, exact: true });
 
     await famille(module, "13");
+    await ouvrirSections(t.sansZone);
     await resultat.getByText(t.sansZone, { exact: true }).waitFor();
     assert.equal(await examiner.isDisabled(), true);
 
     await ouvrirEtude(page, module, t, journal);
     await famille(module, "13");
+    await ouvrirSections(t.incomplet);
     await resultat.getByText(t.incomplet, { exact: true }).waitFor();
     const choix = panneau.getByLabel(t.couche, { exact: true });
     await choix.locator('option[value="doc"]').waitFor({ state: "attached" });
@@ -161,12 +175,15 @@ async function recette(browser, langue, viewport) {
     const date = panneau.getByLabel(t.date, { exact: true });
     await date.fill(CAS.lue);
     assert.equal(journal.lectures.length, 0, "Aucune lecture avant l'action explicite.");
-    await photo("1-avant");
     await examiner.click();
     await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
     for (const texte of [t.dure, t.sansFin, t.ecartes, t.masquees]) await resultat.getByText(texte, { exact: true }).waitFor();
-    assert.equal(await resultat.locator("details").evaluate((d) => d.open), false, "La source des constats est pliée par défaut.");
-    await photo("2-clause");
+    assert.equal(await resume(1).textContent(), t.resumeClause);
+    assert.equal(await resume(2).textContent(), "source-recette / v-doc");
+    await photo("2-clause-deplie");
+    await basculer();
+    await photo("1-clause-plie");
+    await basculer();
     assert.deepEqual(journal.lectures, [{ zone: ZONE.id, revision: ZONE.revision, couche: "doc", version: "v-doc", famille: "regles", date: CAS.lue }]);
 
     await date.fill(CAS.vide);
@@ -175,7 +192,10 @@ async function recette(browser, langue, viewport) {
     await examiner.click();
     await resultat.getByText(t.vide, { exact: true }).waitFor();
     await resultat.getByText(t.preuve, { exact: true }).waitFor();
-    await photo("3-vide");
+    assert.equal(await resume(1).textContent(), t.vide);
+    await basculer();
+    await photo("3-vide-plie");
+    await basculer();
 
     for (const [cas, motif] of [["400", t.incomplet], ["404", t.refus], ["409", t.refus], ["422", t.large]]) {
       await date.fill(CAS[cas]);
@@ -183,7 +203,13 @@ async function recette(browser, langue, viewport) {
       const alerte = resultat.getByRole("alert");
       await alerte.getByText(motif, { exact: true }).waitFor();
       await alerte.getByText(t.nonEvalue, { exact: true }).waitFor();
-      if (cas === "409") await photo("4-refus");
+      assert.equal(await resume(1).textContent(), `${t.nonEvalue} · ${motif}`, "Le refus se lit dans le résumé.");
+      if (cas === "409") {
+        await photo("5-refus-deplie");
+        await basculer();
+        await photo("4-refus-plie");
+        await basculer();
+      }
     }
 
     await date.fill(CAS.lente);
@@ -196,6 +222,7 @@ async function recette(browser, langue, viewport) {
     assert.equal(await resultat.getByText(CLAUSE.constat, { exact: true }).count(), 0, "Une réponse tardive ne remplace pas la lecture active.");
 
     await famille(module, "12");
+    await ouvrirSections(t.incomplet);
     await panneau.getByText(t.hydro, { exact: true }).waitFor();
     await choix.locator('option[value="doc"]').waitFor({ state: "attached" });
     await choix.selectOption("doc");
@@ -203,7 +230,7 @@ async function recette(browser, langue, viewport) {
     await examiner.click();
     await resultat.getByText(RISQUE.scenario, { exact: true }).waitFor();
     assert.equal(await resultat.getByText(t.dure, { exact: true }).count(), 0, "Une dureté non déclarée n'est jamais affirmée.");
-    await photo("5-risque");
+    await photo("6-risque-deplie");
     assert.equal(journal.lectures.at(-1).famille, "eau-risques");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Aucun débordement horizontal.");
     assert.deepEqual(journal.projets, []);

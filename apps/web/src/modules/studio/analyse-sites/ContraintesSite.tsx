@@ -5,9 +5,9 @@ import {
   lireContraintes, lireCouchesDocumentaires, motifRefusContraintes,
   type Constat, type CoucheDocumentaire, type DemandeContraintes, type FamilleContrainte, type LectureContraintes,
 } from "./contraintes-client";
-import { DetailPlie } from "./DetailPlie";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_CONTRAINTES as M } from "./messages-contraintes";
+import { SectionPliee } from "./SectionPliee";
 import "./contraintes-site.css";
 
 type Catalogue = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; couches: CoucheDocumentaire[] };
@@ -39,20 +39,22 @@ function ResultatContraintes({ lecture }: { lecture: LectureContraintes }) {
       {lecture.constats.length === 0
         ? <p role="status"><strong>{M.aucunConstat}</strong> <span>{M.videNonProbant}</span></p>
         : <ul className="as-constats">{lecture.constats.map(c => <CarteConstat key={c.code} constat={c} />)}</ul>}
-      <DetailPlie titre={M.provenance} resume={lecture.source + " / " + lecture.version}>
-        <dl>
-          <dt>{M.source}</dt><dd translate="no">{lecture.source}</dd>
-          <dt>{M.version}</dt><dd translate="no">{lecture.version}</dd>
-          <dt>{M.attribution}</dt><dd translate="no">{lecture.attribution}</dd>
-          <dt>{M.licence}</dt><dd translate="no">{lecture.licence}</dd>
-        </dl>
-      </DetailPlie>
       <dl>
         <dt>{M.ecartes}</dt><dd>{lecture.ecartes}</dd>
         {lecture.finsMasquees > 0 && <><dt>{M.finsMasquees}</dt><dd>{lecture.finsMasquees}</dd></>}
       </dl>
     </>
   );
+}
+
+/** Résumé d'une lecture : le vide, les contraintes dures et les références écartées se lisent sans déplier. */
+function resumeLecture({ constats, ecartes }: LectureContraintes): string {
+  const dures = constats.filter(c => c.nonCompensable === true).length;
+  return [
+    ...(dures > 0 ? [M.duresDeclarees.replace("{0}", String(dures))] : []),
+    constats.length === 0 ? M.aucunConstat : M.constatsLus.replace("{0}", String(constats.length)),
+    ...(ecartes > 0 ? [M.ecartesCompte.replace("{0}", String(ecartes))] : []),
+  ].join(" · ");
 }
 
 /**
@@ -78,6 +80,18 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
     ? { zone: zone.id, revision: zone.revision, couche: couche.id, version: couche.version, famille, date } : null;
   const cle = JSON.stringify(demande);
   const courante = demande && lecture?.cle === cle ? lecture : null;
+
+  const attente = !zone ? M.aucuneZone : !demande ? M.incomplet : M.aLire;
+  const resumeParametres = contexteIndisponible ? P.referenceIndisponible
+    : !zone ? M.aucuneZone
+    : catalogue.etat === "erreur" ? M.catalogueIndisponible
+    : catalogue.etat === "chargement" ? M.chargementCatalogue
+    : couches.length === 0 ? M.aucuneCouche
+    : !couche || !date ? M.incomplet
+    : `${couche.titre} · ${date}`;
+  const resumeConstats = courante?.etat === "chargement" ? M.chargement
+    : courante?.etat === "lue" ? resumeLecture(courante.valeur)
+    : `${M.nonEvalue} · ${courante?.etat === "refus" ? courante.motif : attente}`;
 
   useEffect(() => {
     const controle = new AbortController();
@@ -117,40 +131,55 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
       <article>
         <h3>{famille === "regles" ? M.titreRegles : M.titreRisques}</h3>
         <p>{famille === "regles" ? M.aideRegles : M.aideRisques}</p>
-        {contexteIndisponible ? <p role="status">{P.referenceIndisponible}</p>
-          : zone ? <p><span>{M.zone}</span> <code translate="no">{zone.id} / {zone.revision}</code></p>
-          : <p role="status">{M.aucuneZone}</p>}
-        <form onSubmit={examiner}>
-          {catalogue.etat === "chargement" && <p role="status">{M.chargementCatalogue}</p>}
-          {catalogue.etat === "erreur" && (
-            <p><span role="alert">{M.catalogueIndisponible}</span>{" "}
-              <button type="button" onClick={() => relire(n => n + 1)}>{P.reessayer}</button>
-            </p>
-          )}
-          {catalogue.etat === "pret" && (couches.length === 0 ? <p role="status">{M.aucuneCouche}</p> : (
-            <label>{M.couche}
-              <select name="couche" aria-label={M.couche} value={couche?.id ?? ""} onChange={e => choisirCouche(e.currentTarget.value)}>
-                <option value="">{M.choisirCouche}</option>
-                {couches.map(c => <option key={c.id} value={c.id} translate="no">{c.titre}</option>)}
-              </select>
-            </label>
-          ))}
-          {couche && <p><span>{M.version}</span> <code translate="no">{couche.version}</code></p>}
-          <label>{M.dateExamen}
-            <input name="date" type="date" aria-label={M.dateExamen} value={date} onChange={e => dater(e.currentTarget.value)} />
-          </label>
-          <button type="submit" className="as-primary" disabled={!demande || courante?.etat === "chargement"}>
-            <Icon name="search" size={18} /> {M.examiner}
-          </button>
-        </form>
-      </article>
-      <article data-testid="studio05-contraintes-resultat" aria-live="polite">
-        {courante?.etat === "chargement" && <p role="status">{M.chargement}</p>}
-        {courante?.etat === "refus" && <p role="alert"><strong>{M.nonEvalue}</strong> <span>{courante.motif}</span></p>}
-        {courante?.etat === "lue" && <ResultatContraintes lecture={courante.valeur} />}
-        {!courante && (
-          <p><strong>{M.nonEvalue}</strong> <span>{!zone ? M.aucuneZone : !demande ? M.incomplet : M.aLire}</span></p>
-        )}
+        <div className="as-sections-pliees">
+          <SectionPliee titre={M.parametres} resume={resumeParametres}>
+            {contexteIndisponible ? <p role="status">{P.referenceIndisponible}</p>
+              : zone ? <p><span>{M.zone}</span> <code translate="no">{zone.id} / {zone.revision}</code></p>
+              : <p role="status">{M.aucuneZone}</p>}
+            <form onSubmit={examiner}>
+              {catalogue.etat === "chargement" && <p role="status">{M.chargementCatalogue}</p>}
+              {catalogue.etat === "erreur" && (
+                <p><span role="alert">{M.catalogueIndisponible}</span>{" "}
+                  <button type="button" onClick={() => relire(n => n + 1)}>{P.reessayer}</button>
+                </p>
+              )}
+              {catalogue.etat === "pret" && (couches.length === 0 ? <p role="status">{M.aucuneCouche}</p> : (
+                <label>{M.couche}
+                  <select name="couche" aria-label={M.couche} value={couche?.id ?? ""} onChange={e => choisirCouche(e.currentTarget.value)}>
+                    <option value="">{M.choisirCouche}</option>
+                    {couches.map(c => <option key={c.id} value={c.id} translate="no">{c.titre}</option>)}
+                  </select>
+                </label>
+              ))}
+              {couche && <p><span>{M.version}</span> <code translate="no">{couche.version}</code></p>}
+              <label>{M.dateExamen}
+                <input name="date" type="date" aria-label={M.dateExamen} value={date} onChange={e => dater(e.currentTarget.value)} />
+              </label>
+              <button type="submit" className="as-primary" disabled={!demande || courante?.etat === "chargement"}>
+                <Icon name="search" size={18} /> {M.examiner}
+              </button>
+            </form>
+          </SectionPliee>
+          <div className="as-sections-pliees" data-testid="studio05-contraintes-resultat" aria-live="polite">
+            <SectionPliee titre={M.constats} resume={resumeConstats}>
+              {courante?.etat === "chargement" && <p role="status">{M.chargement}</p>}
+              {courante?.etat === "refus" && <p role="alert"><strong>{M.nonEvalue}</strong> <span>{courante.motif}</span></p>}
+              {courante?.etat === "lue" && <ResultatContraintes lecture={courante.valeur} />}
+              {!courante && <p><strong>{M.nonEvalue}</strong> <span>{attente}</span></p>}
+            </SectionPliee>
+            <SectionPliee titre={M.provenance}
+              resume={courante?.etat === "lue" ? `${courante.valeur.source} / ${courante.valeur.version}` : M.nonEvalue}>
+              {courante?.etat === "lue" ? (
+                <dl>
+                  <dt>{M.source}</dt><dd translate="no">{courante.valeur.source}</dd>
+                  <dt>{M.version}</dt><dd translate="no">{courante.valeur.version}</dd>
+                  <dt>{M.attribution}</dt><dd translate="no">{courante.valeur.attribution}</dd>
+                  <dt>{M.licence}</dt><dd translate="no">{courante.valeur.licence}</dd>
+                </dl>
+              ) : <p>{M.nonEvalue}</p>}
+            </SectionPliee>
+          </div>
+        </div>
       </article>
     </div>
   );

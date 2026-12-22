@@ -7,6 +7,7 @@ export const MESSAGES_CHAMP = {
   choisir: "Choisir un champ",
   contexte: "Contexte du champ",
   aptitude: "Aptitude à l’usage",
+  pointInstant: "Point et instant",
   revision: "Révision",
   methode: "Méthode",
   rapport: "Rapport qualité",

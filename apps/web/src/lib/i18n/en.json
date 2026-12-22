@@ -19272,5 +19272,10 @@
 "Période de validité": "Validity period",
 "Sans fin déclarée": "No declared end",
 "Scénario de la source": "Source scenario",
-"Contrainte non compensable déclarée par la source": "Non-compensable constraint declared by the source"
+"Contrainte non compensable déclarée par la source": "Non-compensable constraint declared by the source",
+"Paramètres de lecture": "Reading settings",
+"Constats lus : {0}": "Findings read: {0}",
+"Non compensables : {0}": "Non-compensable: {0}",
+"Références écartées : {0}": "References set aside: {0}",
+"Point et instant": "Point and time"
 }

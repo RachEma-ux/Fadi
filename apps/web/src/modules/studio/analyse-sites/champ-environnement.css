@@ -2,10 +2,6 @@
   min-width: 0;
 }
 
-.analyse-sites .as-champ article > h2:first-child {
-  margin-top: 0;
-}
-
 .analyse-sites .as-champ-donnees,
 .analyse-sites .as-champ-parametres {
   display: grid;

@@ -196,7 +196,7 @@ async function recette(navigateur, langue, viewport) {
     const zero = resultat.getByText("0 K", { exact: true });
     await champ.waitFor({ state: "visible" });
     const photo = async (nom) => {
-      if (OUT) await champ.locator("xpath=..").screenshot({ path: `${OUT}/${nom}-${langue}-${viewport.width}.png` });
+      if (OUT) await champ.screenshot({ path: `${OUT}/${nom}-${langue}-${viewport.width}.png` });
     };
 
     const mode = studio.locator(".as-controls select").nth(0);
@@ -237,14 +237,21 @@ async function recette(navigateur, langue, viewport) {
       assert.equal(reponse.status(), statut, `${id} ${operation ?? "contexte"}`);
     }
 
+    const capacitesDe = (id) => capacites[niveau[id]];
+    const resumeEchantillon = champ.locator("details.as-section-pliee").nth(3).locator(".as-section-ligne");
+
     async function choisirQualification(id) {
       await attendreLecture(id, null, () => choix.selectOption(id));
       await metadonnees.waitFor({ state: "visible" });
+      const sections = champ.locator("details.as-section-pliee");
+      const nombre = await sections.count();
+      assert.equal(nombre, capacitesDe(id).valeurs ? 4 : 2);
+      assert.equal(await champ.locator("details.as-section-pliee[open]").count(), 0, "Toutes les sections sont pliées par défaut.");
+      // L'aptitude se lit dans le résumé, sans déplier.
+      assert.ok((await sections.first().locator(".as-section-ligne").textContent()).startsWith(niveau[id] + " · "));
+      if (id === "E0" || id === "E2") await photo(id === "E0" ? "1-illustratif-plie" : "2-modelise-plie");
+      for (let i = 0; i < nombre; i++) await sections.nth(i).locator("summary").click();
       await metadonnees.getByText(t[niveau[id]], { exact: true }).waitFor({ state: "visible" });
-      const detail = metadonnees.locator("details");
-      assert.equal(await detail.evaluate((d) => d.open), false, "Le contexte du champ est plié par défaut.");
-      if (id === "E0") await photo("1-illustratif");
-      await detail.locator("summary").click();
       for (const valeur of [revision, "m1", "q1", crs, "jeu-recette", "version-recette"]) {
         await metadonnees.getByText(valeur, { exact: false }).first().waitFor({ state: "visible" });
       }
@@ -274,7 +281,8 @@ async function recette(navigateur, langue, viewport) {
       await attendreLecture(id, "echantillon", () => lire.click());
       await zero.waitFor({ state: "visible" });
       await verifierIcone(lire, "crosshair");
-      if (id === "E2") await photo("2-valeur");
+      if (id === "E2") await photo("3-valeur-deplie");
+      assert.equal(await resumeEchantillon.textContent(), "0 K");
       await animation.waitFor({ state: capacites[id].animation ? "visible" : "hidden" });
       if (capacites[id].animation) {
         await verifierIcone(animation, "clock-play");
@@ -297,6 +305,7 @@ async function recette(navigateur, langue, viewport) {
 
       await x.fill("5");
       await resultat.getByText(t.hors, { exact: true }).waitFor({ state: "visible" });
+      assert.ok((await resumeEchantillon.textContent()).endsWith(" · " + t.hors), "Le motif se lit dans le résumé.");
       assert.equal(await resultat.getByText(t.grilleIndeterminee, { exact: true }).count(), 0);
       await zero.waitFor({ state: "hidden" });
       assert.equal(await lire.isDisabled(), true);
@@ -321,7 +330,7 @@ async function recette(navigateur, langue, viewport) {
     assert.equal(await resultat.locator("output").count(), 0);
     assert.equal(await lire.isDisabled(), true);
     await verifierModeEtVue();
-    await photo("3-indeterminee");
+    await photo("4-indeterminee-deplie");
 
     for (const [id, statut, motif] of [
       ["refuse", 403, t.droit],

@@ -7,3 +7,7 @@ L’interface vérifie séparément l’emprise, la période et la résolution. 
 La recette Chromium utilise des champs synthétiques aux quatre niveaux de preuve, dans les deux langues et aux deux largeurs. Les assertions PostgreSQL de la projection s’exécutent dans la CI DB-3.
 
 Report du 22.12 sur la pile Studio 05 (`f6316da4`) : lot de Codex D et correctifs R, R2 et R3, relus favorablement ([avis E](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7902090891)). Le contexte du champ est plié par défaut, l’aptitude à l’usage reste visible, et les textes de chargement n’ont plus de points de suspension.
+
+## Sections pliables (22.12)
+
+Les sections « Aptitude à l’usage », « Contexte du champ », « Point et instant » et « Échantillon » sont pliées par défaut avec le composant partagé `SectionPliee.tsx` (motif L07 et L08). Leur résumé d’une ligne porte l’état, dont tout refus et tout « Non évalué ».

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { capacitesRendu, instantChampValide, NIVEAUX_SCIENTIFIQUES, qualifierLecture, type ContexteChamp } from "@parcours/geodata-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
-import { DetailPlie } from "./DetailPlie";
 import { MESSAGES_CHAMP as M } from "./messages-champ";
+import { SectionPliee } from "./SectionPliee";
 import "./champ-environnement.css";
 
 const CHAMPS = "/geodata/api/champs";
@@ -170,9 +170,10 @@ const aptitudes: Record<ContexteChamp["niveau"], string> = {
 
 function ContexteDuChamp({ champ }: { champ: ContexteChamp }) {
   return <>
-    <h2>{M.aptitude}</h2>
-    <p><strong translate="no">{champ.niveau}</strong> <span>{aptitudes[champ.niveau]}</span></p>
-    <DetailPlie titre={M.contexte} resume={champ.revision + " / " + champ.crs}>
+    <SectionPliee titre={M.aptitude} resume={champ.niveau + " · " + aptitudes[champ.niveau]}>
+      <p><strong translate="no">{champ.niveau}</strong> <span>{aptitudes[champ.niveau]}</span></p>
+    </SectionPliee>
+    <SectionPliee titre={M.contexte} resume={champ.revision + " / " + champ.crs}>
       <dl className="as-champ-donnees">
         <dt>{M.revision}</dt><dd translate="no">{champ.revision}</dd>
         <dt>{M.methode}</dt><dd>{champ.methode ? <span translate="no">{champ.methode}</span> : M.nonRenseigne}</dd>
@@ -189,7 +190,7 @@ function ContexteDuChamp({ champ }: { champ: ContexteChamp }) {
           : M.nonRenseigne}</dd>
         <dt>{M.incertitude}</dt><dd>{champ.rapportQualite ? M.voirRapport : M.nonRenseigne}</dd>
       </dl>
-    </DetailPlie>
+    </SectionPliee>
   </>;
 }
 
@@ -268,38 +269,52 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
     : pointSaisi && !qualite.territoire ? M.horsCouverture
     : horsPeriode ? M.horsPeriode : resolutionInsuffisante ? M.pasInsuffisant : null;
 
-  return <>
-    <article data-testid="studio05-champ-contexte">
+  const valeurLue = resultat?.etat === "lu" && resultat.valeur !== null
+    ? formater(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse) + " " + champ.unite : null;
+  const resumePoint = motif ?? (pointSaisi && instant ? "X " + formater(x) + " · Y " + formater(y) + " · " + instant : M.nonRenseigne);
+  const resumeEchantillon = attente ? M.lecturePoint
+    : resultat?.etat === "refus" ? M.nonEvaluee + " · " + resultat.motif
+    : resultat?.etat === "lu" ? valeurLue ?? M.noData
+    : motif === null ? M.nonEvaluee
+    : motif === M.grilleIndeterminee ? motif : M.nonEvaluee + " · " + motif;
+
+  return <article className="as-sections-pliees">
+    <div className="as-sections-pliees" data-testid="studio05-champ-contexte">
       <ContexteDuChamp champ={champ} />
-      {capacites.valeurs && <form className="as-champ-form" onSubmit={soumettre}>
-        <div className="as-champ-parametres">
-          <label>X<input name="x" type="number" step="any" required value={champs.x} onChange={e => saisir("x", e.currentTarget.value)} /></label>
-          <label>Y<input name="y" type="number" step="any" required value={champs.y} onChange={e => saisir("y", e.currentTarget.value)} /></label>
-          <label>{M.pasMax}<input name="pas" type="number" min="0" step="any" required value={champs.pas} onChange={e => saisir("pas", e.currentTarget.value)} /></label>
-          <label>{M.instant}<input name="instant" required value={champs.instant} onChange={e => saisir("instant", e.currentTarget.value)} /></label>
+    </div>
+    {capacites.valeurs && <>
+      <SectionPliee titre={M.pointInstant} resume={resumePoint}>
+        <form className="as-champ-form" onSubmit={soumettre}>
+          <div className="as-champ-parametres">
+            <label>X<input name="x" type="number" step="any" required value={champs.x} onChange={e => saisir("x", e.currentTarget.value)} /></label>
+            <label>Y<input name="y" type="number" step="any" required value={champs.y} onChange={e => saisir("y", e.currentTarget.value)} /></label>
+            <label>{M.pasMax}<input name="pas" type="number" min="0" step="any" required value={champs.pas} onChange={e => saisir("pas", e.currentTarget.value)} /></label>
+            <label>{M.instant}<input name="instant" required value={champs.instant} onChange={e => saisir("instant", e.currentTarget.value)} /></label>
+          </div>
+          <div className="as-champ-actions">
+            <button type="submit" className="as-primary" disabled={!qualite.valeurs || attente || parcours}>
+              <IconeCommande nom="crosshair" />{" "}
+              {M.echantillonner}
+            </button>
+            {animation && <button type="button" aria-pressed={parcours} disabled={!parcours && (!qualite.valeurs || attente)} onClick={basculerParcours}>
+              <IconeCommande nom="clock-play" />{" "}
+              {M.parcourir}
+            </button>}
+          </div>
+        </form>
+      </SectionPliee>
+      <SectionPliee titre={M.echantillon} resume={resumeEchantillon}>
+        <div data-testid="studio05-champ-resultat">
+          {attente && <p role="status">{M.lecturePoint}</p>}
+          {resultat?.etat === "refus" && <p role="alert">{resultat.motif}</p>}
+          {resultat?.etat === "lu" && (
+            valeurLue === null
+              ? <p role="status">{M.noData}</p>
+              : <output translate="no">{valeurLue}</output>
+          )}
+          {!demande && <p role="status">{motif ?? M.nonEvaluee}</p>}
         </div>
-        <div className="as-champ-actions">
-          <button type="submit" className="as-primary" disabled={!qualite.valeurs || attente || parcours}>
-            <IconeCommande nom="crosshair" />{" "}
-            {M.echantillonner}
-          </button>
-          {animation && <button type="button" aria-pressed={parcours} disabled={!parcours && (!qualite.valeurs || attente)} onClick={basculerParcours}>
-            <IconeCommande nom="clock-play" />{" "}
-            {M.parcourir}
-          </button>}
-        </div>
-      </form>}
-    </article>
-    {capacites.valeurs && <article data-testid="studio05-champ-resultat">
-      <h2>{M.echantillon}</h2>
-      {attente && <p role="status">{M.lecturePoint}</p>}
-      {resultat?.etat === "refus" && <p role="alert">{resultat.motif}</p>}
-      {resultat?.etat === "lu" && (
-        resultat.valeur === null
-          ? <p role="status">{M.noData}</p>
-          : <output translate="no">{formater(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse)} {champ.unite}</output>
-      )}
-      {!demande && <p role="status">{motif ?? M.nonEvaluee}</p>}
-    </article>}
-  </>;
+      </SectionPliee>
+    </>}
+  </article>;
 }

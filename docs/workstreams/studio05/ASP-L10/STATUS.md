@@ -9,3 +9,7 @@ GeoData porte le profil documentaire. Les 51 tests unitaires et HTTP simulés, l
 Le fragment utilise le schéma GeoData existant. Le routeur est monté, le panneau et ses traductions sont livrés (22.12), avec la recette Chromium `studio05-contraintes.mjs` en CI. Une source documentaire réelle exploitable reste à qualifier dans l’environnement cible. Les essais utilisent des données synthétiques.
 
 [Mission du fragment](../../../../analyses/missions/voie-d-asp-l10-mission.md) · [Handoff](HANDOFF.md) · [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7901536938)
+
+## Sections pliables (22.12)
+
+Les sections « Paramètres de lecture », « Constats » et « Source des constats » sont pliées par défaut avec le composant partagé `SectionPliee.tsx` (motif L07 et L08). Leur résumé d’une ligne porte l’état, dont tout refus et tout « Non évalué ».
