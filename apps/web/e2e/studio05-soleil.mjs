@@ -120,6 +120,12 @@ try {
     await heure.fill("150");
     await soleil.getByRole("alert").filter({ hasText: /^Date, heure ou fuseau invalide ou ambigu\./ }).waitFor();
     assert.equal(await soleil.getByRole("table").count(), 0);
+    // Le point manque : le motif est écrit juste sous le diagramme, pour qu'un point absent ne ressemble pas à une panne.
+    await soleil.locator(".as-soleil-sans-point").filter({ hasText: /^Non évalué : instant invalide ou ambigu\.$/ }).waitFor();
+    // Lien d'évitement et barre du bas (position fixe) masqués le temps de cette capture : ils recouvriraient le motif.
+    const masque = OUT ? await page.addStyleTag({ content: ".fadi-skip,.fd-barre-bas{visibility:hidden}" }) : null;
+    await capture("soleil-sans-point");
+    await masque?.evaluate((el) => el.remove());
 
     // Site retenu dans le contexte de l'étude : coordonnées en lecture seule, provenance citée, nord non renseigné.
     await ouvrir(/Parcelles et repères/);
