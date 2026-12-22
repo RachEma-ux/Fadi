@@ -36,6 +36,12 @@ describe("réponse sans la position du terrain", () => {
     expect(publication).toEqual(avant);
   });
 
+  it("« (estimé) » reste à côté d'un nom masqué", () => {
+    const lu = (nom: string) => filtrer({ nom }, []) as { nom: string };
+    for (const n of ["Borne X 111111.25 Y 222222.75 (estimé)", "Hauteur ESTIMÉE X 111111.25 Y 222222.75"]) expect(lu(n).nom, n).toBe(`${NOM_MASQUE} (estimé)`);
+    for (const n of ["Borne X 111111.25 Y 222222.75", "Non estimé X 111111.25 Y 222222.75", "Surestimé X 111111.25 Y 222222.75"]) expect(lu(n).nom, n).toBe(NOM_MASQUE);
+  });
+
   it("modèle : la parcelle passe en repère local, sa forme et sa surface restent, le bâtiment ne bouge pas", () => {
     const modele = {
       site: { parcelle: { crs: "EPSG:26191", origineLocale: cadastral(...O), aire: { value: 1200 }, sommets: [{ id: "B1", cadastral: cadastral(111111.25, 222222.75), local: { x: -20, y: -15 } }], champs: { bounds: { minX: 111111.25 }, commune: "C", setback: { rule: "Lieu", distance: 3, envelope: [[111114.25, 222225.75]] }, snapshot: { crs: "EPSG:26191", points: [{ x: "111111.25", y: "222222.75" }] } } } },

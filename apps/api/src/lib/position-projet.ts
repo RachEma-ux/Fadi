@@ -53,10 +53,14 @@ const jour = (v: unknown): string | null => {
 const SYSTEME_SEUL = /(?<!\d\s{0,2})\b(NGF|NGM|EGM|Lambert|Merchich|UTM)\b(?!\D{0,4}\d{2})/gi;
 const situe = (t: string): boolean => /[\d:.+]/.test(t) && texteSitue(t.replace(SYSTEME_SEUL, ""));
 
+/** « (estimé) » qualifie une valeur, il ne dit rien du lieu : il reste à côté d'un texte masqué. Ni « non estimé », ni « surestimé ». */
+const ESTIME = /(?<!\p{L})(?<!(?:non|pas|encore|jamais|plus|ni|sous)[\s-]+)estimée?s?(?!\p{L})/iu;
+const masqueDe = (t: string, masque: string): string => ((masque === NOM_MASQUE || masque === POSITION_MASQUEE) && ESTIME.test(t) ? `${masque} (estimé)` : masque);
+
 /** Un nom de fichier géographique dit souvent où est le terrain : il devient son type et sa date. */
 function texteSansPosition(t: string, date: string | null, masque = POSITION_MASQUEE): string {
   // Un nom de fichier dérivé d'un nom de projet remplace les espaces et les virgules par des traits.
-  if (situe(t) || (t.includes("_") && situe(t.replace(/_+/g, ", ")))) return masque;
+  if (situe(t) || (t.includes("_") && situe(t.replace(/_+/g, ", ")))) return masqueDe(t, masque);
   return t.replace(MORCEAU, (m) => m.replace(FICHIER_GEOGRAPHIQUE, (_nom, type: string) => `Fichier ${type.toUpperCase()}${date ? ` du ${date}` : ""}`));
 }
 
