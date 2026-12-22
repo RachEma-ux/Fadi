@@ -106,6 +106,14 @@ async function verifier(page, appels, etat, langue, largeur) {
   await liste.locator('[data-studio-revision="3"]').waitFor();
   // La révision actuelle n'a pas de bouton « Consulter » ; les révisions passées en ont un.
   assert.equal(await liste.locator('[data-studio-revision="3"] [data-studio-revision-consulter]').count(), 0);
+  // « Consulter » : icône et mot sur une seule ligne, le mot jamais coupé.
+  const boutons = await liste.locator("[data-studio-revision-consulter]").evaluateAll((bs) => bs.map((b) => {
+    const r = document.createRange(); r.selectNodeContents(b);
+    const lignes = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+    return { lignes: lignes.size, deborde: b.scrollWidth > b.clientWidth + 1 };
+  }));
+  assert.equal(boutons.length, 2);
+  for (const b of boutons) assert.ok(b.lignes === 1 && !b.deborde, `« Consulter » sur une ligne : ${JSON.stringify(b)}`);
   await page.getByRole("button", { name: T.consulter(1), exact: true }).click();
 
   // Révision 1 en lecture seule au-dessus des onglets : quatre sections pliées, aucun champ.

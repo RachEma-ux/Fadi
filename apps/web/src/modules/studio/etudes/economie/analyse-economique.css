@@ -266,7 +266,10 @@
 /* Écart de montant en couleur neutre : le signe dit le sens, une couleur ferait lire une hausse de coût comme un gain. */
 .studio-economie-revision-ecart { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .studio-economie-revision-scenario > h3 { margin: 12px 0 2px; font-size: .95rem; }
-.studio-economie-revisions button { margin-left: auto; }
+/* « Consulter » : icône et mot sur une ligne, jamais coupé ; sans place à côté de la révision, le bouton passe dessous. */
+.studio-economie-revisions li { flex-wrap: wrap; row-gap: 6px; }
+.studio-economie-revisions li > span { flex: 1 1 10em; min-width: 0; }
+.studio-shell .studio-economie-revisions button { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none; }
 @media (max-width: 720px) {
   .studio-economie-revision-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
