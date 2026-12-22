@@ -35,6 +35,10 @@ const SYSTEMES = new Set(["crs", "sourceCrs"]);
 const CLES_NOMMEES = new Set(["proprietes", "custom"]);
 const CLE_SITUEE = /lat|lon|lng|gps|coord|adress|address|commune|cadast|parcel|g[eé]o|epsg|crs|lieu|ville|city|quartier|region|pays|country|site/i;
 
+/** Propriété écrite en deux champs, son nom puis sa valeur : la valeur suit ce que le nom annonce. */
+const NOM_SITUE = /(?<!\p{L})(lat|latitude|lon|lng|longitude|gps|wgs ?84|coord\p{L}*|adresses?|address|commune|cadast\p{L}*|epsg|crs|titre foncier|(?:num[eé]ro|n°|r[eé]f\p{L}*)\s*(?:de|du|la|cadastr\p{L}*|\s)*parcelle)(?!\p{L})/iu;
+const PORTE_NOM = ["nom", "name", "cle", "label", "libelle"], PORTE_VALEUR = ["valeur", "value"];
+
 /** Morceau de texte où un nom de fichier peut tenir, puis ce morceau jusqu'à sa dernière extension géographique. */
 const MORCEAU = /[^\\/:*?"<>|\n]+/g;
 const FICHIER_GEOGRAPHIQUE = /^.*\.(kml|kmz|geojson|dxf|shp|gpx|ifc)\b/is;
@@ -125,6 +129,7 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
       if (o) Object.assign(copie, { x: x - o[0], y: y - o[1] });
       else if (projete(x, y)) Object.assign(copie, { x: null, y: null });
     }
+    if (PORTE_NOM.some((k) => typeof v[k] === "string" && NOM_SITUE.test(v[k] as string))) for (const k of PORTE_VALEUR) if (k in copie) copie[k] = typeof v[k] === "string" ? POSITION_MASQUEE : null;
     if ("geo" in v) copie["geo"] = estObjet(v["geo"]) && "center" in v["geo"] ? { points: null, center: null, source: POSITION_MASQUEE, hypothesis: true } : null;
     if (estObjet(v["elevation"])) copie["elevation"] = null;
     // Données du site déclarées : la source et la note sont des phrases libres.

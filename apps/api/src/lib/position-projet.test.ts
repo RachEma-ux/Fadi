@@ -63,6 +63,13 @@ describe("réponse sans la position du terrain", () => {
     expect(sansPosition({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2", Commune: "Lieu", Latitude: "30", SiteAddress: "Lieu" } }, [])).toEqual({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2" } });
   });
 
+  it.each(["Latitude", "Coordonnées GPS", "commune", "Numéro de parcelle", "Réf. cadastrale", "Adresse du terrain"])("propriété « %s » écrite en deux champs : sa valeur n'est pas servie", (nom) => {
+    expect(sansPosition([{ nom, valeur: 30.7654321 }, { label: nom, value: "Lieu-Fictif" }], [])).toEqual([{ nom, valeur: null }, { label: nom, value: POSITION_MASQUEE }]);
+  });
+  it.each(["Largeur", "Surface de la parcelle", "Plateau", "Longueur", "Matériau", "Altitude du plancher"])("propriété « %s » : sa valeur reste", (nom) => {
+    expect(sansPosition({ nom, valeur: 12.5 }, [])).toEqual({ nom, valeur: 12.5 });
+  });
+
   it("un point projeté ne sort jamais tel quel, qu'il soit dit cadastral, écrit en texte, ou sans origine connue", () => {
     expect(sansPosition({ q: cadastral(5, 6) }, [])).toEqual({ q: { ...cadastral(0, 0), crs: "repère local" } });
     expect(sansPosition({ a: { x: 111111.25, y: 222222.75 }, b: [111111.25, 222222.75], q: { x: "111111,25", y: "222222.75" } }, [])).toEqual({ a: { x: null, y: null }, b: null, q: { x: null, y: null } });
