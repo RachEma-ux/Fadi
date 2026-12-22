@@ -217,6 +217,8 @@ export interface OptionsAffichage {
   readonly plansDeCoupe: boolean;
   readonly objetsMasques: boolean;
   readonly geometrieMasquee: boolean;
+  /** (P.118 bis) Étiquettes des locaux dans la vue ; décochée, elles la quittent, même celle du local choisi. */
+  readonly etiquettesLocaux: boolean;
   /** Objets O-5 : dans un groupe ou composant ouvert, le reste du modèle n'est pas rendu (au lieu d'être délavé). */
   readonly masquerReste: boolean;
   /** Objets O-5 : dans un composant ouvert, ses autres occurrences ne sont pas rendues. */
@@ -243,7 +245,7 @@ export interface OptionsAffichage {
 }
 /** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
 export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, etiquettesLocaux: true, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -2865,7 +2867,7 @@ export class VuePlanche {
       }
     }
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
-    for (const l of tableauLocauxGarde(modele).lignes) {
+    for (const l of this.options.etiquettesLocaux ? tableauLocauxGarde(modele).lignes : []) {
       if (l.centre === null || l.surface === null) continue;
       // Étage pris : seuls ses libellés s'affichent.
       const groupe = etages?.locaux.get(l.local.id);

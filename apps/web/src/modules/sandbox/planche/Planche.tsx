@@ -18679,7 +18679,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const nbSelection = selectionRef.current.length;
   const occsSelection = selectionDe("occurrences").length;
   const cmd = (id: string, libelle: string, onClick: () => void, extra: { raccourci?: string; disabled?: boolean; coche?: boolean } = {}): EntreeMenuBandeau => ({ genre: "commande", id, libelle, onClick, ...extra });
-  const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => majOptions({ [cle]: !options[cle] }) });
+  const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques" | "etiquettesLocaux"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => majOptions({ [cle]: !options[cle] }) });
   const scenesModele = Object.values(hist.present.modele.annotations?.scenes ?? {});
   const outilZoomEtendu = outilParId("zoom-etendu");
   const fermerVuesTelephone = useCallback(() => setVuesTelephone(null), []);
@@ -18729,6 +18729,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         caseAffichage("plans", t("planche.affichage.plans"), "plansDeCoupe"),
         caseAffichage("couleur-balise", t("planche.affichage.couleur-balise"), "couleurParBalise"),
         caseAffichage("objets-masques", t("planche.affichage.objets-masques"), "objetsMasques"),
+        caseAffichage("etiquettes-locaux", t("planche.affichage.etiquettes-locaux"), "etiquettesLocaux"),
         { genre: "separateur" },
         cmd("reafficher-tout", t("planche.menus.reafficher-tout"), () => reafficher("tout"), { disabled: readOnly }),
         cmd("plus-affichage", t("planche.menus.plus-options"), () => setPanneau("affichage")),
