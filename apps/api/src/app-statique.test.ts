@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+// Import en tête : le graphe de l'API (≈ 17 s à froid, mesuré le 22.12) se charge une fois, à la collecte, et non
+// dans le délai de l'essai (20 s). createApp lit WEB_DIST à l'appel, donc après beforeAll.
+import { createApp } from "./app.js";
 
 const requetes = vi.hoisted(() => ({ n: 0 }));
 vi.mock("./db/client.js", () => {
@@ -32,7 +35,6 @@ afterAll(() => {
 
 describe("BD-4.9 — fichiers du build servis avant la lecture de session", () => {
   it("un fichier empreint et le service worker sont servis sans aucune requête à la base, cookie compris", async () => {
-    const { createApp } = await import("./app.js");
     const app = createApp();
     requetes.n = 0;
     const asset = await request(app).get("/assets/index-abc123.js").set("Cookie", "fadi_session=jeton-quelconque");
