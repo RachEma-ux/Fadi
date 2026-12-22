@@ -78,6 +78,10 @@ try {
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
   await page.locator("[data-gd-volet-ouvert='site']").waitFor();
+  // « Lire un autre lieu » est une section pliée : ouverte avant la saisie.
+  const lieuPlie = page.locator('[data-gd-pli-bouton="lieu"]');
+  await lieuPlie.waitFor();
+  if ((await lieuPlie.getAttribute("aria-expanded")) === "false") await lieuPlie.click();
   await page.locator("[data-gd-site-lon]").fill(String(point.lon));
   await page.locator("[data-gd-site-lat]").fill(String(point.lat));
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
