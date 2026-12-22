@@ -9,6 +9,7 @@ import { lireArchitecture } from "./architecture/validation.js";
 import { morceauxVolume } from "./architecture/geometrie.js";
 import { volumesEchelle } from "./architecture/echelle.js";
 import { cotesStructurelles, empriseStructurelle } from "./architecture/structure.js";
+import { surfaceNetteDalle } from "./architecture/vides-dalle.js";
 import { studioTrapezesPerces } from "./exporteurs/maillage.js";
 import { studioPointOccurrence } from "./batiment/composants.js";
 
@@ -299,7 +300,8 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
       } else if (a.type === "column" || a.type === "beam" || a.type === "slab") {
         const { zMin, zMax } = cotesStructurelles(a);
         // Dalle percée (LOD-S2) : réunion de prismes sur la décomposition en trapèzes de sa surface nette (vides exclus).
-        const profils = a.type === "slab" && a.holes?.length ? studioTrapezesPerces(a.contour, a.holes) : [empriseStructurelle(a)];
+        const nette = a.type === "slab" && a.holes?.length ? surfaceNetteDalle(a.contour, a.holes).anneaux : null;
+        const profils = nette ? studioTrapezesPerces(nette[0]!, nette.slice(1)) : [empriseStructurelle(a)];
         if (a.type === "slab" && a.holes?.length) {
           const r = `dalle ${studioNomEchange3d(a.id)} : une seule dalle, ecrite en ${profils.length} prismes juxtaposes de sa surface nette (${a.holes.length} vide(s) deduit(s)), volume net exact`;
           remarques.push(r.length <= 256 ? r : "dalle percee : une seule dalle, ecrite en prismes juxtaposes de sa surface nette, volume net exact");

@@ -136,7 +136,8 @@ describe("LOD-S2 · épaisseur de représentation", () => {
 
   it("IFC : profil percé, épaisseur écrite comme représentation, sans épaisseur ni volume", () => {
     const ifc = exportStudioIfc(doc, { studyName: "E", variantName: "V", timestamp: "2026-12-22T00:00:00Z" });
-    expect(ifc).toMatch(/IFCARBITRARYPROFILEDEFWITHVOIDS\(\.AREA\.,\$,#\d+,\(#\d+,#\d+\)\)/);
+    // Les deux vides partagent un côté : le profil les écrit réunis (IP-1b), « Voids » garde le nombre déclaré.
+    expect(ifc).toMatch(/IFCARBITRARYPROFILEDEFWITHVOIDS\(\.AREA\.,\$,#\d+,\(#\d+\)\)/);
     expect(ifc).toMatch(/'RepresentationThickness'/);
     expect(ifc).toMatch(/'ThicknessStatus'/);
     expect(ifc).toMatch(/'Voids',\$,IFCINTEGER\(2\)/);

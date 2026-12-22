@@ -13,17 +13,17 @@
  * - la Planche raccourcit un mur dans ses raccords, Studio non : l'axe envoyé est celui du corps réellement construit ;
  * - une forme sans équivalent devient un maillage exact (surface de subdivision au niveau 0), sans quantités ;
  * - chaque objet de la Planche est compté **une seule fois** : repris, converti ou laissé (`CODES_OBJETS`) ;
- * - rien de ce qui décrit le site ne passe (`sansSite`) : terrain, limite cadastrale, voisinage, gabarit tiré de la
- *   parcelle, diagramme solaire, à toute profondeur de groupe ; ni l'Emplacement, ni le point de base, ni les surfaces
- *   libres. Un objet redessiné à la main ne porte plus de marque : il est copié, et l'interface le dit avant l'import ;
+ * - rien de ce qui décrit le site ne passe (`sansSite`) : seuls entrent les objets dont **toutes** les données sont
+ *   connues et sans position (liste blanche), à toute profondeur de groupe ; terrain, limite, voisinage, gabarit et toute
+ *   donnée inconnue restent dans la Planche, comptés ; ni l'Emplacement, ni le point de base, ni les surfaces libres. Un objet redessiné à la main ne porte plus de marque : il est copié, et l'interface le dit avant l'import ;
  * - un dessin posé en coordonnées géographiques est refusé, car ses nombres révèlent sa position.
  */
 import {
-  applyStudioCommands, newStudioDocument, STUDIO_LIMITS, STUDIO_LIMITES_SCENES, studioMesh3d,
+  applyStudioCommands, newStudioDocument, STUDIO_LIMITS, STUDIO_LIMITES_SCENES, studioMesh3d, surfaceNetteDalle,
   type StudioCommand, type StudioDocument, type StudioPoint,
 } from "@parcours/atelier-model";
 import {
-  CLE_PROVENANCE_SOL, CLE_TERRAIN_SITE, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  CLE_CONTEXTE_SITE, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_PROVENANCE_SOL, CLE_TERRAIN_SITE, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
@@ -173,27 +173,49 @@ function sectionPoteau({ sommets }: Maillage): { position: StudioPoint; rotation
   return { position: plan(c), rotation: net(rotation % (2 * Math.PI)), width: net(width), depth: net(depth), height: net(z1 - z0), base: net(z0) };
 }
 
-/** Marques posées par la Planche ou ses extensions sur un objet qui décrit le site, son voisinage ou la parcelle. */
-const MARQUES_SITE: readonly string[] = [CLE_TERRAIN_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"];
+/** Marques des objets qui décrivent le site, son voisinage ou la parcelle : comptés sous ce nom. */
+const MARQUES_SITE: ReadonlySet<string> = new Set([CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"]);
+/**
+ * **Liste blanche** des données attachées à un objet qui passe : les seules connues pour ne rien dire de la position.
+ * Une donnée absente de cette liste, même future, laisse l'objet dans la Planche (`objets-inconnus`).
+ */
+const DONNEES_ADMISES: ReadonlySet<string> = new Set([
+  CLE_DONNEES_IFC, CLE_GRILLE_NIVEAUX_FACES, CLE_FACES_COUPE,
+  "controles", "coordination-structure", "escaliers", "parois", "plans", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
+]);
+/** Champs connus d'un objet et de sa définition : un champ ajouté au modèle de la Planche se décide ici (typage exhaustif). */
+const CHAMPS_OBJET: Record<keyof Occurrence, true> = {
+  id: true, definition: true, transformation: true, materiau: true, balise: true, nom: true, donnees: true, masquee: true, verrouille: true, repere: true, niveau: true,
+  statut: true, horsAccrochage: true, ifc: true, ouverture: true, copieDe: true,
+};
+const CHAMPS_DEFINITION: Record<keyof Modele["definitions"][Id], true> = {
+  id: true, nom: true, genre: true, contenu: true, description: true, provenanceMetre: true, donnees: true, collerA: true, decouperOuverture: true, faceCamera: true, piece: true,
+  dynamique: true, composantAgence: true, volumeCompose: true, classeIfc: true, proprietesIfc: true, panneau: true, classifications: true, calepinage: true,
+};
 /** Objets du site désignés depuis les données du projet de l'extension, sans marque sur l'objet. */
 const OBJETS_DESIGNES: Readonly<Record<string, readonly string[]>> = { "contexte-analyses": ["contexte.objet"], "gabarits-servitudes": ["gabarit.objet", "servitudes.zones"] };
 const CLASSES_SITE = new Set(["IfcSite", "IfcGeographicElement"]);
 
 const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(textesDe) : []);
 
-/** La Planche sans ses objets de site, à toute profondeur, et leur nombre ; un groupe qui n'avait rien d'autre disparaît. */
-export function sansSite(m: Modele): { modele: Modele; retires: number } {
+/**
+ * La Planche réduite aux objets dont toutes les données sont connues et sans position, à toute profondeur ; les objets
+ * du site et ceux à donnée inconnue sont comptés à part ; un groupe qui n'avait rien d'autre disparaît.
+ */
+export function sansSite(m: Modele): { modele: Modele; site: number; inconnus: number } {
   const projet = m.annotations?.reglages?.donneesExtensions ?? {};
   const designes = new Set(Object.entries(OBJETS_DESIGNES).flatMap(([ext, cles]) => cles.flatMap((c) => textesDe(projet[ext]?.[c]))));
-  const duSite = (o: Occurrence): boolean => {
-    const d = m.definitions[o.definition];
-    return designes.has(o.id) || MARQUES_SITE.some((k) => o.donnees?.[k] !== undefined || d?.donnees?.[k] !== undefined)
-      || [(o.ifc as { classe?: string } | undefined)?.classe, (d?.classeIfc as { classe?: string } | undefined)?.classe].some((c) => c !== undefined && CLASSES_SITE.has(c));
+  const motifDe = (o: Occurrence): "site" | "inconnu" | null => {
+    const d = m.definitions[o.definition], cles = [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})];
+    if (designes.has(o.id) || cles.some((k) => MARQUES_SITE.has(k))
+      || [(o.ifc as { classe?: string } | undefined)?.classe, (d?.classeIfc as { classe?: string } | undefined)?.classe].some((c) => c !== undefined && CLASSES_SITE.has(c))) return "site";
+    const connus = cles.every((k) => DONNEES_ADMISES.has(k)) && Object.keys(o).every((k) => Object.hasOwn(CHAMPS_OBJET, k)) && Object.keys(d ?? {}).every((k) => Object.hasOwn(CHAMPS_DEFINITION, k));
+    return connus ? null : "inconnu";
   };
-  let retires = 0;
+  let site = 0, inconnus = 0;
   const vides = new Set<Id>();
   const purger = (c: Contexte): Contexte => {
-    const gardees = Object.entries(c.occurrences).filter(([, o]) => { if (duSite(o)) { retires++; return false; } return !vides.has(o.definition); });
+    const gardees = Object.entries(c.occurrences).filter(([, o]) => { const x = motifDe(o); if (x === "site") site++; else if (x) inconnus++; return x === null && !vides.has(o.definition); });
     return gardees.length === Object.keys(c.occurrences).length ? c : { ...c, occurrences: Object.fromEntries(gardees) };
   };
   // Le contenu d'abord : une définition vidée de tout retire aussi les objets qui la posent.
@@ -202,22 +224,22 @@ export function sansSite(m: Modele): { modele: Modele; retires: number } {
     const d = m.definitions[id];
     if (!d || vues.has(id)) return;
     vues.add(id);
-    for (const o of Object.values(d.contenu.occurrences)) if (!duSite(o)) visiter(o.definition);
+    for (const o of Object.values(d.contenu.occurrences)) if (!motifDe(o)) visiter(o.definition);
     const contenu = purger(d.contenu);
     definitions[id] = contenu === d.contenu ? d : { ...d, contenu };
     if (contenu !== d.contenu && ![contenu.occurrences, contenu.faces, contenu.aretes].some((x) => Object.keys(x).length)) vides.add(id);
   };
-  for (const o of Object.values(m.racine.occurrences)) if (!duSite(o)) visiter(o.definition);
+  for (const o of Object.values(m.racine.occurrences)) if (!motifDe(o)) visiter(o.definition);
   const racine = purger(m.racine);
   // Une définition que plus rien ne pose (celle du terrain) sort aussi : ses traits seraient comptés.
-  return retires ? { modele: { ...m, racine, definitions }, retires } : { modele: m, retires };
+  return { modele: site || inconnus ? { ...m, racine, definitions } : m, site, inconnus };
 }
 
 /** Codes du bilan qui comptent des **objets** de la Planche ; chaque objet visible de la racine relève d'un seul. */
 export const CODES_OBJETS = {
   repris: ["murs", "dalles", "poteaux"],
-  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-autres"],
-  absent: ["formes-refusees", "objets-traits", "objets-masques", "objets-site"],
+  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-dalles", "formes-autres"],
+  absent: ["formes-refusees", "objets-traits", "objets-masques", "objets-site", "objets-inconnus"],
 } as const;
 
 const FAMILLES_LUES = new Set(["materiaux", "scenes", "reglages", "niveaux", "locaux", "murs", "dalles", "guides", "cotes", "textes"]);
@@ -230,7 +252,7 @@ const FAMILLES_UNIQUES = new Set(["repere", "enveloppe", "planDeVol", "parcoursV
  * la Planche (leur début, seul montré par les panneaux de Studio, distingue les ouvrages) ; deux conversions de la même Planche rendent les mêmes identifiants (mise à jour, lot IP-2).
  */
 export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche {
-  const { modele: m, retires } = sansSite(lue);
+  const { modele: m, site, inconnus } = sansSite(lue);
   const an = m.annotations;
   const maillages = maillagesPlanche(m);
   const objetsMailles = maillages.filter((g) => g.id !== "racine" && g.triangles.length);
@@ -294,12 +316,17 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     }
     if (w.couches?.length) absent.ajouter("couches-mur");
   }
+  // Vides qui se touchent : réunis quand la surface nette reste un contour simple ; sinon la dalle passe en forme.
+  const dallesEnForme = new Set<Id>();
   for (const d of Object.values(an?.dalles ?? {})) {
+    const nette = surfaceNetteDalle(d.contour.map(plan), d.tremies.map((t) => t.map(plan)));
+    if (nette.motif) { dallesEnForme.add(d.occurrence); continue; }
+    const [contour, ...vides] = nette.reunis ? nette.anneaux : [d.contour.map(plan), ...d.tremies.map((t) => t.map(plan))];
     const cible = id(d.id), haut = d.contour[0]?.z ?? 0, base = net(haut - d.epaisseur);
     // Référence déclarée (contour, vides, épaisseur) : elle ne dépend pas de la triangulation du dessin.
     const xs = d.contour.map((p) => p.x), ys = d.contour.map((p) => p.y);
     const reference: Mesure = { volume: (aire(d.contour) - d.tremies.reduce((t, v) => t + aire(v), 0)) * d.epaisseur, min: [Math.min(...xs), Math.min(...ys), haut - d.epaisseur], max: [Math.max(...xs), Math.max(...ys), haut] };
-    typer(d.occurrence, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "slab", ...lieu(occurrences[d.occurrence]), contour: d.contour.map(plan), ...(d.tremies.length ? { holes: d.tremies.map((t) => t.map(plan)) } : {}), thickness: d.epaisseur, base } }], "dalles", { reference });
+    typer(d.occurrence, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "slab", ...lieu(occurrences[d.occurrence]), contour: contour!, ...(vides.length ? { holes: vides } : {}), thickness: d.epaisseur, base } }], "dalles", { reference });
   }
 
   const escaliers = new Set([...Object.values(an?.escaliers ?? {}), ...Object.values(an?.escaliersV2 ?? {})].map((e) => (e as { occurrence?: Id }).occurrence));
@@ -318,11 +345,12 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     if (!essayer([c])) { absent.ajouter("formes-refusees"); continue; }
     commandes.push(c);
     poses.set(occ, cible);
-    converti.ajouter(escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres");
+    converti.ajouter(dallesEnForme.has(occ) ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres");
   }
   absent.ajouter("objets-masques", Object.values(occurrences).filter((o) => o.masquee).length);
   absent.ajouter("objets-traits", Object.values(occurrences).filter((o) => !o.masquee && !parOccurrence.has(o.id)).length);
-  absent.ajouter("objets-site", retires);
+  absent.ajouter("objets-site", site);
+  absent.ajouter("objets-inconnus", inconnus);
 
   // Identifiant tiré de l'objet Studio, pas de l'occurrence : poser une baie dans un mur renouvelle son occurrence.
   // Couleurs : la matière de l'objet, sinon celle qui couvre la plus grande aire. Seule la couleur passe.
@@ -390,8 +418,8 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const omis = omisExport(m);
   absent.ajouter("traits-libres", omis.aretesLibres);
   absent.ajouter("annotations", omis.annotations);
-  // Un escalier ou une toiture entré comme forme est déjà compté : sa fiche ne l'est pas une seconde fois.
-  const fichesHors = (v: unknown): number => nombreDe(v) - (v && typeof v === "object" ? Object.values(v).filter((x) => poses.has((x as { occurrence?: Id } | null)?.occurrence ?? "")).length : 0);
+  // L'objet d'un escalier ou d'une toiture est déjà compté : sa fiche ne l'est pas une seconde fois.
+  const fichesHors = (v: unknown): number => nombreDe(v) - (v && typeof v === "object" ? Object.values(v).filter((x) => Object.hasOwn(occurrences, (x as { occurrence?: Id } | null)?.occurrence ?? "")).length : 0);
   for (const [famille, v] of Object.entries(an ?? {})) if (!FAMILLES_LUES.has(famille)) absent.ajouter(`famille:${famille}`, FAMILLES_UNIQUES.has(famille) ? Math.min(1, nombreDe(v)) : fichesHors(v));
   if (an?.reglages?.emplacement) absent.ajouter("emplacement");
   if (an?.reglages?.pointDeBase) absent.ajouter("point-de-base");

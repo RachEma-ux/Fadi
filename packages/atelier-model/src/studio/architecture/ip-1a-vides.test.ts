@@ -14,6 +14,7 @@ import { studioSignedArea } from "../courbes.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { metreStructurel, volumeStructurel } from "./structure.js";
 import type { StudioSlab } from "./types.js";
+import { surfaceNetteDalle } from "./vides-dalle.js";
 
 /**
  * IP-1a, point 1 : vides d'une dalle (`StudioSlab.holes`, champ LOD-S2), compléments de la fiche (§ 1 et § 4). Dalle
@@ -123,6 +124,52 @@ describe("IP-1a · maillage conforme : aucun sommet en T", () => {
     const g = volumeStructurel(dalle([C, loge])) as Maillage;
     expect(ferme(g)).toBe(true);
     expect(volumeMaillage(g)).toBeCloseTo((30 - 7 - 0.5) * 0.2, 9);
+  });
+});
+
+describe("IP-1b · vides qui se touchent : aucune paroi nulle, volume net exact", () => {
+  const nette = (holes: StudioPoint[][]) => surfaceNetteDalle(rect(0, 0, 6, 5), holes);
+  const cas: [string, StudioPoint[][], number, number][] = [
+    ["côté entier commun", [rect(1, 1, 2, 3), rect(2, 1, 3, 3)], 4, 1],
+    ["partie de côté commune", [rect(1, 1, 2, 3), rect(2, 2, 3, 4)], 4, 1],
+    ["côté oblique commun", [[P(1, 1), P(3, 1), P(2, 3)], [P(3, 1), P(4, 3), P(2, 3)]], 2 + 2, 1],
+    ["trois vides en suite, un quatrième à part", [rect(1, 1, 2, 2), rect(2, 1, 3, 2), rect(3, 1, 4, 2), rect(1, 3, 2, 4)], 4, 2],
+  ];
+  for (const [nom, holes, aire, restants] of cas) it(`${nom} : réunis, maillage fermé, STEP et IFC sans contact`, () => {
+    const r = nette(holes);
+    expect(r).toMatchObject({ reunis: true, motif: null });
+    expect(r.anneaux).toHaveLength(1 + restants);
+    const e = dalle(holes), g = volumeStructurel(e) as Maillage;
+    expect(ferme(g)).toBe(true);
+    expect(volumeMaillage(g)).toBeCloseTo((30 - aire) * 0.2, 9);
+    expect(metreStructurel(e).volume).toBeCloseTo((30 - aire) * 0.2, 9);
+    const d = avec(structure(e));
+    expect(volumeStl(exportStudioStl(d))).toBeCloseTo((30 - aire) * 0.2, 6);
+    expect(exportStudioIfc(d, META).match(/IFCARBITRARYPROFILEDEFWITHVOIDS\([^;]*\(([^)]*)\)\)/)![1]!.split(",")).toHaveLength(restants);
+  });
+
+  it("vides sans contact : anneaux rendus tels quels", () => {
+    expect(nette([VIDE_1, VIDE_2])).toMatchObject({ reunis: false, motif: null });
+  });
+
+  it("coin commun, îlot isolé, vide superposé : jamais présentés comme une dalle simple ; volume du maillage toujours net", () => {
+    const coin = [rect(1, 1, 2, 2), rect(2, 2, 3, 3)];
+    expect(nette(coin).motif).toBe("coin");
+    expect(volumeMaillage(volumeStructurel(dalle(coin)) as Maillage)).toBeCloseTo((30 - 2) * 0.2, 9);
+    const cadre = [rect(1, 1, 4, 2), rect(1, 3, 4, 4), rect(1, 2, 2, 3), rect(3, 2, 4, 3)];
+    expect(nette(cadre).motif).toBe("ilot");
+    const g = volumeStructurel(dalle(cadre)) as Maillage;
+    expect(ferme(g)).toBe(true);
+    expect(volumeMaillage(g)).toBeCloseTo((30 - 8) * 0.2, 9);
+    expect(nette([rect(1, 1, 3, 3), rect(1, 1, 3, 2)]).motif).toBe("aire");
+  });
+
+  it("vide au contact du bord : le contour le contourne, un seul anneau", () => {
+    const r = nette([rect(0, 1, 1, 2)]);
+    expect(r.motif).toBeNull();
+    expect(r.anneaux).toHaveLength(1);
+    expect(r.anneaux[0]).toHaveLength(8);
+    expect(studioSignedArea(r.anneaux[0]!)).toBeCloseTo(29, 9);
   });
 });
 

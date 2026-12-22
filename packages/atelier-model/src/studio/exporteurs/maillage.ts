@@ -1,4 +1,5 @@
 import { studioTriangulate } from "../courbes.js";
+import { surfaceNetteDalle } from "../architecture/vides-dalle.js";
 import type { StudioPoint, StudioShapeType } from "../noyau/types.js";
 
 /**
@@ -105,8 +106,9 @@ export function studioTrapezesPerces(contour: readonly StudioPoint[], vides: rea
  * son centre (convexe : aucun triangle dégénéré).
  */
 export function prismeAvecVides(contour: readonly StudioPoint[], vides: readonly (readonly StudioPoint[])[], zMin: number, zMax: number): Geometrie3d {
-  const anneaux = [signedArea(contour) < 0 ? [...contour].reverse() : [...contour], ...vides.map((v) => (signedArea(v) > 0 ? [...v].reverse() : [...v]))];
-  const morceaux = studioTrapezesPerces(contour, vides);
+  // Vides qui se touchent (IP-1b) : anneaux de la surface nette, sans paroi d'épaisseur nulle entre deux vides.
+  const { anneaux } = surfaceNetteDalle(contour, vides);
+  const morceaux = studioTrapezesPerces(anneaux[0]!, anneaux.slice(1));
   const vertices: StudioPoint3[] = [];
   const triangles: [number, number, number][] = [];
   const edges: [number, number][] = [];

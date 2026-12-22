@@ -64,6 +64,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "formes-lineaires": ["n élément linéaire : devient une forme visible en 3D, sans quantités", "n éléments linéaires : deviennent des formes visibles en 3D, sans quantités"],
   "formes-plaques": ["n panneau : devient une forme visible en 3D, sans quantités", "n panneaux : deviennent des formes visibles en 3D, sans quantités"],
   "formes-revetements": ["n revêtement : devient une forme visible en 3D, sans quantités", "n revêtements : deviennent des formes visibles en 3D, sans quantités"],
+  "formes-dalles": ["n dalle aux vides qui se touchent : devient une forme visible en 3D, sans quantités", "n dalles aux vides qui se touchent : deviennent des formes visibles en 3D, sans quantités"],
   "formes-autres": ["n autre objet : devient une forme visible en 3D, sans quantités", "n autres objets : deviennent des formes visibles en 3D, sans quantités"],
   "couleurs-principales": ["n objet à plusieurs matières : couleur de la plus grande", "n objets à plusieurs matières : couleur de la plus grande"],
   transparences: ["n transparence rendue par la finition verre, sans sa valeur", "n transparences rendues par la finition verre, sans leur valeur"],
@@ -73,6 +74,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "couches-mur": ["Couches de n mur", "Couches de n murs"],
   "formes-refusees": ["n forme refusée par Studio", "n formes refusées par Studio"],
   "objets-site": ["n objet du site (terrain, limite, voisinage) : jamais copié dans Studio", "n objets du site (terrain, limite, voisinage) : jamais copiés dans Studio"],
+  "objets-inconnus": ["n objet à donnée non reconnue, qui peut porter une position : jamais copié dans Studio", "n objets à donnée non reconnue, qui peut porter une position : jamais copiés dans Studio"],
   "point-de-base": ["Point de base : jamais copié dans Studio", "Point de base : jamais copié dans Studio"],
   "objets-traits": ["n objet sans surface, fait de traits seulement", "n objets sans surface, faits de traits seulement"],
   "famille:escaliers": ["n escalier sans forme visible", "n escaliers sans forme visible"],
@@ -113,14 +115,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "objets-inconnus", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux", ["local devient un contour avec son nom", "locaux deviennent des contours avec leur nom"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

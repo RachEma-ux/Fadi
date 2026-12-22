@@ -4,6 +4,7 @@ export * from "./geometrie-libre.js";
 export * from "./rangement-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";
+export { CLE_FACES_COUPE } from "./reference-faces-coupe.js";
 export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";

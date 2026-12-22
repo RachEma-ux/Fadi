@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioDocument } from "@parcours/atelier-model";
 import {
-  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, modeleVide, poserBaie,
-  poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, type Id, type Modele,
+  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, modeleVide, poserBaie, poserContexteSite,
+  poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
 
@@ -119,6 +119,58 @@ describe("convertirPlanche", () => {
     const total = compter(CODES_OBJETS.repris, r.bilan.repris) + compter(CODES_OBJETS.converti, r.bilan.converti) + compter(CODES_OBJETS.absent, r.bilan.absent);
     // Quatre objets de la maison, le groupe « Extérieurs », les axes, et les quatre objets du site.
     expect(total).toBe(Object.keys(base.racine.occurrences).length + 2 + 4);
+  });
+
+  it("ne laisse passer que les données connues : contexte OSM, classe de site et clé inventée restent dans la Planche", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    // Lieu fictif, nombres reconnaissables ; le bâti du contexte (#895) garde sa hauteur dans ses données.
+    const E = { latitude: 46.52, longitude: 6.63, nord: 0 };
+    const objet = (geometrie: unknown, proprietes: Record<string, string>) => ({ code: "secret-code", nom: "SECRET-RUE", geometrie, proprietes });
+    const lu = (couche: string, o: unknown) => ({ coucheId: couche, versionId: "secret-version", titre: "secret-titre", source: "secret-source", libelle: null, licence: null, attribution: null, emprise: [6.62, 46.51, 6.64, 46.53], objets: [o] }) as never;
+    const pts = (l: [number, number][]) => l.map(([x, y]) => depuisDessin(E, x, y));
+    const osm = oui(poserContexteSite(base, E as never,
+      lu("secret-voirie", objet({ type: "LineString", coordinates: pts([[-61.616, 71.717], [-31.313, 71.717]]) }, { highway: "residential" })), 300, "Voirie",
+      lu("secret-bati", objet({ type: "Polygon", coordinates: [pts([[-52.525, 41.414], [-41.414, 41.414], [-41.414, 52.525], [-52.525, 52.525], [-52.525, 41.414]])] }, { building: "yes", height: "9.191" }))));
+    expect((osm.info.bati as { emprises?: number }).emprises).toBe(1);
+    let m = osm.modele;
+    const poser = (nom: string, donnees: Record<string, unknown> | null) => {
+      const g = creerGroupeDepuisFaces(m, [[[v3(-82.828, 1, 0), v3(-81.818, 1, 0), v3(-81.818, 2, 0)]]], { nom, tolerance: 1e-6 });
+      m = donnees ? definirDonneesOccurrence(g.modele, g.occurrence, donnees as never).modele : g.modele;
+      return g.occurrence;
+    };
+    poser("Diagramme solaire", { "c2-d7-diagramme-solaire": { nature: "secret" } });
+    poser("Inventé", { "cle-inventee": { latitude: 46.52, note: "secret" } });
+    // Une donnée admise n'excuse pas une donnée inconnue sur le même objet, ni sur sa définition.
+    poser("Mixte", { controles: { a: 1 }, "cle-inventee": { n: 1 } });
+    const def = poser("Définition", null), champ = poser("Champ inventé", null), classe = poser("Classe", null);
+    const occ = m.racine.occurrences, d = m.definitions[occ[def]!.definition]!;
+    m = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, donnees: { "cle-inventee": { n: 1 } } } },
+      racine: { ...m.racine, occurrences: { ...occ, [champ]: { ...occ[champ]!, positionInventee: [46.52, 6.63] } as never, [classe]: { ...occ[classe]!, ifc: { classe: "IfcSite" } } as never } } };
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect(nombre(r.bilan.absent, "objets-site")).toBe(3);
+    expect(nombre(r.bilan.absent, "objets-inconnus")).toBe(4);
+    expect(r.commandes).toEqual(propre.commandes);
+    expect(JSON.stringify([r, ouvrir(r)])).not.toMatch(/46\.5|6\.6[23]|61\.616|52\.525|82\.828|9\.191|secret|inventee/i);
+  });
+
+  it("vides de dalle qui se touchent : réunis au volume exact, ou dalle en forme avec son motif, jamais une dalle fausse", () => {
+    const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
+    const avec = (...vides: ReturnType<typeof carre>[]): Modele => {
+      const m = oui(poserDalle(modeleVide(), carre(0, 0, 10), [carre(1, 1, 2), carre(6, 6, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
+      const d = Object.values(m.annotations!.dalles!)[0]!;
+      return { ...m, annotations: { ...m.annotations!, dalles: { [d.id]: { ...d, tremies: vides } } } } as Modele;
+    };
+    const mitoyens = pret(convertirPlanche(avec(carre(1, 1, 2), carre(3, 1, 2)), "pl-a"));
+    const dalle = ouvrir(mitoyens).architecture!.find((x) => x.type === "slab") as { holes?: { x: number; y: number }[][] };
+    expect(nombre(mitoyens.bilan.repris, "dalles")).toBe(1);
+    expect(dalle.holes).toHaveLength(1);
+    expect(dalle.holes![0]).toHaveLength(4);
+    const bord = pret(convertirPlanche(avec(carre(0, 1, 2), carre(6, 6, 2)), "pl-a"));
+    expect((ouvrir(bord).architecture![0] as { contour: unknown[]; holes: unknown[] })).toMatchObject({ holes: [{}] });
+    expect((ouvrir(bord).architecture![0] as { contour: unknown[] }).contour).toHaveLength(8);
+    const coin = pret(convertirPlanche(avec(carre(1, 1, 2), carre(3, 3, 2)), "pl-a"));
+    expect(ouvrir(coin).architecture ?? []).toEqual([]);
+    expect(nombre(coin.bilan.converti, "formes-dalles")).toBe(1);
   });
 
   it("refuse comme vide une Planche qui ne contient que le site", () => {
