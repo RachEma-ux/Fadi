@@ -60,12 +60,20 @@ export type MotifAssemblageBois =
   | "croisement" | "emboites" | "paire" | "hors-piece" | "tenon" | "fond" | "profondeur" | "chevauche" | "inconnu"
   | "entraxe" | "partage" | "panneaux" | "coin" | "largeurs" | "queues";
 
+/** Matière au-delà de l'arasement : axe de la pièce (longueur 0, largeur 1), bout concerné et valeur (m). */
+export interface AjoutDebitBois {
+  readonly axe: 0 | 1;
+  readonly bout: -1 | 1;
+  readonly valeur: number;
+}
+const ajoutBout = (A: BoiteBois, f: Facette, valeur: number): AjoutDebitBois => ({ axe: f.axe as 0 | 1, bout: dot(f.n, A.axes[f.axe]) > 0 ? 1 : -1, valeur });
+
 export interface CalculAssemblageBois {
   readonly ok: true;
   readonly a: readonly UsinageBois[];
   readonly b: readonly UsinageBois[];
   /** Longueur de matière ajoutée à la première pièce pour le débit, le long de sa longueur (0) ou de sa largeur (1). */
-  readonly ajout?: { readonly axe: 0 | 1; readonly valeur: number };
+  readonly ajout?: AjoutDebitBois;
   /** Tenon qui traverse la seconde pièce. */
   readonly debouchant?: boolean;
   /** Épaisseur lue de la seconde pièce sous le contact ; profondeur de son entaille (mi-bois). */
@@ -161,7 +169,7 @@ function tenon(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>):
     ok: true, debouchant, epaisseurB: tB,
     a: [prisme("+", section, fa.n, -RECOUVRE, L)],
     b: [prisme("-", mortaise, fa.n, -HORS, debouchant ? tB + HORS : L + fond)],
-    ajout: { axe: fa.axe as 0 | 1, valeur: L },
+    ajout: ajoutBout(A, fa, L),
   };
 }
 
@@ -265,7 +273,7 @@ function aronde(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>)
     ok: true, epaisseurB: tB,
     a: rangs.map((i) => ({ op: "+", contour: queue(i, 0, -RECOUVRE, tB), vecteur: scale(sens, eA) })),
     b: rangs.map((i) => ({ op: "-", contour: queue(i, plus, -HORS, tB + HORS).map((q) => add(q, scale(sens, -j))), vecteur: scale(sens, eA + j + HORS) })),
-    ajout: { axe: fa.axe as 0 | 1, valeur: tB },
+    ajout: ajoutBout(A, fa, tB),
   };
 }
 
@@ -292,11 +300,15 @@ export interface PartAssemblageBois {
   /** Pose de l'autre pièce dans le repère de celle-ci. */
   readonly relatif: Matrice4;
   readonly usinages: readonly UsinageBois[];
-  readonly ajout?: { readonly axe: 0 | 1; readonly valeur: number };
+  readonly ajout?: AjoutDebitBois;
 }
 
 const estNombre = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const estPoint = (x: unknown): x is Vec3 => !!x && typeof x === "object" && ["x", "y", "z"].every((k) => estNombre((x as Record<string, unknown>)[k]));
+const estAjout = (x: unknown): x is AjoutDebitBois => {
+  const a = x as Partial<AjoutDebitBois> | null;
+  return !!a && (a.axe === 0 || a.axe === 1) && (a.bout === 1 || a.bout === -1) && estNombre(a.valeur) && a.valeur > 0;
+};
 function estPart(x: unknown): x is PartAssemblageBois {
   if (!x || typeof x !== "object") return false;
   const p = x as Record<string, unknown>;
@@ -305,6 +317,7 @@ function estPart(x: unknown): x is PartAssemblageBois {
   return !!type && typeof p.id === "string" && (p.role === "a" || p.role === "b")
     && !!cotes && typeof cotes === "object" && champsRequis(type, cotes as ParametresAssemblageBois).every((c) => estNombre(cotes[c.cle]))
     && Array.isArray(p.relatif) && p.relatif.length === 16 && p.relatif.every(estNombre)
+    && (p.ajout === undefined || estAjout(p.ajout))
     && Array.isArray(p.usinages) && p.usinages.every((u: Partial<UsinageBois> | null) => !!u && (u.op === "+" || u.op === "-") && Array.isArray(u.contour) && u.contour.length >= 3 && u.contour.every(estPoint) && estPoint(u.vecteur));
 }
 
@@ -313,4 +326,22 @@ export function partsAssemblages(d: Pick<Definition, "donnees"> | undefined): re
   const x = d?.donnees?.[CLE_ASSEMBLAGES_BOIS];
   if (!x) return [];
   return x.format === FORMAT_ASSEMBLAGES_BOIS && Array.isArray(x.assemblages) && x.assemblages.every(estPart) ? (x.assemblages as readonly PartAssemblageBois[]) : null;
+}
+
+/** Longueur ajoutée au débit par les tenons et les queues : à chaque bout, le plus long compte une fois. */
+export function ajoutDebitBois(d: Pick<Definition, "donnees"> | undefined): { readonly longueur: number; readonly largeur: number } {
+  const bouts = new Map<string, number>();
+  for (const { ajout: a } of partsAssemblages(d) ?? []) if (a) bouts.set(`${a.axe}${a.bout}`, Math.max(bouts.get(`${a.axe}${a.bout}`) ?? 0, a.valeur));
+  const somme = (axe: 0 | 1): number => (bouts.get(`${axe}1`) ?? 0) + (bouts.get(`${axe}-1`) ?? 0);
+  return { longueur: somme(0), largeur: somme(1) };
+}
+
+/** Empreinte des usinages, au micromètre : deux pièces usinées autrement ne vont pas sur la même ligne de débit. `null` : aucun. */
+export function signatureAssemblages(d: Pick<Definition, "donnees"> | undefined): string | null {
+  const l = partsAssemblages(d);
+  if (!l) return "illisible";
+  if (!l.length) return null;
+  const r = (x: number): number => Math.round(x * 1e6) || 0;
+  const p = (v: Vec3): number[] => [r(v.x), r(v.y), r(v.z)];
+  return l.flatMap((x) => x.usinages).map((u) => `${u.op}${u.contour.map(p).sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!).join("|")}>${p(u.vecteur).join()}`).sort().join("/");
 }

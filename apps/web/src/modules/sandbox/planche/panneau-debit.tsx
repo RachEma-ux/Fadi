@@ -31,6 +31,8 @@ function texteMotif(m: MotifMasse): string {
       return t("planche.debit.motif-masse.sans-source");
     case "recoupee":
       return t("planche.debit.motif-masse.recoupee");
+    case "assemblee":
+      return t("planche.debit.motif-masse.assemblee");
     case "echelle":
       return t("planche.debit.motif-masse.echelle");
     case "catalogue":

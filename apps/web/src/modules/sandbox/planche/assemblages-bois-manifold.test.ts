@@ -1,7 +1,7 @@
 /** F08.10 — assemblages bois avec le vrai moteur manifold-3d (Node, WASM) : volumes, jeu mesuré, refus, recalcul, suppression. */
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  PLACEMENT_DEFAUT, analyserBoite, apercuAssemblageBois, assemblagesBois, assemblerBois, contexte, copier, couperParProfil, deplacer, deplacerSommets, effacerEntites, estSolide,
+  PLACEMENT_DEFAUT, analyserBoite, apercuAssemblageBois, assemblagesBois, assemblerBois, contexte, copier, csvAssemblagesBois, csvDebit, csvDebitPanneaux, listeAssemblagesBois, listeDebit, listeDebitPanneaux, tourillonsAPrevoir, couperParProfil, deplacer, deplacerSommets, effacerEntites, estSolide, exporterIfc,
   maillageDuSolide, modeleVide, modifierAssemblageBois, partsAssemblages, percerPanneauBois, poserPanneau, poserPiece, retirerAssemblageBois,
   suivreSuppressionBois, transformer, verrouillerOccurrences, volume, type AdaptateurBooleens, type Id, type Modele, type ParametresAssemblageBois, type SectionProfil, type TypeAssemblageBois,
 } from "@parcours/sandbox-planche-model";
@@ -59,7 +59,7 @@ describe("Tenon-mortaise (F08.10)", () => {
     expect(commun(r.modele, t, p)).toBeLessThan(1e-9);
     // Une pièce assemblée est protégée des recalculs qui ignoreraient l'assemblage.
     expect(defDe(r.modele, t).piece?.coupesProfil).toBe(1);
-    expect(partsAssemblages(defDe(r.modele, t))![0]!.ajout).toEqual({ axe: 0, valeur: 0.04 });
+    expect(partsAssemblages(defDe(r.modele, t))![0]!.ajout).toEqual({ axe: 0, bout: expect.any(Number), valeur: 0.04 });
     // Rien de la position dans le dessin n'est enregistré : la même paire posée ailleurs donne les mêmes données.
     const loin = deplacer(m, [t, p], v3(123, 45, 6)).modele;
     const ailleurs = poser(loin, t, p, "tenon", TENON).modele;
@@ -80,7 +80,7 @@ describe("Tenon-mortaise (F08.10)", () => {
     const c = ok(poserPanneau(modeleVide(), { origine: v3(0, 0, 0), x: v3(0, 0, 1), y: v3(0, 1, 0), z: v3(-1, 0, 0) }, { longueur: 0.8, largeur: 0.3, epaisseur: 0.022 }));
     const t = ok(poserPanneau(c.modele, { origine: v3(0, 0, 0.4), x: v3(0, 1, 0), y: v3(1, 0, 0), z: v3(0, 0, 1) }, { longueur: 0.3, largeur: 0.5, epaisseur: 0.022 }));
     const r = poser(t.modele, t.occurrence, c.occurrence, "tenon", { epaisseur: 0.008, largeur: 0.2, longueur: 0.01, decalage: 0, jeu: 0, fond: 0.001 });
-    expect(partsAssemblages(defDe(r.modele, t.occurrence))![0]!.ajout).toEqual({ axe: 1, valeur: 0.01 });
+    expect(partsAssemblages(defDe(r.modele, t.occurrence))![0]!.ajout).toEqual({ axe: 1, bout: expect.any(Number), valeur: 0.01 });
     expect(V(r.modele, t.occurrence) - V(t.modele, t.occurrence)).toBeCloseTo(0.008 * 0.2 * 0.01, mm3);
   });
 
@@ -274,7 +274,7 @@ describe("Queue d'aronde (F08.10)", () => {
     expect(V(r.modele, p2) - V(m, p2)).toBeCloseTo(3 * moyenne * 0.02 * 0.018, mm3);
     expect(V(m, p1) - V(r.modele, p1)).toBeCloseTo(3 * (moyenne + 0.0002 / Math.cos((10 * Math.PI) / 180)) * 0.02 * 0.0181, mm3);
     expect(commun(r.modele, p1, p2)).toBeLessThan(1e-9);
-    expect(partsAssemblages(defDe(r.modele, p2))![0]!.ajout).toEqual({ axe: 0, valeur: expect.closeTo(0.02, 9) });
+    expect(partsAssemblages(defDe(r.modele, p2))![0]!.ajout).toEqual({ axe: 0, bout: expect.any(Number), valeur: expect.closeTo(0.02, 9) });
     const sans = ok(retirerAssemblageBois(r.modele, r.id, moteur));
     expect(V(sans.modele, p1)).toBeCloseTo(V(m, p1), 12);
   });
@@ -289,5 +289,67 @@ describe("Queue d'aronde (F08.10)", () => {
     const etroit = angle(0.02, 0.018, 0.25);
     expect(motif(etroit.m, etroit.p2, etroit.p1)).toBe("largeurs");
     expect(motif(deplacer(m, [p2], v3(0, 0, -0.1)).modele, p2, p1)).toBe("coin");
+  });
+});
+
+describe("Débit des assemblages (F08.10)", () => {
+  it("sans assemblage : aucune trace dans le dessin, et la clé de débit d'avant", () => {
+    const { m, t, p } = cadre();
+    expect(JSON.stringify(m)).not.toContain("assemblages");
+    expect(JSON.parse(listeDebit(m).find((l) => l.occurrences.includes(t))!.cle)).toHaveLength(8);
+    expect(listeAssemblagesBois(m)).toEqual([]);
+    // Assembler puis retirer : les deux CSV reviennent octet pour octet.
+    const r = poser(m, t, p, "tenon", TENON);
+    const sans = ok(retirerAssemblageBois(r.modele, r.id, moteur)).modele;
+    expect(csvDebit(listeDebit(sans))).toBe(csvDebit(listeDebit(m)));
+    expect(csvDebit(listeDebit(r.modele))).not.toBe(csvDebit(listeDebit(m)));
+  });
+  it("traverse : 600 mm entre arasements, 640 mm au débit ; usinages différents, lignes différentes ; masse non évaluée", () => {
+    const { m, t, p } = cadre();
+    const seule = copier(m, [t], v3(0, 3, 0)).modele;
+    expect(listeDebit(seule).find((l) => l.occurrences.includes(t))!.nombre).toBe(2);
+    const r = poser(seule, t, p, "tenon", TENON);
+    const lignes = listeDebit(r.modele, { portee: "tout", masseVolumique: { valeur: 500, source: "essai" } });
+    const l = lignes.find((x) => x.occurrences.includes(t))!;
+    expect(l).toMatchObject({ nombre: 1, longueurUnitaire: expect.closeTo(0.64, 9), masse: null, motifMasse: { genre: "assemblee" } });
+    expect(lignes.filter((x) => Math.abs(x.longueurUnitaire - 0.6) < 1e-9)).toHaveLength(1);
+    // Deux traverses usinées de la même façon restent sur une ligne.
+    const bout = poserPiece(r.modele, { a: v3(-0.03, 0, 0.45), b: v3(-0.63, 0, 0.45) }, rect(0.04, 0.06), PLACEMENT_DEFAUT, OPT);
+    const m2 = poserPiece(bout.modele, { a: v3(2, 0, 0), b: v3(2, 0, 0.9) }, rect(0.06, 0.06), PLACEMENT_DEFAUT, OPT);
+    const pose = deplacer(m2.modele, [bout.occurrence], v3(2, 0, 0)).modele;
+    const deux = poser(pose, bout.occurrence, m2.occurrence, "tenon", TENON).modele;
+    expect(listeDebit(deux).find((x) => x.occurrences.includes(t))!.occurrences).toContain(bout.occurrence);
+  });
+  it("panneau à queues : la cote de débit s'allonge de l'épaisseur traversée, la cote finie ne change pas", () => {
+    const { m, p1, p2 } = angle();
+    const r = poser(m, p2, p1, "aronde", QUEUES).modele;
+    const l = listeDebitPanneaux(r).find((x) => x.occurrences.includes(p2))!;
+    expect([l.longueur, l.debit.longueur, l.debit.largeur]).toEqual([0.5, expect.closeTo(0.52, 9), 0.3]);
+    expect(csvDebitPanneaux(r, [l])).toContain(";520.0;300.0;");
+  });
+  it("lignes et CSV des assemblages : repères, pièces, usinages, tourillons comptés, résistance non évaluée", () => {
+    const { m, p1, p2 } = angle();
+    const r = poser(m, p2, p1, "tourillons", TOUR);
+    const c = copier(r.modele, [p1, p2], v3(0, 3, 0)).modele;
+    const l = listeAssemblagesBois(c);
+    expect(l).toMatchObject([{ repere: "A1", type: "tourillons", nombre: 2, usinages: [{ genre: "percage", nombre: 6 }] }]);
+    expect(tourillonsAPrevoir(l)).toEqual([{ diametre: 0.008, longueur: 0.03, nombre: 6 }]);
+    expect(listeAssemblagesBois(c, { portee: "selection", selection: [] })).toEqual([]);
+    const [entete, ligne] = csvAssemblagesBois(l).split("\r\n");
+    expect(entete!.split(";").length).toBe(ligne!.split(";").length);
+    expect(ligne).toBe("A1;Tourillons;Panneau;Panneau;2;3;;;30;;;20;8;100;;1;6 perçages;non évalué;");
+  });
+  it("un tenon à chaque bout compte deux fois ; l'IFC et le volume lisent la géométrie recalculée", () => {
+    const { m, t, p } = cadre();
+    const q = poserPiece(m, { a: v3(0.66, 0, 0), b: v3(0.66, 0, 0.9) }, rect(0.06, 0.06), PLACEMENT_DEFAUT, OPT);
+    const un = poser(q.modele, t, p, "tenon", TENON).modele;
+    // Le bout déjà assemblé reste choisi : la première pièce touche deux montants, chacun par son bout.
+    const deux = poser(un, t, q.occurrence, "tenon", TENON).modele;
+    expect(listeDebit(deux).find((x) => x.occurrences.includes(t))!.longueurUnitaire).toBeCloseTo(0.68, 9);
+    // Bout du tenon : x = 0,03 − 0,04 = −0,01 m, absent de la pièce d'origine.
+    const boutTenon = /[(,]-0?\.0(?:1|0999\d*|10000\d*)0*,/;
+    expect(exporterIfc(q.modele, "Essai", new Date(0)).contenu).not.toMatch(boutTenon);
+    expect(exporterIfc(deux, "Essai", new Date(0)).contenu).toMatch(boutTenon);
+    expect(V(deux, t)).toBeCloseTo(0.6 * 0.04 * 0.06 + 2 * 0.012 * 0.048 * 0.04, mm3);
   });
 });

@@ -10,7 +10,7 @@ import {
   type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, appliquer, composer, contexte, creerGroupeDepuisFaces, facesDeBase,
   inverserMatrice, nombreInstances, nombreOccurrences, poserContenuAssemble, rendreUnique,
 } from "./geometrie-libre.js";
-import { type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, calculerAssemblageBois, champsRequis, partsAssemblages } from "./assemblages-bois-calcul.js";
+import { type AjoutDebitBois, type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, calculerAssemblageBois, champsRequis, partsAssemblages } from "./assemblages-bois-calcul.js";
 import { type Maillage, facesDuMaillage, maillageDuSolide, volumeDuMaillage } from "./maillage.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
 import { analyserBoite } from "./panneaux-bois.js";
@@ -310,7 +310,7 @@ export interface AssemblageBois {
   readonly id: Id;
   readonly type: TypeAssemblageBois;
   readonly parametres: Readonly<Record<string, number>>;
-  readonly ajout?: PartAssemblageBois["ajout"];
+  readonly ajout?: AjoutDebitBois;
   /** Définitions des pièces de chaque rôle. */
   readonly a: readonly Id[];
   readonly b: readonly Id[];
