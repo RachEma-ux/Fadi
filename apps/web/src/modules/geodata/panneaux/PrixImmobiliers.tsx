@@ -14,7 +14,7 @@
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { LIBELLE_ECART_REFERENCE } from "@parcours/geodata-model";
-import { adresseExportPrix, api, type CellulesPrixRecues, type ComparaisonPrixRecue, type CouchePrixRecue, type CoucheRecue, type EditionPrixRecue, type FicheRecue, type LignePrixRecue, type PrixPubliesRecus, type SourcePrixRecue } from "../client";
+import { adresseExportPrix, api, type CellulesPrixRecues, type ComparaisonPrixRecue, type CouchePrixRecue, type CoucheRecue, type EditionPrixRecue, type FicheRecue, type LignePrixRecue, type PrixPubliesRecus, type SourcePrixRecue, type BarometreRecu } from "../client";
 import {
   choixComparaison, filtrerLignesPrix, formaterDatePrix, formaterEcartPrix, formaterMontantPrix, formaterNombrePrix, formaterPeriodePrix, formaterTendancePrix, formaterUnitePrix,
   libelleCohorte, libelleDimension, libelleEtatPrix, libelleMotifComparaison, libelleMotifPrix, libelleProduitPrix, libelleStatutSource, libelleTypeBien, LIBELLES_COUCHE_PRIX,
@@ -80,6 +80,7 @@ export function PanneauPrix(p: { catalogue: readonly CoucheRecue[] }) {
       {etat.couches && (["annonces", "officielle"] as const).map((k) => (
         <CoucheDePrix key={k} cle={k} couche={etat.couches!.find((c) => c.couche === k) ?? null} sources={sources.filter((s) => s.couche === k)} catalogue={p.catalogue} />
       ))}
+      <BarometreVerifie />
       <button type="button" className="gd-lien" aria-expanded={voirSources} aria-controls={idSources} onClick={() => setVoirSources((v) => !v)} data-gd-prix-sources-bouton>Sources et dossiers</button>
       {voirSources && (
         <div id={idSources} className="gd-prix-sources" data-gd-prix-sources={sources.length}>
@@ -480,5 +481,75 @@ function CellulesObservations() {
         </>
       )}
     </section>
+  );
+}
+
+/** Motifs du verdict du baromètre (`lib/geodata/prix/barometre.ts`, `qualification.ts`) : codes du serveur, rien de déduit. */
+export const MOTIFS_BAROMETRE: Record<string, string> = {
+  "version-indisponible": "Aucune version publiée et qualifiée du baromètre n'est lisible à cette date.",
+  source: "La source du registre n'est pas active.",
+  droits: "Un des usages nécessaires (consultation, stockage, calcul) n'est pas autorisé.",
+  edition: "L'empreinte de la fiche ou de l'annexe ne correspond plus au fichier d'origine.",
+  annexe: "L'annexe archivée est illisible ou vide.",
+  "ecart-archive": "Les lignes en base diffèrent du fichier d'origine relu.",
+  "archive-invalide": "Le fichier archivé ne se relit pas.",
+  statut: "La source du registre n'est pas active.",
+  registre: "Le registre des sources a changé depuis sa revue.",
+  revue: "La revue de la source est échue ou pas encore valable.",
+  produit: "La source ne publie pas d'agrégat.",
+  fiche: "La fiche de la source ne correspond pas au registre.",
+  licence: "La licence ou l'attribution manque.",
+};
+
+/**
+ * B5 (plan de branchement du 22.12.2026) : le baromètre publié relu contre son fichier d'origine archivé, et les
+ * sources économiques encore bloquées avec la raison et la prochaine action du registre. Section pliée, lue à l'ouverture.
+ */
+function BarometreVerifie() {
+  const [etat, setEtat] = useState<{ r: BarometreRecu } | { erreur: string } | "chargement" | null>(null);
+  const lire = () => { setEtat("chargement"); api.prixBarometre().then((r) => setEtat({ r }), (e: unknown) => setEtat({ erreur: message(e) })); };
+  const v = etat && typeof etat === "object" && "r" in etat ? etat.r.verification : null;
+  const blocages = etat && typeof etat === "object" && "r" in etat ? etat.r.blocages : [];
+  return (
+    <details className="gd-prix-barometre" data-gd-prix-barometre={v ? v.etat : "ferme"} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && etat === null) lire(); }}>
+      <summary>
+        <span>Baromètre vérifié contre son fichier d'origine</span>
+        {v && <span className={`gd-badge${v.etat === "qualifie" ? "" : " gd-badge-alerte"}`}>{v.etat === "qualifie" ? "Vérifié" : "Bloqué"}</span>}
+      </summary>
+      {etat === "chargement" && <p role="status" className="gd-discret">Relecture du fichier d'origine…</p>}
+      {etat && typeof etat === "object" && "erreur" in etat && (
+        <div role="alert" className="gd-alerte"><p><span>La vérification n'a pas pu être lue :</span> <span>{etat.erreur}</span></p><button type="button" onClick={lire}>Réessayer</button></div>
+      )}
+      {v?.etat === "qualifie" && (
+        <dl className="gd-fiche-version" data-gd-barometre-preuves>
+          <dt>Source</dt><dd translate="no">{v.attribution}</dd>
+          {v.edition && <><dt>Édition</dt><dd translate="no">{v.edition.libelle}</dd></>}
+          <dt>Publiée le</dt><dd>{v.edition?.publieeLe ? <span translate="no">{formaterDatePrix(v.edition.publieeLe)}</span> : <span>Non évaluée</span>}</dd>
+          <dt>Licence</dt><dd translate="no">{v.licence}</dd>
+          <dt>Lignes relues</dt><dd><span translate="no">{formaterNombrePrix(v.lignes)}</span> <span>ligne(s) identiques au fichier d'origine</span></dd>
+          <dt>Empreinte du fichier</dt><dd translate="no" className="gd-empreinte">{v.empreinteAnnexe}</dd>
+          <dt>À revoir avant le</dt><dd translate="no">{formaterDatePrix(v.revueAvant)}</dd>
+        </dl>
+      )}
+      {v?.etat === "bloque" && (
+        <p className="gd-alerte" role="status" data-gd-barometre-motif={v.motif}>{MOTIFS_BAROMETRE[v.motif] ?? <span translate="no">{v.motif}</span>}</p>
+      )}
+      {v && (
+        <details className="gd-prix-blocages" data-gd-blocages-economiques={blocages.length}>
+          <summary>{`Sources économiques bloquées (${blocages.length})`}</summary>
+          {blocages.length === 0 && <p className="gd-discret">Aucune source bloquée au registre.</p>}
+          <ul>
+            {blocages.map((b) => (
+              <li key={b.cle} data-gd-blocage-economique={b.cle}>
+                <div className="gd-ligne-titre"><strong translate="no">{b.cle}</strong><StatutSource statut={b.statut} /></div>
+                <p className="gd-discret"><span>Produit :</span> <span>{libelleProduitPrix(b.produit)}</span></p>
+                <p><span>Raison :</span> {b.motif ? <span translate="no">{b.motif}</span> : <span>non renseignée</span>}</p>
+                <p><span>Prochaine action :</span> {b.prochaineAction ? <span translate="no">{b.prochaineAction}</span> : <span>non renseignée</span>}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </details>
   );
 }

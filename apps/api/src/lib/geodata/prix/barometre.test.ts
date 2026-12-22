@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { empreinteAttendue } from "../empreinte-fiche.js";
 import { lirePrixPublies, rattacherAgregats } from "./agregats.js";
-import { verifierBarometre } from "./barometre.js";
+import { verifierBarometre, vueVerificationBarometre } from "./barometre.js";
 
 const lire = (f: string) => readFileSync(new URL("../../../../../../docs/geodata/sources/" + f, import.meta.url));
 const registre = lire("prix/prix-sources.json");
@@ -46,4 +46,15 @@ it("G24 bloque les autres produits, la revue échue, un droit inconnu et les arc
     { empreinte: "a".repeat(64) }, { annexe: Buffer.concat([annexe, Buffer.from(" ")]) }]) {
     expect(verifier(delta)).toMatchObject({ etat: "bloque", valeur: null });
   }
+});
+
+it("B5 sert le verdict et ses preuves sans aucun montant", () => {
+  const ed = { libelle: "Baromètre", publieeLe: "2026-11-01" };
+  const vue = vueVerificationBarometre(verifier({}), ed);
+  expect(vue).toMatchObject({ etat: "qualifie", source: "feenway-barometre", version: "temoin-g24", lignes: 66, edition: ed });
+  if (vue.etat !== "qualifie") throw new Error(vue.motif);
+  expect(vue.licence).toBeTruthy();
+  expect(vue.attribution).toBeTruthy();
+  expect(JSON.stringify(vue)).not.toMatch(/prixMedian|prixM2/);
+  expect(vueVerificationBarometre(verifier({ annexe: Buffer.from("x") }), null)).toEqual({ etat: "bloque", motif: "edition", edition: null });
 });

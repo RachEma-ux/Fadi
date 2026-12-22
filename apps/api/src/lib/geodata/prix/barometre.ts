@@ -95,3 +95,12 @@ export async function blocagesEconomiques(ex: Executeur) {
   }>(`SELECT cle, produit, statut, motif, prochaine_action FROM geodata_prix_sources
       WHERE cle <> $1 OR statut <> 'active' ORDER BY cle`, [cleBarometre])).rows;
 }
+
+/** B5 : vue servie à l'écran — le verdict et ses preuves, sans les montants (la consultation des lignes a sa route). */
+export function vueVerificationBarometre(v: ReturnType<typeof verifierBarometre>, edition: { libelle: string; publieeLe: string | null } | null) {
+  if (v.etat !== "qualifie") return { etat: "bloque" as const, motif: v.motif, edition };
+  return {
+    etat: "qualifie" as const, source: v.source, version: v.version, edition, empreinte: v.empreinte, empreinteAnnexe: v.empreinteAnnexe,
+    attribution: v.attribution, licence: v.licence, revueAvant: v.revueAvant, lignes: v.lignes.length,
+  };
+}

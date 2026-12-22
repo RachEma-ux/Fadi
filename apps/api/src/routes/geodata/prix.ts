@@ -23,6 +23,7 @@ import {
   publicationActive, publier, retourArriere, sourceAutorisee, type CouchePublication, type DemandeImport, type ProduitPublication,
 } from "../../lib/geodata/prix/pipeline.js";
 import { STATUTS_REGISTRE } from "../../lib/geodata/prix/registre.js";
+import { blocagesEconomiques, lireBarometre, vueVerificationBarometre } from "../../lib/geodata/prix/barometre.js";
 import { csv } from "../../lib/geodata/prix/csv.js";
 import { analyserImportOfficiel, importerValeursOfficielles, VALIDITES_DECLAREES, type DemandeImportOfficiel, type ValiditeDeclaree } from "../../lib/geodata/prix/officielles.js";
 import { correspondancesLibelles, deciderRattachement, decisionsRevues, fileARevoir, idLibelle } from "../../lib/geodata/prix/rattachements.js";
@@ -250,6 +251,23 @@ export async function agregatsPublies(filtres: { code?: string | null; versionId
   for (const l of lignes) if (!editions.has(String(l["version_id"]))) editions.set(String(l["version_id"]), lireEdition(l));
   return { editions: [...editions.values()], lignes };
 }
+
+/**
+ * B5 (plan de branchement du 22.12.2026) : le baromètre publié, relu contre son fichier d'origine archivé (empreintes de
+ * la fiche et de l'annexe, lignes recomposées identiques à la base), et les sources économiques qui restent bloquées,
+ * avec la raison et la prochaine action du registre. Lecture seule ; aucun montant n'est renvoyé ici.
+ */
+prixRouter.get("/prix/barometre", gerer(async (_req, res) => {
+  const [v] = await requete(`SELECT v.id, v.libelle, v.publiee_le FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id AND s.espace_id IS NULL
+    JOIN geodata_prix_sources p ON p.fiche_geodata = s.cle WHERE p.cle = 'feenway-barometre' AND v.etat = 'publiee' AND v.espace_id IS NULL
+    ORDER BY v.publiee_le DESC NULLS LAST LIMIT 1`);
+  const verdict = v ? await lireBarometre(pool, String(v["id"]), "consultation") : { etat: "bloque" as const, motif: "version-indisponible", valeur: null };
+  const blocages = await blocagesEconomiques(pool);
+  res.json({
+    verification: vueVerificationBarometre(verdict, v ? { libelle: String(v["libelle"] ?? ""), publieeLe: dateIso(v["publiee_le"]) } : null),
+    blocages: blocages.map((b) => ({ cle: b.cle, produit: b.produit, statut: b.statut, motif: b.motif, prochaineAction: b.prochaine_action })),
+  });
+}));
 
 prixRouter.get("/prix/agregats-publies", async (req, res) => {
   const { editions, lignes } = await agregatsPublies({ code: param(req, "code"), versionId: param(req, "versionId"), transaction: param(req, "transaction"), type: param(req, "type") });

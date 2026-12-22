@@ -177,6 +177,13 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
+export type VerificationBarometreRecue =
+  | { etat: "qualifie"; source: string; version: string; edition: { libelle: string; publieeLe: string | null } | null; empreinte: string; empreinteAnnexe: string; attribution: string; licence: string; revueAvant: string; lignes: number }
+  | { etat: "bloque"; motif: string; edition: { libelle: string; publieeLe: string | null } | null };
+export interface BarometreRecu {
+  verification: VerificationBarometreRecue;
+  blocages: { cle: string; produit: string; statut: string; motif: string | null; prochaineAction: string | null }[];
+}
 export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
@@ -559,6 +566,8 @@ export const api = {
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),
   prixCouches: () => appeler<{ couches: CouchePrixRecue[]; capacites: string[] }>("/prix/couches"),
+  /** B5 : verdict du baromètre relu contre son fichier d'origine (sans montant) et sources économiques encore bloquées. */
+  prixBarometre: () => appeler<BarometreRecu>("/prix/barometre"),
   prixAgregats: (code: string) => appeler<{ editions: EditionPrixRecue[]; lignes: LignePrixRecue[] }>(`/prix/agregats-publies?code=${encodeURIComponent(code)}`),
   prixCellules: () => appeler<CellulesPrixRecues>("/prix/cellules"),
   prixComparaison: (code: string, type: string, transaction: string) =>
