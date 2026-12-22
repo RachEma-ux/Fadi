@@ -1,0 +1,305 @@
+/**
+ * Studio 05 · Globe-Map (ASP-L16, QA-04, 05, 07, 08, 09, 30 et 31) : gestes, choix par la recherche et par la carte,
+ * mémoire du globe dans l'étude, contour jamais rempli, écran sans Canvas, vingt ouvertures. Territoires et catalogue
+ * fictifs : le vrai serveur est joué ailleurs (L16-6). 1 280 px à la souris en français, 390 px au doigt en anglais.
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3001";
+const OUT = process.env.OUT ?? "";
+const EN = JSON.parse(await readFile(new URL("../src/lib/i18n/en.json", import.meta.url), "utf8"));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+
+/** Au centre de la vue d'ouverture ; `ilot` est à 15° à l'est, large de deux centièmes de degré. */
+const pays = [{ code: "XX", nom: "Contrée d’essai" }, { code: "YY", nom: "Autre contrée" }];
+const unites = [
+  { code: "X-1", nom: "Province centrale", rang: 1, emprise: [-60, 17, -50, 27] },
+  { code: "X-2", nom: "Îlot d’essai", rang: 1, emprise: [-40.01, 21.99, -39.99, 22.01] },
+  { code: "X-3", nom: "Province sans contour", rang: 1, emprise: [-75, 20, -73, 22] },
+];
+const carre = ([o, s, e, n]) => [[o, s], [e, s], [e, n], [o, n], [o, s]];
+const contours = {
+  // Deux anneaux de sens opposés : aucun sens de parcours ne doit remplir le reste du globe.
+  "X-1": { type: "MultiPolygon", coordinates: [[carre([-60, 17, -50, 27])], [[...carre([-58, 28, -52, 30])].reverse()]] },
+  "X-2": { type: "Polygon", coordinates: [carre([-40.01, 21.99, -39.99, 22.01])] },
+};
+const catalogue = {
+  reference: { catalogue: { id: "catalogue-essai", revision: "1" }, attribution: "Attribution d’essai" },
+  pays: [{ id: "XX", nom: "Contrée d’essai" }], fournisseurs: [{ id: "f1", nom: "Producteur d’essai" }],
+  notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["geo"], anneeDeclaree: 2024, derive: false, licenceDeclaree: null, lien: null }],
+};
+
+async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false }) {
+  const contexte = await browser.newContext({ viewport: { width: largeur, height: 900 }, hasTouch: tactile, serviceWorkers: "block", acceptDownloads: true });
+  await contexte.addInitScript(({ langue: l, sansCanvas: sans }) => {
+    localStorage.setItem("fadi.langue", l);
+    window.remplissages = 0;
+    for (const nom of ["fill", "fillRect"]) {
+      const origine = CanvasRenderingContext2D.prototype[nom];
+      CanvasRenderingContext2D.prototype[nom] = function (...a) { window.remplissages++; return origine.apply(this, a); };
+    }
+    if (sans) HTMLCanvasElement.prototype.getContext = () => null;
+  }, { langue, sansCanvas });
+  const page = await contexte.newPage();
+  page.setDefaultTimeout(15_000);
+  const erreurs = [], ecritures = [], lectures = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  page.on("request", r => {
+    if (r.resourceType() !== "fetch" && r.resourceType() !== "xhr") return;
+    const chemin = new URL(r.url()).pathname;
+    (r.method() === "GET" ? lectures : ecritures).push(chemin);
+  });
+  const servir = (chemin, json, status = 200) => page.route(u => u.pathname === chemin, r => r.fulfill({ status, json }));
+  await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
+  await servir("/notifications", { seenAt: null, items: [] });
+  await servir("/geodata/api/territoires", { pays });
+  await servir("/geodata/api/territoires/XX/unites", { unites });
+  await servir("/geodata/api/territoires/YY/unites", { unites: [] });
+  for (const u of unites) await servir(`/geodata/api/territoires/XX/unites/${u.code}`,
+    contours[u.code] ? { attribution: "Contour d’essai", contour: contours[u.code] } : { error: "not_found" }, contours[u.code] ? 200 : 404);
+  await servir("/studio05/api/catalogues/actif", { catalogue });
+  await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogue);
+  await servir("/studio05/api/studies", { studies: [] });
+  await page.goto(BASE + "/studio/analyse-sites");
+  const studio = page.locator(".analyse-sites");
+  const t = fr => langue === "en" ? EN[fr] ?? assert.fail("Sans traduction : " + fr) : fr;
+  const onglet = nom => studio.locator("nav a").filter({ hasText: nom }).click();
+  const vers = { globe: () => onglet(/Globe-Map/), cadrer: () => onglet(new RegExp(t("Cadrer"))), livrer: () => onglet(new RegExp(t("Livrer"))) };
+  const bouton = (nom, traduit = true) => studio.getByRole("button", { name: traduit ? t(nom) : nom, exact: true });
+  const canvas = studio.locator("canvas");
+  /** Globe tel que l'étude le porte : lu dans le brouillon exporté, donc après un changement d'onglet, puis de retour. */
+  async function globe() {
+    await vers.livrer();
+    const [fichier] = await Promise.all([page.waitForEvent("download"), bouton("Exporter le brouillon JSON").click()]);
+    const document = JSON.parse(await readFile(await fichier.path(), "utf8"));
+    await vers.globe();
+    await canvas.waitFor({ state: sansCanvas ? "attached" : "visible" });
+    return document.globe;
+  }
+  const centre = async () => {
+    await canvas.scrollIntoViewIfNeeded();
+    const b = await canvas.boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, r: Math.min(b.width, b.height) * 0.42 };
+  };
+  return { contexte, page, studio, t, vers, bouton, canvas, globe, centre, erreurs, ecritures, lectures };
+}
+const presse = async b => (await b.getAttribute("aria-pressed")) === "true";
+const proche = (a, b, ecart, quoi) => assert.ok(Math.abs(a - b) <= ecart, `${quoi} : ${a}, attendu ${b}`);
+
+async function souris() {
+  const s = await ouvrir({ largeur: 1280, langue: "fr" });
+  const { page, studio, bouton, globe, centre, vers } = s;
+  await bouton("Contrée d’essai").waitFor();
+
+  // QA-08 : regarder le globe sans y toucher ne change pas l'étude.
+  assert.equal(await globe(), undefined, "globe absent sans geste");
+
+  // QA-04 : glisser, molette, boutons, clavier.
+  let c = await centre();
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 60, c.y + 20, { steps: 6 });
+  await page.mouse.up();
+  let g = await globe();
+  proche(g.camera.lon, -55 - 60 * 0.35, 0.01, "longitude après glissement");
+  proche(g.camera.lat, 22 + 20 * 0.35, 0.01, "latitude après glissement");
+  assert.equal(g.camera.zoom, 1);
+  assert.deepEqual([g.code, g.marqueur, g.catalogue], ["", "", null]);
+  c = await centre();
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.wheel(0, -100);
+  proche((await globe()).camera.zoom, 1.2, 1e-9, "zoom à la molette");
+  await bouton("Zoom avant").click();
+  await bouton("Zoom arrière").click();
+  await bouton("Zoom arrière").click();
+  proche((await globe()).camera.zoom, 1, 1e-9, "zoom aux boutons");
+  await s.canvas.focus();
+  for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowRight");
+  g = await globe();
+  assert.ok(g.camera.lon >= -180 && g.camera.lon <= 180, "longitude enregistrable après un tour");
+  await bouton("Recentrer").click();
+  assert.deepEqual((await globe()).camera, { lon: -55, lat: 22, zoom: 1 });
+
+  // QA-05 : le pays par la recherche, sans accent ni majuscule ; le lieu par la carte.
+  await studio.getByLabel("Rechercher un pays").fill("contree d");
+  assert.equal(await bouton("Autre contrée").count(), 0);
+  await bouton("Contrée d’essai").click();
+  await bouton("Province centrale").waitFor();
+  assert.ok(await presse(bouton("Contrée d’essai")));
+  c = await centre();
+  // Un geste parti d'un lieu n'est pas un clic, même s'il y revient.
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 30, c.y, { steps: 3 });
+  await page.mouse.move(c.x, c.y, { steps: 3 });
+  await page.mouse.up();
+  assert.equal(await presse(bouton("Province centrale")), false, "un glissement ne choisit rien");
+  await bouton("Recentrer").click();
+  await page.mouse.click(c.x, c.y);
+  await page.waitForFunction(() => document.querySelector(".analyse-sites")?.textContent.includes("Contour d’essai"));
+  assert.ok(await presse(bouton("Province centrale")), "le lieu se choisit sur la carte");
+  proche((await globe()).camera.zoom, 2.2, 1e-9, "vue portée sur le lieu");
+
+  // QA-09 : contour tracé en lignes, jamais rempli ; un seul disque et les points des lieux sont remplis.
+  await studio.getByText("Contour d’essai").waitFor();
+  c = await centre();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-1280-fr.png` });
+  const couleurs = await s.canvas.evaluate(el => {
+    const k = el.width / el.clientWidth, x = el.width / 2, y = el.height / 2;
+    const ctx = el.getContext("2d"), lire = (dx, dy) => [...ctx.getImageData(Math.round(x + dx * k), Math.round(y + dy * k), 1, 1).data].slice(0, 3);
+    const r = Math.min(el.clientWidth, el.clientHeight) * 0.42 * 2.2;
+    const orange = ([a, b, d]) => a > 150 && b < 170 && d < 90;
+    let traits = 0;
+    const image = ctx.getImageData(0, 0, el.width, el.height).data;
+    for (let i = 0; i < image.length; i += 4) if (orange([image[i], image[i + 1], image[i + 2]])) traits++;
+    // À 2,5° du centre, dans la province et loin du quadrillage ; à 9°, hors de la province.
+    const pas = r * Math.sin(2.5 * Math.PI / 180), loin = r * Math.sin(9 * Math.PI / 180);
+    return { dedans: lire(pas, pas), dehors: lire(loin, pas), part: traits / (el.width * el.height) };
+  });
+  assert.ok(couleurs.part > 0.0005 && couleurs.part < 0.02, "contour présent, en traits seulement : " + couleurs.part);
+  for (const [ou, teinte] of Object.entries({ dedans: couleurs.dedans, dehors: couleurs.dehors })) assert.ok(Math.max(...teinte) < 60, `${ou} non rempli : ${teinte}`);
+  const avant = await page.evaluate(() => (window.remplissages = 0));
+  await bouton("Zoom arrière").click();
+  await page.waitForTimeout(300);
+  assert.equal(avant, 0);
+  assert.ok(await page.evaluate(() => window.remplissages) % 4 === 0, "remplis : le disque et les trois lieux, rien d'autre");
+  // Un très petit territoire et un lieu sans contour restent des choix.
+  await bouton("Îlot d’essai").click();
+  await studio.getByText("Contour d’essai").waitFor();
+  proche((await globe()).camera.lon, -40, 1e-6, "îlot centré");
+  await bouton("Province sans contour").click();
+  await studio.getByText("Contour indisponible.").waitFor();
+  await bouton("Province centrale").click();
+  await studio.getByText("Contour d’essai").waitFor();
+
+  // QA-08 : recentrer garde la sélection ; catalogue, pays, catégorie et notice reviennent après un changement d'onglet.
+  await bouton("Recentrer").click();
+  assert.ok(await presse(bouton("Province centrale")));
+  await studio.getByLabel("Pays du catalogue").selectOption("XX");
+  await bouton("Geography", false).click();
+  await studio.locator("summary", { hasText: "Producteur d’essai" }).click();
+  await studio.getByText("Année déclarée").waitFor();
+  await bouton("Zoom avant").click();
+  const attendu = { camera: { lon: -55, lat: 22, zoom: 1.2 }, code: "XX", marqueur: "X-1", categorie: "geo", pays: "XX", notice: "n1", catalogue: { id: "catalogue-essai", revision: "1" } };
+  assert.deepEqual(await globe(), attendu);
+  await studio.getByText("Année déclarée").waitFor();
+  assert.ok(await presse(bouton("Contrée d’essai")) && await presse(bouton("Province centrale")) && await presse(bouton("Geography", false)));
+  assert.equal(await studio.getByLabel("Pays du catalogue").inputValue(), "XX");
+  // Quitter l'onglet aussitôt après un geste ne le perd pas.
+  await bouton("Zoom avant").click();
+  await vers.cadrer();
+  await vers.globe();
+  proche((await globe()).camera.zoom, 1.44, 1e-9, "geste juste avant de quitter");
+
+  // QA-07 : le passage vers Cadrer apporte le nom du lieu, et rien d'autre.
+  await vers.cadrer();
+  assert.equal(await studio.getByLabel("Territoire", { exact: true }).inputValue(), "Province centrale");
+  assert.equal(await studio.getByText("Géométrie à référencer").count(), 4, "aucune géométrie reprise du globe");
+  assert.deepEqual(s.ecritures, [], "aucune écriture, donc ni parcelle ni import créés");
+  assert.deepEqual(s.lectures.filter(p => /^\/projects/.test(p)), []);
+
+  // QA-31 : vingt ouvertures ne laissent ni écouteur ni nœud derrière elles.
+  const cdp = await s.contexte.newCDPSession(page);
+  await cdp.send("Performance.enable");
+  // Ce qui vient d'être fermé n'est libéré qu'après le ramassage : la plus basse de plusieurs lectures fait foi.
+  const mesurer = async () => {
+    const bas = { JSEventListeners: Infinity, Nodes: Infinity };
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(150);
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      for (const { name, value } of metrics) if (name in bas) bas[name] = Math.min(bas[name], value);
+    }
+    return bas;
+  };
+  const cycle = async () => { await vers.globe(); await s.canvas.waitFor(); await studio.getByText("Année déclarée").waitFor(); await vers.cadrer(); };
+  for (let i = 0; i < 3; i++) await cycle();
+  assert.ok(s.lectures.includes("/studio05/api/catalogues/catalogue-essai/versions/1"), "la version épinglée est relue");
+  const debut = await mesurer();
+  for (let i = 0; i < 20; i++) await cycle();
+  const fin = await mesurer();
+  assert.ok(fin.JSEventListeners - debut.JSEventListeners < 20, `écouteurs : ${debut.JSEventListeners} puis ${fin.JSEventListeners}`);
+  assert.ok(fin.Nodes - debut.Nodes < 400, `nœuds : ${debut.Nodes} puis ${fin.Nodes}`);
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+  console.log("✓ 1280 fr · gestes, choix, contour, mémoire, passage vers Cadrer et vingt ouvertures", JSON.stringify({ debut, fin }));
+}
+
+async function doigt() {
+  const s = await ouvrir({ largeur: 390, langue: "en", tactile: true });
+  const { page, studio, bouton, globe, centre } = s;
+  await bouton("Contrée d’essai", false).waitFor();
+  const cdp = await s.contexte.newCDPSession(page);
+  const toucher = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  let c = await centre();
+  await toucher("touchStart", [[c.x, c.y]]);
+  for (let i = 1; i <= 5; i++) await toucher("touchMove", [[c.x + 10 * i, c.y]]);
+  await toucher("touchEnd", []);
+  let g = await globe();
+  assert.ok(g.camera.lon < -55 - 10 && g.camera.zoom === 1, "glisser au doigt tourne le globe : " + JSON.stringify(g.camera));
+  await bouton("Recentrer").tap();
+  await bouton("Contrée d’essai", false).tap();
+  await bouton("Province centrale", false).waitFor();
+  // Pincer autour d'un lieu : le globe zoome, rien n'est choisi au lever des doigts.
+  c = await centre();
+  await toucher("touchStart", [[c.x, c.y - 30]]);
+  await toucher("touchStart", [[c.x, c.y - 30], [c.x, c.y + 30]]);
+  for (let i = 1; i <= 6; i++) await toucher("touchMove", [[c.x, c.y - 30 - 5 * i], [c.x, c.y + 30 + 5 * i]]);
+  await toucher("touchEnd", [[c.x, c.y]]);
+  await toucher("touchEnd", []);
+  assert.equal(await presse(bouton("Province centrale", false)), false, "un pincement ne choisit rien");
+  g = await globe();
+  proche(g.camera.zoom, 2, 0.05, "zoom au pincement");
+  await bouton("Recentrer").tap();
+  c = await centre();
+  await page.touchscreen.tap(c.x, c.y);
+  await studio.getByText("Contour d’essai").waitFor();
+  assert.ok(await presse(bouton("Province centrale", false)), "le lieu se choisit au doigt");
+
+  // La version épinglée a disparu : c'est dit, le globe reste là, et le catalogue actuel se reprend d'un geste.
+  await bouton("Geography", false).tap();
+  await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.waitForTimeout(2100);
+  g = await globe();
+  assert.deepEqual(g.catalogue, { id: "catalogue-essai", revision: "1" });
+  await studio.getByText(s.t("La version du catalogue retenue par l’étude n’est plus disponible.")).waitFor();
+  assert.ok(await s.canvas.isVisible());
+  await studio.getByText(s.t("La version du catalogue retenue par l’étude n’est plus disponible.")).scrollIntoViewIfNeeded();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-version-perdue-390-en.png` });
+  await bouton("Passer au catalogue actuel").tap();
+  await studio.getByLabel(s.t("Pays du catalogue")).waitFor();
+  assert.equal((await globe()).catalogue, null);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(s.ecritures, []);
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+  console.log("✓ 390 en · doigt, pincement, choix, version épinglée perdue");
+}
+
+// QA-30 : sans Canvas, l'écran le dit et la liste suffit pour choisir.
+async function repli(largeur, langue) {
+  const s = await ouvrir({ largeur, langue, sansCanvas: true });
+  const { studio, bouton, globe, vers } = s;
+  await studio.getByRole("status").filter({ hasText: s.t("Le globe ne peut pas s’afficher sur cet appareil. Choisissez un territoire dans la liste.") }).waitFor();
+  assert.equal(await s.canvas.isVisible(), false);
+  assert.equal(await bouton("Zoom avant").count(), 0);
+  await bouton("Contrée d’essai", false).click();
+  await bouton("Province centrale", false).click();
+  if (OUT) await s.page.screenshot({ path: `${OUT}/globe-sans-canvas-${largeur}-${langue}.png` });
+  const g = await globe();
+  assert.deepEqual([g.code, g.marqueur], ["XX", "X-1"]);
+  await vers.cadrer();
+  assert.equal(await studio.getByLabel(s.t("Territoire"), { exact: true }).inputValue(), "Province centrale");
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+  console.log(`✓ ${largeur} ${langue} · sans Canvas`);
+}
+
+try {
+  await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en")]);
+  console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");
+} finally {
+  await browser.close();
+}

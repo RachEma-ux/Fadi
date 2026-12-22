@@ -62,3 +62,14 @@ Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette 
 ## ASP-L12 (22.12.2026)
 
 Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).
+
+## ASP-L16, lots 2 et 3 : globe (22.12.2026)
+
+- L16-2 : l'étude garde caméra, pays, lieu, catégorie, pays du catalogue, notice et version du catalogue (`globe`, format
+  inchangé). Un globe seulement regardé n'écrit rien : l'étude reste identique. « Globe indisponible » est retiré : une
+  étude qui a épinglé un catalogue relit cette version (`/studio05/api/catalogues/:id/versions/:revision`, route du lot
+  L16-1) ; si elle n'existe plus, l'écran le dit, sans modifier l'étude, et propose le catalogue actuel.
+- L16-3 : `apps/web/e2e/studio05-globe.mjs` (QA-04, 05, 07, 08, 09, 30, 31) et `etat-globe.test.ts`. Sans Canvas, un
+  message renvoie à la liste des territoires.
+- Limites : territoires et catalogue fictifs dans la recette (le vrai serveur relève de L16-6) ; la recherche ne porte que
+  sur les pays ; aucun budget de temps par appareil n'est décidé.

@@ -49,7 +49,6 @@ export const MESSAGES_PERSISTANCE = {
   configurationInvalide: "Configuration invalide. Le brouillon est conservé.",
   reprendreSite: "Reprendre la référence de site",
   referenceSiteAQualifier: "Qualifiez les sources de la référence de site.",
-  globeIndisponible: "Globe indisponible.",
   perimetresNonEvalues: "Périmètres non évalués.",
   parcelleJuridique: "Parcelle juridique",
   zoneEtude: "Zone d’étude",

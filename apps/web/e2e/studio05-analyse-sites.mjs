@@ -66,15 +66,16 @@ try {
     await p.route((url) => url.pathname === "/geodata/api/catalogue", (r) =>
       r.fulfill({ json: { couches: [], suivant: null } }),
     );
-    await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({
-      json: { catalogue: {
-        reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
-        pays: [{ id: "XX", nom: "Pays de recette" }],
-        fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
-        notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
-          anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
-      } },
-    }));
+    const catalogueRecette = {
+      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+      pays: [{ id: "XX", nom: "Pays de recette" }],
+      fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
+      notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
+        anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
+    };
+    await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({ json: { catalogue: catalogueRecette } }));
+    // Un choix dans le catalogue l'épingle dans l'étude, qui relit ensuite cette version.
+    await p.route("**/studio05/api/catalogues/recette/versions/1", r => r.fulfill({ json: catalogueRecette }));
     await p.route((url) => url.pathname === "/studio05/api/studies", (r) => {
       if (r.request().method() !== "GET") return r.fulfill({ status: 405, json: { error: "method_not_allowed" } });
       return r.fulfill({ json: { studies: [] } });
@@ -1942,6 +1943,8 @@ try {
       const couches = version === null ? [couche(active)] : version === sourceSite.id ? [couche(sourceSite)] : [];
       return r.fulfill({ json: { couches, suivant: null } });
     });
+    await referencesPage.route(url => url.pathname.startsWith("/studio05/api/catalogues/catalogue-epingle/"), r =>
+      r.fulfill({ status: 404, json: { error: "not_found" } }));
     await referencesPage.route(url => url.pathname.startsWith(racineGeo + "/couches/"), r => {
       const path = new URL(r.request().url()).pathname;
       if (path.endsWith("couche-" + v1.id) && !escamotee) return r.fulfill({ json: couche(v1) });
@@ -2059,9 +2062,12 @@ try {
     }
 
     await onglets.getByRole("link", { name: /Globe/ }).click();
-    await studio.getByText("Globe indisponible.", { exact: true }).waitFor();
-    assert.equal(await studio.locator("canvas").count(), 0);
-    assert.ok(!requetes.some(p => p.startsWith("/studio05/api/catalogues") || p.startsWith("/geodata/api/territoires")));
+    // L16-2 : une étude qui a épinglé un catalogue rouvre son globe ; la version perdue est dite, sans toucher à l'étude.
+    await studio.getByText("La version du catalogue retenue par l’étude n’est plus disponible.", { exact: true }).waitFor();
+    assert.equal(await studio.locator("canvas").count(), 1);
+    assert.equal(await studio.getByRole("button", { name: "Territoire de recette", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.ok(requetes.includes("/studio05/api/catalogues/catalogue-epingle/versions/1"));
+    assert.ok(!requetes.includes("/studio05/api/catalogues/actif"));
 
     await onglets.getByRole("link", { name: /Données/ }).click();
     await studio.getByText("Fiche documentaire du registre", { exact: true }).waitFor();

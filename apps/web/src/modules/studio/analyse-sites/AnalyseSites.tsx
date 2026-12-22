@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../../lib/auth-context";
 import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
+import { globeInitial } from "./etat-globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
@@ -434,9 +435,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       </div>
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
-          globe?.catalogue
-            ? <p role="status">{M.globeIndisponible}</p>
-            : <Globe choisir={(territoire) => setForm(f => ({ ...f, territoire }))} />
+          <Globe
+            etat={globe ?? globeInitial}
+            modifier={changement => setGlobe(g => ({ ...(g ?? globeInitial), ...changement }))}
+            choisir={(territoire) => setForm(f => ({ ...f, territoire }))}
+          />
         )}
         {onglet === "cadrer" && (
           <>

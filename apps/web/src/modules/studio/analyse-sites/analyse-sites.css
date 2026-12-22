@@ -186,6 +186,13 @@
   height: 560px;
   touch-action: none;
 }
+.as-sphere [hidden] {
+  display: none;
+}
+.as-sphere > p {
+  margin: 0;
+  padding: 24px;
+}
 .as-sphere .as-tools {
   position: absolute;
   bottom: 12px;
