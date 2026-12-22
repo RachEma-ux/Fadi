@@ -86,6 +86,8 @@ export function valeurCommune(valeurs: readonly number[]): number | null {
 /**
  * Une mesure par partie, dans le même ordre. `depart` et `arrivee` : cotes des niveaux finis. La contremarche qui monte
  * au palier (ou au sol d'arrivée) appartient à la volée qui y arrive ; le dessus du palier n'est pas une de ses marches.
+ * Limite : la marche qui arrive au sol n'a pas de nez suivant, son giron va jusqu'au bout de son dessus. Avec un nez en
+ * débord sur cette marche, il serait trop long et le giron laissé vide ; aucune de nos formes n'en a.
  */
 export function mesurerFouleesIfc(parties: readonly PartieAMesurer[], depart: number | null, arrivee: number | null,
   foulee: Pick<FouleeEscalier, "ligneM"> | null): MesureFouleeIfc[] {

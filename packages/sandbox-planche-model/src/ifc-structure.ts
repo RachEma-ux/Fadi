@@ -13,7 +13,7 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
-import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
+import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
@@ -821,6 +821,32 @@ function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersS
     voleesDecomposees: avec.reduce((s, id) => s + decomposes.get(id)!.parties.filter((p) => p.classe === "IfcStairFlight").length, 0) };
 }
 
+/**
+ * Escaliers importés tels que l'export les écrira. Un exemplaire réimporté à côté de l'original, ou dont l'identité est
+ * portée par un autre objet de la Planche, est écrit pièce par pièce : c'est dit avant l'export, avec le même motif.
+ */
+function escaliersImportesAvantExport(m: Modele, ecrits: ReadonlySet<Id>) {
+  const { groupes, pertes } = preparerEscaliersImportes(m, ecrits);
+  const annoncees: { escalier: string | null; nomEscalier: string | null; piece: string | null; nomPiece: string | null; motif: MotifEscalierModifie | "identite-reservee" }[] = [...pertes];
+  if (!groupes.length) return { groupes, pertes: annoncees };
+  const decomposes = decompositionsGenerales(m);
+  const pieces = new Set(groupes.flatMap((g) => g.pieces));
+  // Identités écrites avant ces escaliers : nos escaliers décomposés, puis chaque autre objet.
+  const pris = new Set([...decomposes.values()].flatMap((e) => [e.globalId, relationParties(e.globalId), ...e.parties.map((p) => p.globalId)]));
+  for (const id of ecrits) if (!decomposes.has(id) && !pieces.has(id)) pris.add(m.racine.occurrences[id]?.ifc?.globalId ?? guidIfc(`objet|${id}`));
+  const guidsPieces = new Set([...pieces].map((id) => m.racine.occurrences[id]!.ifc!.globalId));
+  const gardes = groupes.filter(({ lien, pieces: ids }) => {
+    const libre = lien.escalier !== lien.relation && [lien.escalier, lien.relation].every((g) => !pris.has(g) && !guidsPieces.has(g))
+      && !ids.some((id) => pris.has(m.racine.occurrences[id]!.ifc!.globalId));
+    if (libre) pris.add(lien.escalier).add(lien.relation);
+    else annoncees.push({ escalier: lien.escalier, nomEscalier: lien.nom, piece: null, nomPiece: null, motif: "identite-reservee" });
+    return libre;
+  });
+  return { groupes: gardes, pertes: annoncees };
+}
+/** Identité de l'agrégation d'un de nos escaliers décomposés. */
+const relationParties = (escalier: string): string => guidIfc("parties|" + escalier);
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
@@ -1020,9 +1046,9 @@ function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee
  * RiserHeight, TreadLength, puis PredefinedType depuis IFC4. Longueurs en mètres, l'unité du projet écrit.
  */
 function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null): string {
-  const compte = (x: number | null | undefined) => (typeof x === "number" ? String(x) : "$");
+  const compte = (x: number | null | undefined) => (Number.isSafeInteger(x) ? String(x) : "$");
   const longueur = (x: number | null | undefined) => (typeof x === "number" && x >= 0.000001 && x < 1e21 ? reel(x) : "$");
-  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,.${type ?? "NOTDEFINED"}.`}`;
+  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,${typeVoleeIfc(type)}`}`;
 }
 
 /** (F16, lot 5) Classes que l'écrivain sait écrire (objets et baies) : seules admises dans un fichier d'exigences. */
@@ -1254,7 +1280,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       classes[p.classe] = (classes[p.classe] ?? 0) + 1;
       return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$${fin})`);
     });
-    e(`IFCRELAGGREGATES('${guidIfc("parties|" + escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
+    e(`IFCRELAGGREGATES('${relationParties(escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
     const s = etage.get(escalier.depart) ?? batiment;
     contenus.set(s, [...(contenus.get(s) ?? []), parent]);
     // Propriétés de l'objet : seulement dans l'export général (l'export dédié écrit l'escalier isolé, sans sa définition).
@@ -1648,7 +1674,9 @@ export interface ConstatIfc {
   /** Détail des baies modifiées : une perte et son motif, comptées. */
   readonly motifs?: readonly { readonly motif: PerteBaieIfc["motif"]; readonly nombre: number }[];
   /** Détail des escaliers modifiés : la pièce concernée et son motif. */
-  readonly pieces?: readonly { readonly motif: MotifEscalierModifie; readonly nom: string }[];
+  readonly pieces?: readonly { readonly motif: MotifEscalierModifie | "identite-reservee"; readonly nom: string }[];
+  /** Pièces d'escalier concernées sans escalier connu : « nombre » ne compte que des escaliers. */
+  readonly isolees?: number;
 }
 
 /** Système vertical et statuts effectifs : ceux de l'altitude d'abord, sinon le système vertical du point de base déclaré. */
@@ -1711,10 +1739,11 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
     r.push({ cle: "baies-modifiees", niveau: "attention", nombre: new Set(pertes.map((p) => p.baie)).size, motifs: [...nombres].map(([motif, nombre]) => ({ motif, nombre })) });
   }
   // Escaliers importés dont une pièce a changé : écrits sans IfcStair ni agrégation, chaque pièce nommée avec son motif.
-  const escaliers = preparerEscaliersImportes(m, new Set(maillages.map((x) => x.id))).pertes;
+  const escaliers = escaliersImportesAvantExport(m, new Set(maillages.map((x) => x.id))).pertes;
   if (escaliers.length > 0) {
-    r.push({ cle: "escaliers-modifies", niveau: "attention", nombre: new Set(escaliers.map((p) => p.escalier ?? p.piece)).size,
-      pieces: escaliers.map((p) => ({ motif: p.motif, nom: p.nomPiece ?? p.nomEscalier ?? p.piece ?? "" })) });
+    r.push({ cle: "escaliers-modifies", niveau: "attention", nombre: new Set(escaliers.flatMap((p) => p.escalier ?? [])).size,
+      isolees: escaliers.filter((p) => p.escalier === null).length,
+      pieces: escaliers.map((p) => ({ motif: p.motif, nom: p.nomPiece || p.nomEscalier || p.piece || p.escalier || "" })) });
   }
   // (F16, lot 2) Propriétés non évaluées : écrites sans valeur ; quantités non évaluées : omises. Nommées « objet : nom ».
   const rp2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom })));
@@ -1782,7 +1811,7 @@ export function classesAExporter(m: Modele): {
     for (const p of d.parties) classes[p.classe] = (classes[p.classe] ?? 0) + 1;
   }
   // Un escalier importé intact est réécrit avec son IfcStair, sans corps, en plus de ses pièces.
-  const reemis = preparerEscaliersImportes(m, ecrits).groupes.length;
+  const reemis = escaliersImportesAvantExport(m, ecrits).groupes.length;
   if (reemis > 0) classes.IfcStair = (classes.IfcStair ?? 0) + reemis;
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);

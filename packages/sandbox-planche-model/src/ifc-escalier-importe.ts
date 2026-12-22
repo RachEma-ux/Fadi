@@ -47,7 +47,7 @@ export interface PieceEscalierPosee extends PieceEscalierLue {
 }
 
 /** Ce qui a changé dans le document depuis l'import : connu avant l'export. */
-export type MotifEscalierModifie = "piece-deformee" | "piece-deplacee" | "piece-absente" | "piece-copiee" | "piece-autre-etage" | "preuve-invalide";
+export type MotifEscalierModifie = "piece-deformee" | "piece-deplacee" | "piece-absente" | "piece-copiee" | "piece-autre-etage" | "escalier-en-double" | "preuve-invalide";
 export type MotifPerteEscalier = MotifEscalierModifie
   | "agregation-non-attestee" | "agregation-incomplete" | "escalier-avec-corps" | "type-non-represente" | "piece-non-importee" | "identite-reservee";
 export interface PerteEscalierIfc<M extends MotifPerteEscalier = MotifPerteEscalier> {
@@ -65,8 +65,13 @@ const TYPES_ESCALIER = new Set([
   "HALF_TURN_STAIR", "TWO_QUARTER_WINDING_STAIR", "TWO_QUARTER_TURN_STAIR", "THREE_QUARTER_WINDING_STAIR",
   "THREE_QUARTER_TURN_STAIR", "SPIRAL_STAIR", "DOUBLE_RETURN_STAIR", "CURVED_RUN_STAIR", "TWO_CURVED_RUN_STAIR", "NOTDEFINED",
 ]);
+const typePieceValide = (v: unknown): v is string => typeof v === "string" && (v === "LANDING" || TYPES_VOLEE.has(v));
+/** Type d'un IfcStairFlight : jamais une valeur libre du document ni du fichier. */
+export const typeVoleeIfc = (type: string | null): string => `.${type !== null && TYPES_VOLEE.has(type) ? type : "NOTDEFINED"}.`;
 /** Fin des arguments d'IfcStair : jamais une valeur libre du fichier. */
 export const typeEscalierIfc = (type: string | null): string => `.${type !== null && TYPES_ESCALIER.has(type) ? type : "NOTDEFINED"}.`;
+
+const compteValide = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
 function indexer(table: Map<number, EntiteIfcStep[]>, cle: number | null, e: EntiteIfcStep) {
   if (cle === null) return;
@@ -142,7 +147,7 @@ export function lireEscaliers(f: FichierStep, lus: ReadonlySet<number>): { piece
   }
 
   const facteur = echelleDeclaree(entites, f);
-  const compte = (v: number | null) => (v !== null && Number.isInteger(v) && v > 0 ? v : null);
+  const compte = (v: number | null) => (compteValide(v) ? v : null);
   const longueur = (v: number | null) => (v !== null && facteur !== null && Number.isFinite(v * facteur) && v * facteur > 0 ? v * facteur : null);
   for (const id of new Set([...liens.keys(), ...propres.map((e) => e.id)])) {
     const e = f.entites.get(id)!;
@@ -153,7 +158,7 @@ export function lireEscaliers(f: FichierStep, lus: ReadonlySet<number>): { piece
     const lue = volee ? { contremarches: compte(nombreDe(e.args[8])), marches: compte(nombreDe(e.args[9])),
       hauteur: longueur(nombreDe(e.args[10])), giron: longueur(nombreDe(e.args[11])) } : null;
     const foulee = lue && Object.values(lue).some((v) => v !== null) ? lue : null;
-    pieces.set(id, { globalId, type: type !== null && (type === "LANDING" || TYPES_VOLEE.has(type)) ? type : null, foulee, lien: liens.get(id) ?? null });
+    pieces.set(id, { globalId, type: typePieceValide(type) ? type : null, foulee, lien: liens.get(id) ?? null });
   }
   return { pieces, pertes };
 }
@@ -193,10 +198,11 @@ function preuveValide(v: unknown): v is PieceEscalierPosee {
   const { sceau, ...p } = v as PieceEscalierPosee;
   const nomValide = (n: unknown) => n === null || typeof n === "string";
   const mesure = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n) && n > 0);
+  const compte = (n: unknown) => n === null || compteValide(n);
   const lien = p.lien, foulee = p.foulee;
   return typeof sceau === "string" && guidValide(p.globalId) && estMatrice(p.transformation) && typeof p.forme === "string"
-    && nomValide(p.type) && nomValide(p.niveau) && typeof p.occurrence === "string"
-    && (foulee === null || (typeof foulee === "object" && [foulee.contremarches, foulee.marches, foulee.hauteur, foulee.giron].every(mesure)))
+    && (p.type === null || typePieceValide(p.type)) && nomValide(p.niveau) && typeof p.occurrence === "string"
+    && (foulee === null || (typeof foulee === "object" && [foulee.contremarches, foulee.marches].every(compte) && [foulee.hauteur, foulee.giron].every(mesure)))
     && (lien === null || (typeof lien === "object" && guidValide(lien.escalier) && guidValide(lien.relation) && nomValide(lien.nom) && nomValide(lien.type)
       && Array.isArray(lien.membres) && lien.membres.length > 0 && lien.membres.every((x) => !!x && guidValide(x.globalId) && nomValide(x.nom))))
     && sceau === sceller(p);
@@ -245,6 +251,8 @@ export function preparerEscaliersImportes(m: Modele, ecrits: ReadonlySet<Id>) {
     const avant = pertes.length;
     const perdre = (piece: MembreEscalierIfc | null, motif: MotifEscalierModifie) =>
       pertes.push({ escalier, nomEscalier: lien!.nom, piece: piece?.globalId ?? null, nomPiece: piece?.nom ?? null, motif });
+    // Même fichier importé deux fois : rien ne dit quel exemplaire garde l'identité, aucun n'est réuni.
+    if (new Set(liste.map((x) => x.piece.globalId)).size < liste.length) { perdre(null, "escalier-en-double"); continue; }
     if (liste.some((x) => texteCanonique(x.piece.lien) !== texteCanonique(lien) || x.piece.niveau !== niveau)) perdre(null, "preuve-invalide");
     const reference = mouvementCommun(liste.map((x) => mouvements.get(x.id)).filter((x): x is Matrice4 => !!x));
     const presentes = new Map(liste.map((x) => [x.piece.globalId, x] as const));

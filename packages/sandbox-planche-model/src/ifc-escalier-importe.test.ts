@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { sha256Hex } from "./empreinte.js";
+import { identifierOccurrencesIfc } from "./geometrie-libre.js";
+import { texteCanonique } from "./versions-l7.js";
 import {
   SCHEMAS_IFC, ajouterNiveau, appliquerDeltaPlanche, classesAExporter, controlerAvantEmissionIfc, copier, deplacer, deplacerSommets, differencePlanche,
   effacerEntites, enumDe, estDeltaPlanche, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireModelePlanche, lireStep, modeleVide,
@@ -152,7 +155,7 @@ describe("Escalier importé puis modifié : rien n'est écrit qui ne soit plus v
     expect(x.escaliersReemis).toBeUndefined();
     expect(x.pertesEscaliers).toEqual([{ escalier: attendus[0]!.globalId, nomEscalier: attendus[0]!.nom, piece: ifc!.globalId, nomPiece: nomDe(piece), motif }]);
     expect(controlerAvantEmissionIfc(m, options(schema)).find((c) => c.cle === "escaliers-modifies"))
-      .toEqual({ cle: "escaliers-modifies", niveau: "attention", nombre: 1, pieces: [{ motif, nom: nomDe(piece) }] });
+      .toEqual({ cle: "escaliers-modifies", niveau: "attention", nombre: 1, isolees: 0, pieces: [{ motif, nom: nomDe(piece) }] });
     const relu = lireIfcStructure(x.contenu);
     expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
     for (const id of [volee, autre]) if (m.racine.occurrences[id]) {
@@ -209,6 +212,68 @@ describe("Escalier importé puis modifié : rien n'est écrit qui ne soit plus v
     expect(x.renouveles).toBe(4);
     expect(x.pertesEscaliers).toMatchObject([{ escalier: attendus[0]!.globalId, motif: "identite-reservee" }]);
     expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+    // Dit avant l'export : un seul IfcStair annoncé, et le motif.
+    const m = importer(premier.contenu, original).modele;
+    expect(x.classes.IfcStair).toBe(1);
+    expect(classesAExporter(m).classes).toEqual(x.classes);
+    expect(controlerAvantEmissionIfc(m, options(schema)).find((c) => c.cle === "escaliers-modifies"))
+      .toEqual({ cle: "escaliers-modifies", niveau: "attention", nombre: 1, isolees: 0, pieces: [{ motif: "identite-reservee", nom: attendus[0]!.nom }] });
+  });
+
+  it.each(["escalier", "relation"] as const)("identité de l'%s déjà portée par un autre objet : annoncée comme à l'export", (cle) => {
+    const lien = lu.racine.occurrences[volee]!.ifc!.escalier!.lien!;
+    const { m, depart, arrivee } = jeu();
+    const autreObjet = ok(poserEscalier(m, v3(20, 0, 0), v3(24, 0, 0), { depart, arrivee, largeur: 1, contremarches: 16, paillasse: .18 }));
+    const occ = autreObjet.modele.annotations!.escaliers![autreObjet.id]!.occurrence;
+    const porteur = identifierOccurrencesIfc(autreObjet.modele, { [occ]: { classe: "IfcBuildingElementProxy", globalId: lien[cle] } }).modele;
+    const n = importer(premier.contenu, porteur).modele, x = exporter(n);
+    expect(x.pertesEscaliers).toMatchObject([{ motif: "identite-reservee" }]);
+    expect(classesAExporter(n).classes).toEqual(x.classes);
+    expect(controlerAvantEmissionIfc(n, options(schema)).find((c) => c.cle === "escaliers-modifies")).toMatchObject({ nombre: 1, pieces: [{ motif: "identite-reservee" }] });
+  });
+
+  it("le même fichier importé deux fois : un seul motif, « escalier en double », pour l'escalier entier", () => {
+    const m = importer(premier.contenu, lu).modele, x = exporter(m);
+    expect(escaliersDe(x.contenu)).toEqual([]);
+    expect(x.pertesEscaliers).toEqual([{ escalier: attendus[0]!.globalId, nomEscalier: attendus[0]!.nom, piece: null, nomPiece: null, motif: "escalier-en-double" }]);
+    expect(classesAExporter(m).classes).toEqual(x.classes);
+    expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+  });
+
+  // Le sceau n'a pas de clé : une preuve refaite de bout en bout doit rester sans effet sur le texte du fichier.
+  it.each([
+    ["type qui ferme la ligne STEP", { type: "STRAIGHT.);#9999=IFCWALL('0000000000000000000000',$,$,$,$,$,$,$,.NOTDEFINED" }],
+    ["type inconnu", { type: "TOBOGGAN" }],
+    ["contremarches non entières", { foulee: { contremarches: 5.5, marches: 4, hauteur: .3, giron: .3 } }],
+    ["marches hors des entiers exacts", { foulee: { contremarches: 5, marches: 1e21, hauteur: .3, giron: .3 } }],
+  ] as const)("preuve forgée et rescellée, %s : refusée, rien n'en est écrit", (_nom, forge) => {
+    const brut = JSON.parse(JSON.stringify(lu));
+    const { sceau: _, ...preuve } = { ...brut.racine.occurrences[volee].ifc.escalier, ...forge };
+    brut.racine.occurrences[volee].ifc.escalier = { ...preuve, sceau: sha256Hex(texteCanonique(preuve)) };
+    const x = exporter(lireModelePlanche(brut)!);
+    expect(x.pertesEscaliers!.map((p) => p.motif)).toContain("preuve-invalide");
+    expect(x.contenu).not.toMatch(/#9999=|TOBOGGAN|5\.5,4|1e\+21/);
+    const ligne = [...lireStep(x.contenu).entites.values()].find((e) => e.type === "IFCSTAIRFLIGHT" && texteDe(e.args[0]) === lu.racine.occurrences[volee]!.ifc!.globalId)!;
+    expect([ligne.args.slice(8, 12), enumDe(ligne.args[12])]).toEqual([[null, null, null, null], "NOTDEFINED"]);
+  });
+
+  it("témoin : la même preuve rescellée sans falsification est acceptée", () => {
+    const brut = JSON.parse(JSON.stringify(lu));
+    const { sceau: _, ...preuve } = brut.racine.occurrences[volee].ifc.escalier;
+    brut.racine.occurrences[volee].ifc.escalier = { ...preuve, sceau: sha256Hex(texteCanonique(preuve)) };
+    expect(escaliersDe(exporter(lireModelePlanche(brut)!).contenu)).toEqual(attendus);
+  });
+
+  it("deux IfcStair qui revendiquent la même pièce : aucun lien n'est attesté", () => {
+    const f = lireStep(premier.contenu), stair = [...f.entites.values()].find((e) => e.type === "IFCSTAIR")!;
+    const relation = [...f.entites.values()].find((e) => e.type === "IFCRELAGGREGATES" && refDe(e.args[4]) === stair.id)!;
+    const ligne = (id: number) => premier.contenu.split("\n").find((l) => l.startsWith(`#${id}=`))!;
+    const second = ligne(stair.id).replace(/^#\d+=IFCSTAIR\('[^']+'/, "#90001=IFCSTAIR('1000000000000000000001'");
+    const lien = ligne(relation.id).replace(/^#\d+=IFCRELAGGREGATES\('[^']+'/, "#90002=IFCRELAGGREGATES('1000000000000000000002'").replace(`#${stair.id},`, "#90001,");
+    const lus = importer(premier.contenu.replace("ENDSEC;\nEND-ISO", `${second}\n${lien}\nENDSEC;\nEND-ISO`));
+    expect(Object.values(lus.modele.racine.occurrences).some((o) => o.ifc?.escalier?.lien)).toBe(false);
+    expect(new Set(lus.pertesEscaliers!.map((p) => p.motif))).toEqual(new Set(["agregation-incomplete", "agregation-non-attestee"]));
+    expect(escaliersDe(exporter(lus.modele).contenu)).toEqual([]);
   });
 
   it("importé sans les étages : l'escalier est gardé, rangé au bâtiment", () => {

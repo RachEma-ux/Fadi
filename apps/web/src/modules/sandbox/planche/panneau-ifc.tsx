@@ -132,7 +132,10 @@ export function PanneauIfcStructure({
                   <ul>{c.motifs.map(({ motif, nombre }) => <li key={motif} data-planche-ifc-baie-motif={motif}>{t(`planche.ifc.baie-modifiee.${motif}`, { nombre: String(nombre) })}</li>)}</ul>
                 </SectionPliable>
               ) : c.pieces ? (
-                <SectionPliable nom="escaliers-modifies" titre={t("planche.ifc.controle.escaliers-modifies")} resume={<span data-planche-ifc-escaliers-modifies={c.nombre}>{t(c.nombre === 1 ? "planche.ifc.controle.escaliers-modifies.un" : "planche.ifc.controle.escaliers-modifies.plusieurs", { nombre: String(c.nombre ?? 0) })}</span>} alerte>
+                <SectionPliable nom="escaliers-modifies" titre={t("planche.ifc.controle.escaliers-modifies")} resume={<span data-planche-ifc-escaliers-modifies={c.nombre}>{[
+                  ...(c.nombre ? [t(c.nombre === 1 ? "planche.ifc.controle.escaliers-modifies.un" : "planche.ifc.controle.escaliers-modifies.plusieurs", { nombre: String(c.nombre) })] : []),
+                  ...(c.isolees ? [t(c.isolees === 1 ? "planche.ifc.controle.escaliers-modifies.piece" : "planche.ifc.controle.escaliers-modifies.pieces", { nombre: String(c.isolees) })] : []),
+                ].join(", ")}</span>} alerte>
                   <p>{t("planche.ifc.controle.escaliers-modifies.texte")}</p>
                   <ul>{c.pieces.map(({ motif, nom }, i) => <li key={i} data-planche-ifc-escalier-motif={motif}>{t(`planche.ifc.escalier-modifie.${motif}`, { nom })}</li>)}</ul>
                 </SectionPliable>
