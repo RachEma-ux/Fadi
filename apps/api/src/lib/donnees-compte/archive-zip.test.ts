@@ -70,19 +70,26 @@ describe("noms et colonnes de l'export", () => {
     expect(nomDansArchive("sites/fichiers", 3, "../../etc/passwd")).toBe("fichiers/sites/fichiers/0003-_.._etc_passwd");
     expect(nomDansArchive("sites/fichiers", 4, "plan\u0000.pdf")).toBe("fichiers/sites/fichiers/0004-plan_.pdf");
     expect(nomDansArchive("sites/fichiers", 5, null)).toBe("fichiers/sites/fichiers/0005-fichier");
-    expect(nomDansArchive("sites/fichiers", 6, `${"é".repeat(300)}.dxf`).length).toBeLessThan(120);
+    expect(nomDansArchive("sites/fichiers", 6, `${"é".repeat(300)}.dxf`)).toMatch(/\/0006-é{90}\.dxf$/);
+    expect(Buffer.byteLength(nomDansArchive("a/b", 7, `${"😀".repeat(80)}.${"é".repeat(40)}`).split("/").at(-1)!)).toBeLessThan(255);
+  });
+  it("un nom ne trompe ni l'œil ni Windows : sens d'écriture, séparateurs de ligne et point final retirés", () => {
+    expect(nomDansArchive("a/b", 1, "plan\u202efdp.exe")).toBe("fichiers/a/b/0001-plan_fdp.exe");
+    expect(nomDansArchive("a/b", 2, "a\u0085b\u2028c.pdf. ")).toBe("fichiers/a/b/0002-a_b_c.pdf");
   });
   it("une colonne d'accès est retirée même si l'extrait l'a oubliée", () => {
     expect(sansAcces({ id: "a", jeton: "x", token_hash: "x", password_hash: "x", totp_secret_enc: "x", key_digest: "x", jeton_id: "b" })).toEqual({ id: "a", jeton_id: "b" });
   });
   it("le LISEZMOI nomme ce qui manque, en heure suisse", () => {
     const t = lisezMoi({
-      extraits: [{ chemin: "sites/fichiers", titre: "Fichiers déposés dans les sites", lignes: 2, fichiers: 1, manquants: 1 }, { chemin: "geodata/zones", titre: "Zones", lignes: 0, fichiers: 0, manquants: 0 }],
+      extraits: [{ chemin: "sites/fichiers", titre: "Fichiers déposés dans les sites", lignes: 2, fichiers: 1, manquants: 1, retenus: 0 }, { chemin: "geodata/zones", titre: "Zones", lignes: 0, fichiers: 0, manquants: 0, retenus: 0 },
+        { chemin: "projets/dessins-produits", titre: "Dessins produits par le compte", lignes: 0, fichiers: 0, manquants: 0, retenus: 3 }],
       projets: [{ code: "P1", nom: "Un", fichier: "projets/0001-P1 Un.json" }, { code: "P2", nom: "Deux", fichier: null }],
     }, new Date("2026-12-22T09:00:00Z"));
     expect(t).toContain("10:00 (heure suisse)");
     expect(t).toContain("donnees/sites/fichiers.json : Fichiers déposés dans les sites (2) ; ATTENTION, 1 fichier(s) n'ont pas pu être relus");
-    expect(t).toMatch(/Sans contenu pour votre compte\r\n  Zones/);
+    expect(t).toMatch(/Sans contenu pour votre compte\r\n  Zones\r\n\r\n/);
+    expect(t).toMatch(/le droit d'exporter le contenu de ces projets\r\n  Dessins produits par le compte \(3\)/);
     expect(t).toContain("ATTENTION, la sauvegarde du projet P2 (Deux) n'a pas pu être jointe");
   });
 });

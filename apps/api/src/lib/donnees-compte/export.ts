@@ -2,12 +2,9 @@
  * Export personnel complet (D-5) : une archive ZIP de tout ce que le registre déclare « exporté » pour un compte, avec ses
  * fichiers et la sauvegarde de chacun de ses projets.
  *
- * L'archive est écrite dans un fichier temporaire, puis envoyée : une seule vue de la base (lecture seule, instantané), la
- * connexion rendue avant l'envoi, et une panne qui répond par une erreur au lieu d'un fichier tronqué.
+ * L'archive est écrite dans un fichier temporaire (`preparation.ts` l'envoie) : une seule vue de la base (lecture seule,
+ * instantané), la connexion rendue avant l'envoi, et une panne qui répond par une erreur au lieu d'un fichier tronqué.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
 import type { PoolClient } from "pg";
 import { db, pool } from "../../db/client.js";
@@ -21,6 +18,8 @@ import { EXTRAITS_COMPTE, type Extrait } from "./registre.js";
 const LOT = 50;
 type LigneExtrait = Record<string, unknown> & {
   ligne: Record<string, unknown>;
+  /** Projet dont la ligne est un contenu (extraits soumis au droit d'export). */
+  projet?: string | null;
   fichier_nom?: string | null;
   fichier_contenu?: Buffer | null;
   fichier_cle?: string | null;
@@ -42,15 +41,28 @@ async function* lignes(client: PoolClient, e: Extrait, compte: string): AsyncGen
   await client.query("CLOSE extrait_compte");
 }
 
-async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait, compte: string, abandon: () => boolean): Promise<BilanExtrait> {
+/** Projets que le compte peut exporter maintenant : même règle que les routes du projet (`accessAllows`, besoin « export »). */
+async function projetsExportables(client: PoolClient, compte: string): Promise<ReadonlySet<string>> {
+  const { rows } = await client.query<{ project_id: string }>("SELECT project_id FROM project_effective_access WHERE user_id = $1 AND (role <> 'lecteur' OR can_export)", [compte]);
+  return new Set(rows.map((r) => r.project_id));
+}
+
+async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait, compte: string, exportables: ReadonlySet<string>, abandon: () => boolean): Promise<BilanExtrait> {
   let n = 0;
+  let retenus = 0;
   let fichiers = 0;
   let manquants = 0;
   const avecFichier = e.sql.includes(" AS fichier_contenu");
+  const joints = async function* () {
+    for await (const l of lignes(client, e, compte)) {
+      if (l.projet != null && !exportables.has(l.projet)) retenus++;
+      else yield l;
+    }
+  };
   if (avecFichier) {
     // Une archive ZIP n'écrit qu'une entrée à la fois : les fichiers d'abord, puis la liste qui les cite.
     const liste: Record<string, unknown>[] = [];
-    for await (const l of lignes(client, e, compte)) {
+    for await (const l of joints()) {
       if (abandon()) throw new ExportAbandonne();
       n++;
       const nom = nomDansArchive(e.chemin, n, l.fichier_nom);
@@ -70,7 +82,7 @@ async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait, co
     }
     if (n) await zip.ajouter(`donnees/${e.chemin}.json`, [JSON.stringify(liste, null, 2)]);
   } else {
-    const source = lignes(client, e, compte);
+    const source = joints();
     const premiere = await source.next();
     if (!premiere.done) {
       await zip.ajouter(`donnees/${e.chemin}.json`, (async function* () {
@@ -85,7 +97,7 @@ async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait, co
       })());
     }
   }
-  return { chemin: e.chemin, titre: e.titre, lignes: n, fichiers, manquants };
+  return { chemin: e.chemin, titre: e.titre, lignes: n, fichiers, manquants, retenus };
 }
 
 async function ecrireProjets(zip: ArchiveZip, compte: string, date: Date, abandon: () => boolean): Promise<BilanExport["projets"]> {
@@ -122,9 +134,10 @@ export async function ecrireExportCompte(compte: string, chemin: string, date: D
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       await client.query("SET LOCAL statement_timeout = '10min'");
+      const exportables = await projetsExportables(client, compte);
       for (const e of EXTRAITS_COMPTE) {
         if (abandon()) throw new ExportAbandonne();
-        extraits.push(await ecrireExtrait(client, zip, e, compte, abandon));
+        extraits.push(await ecrireExtrait(client, zip, e, compte, exportables, abandon));
       }
       await client.query("COMMIT");
     } catch (e) {
@@ -140,26 +153,5 @@ export async function ecrireExportCompte(compte: string, chemin: string, date: D
   } catch (e) {
     await zip.fermer();
     throw e;
-  }
-}
-
-/** Exports préparés en même temps par ce processus, tous comptes confondus ; un seul par compte. */
-const EN_COURS_MAX = 2;
-const enCours = new Set<string>();
-
-/** Prépare l'archive, la confie à `envoyer`, puis l'efface du disque ; `false` si la place est prise. */
-export async function avecExportCompte(compte: string, date: Date, abandon: () => boolean, envoyer: (chemin: string, taille: number, bilan: BilanExport) => Promise<void>): Promise<boolean> {
-  if (enCours.has(compte) || enCours.size >= EN_COURS_MAX) return false;
-  enCours.add(compte);
-  let dossier: string | null = null;
-  try {
-    dossier = await mkdtemp(join(tmpdir(), "fadi-export-"));
-    const chemin = join(dossier, "export.zip");
-    const { taille, bilan } = await ecrireExportCompte(compte, chemin, date, abandon);
-    await envoyer(chemin, taille, bilan);
-    return true;
-  } finally {
-    enCours.delete(compte);
-    if (dossier) await rm(dossier, { recursive: true, force: true });
   }
 }
