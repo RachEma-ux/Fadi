@@ -11,6 +11,7 @@
 import { TransmissionK1 } from "./TransmissionK1";
 import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ContextePoint } from "./ContextePoint";
 import { PliSite } from "./PliSite";
 import { resumeEnsemble, resumeLireLieu, resumesSite, type CleRubrique, type ResumeSite } from "./resumes-site";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
@@ -136,6 +137,7 @@ export function VoletSite(p: {
           )} />
           <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude data-gd-site-nombre>{`${formatNombre(t.altitude, 1)} m`}</p>} />
           <RubriqueSite id="parcelle" titre="Parcelle, urbanisme, foncier, risques" r={s.lecture.parcelle} resume={resumes!.parcelle} plis={plis} rendu={() => null} />
+          <ContextePoint lon={s.lieu.lon} lat={s.lieu.lat} />
           <div className="gd-actions">
             <button type="button" onClick={() => p.onLire(s.lieu)} data-gd-site-relire>Relire</button>
             <button type="button" onClick={async () => setCopie(await p.onCopierReference())} data-gd-site-copier-reference>Copier la référence du site</button>
