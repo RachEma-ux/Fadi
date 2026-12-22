@@ -7,7 +7,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LotEnAttente } from "@parcours/atelier-model";
 import { localStore, queuePersistenceStore, type LotEntry } from "../../../lib/local-store";
 import { reachability } from "../../../lib/reachability";
-import { atelierClient, atelierClientExistant } from "./atelier-client";
+import { atelierClientExistant } from "./clients-ouverts";
+
+// Le client complet (et le modèle de l'Atelier qu'il porte) n'est chargé qu'au moment d'agir : ce module est lu par
+// l'en-tête de chaque projet et par le bandeau des conflits, donc par l'entrée du site.
+const ouvrirClient = async (projectId: string, options: { readOnly?: boolean }) => (await import("./atelier-client")).atelierClient(projectId, options);
 
 export interface EtatFileAtelier {
   enAttente: number | null;
@@ -62,7 +66,7 @@ export function useFileAtelier(projectId: string): EtatFileAtelier {
 /** Envoie la file maintenant (bouton « Synchroniser ») : ouvre le client si besoin, qui rejoue les lots locaux. */
 export async function synchroniserAtelier(projectId: string, canWrite = false): Promise<void> {
   if (!canWrite || reachability.get() !== "reachable" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
-  const c = atelierClient(projectId, { readOnly: false });
+  const c = await ouvrirClient(projectId, { readOnly: false });
   await c.demarrage;
   await c.envoyer();
 }
@@ -76,7 +80,7 @@ export async function reessayerSauvegardeAtelier(projectId: string): Promise<voi
 /** Décision sur un lot en conflit ou refusé depuis l'en-tête. */
 export async function deciderLot(projectId: string, requestId: string, decision: "rejouer" | "abandonner", canWrite = false): Promise<void> {
   if (decision === "rejouer" && !canWrite) throw new Error("La reprise exige un accès en écriture à ce projet.");
-  const c = atelierClient(projectId, { readOnly: !canWrite });
+  const c = await ouvrirClient(projectId, { readOnly: !canWrite });
   await c.demarrage;
   await c.decider(requestId, decision);
 }
