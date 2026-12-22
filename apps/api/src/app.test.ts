@@ -562,7 +562,7 @@ describe("examples", () => {
     // Une porte référence son mur hôte, qui existe et est un mur.
     const porte = mezz.find((o) => o.classe === "porte")!;
     expect(modele.objets[porte.params["murHoteId"] as string]?.classe).toBe("mur");
-    expect(Object.keys(modele.objets)).toHaveLength(1753);
+    expect(Object.keys(modele.objets)).toHaveLength(1754);
 
     // Un deuxième import du même exemple ne doit pas entrer en collision
     // d'identifiants avec le premier (ids natifs préfixés par projet).
@@ -1173,7 +1173,7 @@ describe("Archive de projet — « Sauvegarder projet JSON » / « Importer proj
     expect(archive.programmeRepartition.mode).toBe("cas");
     expect(archive.parcels).toHaveLength(1);
     expect(archive.modele.nativeId).toBe("p118-demo-v819");
-    expect(Object.keys(archive.modele.etat.objets)).toHaveLength(1753);
+    expect(Object.keys(archive.modele.etat.objets)).toHaveLength(1754);
     expect(archive.natif).toBeNull();
     // Les pièces : les deux documents de base de l'exemple (étapes 01 / 02, octets conservés) et la pièce ajoutée.
     expect(archive.stageAttachments.map((a: { stepNumber: number; name: string; size: number }) => [a.stepNumber, a.name, a.size])).toEqual([

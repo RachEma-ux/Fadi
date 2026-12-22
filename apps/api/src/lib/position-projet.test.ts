@@ -5,7 +5,7 @@ vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
-import { documentSansPosition, NOM_MASQUE, nomSansPosition, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
+import { documentSansPosition, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
 
 // Coordonnées fictives.
 const O = [111131.25, 222237.75] as const;
@@ -272,5 +272,48 @@ describe("garde de position", () => {
     expect(JSON.parse(garde[5]!.octets.toString())).toEqual({ modele: { niveaux: {} }, adresse: "Lieu", futur: "C" });
     expect(garde[6]!.octets).toEqual(JPEG);
     expect(garde[6]!.entetes).toMatch(/F-1\.kml/);
+  });
+});
+
+describe("degrés d'un projet : point déclaré à l'étape 01, système de la parcelle", () => {
+  // Définition publique du système suisse MN95, telle que la base la sert ; degrés attendus calculés par PostGIS.
+  const MN95 = "+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 +y_0=1200000 +ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs +type=crs";
+  const base = (ligne: object, systemes: object[] = []) => vi.mocked(pool.query).mockImplementation(((sql: string) => Promise.resolve({ rows: /spatial_ref_sys/.test(sql) ? systemes : [{ voit: false, origine: null, crs: null, bornes: [], geographique: null, ...ligne }] })) as never);
+  const relire = async (corps: unknown) => filtrer(corps, await originesDuProjet("p", "u"), { champs: new Set("proprietes params valeur unite nom".split(" ")) });
+
+  it("un nom et une propriété écrits en degrés sont masqués dès que l'étape 01 déclare un point", async () => {
+    base({ geographique: { latitude: 30.7654321, longitude: -20.1234567 } });
+    for (const nom of ["-20.1234567", "Niveau 30.7654", "20,1234567 O"]) expect(await relire({ nom }), nom).toEqual({ nom: NOM_MASQUE });
+    expect(await relire({ proprietes: { "Hauteur sous plafond": { valeur: 30.7654321, unite: "m" }, "natif:height": { valeur: -20.1234567 } } }))
+      .toEqual({ proprietes: { "Hauteur sous plafond": { valeur: null, unite: "m" }, "natif:height": { valeur: null } } });
+    // Une hauteur, une cote ou un nom de même ordre restent lisibles.
+    expect(await relire({ nom: "Dalle 30.77", proprietes: { "Hauteur sous plafond": { valeur: 30.77 } } })).toEqual({ nom: "Dalle 30.77", proprietes: { "Hauteur sous plafond": { valeur: 30.77 } } });
+    expect(await relire({ params: [30.7654321, 4.5] })).toEqual({ params: [30.7654321, 4.5] });
+  });
+
+  it.each(["EPSG:2056", "urn:ogc:def:crs:EPSG::2056", "CH1903+ / LV95"])("parcelle en %s : ses degrés viennent de la définition rangée en base", async (crs) => {
+    base({ crs, origine: { x: 2511111.25, y: 1122222.75 } }, [{ code: "EPSG:2056", nom: "CH1903+ / LV95", definition: MN95 }]);
+    const [, degres] = await originesDuProjet("p", "u");
+    expect(degres![0]).toBeCloseTo(6.286094798, 6);
+    expect(degres![1]).toBeCloseTo(46.245550341, 6);
+    expect(await relire({ nom: `Étage ${degres![1].toFixed(7)}` })).toEqual({ nom: NOM_MASQUE });
+  });
+
+  it("système inconnu, ou base muette : un nombre écrit comme des degrés précis est masqué dans le doute", async () => {
+    base({ crs: "Repère du géomètre", origine: { x: 111111.25, y: 222222.75 } });
+    expect(await relire({ nom: "46.2441234" })).toEqual({ nom: NOM_MASQUE });
+    expect(await relire({ nom: "Lot 46.24", params: [4.123456, 5] })).toEqual({ nom: "Lot 46.24", params: [4.123456, 5] });
+    expect(nomSansPosition("46.2441234")).toBe(NOM_MASQUE);
+  });
+
+  it("suite plate de triplets : ramenée au repère local, ou refusée en degrés", async () => {
+    base({ geographique: { latitude: 30.7654321, longitude: -20.1234567 }, crs: "EPSG:26191", origine: { x: 111111.25, y: 222222.75 } });
+    expect(await relire({ params: [111112.25, 222224.75, 3, 111113.25, 222225.75, 4, 111114.25, 222226.75, 5] })).toEqual({ params: [1, 2, 3, 2, 3, 4, 3, 4, 5] });
+    expect(await relire({ params: [-20.1234, 30.7654, 3, -20.1235, 30.7655, 4, -20.1236, 30.7656, 5] })).toEqual({ params: null });
+  });
+
+  it("empreinte d'une fusion : elle porte sur le document entier, elle n'est pas servie", async () => {
+    base({});
+    expect(filtrer({ fusion: { type: "fusion", empreinte: "a".repeat(64) } }, [], { champs: new Set(["fusion"]) })).toEqual({ fusion: { type: "fusion", empreinte: null } });
   });
 });

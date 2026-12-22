@@ -15,6 +15,7 @@
  *     alors que l'appareil a pu la garder, les copies du serveur (requêtes, modèle de l'Atelier, versions lues de Studio) sont
  *     oubliées ; ce que la personne a écrit elle-même et pas encore envoyé reste sur son appareil ;
  *     les écrans ouverts relisent tout. Un projet ouvert est relu chaque minute (`ProjectShell`). Même limite qu'au 1.
+ *     Droit rendu : même relecture, pour ne pas laisser à l'écran, ni renvoyer, une valeur masquée.
  *  3. Une lecture de ces éléments refusée (404) retire aussitôt sa copie en cache (fil devenu invisible).
  */
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ export async function forgetProject(queryClient: QueryClient, projectId: string)
   void queryClient.invalidateQueries({ queryKey: ["com-boite"] });
 }
 
-/** Émis quand la position d'un projet vient d'être masquée : les modules qui gardent son modèle en mémoire le relisent. */
+/** Émis quand la position d'un projet vient d'être masquée, ou d'être rendue : les modules qui gardent son modèle en mémoire le relisent. */
 export const EVENEMENT_POSITION_MASQUEE = "fadi-position-masquee";
 
 /** La position du terrain n'est plus montrée à ce compte : copies de l'appareil oubliées, écrans ouverts vidés puis relus. */
@@ -82,8 +83,10 @@ export function decide(
     const before = seenRoles.get(key[1]);
     seenRoles.set(key[1], role);
     // Prime sur la relecture d'audience : tout ce que l'appareil garde du projet est oublié puis relu.
-    if ((event.data as { positionMasquee?: unknown }).positionMasquee !== true) masked.delete(key[1]);
-    else if (!masked.has(key[1])) {
+    if ((event.data as { positionMasquee?: unknown }).positionMasquee !== true) {
+      // Droit rendu : ce que les écrans ouverts gardent est encore masqué, tout est relu de même.
+      if (masked.delete(key[1])) return { kind: "hide", projectId: key[1] };
+    } else if (!masked.has(key[1])) {
       masked.add(key[1]);
       return { kind: "hide", projectId: key[1] };
     }

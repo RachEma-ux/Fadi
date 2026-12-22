@@ -9,7 +9,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { accessAllows, type AccessibleProject } from "./owned-project.js";
 import { FORMES } from "./position-formes.js";
-import { originesDuProjet, sansPosition } from "./position-projet.js";
+import { NOM_MASQUE, originesDuProjet, POSITION_MASQUEE, REPERE_LOCAL, sansPosition } from "./position-projet.js";
+import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
 
 type Json = Record<string, unknown>;
 const estObjet = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -69,26 +70,45 @@ export function rendreCommandes<T>(commandes: T, garde: unknown, servi: unknown)
 
 /** Une propriété n'a pas d'identifiant : elle se retrouve par l'objet qu'elle vise et par son nom. */
 function proprieteRendue(commande: unknown, garde: unknown, servi: unknown): unknown {
-  if (!estObjet(commande) || commande["toolId"] !== "studio.propriete.definir" || !estObjet(commande["params"]) || !estObjet(garde) || !estObjet(servi)) return commande;
-  const p = commande["params"], liste = garde["proprietes"], lues = servi["proprietes"];
-  const i = Array.isArray(liste) ? liste.findIndex((x: unknown) => estObjet(x) && x["cibleId"] === p["cibleId"] && x["nom"] === p["nom"]) : -1;
-  return i < 0 || !Array.isArray(liste) || !Array.isArray(lues) ? commande : { ...commande, params: rendreValeurs(p, liste[i], lues[i]) };
+  if (!estObjet(commande) || !/(?:^|\.)propriete\.definir$/.test(String(commande["toolId"] ?? commande["type"] ?? "")) || !estObjet(commande["params"])) return commande;
+  const p = commande["params"];
+  const trouver = (document: unknown): unknown => {
+    if (!estObjet(document)) return undefined;
+    if (Array.isArray(document["proprietes"])) return document["proprietes"].find((x: unknown) => estObjet(x) && x["cibleId"] === p["cibleId"] && x["nom"] === p["nom"]);
+    // Atelier : la propriété est rangée par son nom dans l'objet, le groupe ou le calque.
+    for (const [famille, id] of [["groupes", p["groupeId"]], ["calques", p["calqueCible"]], ["objets", p["id"]]] as const) {
+      const porteur = typeof id === "string" && estObjet(document[famille]) ? document[famille][id] : undefined;
+      if (estObjet(porteur) && estObjet(porteur["proprietes"])) return porteur["proprietes"][String(p["nom"])];
+    }
+    return undefined;
+  };
+  const mienne = trouver(garde), lue = trouver(servi);
+  if (!estObjet(mienne) || !estObjet(lue)) return commande;
+  const params = rendreValeurs(p, mienne, lue) as Json;
+  // L'unité part et revient avec la valeur.
+  return { ...commande, params: params["valeur"] !== p["valeur"] && !("unite" in p) && "unite" in mienne ? { ...params, unite: mienne["unite"] } : params };
 }
 
 type Acces = Pick<AccessibleProject, "role" | "canExport">;
-/** Ce que ce compte a reçu de `garde`, sous `cle` dans une réponse de `fichier` ; `null` : la valeur telle que rangée. */
-export async function servie(projet: string, compte: string, acces: Acces, fichier: string, cle: string, garde: unknown): Promise<{ readonly valeur: unknown } | null> {
-  if (accessAllows(acces, "export")) return null;
+/** Textes que la règle écrit à la place d'une valeur. */
+const MASQUE = new RegExp(`${[NOM_MASQUE, POSITION_MASQUEE, PROPRIETE_MASQUEE, REPERE_LOCAL].map((t) => t.replace(/[.]/g, "\\.")).join("|")}|Fichier (?:KML|KMZ|GEOJSON|DXF|SHP|GPX|IFC)\\b|"Parcelle"`);
+/**
+ * Ce que ce compte a pu recevoir de `garde`, sous `cle` dans une réponse de `fichier` ; `null` : la valeur telle que rangée.
+ * Le droit d'export peut avoir été rendu pendant qu'un écran restait ouvert : un envoi (`recu`) qui porte encore un texte
+ * masqué est comparé lui aussi, quel que soit le droit au moment de l'écriture.
+ */
+export async function servie(projet: string, compte: string, acces: Acces, fichier: string, cle: string, garde: unknown, recu: unknown): Promise<{ readonly valeur: unknown } | null> {
+  if (accessAllows(acces, "export") && !MASQUE.test(JSON.stringify(recu) ?? "")) return null;
   return { valeur: (sansPosition({ [cle]: garde }, await originesDuProjet(projet, compte), FORMES[fichier]) as Json)[cle] };
 }
 
 /** `recu`, envoyé par ce compte pour remplacer `garde` ; `fichier` et `cle` : la réponse où il l'a lu. */
 export async function garderValeurs<T>(projet: string, compte: string, acces: Acces, recu: T, garde: unknown, fichier: string, cle: string): Promise<T> {
-  const s = await servie(projet, compte, acces, fichier, cle, garde);
+  const s = await servie(projet, compte, acces, fichier, cle, garde, recu);
   return s ? (rendreValeurs(recu, garde, s.valeur) as T) : recu;
 }
-/** Même règle pour les commandes d'un lot Studio, appliquées à `document`. */
-export async function garderCommandes<T>(projet: string, compte: string, acces: Acces, commandes: T, document: unknown): Promise<T> {
-  const s = await servie(projet, compte, acces, "studio.ts", "document", document);
+/** Même règle pour les commandes d'un lot, appliquées à `document` (Studio par défaut). */
+export async function garderCommandes<T>(projet: string, compte: string, acces: Acces, commandes: T, document: unknown, fichier = "studio.ts", cle = "document"): Promise<T> {
+  const s = await servie(projet, compte, acces, fichier, cle, document, commandes);
   return s ? rendreCommandes(commandes, document, s.valeur) : commandes;
 }

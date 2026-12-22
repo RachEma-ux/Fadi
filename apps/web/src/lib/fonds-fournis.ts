@@ -19,7 +19,17 @@ const estFourni = (f: unknown): f is FournisseurFourni => {
     && (x.mode === "relais" || x.mode === "cle-derivee") && typeof x.attribution === "string";
 };
 
-export async function lireFondsFournis(): Promise<FournisseurFourni[]> {
+/**
+ * Une seule lecture en vol : Paramètres et la carte des fournisseurs la demandent au même affichage ; le second appel
+ * reçoit la réponse du premier (recette `appels-doublons`). Une fois réglée, la lecture suivante repart du serveur.
+ */
+let enVol: Promise<FournisseurFourni[]> | null = null;
+export function lireFondsFournis(): Promise<FournisseurFourni[]> {
+  if (!enVol) enVol = lireUneFois().finally(() => { enVol = null; });
+  return enVol;
+}
+
+async function lireUneFois(): Promise<FournisseurFourni[]> {
   try {
     const r = await fetch(ADRESSE_FONDS_FOURNIS, { credentials: "include", cache: "no-store" });
     if (!r.ok) return [];

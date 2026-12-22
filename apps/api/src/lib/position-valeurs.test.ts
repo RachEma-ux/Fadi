@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-vi.mock("../db/client.js", () => ({ db: {}, pool: { query: vi.fn() } }));
+vi.mock("../db/client.js", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [{ voit: true, origine: null, crs: null, bornes: [] }] })) } }));
 import { FORMES } from "./position-formes.js";
 import { NOM_MASQUE, sansPosition } from "./position-projet.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
-import { rendreCommandes, rendreValeurs } from "./position-valeurs.js";
+import { garderCommandes, garderValeurs, rendreCommandes, rendreValeurs } from "./position-valeurs.js";
 
 const BORNE = "Borne X 111111.25 Y 222222.75", FICHIER = "Villa du lieu.kml";
 const document = {
@@ -48,6 +48,28 @@ describe("un membre sans la position écrit dans Studio", () => {
     expect(rendreValeurs(["Sous-sol", NOM_MASQUE, "Toit"], garde, servi)).toEqual(["Sous-sol", BORNE, "Toit"]);
     expect(rendreValeurs(["Toit", NOM_MASQUE], garde, servi)).toEqual(["Toit", BORNE]);
     expect(rendreValeurs(NOM_MASQUE, BORNE, NOM_MASQUE)).toBe(BORNE);
+  });
+
+  describe("droit d'export rendu pendant qu'un écran est resté ouvert", () => {
+    const AVEC = { role: "editeur", canExport: true } as unknown as Parameters<typeof garderCommandes>[2];
+    const envoyer = async (...c: object[]) => (await garderCommandes("p", "u", AVEC, c, document)) as { params: Record<string, unknown> }[];
+    it("le calque reçu masqué et renvoyé entier garde le nom rangé", async () => {
+      expect((await envoyer({ toolId: "studio.calque.modifier", params: { ...lu.calques[0]!, couleur: "#000000" } }))[0]!.params).toEqual({ id: "c1", nom: FICHIER, couleur: "#000000" });
+      expect((await envoyer({ toolId: "modifier", params: { surfaceId: "s1", nom: NOM_MASQUE } }))[0]!.params["nom"]).toBe(BORNE);
+      expect(await garderValeurs("p", "u", AVEC, NOM_MASQUE, BORNE, "studio.ts", "name")).toBe(BORNE);
+    });
+    it("ce qu'il écrit ou efface lui-même passe tel quel", async () => {
+      const c = [{ toolId: "modifier", params: { id: "s1", nom: "Toit" } }, { toolId: "modifier", params: { id: "s1", nom: "" } }];
+      expect(await envoyer(...c)).toEqual(c);
+      expect(await garderValeurs("p", "u", AVEC, "Notes", BORNE, "studio.ts", "name")).toBe("Notes");
+    });
+    it("dans l'Atelier, un objet et une propriété libre gardent leurs valeurs", async () => {
+      const teinte = { valeur: 7.5, unite: "m", provenance: "saisie", statut: "declaree" };
+      const modele = { objets: { z1: { id: "z1", classe: "zone", nom: BORNE, proprietes: { Teinte: teinte } } } };
+      const recues = [{ type: "propriete.definir", params: { id: "z1", nom: "Teinte", valeur: PROPRIETE_MASQUEE } }, { type: "objet.modifier", params: { id: "z1", nom: NOM_MASQUE } }];
+      expect(await garderCommandes("p", "u", AVEC, recues, modele, "atelier-commands.ts", "modele"))
+        .toEqual([{ type: "propriete.definir", params: { id: "z1", nom: "Teinte", valeur: 7.5, unite: "m" } }, { type: "objet.modifier", params: { id: "z1", nom: BORNE } }]);
+    });
   });
 
   it("une propriété dont la valeur est refusée garde la sienne, avec son unité et sa source", () => {
