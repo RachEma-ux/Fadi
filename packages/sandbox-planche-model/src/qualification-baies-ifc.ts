@@ -1,5 +1,6 @@
 import { candidatGlobalIdStep, enumDe, lireStep, refDe, refsDe, texteDe, type EntiteIfcStep, type FichierStep } from "./ifc-step.js";
-import type { Modele } from "./geometrie-libre.js";
+import { sha256Hex } from "./empreinte.js";
+import { composer, identifierOccurrencesIfc, inverserMatrice, type Id, type IdentiteIfc, type Matrice4, type Modele } from "./geometrie-libre.js";
 
 /** Identités STEP conservées par valeur. Aucun numéro de ligne ne traverse un export. */
 export interface LienBaieIfc {
@@ -17,6 +18,21 @@ export interface BaieLueIfc {
   readonly hauteur: number | null;
   readonly lien: LienBaieIfc | null;
   readonly motif: string | null;
+}
+
+/** Pose de la baie et de son mur au moment de l'import : le lien et les cotes ne valent que pour elle. */
+export interface PoseBaieIfc {
+  readonly transformation: Matrice4;
+  readonly empreinte: string;
+  /** Position de la baie dans le repère du mur, et géométrie du mur ; null si l'hôte n'est pas importé. */
+  readonly mur: { readonly relation: Matrice4; readonly empreinte: string } | null;
+}
+export interface BaiePoseeIfc extends BaieLueIfc {
+  readonly pose?: PoseBaieIfc;
+}
+export interface PerteBaieIfc {
+  readonly baie: string;
+  readonly motif: "lien-non-concordant" | "position-modifiee" | "mur-modifie" | "dimensions-modifiees" | "identite-reservee" | "produit-non-ecrit";
 }
 
 const guid = (v: unknown): v is string => typeof v === "string" && /^[0-3][0-9A-Za-z_$]{21}$/.test(v);
@@ -129,9 +145,89 @@ export function qualifierBaiesIfc(contenu: string, attendues: readonly BaieLueIf
   return { lignes, surplus };
 }
 
-/** Un hôte doit être unique, encore présent et à l’étage de la baie. */
+/** Géométrie propre d'une définition (points, nombre de faces, contenu imbriqué), sans matière, nom ni verrou. */
+function empreinteGeometrie(m: Modele, definition: Id, profondeur = 0): string | null {
+  const c = m.definitions[definition]?.contenu;
+  if (!c || profondeur > 32) return null;
+  const points = Object.values(c.sommets).map(({ position: p }) => `${p.x},${p.y},${p.z}`).sort();
+  const enfants: string[] = [];
+  for (const o of Object.values(c.occurrences)) {
+    const e = empreinteGeometrie(m, o.definition, profondeur + 1);
+    if (e === null) return null;
+    enfants.push(`${o.transformation.join(",")}:${e}`);
+  }
+  return sha256Hex(JSON.stringify([points, Object.keys(c.faces).length, enfants.sort()]));
+}
+/** Empreintes mémorisées par définition, le temps d'un import ou d'un export (un mur porte plusieurs baies). */
+function empreintesDe(m: Modele): (definition: Id) => string | null {
+  const connues = new Map<Id, string | null>();
+  return (definition) => {
+    let e = connues.get(definition);
+    if (e === undefined) connues.set(definition, e = empreinteGeometrie(m, definition));
+    return e;
+  };
+}
+const matrice = (v: unknown): v is Matrice4 => Array.isArray(v) && v.length === 16 && v.every(Number.isFinite);
+/** Tolérance de recomposition des matrices (m, ou sans unité pour la partie linéaire) : bruit flottant seulement. */
+const TOLERANCE = 1e-6;
+const memeMatrice = (a: Matrice4 | null, b: unknown) => !!a && matrice(b) && a.every((x, i) => Math.abs(x - b[i]!) <= TOLERANCE);
+const relationAuMur = (mur: Matrice4, baie: Matrice4) => {
+  const inverse = inverserMatrice(mur);
+  return inverse && composer(inverse, baie);
+};
+/** Déplacement, rotation ou miroir depuis l'import : les longueurs sont conservées. */
+function longueursConservees(avant: Matrice4, apres: Matrice4): boolean {
+  const inverse = inverserMatrice(avant);
+  if (!inverse) return false;
+  const d = composer(apres, inverse);
+  for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) {
+    const produit = d[i]! * d[j]! + d[4 + i]! * d[4 + j]! + d[8 + i]! * d[8 + j]!;
+    if (Math.abs(produit - (i === j ? 1 : 0)) > TOLERANCE) return false;
+  }
+  return true;
+}
+
+/** À l'import : note la pose qui rend valables le lien et les cotes lus. Rien n'est noté pour une baie sans lien. */
+export function scellerBaies(m: Modele, poses: readonly Id[]): Modele {
+  const parGuid = new Map<string, Id>();
+  for (const id of poses) {
+    const g = m.racine.occurrences[id]?.ifc?.globalId;
+    if (g) parGuid.set(g, id);
+  }
+  const identites: Record<Id, IdentiteIfc> = {};
+  const empreinteDe = empreintesDe(m);
+  for (const id of poses) {
+    const o = m.racine.occurrences[id];
+    const baie = o?.ifc?.baie;
+    if (!o?.ifc || !baie?.lien) continue;
+    const empreinte = empreinteDe(o.definition);
+    if (empreinte === null) continue;
+    const hote = m.racine.occurrences[parGuid.get(baie.lien.mur) ?? ""];
+    const relation = hote && relationAuMur(hote.transformation, o.transformation);
+    const empreinteMur = hote ? empreinteDe(hote.definition) : null;
+    identites[id] = { ...o.ifc, baie: { ...baie, pose: { transformation: o.transformation, empreinte,
+      mur: relation && empreinteMur ? { relation, empreinte: empreinteMur } : null } } };
+  }
+  return Object.keys(identites).length ? identifierOccurrencesIfc(m, identites).modele : m;
+}
+
+export interface BaieAReemettre {
+  readonly baie: BaiePoseeIfc;
+  /** Mur hôte encore attesté ; null si le lien ne vaut plus. */
+  readonly hote: Id | null;
+  /** Largeur et hauteur encore attestées. */
+  readonly cotes: boolean;
+}
+
+/**
+ * Ce qui reste attesté d'une baie importée. Le lien exige un hôte unique, encore présent, à l'étage de la baie, et une
+ * position relative et une géométrie inchangées ; les cotes, une géométrie inchangée et une pose qui garde les
+ * longueurs. Rien n'est recalculé : ce qui ne vaut plus n'est pas réécrit et figure dans `pertes`.
+ */
 export function baiesAReemettre(m: Modele, classes: (id: string) => { classe: string }) {
-  const resultat = new Map<string, { baie: BaieLueIfc; hote: string }>();
+  const baies = new Map<Id, BaieAReemettre>();
+  const pertes: PerteBaieIfc[] = [];
+  const empreinteDe = empreintesDe(m);
   const occurrences = Object.values(m.racine.occurrences);
   const ids = new Map<string, string>();
   const doubles = new Set<string>();
@@ -149,15 +245,29 @@ export function baiesAReemettre(m: Modele, classes: (id: string) => { classe: st
   }
   for (const o of occurrences) {
     const b = o.ifc?.baie;
-    if (!b?.lien || b.motif !== null || !guid(b.globalId) || b.globalId !== o.ifc?.globalId || classes(o.id).classe !== b.classe
-      || !["IfcDoor", "IfcWindow"].includes(b.classe) || doubles.has(b.globalId)) continue;
+    if (!b?.lien) continue;
+    const perdre = (motif: PerteBaieIfc["motif"]) => pertes.push({ baie: o.ifc!.globalId, motif });
+    if (b.motif !== null || !guid(b.globalId) || b.globalId !== o.ifc?.globalId || classes(o.id).classe !== b.classe
+      || !["IfcDoor", "IfcWindow"].includes(b.classe) || doubles.has(b.globalId)) {
+      perdre("lien-non-concordant");
+      continue;
+    }
+    const pose = b.pose;
+    const intacte = !!pose && empreinteDe(o.definition) === pose.empreinte;
+    const cotes = intacte && matrice(pose.transformation) && longueursConservees(pose.transformation, o.transformation);
+    if (!cotes) perdre("dimensions-modifiees");
     const { mur, ouverture, remplissage, percement } = b.lien;
-    const hote = ids.get(mur);
-    if (!hote || doubles.has(mur) || classes(hote).classe !== "IfcWall" || !o.niveau
-      || m.racine.occurrences[hote]?.niveau !== o.niveau || m.annotations?.niveaux?.[o.niveau]?.altitude !== b.altitude) continue;
+    const idHote = ids.get(mur);
+    const hote = idHote ? m.racine.occurrences[idHote] : undefined;
     const liens = [ouverture, remplissage, percement];
-    if (new Set(liens).size !== 3 || liens.some(g => !guid(g) || ids.has(g) || doubles.has(g))) continue;
-    resultat.set(o.id, { baie: b, hote });
+    let motif: PerteBaieIfc["motif"] | null = null;
+    if (!hote || doubles.has(mur) || classes(hote.id).classe !== "IfcWall" || !o.niveau
+      || hote.niveau !== o.niveau || m.annotations?.niveaux?.[o.niveau]?.altitude !== b.altitude
+      || new Set(liens).size !== 3 || liens.some(g => !guid(g) || ids.has(g) || doubles.has(g))) motif = "lien-non-concordant";
+    else if (!pose?.mur || empreinteDe(hote.definition) !== pose.mur.empreinte) motif = "mur-modifie";
+    else if (!intacte || !memeMatrice(relationAuMur(hote.transformation, o.transformation), pose.mur.relation)) motif = "position-modifiee";
+    if (motif) perdre(motif);
+    if (cotes || !motif) baies.set(o.id, { baie: b, hote: motif ? null : hote!.id, cotes });
   }
-  return resultat;
+  return { baies, pertes };
 }

@@ -35,7 +35,7 @@ import { classificationsDe, cleTable } from "./classification.js";
 import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
-import { releverBaiesIfc, baiesAReemettre, type BaieLueIfc } from "./qualification-baies-ifc.js";
+import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 import { traceBaie } from "./baies.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
@@ -114,6 +114,8 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly jeuxProprietes: number;
   /** (F16, lot 4) Codes de classification rattachés à des objets (paires objet, IfcClassificationReference). */
   readonly classifications: number;
+  /** (LOD-P8) GlobalId portés par plusieurs IfcRoot du fichier, toutes classes confondues ; absent = aucun. */
+  readonly globalIdsDoubles?: number;
 }
 
 /** Classes IFC (en capitales STEP) d'éléments et leur casse d'origine. */
@@ -501,7 +503,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches() };
+  return { ...lireToitures(contenu, f, objets), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -609,6 +611,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   }
   const pertes = [...(l.pertesToitures ?? [])];
   modele = poserToitures(modele, l, r.occurrences, pertes);
+  modele = scellerBaies(modele, r.occurrences);
   return { ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores };
 }
 
@@ -629,6 +632,10 @@ export interface OptionsExportIfcStructure {
 
 export interface ExportIfcStructure {
   readonly pertesToitures?: readonly PerteToitureIfc[];
+  /** (LOD-P8) Liens d'ouverture ou dimensions lus à l'import, mais plus attestés : non réécrits, avec leur motif. */
+  readonly pertesBaies?: readonly PerteBaieIfc[];
+  /** (LOD-P8) Liens baie → ouverture → mur réécrits. */
+  readonly liensBaies?: number;
   readonly contenu: string;
   readonly nomFichier: string;
   readonly etages: number;
@@ -1107,7 +1114,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const mursParType = new Map<Id, number[]>();
   const toitures = preparerToitures(m, maillages);
   const pansEmis = new Map<number, { id: Id; index: number; ligne: (guid: string) => string }>();
-  const importees = baiesAReemettre(m, classeDe);
+  const { baies: importees, pertes: pertesBaies } = baiesAReemettre(m, classeDe);
   const produits = new Map<Id, number>();
   const poteaux: PoteauIfcAQualifier[] = [];
   function corpsDe(mesh: Maillage): number {
@@ -1173,7 +1180,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
     let fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
     const importee = importees.get(mesh.id);
-    if (importee) {
+    if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";
       fin = ["", cote(importee.baie.hauteur), cote(importee.baie.largeur), ...fin.split(",").slice(3)].join(",");
     }
@@ -1214,15 +1221,6 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     if (occ && classe === "IfcColumn") {
       poteaux.push({ occurrenceId: occ.id, globalId: gid, maillage: mesh });
     }
-  }
-  // LOD-P8 : liens seuls, sans corps ni placement inventé pour le vide.
-  for (const [id, { baie, hote }] of importees) {
-    const mur = produits.get(hote), produit = produits.get(id);
-    const lien = baie.lien;
-    if (!mur || !produit || !lien) continue;
-    const vide = e(`IFCOPENINGELEMENT('${lien.ouverture}',${hist},$,$,$,$,$,$${ifc2x3 ? "" : ",$"})`);
-    e(`IFCRELVOIDSELEMENT('${lien.percement}',${hist},$,$,#${mur},#${vide})`);
-    e(`IFCRELFILLSELEMENT('${lien.remplissage}',${hist},$,$,#${vide},#${produit})`);
   }
   // Baies (F16, lot 0) : IfcDoor (porte, porte-fenêtre) ou IfcWindow, repère, hauteur et largeur, sans géométrie propre
   // (le trou reste dans le mur), placées au coin bas du trou dans l'axe du mur, rangées dans l'étage du mur.
@@ -1408,12 +1406,34 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     for (const [st, ids] of contenus) contenus.set(st, ids.filter(id => !agreges.has(id)));
     ecrireContenances();
   }
+  // LOD-P8 : liens seuls, sans corps ni placement inventé pour le vide. Écrits en dernier : tous les autres GlobalId du
+  // fichier (étages, relations, locaux, propriétés) sont alors connus, et un lien importé ne peut en reprendre aucun.
+  let liensBaies = 0;
+  const reserves = new Set([...racines, ...globalIds]);
+  for (const [id, { baie, hote }] of importees) {
+    const lien = baie.lien;
+    if (!hote || !lien) continue;
+    const mur = produits.get(hote), produit = produits.get(id);
+    if (!mur || !produit) {
+      pertesBaies.push({ baie: baie.globalId, motif: "produit-non-ecrit" });
+      continue;
+    }
+    if ([lien.ouverture, lien.percement, lien.remplissage].some((x) => reserves.has(x))) {
+      pertesBaies.push({ baie: baie.globalId, motif: "identite-reservee" });
+      continue;
+    }
+    const vide = e(`IFCOPENINGELEMENT('${lien.ouverture}',${hist},$,$,$,$,$,$${ifc2x3 ? "" : ",$"})`);
+    e(`IFCRELVOIDSELEMENT('${lien.percement}',${hist},$,$,#${mur},#${vide})`);
+    e(`IFCRELFILLSELEMENT('${lien.remplissage}',${hist},$,$,#${vide},#${produit})`);
+    liensBaies++;
+  }
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
   const poteauxQualifies = poteaux.length
     ? qualifierPoteauxIfc(m, contenu, poteaux, o.qualificationPoteaux, lireIfcStructure)
     : undefined;
   return {
     ...(toitures.pertes.length ? { pertesToitures: toitures.pertes } : {}),
+    ...(pertesBaies.length ? { pertesBaies } : {}), ...(liensBaies ? { liensBaies } : {}),
     contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
@@ -1460,7 +1480,8 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if (l.objets.length !== x.objets) ecarts.push({ cle: "objets", attendu: String(x.objets), lu: String(l.objets.length) });
   if (tri !== x.triangles) ecarts.push({ cle: "triangles", attendu: String(x.triangles), lu: String(tri) });
   const lus = new Set(l.objets.map((o) => o.globalId));
-  const manquants = x.globalIds.slice(0, x.objets).filter((g) => !lus.has(g)).length;
+  // Un GlobalId porté par deux entités du fichier (objet, étage, relation…) n'identifie plus rien : compté comme perdu.
+  const manquants = x.globalIds.slice(0, x.objets).filter((g) => !lus.has(g)).length + (l.globalIdsDoubles ?? 0);
   if (manquants > 0) ecarts.push({ cle: "globalIds", attendu: String(x.objets), lu: String(x.objets - manquants) });
   // Baies (F16, lot 0) : écrites sans géométrie, relues à part, GlobalId compris (rangées après les locaux).
   const baiesLues = l.sansForme.filter((b) => b.classe === "IfcDoor" || b.classe === "IfcWindow");
@@ -1468,6 +1489,9 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   const gidsBaies = new Set(baiesLues.map((b) => b.globalId));
   const baiesRetrouvees = x.globalIds.slice(x.globalIds.length - xb).filter((g) => gidsBaies.has(g)).length;
   if (baiesLues.length !== xb || baiesRetrouvees !== xb) ecarts.push({ cle: "baies", attendu: String(xb), lu: String(Math.min(baiesLues.length, baiesRetrouvees)) });
+  // Liens d'ouverture des baies importées (LOD-P8).
+  const liensLus = l.objets.filter((o) => o.baie?.lien).length;
+  if ((x.liensBaies ?? 0) !== liensLus) ecarts.push({ cle: "baies", attendu: String(x.liensBaies ?? 0), lu: String(liensLus) });
   // Types de murs (F16, lot 1).
   if ((x.typesMurs ?? 0) !== l.typesMurs) ecarts.push({ cle: "types", attendu: String(x.typesMurs ?? 0), lu: String(l.typesMurs) });
   // Jeux de propriétés (F16, lot 2).

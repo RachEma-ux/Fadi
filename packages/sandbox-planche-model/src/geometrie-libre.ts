@@ -176,7 +176,7 @@ export interface Occurrence {
 
 /** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
 export interface IdentiteIfc {
-  readonly baie?: import("./qualification-baies-ifc.js").BaieLueIfc;
+  readonly baie?: import("./qualification-baies-ifc.js").BaiePoseeIfc;
   readonly classe: string;
   readonly globalId: string;
 }
