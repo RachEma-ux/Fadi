@@ -585,10 +585,12 @@ jobs:
   # Studio et les lots (≈ 8 min de recettes). complements durait 29,5 min en médiane (jusqu'à 36). Chaque recette est
   # dans une tranche et une seule, et chaque tranche de la matrice est requise par `e2e` : scripts/ci/tranches-e2e.mjs.
   # Dix tranches (22 décembre 2026, soir) : planche-suite durait 30,4 min en médiane, planche 26,6, p2 25,8, atelier 25,1
-  # (8 passages, 51084994365 à 51137916572). 70 recettes autonomes passent, dans leur ordre relatif, de planche-suite et
-  # planche vers `planche-b` et de p2 et atelier vers `p2-b` (≈ 16,5 min de recettes au plus par tranche Planche et
-  # Atelier). Ne bougent pas : les recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque,
-  # textures, coloris, repères, exigences), ni parcours, geodata, complements et organisations.
+  # (8 passages, 51084994365 à 51137916572). 68 étapes d'une seule recette passent, dans leur ordre relatif, de
+  # planche-suite et planche vers `planche-b` et de p2 et atelier vers `p2-b` (≈ 16,5 min de recettes au plus par tranche
+  # Planche et Atelier). Règle du 6.12 tenue : ne bougent pas les étapes à plusieurs commandes (C2 D7 et F10), les
+  # recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque, textures, coloris, exigences)
+  # ni celles qui passaient avant un tel état (lot 5 de la Planche, avant planche-site-*) ; ni parcours, geodata,
+  # complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     name: e2e (${{ matrix.shard }})
@@ -2467,7 +2469,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche-lots-4-6.mjs 2>&1 | tee -a e2e.log
       - name: Recette du lot 5 de la Planche — composants, presse-papiers, menu contextuel, panneaux (apps/web/e2e/planche-lot-5.mjs)
-        if: ${{ matrix.shard == 'planche-b' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche-lot-5.mjs 2>&1 | tee -a e2e.log
@@ -2607,7 +2609,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/sandbox-reperes-lies node apps/web/e2e/sandbox-reperes-lies.mjs 2>&1 | tee -a e2e.log
       - name: Recettes C2 D7 et F10 — gabarits, faces liées et façades communes
-        if: ${{ matrix.shard == 'planche-b' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           # Une ligne par recette : E2E_DEFAUT (préproduction) relit les appels « node apps/web/e2e/<recette>.mjs » de ce fichier.
