@@ -8,6 +8,7 @@ import {
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import { ScenariosSite } from "./ScenariosSite";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -411,6 +412,10 @@ export function PersistanceEtude({
             {!apercu && (conflit || etude?.historique) && <button type="button" onClick={() => enregistrer(true)}>{M.dupliquer}</button>}
             <p role="status">{statut}</p>
           </div>
+          {etude && !etude.historique && (
+            <ScenariosSite key={etude.id + "/" + etude.revision} etude={{ id: etude.id, revision: etude.revision }}
+              enregistree={!conflit && instantane === empreinteBrouillon} />
+          )}
         </fieldset>
       </details>
     </section>
