@@ -97,6 +97,7 @@ export const regleColonnes = (colonnes: readonly string[]): string => [
 
 /** Tables exportées qui citent un projet sans en porter le contenu : textes de l'auteur, droits, journaux, travail personnel. */
 const CITE_SEULEMENT = new Set([
+  "public.studio05_etudes", "public.studio05_publications", "public.studio05_decisions_k5", "public.projets_contenus",
   "auth.invitations", "public.studio_access_events", "public.project_participations", "public.project_support_grants", "public.organization_mandates",
   "public.project_comments", "public.collab_demandes", "public.review_assignments", "public.studio_agent_tokens", "public.studio_agent_events",
   "public.studio_approval_delegations", "public.studio06_etudes", "public.studio06_decisions_k5", "public.sandbox_emissions", "public.sandbox_assistant_consentements",
