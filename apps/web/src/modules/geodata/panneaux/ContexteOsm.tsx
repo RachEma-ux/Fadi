@@ -2,7 +2,9 @@
  * GEO-OSM · rubrique « Contexte OpenStreetMap (lu à l'emprise) » du Catalogue et légende de la carte (maquette visée le
  * 22.12.2026, repli visé le 22.12.2026 à 6 h 53). La rubrique et chaque carte sont pliées par défaut, avec un résumé d'une
  * ligne ; déplier une carte montre son bouton de lecture, tout état « Non évaluée » et la fiche (base, zones,
- * confidentialité, budget), elle-même pliée. Les raccourcis de la carte restent actifs pliée. Attribution avec lien vers la
+ * confidentialité, budget), elle-même pliée. Les raccourcis de la carte restent actifs pliée ; le geste « Lire par emprise
+ * anonymisée » attendu d'un site privé reste visible pliée, et l'attribution d'une couche lue est sous le titre de la
+ * rubrique, même pliée. Attribution avec lien vers la
  * page de droits d'auteur d'OpenStreetMap, et lien pour signaler une erreur.
  */
 import { useLayoutEffect, useRef, useState } from "react";
@@ -54,6 +56,8 @@ export function CarteCoucheOsm(p: {
   const manque = !p.etat.lecture || p.etat.lecture.mailles.some((m) => m.etat !== "lue");
   const geste = p.sitePriveActif && p.etat.active && zoomOk && manque;
   const mention = mentionOsm(p.etat.lecture);
+  // Visa du 22.12.2026 : le geste attendu d'un site privé reste visible sur la carte pliée.
+  const lireBloc = <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>;
   const inactive = ficheInactive(p.etat.lecture);
   return (
     <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche} tabIndex={0}
@@ -78,6 +82,7 @@ export function CarteCoucheOsm(p: {
         {p.etat.active && <span className="gd-badge">Sur la carte</span>}
       </div>
       {!deplie && <p className="gd-discret" role="status" data-gd-osm-resume-court>{resumeCourtOsm(p.couche, p.etat, p.zoom, p.sitePriveActif)}</p>}
+      {!deplie && geste && <div className="gd-actions">{lireBloc}</div>}
       {deplie && <div id={`gd-osm-carte-${p.couche}`} data-gd-osm-deplie>
       <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
       <p className="gd-discret" role="status" data-gd-osm-resume>{resumeOsm(p.couche, p.etat, p.zoom)}</p>
@@ -96,7 +101,7 @@ export function CarteCoucheOsm(p: {
       ))}
       <div className="gd-actions">
         {geste
-          ? <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>
+          ? lireBloc
           : <button type="button" onClick={p.onBasculer} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.basculer} data-gd-osm-basculer={p.couche}><IconeTabler nom={p.etat.active ? "eye-off" : "plus"} /> {p.etat.active ? "Retirer de la carte" : "Ajouter à la carte"} <kbd translate="no">{RACCOURCIS_CARTE_OSM.basculer}</kbd></button>}
         <button type="button" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.fiche} data-gd-osm-detail={p.couche}><IconeTabler nom="file-description" /> Fiche de la couche <kbd translate="no">{RACCOURCIS_CARTE_OSM.fiche}</kbd></button>
       </div>
@@ -119,6 +124,9 @@ export function RubriqueContexteOsm(p: {
   const [ouverte, setOuverte] = useState(p.ouverte ?? false);
   const resume = resumeRubriqueOsm(p.etats, p.zoom, p.sitePriveActif);
   const actives = COUCHES_OSM.filter((c) => p.etats[c].active).length;
+  // Visa du 22.12.2026 : dès qu'une couche OSM affichée a été lue, son attribution (celle de la fiche) est visible sous
+  // le titre de la rubrique, même pliée : au téléphone, panneau ouvert, la légende de la carte est cachée.
+  const lue = COUCHES_OSM.map((c) => p.etats[c]).find((e) => e.active && e.lecture?.attribution && e.lecture.liens)?.lecture;
   return (
     <li className="gd-categorie" data-gd-categorie="contexte-osm">
       <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls="gd-categorie-contexte-osm" onClick={() => setOuverte(!ouverte)} data-gd-entete-categorie="contexte-osm">
@@ -126,6 +134,7 @@ export function RubriqueContexteOsm(p: {
         <span className="gd-nom-categorie">Contexte OpenStreetMap (lu à l'emprise)</span>
         <span className={`gd-compte${actives ? " gd-compte-actif" : ""}`}>{actives ? `${actives}/2` : "2"}</span>
       </button>
+      {lue && <div data-gd-osm-attribution-rubrique><AttributionOsm attribution={lue.attribution} liens={lue.liens} /></div>}
       {!ouverte && <p className="gd-discret gd-resume-rubrique-osm" role="status" data-gd-osm-resume-rubrique>{resume ?? "Aucune couche affichée."}</p>}
       {ouverte && (
         <div id="gd-categorie-contexte-osm">

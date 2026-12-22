@@ -220,6 +220,31 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
     expect(html).toMatch(/<button[^>]*data-gd-osm-plier="voirie"[^>]*>.*data-tabler="road".*<strong>Voirie \(OpenStreetMap\)<\/strong><\/button><span class="gd-badge">Sur la carte<\/span>/);
   });
 
+  it("attribution sous le titre de la rubrique dès qu'une couche affichée a été lue, même rubrique pliée", () => {
+    const rubrique = (etats: Parameters<typeof RubriqueContexteOsm>[0]["etats"]) => renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats, zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
+    const pliee = rubrique({ voirie: etat({ lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL });
+    expect(pliee).toContain('aria-expanded="false"');
+    expect(pliee).toMatch(/data-gd-entete-categorie="contexte-osm">.*<\/button><div data-gd-osm-attribution-rubrique="true"><p[^>]*data-gd-attribution-osm/);
+    expect(pliee).toContain("© contributeurs OpenStreetMap (ODbL)");
+    expect(pliee).toContain('href="https://www.openstreetmap.org/copyright"');
+    // Rien d'affiché, ou couche retirée de la carte : aucune donnée OSM montrée, aucune attribution.
+    expect(rubrique({ voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL })).not.toContain("data-gd-attribution-osm");
+    expect(rubrique({ voirie: etat({ active: false, lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL })).not.toContain("data-gd-attribution-osm");
+  });
+
+  it("site privé : « Lire par emprise anonymisée » reste visible sur la carte pliée quand le geste est attendu", () => {
+    const l = lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif: MOTIFS_OSM.sitePrive, nbObjets: 0 })), { sitePriveActif: true });
+    const pliee = renderToStaticMarkup(createElement(CarteCoucheOsm, { couche: "voirie", etat: etat({ lecture: l }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien }));
+    expect(pliee).toContain('aria-expanded="false"');
+    expect(pliee).toContain('data-gd-osm-lire-bloc="voirie"');
+    expect(pliee).not.toContain("data-gd-osm-deplie");
+    // Bloc entièrement lu : plus de geste attendu, la carte pliée n'a que son résumé.
+    const lu = renderToStaticMarkup(createElement(CarteCoucheOsm, { couche: "voirie", etat: etat({ lecture: lues(9, 54) }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien }));
+    expect(lu).not.toContain("data-gd-osm-lire-bloc");
+    // Hors site privé, jamais de bouton de lecture sur la carte pliée.
+    expect(renderToStaticMarkup(createElement(CarteCoucheOsm, { couche: "voirie", etat: etat({ lecture: l }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }))).not.toContain("data-gd-osm-lire-bloc");
+  });
+
   it("légende : toujours à gauche des barres d'outils de la carte, même déplacées", () => {
     const carte = { left: 0, right: 1280 };
     // Barre d'outils (1229-1270) et barre de recherche à sa gauche (1180-1219) : la légende finit avant 1180.

@@ -725,6 +725,7 @@
 .geodata-page [data-gd-contour] [role] svg{vertical-align:middle;margin-right:6px}
 /* GEO-OSM : contexte OpenStreetMap lu à l'emprise (couleurs déjà employées par GeoData). */
 .geodata-page .gd-attribution-osm a{color:inherit}
+.geodata-page [data-gd-osm-attribution-rubrique] .gd-attribution-osm{margin:4px 0 0}
 .geodata-page [data-gd-osm] .gd-ligne-titre svg{color:var(--gd-accent);flex:none}
 /* Visa du 22.12.2026 : titre aligné à gauche contre son icône, la pastille « Sur la carte » seule à droite. */
 .geodata-page [data-gd-osm] .gd-titre-osm{justify-content:flex-start;flex-wrap:nowrap}
