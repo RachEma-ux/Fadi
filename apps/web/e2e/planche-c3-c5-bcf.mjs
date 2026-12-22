@@ -92,6 +92,7 @@ try{
     const avant=await page.evaluate(()=>window.etat());
     await select.nth(1).selectOption({index:1});
     await select.nth(2).selectOption({index:0});
+    assert.equal(await panel.locator("input[type=file]").isVisible(),false,"le bouton natif du navigateur reste caché");
     await panel.locator("input:not([type=file])").first().fill("Essai");
     await panel.locator("input:not([type=file])").last().fill("Coordination <A>");
     assert.match((await select.nth(1).locator("option").nth(1).innerText()).trim(),/^Angle & mur · Vue de coordination$/);

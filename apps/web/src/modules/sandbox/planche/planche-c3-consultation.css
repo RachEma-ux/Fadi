@@ -13,3 +13,5 @@
 .c5-lecture { max-height:32dvh; overflow:auto; flex:0 0 auto; }
 .consultation .c3-public, .consultation .c5-lecture { padding-block:4px; }
 .consultation:has([data-c5-copie] > details[open]) .c3-public { max-height:32dvh; }
+/* Le choix de fichier passe par un bouton traduit : le champ natif, dans la langue du navigateur, reste caché. */
+.c3-dossier input[hidden] { display:none; }
