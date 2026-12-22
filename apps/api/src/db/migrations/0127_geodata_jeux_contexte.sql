@@ -35,9 +35,13 @@ CREATE TABLE geodata_jeux_contexte (
   proprietaire_id text NOT NULL,
   nom text NOT NULL,
   gabarit_id uuid,
-  -- Centre du bornage en WGS 84 (repère géographique) ; carré centré de côté `cote_m`.
-  centre geometry(Point, 4326) NOT NULL,
+  -- Centre du bornage en WGS 84 (repère géographique) ; carré centré de côté `cote_m`. NULL seulement après la
+  -- suppression du site dont il venait (`motif_centre` le dit) : l'utilisateur recentre le jeu avant de le réutiliser.
+  centre geometry(Point, 4326),
+  motif_centre text,
   origine_centre text NOT NULL,
+  -- Site privé actif à l'enregistrement d'un jeu d'origine « site » ; NULL pour un centre de vue ou saisi à la main.
+  site_id uuid,
   cote_m double precision NOT NULL,
   -- Jeu posé alors qu'un site privé était actif : son centre n'est rendu qu'au propriétaire.
   site_prive boolean NOT NULL DEFAULT false,
@@ -49,6 +53,12 @@ CREATE TABLE geodata_jeux_contexte (
   CONSTRAINT geodata_jeux_contexte_espace_id_fk FOREIGN KEY (espace_id) REFERENCES geodata_espaces (id) ON DELETE CASCADE,
   CONSTRAINT geodata_jeux_contexte_proprietaire_id_fk FOREIGN KEY (proprietaire_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT geodata_jeux_contexte_gabarit_id_fk FOREIGN KEY (gabarit_id) REFERENCES geodata_gabarits_contexte (id) ON DELETE RESTRICT,
+  -- Filet : le déclencheur ci-dessous efface d'abord le centre ; SET NULL ne trouve alors plus de ligne.
+  CONSTRAINT geodata_jeux_contexte_site_id_fk FOREIGN KEY (site_id) REFERENCES geodata_sites (id) ON DELETE SET NULL,
+  CONSTRAINT geodata_jeux_contexte_centre_motif_centre_ck CHECK ((centre IS NULL) = (motif_centre IS NOT NULL)),
+  CONSTRAINT geodata_jeux_contexte_motif_centre_ck CHECK (motif_centre IS NULL OR motif_centre = 'site-supprime'),
+  -- Un jeu d'origine « site » qui a encore son centre désigne son site : jamais de centre de site sans site.
+  CONSTRAINT geodata_jeux_contexte_origine_centre_site_id_ck CHECK (centre IS NULL OR origine_centre <> 'site' OR site_id IS NOT NULL),
   CONSTRAINT geodata_jeux_contexte_nom_ck CHECK (length(btrim(nom)) BETWEEN 1 AND 120),
   CONSTRAINT geodata_jeux_contexte_origine_centre_ck CHECK (origine_centre IN ('site', 'vue')),
   CONSTRAINT geodata_jeux_contexte_cote_m_ck CHECK (cote_m > 0),
@@ -59,6 +69,23 @@ CREATE INDEX geodata_gabarits_contexte_cree_par_idx ON geodata_gabarits_contexte
 CREATE INDEX geodata_jeux_contexte_espace_id_modifie_le_idx ON geodata_jeux_contexte (espace_id, modifie_le DESC);
 CREATE INDEX geodata_jeux_contexte_proprietaire_id_idx ON geodata_jeux_contexte (proprietaire_id);
 CREATE INDEX geodata_jeux_contexte_gabarit_id_idx ON geodata_jeux_contexte (gabarit_id);
+CREATE INDEX geodata_jeux_contexte_site_id_idx ON geodata_jeux_contexte (site_id) WHERE site_id IS NOT NULL;
+
+-- Suppression d'un site privé, quelle qu'en soit la cause (route, cascade de l'espace ou du compte) : avant que la ligne
+-- parte, le centre des jeux qu'il a posés est effacé en base (motif « site-supprime », révision + 1). Le jeu garde son nom
+-- et ses couches. Le déclencheur passe avant l'action SET NULL de la clé : la contrainte
+-- `origine_centre_site_id_ck` n'est jamais violée, et la suppression d'un compte ne peut pas échouer à cause d'un jeu.
+-- Un centre saisi à la main, ou pris à la vue, n'a pas de site_id et n'est pas concerné.
+CREATE FUNCTION geodata_jeux_contexte_site_supprime() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE geodata_jeux_contexte
+     SET centre = NULL, motif_centre = 'site-supprime', site_id = NULL, revision = revision + 1, modifie_le = now()
+   WHERE site_id = OLD.id;
+  RETURN OLD;
+END;
+$$;
+CREATE TRIGGER geodata_sites_jeux_contexte_bd BEFORE DELETE ON geodata_sites
+  FOR EACH ROW EXECUTE FUNCTION geodata_jeux_contexte_site_supprime();
 
 -- Couches d'un jeu, dans l'ordre. `couche_id` désigne une couche du catalogue, y compris une couche OpenStreetMap lue à
 -- l'emprise (entrée virtuelle, sans ligne dans geodata_couches) : pas de clé étrangère, la lisibilité est contrôlée par

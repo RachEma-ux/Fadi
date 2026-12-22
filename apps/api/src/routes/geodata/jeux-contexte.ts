@@ -154,28 +154,31 @@ jeuxContexteRouter.put("/contexte/gabarits/:id", exiger, async (req, res) => {
 
 // ——— Jeux ———
 
-type LigneJeu = { id: string; nom: string; gabarit_id: string | null; lon: number; lat: number; origine_centre: string; cote_m: number;
-  site_prive: boolean; revision: number; proprietaire_id: string; modifie_le: string };
-const COLONNES_JEU = "id, nom, gabarit_id, ST_X(centre) AS lon, ST_Y(centre) AS lat, origine_centre, cote_m, site_prive, revision, proprietaire_id, modifie_le";
+type LigneJeu = { id: string; nom: string; gabarit_id: string | null; lon: number | null; lat: number | null; motif_centre: string | null;
+  origine_centre: string; cote_m: number; site_prive: boolean; revision: number; proprietaire_id: string; modifie_le: string };
+const COLONNES_JEU = "id, nom, gabarit_id, ST_X(centre) AS lon, ST_Y(centre) AS lat, motif_centre, origine_centre, cote_m, site_prive, revision, proprietaire_id, modifie_le";
+
+/** Jeu lu : son centre est absent (`null`, avec `motifCentre`) si le site dont il venait a été supprimé. */
+type JeuLu = Omit<JeuContexte, "centre"> & { centre: JeuContexte["centre"] | null };
 
 async function lireJeu(espaceId: string, id: string, userId: string, ex?: Executeur) {
   const [l] = await requete<LigneJeu>(`SELECT ${COLONNES_JEU} FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2`, [id, espaceId], ex);
   if (!l) return null;
   const couches = await requete<{ couche_id: string; version_id: string; plafond: number; filtre: unknown }>(
     "SELECT couche_id, version_id, plafond, filtre FROM geodata_jeux_contexte_couches WHERE jeu_id = $1 ORDER BY rang", [id], ex);
-  const jeu: JeuContexte = {
+  const jeu: JeuLu = {
     nom: l.nom, gabaritId: l.gabarit_id, origineCentre: l.origine_centre === "site" ? "site" : "vue", coteM: Number(l.cote_m),
-    centre: { repere: "geographic", longitude: Number(l.lon), latitude: Number(l.lat) },
+    centre: l.lon === null || l.lat === null ? null : { repere: "geographic", longitude: Number(l.lon), latitude: Number(l.lat) },
     couches: couches.map((c) => ({ coucheId: c.couche_id, versionId: c.version_id, plafond: Number(c.plafond), filtre: (c.filtre ?? null) as CoucheJeu["filtre"] })),
   };
-  return { id: l.id, revision: Number(l.revision), sitePrive: l.site_prive, modifieLe: l.modifie_le, jeu,
-    centre: centreRendu(jeu, l.site_prive, l.proprietaire_id === userId) };
+  return { id: l.id, revision: Number(l.revision), sitePrive: l.site_prive, modifieLe: l.modifie_le, jeu, motifCentre: l.motif_centre,
+    centre: jeu.centre ? centreRendu({ centre: jeu.centre }, l.site_prive, l.proprietaire_id === userId) : null };
 }
 
 /** Rendu public d'un jeu : le centre n'apparaît que s'il est rendu au compte (site privé). */
 const rendu = (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
   id: j.id, revision: j.revision, sitePrive: j.sitePrive, modifieLe: j.modifieLe,
-  ...j.jeu, centre: j.centre,
+  ...j.jeu, centre: j.centre, motifCentre: j.motifCentre,
 });
 
 /**
@@ -198,10 +201,18 @@ async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string
   return { ok: true, jeu: v.jeu };
 }
 
-/** Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`) sont ignorés. */
+/** Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`, `motifCentre`) sont ignorés. */
 export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string): { ok: true; saisie: Record<string, unknown> } | { ok: false } {
-  const { id, revision: _r, sitePrive: _s, modifieLe: _m, ...saisie } = corps;
+  const { id, revision: _r, sitePrive: _s, modifieLe: _m, motifCentre: _c, ...saisie } = corps;
   return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
+}
+
+/** Site d'un jeu d'origine « site » : le site privé actif de l'espace, lu dans la transaction ; sinon refus. */
+async function siteDuJeu(ex: Executeur, espaceId: string, jeu: JeuContexte): Promise<string | null> {
+  if (jeu.origineCentre !== "site") return null;
+  const [s] = await requete<{ id: string }>("SELECT id FROM geodata_sites WHERE espace_id = $1 AND actif FOR SHARE", [espaceId], ex);
+  if (!s) throw new RefusJeu(400, ["site-introuvable"]);
+  return s.id;
 }
 
 class RefusJeu extends Error {
@@ -254,7 +265,7 @@ jeuxContexteRouter.get("/contexte/jeux/:id/etat", async (req, res) => {
   if (!id.success) return introuvable(res);
   const j = await lireJeu((await espacePersonnel(req.user!.id)).id, id.data, req.user!.id);
   if (!j) return introuvable(res);
-  const b = bornageCarre(j.jeu.centre, j.jeu.coteM);
+  const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
   const couches = [];
   for (const c of j.jeu.couches) {
     const r = b.ok ? await compterObjets(req.user!.id, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
@@ -279,9 +290,10 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
       const [n] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE espace_id = $1", [espaceId], client);
       if (Number(n?.n ?? 0) >= JEUX_CONTEXTE_MAX_PAR_ESPACE) throw new RefusJeu(409, ["plafond-de-jeux"]);
       await verifierGabarit(client, j.gabaritId, undefined);
-      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive)
-        VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10)`,
-        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
+      const siteId = await siteDuJeu(client, espaceId, j);
+      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id)
+        VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11)`,
+        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), siteId]);
       await ecrireCouches(client, id, espaceId, j.couches);
     });
   } catch (e) {
@@ -316,10 +328,11 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
         "SELECT gabarit_id, revision FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id.data, espaceId], client);
       if (!ligne || Number(ligne.revision) !== r.data) return false;
       await verifierGabarit(client, j.gabaritId, ligne.gabarit_id);
-      await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326),
-          origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, revision = revision + 1, modifie_le = now()
+      const siteId = await siteDuJeu(client, espaceId, j);
+      await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326), motif_centre = NULL,
+          origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
-        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
+        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), siteId]);
       await ecrireCouches(client, id.data, espaceId, j.couches);
       return true;
     });

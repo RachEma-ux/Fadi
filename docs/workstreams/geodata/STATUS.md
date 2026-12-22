@@ -11,7 +11,7 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 ## Faits vérifiés
 
 - **T12-2, jeux de contexte et gabarits côté serveur (22 décembre 2026)** — migration 0127 (`geodata_gabarits_contexte`,
-  `geodata_jeux_contexte`, `geodata_jeux_contexte_couches`, contraintes nommées, jeu supprimé avec son espace) ; routes
+  `geodata_jeux_contexte`, `geodata_jeux_contexte_couches`, contraintes nommées, identifiants UUIDv7, jeu supprimé avec son espace ; à la suppression d'un site privé, un déclencheur efface en base le centre des jeux d'origine « site », qui restent avec leurs couches) ; routes
   `GET /couches/:id/objets-emprise/compte` (compte arrêté à la limite plus un, filtre par propriété exposée, couche
   OpenStreetMap comptée depuis le cache sans fournisseur, maille non lue « non évaluée »), `/contexte/gabarits`
   (écriture réservée à la capacité `gerer-gabarits-contexte`) et `/contexte/jeux` (409 sur révision ; chaque couche
