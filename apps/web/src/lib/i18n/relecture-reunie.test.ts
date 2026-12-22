@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import dico from "./en.json";
 import { demarrerTraductionDom } from "./dom";
-import { nombreEcran, ZONE_CATALOGUE_ANGLAIS } from "./index";
+import { nombreEcran, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "./index";
 import { Traducteur } from "./traduire";
 
 type Rappel = (ms: unknown[]) => void;
@@ -37,21 +37,26 @@ class Txt {
 }
 
 let rappel: Rappel | null = null;
+let suivis: unknown[] = [];
+let arreter: (() => void) | null = null;
 const g = globalThis as Record<string, unknown>;
 const avant = { MutationObserver: g.MutationObserver, document: g.document };
 function monter() {
   g.MutationObserver = class {
     constructor(r: Rappel) { rappel ??= r; }
-    observe() {}
+    observe(n: unknown) { suivis.push(n); }
     disconnect() {}
   };
   g.document = { title: "", querySelector: () => null };
   const anglais = new Set(["Close", "Location"]);
   // Racine non élément : aucun parcours initial, seules les mutations comptent.
-  return demarrerTraductionDom(new Traducteur(dico as Record<string, string>, anglais), { nodeType: 11 } as unknown as Node);
+  arreter = demarrerTraductionDom(new Traducteur(dico as Record<string, string>, anglais), { nodeType: 11 } as unknown as Node);
 }
 afterEach(() => {
+  arreter?.();
+  arreter = null;
   rappel = null;
+  suivis = [];
   g.MutationObserver = avant.MutationObserver;
   g.document = avant.document;
 });
@@ -84,6 +89,19 @@ describe("relecture de l'anglais réuni : traduction du DOM", () => {
     rappel!([{ type: "attributes", attributeName: "title", target: bouton }, { type: "attributes", attributeName: "title", target: ailleurs }]);
     expect(bouton.getAttribute("title")).toBe("Close");
     expect(ailleurs.getAttribute("title")).toBe("Closed");
+  });
+  it("la porte de la Planche est suivie pour elle-même : détachée dans une autre fenêtre, son aide reste traduite", () => {
+    const porte = new El("DIV", null, { [ZONE_CATALOGUE_ANGLAIS]: "" });
+    suivreTraduction(porte as unknown as Node); // avant le démarrage (français) : sans effet
+    expect(suivis).toEqual([]);
+    monter();
+    suivreTraduction(porte as unknown as Node);
+    expect(suivis).toContain(porte);
+    arreter!();
+    suivis = [];
+    suivreTraduction(porte as unknown as Node);
+    expect(suivis).toEqual([]);
+    expect(readFileSync(new URL("../../modules/sandbox/planche/Planche.tsx", import.meta.url), "utf8")).toContain("suivreTraduction(d);");
   });
 });
 

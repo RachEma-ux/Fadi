@@ -3,6 +3,7 @@
  * et à 1280 px (bureau), pour une dizaine d'outils. Vérifie que rien n'est coupé : la consigne de la barre d'aide et
  * chaque ligne de l'Instructeur tiennent dans leur boîte (pas de débordement horizontal, pas de points de suspension).
  * En-tête commun des panneaux flottants : titre sur la marge du contenu, croix de 44 px à droite, dans le panneau.
+ * Planche détachée : l'aide d'un outil choisi dans l'autre fenêtre s'écrit en anglais, « Close » n'y devient pas « Closed ».
  * À jouer sur une instance locale jetable.
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/planche-anglais-outils.mjs
@@ -63,6 +64,32 @@ async function tete(page, largeur, id, bouton = page.locator(`[data-planche-pann
   await panneau.locator(".canevas-fermer").first().click();
 }
 
+/** Fenêtre séparée simulée par un cadre de même origine, comme dans planche-detachee-documents.mjs. */
+async function detachee(page) {
+  await page.evaluate(() => {
+    Object.defineProperty(window, "documentPictureInPicture", { configurable: true, value: {
+      requestWindow: async ({ width, height }) => {
+        const f = document.createElement("iframe");
+        f.setAttribute("data-fenetre-detachee", "");
+        f.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;z-index:99999;background:#fff`;
+        document.body.appendChild(f);
+        return f.contentWindow;
+      },
+    } });
+  });
+  await page.locator("[data-planche-detacher]").click();
+  const fenetre = page.frameLocator("[data-fenetre-detachee]");
+  await fenetre.locator("[data-planche-etat]").waitFor({ timeout: 10000 });
+  for (const id of ["ligne", "selection", "rectangle"]) {
+    await fenetre.locator(`[data-planche-outil="${id}"]`).first().click();
+    await page.waitForFunction((x) => window.fadiPlanche.outil() === x, id, { timeout: 5000 });
+    const aide = (await fenetre.locator("[data-planche-etat]").textContent()) ?? "";
+    check(`détachée · ${id} : barre d'aide en anglais`, /^Click /.test(aide) && !/Cliquez|glisser|Maj/.test(aide), aide);
+  }
+  const closed = await fenetre.locator("[data-planche-porte]").evaluate((p) => [...p.querySelectorAll("button")].filter((b) => /^Closed$/.test((b.textContent ?? "").trim()) || /^Closed\b/.test(b.getAttribute("aria-label") ?? "")).length);
+  check("détachée : aucun bouton « Closed »", closed === 0, String(closed));
+}
+
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   for (const l of LARGEURS) {
@@ -105,6 +132,7 @@ try {
     await tete(page, l.nom, "instructeur");
     await tete(page, l.nom, "info-entite");
     await tete(page, l.nom, "agents", page.locator("[data-planche-bouton-agents]"));
+    if (!l.isMobile) await detachee(page);
     await ctx.close();
   }
 } finally {
