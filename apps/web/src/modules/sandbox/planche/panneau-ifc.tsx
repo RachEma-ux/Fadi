@@ -131,6 +131,11 @@ export function PanneauIfcStructure({
                   <p>{t("planche.ifc.controle.baies-modifiees.texte")}</p>
                   <ul>{c.motifs.map(({ motif, nombre }) => <li key={motif} data-planche-ifc-baie-motif={motif}>{t(`planche.ifc.baie-modifiee.${motif}`, { nombre: String(nombre) })}</li>)}</ul>
                 </SectionPliable>
+              ) : c.pieces ? (
+                <SectionPliable nom="escaliers-modifies" titre={t("planche.ifc.controle.escaliers-modifies")} resume={<span data-planche-ifc-escaliers-modifies={c.nombre}>{c.nombre}</span>} alerte>
+                  <p>{t("planche.ifc.controle.escaliers-modifies.texte")}</p>
+                  <ul>{c.pieces.map(({ motif, nom }, i) => <li key={i} data-planche-ifc-escalier-motif={motif}>{t(`planche.ifc.escalier-modifie.${motif}`, { nom })}</li>)}</ul>
+                </SectionPliable>
               ) : (<>
               <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? c.champs?.map((x) => t(`planche.ifc.controle.champ.${x}`)).join(", ") ?? "", objets: String(c.objets ?? 0) })}
               </>)}

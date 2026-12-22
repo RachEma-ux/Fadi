@@ -177,6 +177,8 @@ export interface Occurrence {
 /** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
 export interface IdentiteIfc {
   readonly baie?: import("./qualification-baies-ifc.js").BaiePoseeIfc;
+  /** Volée, palier ou support d'un escalier décomposé lu dans un fichier, avec le lien à son escalier. */
+  readonly escalier?: import("./ifc-escalier-importe.js").PieceEscalierLue | import("./ifc-escalier-importe.js").PieceEscalierPosee;
   readonly classe: string;
   readonly globalId: string;
 }
@@ -4391,7 +4393,7 @@ export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<I
   return operer(m, undefined, (_t, c) => {
     for (const [id, ifc] of Object.entries(identites)) {
       const occ = c.occurrences.get(id);
-      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}) } });
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}) } });
     }
   });
 }

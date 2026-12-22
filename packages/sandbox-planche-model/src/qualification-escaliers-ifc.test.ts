@@ -203,6 +203,10 @@ describe("LOD-P9 · cohérence avec les escaliers natifs de la Planche", () => {
       { depart, arrivee, xM: 7, yM: -4, angleRad: 0 }, 2, undefined, declaration));
     const { contenu } = ok(exporterEscalierIfcDecompose(l.modele, l.occurrence, { nom: "L", maintenant, schema })).export;
     expect(relire(schema, contenu)).toMatchObject({ corps: true, decomposition: { volees: 2, paliers: 1 }, statut: "qualifiée", motifs: [] });
+    // Réimporté puis réexporté, il garde son identité, sa classe et sa décomposition.
+    const retour = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), { niveaux: true, trame: false, georef: false }, "l.ifc");
+    const reexport = exporterIfcStructure(retour.modele, { schema, georef: false, reference: null, nom: "L", maintenant }).contenu;
+    expect(relire(schema, contenu, reexport)).toMatchObject({ corps: true, decomposition: { volees: 2, paliers: 1 }, conserve: true, statut: "qualifiée", motifs: [] });
     // Une seule partie sans corps suffit : l'escalier n'est plus qualifié.
     const palier = [...lireStep(contenu).entites.values()].find((e) => e.type === "IFCSLAB")!;
     const sansCorps = contenu.replace(new RegExp(`(#${palier.id}\\s*=\\s*IFCSLAB\\((?:[^,]*,){6})[^,]*,`), "$1$,");
