@@ -156,9 +156,31 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     const [l] = (await pool.query(`SELECT site_id, ST_Equals(centre, centre_site) AS egal FROM geodata_jeux_contexte WHERE id = $1`, [j.body.id])).rows;
     expect(l).toEqual({ site_id: site, egal: true });
     // La contrainte tient aussi hors du code : un centre écarté du centre d'origine du site lié est refusé par la base.
-    await expect(pool.query("UPDATE geodata_jeux_contexte SET centre = ST_SetSRID(ST_MakePoint(6.7, 46.6), 4326) WHERE id = $1", [j.body.id]))
-      .rejects.toMatchObject({ code: "23514" });
-    await expect(pool.query("UPDATE geodata_jeux_contexte SET centre_site = NULL WHERE id = $1", [j.body.id])).rejects.toMatchObject({ code: "23514" });
+    // DB-3 masque les erreurs SQL en QUERY_FAILED : le SQLSTATE 23514 (check_violation) est vérifié en base.
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('fadi.temoin_jeu', $1, false)", [j.body.id]);
+      await client.query(`DO $$
+        DECLARE
+          temoin text := current_setting('fadi.temoin_jeu');
+        BEGIN
+          BEGIN
+            UPDATE geodata_jeux_contexte SET centre = ST_SetSRID(ST_MakePoint(6.7, 46.6), 4326) WHERE id = temoin;
+            RAISE EXCEPTION 'Centre écarté non refusé';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
+          BEGIN
+            UPDATE geodata_jeux_contexte SET centre_site = NULL WHERE id = temoin;
+            RAISE EXCEPTION 'Centre d''origine effacé non refusé';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
+        END $$;`);
+    } finally {
+      await client.query("SELECT set_config('fadi.temoin_jeu', '', false)");
+      client.release();
+    }
+    const [apres] = (await pool.query(`SELECT ST_Equals(centre, centre_site) AS egal FROM geodata_jeux_contexte WHERE id = $1`, [j.body.id])).rows;
+    expect(apres).toEqual({ egal: true });
   });
 
   it("r1e : « site » → « vue » sans déplacer le centre garde le lien ; la suppression du site efface encore ce centre", async () => {

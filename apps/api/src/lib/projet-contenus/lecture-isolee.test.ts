@@ -11,7 +11,7 @@ describe("lecture isolée d'un contenu montré", () => {
     const lue = await lire(planche());
     if (lue?.etat !== "lu" || !lue.reponse.ok) throw new Error("copie attendue");
     expect(Object.keys(JSON.parse(lue.reponse.copie).racine.faces)).toHaveLength(1);
-    expect(await lire(planche(), false)).toEqual({ etat: "lu", reponse: { ok: true, copie: "", sonsRetires: [] } });
+    expect(await lire(planche(), false)).toEqual({ etat: "lu", reponse: { ok: true, copie: "", sonsRetires: [], facesRetirees: 0 } });
     expect(await lire(planche(modele, "EPSG 2154"))).toMatchObject({ reponse: { ok: false, motif: "texte-coordonnees" } });
     expect(await lire(null)).toBeNull();
   }, 30_000);
@@ -37,6 +37,12 @@ describe("lecture isolée d'un contenu montré", () => {
     clearInterval(horloge);
     expect(tours).toBeGreaterThan(3);
   }, 30_000);
+
+  it("mémoire épuisée : seul le lecteur s'arrête, et la lecture suivante aboutit", async () => {
+    const enorme = `[${"[],".repeat(12_000_000)}[]]`;
+    expect(await lire(planche(enorme))).toEqual({ etat: "interrompue" });
+    expect(await lire(planche())).toMatchObject({ etat: "lu", reponse: { ok: true } });
+  }, 60_000);
 
   it("un membre qui demande sans cesse n'empêche pas un autre d'être servi", async () => {
     // L'ordre des tours, et non la vitesse des travailleurs : un contenu est chargé à l'instant où son tour vient.

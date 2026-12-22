@@ -4,6 +4,7 @@
  * et bois–métal avec quincaillerie déclarée. Réducteurs purs, mêmes dans le navigateur et sur le serveur. Aucune
  * autre ontologie importée ; aucune valeur normative (sections, essences, classes viennent du projet).
  */
+import { objetsSuivis } from "../../suivis.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque, SectionBois } from "../../modele.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
 import { creerOccurrence, modifierOccurrence, supprimerIds, supprimerOccurrence } from "../../commandes/objets.js";
@@ -128,8 +129,7 @@ export const reducteursBois: Record<string, Reducteur> = {
 export function controlerBois(_avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
   let problemes = etat.problemes;
   const effets = effetsVides();
-  for (const o of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (o.classe !== "assemblage-bois") continue;
+  for (const o of objetsSuivis(etat.objets).bois) {
     if (etat.objets[o.params.a] && etat.objets[o.params.b]) continue;
     if (Object.values(problemes).some((pb) => pb.objetId === o.id && pb.type === "reference-a-reparer")) continue;
     const pb = nouveauProbleme(ctx.ids, "reference-a-reparer", o.id, `assemblage bois ${o.id} : une pièce reliée a disparu — à réparer`);

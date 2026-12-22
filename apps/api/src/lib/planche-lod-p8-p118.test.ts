@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
-  deplacer, exporterIfcStructure, mettreAEchelle, relireIfcStructure, controlerAvantEmissionIfc, tourner, guidIfc as guidPlanche, importerIfcStructure, lireIfcStructure, modeleVide,
+  deplacer, exporterIfcStructure, mettreAEchelle, relireIfcStructure, controlerAvantEmissionIfc, tourner, guidIfc as guidPlanche, importerIfcStructure, lireIfcStructure, globalIdNiveau, modeleVide, modifierAnnotations,
   lireStep, qualifierBaiesIfc, releverBaiesIfc, SCHEMAS_IFC, type BaieLueIfc, type Modele, type SchemaIfc,
 } from "@parcours/sandbox-planche-model";
 
@@ -55,12 +55,12 @@ it("LOD-P8 · P.118, chaque baie conserve son ouverture, son mur et son étage s
   for (const schema of SCHEMAS_IFC) {
     let modele = initial;
     for (const passage of [1, 2]) {
-      // La Planche attribue ses propres identifiants de niveaux à chaque import.
+      // Q15 : la Planche attribue ses propres identifiants de niveaux, et chaque étage garde le GlobalId de sa source.
       const niveaux = new Map(Object.values(modele.racine.occurrences).map(o => [o.ifc?.globalId, o.niveau]));
       const refs = attendues.map(b => {
         const id = niveaux.get(b.globalId);
         if (!id || id !== niveaux.get(b.lien!.mur)) throw new Error("Étage incohérent " + b.globalId);
-        return { ...b, niveau: guidPlanche("niveau|" + id) };
+        return b;
       });
       const fichier = exporterIfcStructure(modele, { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null });
       verifier(fichier.contenu, refs, schema + "/" + passage);
@@ -114,6 +114,9 @@ it("LOD-P8-R · le mur déplacé seul perd ses baies ; l'ensemble déplacé et t
   const { porte, mur, surMur } = porteEtMur(m);
   const murDeplace = deplacer(m, [mur.id], { x: 0, y: 1, z: 0 }).modele;
   const murSeul = reexporter(murDeplace);
+  // Le compte de référence est celui de la source : un lien perdu à l'import ne passerait pas pour normal.
+  const niveaux = Object.values((jeuP118() as JeuNatif & { domains: { floorDesign: { levels: Record<string, Niveau> } } }).domains.floorDesign.levels);
+  expect(liees()).toBe(niveaux.reduce((n, x) => n + x.doors.length + x.windows.length, 0));
   const constat = (x: Modele) => controlerAvantEmissionIfc(x, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "baies-modifiees");
   expect(constat(m)).toBeUndefined();
   expect(constat(murDeplace)).toMatchObject({ niveau: "attention", nombre: surMur, motifs: [{ motif: "position-modifiee", nombre: surMur }] });
@@ -134,7 +137,10 @@ it("LOD-P8-R · le mur déplacé seul perd ses baies ; l'ensemble déplacé et t
 it("LOD-P8-R · une ouverture qui porte le GlobalId d'un étage réexporté n'est pas réémise ; un doublon fait échouer la relecture", () => {
   const { porte } = porteEtMur(initiale());
   const etage = guidPlanche("niveau|" + porte.niveau);
-  const m = planche(atelierP118.replaceAll(porte.ifc!.baie!.lien!.ouverture, etage));
+  // Document sans étage d'origine (antérieur à Q15) : le GlobalId d'étage est dérivé de l'identifiant du niveau.
+  const m = modifierAnnotations(planche(atelierP118.replaceAll(porte.ifc!.baie!.lien!.ouverture, etage)), (a) => {
+    for (const [id, { ifc: _origine, ...niveau }] of Object.entries(a.niveaux)) a.niveaux[id] = niveau;
+  }).modele;
   expect(porteEtMur(m).porte).toMatchObject({ id: porte.id, niveau: porte.niveau });
   for (const schema of SCHEMAS_IFC) {
     const { x, baies, lies, relecture } = reexporter(m, schema);
@@ -145,6 +151,6 @@ it("LOD-P8-R · une ouverture qui porte le GlobalId d'un étage réexporté n'es
     expect(relecture.identique).toBe(true);
   }
   const sain = reexporter(initiale()).x;
-  const double = { ...sain, contenu: sain.contenu.replaceAll(porte.ifc!.baie!.lien!.ouverture, etage) };
+  const double = { ...sain, contenu: sain.contenu.replaceAll(porte.ifc!.baie!.lien!.ouverture, globalIdNiveau(initiale().annotations!.niveaux![porte.niveau!]!)) };
   expect(relireIfcStructure(double, "IFC4", double.contenu)).toMatchObject({ identique: false, ecarts: expect.arrayContaining([expect.objectContaining({ cle: "globalIds" })]) });
 }, 300_000);

@@ -58,21 +58,70 @@ export interface SuiviServeur {
   readonly envois: Readonly<Record<string, string>>;
   /** (F19, lot 1) Empreinte du dernier nom et dessin acceptés par le serveur, par Planche. */
   readonly empreintes?: Readonly<Record<string, string>>;
+  /**
+   * Réponse du serveur au dernier envoi accepté, par Planche : version, date du serveur et incarnation. Relue à la
+   * réouverture d'une Planche que le serveur a déjà, qui ne repart pas : l'état annoncé est celui que le serveur a donné.
+   */
+  readonly acceptes?: Readonly<Record<string, AccepteServeur>>;
+}
+export interface AccepteServeur {
+  readonly version: number;
+  readonly modifieLe: string;
+  readonly incarnation?: string;
+}
+
+/**
+ * Suivi après l'annonce d'un dessin enregistré sur le serveur. Une réponse nouvelle (autre version, date ou incarnation)
+ * est gardée avec l'instant de l'envoi ; la même réponse annoncée de nouveau (réouverture sans envoi) ne change rien :
+ * ni la date d'envoi, ni la réponse gardée.
+ */
+export function suiviApresEnregistre(s: SuiviServeur, id: string, e: AccepteServeur, maintenant: string): SuiviServeur {
+  const avant = s.acceptes?.[id];
+  if (avant && avant.version === e.version && avant.modifieLe === e.modifieLe && avant.incarnation === e.incarnation) return s;
+  const accepte: AccepteServeur = { version: e.version, modifieLe: e.modifieLe, ...(e.incarnation ? { incarnation: e.incarnation } : {}) };
+  return { ...s, envois: { ...s.envois, [id]: maintenant }, acceptes: { ...(s.acceptes ?? {}), [id]: accepte } };
+}
+
+/**
+ * Le serveur a-t-il déjà ce dessin ? Oui seulement si son empreinte est celle du dernier envoi accepté, si la réponse
+ * de ce dernier envoi est gardée pour la version connue ici, et si la liste légère du serveur la confirme : elle est
+ * alors rendue telle quelle (date et incarnation du serveur). Sinon `null` : le dessin part, comme avant.
+ */
+export function dejaSurServeurSelonSuivi(
+  s: SuiviServeur,
+  id: string,
+  empreinte: string,
+  serveur: { readonly nom: string; readonly liste: readonly { readonly id: string; readonly nom: string; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }[] | null },
+): AccepteServeur | null {
+  const version = s.versions[id] ?? 0;
+  const accepte = s.acceptes?.[id];
+  if (!(version > 0 && s.empreintes?.[id] === empreinte && accepte !== undefined && accepte.version === version)) return null;
+  // La liste légère du serveur (sans dessin) doit montrer la même Planche, au même nom, à la même version, date et
+  // incarnation. Plus récente ailleurs, retirée, ou liste muette : `null`, l'envoi part et le serveur tranche (conflit).
+  const fiche = serveur.liste?.find((p) => p.id === id);
+  if (!fiche || fiche.nom !== serveur.nom || fiche.version !== accepte.version || fiche.modifieLe !== accepte.modifieLe || (fiche.incarnation ?? null) !== (accepte.incarnation ?? null)) return null;
+  return accepte;
 }
 export function lireSuiviServeur(texte: string | null): SuiviServeur {
   const versions: Record<string, number> = {};
   const envois: Record<string, string> = {};
   const empreintes: Record<string, string> = {};
+  const acceptes: Record<string, AccepteServeur> = {};
   try {
     const brut: unknown = texte === null ? null : JSON.parse(texte);
     const o = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
     for (const [k, v] of Object.entries(typeof o["versions"] === "object" && o["versions"] !== null ? (o["versions"] as Record<string, unknown>) : {})) if (typeof v === "number" && Number.isInteger(v) && v >= 1) versions[k] = v;
     for (const [k, v] of Object.entries(typeof o["envois"] === "object" && o["envois"] !== null ? (o["envois"] as Record<string, unknown>) : {})) if (typeof v === "string") envois[k] = v;
     for (const [k, v] of Object.entries(typeof o["empreintes"] === "object" && o["empreintes"] !== null ? (o["empreintes"] as Record<string, unknown>) : {})) if (typeof v === "string" && /^[0-9a-f]{64}$/.test(v)) empreintes[k] = v;
+    for (const [k, v] of Object.entries(typeof o["acceptes"] === "object" && o["acceptes"] !== null ? (o["acceptes"] as Record<string, unknown>) : {})) {
+      const a = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+      if (typeof a["version"] === "number" && Number.isInteger(a["version"]) && a["version"] >= 1 && typeof a["modifieLe"] === "string")
+        acceptes[k] = { version: a["version"], modifieLe: a["modifieLe"], ...(typeof a["incarnation"] === "string" && a["incarnation"] ? { incarnation: a["incarnation"] } : {}) };
+    }
   } catch {
     // Illisible : comme jamais envoyé (le serveur refusera d'écraser, c'est un conflit, rien n'est perdu).
   }
-  return { versions, envois, empreintes };
+  return { versions, envois, empreintes, acceptes };
 }
 export async function chargerSuiviServeur(): Promise<SuiviServeur> {
   return lireSuiviServeur(await localStore.getValueChecked(CLE_SERVEUR));

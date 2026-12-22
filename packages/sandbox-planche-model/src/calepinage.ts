@@ -471,7 +471,7 @@ export function calculerCalepinage(m: Modele, face: Id, r: ReglagesCalepinage, o
     if (entiers + coupes >= PLAFOND_CALEPINAGE) return { ok: false, erreur: "plafond", estimation: Math.max(estimation, PLAFOND_CALEPINAGE + 1) };
     const mat = matiereDe(x);
     const k = mat ?? "";
-    const pm = (parMatiere[k] ??= { entiers: 0, coupes: 0 });
+    const pm = Object.hasOwn(parMatiere, k) ? parMatiere[k]! : (parMatiere[k] = { entiers: 0, coupes: 0 });
     if (entier) (entiers++, pm.entiers++);
     else (coupes++, pm.coupes++);
     surfacePosee += aire;

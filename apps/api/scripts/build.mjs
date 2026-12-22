@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build de production de l'API : serveur ESM `dist/server.js` et ses travailleurs (STEP, triangulation GeoData, contenus de projet).
+ * Build de production de l'API : serveur ESM `dist/server.js`, ses lecteurs à part (IFC, STEP, nuages, contenus de projet) et la triangulation GeoData.
  *
  * Pourquoi un bundle et non `tsc` seul : `@parcours/domain-model` expose ses
  * sources TypeScript (`exports: "./src/index.ts"`), ce que `tsx`, Vite et
@@ -26,7 +26,7 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",
@@ -52,7 +52,7 @@ await build({
 await build({
   // BD-9.1 : reprise des fichiers vers le stockage objet (`node apps/api/dist/fichiers-vers-objet.js`), @aws-sdk externe.
   // BD-9.6 : chargement des catalogues de données (`node apps/api/dist/catalogues-charger.js`).
-  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/geodata-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts"), "atelier-mesures": join(root, "src/db/atelier-mesures.ts") },
+  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/geodata-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts"), "atelier-mesures": join(root, "src/db/atelier-mesures.ts"), "contenus-montres-controle": join(root, "src/db/contenus-montres-controle.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",

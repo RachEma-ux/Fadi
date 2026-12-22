@@ -9,7 +9,7 @@ import type { Executeur } from "./acces.js";
 import type { SourceGlbDiagramme } from "./glb-diagramme.js";
 import { BUDGET_GDE } from "./intersection-gde.js";
 import { cacheTriangulations, CalculTriangulationRequis, type BesoinTriangulation, type IssueCalque } from "./triangulation-calques.js";
-import { lirePolygonesWkb, sommetsDesPolygones, SOMMETS_PAR_OBJET } from "./triangulation-wkb.js";
+import { compterSommetsWkb, SOMMETS_PAR_OBJET } from "./triangulation-wkb.js";
 
 export interface ResultatGeometriqueRelu {
   readonly reference: ResultatAnalytiqueDiagramme;
@@ -44,9 +44,8 @@ type ObjetLocal = z.infer<typeof objetsLocaux>[number];
 function compterSommets(objets: readonly ObjetLocal[]): { total: number; max: number } | null {
   let total = 0, max = 0;
   for (const o of objets) {
-    const polygones = lirePolygonesWkb(o.wkbLocal);
-    if (!polygones?.length) return null;
-    const n = sommetsDesPolygones(polygones);
+    const n = compterSommetsWkb(o.wkbLocal);
+    if (n === null) return null;
     total += n; max = Math.max(max, n);
   }
   return { total, max };

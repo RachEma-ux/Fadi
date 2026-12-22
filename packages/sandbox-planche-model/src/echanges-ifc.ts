@@ -56,6 +56,37 @@ export function guidIfc(graine: string): string {
   return s;
 }
 
+type EtageIfc = { readonly id: Id; readonly ifc?: { readonly globalId: string } | undefined };
+
+/** GlobalId d'étage d'un niveau pris seul : celui de son étage IFC d'origine (Q15), sinon dérivé de son identifiant. */
+export const globalIdNiveau = (n: EtageIfc): string => n.ifc?.globalId ?? guidIfc(`niveau|${n.id}`);
+
+/**
+ * GlobalId des étages d'un document, sans doublon par construction : une identité prise n'est jamais réattribuée. Un niveau
+ * importé garde celui de son étage source s'il est seul à le porter. Un niveau de la Planche dont le GlobalId dérivé est
+ * déjà pris (fichier venu d'une autre Planche) en reçoit un autre. Le résultat ne dépend pas de l'ordre des niveaux.
+ */
+export function globalIdsNiveaux(niveaux: readonly EtageIfc[]): ReadonlyMap<Id, string> {
+  const portes = new Map<string, number>();
+  for (const n of niveaux) if (n.ifc) portes.set(n.ifc.globalId, (portes.get(n.ifc.globalId) ?? 0) + 1);
+  const ids = new Map<Id, string>();
+  const pris = new Set(portes.keys());
+  const deriver: EtageIfc[] = [];
+  for (const n of niveaux) {
+    if (n.ifc && portes.get(n.ifc.globalId) === 1) ids.set(n.id, n.ifc.globalId);
+    else deriver.push(n);
+  }
+  deriver.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const n of deriver) {
+    const graine = `niveau|${n.id}`;
+    let id = guidIfc(graine);
+    for (let k = 1; pris.has(id); k++) id = guidIfc(`${graine}|planche${k === 1 ? "" : `|${k}`}`);
+    pris.add(id);
+    ids.set(n.id, id);
+  }
+  return ids;
+}
+
 const reel = (x: number): string => {
   const v = Math.abs(x) < 5e-7 ? 0 : x;
   // Réel STEP : toujours un point décimal (« 2. »).

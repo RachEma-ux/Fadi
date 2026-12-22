@@ -63,6 +63,7 @@ import { erreur, introuvable, requete, transaction, type Executeur } from "../li
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
+import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
@@ -105,10 +106,11 @@ studio05PublicationsRouter.get("/:id/rattachement", async (req, res) => {
   // Code et nom du projet lisible : Livrer les affiche sans lire la liste des projets (invariant « aucune requête de
   // projet » de Studio 05 ; la liste n'est lue que sur le geste « Rattacher à un projet »).
   const [nomme] = lecture
-    ? await requete<{ code: string; name: string }>("SELECT code, name FROM projects WHERE id = $1", [e.projet_id])
+    ? await requete<{ projet_code: string; projet_nom: string }>("SELECT p.code AS projet_code, p.name AS projet_nom FROM projects p WHERE p.id = $1", [e.projet_id])
     : [];
+  const identite = nomme ? await identiteDeProjet(utilisateur, { id: e.projet_id, code: nomme.projet_code, nom: nomme.projet_nom }) : null;
   res.json({
-    projet: lecture ? e.projet_id : null, projetCode: nomme?.code ?? null, projetNom: nomme?.name ?? null, rattachee: true, lecture,
+    projet: lecture ? e.projet_id : null, projetCode: identite?.code ?? null, projetNom: identite?.nom ?? null, rattachee: true, lecture,
     ecriture: lecture && await projetPermis05(e.projet_id, utilisateur, "write"),
     diffusion: lecture && await projetPermis05(e.projet_id, utilisateur, "publish"),
   });
@@ -200,6 +202,7 @@ const MESSAGES_PUBLICATION = {
   source_reference_unavailable: "Une référence de source n’est pas qualifiée pour cet usage.",
   invalid_stored_configuration: "Configuration d’étude enregistrée invalide.",
   recit_reference_unavailable: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
+  "reference-site-illisible": "La référence du site enregistrée ne se relit plus : reprenez-la dans une nouvelle révision.",
 } as const;
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
@@ -498,14 +501,15 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   if (!lu) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
   // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
-  const rapport = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read") ? lu.publication : null;
+  const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
+    ? await publicationPour(d.projet_id, req.user!.id, lu.publication, d.conclusions) : null;
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
-  // l'administrateur n'en reçoit que la référence et l'empreinte (comme Studio 06).
-  const conclusions = rapport ? d.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
+  // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
+  const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));
   // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
   const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);
-  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: rapport, referencesCourantes: refus ?? "lisibles" });
+  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, referencesCourantes: refus ?? "lisibles" });
 });
 
 const MESSAGES_DECISION = {

@@ -166,6 +166,8 @@ export function PanneauNiveaux({
   const enregistrerRef = () => {
     if (ref !== (reference === null ? "" : deuxDecimales(reference))) onReference(ref);
   };
+  const libelleFiniNgf = systemeVertical ? t("planche.niveaux.colonne.fini-systeme", { systeme: systemeVertical }) : t("planche.niveaux.colonne.fini-ngf");
+  const libelleNgf = systemeVertical ? t("planche.niveaux.colonne.systeme", { systeme: systemeVertical }) : t("planche.niveaux.colonne.ngf");
   return (
     <div className="planche-controle planche-niveaux" data-planche-niveaux={niveaux.length}>
       <p className="inspecteur-aide">{t("planche.niveaux.aide")}</p>
@@ -182,16 +184,17 @@ export function PanneauNiveaux({
         <p className="inspecteur-aide" data-planche-niveaux-vide>{t("planche.niveaux.vide")}</p>
       ) : (
         <table className="planche-debit-table planche-niveaux-table">
+          {/* Un niveau par bloc : son nom, puis chaque valeur précédée du nom de sa colonne. Rien ne défile de côté. */}
           <thead>
             <tr>
-              <th>{t("planche.niveaux.colonne.niveau")}</th>
+              <th className="planche-niveaux-nom">{t("planche.niveaux.colonne.niveau")}</th>
               <th>{t("planche.niveaux.colonne.altitude")}</th>
               <th>{t("planche.niveaux.colonne.sol-fini")}</th>
               <th>{t("planche.niveaux.colonne.fini")}</th>
-              <th>{systemeVertical ? t("planche.niveaux.colonne.fini-systeme", { systeme: systemeVertical }) : t("planche.niveaux.colonne.fini-ngf")}</th>
+              <th>{libelleFiniNgf}</th>
               <th>{t("planche.niveaux.colonne.hauteur")}</th>
               <th>{t("planche.niveaux.colonne.coupe")}</th>
-              <th>{systemeVertical ? t("planche.niveaux.colonne.systeme", { systeme: systemeVertical }) : t("planche.niveaux.colonne.ngf")}</th>
+              <th>{libelleNgf}</th>
               <th>{t("planche.niveaux.colonne.objets")}</th>
               <th>{t("planche.niveaux.colonne.lien")}</th>
             </tr>
@@ -203,8 +206,8 @@ export function PanneauNiveaux({
               const finiNgf = finie === null ? null : altitudeNGF(finie, reference);
               return (
                 <tr key={n.id} tabIndex={0} aria-selected={n.id === choisi} className={`${n.id === choisi ? "est-choisi" : ""}${n.id === travail ? " est-travail" : ""}`} onClick={() => onChoisir(n.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(n.id))} data-planche-niveau={n.id} data-planche-niveau-travail={n.id === travail ? "" : undefined}>
-                  <td translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
-                  <td data-planche-niveau-arase={plageArase(n) ? "" : undefined}>{(() => {
+                  <td className="planche-niveaux-nom" translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
+                  <td data-libelle={t("planche.niveaux.colonne.altitude")} data-planche-niveau-arase={plageArase(n) ? "" : undefined}>{(() => {
                     const p = plageArase(n);
                     if (!p) return `${texteAltitude(n.altitude, separateur())} m`;
                     return (
@@ -214,14 +217,18 @@ export function PanneauNiveaux({
                       </>
                     );
                   })()}</td>
-                  <td><CelluleSolFini niveau={n} lecture={lecture} onSolFini={onSolFini} /></td>
-                  <td data-planche-niveau-fini={finie === null ? "non-evalue" : finie}>{finie === null ? t("planche.niveaux.non-evalue") : `${texteAltitude(finie, separateur())} m`}</td>
-                  <td data-planche-niveau-fini-ngf={finiNgf === null ? "non-evaluee" : finiNgf}>{finiNgf === null ? t("planche.niveaux.non-evaluee") : metres(finiNgf)}</td>
-                  <td>{metres(n.hauteur)}</td>
-                  <td><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
-                  <td data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>
-                  <td>{objets[n.id] ?? 0}</td>
-                  <td data-planche-niveau-lien={liens[n.id]?.genre ?? "aucun"}>{(() => {
+                  <td data-libelle={t("planche.niveaux.colonne.sol-fini")}><CelluleSolFini niveau={n} lecture={lecture} onSolFini={onSolFini} /></td>
+                  <td data-libelle={t("planche.niveaux.colonne.fini")} data-planche-niveau-fini={finie === null ? "non-evalue" : finie}>{finie === null ? t("planche.niveaux.non-evalue") : `${texteAltitude(finie, separateur())} m`}</td>
+                  <td data-libelle={libelleFiniNgf} data-planche-niveau-fini-ngf={finiNgf === null ? "non-evaluee" : finiNgf}>{finiNgf === null ? t("planche.niveaux.non-evaluee") : metres(finiNgf)}</td>
+                  <td data-libelle={t("planche.niveaux.colonne.hauteur")} data-planche-niveau-hauteur={n.ifc?.hauteur ?? "declaree"}>
+                    {metres(n.hauteur)}
+                    {/* Q15 : provenance d'une hauteur importée d'un IFC (un IfcBuildingStorey ne porte pas de hauteur). */}
+                    {n.ifc?.hauteur && <span className="planche-niveaux-arase planche-niveaux-motif">{t(n.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}</span>}
+                  </td>
+                  <td data-libelle={t("planche.niveaux.colonne.coupe")}><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
+                  <td data-libelle={libelleNgf} data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>
+                  <td data-libelle={t("planche.niveaux.colonne.objets")}>{objets[n.id] ?? 0}</td>
+                  <td data-libelle={t("planche.niveaux.colonne.lien")} data-planche-niveau-lien={liens[n.id]?.genre ?? "aucun"}>{(() => {
                     const l = liens[n.id];
                     if (l?.genre === "lie") return (
                       <>
@@ -313,6 +320,11 @@ export function PanneauNiveaux({
           </label>
         ))}
       </div>
+      {courant?.ifc?.hauteur && (
+        <p className="inspecteur-aide" data-planche-niveau-hauteur-provenance={courant.ifc.hauteur}>
+          {t("planche.niveaux.champ.hauteur")} : {t(courant.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}
+        </p>
+      )}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-niveaux-erreur={erreur}>{t(`planche.niveaux.erreur.${erreur}`)}</p>}
       <p className="inspecteur-aide">{t("planche.niveaux.note")}</p>
       {niveaux.length > 0 && <p className="inspecteur-aide" data-planche-niveaux-coupe-aide>{t("planche.niveaux.coupe.aide")}</p>}

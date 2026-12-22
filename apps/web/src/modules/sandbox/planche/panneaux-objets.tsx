@@ -10,7 +10,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 import { texteSource } from "./sections-planche";
 import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
+import { type Emplacement, type ZeroProjet, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, majuscule, t, tn } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -18,6 +18,7 @@ import { resumeAltitudes, SectionAltitudes } from "./panneaux-l5";
 import { nomDateCompleteF17 } from "./panneaux-f17";
 import { PliableInfo, SectionInfo, SectionsInfo } from "./section-info";
 import { SectionPliable } from "./section-pliable";
+import { ChampUnite } from "./champ-unite";
 import { resumeNombreScenes } from "./resumes-sections";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
@@ -590,6 +591,7 @@ function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: 
     <>
       <select value={choix ?? "plusieurs"} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => choisir(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
         {choix === null && <option disabled value="plusieurs">{t("planche.info.multiple")}</option>}
+        {choix !== null && !(CLASSES_IFC_CHOISIES as readonly string[]).includes(choix) && <option disabled value={choix}>{choix}</option>}
         {CLASSES_IFC_CHOISIES.filter((c) => !circulation.includes(c)).map(option)}
         <optgroup label={t("planche.bim.classe.circulation")}>{circulation.map(option)}</optgroup>
         <option disabled value="">{t("planche.bim.classe.outils")}</option>
@@ -708,6 +710,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions, nomExtensio
       <dd>
         <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
       </dd>
+      {r.videsNonPerces > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-vides={r.videsNonPerces}>{t("planche.bim.vides", { nombre: String(r.videsNonPerces) })}</dd>}
       {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
       <dd className="planche-info-large">
         <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />
@@ -1400,7 +1403,9 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   const [repere,setRepere]=useState<RepereObjet>("modele");
   const valeur=lireTransformationObjet(modele,id,chemin,repere);
   const nombre=(x:number)=>String(Number(x.toFixed(6))).replace(".",separateur);
-  const valeurs = valeur ? AXES_TRANSFORMATION_OBJET.map(k=>nombre(valeur.position[k])) : ["","",""];
+  // Au millimètre à l'affichage ; la valeur exacte reste dans l'infobulle et n'est jamais remplacée par l'arrondi.
+  const millimetre=(x:number)=>String(Number(x.toFixed(3))).replace(".",separateur);
+  const valeurs = valeur ? AXES_TRANSFORMATION_OBJET.map(k=>millimetre(valeur.position[k])) : ["","",""];
   const [x,y,z]=valeurs;
   const [saisie,setSaisie]=useState(valeurs);
   const [erreur,setErreur]=useState(false);
@@ -1408,17 +1413,17 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   if(!valeur)return <SectionInfo nom="position" titre={t("planche.f05.4.position")} resume={t("planche.f05.4.non-lisible")}><dd role="status">{t("planche.f05.4.motif.absent")}</dd></SectionInfo>;
   const permis=!lecture&&valeur.editable&&appliquer!==undefined;
   const trois=(v:Vec3|null, suffixe: string)=>v ? AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${nombre(v[k])}${suffixe}`).join(" / ") : t("planche.f05.4.non-lisible");
-  const place=AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${String(Number(valeur.position[k].toFixed(3))).replace(".",separateur)}`).join(" · ");
+  const place=AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${millimetre(valeur.position[k])}`).join(" · ");
   return <SectionInfo nom="position" titre={t("planche.f05.4.position")} resume={`${place} (m)`}>
     <dd>
-      <form data-planche-transformation-objet onSubmit={e=>{
+      <form className="planche-champs" data-planche-transformation-objet onSubmit={e=>{
         e.preventDefault();
         if(!permis)return;
         const l=saisie.map(v=>analyserSaisie(v,{attendu:"longueur",uniteModele:"m",separateurDecimal:separateur}));
         const [a,b,c]=l;
         if(a?.genre!=="longueur"||b?.genre!=="longueur"||c?.genre!=="longueur"){setErreur(true);return;}
         setErreur(false);
-        // Les six décimales affichées ne doivent pas remplacer les coordonnées intactes.
+        // L'arrondi affiché ne doit pas remplacer une coordonnée intacte.
         appliquer(id, repere, {
           x: saisie[0] === x ? valeur.position.x : a.valeur,
           y: saisie[1] === y ? valeur.position.y : b.valeur,
@@ -1430,13 +1435,13 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
           const suivant:RepereObjet=e.currentTarget.value==="parent"?"parent":"modele";
           const lu=lireTransformationObjet(modele,id,chemin,suivant);
           setRepere(suivant);
-          setSaisie(lu?AXES_TRANSFORMATION_OBJET.map(k=>nombre(lu.position[k])):["","",""]);
+          setSaisie(lu?AXES_TRANSFORMATION_OBJET.map(k=>millimetre(lu.position[k])):["","",""]);
           setErreur(false);
         }}>
           <option value="modele">{t("planche.f05.4.modele")}</option><option value="parent">{t("planche.f05.4.parent")}</option>
         </select></label>
-        {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} (m) <input disabled={!permis} data-planche-transformation-axe={k} maxLength={32}
-          value={saisie[i]??""} onChange={e=>{const texte=e.currentTarget.value;setSaisie(ancienne=>ancienne.map((s,j)=>j===i?texte:s));setErreur(false);}} /></label>)}
+        {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} <ChampUnite unite="m" disabled={!permis} inputMode="decimal" data-planche-transformation-axe={k} maxLength={32}
+          aria-label={`${k.toUpperCase()} (m)`} title={`${nombre(valeur.position[k])} m`} value={saisie[i]??""} onChange={e=>{const texte=e.currentTarget.value;setSaisie(ancienne=>ancienne.map((s,j)=>j===i?texte:s));setErreur(false);}} /></label>)}
         <button type="submit" data-planche-transformation-appliquer disabled={!permis||saisie.every((s,i)=>s===valeurs[i])}>{t("planche.f05.4.appliquer")}</button>
         {erreur&&<p role="status">{t("planche.f05.4.saisie-invalide")}</p>}
         {valeur.motif&&<p role="status">{t(`planche.f05.4.motif.${valeur.motif}`)}</p>}
@@ -1465,7 +1470,7 @@ function genreInfo(modele: Modele, selection: readonly Id[], dans: Id | undefine
   return d?.panneau ? "panneau" : d?.piece ? "piece" : (d?.genre ?? "autre");
 }
 
-type ProprietesInfoEntite = { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension };
+type ProprietesInfoEntite = { zero?: ZeroProjet; modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension };
 
 /** `suite` : sections posées par la Planche sous l'objet (opérations du volume, calepinage, historique), pliées comme les autres. */
 export function PanneauInfoEntite({ suite, ...props }: ProprietesInfoEntite & { suite?: ReactNode }) {
@@ -1477,7 +1482,7 @@ export function PanneauInfoEntite({ suite, ...props }: ProprietesInfoEntite & { 
   );
 }
 
-function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe, nomExtension }: ProprietesInfoEntite) {
+function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, zero, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe, nomExtension }: ProprietesInfoEntite) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1703,7 +1708,7 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
   if (g === "cote" && an?.cotes[id])
     return (
       <>
-        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />
+        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} zero={zero} actions={actions} />
         <dl className="planche-info">
           <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} />
         </dl>

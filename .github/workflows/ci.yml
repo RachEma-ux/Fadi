@@ -455,11 +455,30 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: npm run db:migrate
+      # GDAL sans dépendre d'un miroir lent (22.12 : 43 min perdues sur #914 à l'installer depuis le miroir Azure) :
+      # paquets gardés en cache (clé = image du runner + liste des paquets), sinon téléchargés avec un délai court et un
+      # second miroir en repli ; arrêt net au-delà de 5 min (scripts/ci/installer-paquets-apt.sh). Rien n'est sauté.
+      - name: Clé du cache des paquets GDAL
+        id: cle-gdal
+        run: echo "cle=apt-$(. /etc/os-release && echo "$VERSION_ID")-${ImageVersion:-inconnue}-gdal-bin" >> "$GITHUB_OUTPUT"
+      - name: Paquets GDAL gardés en cache
+        id: cache-gdal
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
       - name: GDAL pour les tests du travailleur terrain
+        timeout-minutes: 6
         run: |
-          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
-          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+          scripts/ci/installer-paquets-apt.sh ~/paquets-apt/gdal gdal-bin
+          gdalinfo --version
+      - name: Garder les paquets GDAL en cache
+        if: ${{ steps.cache-gdal.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
       # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
       # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
       # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
@@ -1203,6 +1222,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/saisie-pendant-envoi node apps/web/e2e/saisie-pendant-envoi.mjs 2>&1 | tee -a e2e.log
+      # Position du terrain : cinq comptes lisent toutes les routes du projet (tirées du code du serveur) ; un compte sans
+      # droit d'export et l'accès support ne la reçoivent pas, et le navigateur l'oublie quand le droit est retiré.
+      # E2E_DEFAUT reprend cet appel.
+      - name: Recette Position et membres — cinq comptes, toutes les lectures (apps/web/e2e/position-membres.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/position-membres node apps/web/e2e/position-membres.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.
@@ -1807,6 +1834,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette barre d'état au téléphone — saisie sans recouvrement, consigne sur une ligne, Réglages dans le menu, 320 à 430 px, FR et EN ; 761 et 1 280 px inchangés (apps/web/e2e/planche-barre-telephone.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-barre-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1887,6 +1919,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-sol-plinthes node apps/web/e2e/planche-sol-plinthes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du profil d'architecture le long d'un chemin (famille F07, lot 7, point 110) — Maj+B, Maj+U ; section courante lue, hauteur vide refusée, deux profils et poteaux ajustés posés en un pas le long d'un tracé, double-clic (panneau, hauteur régénérée), Retirer le profil (apps/web/e2e/planche-profil-chemin.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-profil-chemin node apps/web/e2e/planche-profil-chemin.mjs 2>&1 | tee -a e2e.log
       - name: Recette des courbes libres (F03, lots 0 et 1) — Maj+Q, B et T ; Bézier (point lisse tiré), Info entité (segments modifiés en un pas), courbe par points fermée avec sa face, courbe croisée refusée, boutons du téléphone (apps/web/e2e/planche-courbes-libres.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2177,6 +2214,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fiche-calage node apps/web/e2e/planche-fiche-calage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la cote d'altitude (IFC-GEO) — cote posée à la main, ±0,00 du projet lu avec son système et son statut, suivi des changements, rechargement (apps/web/e2e/planche-cote-altitude.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cote-altitude node apps/web/e2e/planche-cote-altitude.mjs 2>&1 | tee -a e2e.log
       - name: Recette des références verrouillées (cas 4, lot C4, étape 3) — raccourcis en deux temps, maquette reçue archivée, verrou, récolement, rechargement (apps/web/e2e/planche-references.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2202,6 +2244,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc node apps/web/e2e/planche-ifc.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-0 Q15 · Niveau Planche — six niveaux de P.118 prouvés par identifiant (étage, élévation, nom, objets) après import IFC, enregistrement, réouverture et export relu ; hauteurs déduites ou non évaluées (apps/web/e2e/q15-planche-niveaux-p118.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx OUT=atelier-captures/q15-planche-niveaux-p118 node apps/web/e2e/q15-planche-niveaux-p118.mjs 2>&1 | tee -a e2e.log
       - name: Recette des classes IFC des objets (F16 BIM, lot 0) — dalle, escalier, mur et baies classés, baies en IfcDoor / IfcWindow sans géométrie, génériques comptés et nommés, relu à l'identique (apps/web/e2e/planche-ifc-classes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2212,7 +2259,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
-      - name: Recette des pièces d'escalier et de rampe déclarées (IP-4c) — volée, palier et rampe en liste fermée, 150 volumes classés et annulés en un pas, mur inchangé, export IFC4, FR et EN (apps/web/e2e/planche-ifc-circulation.mjs)
+      - name: Recette des pièces d'escalier et de rampe déclarées (IP-4c) : volée, palier et rampe en liste fermée, 150 volumes classés et annulés en un pas, mur inchangé, export IFC4, FR et EN (apps/web/e2e/planche-ifc-circulation.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
@@ -2840,6 +2887,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-barre.mjs 2>&1 | tee -a e2e.log
+      - name: Recette lot d'étage des murs scannés (F07.R-b, cas 4 points 5a et 5b) — plan PNG calé et DXF millimétrique, calques porte et fenêtre choisis, baies dédoublonnées, rapport des sources, un pas par étage (apps/web/e2e/planche-murs-scan-lot.mjs, base de recette jetable)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-murs-scan-lot FADI_RECETTE_DB_JETABLE=1 node apps/web/e2e/planche-murs-scan-lot.mjs 2>&1 | tee -a e2e.log
       - name: Recette des barres d'outils de la Planche — bouton « Outils », barres d'opérations flottantes (apps/web/e2e/planche-barre-outils.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

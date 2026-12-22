@@ -112,8 +112,19 @@ try {
         await page.keyboard.press(TOUCHES[id]);
       }
       await page.waitForFunction((x) => window.fadiPlanche.outil() === x, id, { timeout: 5000 });
-      const aide = await coupes(page, "[data-planche-etat]");
-      check(`${l.nom} px · ${id} : barre d'aide entière`, aide.length === 0, aide.join(" | "));
+      // Jusqu'à 760 px, la consigne tient exprès sur une ligne coupée (6d32e94e) : son texte entier se lit dans « ? ».
+      const etroit = l.viewport.width <= 760;
+      let consigne = null;
+      if (!etroit) {
+        const aide = await coupes(page, "[data-planche-etat]");
+        check(`${l.nom} px · ${id} : barre d'aide entière`, aide.length === 0, aide.join(" | "));
+      } else {
+        consigne = await page.locator("[data-planche-etat]").evaluate((e) => {
+          const s = getComputedStyle(e), c = e.querySelector(".planche-consigne");
+          return { h: e.getBoundingClientRect().height, blanc: s.whiteSpace, coupe: s.textOverflow, texte: (c?.textContent ?? "").replace(/\s+/g, " ").trim() };
+        });
+        check(`${l.nom} px · ${id} : consigne sur une seule ligne`, consigne.h <= 26 && consigne.blanc === "nowrap" && consigne.coupe === "ellipsis" && consigne.texte.length > 0, JSON.stringify(consigne));
+      }
       await page.locator('[data-planche-panneau-icone="instructeur"]').click();
       const panneau = page.locator('[data-planche-panneau="instructeur"]');
       await panneau.waitFor({ timeout: 5000 });
@@ -121,6 +132,10 @@ try {
       check(`${l.nom} px · ${id} : Instructeur, sections ouvertes`, (await panneau.locator("details[data-section-pliable]:not([open])").count()) === 0);
       const instr = await coupes(page, '[data-planche-panneau="instructeur"]');
       check(`${l.nom} px · ${id} : Instructeur entier`, instr.length === 0, instr.join(" | "));
+      if (consigne) {
+        const lu = await panneau.evaluate((p) => (p.textContent ?? "").replace(/\s+/g, " "));
+        check(`${l.nom} px · ${id} : consigne entière dans « ? »`, lu.includes(consigne.texte), consigne.texte);
+      }
       const francais = await panneau.evaluate((p) => (p.textContent ?? "").match(/\b(maintenu|Flèche|Cliquez|Sélectionnez|aucune|après)\b/g) ?? []);
       check(`${l.nom} px · ${id} : Instructeur sans français`, francais.length === 0, francais.join(", "));
       await page.screenshot({ path: `${OUT}/${l.nom}-${id}.png` });
@@ -131,6 +146,7 @@ try {
     await page.waitForFunction(() => window.fadiPlanche.outil() === "selection", null, { timeout: 5000 });
     await tete(page, l.nom, "instructeur");
     await tete(page, l.nom, "info-entite");
+    await tete(page, l.nom, "niveaux");
     await tete(page, l.nom, "agents", page.locator("[data-planche-bouton-agents]"));
     if (!l.isMobile) await detachee(page);
     await ctx.close();

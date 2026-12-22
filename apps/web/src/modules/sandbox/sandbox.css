@@ -863,12 +863,19 @@
     box-shadow: none;
     padding: 0;
   }
+  /* La consigne tient sur une ligne au-dessus de la rangée de saisie, coupée par des points de suspension ; le texte entier
+     et les flèches restent dans le panneau « ? ». Les autres éléments de la barre restent hors écran, comme avant. */
   .sandbox-planche .planche-bas {
+    min-height: 24px;
+    margin: 0;
+    padding: 0 4px;
+  }
+  .sandbox-planche .planche-bas > :not(.planche-etat) {
     position: absolute;
     width: 1px;
     height: 1px;
+    min-width: 0;
     min-height: 0;
-    margin: 0;
     padding: 0;
     overflow: hidden;
     clip: rect(0 0 0 0);
@@ -925,9 +932,9 @@
     min-height: 44px;
   }
   .sandbox-planche .planche-saisie {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 2px;
   }
   .sandbox-planche .planche-modificateurs {
     display: flex;
@@ -964,46 +971,76 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
+  /* Rangée de saisie : aide, Maj, Ctrl, Alt, OK (44 px chacun) et un champ de 96 px au moins, soit 326 px : la largeur
+     utile d'un écran de 360 px. Plus étroit, le champ et OK passent à la ligne ; rien ne se recouvre. */
+  .sandbox-planche .planche-saisie .planche-mesures {
+    flex: 1 1 142px;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
   .sandbox-planche .planche-mesures input {
-    flex: 1 1 3rem;
-    width: 3rem;
-    min-width: 0;
-    min-height: 36px;
+    flex: 1 1 96px;
+    width: 96px;
+    min-width: 96px;
+    min-height: 44px;
     padding: 0 0.4rem;
+    /* Sous 16 px, un iPhone agrandit la page à la saisie. */
+    font-size: 16px;
   }
   .sandbox-planche .planche-pied {
-    padding: 2px 0.3rem;
-  }
-  .sandbox-planche .planche-saisie {
-    gap: 3px;
+    padding: 2px;
   }
   .sandbox-planche .planche-saisie .canevas-bas {
     flex: none;
     gap: 3px;
   }
-  .sandbox-planche .planche-saisie .planche-choix-icone {
-    width: 36px;
-    height: 36px;
-    box-sizing: border-box;
-    border: 1px solid var(--atelier-ligne, #dce5df);
-    border-radius: 6px;
-  }
-  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
-     dépasse en bas) : la rangée ne s'élargit pas. */
-  .sandbox-planche .planche-saisie .planche-choix-icone > label {
-    inset: -7px -2px -3px;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
   .sandbox-planche .planche-ok {
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0 0.3rem;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.2rem;
     font-size: 0.9rem;
     line-height: 1;
   }
+  .sandbox-planche .planche-saisie > .canevas-bas {
+    flex: none;
+  }
   .sandbox-planche .planche-modificateurs {
-    gap: 3px;
+    gap: 2px;
+  }
+  /* Flèches du tirage d'arête : leur propre rangée, sous la rangée de saisie. */
+  .sandbox-planche .planche-modificateurs:has(.planche-fleches.au-toucher) {
+    display: contents;
+  }
+  .sandbox-planche .planche-modificateurs .planche-fleches.au-toucher {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .sandbox-planche .planche-menu-reglages {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.85rem;
+  }
+  .sandbox-planche .planche-menu-reglages label {
+    display: grid;
+    color: inherit;
+    gap: 0.2rem;
+  }
+  .sandbox-planche .planche-menu-reglages .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+  .sandbox-planche .planche-menu-reglages label select {
+    width: 100%;
+    min-height: 44px;
   }
   .sandbox-planche .planche-recherche-carte {
     position: absolute;
@@ -1437,11 +1474,52 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* Même présentation des listes et des champs d'un groupe ; l'unité est dans le champ, à droite. */
+.sandbox-planche .planche-champs select,
+.sandbox-planche .planche-champs input:not([type="checkbox"]):not([type="radio"]),
+.sandbox-planche .planche-champ-unite > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-champ-unite {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.sandbox-planche .planche-champs .planche-champ-unite > input,
+.sandbox-planche .planche-champ-unite > input {
+  padding-right: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-champ-unite > span {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  color: var(--atelier-texte-faible, #556);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
 /* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
 .sandbox-planche [data-planche-transformation-objet] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.5rem 0.25rem;
+}
+/* Téléphone : un axe par ligne, son nom à gauche, pour qu'une coordonnée longue se lise en entier. */
+@media (max-width: 760px) {
+  .sandbox-planche [data-planche-transformation-objet] > label:not(:first-child) {
+    grid-column: 1 / -1;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    align-items: center;
+  }
 }
 .sandbox-planche [data-planche-transformation-objet] > :not(label),
 .sandbox-planche [data-planche-transformation-objet] > label:first-child {
@@ -3783,6 +3861,76 @@
     overflow-y: auto;
   }
 }
+/* Au toucher, la réponse à une saisie (refus surtout) se lit en entier : elle remplace la consigne et grandit vers le haut,
+   par-dessus le dessin, sans déplacer la rangée. */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-bas[data-planche-avis] {
+    position: relative;
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-etat {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    max-height: 40vh;
+    padding: 4px 8px;
+    overflow: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: var(--flottant-fond);
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-consigne,
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-message-separateur {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  /* Téléphone couché : même règle qu'en dessous de 760 px, un iPhone n'agrandit pas la page à la saisie. */
+  .sandbox-planche .planche-pied .planche-mesures input {
+    font-size: 16px;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) {
+    position: relative;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] {
+    position: static;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] .planche-etat {
+    inset: auto 0 100%;
+  }
+}
+/* Clavier du téléphone ouvert pendant la saisie (clavier-virtuel.ts) : la rangée se pose juste au-dessus de lui ; la consigne
+   s'efface, une réponse à la saisie reste. */
+.sandbox-planche .planche-pied[data-clavier] {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--clavier-bord));
+  z-index: 1000;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
+  background: var(--flottant-fond);
+  border-top: 1px solid var(--atelier-ligne);
+  border-radius: 8px 8px 0 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] {
+  display: block;
+  flex: none;
+  min-height: 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] .planche-etat {
+  position: static;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] > :not(.planche-etat) {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] .planche-mesures {
+  flex: 1 1 142px;
+}
 @media (min-width: 761px) and (hover: none) and (pointer: coarse) {
   .sandbox-planche .planche-pied .planche-ok {
     display: inline-block;
@@ -4838,6 +4986,12 @@
   gap: 0.4rem;
   white-space: nowrap;
 }
+@media (max-width: 760px) {
+  .sandbox-planche .planche-niveaux .planche-niveaux-reference label {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-niveaux .planche-niveaux-reference input {
   width: 5.5rem;
   min-width: 0;
@@ -4849,6 +5003,44 @@
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-choisi {
   background: rgba(26, 95, 214, 0.14);
+}
+/* Un niveau par bloc, à toutes les largeurs : dix colonnes ne tiennent pas dans le panneau. */
+.sandbox-planche .planche-niveaux-table,
+.sandbox-planche .planche-niveaux-table tbody {
+  display: block;
+  width: 100%;
+}
+.sandbox-planche .planche-niveaux-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sandbox-planche .planche-niveaux-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 45%), 1fr));
+  gap: 0.3rem 0.8rem;
+  padding: 0.5rem 0.4rem;
+}
+.sandbox-planche .planche-niveaux-table tbody td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.sandbox-planche .planche-niveaux-table tbody .planche-niveaux-nom {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.sandbox-planche .planche-niveaux-table tbody td[data-libelle]::before {
+  display: block;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  font-weight: 400;
+  content: attr(data-libelle);
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-travail td:first-child {
   font-weight: 700;
@@ -4962,6 +5154,14 @@
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;
+}
+/* Q15 : le motif d'une hauteur importée passe sous la hauteur, sur plusieurs lignes au besoin. */
+.sandbox-planche .planche-niveaux-arase.planche-niveaux-motif {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-left: 0;
+  white-space: normal;
 }
 .sandbox-planche .planche-niveaux-arase-formulaire > p,
 .sandbox-planche .planche-niveaux-arase-formulaire .planche-niveaux-arase-points {
@@ -5820,6 +6020,14 @@
 }
 .sandbox-planche .planche-import-barre i.planche-import-indetermine {
   animation: planche-import-va-et-vient 1.2s ease-in-out infinite alternate;
+}
+.sandbox-planche .planche-avis-copies-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-planche .planche-avis-copies-choix button {
+  min-height: 44px;
 }
 @keyframes planche-import-va-et-vient {
   from { margin-left: 0; }
@@ -6939,6 +7147,21 @@
   /* (F16, lot 0) La colonne tient « IfcBuildingElementProxy » (23 caractères à chasse fixe) sans chevaucher le compte. */
   grid-template-columns: 14.5em minmax(0, 1fr);
 }
+/* (LOD-V) Objets reçus dont un vide n'est pas percé : un par ligne, liste bornée en hauteur. */
+.sandbox-planche .planche-ifc-vides ul {
+  max-height: 12em;
+  margin: 4px 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sandbox-planche .planche-ifc-vides li {
+  padding: 4px 0;
+  border-top: 1px solid rgba(27, 77, 66, 0.2);
+}
+.sandbox-planche .planche-ifc-vides small {
+  display: block;
+}
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {
   margin: 0 0 6px;
@@ -7249,6 +7472,9 @@
 .sandbox-planche .planche-versions-ligne small {
   display: block;
   color: #6b7672;
+}
+.sandbox-planche .planche-versions-ligne .planche-versions-sort {
+  color: var(--atelier-attention, #7a5a00);
 }
 .sandbox-planche .planche-versions-choisi .planche-versions-ligne {
   background: #eef4f0;
@@ -10196,6 +10422,104 @@
   font-size: 0.75em;
   opacity: 0.7;
 }
+/* F07.R-b : à 390 px, les tableaux et le lot d'étage défilent dans le panneau au lieu d'être coupés. */
+.sandbox-planche .planche-volume,
+.sandbox-planche .planche-murs-scan {
+  overflow-x: auto;
+}
+.sandbox-planche .planche-murs-scan fieldset {
+  min-width: 0;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+  width: 38%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+/* Téléphone : chaque libellé sur sa ligne, son champ dessous sur toute la largeur. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-table-reglages tbody,
+  .sandbox-planche .planche-table-reglages tr,
+  .sandbox-planche .planche-table-reglages td {
+    display: block;
+  }
+  .sandbox-planche .planche-table-reglages tr {
+    padding-block: 0.2rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-reglages td {
+    width: auto;
+    padding-block: 0.1rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-table-blocs,
+  .sandbox-planche .planche-table-blocs tbody {
+    display: block;
+  }
+  .sandbox-planche .planche-table-blocs thead,
+  .sandbox-planche .planche-table-blocs td:empty {
+    display: none;
+  }
+  .sandbox-planche .planche-table-blocs tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.2rem 0.6rem;
+    padding: 0.4rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-blocs td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .sandbox-planche .planche-table-blocs td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .sandbox-planche .planche-table-blocs .planche-murs-scan-etat {
+    grid-column: 1 / -1;
+  }
+  .sandbox-planche .planche-table-blocs td[data-libelle]::before {
+    display: block;
+    color: var(--atelier-doux);
+    font-size: 0.72rem;
+    content: attr(data-libelle);
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tbody,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tr,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tbody,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tr,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs th,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    display: block;
+    width: auto;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td {
+    padding-block: 0.15rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+    width: auto;
+  }
+}
+.sandbox-planche .planche-murs-scan fieldset li {
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-murs-scan:focus {
   outline: none;
 }
@@ -10473,6 +10797,60 @@
 }
 .sandbox-planche .planche-garde-corps-actions {
   margin: 0.5rem 0 0.25rem;
+}
+/* Profil le long d'un chemin (F07, lot 7) : libellé et valeur alignés ; au téléphone, le libellé au-dessus. */
+.sandbox-planche .planche-profil-chemin p {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-profil-chemin-champs {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+.sandbox-planche .planche-profil-chemin-champs > p {
+  margin: 0;
+}
+.sandbox-planche .planche-profil-chemin-champs > label {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  align-items: center;
+}
+.sandbox-planche .planche-profil-chemin-champs > button {
+  justify-self: start;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-champ-unite {
+  width: 5.2rem;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ select {
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ .planche-champ-unite > input {
+  width: 100%;
+  padding-right: 1.5rem;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profil-chemin-champs > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ {
+    display: grid;
+    flex-basis: 100%;
+    justify-items: start;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > select,
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > .planche-champ-unite {
+    width: 100%;
+  }
 }
 /* Rampe (famille F07, lot 3, point 94 ; maquettes f07-lot3a-trace.png et f07-lot3b-rouverte.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="rampe"] {

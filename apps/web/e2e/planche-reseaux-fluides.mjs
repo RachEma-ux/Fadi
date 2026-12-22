@@ -78,7 +78,7 @@ try {
     assert.match(await panel.locator("article").first().innerText(),langue==="fr"?/0 conduit · 0 m/:/0 conduits · 0 m/);
     const enTete=page.locator("[data-planche-panneau=reseaux-electriques] > header");
     assert.equal(await enTete.locator("[data-planche-panneau-raccourci]").count(),0,"Le raccourci reste dans l'info-bulle");
-    assert.match(await enTete.locator("h3").getAttribute("title"),/B, (Maj|Shift)\+/);
+    assert.match(await enTete.getAttribute("title"),/B, (Maj|Shift)\+/);
     const [a,b,c]=f.equipements[0].ports;
     const pas=()=>page.evaluate(()=>window.fadiPlanche.pas());
     const avant=await pas();

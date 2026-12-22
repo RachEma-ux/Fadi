@@ -1,5 +1,5 @@
 /** Relecture de l’identité, du niveau et du corps d’un objet écrit par la Planche. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdNiveau } from "./echanges-ifc.js";
 import type { Id } from "./geometrie-libre.js";
 import {
   type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, identiteAmbigue, lireStep, nombreDe, refDe, refsDe, texteDe,
@@ -14,7 +14,7 @@ export interface DemandeQualificationIfc {
   readonly occurrenceId: Id;
   readonly globalId: string;
   readonly classe: string;
-  readonly niveau: { readonly id: Id; readonly altitude: number } | null;
+  readonly niveau: { readonly id: Id; readonly altitude: number; readonly ifc?: { readonly globalId: string } | undefined } | null;
 }
 
 export interface ObjetIfcQualificationRelu {
@@ -195,7 +195,7 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
       return { ...etat, ok: false, motif: "niveau-non-resolu" };
     }
 
-    const niveauGlobalId = guidIfc(`niveau|${niveau.id}`);
+    const niveauGlobalId = globalIdNiveau(niveau);
     const etage = step?.parGuid.get(niveauGlobalId);
     const parents = objetConcordant ? step?.contenances.get(objetConcordant.id) : undefined;
     if (step && (step.fichier.ambiguites?.globalIds.has(niveauGlobalId)

@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -648,6 +648,7 @@ export class VuePlanche {
   /** (Cas 2, lot 1) Précision d'affichage (préférence de l'appareil) et séparateur décimal des cotes. */
   private precisionCotes = 2;
   private separateurCotes: "." | "," = ",";
+  private zeroCotes: ZeroProjet | undefined;
   /** Échelle (m par pixel) à laquelle les annotations ont été construites : extrémités et cotes courtes en dépendent. */
   private pasAnnotations = 0;
   private visiteActive = false;
@@ -1305,7 +1306,7 @@ export class VuePlanche {
   }
 
   /** (F06, lot 3) Surligne les arêtes en défaut d'un solide par motif (repère monde) ; `null` efface le surlignage. */
-  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null): void {
+  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null, courante?: readonly [Vec3, Vec3]): void {
     vider(this.groupeSolide);
     if (d) {
       for (const motif of Object.keys(COULEURS_SOLIDE) as MotifSurlignageSolide[]) {
@@ -1321,7 +1322,20 @@ export class VuePlanche {
         this.groupeSolide.add(l);
       }
     }
+    if (courante) {
+      const geo = new THREE.BufferGeometry().setFromPoints(courante.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false }));
+      l.renderOrder = 5;
+      l.name = "defaut-volume-courant";
+      this.groupeSolide.add(l);
+    }
     this.rendre();
+  }
+
+  /** Coordonnées réellement posées dans le canevas (recette F04.3). */
+  defautVolumeCourantAffiche(): readonly number[] | null {
+    const ligne = this.groupeSolide.children.find(x => x.name === "defaut-volume-courant") as THREE.LineSegments | undefined;
+    return ligne ? Array.from(ligne.geometry.getAttribute("position").array) : null;
   }
 
   /** Nombre de segments surlignés par motif du diagnostic de solide (recette). */
@@ -2791,10 +2805,10 @@ export class VuePlanche {
       if (baliseMasquee(modele, c.balise)) continue;
       const cotes = c.genre === "lineaire" || c.genre === "pente" ? c.sommets ?? [] : c.genre === "niveau" && c.sommet ? [c.sommet] : [];
       if (!coteAffichee(affiche!, c.chemin, cotes)) continue;
-      const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes);
+      const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes, undefined, this.zeroCotes);
       if (!d) continue;
       const vraie = reel.annotations?.cotes[c.id];
-      const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes) ?? d;
+      const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes, undefined, this.zeroCotes) ?? d;
       const groupe = etages ? groupeDeLaCote(etages, eclate!.etat, c.id) ?? undefined : undefined;
       const debut = this.groupeAnnotations.children.length;
       const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
@@ -3921,6 +3935,17 @@ export class VuePlanche {
     if (Math.abs(pas / this.pasAnnotations - 1) < 0.2) return;
     this.majAnnotations(m, this.cleSelection ? this.cleSelection.split("|") : []);
     this.rendre();
+  }
+
+  /** ±0,00 du projet (hors du modèle) : les cotes d'altitude posées à la main le lisent. */
+  majZeroCotes(zero: ZeroProjet): void {
+    const z = this.zeroCotes;
+    if (z && z.altitude === zero.altitude && z.systemeVertical === zero.systemeVertical && z.statut === zero.statut) return;
+    this.zeroCotes = zero;
+    if (this.modele) {
+      this.majAnnotations(this.modele, this.cleSelection ? this.cleSelection.split("|") : []);
+      this.rendre();
+    }
   }
 
   /** (Cas 2, lot 1) Précision d'affichage et séparateur des valeurs de cote. */

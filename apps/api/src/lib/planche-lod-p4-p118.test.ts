@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { exporterIfc, guidIfc as guidAtelier, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
-  SCHEMAS_IFC, enumDe, exporterIfcStructure, guidIfc, importerIfcStructure, lireIfcStructure, lireStep,
+  SCHEMAS_IFC, enumDe, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireStep,
   modeleVide, qualifierNiveauxIfc, refDe, refsDe, texteDe,
 } from "@parcours/sandbox-planche-model";
 
@@ -107,7 +107,7 @@ function repeterDefinition(contenu: string, type: string, guid: string) {
   return contenu.slice(0, fin) + contenu.slice(debut);
 }
 
-it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conservation prouvée au réexport", schema => {
+it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales et six GlobalId d'étage gardés au réexport, sans datum", schema => {
   const options = { schema, georef: false, reference: null, nom: exemple.piece, maintenant: new Date(horodatage) };
   const premier = exporterIfcStructure(exemple.modele, options);
   const lecture = lireIfcStructure(premier.contenu);
@@ -118,13 +118,14 @@ it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conserv
   const guids = new Set(lecture.etages.map(e => e.globalId));
   assert.equal(guids.size, 6);
   for (const { sourceId } of exemple.preuves) {
-    assert(!guids.has(guidAtelier(`${exemple.piece}|niveau|${sourceId}`)));
+    // Q15 : la Planche écrit le GlobalId de l'étage source, jamais un identifiant de rechange.
+    assert(guids.has(guidAtelier(`${exemple.piece}|niveau|${sourceId}`)));
   }
   const relus = [...lireStep(second.contenu).entites.values()].filter(e => e.type === "IFCBUILDINGSTOREY")
     .map(e => texteDe(e.args[0]));
   assert.equal(relus.length, 6);
   assert.equal(new Set(relus).size, 6);
-  assert(relus.every(g => g && !guids.has(g)));
+  assert(relus.every(g => g && guids.has(g)));
 
   const rapport = qualifierNiveauxIfc({ ...exemple, schema, contenu: premier.contenu, reexport: { modele, contenu: second.contenu } });
   expect(rapport.acceptationP118).toBe("NE");
@@ -132,10 +133,11 @@ it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conserv
   expect(new Set(rapport.lignes.map(l => l.globalIdReexport)).size).toBe(6);
   for (const { sourceId, niveauId, altitude } of exemple.preuves) {
     const ligne = rapport.lignes.find(l => l.sourceId === sourceId);
-    expect(ligne).toMatchObject({ niveauId, altitudeLocaleMetres: altitude, datumVertical: null, globalId: guidIfc(`niveau|${niveauId}`),
+    expect(ligne).toMatchObject({ niveauId, altitudeLocaleMetres: altitude, datumVertical: null, globalId: guidAtelier(`${exemple.piece}|niveau|${sourceId}`),
       identite: true, zLocal: true, zLocalReexport: true, unite: true, elevation: true, placement: true, datum: false, conserve: false });
     expect(relus).toContain(ligne?.globalIdReexport);
-    expect(ligne?.globalIdReexport).not.toBe(ligne?.globalId);
+    expect(ligne?.globalIdReexport).toBe(ligne?.globalId);
+    // La conservation LOD-P4 exige aussi le même identifiant interne, que chaque import attribue à neuf.
     expect(ligne?.motifs).toEqual(expect.arrayContaining(["datum-absent", "identite-non-conservee"]));
   }
 

@@ -3,7 +3,7 @@ import type { StudioArchitectureItem } from "./architecture/types.js";
 
 /**
  * Vue par niveau (lot W3-B, X.1-04) : document **dérivé** (jamais enregistré) qui ne garde, parmi les objets rattachables
- * (murs et leurs ouvertures, échelles, poteaux, poutres, dalles, occurrences de composants), que ceux d'un niveau — ou
+ * (murs et leurs ouvertures, échelles, poteaux, poutres, dalles, occurrences de composants, formes et ouvrages rattachés), que ceux d'un niveau — ou
  * ceux qui n'ont aucun niveau (`STUDIO_SANS_NIVEAU`). Plan et vue 3D l'affichent tel quel ; les commandes continuent de
  * s'appliquer au document entier (mêmes identifiants).
  *
@@ -27,6 +27,8 @@ export function studioMembresNiveau(doc: StudioDocument, filtre: StudioFiltreNiv
     if (garde(x.niveauId)) out.add(x.id);
   }
   for (const o of doc.occurrences ?? []) if (garde(o.niveauId)) out.add(o.id);
+  // Formes et ouvrages : seulement ceux qui ont un niveau ; sans niveau, ils restent de la géométrie libre.
+  for (const s of doc.subdivisions ?? []) if (s.niveauId !== undefined && garde(s.niveauId)) out.add(s.id);
   return out;
 }
 
@@ -39,8 +41,9 @@ export function studioVueNiveau(document: StudioDocument, filtre: StudioFiltreNi
   const architecture = (doc.architecture ?? []).filter((x) => membres.has(x.id));
   const occurrences = (doc.occurrences ?? []).filter((o) => membres.has(o.id));
   const objects = masquer ? [] : doc.objects;
+  const subdivisions = (doc.subdivisions ?? []).filter((s) => (s.niveauId === undefined ? !masquer : membres.has(s.id)));
   // Surfaces de subdivision gardées (IP-1a) : leur apparence et leurs propriétés restent dans la vue par niveau.
-  const presents = new Set<string>([...objects.map((o) => o.id), ...architecture.map((a) => a.id), ...occurrences.map((o) => o.id), ...(masquer ? [] : [...(doc.solides ?? []), ...(doc.subdivisions ?? [])].map((s) => s.id))]);
+  const presents = new Set<string>([...objects.map((o) => o.id), ...architecture.map((a) => a.id), ...occurrences.map((o) => o.id), ...(masquer ? [] : (doc.solides ?? []).map((s) => s.id)), ...subdivisions.map((s) => s.id)]);
   const lien = (l: { objectId: string } | null | undefined) => !l || presents.has(l.objectId);
   // Une cote libre est de la géométrie libre ; une cote liée suit les objets qu'elle désigne.
   const archi = new Set(architecture.map((a) => a.id));
@@ -51,7 +54,6 @@ export function studioVueNiveau(document: StudioDocument, filtre: StudioFiltreNi
   const exacts = masquer ? [] : doc.exacts ?? [];
   // Surfaces libres (X.1-05) : géométrie libre, sans niveau.
   const surfaces = masquer ? [] : doc.surfaces ?? [];
-  const subdivisions = masquer ? [] : doc.subdivisions ?? [];
   const cotesFaces = masquer ? [] : doc.cotesFaces ?? [];
   const graphismes = masquer ? [] : doc.graphismes ?? [];
   const proprietes = (doc.proprietes ?? []).filter((p) => presents.has(p.cibleId));

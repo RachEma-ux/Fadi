@@ -388,6 +388,8 @@ export interface MailleLueOsm {
   readonly etat: "lue" | "non-evaluee";
   readonly motif: string | null;
   readonly lueLe: string | null;
+  /** Dernière tentative de lecture : « Quota du jour » ne vaut que pour le jour (UTC) de cette tentative. */
+  readonly tenteeLe?: string | null;
   readonly baseOsm: string | null;
   /** Empreinte de la fiche de connecteur en vigueur à la lecture de la maille. */
   readonly ficheEmpreinte?: string | null;
@@ -397,6 +399,13 @@ export interface MailleLueOsm {
 export type ReponseObjetsOsm =
   | { readonly statut: 200; readonly corps: Record<string, unknown> }
   | { readonly statut: 400 | 404 | 409 | 413; readonly code: string; readonly message: string; readonly extra: Record<string, unknown> };
+
+/** Motif gardé avec une maille, tant qu'il est vrai : le quota se renouvelle à minuit UTC, comme son décompte. */
+function motifEnVigueur(m: MailleLueOsm | undefined, maintenant: Date): string {
+  if (!m?.motif) return MOTIFS_OSM.nonLue;
+  if (m.motif === MOTIFS_OSM.budget && m.tenteeLe?.slice(0, 10) !== maintenant.toISOString().slice(0, 10)) return MOTIFS_OSM.nonLue;
+  return m.motif;
+}
 
 /**
  * Objets d'une emprise retenus par le filtre, arrêtés à `max` + 1 : au-delà, `auDela` sans aucun objet (rien n'est
@@ -444,7 +453,7 @@ export function selectionObjetsOsm(couche: CoucheOsm, version: string, emprise: 
       message: aLire.length > 1
         ? `Contexte OpenStreetMap non évalué sur ${aLire.length} zones de l'emprise : lisez-les d'abord dans GeoData (${aLire.join(", ")}).`
         : `Contexte OpenStreetMap non évalué sur 1 zone de l'emprise : lisez-la d'abord dans GeoData (${aLire.join(", ")}).`,
-      extra: { mailles: aLire.map((m) => ({ maille: m, emprise: empriseMaille(m), motif: stock.find((s) => s.maille === m)?.motif ?? MOTIFS_OSM.nonLue })) },
+      extra: { mailles: aLire.map((m) => ({ maille: m, emprise: empriseMaille(m), motif: motifEnVigueur(stock.find((s) => s.maille === m), maintenant) })) },
     };
   }
   return { statut: 200, ...objetsOsmRetenus(lues, emprise, filtre, max), lues };

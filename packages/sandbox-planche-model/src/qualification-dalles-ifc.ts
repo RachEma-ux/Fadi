@@ -312,7 +312,7 @@ export function creerReleveDallesIfc(modele: Modele, options: OptionsExportIfcSt
     const globalId = occ.ifc?.globalId ?? guidIfc(`objet|${occ.id}`);
     const niveau = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : undefined;
     parGlobalId.set(globalId, parGlobalId.has(globalId) ? null : {
-      occurrenceId: occ.id, niveau: niveau ? { id: niveau.id, altitude: niveau.altitude } : null,
+      occurrenceId: occ.id, niveau: niveau ? { id: niveau.id, altitude: niveau.altitude, ifc: niveau.ifc } : null,
     });
   }
 
@@ -326,7 +326,7 @@ export function creerReleveDallesIfc(modele: Modele, options: OptionsExportIfcSt
         aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, motifsHote: [],
         motifs: ["lien-ifc-non-concordant"], trous: [], schemaIfc };
     }
-    return { ...qualifierDalleIfc(lecteur, demande, preuve), schemaIfc };
+    return { ...qualifierDalleIfc(lecteur, { ...demande, niveau: ecriture.niveau }, preuve), schemaIfc };
   }
 
   return { contenu: ecrit.contenu, globalIds: ecrit.globalIds, qualifier };

@@ -1,5 +1,5 @@
 /** LOD-P7. Qualification en lecture seule des espaces IFC et des locaux de la Planche. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { sha256Hex } from "./empreinte.js";
 import { modeleVide, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, candidatGlobalIdStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
@@ -177,6 +177,7 @@ function relirePlanche({ modele, version, emission }: EtatLocauxIfc) {
   const locaux = locauxTries(modele);
   if (!step?.metrique || step.schema !== options.schema || step.nombre !== locaux.length) return null;
   const niveaux = niveauxTries(modele);
+  const globalIds = globalIdsNiveaux(niveaux);
   return locaux.map(local => {
     const motifs: string[] = ["surface-non-declaree"];
     const guid = guidIfc(`local|${local.id}`);
@@ -192,7 +193,7 @@ function relirePlanche({ modele, version, emission }: EtatLocauxIfc) {
     // Même tolérance que mesurerLocal. Plusieurs niveaux candidats rendent le lien ambigu.
     const z = mesure.altitude;
     const candidat = z === null ? undefined : unique(niveaux.filter(n => Math.abs(n.altitude - z) <= 1e-3));
-    const etage = candidat && espace && step.etage(espace, guidIfc(`niveau|${candidat.id}`), motifs);
+    const etage = candidat && espace && step.etage(espace, globalIds.get(candidat.id) ?? "", motifs);
     const niveauId = candidat && etage && nombreDe(etage.args[9]) === coordonneeIfcPlanche(candidat.altitude)
       ? candidat.id : null;
     if (niveauId === null) motifs.push("niveau-non-resolu");

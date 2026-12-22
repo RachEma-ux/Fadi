@@ -38,7 +38,12 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 - Le ±0,00 (valeur, système vertical, statut) et le système du point de base changent en un seul pas d'historique :
   Annuler et Rétablir rendent les deux ensemble. Une altitude sans système déclaré s'affiche « système non évalué » ;
   aucun référentiel (NGF compris) n'est supposé.
-- En session partagée, le ±0,00 est en lecture seule : il n'est pas transmis aux autres participants.
+- En session partagée, le ±0,00 de l'hôte (altitude, système vertical, statut) est transmis à l'ouverture, puis figé pour
+  tous (`sandbox_sessions_dessin.zero`, migration 0131). Une session plus ancienne rend « non transmis », jamais 0. Un
+  import IFC ou une fiche de calage n'y change pas le système vertical : la valeur du fichier est écartée et le message le dit.
+- Le point de base et l'Emplacement font partie du dessin : les invités les reçoivent, et l'hôte en est prévenu avant
+  d'ouvrir. La position d'un site rattaché n'est pas transmise : sans point de base, l'export de l'invité n'est pas
+  géoréférencé et le contrôle avant émission le dit.
 - Une cote d'altitude posée à la main lit l'altitude de l'Emplacement, enregistrée sans système vertical : elle dit
   toujours « système non évalué », même quand le ±0,00 du projet a un système déclaré.
 - IFC2X3 exige un historique (IfcOwnerHistory) : application « Fadi Planche », personne « Non renseigné ».

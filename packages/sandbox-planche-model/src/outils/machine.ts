@@ -359,6 +359,8 @@ export interface ContexteOutil {
   readonly parametresMenuiserie?: import("../menuiseries-generees.js").ParametresMenuiserie;
   /** (Famille F07, lot 6) Sol et plinthe saisis dans la barre de l'outil Sol et plinthes. */
   readonly parametresSolPlinthes?: import("../sols-plinthes.js").ParametresSolPlinthes;
+  /** (Famille F07, lot 7, point 110) Barre de l'outil Profil le long d'un chemin. */
+  readonly parametresProfilChemin?: import("./profil-chemin.js").ParametresOutilProfilChemin;
   readonly parametresToiture?: import("../toitures.js").ParametresToiture;
   /** L'interface demande une validation explicite après l'aperçu même pour une toiture plate. */
   readonly apercuToitureExplicite?: boolean;

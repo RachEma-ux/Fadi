@@ -26,7 +26,7 @@ function aplatirReference(m: Modele): Map<Id, string> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.profilsChemin ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
     }
     if (a.repere) r.set("repere", JSON.stringify(a.repere));
@@ -174,6 +174,25 @@ describe("rapport par segments : identique à l'ancien calcul", () => {
     expect(suivi.modele).not.toBe(d.modele);
     memes(d.modele, suivi.modele, "suivi");
     memes(m, suivi.modele, "avant → suivi");
+  });
+});
+
+describe("familles d'annotations : le calcul par segments lit les mêmes que le calcul complet", () => {
+  it("une entrée ajoutée dans chaque famille est vue par les deux calculs, et par la référence", () => {
+    const { enregistrements, uniques } = differencesPourTest.familles;
+    const base = modifierAnnotations(ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele, (a, id) => { const i = id("g"); (a.guides as Record<string, unknown>)[i] = { id: i }; }).modele;
+    const toutes: Record<string, unknown> = {};
+    for (const n of enregistrements) toutes[n] = { [`id-${n}`]: { n } };
+    for (const n of uniques) toutes[n] = { valeur: n };
+    // Famille inconnue des deux listes : si `aplatir` la lisait, le calcul complet la verrait et pas l'autre.
+    const avec = { ...base, annotations: { ...base.annotations!, ...toutes, imagesVariation: { "id-imagesVariation": { n: 1 } } } } as unknown as Modele;
+    const attendu = differencesReference(base, avec);
+    expect(differencesPourTest.completes(base, avec)).toEqual(attendu);
+    expect(differencesPourTest.parSegments(base, avec)).toEqual(attendu);
+    expect(new Set(attendu.crees)).toEqual(new Set([...enregistrements.map((n) => `id-${n}`), ...uniques]));
+    // La liste de la référence (ancien calcul recopié) ne lit pas d'autre famille que celles rangées.
+    const plein = { ...avec, annotations: Object.fromEntries(Object.keys(avec.annotations!).map((k) => [k, (avec.annotations as unknown as Record<string, unknown>)[k]])) } as unknown as Modele;
+    expect([...aplatirReference(plein).keys()].filter((id) => id.startsWith("id-") || uniques.includes(id as never)).sort()).toEqual([...enregistrements.map((n) => `id-${n}`), ...uniques].sort());
   });
 });
 

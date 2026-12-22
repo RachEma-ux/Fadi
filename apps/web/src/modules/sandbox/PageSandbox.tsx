@@ -47,7 +47,7 @@ export function PageSandbox({ compteImagesBlender = null }: { readonly compteIma
     <div className="sandbox-page" data-sandbox-page>
       <nav className="sandbox-page-fil" aria-label="Fil d’Ariane Studio">
         <Link to="/studio" data-sandbox-fil-studio>Studio</Link>
-        <span> / <Link to="/studio/console" translate="no" data-sandbox-fil-console>Console</Link> / {nomPlanche === null ? <span aria-current="page">{LIBELLE_SANDBOX}</span> : <><Link to="/sandbox" data-sandbox-fil-sandbox>{LIBELLE_SANDBOX}</Link> / <span className="sandbox-page-fil-planche" aria-current="page" title={nomPlanche} data-sandbox-fil-planche>{nomPlanche}</span></>}</span>
+        <span> / <Link to="/studio/console" translate="no" data-sandbox-fil-console>Console</Link> / {nomPlanche === null ? <span aria-current="page">{LIBELLE_SANDBOX}</span> : <><Link to="/sandbox" data-sandbox-fil-sandbox>{LIBELLE_SANDBOX}</Link> / <span className="sandbox-page-fil-planche" aria-current="page" translate="no" title={nomPlanche} data-sandbox-fil-planche>{nomPlanche}</span></>}</span>
       </nav>
       <section className="sandbox-page-contenu" data-sandbox-contenu>
         <h1 className="sr-only"><span translate="no">00 {LIBELLE_SANDBOX}</span></h1>
