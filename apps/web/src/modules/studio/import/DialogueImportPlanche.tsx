@@ -11,9 +11,10 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  avecElementsCoches, dateCourte, libelleCopierAussi, libelleLigne, libelleOrigine, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, nomsAVerifier, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
+  avecElementsCoches, dateCourte, importInterrompu, libelleCopierAussi, libelleLigne, libelleOrigine, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, nomsAVerifier, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
   type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte, type ElementsAVerifier,
 } from "./planche-client";
+import type { PlancheAMettreAJour } from "./maj-planche-client";
 import "./import-dxf.css";
 import "../planche2d/planche2d.css";
 import "./import-planche.css";
@@ -27,9 +28,12 @@ export interface DialogueImportPlancheProps {
   /** Reçoit le lot ; rend un message si rien n'est entré. */
   surAjouter: (commandes: StudioCommand[], resultat: ImportPret) => string | null | Promise<string | null>;
   surFermer: () => void;
+  /** Mise à jour d'une copie déjà présente (IP-2) : Planches plus récentes, et la boîte qui prend la place du refus. */
+  misesAJour?: readonly PlancheAMettreAJour[];
+  miseAJour?: (plancheId: string) => ReactNode;
 }
 
-export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjouter, surFermer }: DialogueImportPlancheProps) {
+export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjouter, surFermer, misesAJour = [], miseAJour }: DialogueImportPlancheProps) {
   const liste = useQuery({ queryKey: ["studio-planches"], queryFn: lirePlanches, staleTime: 0, gcTime: 0, retry: 1, refetchOnWindowFocus: "always" });
   const planches = liste.data?.planches ?? [];
   const [choix, setChoix] = useState<string | null>(null);
@@ -43,8 +47,10 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
   const [coche, setCoche] = useState<string | null>(null);
   const r = lecture.data;
   const deja = doc && choisie ? sourcesPlanche(doc).find((s) => s.planche?.id === choisie.id) : undefined;
+  const interrompu = !!doc && !deja && r?.statut === "pret" && importInterrompu(doc, [...r.commandes, ...(r.aVerifier?.commandes ?? [])]);
+  const maj = (deja || interrompu) && misesAJour.some((p) => p.id === choisie?.id) ? miseAJour?.(choisie!.id) : undefined;
   const retenu = r?.statut === "pret" ? avecElementsCoches(r, coche === choisie?.id) : undefined;
-  const pret = !!retenu?.objets && !deja && modifiable;
+  const pret = !!retenu?.objets && !deja && !interrompu && modifiable;
   async function ajouter() {
     if (!retenu || !pret || enCours) return;
     setEnCours(true); setRefus("");
@@ -67,8 +73,10 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
         {choisie && lecture.isPending && <div className="studio-import-en-cours" role="status"><progress aria-label="Lecture de la Planche en cours" /><span>Lecture de la Planche…</span></div>}
         {lecture.isError && <p role="alert">Cette Planche n’a pas pu être lue. <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
         {r?.statut === "refuse" && <Message alerte={r.motif}><b>Rien à importer.</b> <span>{MESSAGES_REFUS_PLANCHE[r.motif]}</span>{doc && <> <span>La variante reste inchangée.</span></>}</Message>}
-        {deja && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}
-        {r?.statut === "pret" && !deja && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={retenu!.bilan} />
+        {maj && <><h3 className="studio-import-titre">{interrompu ? "Terminer l’import" : "Mettre à jour depuis la Planche"}</h3>{maj}</>}
+        {deja && !maj && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}
+        {interrompu && !maj && <Message alerte="interrompu"><b>Import interrompu.</b> <span>Une partie de cette Planche est déjà dans la variante. Revenez à la révision précédente ou créez une étude.</span></Message>}
+        {r?.statut === "pret" && !deja && !interrompu && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={retenu!.bilan} />
           {r.aVerifier && <label className="studio-import-verifier" data-studio-import-planche-verifier={r.aVerifier.nombre}>
             <input type="checkbox" checked={coche === choisie?.id} disabled={enCours || !modifiable} onChange={(e) => setCoche(e.target.checked ? choisie!.id : null)} />
             <ElementsSansClasse v={r.aVerifier} />
@@ -76,9 +84,9 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
           {!r.aVerifier && <p className="studio-dialogue-aide" data-studio-import-planche-site>Un terrain ou une limite redessiné à la main n’est pas reconnu et sera copié.</p>}</>}
         {!modifiable && <p role="status">Lecture seule : l’import est indisponible.</p>}
         {refus && <Message alerte="echec">{refus}</Message>}
-        <div className="studio-import-actions">
+        {!maj && <div className="studio-import-actions">
           <button type="button" className="studio-bouton-principal" disabled={!pret || enCours} onClick={() => void ajouter()} data-studio-import-planche-ajouter><Icon name="studio-import-planche" size={18} />{enCours ? "Import en cours…" : action}</button>
-        </div>
+        </div>}
       </div>
     </Dialogue>
   );
@@ -105,9 +113,17 @@ export function BilanPlanche({ bilan }: { bilan: BilanImport }) {
 }
 const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ? null : <>, <span>{`écart total ${ligne.ecart.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} m³`}</span></>);
 
-/** Ligne « Source » des quatre domaines : d'où vient la copie et de quand elle date. */
-export function SourcePlanche({ doc }: { doc: StudioDocument }) {
-  return <>{sourcesPlanche(doc).map((s) => <p key={s.id} className="studio-source-planche" data-studio-source-planche={s.planche?.id}>
-    <Icon name="studio-import-planche" size={16} /><span><b>Source : Planche</b> <span translate="no">{s.nomFichier}</span></span><span>{`copie du ${dateCourte(s.recuLe)}`}</span>
+/**
+ * Ligne « Source » des quatre domaines : d'où vient la copie et de quand elle date. « Mettre à jour » n'est montré que si la
+ * Planche a une version plus récente, à son propriétaire. Un import interrompu se signale au même endroit, avec « Terminer l’import ».
+ */
+export function SourcePlanche({ doc, misesAJour = [], surMettreAJour }: { doc: StudioDocument; misesAJour?: readonly PlancheAMettreAJour[]; surMettreAJour?: (plancheId: string) => void }) {
+  const sources = sourcesPlanche(doc);
+  return <>{misesAJour.filter((p) => p.interrompu && !sources.some((s) => s.planche?.id === p.id)).map((p) => <p key={p.id} className="studio-source-planche" data-studio-source-interrompue={p.id}>
+    <Icon name="info" size={16} /><span><b>Import interrompu :</b> <span translate="no">{p.nom.trim() || NOM_PLANCHE_VIDE}</span></span><span>une partie manque</span>
+    {surMettreAJour && <button type="button" onClick={() => surMettreAJour(p.id)} data-studio-source-maj><Icon name="studio-planche-maj" size={16} />Terminer l’import</button>}
+  </p>)}{sources.map((s) => <p key={s.id} className="studio-source-planche" data-studio-source-planche={s.planche?.id}>
+    <Icon name="studio-import-planche" size={16} /><span><b>Source : Planche</b> <span translate="no">{s.nomFichier}</span></span><span><span>copie du</span> <span translate="no">{dateCourte(s.recuLe)}</span></span>
+    {surMettreAJour && misesAJour.some((p) => p.id === s.planche?.id) && <button type="button" onClick={() => surMettreAJour(s.planche!.id)} data-studio-source-maj><Icon name="studio-planche-maj" size={16} />Mettre à jour</button>}
   </p>)}</>;
 }

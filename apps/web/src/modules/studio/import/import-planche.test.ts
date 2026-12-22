@@ -62,7 +62,7 @@ describe("Importer depuis la Planche", () => {
     expect(doc.sources?.[0]).toMatchObject({ format: "planche", nomFichier: "Maison", planche: { id: "p1", version: 3 } });
     const html = renderToStaticMarkup(createElement(SourcePlanche, { doc }));
     expect(html).toContain("Source : Planche</b> <span translate=\"no\">Maison");
-    expect(html).toContain("copie du 22 déc. 2026");
+    expect(html.replace(/<[^>]+>/g, "")).toContain("copie du 22 déc. 2026");
     expect(html).not.toContain("Mettre à jour");
     expect(renderToStaticMarkup(createElement(SourcePlanche, { doc: newStudioDocument("d") }))).toBe("");
   });
