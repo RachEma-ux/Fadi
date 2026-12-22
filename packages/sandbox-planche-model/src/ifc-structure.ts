@@ -13,6 +13,8 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
+import { estIfcRoot } from "./ifc-root.js";
+import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
@@ -83,7 +85,7 @@ export interface ObjetIfcStructure {
   readonly triangles: readonly number[];
 }
 
-export interface LectureIfcStructure {
+export interface LectureIfcStructure extends ToituresLues {
   readonly schema: string | null;
   /** Mètres par unité de longueur du fichier. */
   readonly echelle: number;
@@ -150,7 +152,8 @@ export function texteIfcDe(donnees: string | Uint8Array): string {
 const FACTEURS: Readonly<Record<string, number>> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
 
 export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStructure {
-  const f = lireStep(texteIfcDe(donnees));
+  const contenu = texteIfcDe(donnees);
+  const f = lireStep(contenu);
   const E = f.entites;
   const get = (id: number | null): EntiteIfcStep | undefined => (id === null ? undefined : E.get(id));
   const parType = (t: string) => [...E.values()].filter((e) => e.type === t);
@@ -490,7 +493,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
   }
 
-  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches() };
+  return { ...lireToitures(contenu, f, objets), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches() };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -515,6 +518,7 @@ export interface ChoixImportIfc {
 }
 
 export interface ResultatImportIfcStructure {
+  readonly pertesToitures?: readonly PerteToitureIfc[];
   readonly modele: Modele;
   readonly objets: number;
   readonly niveaux: number;
@@ -595,7 +599,9 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
       pointDeBase = true;
     }
   }
-  return { modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores };
+  const pertes = [...(l.pertesToitures ?? [])];
+  modele = poserToitures(modele, l, r.occurrences, pertes);
+  return { ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -614,6 +620,7 @@ export interface OptionsExportIfcStructure {
 }
 
 export interface ExportIfcStructure {
+  readonly pertesToitures?: readonly PerteToitureIfc[];
   readonly contenu: string;
   readonly nomFichier: string;
   readonly etages: number;
@@ -993,6 +1000,8 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
   const mursParType = new Map<Id, number[]>();
+  const toitures = preparerToitures(m, maillages);
+  const pansEmis = new Map<number, { id: Id; index: number; ligne: (guid: string) => string }>();
   const produits = new Map<Id, number>();
   const poteaux: PoteauIfcAQualifier[] = [];
   for (const mesh of maillages) {
@@ -1033,7 +1042,12 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
     const fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
-    const produit = e(`${classe.toUpperCase()}('${gid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${fin})`);
+    const ligne = (guid: string) => {
+      const roof = classe === "IfcSlab" && toitures.typesRoof.has(mesh.id) && guid === occ?.ifc?.globalId;
+      return `${classe.toUpperCase()}('${guid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${roof ? ",.ROOF." : fin})`;
+    };
+    const produit = e(ligne(gid));
+    if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
     if (occ) produits.set(mesh.id, produit);
     const typeMur = typeDeMur.get(mesh.id);
@@ -1126,7 +1140,10 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
       classifications += ps.length;
     }
   }
-  for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
+  function ecrireContenances() {
+    for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
+  }
+  if (!pansEmis.size) ecrireContenances();
 
   // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
   const locaux = locauxTries(m);
@@ -1177,11 +1194,60 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     }
   }
 
+  // Le parent n'est pas un maillage. Vérifier ses identifiants contre tous les produits,
+  // locaux, propriétés et relations écrits avant de remplacer la contenance des pans.
+  if (pansEmis.size) {
+    const reserves = new Set([...contenus.keys()].map(s => guidIfc(`contient|${s}`)));
+    for (const [i, ligne] of l.entries()) {
+      if (pansEmis.has(i + 1)) continue;
+      const id = /^#\d+=(\w+)\('([0-9A-Za-z_$]{22})'/.exec(ligne);
+      // Seuls les IfcRoot portent un GlobalId : le premier champ d'une matière, d'un CRS ou d'une source n'en est pas un.
+      if (id && estIfcRoot(id[1]!)) reserves.add(id[2]!);
+    }
+    const renouvellement = new Set<Id>();
+    for (const [ref, pan] of pansEmis) {
+      const gid = globalIds[pan.index]!;
+      const original = m.racine.occurrences[pan.id]!.ifc!.globalId;
+      if (reserves.has(gid)) {
+        let essai = 0;
+        let nouveau: string;
+        do nouveau = guidIfc(`objet|${pan.id}|pan|${essai++}`); while (reserves.has(nouveau) || vus.has(nouveau));
+        globalIds[pan.index] = nouveau;
+        l[ref - 1] = `#${ref}=${pan.ligne(nouveau)};`;
+        if (gid === original) renouveles++;
+      }
+      if (globalIds[pan.index] !== original) {
+        renouvellement.add(pan.id);
+        toitures.pertes.push({ pan: original, toit: null, motif: "identite-pan-renouvelee" });
+      }
+      reserves.add(globalIds[pan.index]!);
+    }
+    const agreges = new Set<number>();
+    for (const { lien, niveau, pans } of toitures.groupes) {
+      const st = etage.get(niveau);
+      const enfants = pans.map(id => produits.get(id));
+      if (st === undefined || reserves.has(lien.toit) || reserves.has(lien.relation)
+        || pans.some(id => renouvellement.has(id)) || enfants.some(id => !id)) {
+        toitures.pertes.push({ pan: null, toit: lien.toit, motif: "agregation-non-concordante" });
+        continue;
+      }
+      const pl = e(`IFCLOCALPLACEMENT(#${placementEtage.get(niveau)},#${axes})`);
+      const type = typeToitIfc(lien.type, ifc2x3);
+      const nom = lien.nom === null ? "$" : chaineIfc(lien.nom);
+      const parent = e(`IFCROOF('${lien.toit}',${hist},${nom},$,$,#${pl},$,$,${type})`);
+      e(`IFCRELAGGREGATES('${lien.relation}',${hist},$,$,#${parent},(#${enfants.join(",#")}))`);
+      for (const enfant of enfants) agreges.add(enfant!);
+      contenus.get(st)!.push(parent);
+    }
+    for (const [st, ids] of contenus) contenus.set(st, ids.filter(id => !agreges.has(id)));
+    ecrireContenances();
+  }
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
   const poteauxQualifies = poteaux.length
     ? qualifierPoteauxIfc(m, contenu, poteaux, o.qualificationPoteaux, lireIfcStructure)
     : undefined;
   return {
+    ...(toitures.pertes.length ? { pertesToitures: toitures.pertes } : {}),
     contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
