@@ -7,6 +7,9 @@ import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { gabarit as gabaritValeurs } from "./gabarit";
+import { resumeConventions, resumeEtude, resumeEtudes, resumeRevisions } from "./resumes-sections";
+import { useSection } from "./sections-etude";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetAffiche, projetsRattachables, revisionDuRattachement, saisieDeDocument,
   type ProjetRattachable, type SaisieCadre,
@@ -169,16 +172,28 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
   );
 }
 
-export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; rattachement: Rattachement }) {
+const AUCUN_REFUS: ReadonlySet<string> = new Set();
+
+export function FormulaireCadre({ saisie, modifier, rattachement, refus = AUCUN_REFUS }: {
+  saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; rattachement: Rattachement;
+  /** Sections dont l'enregistrement vient d'être refusé : leur manque devient « Bloquant ». */
+  refus?: ReadonlySet<string>;
+}) {
   const champ = <K extends keyof SaisieCadre>(cle: K) => (valeur: SaisieCadre[K]) => modifier({ ...saisie, [cle]: valeur });
   const manquantes = conventionsNonDeclarees(saisie, LANGUE);
   // Le nom accessible de la question vient du seul libellé : une zone de texte montée déjà remplie
   // porterait sinon son contenu dans le texte du label qui l'enveloppe.
   const idQuestion = useId();
+  const sectionEtude = useSection("cadrer-etude");
+  const sectionConventions = useSection("cadrer-conventions");
+  const rEtude = resumeEtude(saisie, refus.has("cadrer-etude"), LANGUE);
+  const rConventions = resumeConventions(saisie, LANGUE);
   return (
     <>
-      <fieldset className="studio-economie-bloc" data-studio-cadre-etude>
-        <legend>{M.etude}</legend>
+      <div className="studio-economie-bloc studio-economie-pliable">
+      <SectionPliee titre={M.etude} resume={rEtude.texte} ton={rEtude.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionEtude}>
+      <fieldset data-studio-cadre-etude>
+        <legend className="studio-economie-cachee">{M.etude}</legend>
         <div className="studio-economie-champs">
           <label className="studio-economie-large"><span id={idQuestion}>{M.question}</span>
             <textarea aria-labelledby={idQuestion} value={saisie.question} maxLength={2000} onChange={(e) => champ("question")(e.target.value)} data-studio-cadre-question />
@@ -193,8 +208,12 @@ export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: Sa
           </label>
         </div>
       </fieldset>
-      <fieldset className="studio-economie-bloc" data-studio-cadre-conventions>
-        <legend>{M.conventions}</legend>
+      </SectionPliee>
+      </div>
+      <div className="studio-economie-bloc studio-economie-pliable">
+      <SectionPliee titre={M.conventions} resume={rConventions.texte} ton={rConventions.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionConventions}>
+      <fieldset data-studio-cadre-conventions>
+        <legend className="studio-economie-cachee">{M.conventions}</legend>
         <div className="studio-economie-champs">
           <label><span>{M.devise}</span>
             <input value={saisie.devise} maxLength={3} autoCapitalize="characters" spellCheck={false}
@@ -242,6 +261,8 @@ export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: Sa
           )}
         </p>
       </fieldset>
+      </SectionPliee>
+      </div>
     </>
   );
 }
@@ -536,10 +557,12 @@ export function ColonneEtudes({ liste, ouverte, occupe, ouvrir, consulter, consu
   /** Studio 06 · révisions : consulter une révision passée ; `consultee` : révision affichée en lecture seule. */
   consulter?: (revision: number) => void; consultee?: number | null;
 }) {
+  const sectionEtudes = useSection("cadrer-etudes");
+  const sectionRevisions = useSection("cadrer-revisions");
   return (
     <aside className="studio-economie-colonne">
-      <section className="studio-economie-bloc" data-studio-etudes-economiques>
-        <h2>{M.mesEtudes}</h2>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-etudes-economiques>
+        <SectionPliee titre={M.mesEtudes} resume={resumeEtudes(liste, ouverte?.revision ?? null, LANGUE).texte} resumeHorsTraduction {...sectionEtudes}>
         {liste.etat === "chargement" ? <p>{M.chargement}</p>
           : liste.etat === "erreur" ? <p role="alert">{M.listeIndisponible}</p>
           : liste.etudes.length === 0 ? <p>{M.aucune}</p>
@@ -556,10 +579,12 @@ export function ColonneEtudes({ liste, ouverte, occupe, ouvrir, consulter, consu
               ))}
             </ul>
           )}
+        </SectionPliee>
       </section>
       {ouverte && (
-        <section className="studio-economie-bloc" data-studio-etude-revisions>
-          <h2>{M.revisions}</h2>
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-revisions>
+          <SectionPliee titre={M.revisions} {...sectionRevisions} resumeHorsTraduction
+            resume={resumeRevisions(ouverte.revisions.length, dateEnregistrement(ouverte.revisions[0]?.enregistre_le ?? "").slice(0, 10), LANGUE).texte}>
           <ul className="studio-economie-revisions">
             {ouverte.revisions.map((r) => (
               <li key={r.revision} data-studio-revision={r.revision} data-consultee={consultee === r.revision ? "oui" : undefined}>
@@ -575,6 +600,7 @@ export function ColonneEtudes({ liste, ouverte, occupe, ouvrir, consulter, consu
               </li>
             ))}
           </ul>
+          </SectionPliee>
         </section>
       )}
     </aside>

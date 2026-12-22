@@ -1,0 +1,74 @@
+/**
+ * Studio 06 · sections pliables : résumé d'une ligne de chaque section. Pur : ni React, ni DOM. Ordre : ce qui
+ * bloque l'enregistrement (« Bloquant : … », ou « À remplir : … » tant que la personne n'a pas essayé d'enregistrer),
+ * puis les refus et les « Non évalué », puis le contenu. Rien n'est calculé ici qui ne le soit déjà ailleurs.
+ */
+import { conventionsManquantes } from "@parcours/domain-model";
+import { conventionsDeSaisie, dateAffichee, dateIso, type LangueDate, type SaisieCadre } from "./cadre-etude";
+import { gabarit } from "./gabarit";
+import { TEXTES_SECTIONS_STUDIO06 } from "./messages";
+
+export type Langue = LangueDate;
+
+/** Résumé d'une section : son texte, et `bloquant` si la section empêche l'enregistrement (style « erreur »). */
+export interface Resume { texte: string; bloquant: boolean }
+
+const resume = (texte: string, bloquant = false): Resume => ({ texte, bloquant });
+const joindre = (parties: readonly (string | null | false | undefined)[], langue: Langue) =>
+  parties.filter((p): p is string => typeof p === "string" && p !== "").join(TEXTES_SECTIONS_STUDIO06[langue].sep);
+/** « question et périmètre », « a, b et c ». */
+export function enumerer(mots: readonly string[], langue: Langue): string {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  return mots.length <= 1 ? (mots[0] ?? "") : `${mots.slice(0, -1).join(T.liste)}${T.et}${mots.at(-1)}`;
+}
+
+/**
+ * Bloc Étude : question et périmètre requis pour enregistrer. Tant que la personne n'a pas essayé d'enregistrer,
+ * « À remplir », en style normal ; après un enregistrement refusé, « Bloquant ».
+ */
+export function resumeEtude(s: SaisieCadre, refusee: boolean, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  const manque: string[] = [...(s.question.trim() ? [] : [T.question]), ...(s.perimetre.trim() ? [] : [T.perimetre])];
+  if (manque.length > 0) return resume(gabarit(refusee ? T.bloquant : T.aRemplir, enumerer(manque, langue)), refusee);
+  return resume(s.question.trim().replace(/\s+/g, " "));
+}
+
+/** Convention saisie qui empêche l'enregistrement (valeur fausse), dans l'ordre des refus de l'enregistrement. */
+export function conventionInvalide(s: SaisieCadre, langue: Langue): "date" | "devise" | "horizon" | null {
+  if (dateIso(s.dateReference, langue) === undefined) return "date";
+  const c = conventionsDeSaisie(s, langue);
+  if (c.devise !== null && !/^[A-Z]{3}$/.test(c.devise)) return "devise";
+  if (c.horizon !== null && !(Number.isSafeInteger(c.horizon) && c.horizon > 0 && c.horizon <= 1200)) return "horizon";
+  return null;
+}
+
+/** Bloc Conventions : valeur fausse (bloquante dès la saisie), conventions requises non déclarées, puis les valeurs. */
+export function resumeConventions(s: SaisieCadre, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  const invalide = conventionInvalide(s, langue);
+  if (invalide) {
+    const valeur = invalide === "date" ? s.dateReference : invalide === "devise" ? s.devise : s.horizon;
+    return resume(gabarit(T.bloquant, gabarit(T.valeurInvalide, T.conventions[invalide], valeur.trim())), true);
+  }
+  const c = conventionsDeSaisie(s, langue);
+  const manquantes = conventionsManquantes(c);
+  const noms = { devise: T.conventions.devise, dateReference: T.conventions.date, taxes: T.conventions.taxes, montants: T.conventions.montants } as Record<string, string>;
+  const tete = manquantes.length === 0 ? null : manquantes.length === 1 ? gabarit(T.nonDeclaree, noms[manquantes[0]!] ?? manquantes[0]!) : gabarit(T.nonDeclarees, manquantes.length);
+  return resume(joindre([tete, c.devise, c.dateReference && dateAffichee(c.dateReference, langue), c.taxes && T.taxes[c.taxes]], langue));
+}
+
+/** Colonne « Mes études ». */
+export function resumeEtudes(liste: { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; etudes: readonly unknown[] }, revisionOuverte: number | null, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (liste.etat === "chargement") return resume(T.lecture);
+  if (liste.etat === "erreur") return resume(T.listeIllisible);
+  const n = liste.etudes.length;
+  return resume(joindre([n === 0 ? T.etudes.zero : n === 1 ? T.etudes.une : gabarit(T.etudes.n, n),
+    n > 0 && (revisionOuverte === null ? T.aucuneOuverte : gabarit(T.revisionOuverte, revisionOuverte))], langue));
+}
+
+/** Révisions de l'étude ouverte : nombre et jour de la dernière (`jour` : date déjà au format de la langue). */
+export function resumeRevisions(n: number, jour: string, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  return resume(n === 1 ? gabarit(T.revisions.une, jour) : gabarit(T.revisions.n, n, jour));
+}

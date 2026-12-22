@@ -795,3 +795,51 @@ export const TEXTES_REVISION_STUDIO06 = {
     sourcesIdentiques: "Same sources.",
   },
 } as const;
+
+/**
+ * Studio 06 · sections pliables : résumés d'une ligne, déjà dans la langue (nombres, dates et données de la personne
+ * compris) et posés hors traduction. Ordre : ce qui bloque l'enregistrement, puis les refus et les « Non évalué »,
+ * puis le contenu. « Bloquant » est toujours écrit : la couleur ne fait que le souligner.
+ */
+export const TEXTES_SECTIONS_STUDIO06 = {
+  fr: {
+    sep: " · ",
+    liste: ", ",
+    et: " et ",
+    aRemplir: "À remplir : {0}",
+    bloquant: "Bloquant : {0}",
+    question: "question",
+    perimetre: "périmètre",
+    valeurInvalide: "{0} « {1} »",
+    conventions: { devise: "devise", date: "date de référence", taxes: "taxes", montants: "montants", horizon: "horizon" },
+    nonDeclaree: "Non déclarée : {0}",
+    nonDeclarees: "Non déclarées : {0} conventions",
+    taxes: { "hors-taxes": "hors taxes", "toutes-taxes-comprises": "TTC" },
+    etudes: { zero: "Aucune étude", une: "1 étude", n: "{0} études" },
+    revisionOuverte: "révision {0} ouverte",
+    aucuneOuverte: "aucune ouverte",
+    lecture: "Lecture…",
+    listeIllisible: "Liste indisponible",
+    revisions: { une: "1 révision · le {0}", n: "{0} révisions · dernière le {1}" },
+  },
+  en: {
+    sep: " · ",
+    liste: ", ",
+    et: " and ",
+    aRemplir: "To fill in: {0}",
+    bloquant: "Blocking: {0}",
+    question: "question",
+    perimetre: "scope",
+    valeurInvalide: "{0} “{1}”",
+    conventions: { devise: "currency", date: "reference date", taxes: "taxes", montants: "amounts", horizon: "horizon" },
+    nonDeclaree: "Not declared: {0}",
+    nonDeclarees: "Not declared: {0} conventions",
+    taxes: { "hors-taxes": "excl. taxes", "toutes-taxes-comprises": "incl. taxes" },
+    etudes: { zero: "No study", une: "1 study", n: "{0} studies" },
+    revisionOuverte: "revision {0} open",
+    aucuneOuverte: "none open",
+    lecture: "Reading…",
+    listeIllisible: "List unavailable",
+    revisions: { une: "1 revision · on {0}", n: "{0} revisions · latest on {1}" },
+  },
+} as const;

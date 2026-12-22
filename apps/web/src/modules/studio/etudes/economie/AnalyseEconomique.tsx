@@ -15,6 +15,7 @@ import { EstimationEtude } from "./EstimationEtude";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
+import { FournisseurSections, useSectionsEtude } from "./sections-etude";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -47,6 +48,9 @@ const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h
 export default function PageAnalyseEconomique() {
   const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
+  // Sections pliées par défaut ; sur une première étude vide, « Étude » (question et périmètre) est ouverte.
+  const sections = useSectionsEtude(["cadrer-etude"]);
+  const { reinitialiser } = sections;
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
@@ -79,7 +83,7 @@ export default function PageAnalyseEconomique() {
         <button type="button" className="studio-bouton-principal" disabled={etude.occupe} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
           <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
         </button>
-        <button type="button" onClick={etude.nouvelle} data-studio-etude-nouvelle>
+        <button type="button" onClick={() => { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }} data-studio-etude-nouvelle>
           <IconeAnalyse nom="file-plus" taille={18} />{MC.nouvelle}
         </button>
       </div>
@@ -101,11 +105,12 @@ export default function PageAnalyseEconomique() {
           </button>
         ))}
       </div>
+      <FournisseurSections valeur={sections.valeur}>
       <SourcesIndisponibles.Provider value={indisponibles}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
-          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)}
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => { reinitialiser(); void etude.ouvrir(id); }}
             consulter={etude.consulter} consultee={etude.consultation.etat === "fermee" ? null : etude.consultation.etat === "ouverte" ? etude.consultation.lue.revision : etude.consultation.revision} />
         </div>
       </div>
@@ -129,6 +134,7 @@ export default function PageAnalyseEconomique() {
         {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} />}
       </div>
       </SourcesIndisponibles.Provider>
+      </FournisseurSections>
     </section>
   );
 }
