@@ -1269,6 +1269,7 @@
   margin: 0.2rem 0 0;
 }
 .sandbox-planche .planche-creation label {
+  flex-direction: row;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3560,8 +3561,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  border: 1px solid var(--atelier-ligne, #dce5df);
-  border-radius: 7px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 /* Chantier Axes (AX-4) : édition de l'origine du composant, flottante, hors de la grille des panneaux. */
 .sandbox-planche .planche-origine {
@@ -5214,7 +5216,7 @@
 }
 .sandbox-planche .planche-plan-reglages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.45rem 0.9rem;
 }
 .sandbox-planche .planche-plan-champ {
@@ -5330,6 +5332,59 @@
 .sandbox-planche .planche-panneau .canevas-panneau-tete:has(.planche-panneau-raccourci) {
   display: flex;
   align-items: center;
+}
+/* Une ligne amenée à l'écran ne se cache pas sous l'en-tête, qui reste en haut du panneau. */
+.sandbox-planche .planche-panneau {
+  scroll-padding-top: 4.5rem;
+}
+/* L'en-tête d'un panneau ne dépend plus de la feuille de l'Atelier, absente quand la Planche est ouverte directement. */
+.sandbox-planche .planche-panneau > .canevas-panneau-tete {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+  background: var(--flottant-fond, #ffffff);
+}
+.sandbox-planche .planche-panneau > .canevas-panneau-tete h3 {
+  margin: 0;
+}
+.sandbox-planche .planche-panneau > .canevas-panneau-tete .canevas-fermer {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* Libellés et champs des panneaux à gauche : case ou bouton rond devant son texte, curseur et champ sous le leur. */
+.sandbox-planche .planche-panneau .planche-options label {
+  flex-direction: row;
+  justify-content: flex-start;
+  margin: 0;
+}
+.sandbox-planche .planche-panneau .planche-options .planche-f17-heures label {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="checkbox"]),
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="radio"]) {
+  flex-wrap: nowrap;
+  min-height: 44px;
+}
+.sandbox-planche .planche-panneau .planche-options input[type="checkbox"],
+.sandbox-planche .planche-panneau .planche-options input[type="radio"] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-options .barre-groupe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
