@@ -295,6 +295,18 @@
   padding: 0 0.6rem;
   font: inherit;
 }
+/* Alerte qui reste jusqu'à la reprise : au téléphone, au-dessus du bouton Agents, entre les deux colonnes d'outils, pour ne
+   pas couvrir la barre d'actions pendant ce temps. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-infos-non-lues {
+    top: auto;
+    bottom: 7.5rem;
+    left: 4.4rem;
+    right: 4rem;
+    max-width: none;
+    transform: none;
+  }
+}
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
 .sandbox-planche .planche-serveur-refus {
   flex-direction: column;

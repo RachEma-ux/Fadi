@@ -6,7 +6,8 @@
  * l'ouverture de la Planche et à son prochain enregistrement.
  *
  * « Non lu » n'est jamais envoyé comme « vide » : chaque envoi porte la base lue du compte, et la réponse du serveur
- * revient dans l'index (`infosLues`). Une lecture qui échoue est reprise quelques fois, puis au prochain envoi.
+ * revient dans l'index (`infosLues`). Une lecture qui échoue est reprise jusqu'à
+ * ce qu'elle passe ; l'écran le dit pendant ce temps.
  */
 import { fusionnerRegistres, memesRegistres, type InfosPlancheCompte, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { envoyerJalonServeur, envoyerVersionsServeur, lireVersionsServeur, type SortJalon } from "./planches-client";
@@ -30,7 +31,7 @@ export function creerSuiviVersionsCompte(o: {
   /** Informations lues du compte ; `envoyees` : celles qui venaient d'être envoyées. */
   readonly infosLues: (id: string, lues: InfosPlancheCompte | null, envoyees?: InfosPlancheCompte) => void;
   readonly delai?: number;
-  /** Attentes avant chaque nouvelle lecture après un échec (ms). */
+  /** Attentes avant chaque nouvelle lecture après un échec (ms) ; la dernière se répète tant que rien n'est lu. */
   readonly reprises?: readonly number[];
 }): SuiviVersionsCompte {
   const attentes = new Map<string, ReturnType<typeof setTimeout>>();
@@ -83,8 +84,7 @@ export function creerSuiviVersionsCompte(o: {
   };
   /** Relit plus tard les informations d'une Planche ouverte sans elles. */
   const reprendre = (id: string, essai = 0) => {
-    const delai = reprises[essai];
-    if (delai === undefined) return void enReprise.delete(id);
+    const delai = reprises[Math.min(essai, reprises.length - 1)] ?? 30000;
     enReprise.add(id);
     setTimeout(() => {
       if (!o.info(id)?.nonLues) return void enReprise.delete(id);

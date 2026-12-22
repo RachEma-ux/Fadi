@@ -4810,7 +4810,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte-compte", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
-          if (!v) setMessage(t("planche.sb.infos-non-lues", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
           else echec(e);
@@ -18912,6 +18911,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {t(`planche.sauvegarde.${etatSauvegarde}`)}
       </p>
       {etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && <BandeauRefusServeur refus={etatServeur} />}
+      {etatSauvegarde !== "erreur" && etatServeur.genre !== "refus" && plancheDe(indexPlanches).nonLues && (
+        <p className="planche-sauvegarde-erreur planche-infos-non-lues" role="alert" data-planche-infos-non-lues>
+          <span>{t("planche.sb.infos-non-lues", { nom: nomCourant })}</span>
+        </p>
+      )}
       {etatServeur.genre === "conflit" && etatServeur.serveur && (
         <DialogueConflitServeur
           nom={nomCourant}

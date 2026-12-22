@@ -55,7 +55,8 @@ describe("±0,00 d'une Planche sur le compte", () => {
     enPanne = true;
     const n = navigateur(index({ nonLues: true }));
     expect(await n.suivi.tirer("p1")).toBeNull();
-    await attendre(110);
+    // Au-delà des attentes prévues, la dernière se répète : l'alerte ne reste jamais sans suite.
+    await attendre(1000);
     expect(planche(n.idx).nonLues).toBe(true);
     enPanne = false;
     await attendre(210);

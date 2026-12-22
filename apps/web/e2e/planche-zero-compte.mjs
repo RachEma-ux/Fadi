@@ -156,16 +156,31 @@ try {
   await rectangle(C, 0.5, 0.5);
   const autre = await attendre(async () => (await lire("/sandbox/planches")).planches.find((p) => p.nom === "Seconde"), "seconde Planche sur le compte");
   await attendre(async () => (await lire(`/sandbox/planches/${autre.id}/versions`))?.infos?.altitudeRef === 12.5, "±0,00 de la seconde");
+  // Son dessin aussi, pour que B n'ouvre pas une version déjà dépassée.
+  await attendre(async () => Object.keys((await lire(`/sandbox/planches/${autre.id}`))?.modele.racine.faces ?? {}).length === 1, "dessin de la seconde");
   let muette = true;
-  await B.route(`**/sandbox/planches/${autre.id}/versions`, (route) => (muette && route.request().method() === "GET" ? route.abort() : route.continue()));
+  await B.route(`**/sandbox/planches/${autre.id}/versions`, (route) => (muette ? route.abort() : route.continue()));
   await menu(B, "ouvrir");
   await B.locator(`[data-planche-ouvrir-compte='${autre.id}']`).click();
-  const annonce = B.getByText("±0,00 et jalons non lus").first();
-  await annonce.waitFor({ timeout: 10000 }).catch(() => undefined);
-  check("Ouverture depuis le compte, lecture en échec : l'écran le dit", (await annonce.count()) > 0);
-  await B.screenshot({ path: `${OUT}/b-informations-non-lues.png` });
+  const alerte = B.locator("[data-planche-infos-non-lues]");
+  await alerte.waitFor({ timeout: 10000 }).catch(() => undefined);
+  for (const [l, h] of [[1280, 800], [390, 844]]) {
+    await B.setViewportSize({ width: l, height: h });
+    await B.waitForTimeout(700);
+    // En entier : dans la fenêtre, texte non coupé, rien par-dessus.
+    const vu = await alerte.evaluate((e) => {
+      e.scrollIntoView({ block: "nearest" });
+      const r = e.getBoundingClientRect();
+      const libre = [0.05, 0.5, 0.95].every((x) => [0.15, 0.5, 0.85].every((y) => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))));
+      return { dedans: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, entier: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1, libre, largeur: Math.round(r.width), hauteur: Math.round(r.height) };
+    }).catch(() => null);
+    check(`Ouverture depuis le compte, lecture en échec : l'alerte se lit en entier à ${l} px`, !!vu && vu.dedans && vu.entier && vu.libre, JSON.stringify(vu));
+    await B.screenshot({ path: `${OUT}/b-informations-non-lues-${l}.png` });
+  }
+  await B.setViewportSize({ width: 1440, height: 900 });
   muette = false;
-  await B.waitForTimeout(12500);
+  await alerte.waitFor({ state: "detached", timeout: 45000 }).catch(() => undefined);
+  check("L'alerte disparaît d'elle-même une fois la valeur lue", (await alerte.count()) === 0);
   check("La reprise rend la valeur sans aucun geste", (await zero(B)) === "12,5", await zero(B));
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
