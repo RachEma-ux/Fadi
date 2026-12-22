@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/saisie";
@@ -91,6 +92,7 @@ async function passage(largeur, langue) {
   const nom = `${largeur} ${langue}`;
   const t = TEXTES[langue];
   const ctx = await navigateur.newContext({ viewport: { width: largeur, height: 900 } });
+  await ouvrirSectionsPliables(ctx);
   await ctx.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
   const page = await ctx.newPage();
   page.setDefaultTimeout(20_000);

@@ -8,7 +8,7 @@ import { ProjectAssistantPolicy } from "./ProjectAssistantPolicy";
  * n'est simulé : ce qui n'existe pas (verrou d'édition, résolution assistée
  * des conflits) est annoncé tel quel.
  */
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { accountApi, api, ApiError, canComment, ROLE_LABEL, type CommentAudience, type InvitationCreated, type MemberRole, type ProjectComment, type ProjectMember } from "../../lib/api";
@@ -16,7 +16,8 @@ import { useProjectAccess } from "../../lib/access";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
 import { MUTATION_KEYS, adoptComment, type CommentVars } from "../../lib/mutations";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { SectionPliable } from "../../components/SectionPliable";
 import { viderSiInchange } from "../../lib/saisie-gardee";
 import { cheminVarianteStudio } from "../studio/routes-studio";
 import { declenche, propsRaccourci, type CommandeCollaboration } from "./commandes-collaboration";
@@ -49,13 +50,16 @@ const KIND_LABEL: Record<string, string> = {
  * Audience (écart E1) : un nouveau commentaire est réservé à l'équipe (propriétaire et éditeurs) sauf « Visible par les lecteurs » ;
  * l'auteur ou le propriétaire change l'audience d'un fil. Le serveur filtre ce que chacun reçoit : un lecteur n'a jamais un fil de l'équipe.
  */
-export function CommentThread({ projectId, stepNumber, comments, compact = false }: { projectId: string; stepNumber: number | null; comments: ProjectComment[]; compact?: boolean }) {
+export function CommentThread({ projectId, stepNumber, comments, compact = false, onErreur }: { projectId: string; stepNumber: number | null; comments: ProjectComment[]; compact?: boolean;
+  /** Dernier refus (publication, audience, suppression), ou `null` : la section repliée le dit dans son résumé. */
+  onErreur?: (message: string | null) => void }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [visibleToReaders, setVisibleToReaders] = useState(false);
+  useEffect(() => { onErreur?.(error); }, [error, onErreur]);
   // Accès support (D-2) : lecture seule, sans commentaire — ni formulaire, ni bouton « Répondre ».
   const access = useProjectAccess(projectId);
   const mayComment = canComment(access.role);
@@ -263,15 +267,16 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
 /** Pli « Commentaires (n) » d'une étape du Parcours. */
 export function StepComments({ projectId, stepNumber }: { projectId: string; stepNumber: number }) {
   const query = useQuery({ queryKey: ["comments", projectId, stepNumber], queryFn: () => api.listComments(projectId, stepNumber) });
-  const [open, setOpen] = useState(false);
   const comments = query.data ?? [];
+  const n = comments.length;
+  const [erreur, setErreur] = useState<string | null>(null);
   return (
-    <details className="fold-card step-comments" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Commentaires ({comments.length})</summary>
+    <SectionPliable nom="commentaires" classe="step-comments" titre="Commentaires" alerte={erreur !== null}
+      resume={erreur !== null ? <><span>Erreur</span>{" · "}<span>{erreur}</span></> : query.isPending ? null : query.isError ? "Commentaires indisponibles pour le moment." : n === 0 ? "Aucun commentaire" : `${n.toLocaleString(NOMBRES)} ${n > 1 ? "commentaires" : "commentaire"}`}>
       <div className="fold-card-body">
-        <CommentThread projectId={projectId} stepNumber={stepNumber} comments={comments} compact />
+        <CommentThread projectId={projectId} stepNumber={stepNumber} comments={comments} compact onErreur={setErreur} />
       </div>
-    </details>
+    </SectionPliable>
   );
 }
 

@@ -93,7 +93,7 @@ export async function traduirePanneau(racine: Element, langue: Langue = LANGUE):
   if (langue !== "en") return () => undefined;
   try {
     const [t, { demarrerTraductionDom }] = await Promise.all([traducteurAnglais(), import("./dom")]);
-    return demarrerTraductionDom(t, racine);
+    return demarrerTraductionDom(t, racine, false);
   } catch {
     // Sans dictionnaire, le panneau reste lisible en français.
     return () => undefined;
