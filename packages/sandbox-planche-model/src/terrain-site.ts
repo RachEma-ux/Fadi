@@ -348,3 +348,24 @@ export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: 
   modele = verrouillerOccurrences(modele, [t.occurrence], true).modele;
   return { ok: true, modele, cotes: points.length, omises };
 }
+
+/**
+ * Crédits à porter sur tout ce qui montre le relief hors de la Planche (image, feuille, présentation, glTF) : ceux que
+ * GeoData a rendus avec chaque source, tels quels, une fois chacun. Aucun relief, ou un relief masqué : liste vide.
+ */
+export function mentionsTerrainSite(m: Modele): readonly string[] {
+  const t = terrainSiteDe(m);
+  if (!t || m.racine.occurrences[t.occurrence]?.masquee || !Array.isArray(t.info.sources)) return [];
+  return [...new Set(t.info.sources.flatMap((s) => (typeof s?.attribution === "string" && s.attribution.trim() ? [s.attribution.trim()] : [])))];
+}
+
+/** Mots d'une mention repliés sur `max` signes par ligne ; rien n'est tronqué. */
+export function replierMention(mention: string, max: number): readonly string[] {
+  const lignes: string[] = [];
+  for (const mot of mention.split(/\s+/)) {
+    const derniere = lignes.at(-1);
+    if (derniere !== undefined && derniere.length + 1 + mot.length <= max) lignes[lignes.length - 1] = `${derniere} ${mot}`;
+    else lignes.push(mot);
+  }
+  return lignes;
+}

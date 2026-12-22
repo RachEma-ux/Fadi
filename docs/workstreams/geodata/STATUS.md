@@ -11,12 +11,18 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 ## Faits vérifiés
 
 - **Couverture d'une analyse et unités du site (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2 :
-  la part hors couverture vient de l'aire de l'union des intersections (`superficie-zone.ts`), deux surfaces superposées
-  ne comptent qu'une fois ; les analyses de version 1 restent telles quelles, signalées « à recalculer ». Site de projet :
+  le vide et la superposition sont mesurés sur leur propre géométrie, bords densifiés au même pas (`superficie-zone.ts`) :
+  un pavage exact donne 0 et 0 à 1 et 10 km, un trou ou un recouvrement d'un mètre de large est compté ; les analyses de version 1 restent telles quelles, signalées « à recalculer ». Site de projet :
   une parcelle sans unité, ou en pieds, n'est plus lue en mètres (série de Codex E, #825) ; refus nommé à l'import,
   « non évaluée » à la lecture de l'historique. **Vérifié localement** : tsc web et API 0 ; vitest web 3 416 ; recettes
   `geodata-couverture-analyse` (50 % attendus à la main), `sites-projet-unites`, `sites-projet`. **Non joué ici** :
   suites DB-3 (CI) ; nombre de sites historiques concernés en préproduction, « non évalué ».
+
+- **Mentions des licences du relief (22 décembre 2026)** — textes 6(b) et 6(c) de Copernicus DEM GLO-90 et GLO-30, crédit
+  CC BY 4.0 de GEDTM30 avec « données modifiées » : fiches `docs/geodata/sources/licences/`, appliquées à la lecture
+  (`mentions-licence.ts`), versions publiées inchangées ; carte, exports, terrain, Studio 05 et 06, images, feuilles, GLB
+  et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
+  éclaté sans crédit ; IFC et DXF de la Planche non couverts.
 
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
   de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
