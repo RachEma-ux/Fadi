@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { RepereDessinK1 } from "./comparaison-k1";
 import type { RelireK1 } from "./lecture-k1";
 import type { TerrainSceneA10 } from "./terrain-scene-a10";
 
@@ -10,12 +11,15 @@ const nonAtteste: TerrainSceneA10 = { etat: "version-numerique-non-attestee", tu
 const VALIDITE_RELECTURE_MS = 60_000;
 
 /** Le fichier reste en mémoire dans une seule vue. Changement de révision ou de portée :
- * retirer immédiatement l'ancien maillage, même avant la fin de la requête précédente. */
-export function useTerrainK1(revision: object, sitePresent: boolean, actif: boolean, resoudre: RelireK1) {
+ * retirer immédiatement l'ancien maillage, même avant la fin de la requête précédente.
+ * `dessin` est le repère de cette même révision : le document lui est comparé avant toute pose. */
+export function useTerrainK1(revision: object, dessin: RepereDessinK1 | null, sitePresent: boolean, actif: boolean, resoudre: RelireK1) {
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const action = useRef<AbortController | null>(null);
   const fichier = useRef<File | null>(null);
   const derniere = useRef<{ readonly instant: number; readonly scene: TerrainSceneA10 } | null>(null);
+  const repere = useRef(dessin);
+  useLayoutEffect(() => { repere.current = dessin; });
   const ouvrir = useCallback((choix: File) => {
     if (!actif) return;
     action.current?.abort();
@@ -30,7 +34,7 @@ export function useTerrainK1(revision: object, sitePresent: boolean, actif: bool
       // Chargé à l'ouverture d'un document seulement : l'Atelier s'ouvre sans le modèle de la Planche (V03).
       const { ouvrirK1 } = await import("./lecture-k1");
       controle.signal.throwIfAborted();
-      return ouvrirK1(brut, controle.signal, resoudre);
+      return ouvrirK1(brut, controle.signal, resoudre, repere.current);
     };
     void lire().catch(() => nonAtteste).then(scene => {
       if (controle.signal.aborted) return;

@@ -60,7 +60,18 @@ it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le co
     await expect(lire({ ...entree, nord: 360 })).rejects.toMatchObject({ code: "k1_incompatible" });
     const horsZone = { query: async (sql: string, args: [number[], number[]]) =>
       sql.includes("ST_Dump") ? { rows: args[0].map((x,i) => ({ x,y: i < 7 ? 15 : args[1][i] })) } : ex.query(sql, args) } as unknown as Executeur;
-    await expect(resoudreK1(horsZone, stockage, entree, async () => {})).rejects.toMatchObject({ code: "k1_incompatible" });
+    // Un rang entier hors du relevé reste une lacune ; le reste du relief se charge.
+    const partiel = await resoudreK1(horsZone, stockage, entree, async () => {});
+    expect(partiel.recu?.profils[0]!.every(p => p.altitude === null)).toBe(true);
+    expect(partiel.contrat.terrain?.profils[0]!.every(p => !p.couverte)).toBe(true);
+    expect(partiel.recu?.profils.slice(1).flat().some(p => p.altitude === 0)).toBe(true);
+    const lus = partiel.recu!.profils.flat().filter(p => p.altitude !== null).length;
+    expect(partiel.qualification?.couverture).toBe(`${lus} / 49`);
+    expect(partiel.qualification?.nomsVerticaux).toContain("EPSG:5728");
+    // Rien de couvert : refus.
+    const ailleurs = { query: async (sql: string, args: [number[], number[]]) =>
+      sql.includes("ST_Dump") ? { rows: args[0].map(x => ({ x, y: 15 })) } : ex.query(sql, args) } as unknown as Executeur;
+    await expect(resoudreK1(ailleurs, stockage, entree, async () => {})).rejects.toMatchObject({ code: "k1_incompatible" });
     writeFileSync(chemin,"remplacé");
     await expect(lire(entree)).rejects.toMatchObject({ code:"empreinte_divergente" });
   } finally { rmSync(racine,{ recursive:true, force:true }); }

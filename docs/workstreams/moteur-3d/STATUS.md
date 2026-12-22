@@ -28,6 +28,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
+- **Codé, non fusionné (22.12.2026, K1-R)** : comparaison emplacement / nord / ±0,00 / système vertical (`comparaison-k1.ts`), relief partiel (`raccord-k1.ts`), garde `k1-cloture.test.mjs` 4/4 resserrée au producteur et au lecteur nommés ; recette `k1-raccord.mjs`.
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
 
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)

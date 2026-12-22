@@ -115,7 +115,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   const etat = consultation?.etat ?? inst.etat;
   const revisionK1 = useMemo(() => ({ projectId, modele: inst.etat, revision: inst.revisionServeur }),
     [projectId, inst.etat, inst.revisionServeur]);
-  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1,
+  // L'Atelier ne déclare ni position géographique, ni nord vrai, ni altitude du ±0,00 : rien à comparer, relief non posé.
+  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, null,
     !!(etat.site.parcelle || etat.site.emprise), !consultation && !inst.horsLigne && online && reachable, relireTerrainK1);
   // Filtres d'affichage locaux (D-066) : le plan et la vue 3D ne voient que les objets affichés ; le modèle est intact.
   const etatAffiche = useMemo((): ModeleAtelier => {

@@ -6111,7 +6111,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
   const revisionK1 = useMemo(() => ({ chargeId, modele: hist.present.modele, sessionUi }),
     [chargeId, hist.present.modele, sessionUi]);
-  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, emplacement !== null, !readOnly, relireTerrainK1);
+  // Repère du dessin comparé à celui du document ouvert : même ±0,00 et même système vertical que le terrain GeoData.
+  const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
+    zero: plancheDe(indexPlanches).altitudeRef ?? null,
+    systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
+  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);

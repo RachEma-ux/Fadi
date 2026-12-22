@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lireEnveloppeSite, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
+import { FORMAT_K1, lireEnveloppeSite, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
 import { exigerUsage, lireProfilVerifie, projectionLocale, ServiceRefuse, transformer, verifierVersionProfil, type Executeur, type SourceTerrain } from "./services.js";
 import type { StockageTerrain } from "./stockage.js";
 
@@ -37,7 +37,7 @@ export async function resoudreK1(ex: Executeur, stockage: StockageTerrain | null
   const repere = { crs: "EPSG:4326", axes: "lon-lat", origine: { lon: point.lon, lat: point.lat }, nord, zero,
     systemeVertical: terrain?.systemeVertical ?? null,
     unites: { position: "deg", nord: "deg", dessin: "m", altitude: "m" } };
-  const base = { format: "geodata-vers-atelier-planche/1", site, repere,
+  const base = { format: FORMAT_K1, site, repere,
     contexte: site.sources.flatMap((s,i) => s.rubrique === "terrain" ? [] : [i]) };
   const portee = { empreinteSite: site.empreinte, versionsAutorisees: site.sources.map(({ versionId, empreinteVersion }) => ({ versionId, empreinteVersion })) };
   if (!terrain) {
@@ -64,11 +64,13 @@ export async function resoudreK1(ex: Executeur, stockage: StockageTerrain | null
     verifier(valeur === null || (valeur && Number.isFinite(valeur.valeur)));
     return { lon, lat, altitude: valeur?.valeur ?? null };
   }));
-  verifier(profils.every(rang => rang.some(p => p.altitude !== null)));
+  // Une lacune, même d'un rang entier, reste une lacune : ce qui est couvert se charge, le reste est dit hors couverture.
+  verifier(profils.some(rang => rang.some(p => p.altitude !== null)));
   await autoriser(site);
   const finale = await verifierVersionProfil(ex,terrain,terrain.produit);
   qualifier(finale,terrain.systemeVertical);
   verifier(finale.srid === s.srid && finale.pas === s.pas && finale.altitude === s.altitude && finale.nodata === s.nodata);
+  const v = finale.referenceVerticale;
   const version = { versionId: finale.id, empreinteVersion: terrain.empreinte, produit: terrain.produit, systemeVertical: terrain.systemeVertical };
   const couverture = profils.map(rang => rang.map(({lon,lat,altitude}) => ({ lon, lat, couverte: altitude !== null })));
   return {
@@ -77,6 +79,7 @@ export async function resoudreK1(ex: Executeur, stockage: StockageTerrain | null
     recu: { ...version, empreinteSite: site.empreinte, profils },
     qualification: { ...version, empreinteSite: site.empreinte, source: finale.titre, attribution: finale.attribution,
       pasNatifMetres: finale.pas, precisionMetres: finale.precisionMesuree,
-      couverture: [valeurs.filter(v => v !== null).length, valeurs.length].join(" / ") },
+      nomsVerticaux: v.statut === "declaree" ? [v.code, v.libelle].filter((n): n is string => !!n) : [],
+      couverture: [valeurs.filter(x => x !== null).length, valeurs.length].join(" / ") },
   };
 }

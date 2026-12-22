@@ -13,6 +13,8 @@ import { verifierEmpreinteReference, type ReferenceSiteGeoData, type RubriqueSit
 /** Format propre à l’enveloppe G25 : `geodata.reference-site/2` est la référence de site d’une étude Studio 05
  * (`reference-etude.ts`), une autre forme. Un même format ne désigne jamais deux contrats. */
 export const FORMAT_ENVELOPPE_SITE = "geodata.enveloppe-site/1" as const;
+/** Format du document K1 (GeoData vers Atelier et Planche) ; sa forme est relue par `contrat-geodata-k1.ts` (web). */
+export const FORMAT_K1 = "geodata-vers-atelier-planche/1" as const;
 
 export interface SourceReferencee {
   readonly rubrique: RubriqueSite;

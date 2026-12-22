@@ -1,7 +1,7 @@
 /**
  * La recette publie son MNT synthétique à lacunes sur base jetable (rayon de 500 m).
  * K1_LIEU contient le JSON {lon,lat,id} de son centre et de sa version. Aucun appui de production.
- * P.118 sert uniquement de témoin d’ouverture de l’Atelier. EPSG:26191 est une hypothèse de recette.
+ * P.118 sert uniquement de témoin d’ouverture de l’Atelier : sans position déclarée, il ne reçoit aucun relief.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -14,6 +14,7 @@ assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
 const base = new URL(process.env.BASE_URL).origin;
 await preparerMntK1(base);
 const { lon, lat, id } = JSON.parse(process.env.K1_LIEU);
+const systemeVertical = "EPSG:5728"; // celui du MNT synthétique (lib-k1-mnt.mjs)
 const out = process.env.OUT ?? "atelier-captures/k1";
 mkdirSync(out, { recursive: true });
 
@@ -21,8 +22,8 @@ async function emettre(page) {
   await page.goto(base + "/geodata");
   await page.locator("[data-gd-moteur]").first().waitFor();
   await page.locator("body").press("Alt+q");
-  await page.locator("[data-gd-site-lon]").fill(String(lon));
-  await page.locator("[data-gd-site-lat]").fill(String(lat));
+  await page.locator("[data-gd-site-lon]").fill(lon.toFixed(6));
+  await page.locator("[data-gd-site-lat]").fill(lat.toFixed(6));
   await page.locator("[data-gd-site-coordonnees] button[type=submit]").click();
   await page.locator("[data-gd-site-lieu]").filter({ hasText: String(lat).slice(0, 5) }).waitFor();
   const formulaire = page.locator("[data-k1-transmission]");
@@ -30,7 +31,7 @@ async function emettre(page) {
   await page.locator(".gd-k1 > summary").click();
   const telecharger = formulaire.locator("button[type=submit]");
   await telecharger.locator('[data-tabler="download"]').waitFor();
-  assert.equal((await telecharger.innerText()).trim(), await page.locator("html").getAttribute("lang") === "en" ? "Download K1 document" : "Télécharger le document K1");
+  assert.equal((await telecharger.innerText()).trim(), await page.locator("html").getAttribute("lang") === "en" ? "Download terrain" : "Télécharger le relief");
   assert.ok(await telecharger.isDisabled());
   await formulaire.locator("[name=nord]").fill("0");
   await formulaire.locator("[name=produit]").selectOption("MNT");
@@ -90,6 +91,46 @@ async function versions(page, touche) {
   await page.keyboard.press(touche);
 }
 
+/** Emplacement, ±0,00 et système vertical saisis dans la Planche, comme une personne ; `lat` décale le site au besoin. */
+async function declarerSite(page, { premier, latitude, nord }) {
+  const racine = page.locator("[data-sandbox-planche]");
+  const point = v => String(v).replace(".", ",");
+  if (premier) {
+    await racine.locator("[data-planche-menu-ouvrir]").click();
+    await racine.locator('[data-planche-menu-item="extensions"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+  }
+  await racine.locator('[data-planche-panneau-icone="emplacement"]').click();
+  const lieu = racine.locator("[data-planche-lieu]");
+  for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", point(latitude)], ["longitude", point(lon.toFixed(6))], ["nord", point(nord)]])
+    await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
+  await lieu.locator("[data-planche-lieu-enregistrer]").click();
+  if (premier) {
+    const zero = racine.locator("[data-planche-zero]");
+    await zero.locator("summary").click();
+    await zero.locator("[data-planche-zero-valeur]").click();
+    await zero.locator("[data-planche-zero-saisie]").fill("0,00");
+    await zero.locator("[data-planche-zero-saisie]").press("Enter");
+    await racine.locator('[data-planche-zero="0"]').waitFor();
+    await zero.locator("[data-planche-zero-systeme]").fill(systemeVertical);
+    await zero.locator("[data-planche-zero-systeme]").press("Enter");
+  }
+  await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
+}
+
+/** Le document ne se pose pas : sans repère déclaré, ou avec un repère différent, le motif est affiché. */
+async function refuser(page, chemin, n, etat, motif, capture) {
+  const panneau = page.locator("[data-terrain-a10]");
+  await panneau.locator("input[type=file]").setInputFiles(chemin);
+  await page.locator(`[data-terrain-a10="${etat}"][aria-busy="false"]`).waitFor();
+  assert.match(await panneau.innerText(), motif);
+  assert.equal(await page.evaluate(n => window.maillagePresent(n), n), false);
+  await panneau.locator("button.terrain-a10-ouvrir").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/${capture}.png` });
+}
+
 async function controler(page, { chemin, preuve }, nom) {
   const panneau = page.locator("[data-terrain-a10]");
   const entree = panneau.locator("input[type=file]");
@@ -99,13 +140,21 @@ async function controler(page, { chemin, preuve }, nom) {
   await attendre(false);
   assert.ok(await entree.isHidden());
   assert.equal((await panneau.locator("button.terrain-a10-ouvrir").innerText()).trim(),
-    nom.startsWith("en") ? "Open a K1 document" : "Ouvrir un document K1");
+    nom.startsWith("en") ? "Open a terrain file" : "Ouvrir un relief");
+  if (nom.endsWith("-planche")) {
+    const en = nom.startsWith("en");
+    await refuser(page, chemin, n, "site-non-compare", en ? /Not evaluated: no location/ : /Non évalué : aucun emplacement/, nom + "-sans-emplacement");
+    await declarerSite(page, { premier: true, latitude: (lat + 0.01).toFixed(6), nord: 10 });
+    await refuser(page, chemin, n, "site-different", en ? /Location difference[\s\S]*1,11[0-9.]* m[\s\S]*10°/ : /Écart d’emplacement[\s\S]*1\s11[0-9,]* m[\s\S]*10°/, nom + "-autre-site");
+    await declarerSite(page, { premier: false, latitude: lat.toFixed(6), nord: 0 });
+  }
   const choisir = page.waitForEvent("filechooser");
   await panneau.locator("button.terrain-a10-ouvrir").click();
   await (await choisir).setFiles(chemin);
   await attendre(true);
   const affiche = page.locator('[data-terrain-a10="evalue"]');
-  await affiche.locator("dd").filter({ hasText: preuve.qualification.couverture }).waitFor();
+  const couverture = affiche.locator(`[data-terrain-a10-couverture="${preuve.qualification.couverture}"]`);
+  await couverture.filter({ hasText: nom.startsWith("en") ? "outside coverage" : "hors couverture" }).waitFor();
   await affiche.locator('[data-terrain-a10-positionnement="non-evalue"]').waitFor();
   assert.ok(await panneau.evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   await panneau.locator("button.terrain-a10-ouvrir").scrollIntoViewIfNeeded();
@@ -123,7 +172,7 @@ async function controler(page, { chemin, preuve }, nom) {
   await retrait;
   await attendre(false);
   await page.locator('[data-terrain-a10="version-numerique-non-attestee"][aria-busy="false"]').waitFor();
-  assert.ok(!(await panneau.innerText()).includes(preuve.qualification.couverture));
+  assert.equal(await couverture.count(), 0);
   if (nom.endsWith("-planche")) {
     await versions(page, "v");
     await page.locator("[data-planche-versions-poser]").click();
@@ -140,35 +189,20 @@ async function controler(page, { chemin, preuve }, nom) {
     await page.locator("[data-planche-consultation]").waitFor();
     await attendre(false);
     console.log(nom, "consultation historique sans tuiles");
-  } else if (nom === "fr-1280-atelier") {
-    await entree.setInputFiles(chemin);
-    await attendre(true);
-    const reglages = page.locator("[data-reglages]");
-    await reglages.locator("summary").click();
-    await reglages.locator("[data-disposition-canevas]").click();
-    if (await page.locator("[data-reglages][open]").count()) await reglages.locator("summary").click();
-    await attendre(true);
-    await page.locator("[data-version]").filter({hasText:"Etat K1"}).locator("button").nth(1).click();
-    await page.locator("[data-consultation]").waitFor();
-    await attendre(false);
-    console.log("Atelier version historique sans maillage");
   }
   console.log(nom, n, "indices", "couverture vérifiée, appuis non évalués, retrait vérifié");
 }
-async function ouvrirAtelier(page, historique) {
+/** L'Atelier ne déclare pas de position géographique : le relief y est dit non évalué, jamais posé. */
+async function controlerAtelier(page, { chemin, preuve }, nom) {
+  await refuser(page, chemin, indicesAttendus(preuve.contrat.terrain.profils), "site-non-compare",
+    nom.startsWith("en") ? /Not evaluated: no location/ : /Non évalué : aucun emplacement/, nom);
+  console.log(nom, "relief non posé, aucun emplacement");
+}
+async function ouvrirAtelier(page) {
   await page.goto(`${base}/projets`);
   await page.locator(".example-card").filter({ hasText: "P.118" }).first().locator("button").first().click();
   await page.waitForURL(/\/projets\/proj_/);
-  let projet = page.url().split("?")[0];
-  if (historique) {
-    const ref = new URL(page.url()).pathname.split("/")[2];
-    const copie = await page.request.post(base + "/projects/" + ref + "/copies",{data:{name:"K1 lecture historique"}});
-    assert.ok(copie.ok());
-    const id = (await copie.json()).id;
-    projet = base + "/projets/" + id;
-    const version = await page.request.post(base+"/projects/"+id+"/atelier/versions",{data:{nom:"Etat K1"}});
-    assert.ok(version.ok());
-  }
+  const projet = page.url().split("?")[0];
   await page.goto(`${projet}?module=atelier`);
   await page.locator(".plan2d .plan-objets [data-objet]").first().waitFor();
   await page.locator(".barre-mode").getByRole("button", { name: "3D", exact: true }).click();
@@ -209,8 +243,8 @@ try {
       await page.locator("[data-planche-vue] canvas").waitFor();
       await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
       await controler(page, document, cas + "-planche");
-      await ouvrirAtelier(page, cas === "fr-1280");
-      await controler(page, document, cas + "-atelier");
+      await ouvrirAtelier(page);
+      await controlerAtelier(page, document, cas + "-atelier");
       assert.deepEqual(erreurs, []);
     } catch (e) {
       console.error(cas, erreurs, await page.locator("[data-terrain-a10] [role=status], [data-k1-transmission] [role=alert]").allTextContents());
