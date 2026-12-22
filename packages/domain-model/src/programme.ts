@@ -18,6 +18,9 @@ export interface ProgrammeFamily {
   label: string;
 }
 
+/** Plus grande surface de référence acceptée (m²) : même limite dite à l'écran et contrôlée par le serveur. */
+export const SURFACE_REFERENCE_MAX = 1_000_000;
+
 /** Forme de `programme-repartition.json`. */
 export interface ProgrammeRepartitionData {
   /** `baseArea` : aucune surface de référence n'est fournie par défaut (null = non évaluée). */

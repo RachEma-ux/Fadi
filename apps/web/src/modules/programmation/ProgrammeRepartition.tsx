@@ -17,15 +17,17 @@ import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./Progr
 import { NOMBRES } from "../../lib/i18n";
 import { avisEcart, EcartServeur, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
-import { NON_EVALUE } from "@parcours/domain-model";
+import { NON_EVALUE, SURFACE_REFERENCE_MAX } from "@parcours/domain-model";
 import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
 
 const m2 = (x: number | null) => ouNonEvalue(x, (v) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`);
 const m2cents = (x: number | null) => ouNonEvalue(x, (v) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`);
 const pct = (x: number | null) => ouNonEvalue(x, (v) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`);
 
+const avisHorsLimite = (limite: number) => `Surface de 0 à ${limite.toLocaleString(NOMBRES)} m² attendue : la valeur saisie n’est pas enregistrée.`;
+
 /** Champ nombre de la répartition (vide = non évalué, jamais 0) : `onEnvoyer` écrit la valeur, fondée sur celle que l'écran avait lue, et rend celle du serveur. */
-function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, onEnvoyer, onAvis }: {
+function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, onEnvoyer, onAvis }: {
   /** Projet et champ : la saisie d'un projet ne passe jamais dans un autre. */
   cle: string;
   /** Nom du champ dans les avis. */
@@ -34,20 +36,26 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, onEnvoyer,
   ariaLabel?: string;
   value: number | null;
   max?: number;
+  /** Hors de 0 à `limite`, la valeur n'est ni envoyée ni ramenée à la limite : elle reste dans la case, dite « non enregistrée ». */
+  limite?: number;
   onEnvoyer: (v: number | null, lue: string) => Promise<string>;
   onAvis: (libelle: string, avis: string | null) => void;
 }) {
   const { etat, controle } = useSaisieGardee(texteSaisi(value), { cle });
   const autre = etat.autre?.valeur;
-  useEffect(() => { onAvis(libelle, autre === undefined ? null : avisEcart(libelle, autre)); }, [libelle, autre, onAvis]);
+  const saisi = Number(etat.saisie.replace(",", "."));
+  const horsLimite = limite !== undefined && etat.saisie.trim() !== "" && !(saisi >= 0 && saisi <= limite);
+  const refus = horsLimite ? avisHorsLimite(limite) : null;
+  useEffect(() => { onAvis(libelle, refus ?? (autre === undefined ? null : avisEcart(libelle, autre))); }, [libelle, autre, refus, onAvis]);
   return (
     <input
       id={id}
       type="number"
       min={0}
-      max={max}
+      max={max ?? limite}
       step={0.1}
       aria-label={ariaLabel}
+      aria-invalid={horsLimite || undefined}
       placeholder={NON_EVALUE}
       value={etat.saisie}
       onChange={(e) => controle.taper(e.target.value)}
@@ -55,7 +63,8 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, onEnvoyer,
         // Une saisie illisible rend aussi un texte vide : seule une case réellement vidée devient « non évaluée ».
         if (e.currentTarget.validity.badInput) { controle.taper(valeurAttendue(etat)); return; }
         if (etat.saisie.trim() === "") { void controle.soumettre("", (lue) => onEnvoyer(null, lue)); return; }
-        const n = Number(etat.saisie.replace(",", "."));
+        if (horsLimite) return;
+        const n = saisi;
         if (!Number.isFinite(n) || (max === undefined && n < 0)) { controle.taper(valeurAttendue(etat)); return; }
         const v = Math.min(max ?? Infinity, Math.max(0, n));
         void controle.soumettre(String(v), (lue) => onEnvoyer(v, lue));
@@ -228,6 +237,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
             cle={`repartition:${projectId}:surface`}
             libelle="Surface de référence (m²)"
             value={rep.baseArea}
+            limite={SURFACE_REFERENCE_MAX}
             onAvis={noterAvis}
             onEnvoyer={async (v, lue) => texteSaisi((await save.mutateAsync({ patch: { baseArea: v }, surfaceLue: lue })).repartition.baseArea)}
           />

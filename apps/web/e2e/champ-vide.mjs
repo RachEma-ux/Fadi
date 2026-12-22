@@ -104,7 +104,16 @@ async function passage(largeur, langue) {
       }
       const unite = await ratios.nth(0).evaluate((e) => { const r = document.createRange(), b = e.getBoundingClientRect(); r.selectNode([...e.parentElement.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.includes("%")).at(-1)); const u = r.getBoundingClientRect(); return { memeLigne: u.top < b.bottom && u.bottom > b.top && u.left >= b.right, dedans: u.right <= e.closest(".table-scroll").getBoundingClientRect().right }; });
       check(`${nom} · Répartition : le « % » est à côté de sa case, dans l'écran`, unite.memeLigne && unite.dedans, JSON.stringify(unite));
+      // Une surface hors limite reste dans la case, dite non enregistrée avec sa limite ; elle part de l'écran dès qu'elle est corrigée.
+      const refus = page.locator("[role=alert]").filter({ hasText: langue === "en" ? "Area from 0 to 1,000,000 m² expected" : /Surface de 0 à 1\s000\s000 m² attendue/ });
+      for (const hors of ["2000000", "-5"]) {
+        await remplir(surface, hors);
+        await refus.waitFor();
+        check(`${nom} · Répartition : ${hors} est refusé, la limite est dite et la saisie reste`, (await surface.inputValue()) === hors && (await surface.getAttribute("aria-invalid")) === "true" && (await programme(pid)).repartition.baseArea === 1000.5);
+      }
+      await captures(page.locator(".biz-card").filter({ has: surface }), "repartition-surface-refusee");
       await remplir(surface, "1000");
+      check(`${nom} · Répartition : la surface corrigée retire l'avis`, await devient(() => refus.count(), 0));
       await remplir(ratios.nth(0), "10");
       await remplir(ratios.nth(1), "0");
       check(`${nom} · Répartition : un 0 saisi reste 0`, await devient(servi, (v) => v?.[0] === 1000 && v[1] === 10 && v[2] === 0 && v[3] !== null && v[4] !== null));

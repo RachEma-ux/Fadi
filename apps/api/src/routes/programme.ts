@@ -27,6 +27,7 @@ import {
   type ProgrammeRepartition,
   type ProgrammeRepartitionData,
   type ProgrammeSpace,
+  SURFACE_REFERENCE_MAX,
 } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { programmeRepartitions } from "../db/schema.js";
@@ -368,7 +369,7 @@ const putSchemaFor = (ref: ProgrammeRepartitionData) =>
   z.object({
     type: z.string().refine((t) => t in ref.types, "Type de bâtiment inconnu"),
     // `null` : non évalué (champ vidé), distinct d'un zéro saisi et d'une famille absente (fourchette du type).
-    baseArea: z.number().finite().min(0).max(1_000_000).nullable(),
+    baseArea: z.number().finite().min(0).max(SURFACE_REFERENCE_MAX).nullable(),
     mode: z.enum(["min", "cible", "max"]),
     custom: z.record(
       z.string().refine((k) => ref.families.some((f) => f.key === k), "Famille inconnue"),

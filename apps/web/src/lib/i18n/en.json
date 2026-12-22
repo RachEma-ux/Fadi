@@ -4947,6 +4947,7 @@
 "La référence reste intacte : votre première modification validée ouvre une copie de travail (« {0} ») et s’y enregistre.": "The reference remains intact: your first validated change opens a working copy (“{0}”) and is saved there.",
 "La référence réglementaire, la largeur libre réelle, les portes ouvertes et les équipements doivent être vérifiés": "The regulatory reference, the actual clear width, open doors and equipment must be checked",
 "La répartition n’a pas pu être enregistrée.": "The allocation could not be saved.",
+"Surface de 0 à {0} m² attendue : la valeur saisie n’est pas enregistrée.": "Area from 0 to {0} m² expected: the value entered is not saved.",
 "La réservation n’a pas pu être enregistrée.": "The reservation could not be saved.",
 "La réservation n’a pas pu être libérée.": "The reservation could not be released.",
 "La réserve « Contexte extérieur » est levée si le site est géoréférencé": "The “External context” reservation is lifted if the site is georeferenced",
