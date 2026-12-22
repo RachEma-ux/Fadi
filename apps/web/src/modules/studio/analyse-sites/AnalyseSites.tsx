@@ -22,6 +22,7 @@ import { PanneauReferences } from "./PanneauReferences";
 import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
+import { SoleilSite } from "./SoleilSite";
 import { ContexteRepris } from "./ContexteRepris";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
@@ -562,7 +563,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   contexteIndisponible={contexte.indisponible}
                 />
               )}
-              {((famille > 5 && famille < 10) || famille > 12) && (
+              {(famille === 8 || famille === 9) && (
+                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
+              )}
+              {((famille > 5 && famille < 8) || famille > 12) && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>

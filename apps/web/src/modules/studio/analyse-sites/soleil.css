@@ -1,0 +1,31 @@
+.analyse-sites .as-soleil-saisie {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0 0 .75rem;
+}
+
+.analyse-sites .as-soleil-saisie label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-soleil-saisie input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.analyse-sites .as-soleil :is(.as-soleil-resume, .as-soleil-exposition) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .5rem .75rem;
+}
+
+.analyse-sites .as-soleil :is(.as-soleil-resume, .as-soleil-exposition) dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
