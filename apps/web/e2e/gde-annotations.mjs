@@ -66,9 +66,9 @@ try{
     await select.waitFor();
     await btn("Annotations","Annotations").click();
     const onglets=d.locator("nav button");
-    assert.equal(await onglets.count(),7); // + Catalogue thématique (GDE-L09)
+    assert.equal(await onglets.count(),8); // + Catalogue thématique (GDE-L09), + Exporter en GLB (GDE-L11)
     for(const b of await onglets.all()){
-      assert.ok(await b.isVisible());assert.equal(await b.locator("svg").count(),1);
+      assert.ok(await b.isVisible());assert.equal(await b.locator("svg, img").count(),1); // GLB : pictogramme du menu (img)
       const rect=await b.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width);
     }
     await btn("Ajouter","Add").click();
