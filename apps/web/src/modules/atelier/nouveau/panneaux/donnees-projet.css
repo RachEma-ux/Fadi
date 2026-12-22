@@ -31,7 +31,7 @@
 .dp-refus li { display: grid; gap: 2px; }
 .dp-refus-tete { font-weight: 700; }
 .dp-refus-cellules { font-size: 0.85em; color: var(--atelier-encre); overflow-wrap: anywhere; }
-.dp-tableau-defile { min-width: 0; max-width: 100%; overflow-x: auto; }
+.dp-tableau-defile { min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--atelier-ligne); border-radius: 6px; padding: 0 4px; }
 .dp-tableau { border-collapse: collapse; font-size: 0.9em; }
 .dp-tableau th, .dp-tableau td { padding: 4px 4px; border-bottom: 1px solid var(--atelier-ligne); text-align: left; white-space: nowrap; }
 .dp-tableau th { color: var(--atelier-doux); font-weight: 600; }
@@ -44,3 +44,10 @@
 .dp-invisible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .dp-liste { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .dp-liste li { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--atelier-ligne); }
+.dp-tailles { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.dp-tailles > li { min-width: 0; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--atelier-ligne); border-radius: 6px; }
+.dp-taille-tete { display: grid; grid-template-columns: 44px 1fr 44px; gap: 8px; align-items: end; }
+.dp-taille-nom { min-width: 0; }
+.dp-taille-valeurs { display: flex; gap: 8px; overflow-x: auto; min-width: 0; padding-bottom: 2px; }
+.dp-valeur-nom { color: var(--atelier-doux); font-size: 0.9em; font-weight: 600; }
+.dp-taille-valeurs .dp-valeur { flex: none; }

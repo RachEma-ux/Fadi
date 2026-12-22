@@ -734,7 +734,7 @@ const EN: Record<CleMessage, string> = {
   "actions.cadrer.niveau": "Fit the level (0)",
   "actions.cadrer.vue": "Fit the 3D view",
   "mode.groupe": "Plan, 3D, documents or Board",
-  "mode.planche": "Board",
+  "mode.planche": "Planche",
   "mode.planche.aide": "Board: free geometry (edges and faces), local draft",
   "planche.chargement": "Loading the Board…",
   "planche.brouillon": "Local draft — not saved in the project (batch 7)",

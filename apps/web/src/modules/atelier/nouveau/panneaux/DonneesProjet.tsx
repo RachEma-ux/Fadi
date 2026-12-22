@@ -201,26 +201,23 @@ export function OutilFamillePieces({ etat, readOnly, onCommandes }: Props) {
       </>} />
       <Section icone="studio-component" titre="Tailles" resume={saisie.tailles.length ? <><span>{saisie.tailles.length}</span><span>{saisie.tailles.length > 1 ? " tailles" : " taille"}</span>{saisie.active && <><span> · active :</span> <span translate="no">{saisie.active}</span></>}</> : "Aucune taille"} ouverte attr="data-famille-tailles" enfants={<>
         <p className="dp-consigne">Une case vide prend la valeur ou la formule du paramètre ; la valeur calculée s'affiche à côté.</p>
-        <div className="dp-tableau-defile">
-          <table className="dp-tableau dp-tailles">
-            <thead><tr><th>Active</th><th>Taille</th>{noms.map((n) => <th key={n} translate="no">{n}</th>)}<th><span className="dp-invisible">Retirer</span></th></tr></thead>
-            <tbody>{saisie.tailles.map((t, i) => (
-              <tr key={i} data-famille-taille={t.nom}>
-                <td><label className="dp-radio" aria-label={`Taille active : ${t.nom || i + 1}`}><input type="radio" name="famille-active" checked={!!t.nom.trim() && saisie.active === t.nom.trim()} onChange={() => maj((s) => ({ ...s, active: t.nom.trim() || null }))} data-famille-taille-active /></label></td>
-                <td><input className="dp-court" value={t.nom} maxLength={30} aria-label="Nom de la taille" onChange={(e) => maj((s) => ({ ...s, active: s.active === t.nom.trim() ? e.target.value.trim() || null : s.active, tailles: s.tailles.map((q, k) => (k === i ? { ...q, nom: e.target.value } : q)) }))} onKeyDown={stop} data-famille-taille-nom /></td>
-                {noms.map((n) => {
-                  const calc = valeurs?.[t.nom.trim()]?.[n];
-                  const saisi = t.valeurs[n] ?? "";
-                  return <td key={n}><span className="dp-valeur">
-                    <input className="dp-court" value={saisi} inputMode="decimal" aria-label={`${n}, taille ${t.nom}`} placeholder={calc !== undefined ? fmt(calc) : ""} onChange={(e) => maj((s) => ({ ...s, tailles: s.tailles.map((q, k) => (k === i ? { ...q, valeurs: { ...q.valeurs, [n]: e.target.value } } : q)) }))} onKeyDown={stop} data-famille-valeur={n} />
-                    <span className="dp-calcule" data-famille-calcule={n}>{calc !== undefined ? `${saisi.trim() ? "" : "= "}${fmt(calc)}${unite(n) ? ` ${unite(n)}` : ""}` : unite(n)}</span>
-                  </span></td>;
-                })}
-                <td><button type="button" className="dp-icone" aria-label="Retirer la taille" title="Retirer la taille" onClick={() => maj((s) => ({ ...s, active: s.active === t.nom.trim() ? null : s.active, tailles: s.tailles.filter((_, k) => k !== i) }))} data-famille-taille-retirer><Icon name="studio-delete" /></button></td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
+        <ul className="dp-tailles">{saisie.tailles.map((t, i) => (
+          <li key={i} data-famille-taille={t.nom}>
+            <div className="dp-taille-tete">
+              <label className="dp-radio" aria-label={`Taille active : ${t.nom || i + 1}`}><input type="radio" name="famille-active" checked={!!t.nom.trim() && saisie.active === t.nom.trim()} onChange={() => maj((s) => ({ ...s, active: t.nom.trim() || null }))} data-famille-taille-active /></label>
+              <label className="dp-champ dp-taille-nom"><span>Taille</span><input value={t.nom} maxLength={30} onChange={(e) => maj((s) => ({ ...s, active: s.active === t.nom.trim() ? e.target.value.trim() || null : s.active, tailles: s.tailles.map((q, k) => (k === i ? { ...q, nom: e.target.value } : q)) }))} onKeyDown={stop} data-famille-taille-nom /></label>
+              <button type="button" className="dp-icone" aria-label="Retirer la taille" title="Retirer la taille" onClick={() => maj((s) => ({ ...s, active: s.active === t.nom.trim() ? null : s.active, tailles: s.tailles.filter((_, k) => k !== i) }))} data-famille-taille-retirer><Icon name="studio-delete" /></button>
+            </div>
+            <div className="dp-taille-valeurs">{noms.map((n) => {
+              const calc = valeurs?.[t.nom.trim()]?.[n];
+              const saisi = t.valeurs[n] ?? "";
+              return <label key={n} className="dp-valeur"><span className="dp-valeur-nom" translate="no">{n}</span>
+                <input className="dp-court" value={saisi} inputMode="decimal" placeholder={calc !== undefined ? fmt(calc) : ""} onChange={(e) => maj((s) => ({ ...s, tailles: s.tailles.map((q, k) => (k === i ? { ...q, valeurs: { ...q.valeurs, [n]: e.target.value } } : q)) }))} onKeyDown={stop} data-famille-valeur={n} />
+                <span className="dp-calcule" data-famille-calcule={n}>{calc !== undefined ? `${saisi.trim() ? "" : "= "}${fmt(calc)}${unite(n) ? ` ${unite(n)}` : ""}` : unite(n)}</span>
+              </label>;
+            })}</div>
+          </li>
+        ))}</ul>
         <button type="button" onClick={() => maj((s) => ({ ...s, tailles: [...s.tailles, { nom: "", valeurs: {} }] }))} data-famille-taille-ajouter><Icon name="plus" />Ajouter une taille</button>
       </>} />
       {!construite.ok && (saisie.nom.trim() || noms.length > 0) && <p className="dp-erreur" role="alert" data-famille-motif={construite.motif.code}><Icon name="circle-x" /><span><MotifEnClair m={construite.motif} /></span></p>}
