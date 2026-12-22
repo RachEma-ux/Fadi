@@ -292,8 +292,13 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       "SELECT count(*)::int AS n FROM studio05_resultats WHERE etude_id = $1", [seconde.body.id]);
     expect(compte05?.n).toBe(1);
 
-    await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toThrow(/studio05_resultat_immuable/);
-    await expect(pool.query("DELETE FROM studio05_representations")).rejects.toThrow(/studio05_representation_immuable/);
+    // La garde DB-3 masque le message du déclencheur (studio05_resultat_immuable, studio05_representation_immuable) :
+    // le refus est constaté, puis l'absence d'effet.
+    await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(pool.query("DELETE FROM studio05_representations")).rejects.toMatchObject({ code: "QUERY_FAILED" });
+    const { rows: [apres] } = await pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM studio05_representations r JOIN studio05_resultats s ON s.id = r.resultat_id WHERE s.etude_id = $1", [seconde.body.id]);
+    expect(apres?.n).toBeGreaterThan(0);
     // TRUNCATE (revue L15, P3-2) : le rôle applicatif n'a pas ce droit (init.sql le retire sur tout le schéma).
     // Un déclencheur par instruction ne retiendrait que le propriétaire, qui peut aussi le retirer, et bloquerait
     // la remise à zéro par TRUNCATE … CASCADE des suites sur base.
@@ -344,6 +349,8 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     };
     await auteur.client.put("/studio05/api/studies/" + id).send({
       requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 2, configuration: { ...configuration, recit: [carte] }, sources: [],
+      // Le site de la révision 2 est posé en base pour la recette (sans fiche de site) : la révision 3 ne le reprend pas.
+      selectionContexte: null,
     }).expect(200);
     const publications = "/studio05/api/studies/" + id + "/publications";
     const demande = () => ({ requestId: randomUUID(), revision: 3, conclusion: null, limites: [] });
