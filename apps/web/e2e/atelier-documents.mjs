@@ -34,6 +34,13 @@ const page = await ctx.newPage();
 const erreursPage = [];
 page.on("pageerror", (e) => erreursPage.push(e.message));
 
+/** Attente nommée : non tenue, elle dit laquelle et arrête la recette, au lieu de laisser courir les suivantes. */
+const attendre = (nom, promesse) => promesse.catch(async (err) => {
+  console.log(`✗ attente non tenue : ${nom} — ${String(err.message).split("\n")[0]}`);
+  await page.screenshot({ path: `${OUT}/echec-attente.png` }).catch(() => {});
+  process.exit(1);
+});
+
 async function axe(nom) {
   await page.addScriptTag({ path: AXE_SCRIPT });
   const r = await page.evaluate(async () => {
@@ -241,8 +248,8 @@ await page.locator('[data-annoter="type"]').selectOption("cote");
 await page.locator('[data-annoter="a"]').fill("0 ; 0");
 await page.locator('[data-annoter="b"]').fill("0 ; 3");
 await page.locator('[data-annoter="ok"]').click();
-await page.waitForSelector('[data-annotation="cote"]', { timeout: 30000 }).catch(() => {});
-await page.waitForFunction(() => /3,00/.test(document.querySelector('[data-detail="vue"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }).catch(() => {});
+await attendre("cote de façade dans la liste des annotations", page.waitForSelector('[data-annotation="cote"]', { timeout: 30000 }));
+await attendre("cote 3,00 dessinée sur la façade", page.waitForFunction(() => /3,00/.test(document.querySelector('[data-detail="vue"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }));
 check("façade : cote propre à la vue ajoutée et dessinée (3,00)", (await page.locator('[data-annotation="cote"]').count()) === 1 && /3,00/.test((await page.locator('[data-detail="vue"] .docs-svg svg').textContent()) ?? ""));
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
 await page.screenshot({ path: `${OUT}/5-documents-facade.png` });
@@ -252,15 +259,10 @@ await page.locator('[data-detail="feuille"] .docs-reglages select').first().sele
 await page.locator('[data-detail="feuille"] .docs-reglages button[type="submit"]').click();
 await page.waitForFunction(() => /A1 paysage/.test(document.querySelector("[data-feuille]")?.textContent || ""), null, { timeout: 30000 });
 for (const n of [1, 2]) {
-  // « Placer » attend la composition à jour de la feuille ; sur un banc chargé, elle peut prendre du temps. Trois
-  // tentatives au plus : un clic arrivé pendant un recalcul (bouton redevenu inactif) est refait.
-  for (let essai = 0; essai < 3; essai++) {
-    await page.locator('[data-placer="vue"]').selectOption({ index: 1 });
-    await page.waitForFunction(() => { const b = document.querySelector('[data-placer="ok"]'); return !!b && !b.disabled; }, null, { timeout: 60000 }).catch(() => {});
-    await page.locator('[data-placer="ok"]').click().catch(() => {});
-    const place = await page.waitForFunction((k) => document.querySelectorAll(".docs-placements li").length >= k, n, { timeout: 25000 }).then(() => true).catch(() => false);
-    if (place) break;
-  }
+  // « Placer » attend la composition à jour de la feuille ; sur un banc chargé, elle peut prendre du temps.
+  await page.locator('[data-placer="vue"]').selectOption({ index: 1 });
+  await attendre(`bouton « Placer » actif, vue ${n}`, page.waitForFunction(() => { const b = document.querySelector('[data-placer="ok"]'); return !!b && !b.disabled; }, null, { timeout: 60000 }));
+  await page.locator('[data-placer="ok"]').click();
   await page.waitForFunction((k) => document.querySelectorAll(".docs-placements li").length === k, n, { timeout: 30000 }).catch(async (err) => {
     console.log("diagnostic placement :", await page.locator(".docs-contenu").textContent());
     await page.screenshot({ path: `${OUT}/echec-placement.png` });
@@ -275,8 +277,8 @@ await page.locator('[data-histo="indice"]').fill("A");
 await page.locator('[data-histo="date"]').fill("2026-10-05");
 await page.locator('[data-histo="objet"]').fill("Première diffusion");
 await page.locator('[data-histo="ajouter"]').click();
-await page.waitForFunction(() => document.querySelector("[data-historique-indices]")?.getAttribute("data-historique-indices") === "1", null, { timeout: 30000 }).catch(() => {});
-await page.waitForFunction(() => /Première diffusion/.test(document.querySelector('[data-detail="feuille"] svg')?.textContent ?? ""), null, { timeout: 60000 }).catch(() => {});
+await attendre("historique des indices : une ligne enregistrée", page.waitForFunction(() => document.querySelector("[data-historique-indices]")?.getAttribute("data-historique-indices") === "1", null, { timeout: 30000 }));
+await attendre("historique des indices dessiné sur la feuille", page.waitForFunction(() => /Première diffusion/.test(document.querySelector('[data-detail="feuille"] svg')?.textContent ?? ""), null, { timeout: 60000 }));
 check("feuille : historique des indices saisi et dessiné au-dessus du cartouche", (await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")) === "1" && /Première diffusion/.test((await page.locator('[data-detail="feuille"] svg').first().textContent()) ?? ""), `${await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")}`);
 // Déplacer une vue sur la feuille à la souris : glisser son cadre, relâcher = un lot « feuille.placer ».
 const champCentre = page.locator("[data-centre-vue]").first();
@@ -292,39 +294,79 @@ await poignee.scrollIntoViewIfNeeded().catch(async () => { await page.waitForTim
 const bp = await poignee.boundingBox();
 await page.mouse.move(bp.x + bp.width / 2, bp.y + bp.height / 2);
 const sousPointeur = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return `${e?.tagName}.${e?.getAttribute("class")} ${e?.getAttribute("data-poignee-vue") ?? e?.getAttribute("data-tableau") ?? ""}`; }, [bp.x + bp.width / 2, bp.y + bp.height / 2]);
-// Un glissement peut tomber pendant un recalcul de la composition (banc chargé) : une seconde tentative au besoin.
-for (let essai = 0; essai < 2; essai++) {
-  const b = essai === 0 ? bp : ((await poignee.boundingBox()) ?? bp);
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down();
-  for (let k = 1; k <= 8; k++) await page.mouse.move(b.x + b.width / 2 + k * 5, b.y + b.height / 2 + k * 2);
-  await page.mouse.up();
-  const bouge = await page.waitForFunction(([nom, avant]) => [...document.querySelectorAll("[data-centre-vue]")].find((e) => e.getAttribute("data-centre-vue") === nom)?.value !== avant, [nomVue, centreAvant], { timeout: 30000 }).then(() => true, () => false);
-  if (bouge) break;
-  await page.waitForFunction(() => !document.querySelector('[data-detail="feuille"] [aria-busy="true"]'), null, { timeout: 30000 }).catch(() => {});
-}
+await page.mouse.down();
+for (let k = 1; k <= 8; k++) await page.mouse.move(bp.x + bp.width / 2 + k * 5, bp.y + bp.height / 2 + k * 2);
+await page.mouse.up();
+await attendre("centre de la vue changé après le glissement", page.waitForFunction(([nom, avant]) => [...document.querySelectorAll("[data-centre-vue]")].find((e) => e.getAttribute("data-centre-vue") === nom)?.value !== avant, [nomVue, centreAvant], { timeout: 30000 }));
 const centreApres = await page.locator(`[data-centre-vue="${nomVue}"]`).inputValue();
 const [xa, ya] = centreAvant.split(";").map((t) => Number(t.trim().replace(",", ".")));
 const [xb, yb] = centreApres.split(";").map((t) => Number(t.trim().replace(",", ".")));
 check("vue glissée sur la feuille : centre déplacé vers la droite et vers le bas (environ 40 × 16 px), enregistré", xb > xa && yb < ya && xb - xa < 120 && (xb - xa) / Math.max(1, ya - yb) > 1.5, `${nomVue} : ${centreAvant} → ${centreApres} ; boîte ${JSON.stringify(bp)} ; sous le pointeur ${sousPointeur}`);
 // Nomenclature placée sur la feuille : le tableau des portes, à une place libre, dessiné en grille.
-// Le glissement précédent enregistre un lot et recompose la feuille : placer le tableau une fois la composition posée
-// (banc chargé : un placement envoyé pendant le recalcul peut être perdu — une seconde tentative au besoin).
-const feuilleLibre = () => page.waitForFunction(() => !document.querySelector('[data-detail="feuille"] [aria-busy="true"]'), null, { timeout: 60000 }).catch(() => {});
-for (let essai = 0; essai < 2; essai++) {
-  await feuilleLibre();
-  await page.locator('[data-placer="tableau"]').selectOption("portes");
-  await page.locator('[data-placer="tableau-ok"]').click();
-  const place = await page.waitForSelector('[data-tableau-place="portes"]', { timeout: 30000 }).then(() => true, () => false);
-  if (place) break;
-}
-await page.waitForFunction(() => /Tableau des portes/.test(document.querySelector('[data-detail="feuille"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }).catch(() => {});
-await page.waitForFunction(() => document.querySelectorAll('.feuille-poignee[data-tableau="portes"]').length === 1, null, { timeout: 60000 }).catch(() => {});
+// Le glissement précédent enregistre un lot et recompose la feuille : placer le tableau une fois la composition posée.
+const feuilleLibre = () => attendre("composition de la feuille terminée", page.waitForFunction(() => !document.querySelector('[data-detail="feuille"] [aria-busy="true"]'), null, { timeout: 60000 }));
+await feuilleLibre();
+await page.locator('[data-placer="tableau"]').selectOption("portes");
+await page.locator('[data-placer="tableau-ok"]').click();
+await attendre("tableau des portes dans la liste des tableaux placés", page.waitForSelector('[data-tableau-place="portes"]', { timeout: 30000 }));
+await attendre("tableau des portes dessiné sur la feuille", page.waitForFunction(() => /Tableau des portes/.test(document.querySelector('[data-detail="feuille"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }));
+await attendre("poignée du tableau des portes", page.waitForFunction(() => document.querySelectorAll('.feuille-poignee[data-tableau="portes"]').length === 1, null, { timeout: 60000 }));
 {
   const places = await page.locator('[data-tableau-place="portes"]').count();
   const dessine = /Tableau des portes/.test((await page.locator('[data-detail="feuille"] .docs-svg svg').textContent()) ?? "");
   const poignees = await page.locator('.feuille-poignee[data-tableau="portes"]').count();
   check("nomenclature sur la feuille : tableau des portes placé et dessiné, déplaçable", places === 1 && dessine && poignees === 1, `placé ${places}, dessiné ${dessine}, poignées ${poignees}`);
+}
+// Le serveur confirme un geste après que la feuille l'a dessiné, au milieu du geste suivant : rien ne se retire.
+// Le premier enregistrement est retenu jusqu'au glissement ; l'ordre ne dépend plus de la vitesse du banc.
+{
+  const coin = async () => (/(\d+) ; (\d+) mm/.exec((await page.locator('[data-tableau-place="portes"]').textContent()) ?? "") ?? []).slice(1).map(Number);
+  const attendreCoin = (avant) => page.waitForFunction((a) => { const m = /(\d+) ; (\d+) mm/.exec(document.querySelector('[data-tableau-place="portes"]')?.textContent ?? ""); return !!m && `${m[1]};${m[2]}` !== a; }, avant.join(";"), { timeout: 30000 });
+  await feuilleLibre();
+  await page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+  let liberer;
+  const retenue = new Promise((r) => { liberer = r; });
+  const commandes = /\/atelier\/commands$/;
+  await page.route(commandes, async (r) => { await retenue; await r.continue(); });
+  await page.evaluate(() => {
+    const e = { sansFeuille: 0, sansPoignee: 0 };
+    const lire = () => {
+      const d = document.querySelector('[data-detail="feuille"]');
+      if (!d?.querySelector(".docs-svg svg")) e.sansFeuille++;
+      if (d?.querySelectorAll('.feuille-poignee[data-tableau="portes"]').length !== 1) e.sansPoignee++;
+    };
+    const o = new MutationObserver(lire);
+    o.observe(document.querySelector('[data-detail="feuille"]'), { subtree: true, childList: true });
+    window.__feuille = { e, o };
+  });
+  const c0 = await coin();
+  const p = page.locator('.feuille-poignee[data-tableau="portes"]');
+  await p.focus();
+  await page.keyboard.press("ArrowLeft");
+  await attendreCoin(c0);
+  const c1 = await coin();
+  await feuilleLibre();
+  await p.scrollIntoViewIfNeeded();
+  const b = await p.boundingBox();
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 20, y, { steps: 4 });
+  const tenue = await p.getAttribute("transform");
+  const r0 = await page.locator(".barre-sync").textContent();
+  liberer();
+  await page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+  await feuilleLibre();
+  const suit = await p.getAttribute("transform");
+  await page.mouse.move(x - 40, y, { steps: 4 });
+  await page.mouse.up();
+  await attendre("coin du tableau changé au bout du glissement", attendreCoin(c1));
+  const c2 = await coin();
+  await feuilleLibre();
+  const vu = await page.evaluate(() => { window.__feuille.o.disconnect(); return window.__feuille.e; });
+  await page.unroute(commandes);
+  check("confirmation du serveur pendant un glissement : la feuille et la poignée restent, le glissement va au bout", vu.sansFeuille === 0 && vu.sansPoignee === 0 && !!tenue && !!suit && c1[0] === c0[0] - 5 && c2[0] < c1[0] - 5 && Math.abs(c2[1] - c1[1]) <= 1, `${JSON.stringify(vu)} ; décalage tenu ${tenue}, repris ${suit} ; coin ${c0} → ${c1} → ${c2} ; avant « ${r0} »`);
+  await page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
 }
 await page.waitForSelector('[data-detail="feuille"] .docs-svg svg', { timeout: 60000 });
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
@@ -347,7 +389,7 @@ const docFeuille = (await cat()).find((d) => d.kind === `atelier-feuille-${feuil
 check("PDF de la feuille : application/pdf, %PDF-1.4, inscrit au catalogue « à jour » à la révision courante", pdf.status() === 200 && pdf.headers()["content-type"] === "application/pdf" && telechargement.suggestedFilename().endsWith(".pdf") && octets.subarray(0, 8).toString("latin1") === "%PDF-1.4" && docFeuille?.freshness === "a-jour" && docFeuille.produced.modelRevision === revision, `${octets.length} octets · révision ${revision}`);
 const pdf2 = await pdf.body();
 check("PDF reproductible : deux productions à la même révision, mêmes octets", Buffer.compare(octets, pdf2) === 0);
-await page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "a-jour", null, { timeout: 15000 }).catch(() => {});
+await attendre("feuille affichée « À jour »", page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "a-jour", null, { timeout: 15000 }));
 check("Atelier : la feuille affiche « À jour » après production", (await page.locator('[data-detail="feuille"] [data-fraicheur]').getAttribute("data-fraicheur")) === "a-jour");
 
 // Une commande qui change le dessin : la feuille devient périmée (dessin modifié).
@@ -357,7 +399,7 @@ await page.locator("#phase-objet").selectOption("");
 await enregistre();
 await page.locator('.barre-mode button:has-text("Documents")').click();
 await page.locator('[data-feuille]').first().click();
-await page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "perime", null, { timeout: 15000 }).catch(() => {});
+await attendre("feuille affichée « périmée »", page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "perime", null, { timeout: 15000 }));
 check("après une commande : la feuille est « périmée » (dessin changé), au catalogue comme dans l'Atelier", (await page.locator('[data-detail="feuille"] [data-fraicheur]').getAttribute("data-fraicheur")) === "perime" && (await cat()).find((d) => d.kind === `atelier-feuille-${feuilleId}-pdf`)?.freshness === "perime");
 
 // Tableaux et quantités.
