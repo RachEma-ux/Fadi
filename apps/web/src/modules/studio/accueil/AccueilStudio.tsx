@@ -19,7 +19,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { api, ApiError, ROLE_LABEL, type Project } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { LOCALE } from "../../../lib/i18n";
+import { LANGUE, LOCALE } from "../../../lib/i18n";
 import { cheminAccueilStudio, cheminProjetStudio, cheminVarianteStudio } from "../routes-studio";
 import { type DomaineStudio } from "../domaines/definitions";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
@@ -76,7 +76,8 @@ function PlancheAImporter({ id }: { id: string }) {
           : <b role="status">{liste.isPending ? "Lecture de la Planche…" : liste.isError ? "Vos Planches n’ont pas pu être lues." : PLANCHE_ABSENTE}</b>}
         <small>Choisissez le projet qui la recevra. La Planche n’est jamais modifiée.</small>
       </p>
-      <Link to={cheminAccueilStudio()} data-studio-planche-renoncer>Annuler</Link>
+      {/* Dit ici : le dictionnaire rend « Annuler » par « Undo », juste pour un geste, faux pour un renoncement. */}
+      <Link to={cheminAccueilStudio()} translate="no" data-studio-planche-renoncer>{LANGUE === "en" ? "Cancel" : "Annuler"}</Link>
     </div>
   );
 }

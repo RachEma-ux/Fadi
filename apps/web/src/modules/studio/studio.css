@@ -15,7 +15,7 @@
 .studio-lanceur{display:grid;gap:14px;max-width:760px}.studio-lanceur h2{font-size:17px;margin:0 0 8px}
 .studio-lanceur-attente{padding:24px}
 .studio-lanceur-reprise{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;background:#fff;border:1px solid #dde6e8;border-radius:12px}
-[data-studio-planche-a-importer]{flex-wrap:nowrap}[data-studio-planche-a-importer] p{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}[data-studio-planche-a-importer] small{display:block;margin-top:2px}[data-studio-planche-a-importer] a{display:inline-flex;align-items:center;min-height:44px}
+[data-studio-planche-a-importer]{flex-wrap:nowrap}[data-studio-planche-a-importer] p{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}[data-studio-planche-a-importer] small{display:block;margin-top:2px}[data-studio-planche-a-importer] a{display:inline-flex;align-items:center;flex:none;min-height:44px;padding:9px 14px;box-sizing:border-box;border:1px solid #b9c9ce;border-radius:8px;background:#fff;color:inherit;text-decoration:none}[data-studio-planche-a-importer] a:hover{border-color:var(--studio-accent);background:#edf5f3}
 .studio-nouvelle-etude{display:grid;gap:8px;padding:14px;background:#fff;border:1px solid #dde6e8;border-radius:12px;max-width:760px}.studio-nouvelle-etude h2{font-size:17px;margin:0}
 .studio-nouvelle-etude fieldset{border:0;margin:0;padding:0;display:grid;gap:4px}.studio-nouvelle-etude legend{font-size:13px;font-weight:600;margin-bottom:4px}
 .studio-choix-projet{max-height:220px;overflow:auto}
