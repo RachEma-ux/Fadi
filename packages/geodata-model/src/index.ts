@@ -46,6 +46,7 @@ export * from "./registre/index.js";
 export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
 export * from "./analytique-environnement.js";
 export * from "./champs-recit.js";
+export * from "./contexte-champ.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
@@ -60,6 +61,12 @@ export * from "./gabarits-plan.js";
 export * from "./crs-diagramme.js";
 export * from "./export-diagramme.js";
 export * from "./annotations-plan.js";
+
+export * from "./presentation-diagramme.js";
+export * from "./axonometrie-diagramme.js";
+export * from "./gltf-ecriture.js";
 export * from "./timeline-diagramme.js";
+export * from "./filtre-classe.js";
 export * from "./osm-emprise.js";
 export * from "./fiche-connecteur.js";
+export * from "./jeu-contexte.js";

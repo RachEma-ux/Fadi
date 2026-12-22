@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   schemaAnnotationPlan, schemaCodeRepere, schemaPreuveRepere, type AnnotationPlan, type PreuveRepere,
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
-  validerComposition, crsDiagramme, type Composition, type SourceDiagramme,
+  validerComposition, crsDiagramme, type Composition, type ContexteDiagramme, type LectureAxonometrieTransmise, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
@@ -19,6 +19,7 @@ import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { newId } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
+import { calculerTriangulations, CalculTriangulationRequis, lireGeometriesQualifiees, type IssueCalque, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
 
 export const diagrammesRouter = Router();
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -34,7 +35,7 @@ const entree = z.strictObject({
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
-export type Portee = { espaceId: string; auteur: string; cog?: ControleCog };
+export type Portee = { espaceId: string; auteur: string; cog?: ControleCog; triangulations?: ReadonlyMap<string, IssueCalque> };
 // Un refus nommé : conflit de révision, zone, couche ou composition actualisée depuis la saisie, publication figée.
 // Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
 export type Motif =
@@ -97,15 +98,23 @@ export async function preuvesPourCatalogue(db: Executeur, espace: string, carte:
 // Après rollback, on calcule hors transaction et on relit sous verrou la même
 // version, la fiche du fichier et ses attributs. Une seule reprise est permise.
 export async function transactionDiagramme<T>(p: Portee, action: (db: Executeur, portee: Portee) => Promise<T>) {
-  try {
-    return await transaction(db => action(db, p));
-  } catch (e) {
-    if (!(e instanceof CalculCogRequis)) throw e;
-    // Même un échec doit repasser par le contrôle des droits et la gestion
-    // des refus du lecteur (notamment à la remise d'un export). Si le
-    // calcul échoue, l'absence de résultat à la reprise vaut refus.
-    await preparerCog(e.controle).catch(() => undefined);
-    return transaction(db => action(db, { ...p, cog: e.controle }));
+  let portee = p;
+  for (;;) {
+    try {
+      return await transaction(db => action(db, portee));
+    } catch (e) {
+      // Un calcul long ne se fait jamais dans la transaction : elle est fermée (aucune connexion retenue), le calcul
+      // tourne, puis la lecture est rejouée avec son issue. Même un échec doit repasser par le contrôle des droits et
+      // la gestion des refus du lecteur (notamment à la remise d'un export) ; une seule reprise par calcul.
+      if (e instanceof CalculCogRequis && !portee.cog) {
+        // Si le calcul échoue, l'absence de résultat à la reprise vaut refus.
+        await preparerCog(e.controle).catch(() => undefined);
+        portee = { ...portee, cog: e.controle };
+      } else if (e instanceof CalculTriangulationRequis && !portee.triangulations) {
+        // GDE-L11 (relecture E-27 de e0905982, P2) : triangulation hors transaction, demandes identiques regroupées.
+        portee = { ...portee, triangulations: await calculerTriangulations(e.besoins) };
+      } else throw e;
+    }
   }
 }
 
@@ -157,7 +166,8 @@ async function verifierFeuille(db:Executeur,p:Portee,zone:Awaited<ReturnType<typ
   }
 }
 
-class PreuveInvalide extends Error {
+export const MESSAGE_PREUVE_ALTEREE = "Preuve de calcul altérée ou incohérente.";
+export class PreuveInvalide extends Error {
   constructor(readonly motif:"preuve_alteree") { super(motif); }
 }
 
@@ -167,7 +177,7 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
   couches:Awaited<ReturnType<typeof preuves>>,zone:DefinitionDiagramme["demande"]["zone"]) {
   if (!d.resultats.length) {
     if (d.sources.some(s=>s.analytique) || d.decoupage.mode!=="aucun") throw new PreuveInvalide("preuve_alteree");
-    return {couches,resultats:[]};
+    return { couches, resultats: [], resultatLocal: undefined };
   }
   const ref=d.resultats[0]!;
   if (d.gabarit.id!=="superposition" || d.gabarit.version!=="1" || d.resultats.length!==1 ||
@@ -198,6 +208,7 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
     return {
       couches:couches.map(c=>({...c,source:{...c.source,analytique:true,spatial:spatialGDE(c.source.spatial.crsSource)}})),
       resultats:[reference],
+      resultatLocal: { reference, objets: resultat.objets } satisfies ResultatGeometriqueRelu,
     };
   } catch(e) {
     if(e instanceof RefusDecoupage)throw new PreuveInvalide("preuve_alteree");
@@ -315,8 +326,8 @@ async function compositionCourante(db: Executeur, espace: string, carte: Composi
   return { ...carte, couches: carte.couches.map(c => ({ ...c, versionId: versions.get(c.versionId) ?? c.versionId })) };
 }
 
-/** Exporté pour GDE-L05 : l'export relit la révision par le même chemin que la réouverture. */
-export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
+/** Chemin commun à la réouverture et aux producteurs d'aperçu et de fichiers. */
+export async function chargerAvecContexte(db: Executeur, p: Portee, id: string, numero?: number) {
   const { rows: [r] } = await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
@@ -332,26 +343,32 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
   const couches = await preuves(db,p.espaceId,def.presentation.carte);
   exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
   await verifierFeuille(db,p,zone,def.presentation.carte,couches,feuille);
-  const preuve=await relirePreuve(db,p,def,couches,zone);
+  const { resultatLocal, ...preuve } = await relirePreuve(db,p,def,couches,zone);
   const annotations=def.presentation.annotations.filter((a):a is AnnotationPlan=>"repere" in a);
   exiger(annotations.length===def.presentation.annotations.length);
   await verifierReperes(db,p,r.zoneId,def.presentation.carte,annotations);
   const portee = { espaceId:p.espaceId, cloisonId:p.auteur };
-  const lu = rouvrirDiagramme(def, {
+  const contexte: ContexteDiagramme = {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
       revision:r.revision, reference:"lecture-gde" },
     demande:{ ...def.demande, zone }, gabarit:def.gabarit,
     composition:await compositionCourante(db,p.espaceId,def.presentation.carte),
     ...preuve, empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
-  });
+  };
+  const lu = rouvrirDiagramme(def, contexte);
   // Le modèle ne propose une actualisation qu'après contrôle des droits et des preuves.
   if (lu.etat === "indisponible" && lu.actualisationVolontaire) {
     const cause = zone.revision !== def.demande.zone.revision ? "zone" : "couche";
     throw new Refus({ code:"actualisation_requise", cause, revisionZone:zone.revision });
   }
   exiger(lu.etat === "disponible");
-  return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
+  const diagramme = { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
     ...(def.resultats.length?{definition:def}:{}),...(annotations.length?{annotations}:{}),carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
+  return { diagramme, definition: lu.definition, contexte, empreinteEntrees: lu.empreinteEntrees, resultatLocal };
+}
+
+export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
+  return (await chargerAvecContexte(db, p, id, numero)).diagramme;
 }
 
 // La zone a été modifiée depuis la saisie : l'interface doit relire la zone avant d'enregistrer.
@@ -415,8 +432,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     res.json(resultat);
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
-    if(e instanceof PreuveInvalide) return erreur(res,422,"resultat_indisponible",
-      "Preuve de calcul altérée ou incohérente.",{motif:e.motif});
+    if(e instanceof PreuveInvalide) return erreur(res,422,"resultat_indisponible",MESSAGE_PREUVE_ALTEREE,{motif:e.motif});
     if (e instanceof FeuilleIndisponible) return erreur(res,422,"feuille_indisponible",e.message,{motif:e.motif});
     if (!(e instanceof Refus)) throw e;
     const m=e.motif;
@@ -463,6 +479,14 @@ diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,
 }));
 diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)=>
   charger(db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)))));
+diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
+  const { diagramme, definition, contexte, resultatLocal, empreinteEntrees } = await chargerAvecContexte(
+    db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)));
+  const lu = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, diagramme.nom, p.triangulations);
+  if (lu.etat !== "disponible") return lu;
+  const { empreinteEntrees: _empreinte, ...contexteTransmis } = contexte;
+  return { etat: "disponible", definition, contexte: contexteTransmis, empreinteEntrees, geometries: lu.geometries };
+}));
 diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const saisie=entree.parse(req.body);
   if (saisie.precedent) {

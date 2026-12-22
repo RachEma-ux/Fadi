@@ -11,6 +11,8 @@ import { erreur, espacePersonnel, fondsConfigures, introuvable, journal, requete
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { newId } from "../../lib/ids.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
+import { db } from "../../db/client.js";
+import { fondServeurPourExport } from "../../lib/fournisseurs-carte/fonds.js";
 
 export const exportsRouter = Router();
 
@@ -79,7 +81,8 @@ exportsRouter.post("/exports", async (req, res) => {
   const composition = carte["composition"] as Composition;
   const visibles = composition.couches.filter((c) => c.visible);
   const refus: { coucheId: string | null; titre: string; motif: string }[] = [];
-  const fond = fondsConfigures().find((f) => f.id === composition.fond);
+  // T11-4 : un fond fourni par la plateforme (`serveur:*`) n'est exportable que si ses conditions déclarées l'autorisent.
+  const fond = fondsConfigures().find((f) => f.id === composition.fond) ?? (await fondServeurPourExport(db, String(composition.fond))) ?? undefined;
   // Fond d'un fournisseur réglé dans le navigateur (D-GD-15) : conditions d'export non établies, jamais exportable.
   if (!fond && String(composition.fond).startsWith(PREFIXE_FOND_NAVIGATEUR)) refus.push({ coucheId: null, titre: "Fond de fournisseur", motif: "Fond d'un fournisseur réglé dans Paramètres : ses conditions d'export ne sont pas établies ; choisissez le fond neutre pour exporter." });
   else if (!fond) refus.push({ coucheId: null, titre: "Fond cartographique", motif: "Fond non configuré sur ce serveur." });

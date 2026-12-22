@@ -6,7 +6,9 @@
  *
  * Forme : `v=lon,lat,zoom,cap` ; `carte=<id>` (carte enregistrée ouverte) ; `c=<couche>~<version>[~m][~g],…` (couches,
  * de bas en haut ; `m` masquée, `g` points regroupés) ; `i=<clé de l'indicateur actif en JSON>` ; `z=<zone d'étude qui
- * filtre>` (D-GD-41 ; une zone est propre à son espace : ailleurs, elle est refusée par le serveur et ignorée).
+ * filtre>` (D-GD-41 ; une zone est propre à son espace : ailleurs, elle est refusée par le serveur et ignorée) ;
+ * `d=<diagramme>~<révision>~<révision de zone>` et `retour=etude|portfolio` (GDE-L12d : diagramme publié de la zone `z`
+ * à ouvrir, relu avec les droits du lecteur, et page d'où il a été ouvert). Jamais une position avec un diagramme.
  */
 import type { Camera } from "./composition.js";
 import { MILIEUX, SEXES, type Milieu, type Sexe } from "./dimensions.js";
@@ -26,20 +28,62 @@ export interface EtatAdresse {
   readonly indicateur: CleIndicateur | null;
   /** Zone d'étude qui filtre la carte, la table et la synthèse (D-GD-41) ; absente = aucun filtre de zone. */
   readonly zoneId?: string | null;
+  /** GDE-L12d : diagramme publié de la zone `zoneId` à ouvrir dès la lecture de l'adresse. */
+  readonly diagramme?: DiagrammeAdresse;
+}
+
+export interface DiagrammeAdresse {
+  readonly id: string;
+  readonly revision: number;
+  readonly zoneRevision: number;
+  readonly retour: "etude" | "portfolio" | null;
+}
+
+/**
+ * GDE-L12d-r1 : clé de l'état de navigation posé par Fadi sur le lien qui ouvre un diagramme (`history.state.usr`) ; le
+ * retour ne passe par l'historique que si elle porte la page de retour attendue.
+ */
+export const CLE_ETAT_RETOUR_DIAGRAMME = "diagrammeGeoData";
+
+/** Le retour peut-il passer par l'historique ? Seulement si Fadi a posé l'état à la navigation, pour ce même retour. */
+export function retourParHistorique(etatHistorique: unknown, retour: DiagrammeAdresse["retour"]): boolean {
+  if (!retour || typeof etatHistorique !== "object" || etatHistorique === null) return false;
+  const usr = (etatHistorique as { usr?: unknown }).usr;
+  return typeof usr === "object" && usr !== null && (usr as Record<string, unknown>)[CLE_ETAT_RETOUR_DIAGRAMME] === retour;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ID_DIAGRAMME = /^[A-Za-z0-9_.-]{1,64}$/;
+const NUMERO = /^[1-9][0-9]{0,8}$/;
 const MAX_COUCHES_ADRESSE = 20;
 const arrondi = (x: number, n: number) => Number(x.toFixed(n));
 
 export function ecrireAdresseVue(e: EtatAdresse): string {
   const p = new URLSearchParams();
+  // GDE-L12d r1 : tant que le diagramme de l'adresse est ouvert sur sa zone, l'adresse reste la sienne (une page
+  // rechargée le rouvre) : zone, diagramme et retour seulement, jamais de position.
+  if (e.diagramme && e.zoneId) {
+    p.set("z", e.zoneId);
+    p.set("d", [e.diagramme.id, e.diagramme.revision, e.diagramme.zoneRevision].join("~"));
+    if (e.diagramme.retour) p.set("retour", e.diagramme.retour);
+    return p.toString();
+  }
   if (e.camera) p.set("v", [arrondi(e.camera.lon, 5), arrondi(e.camera.lat, 5), arrondi(e.camera.zoom, 2), arrondi(e.camera.cap, 1)].join(","));
   if (e.carteId) p.set("carte", e.carteId);
   if (e.couches.length) p.set("c", e.couches.map((k) => [k.coucheId, k.versionId, ...(k.visible ? [] : ["m"]), ...(k.regrouper ? ["g"] : [])].join("~")).join(","));
   if (e.indicateur) p.set("i", JSON.stringify(e.indicateur));
   if (e.zoneId) p.set("z", e.zoneId);
   return p.toString();
+}
+
+/** Diagramme de l'adresse : seulement avec sa zone, sans caméra (aucune position n'accompagne un diagramme). */
+function lireDiagramme(p: URLSearchParams, zoneId: string | null, camera: Camera | null): DiagrammeAdresse | null {
+  const d = p.get("d");
+  if (!d || !zoneId || camera) return null;
+  const [id, revision, zoneRevision, ...reste] = d.split("~");
+  if (reste.length || !id || !ID_DIAGRAMME.test(id) || !NUMERO.test(revision ?? "") || !NUMERO.test(zoneRevision ?? "")) return null;
+  const r = p.get("retour");
+  return { id, revision: Number(revision), zoneRevision: Number(zoneRevision), retour: r === "etude" || r === "portfolio" ? r : null };
 }
 
 function lireCamera(v: string | null): Camera | null {
@@ -85,6 +129,7 @@ export function lireAdresseVue(fragment: string): EtatAdresse | null {
   const indicateur = lireIndicateur(p.get("i"));
   const z = p.get("z");
   const zoneId = z && ID.test(z) ? z : null;
+  const diagramme = lireDiagramme(p, zoneId, camera);
   if (!camera && !carteId && !couches.length && !indicateur && !zoneId) return null;
-  return { camera, carteId, couches, indicateur, ...(zoneId ? { zoneId } : {}) };
+  return { camera, carteId, couches, indicateur, ...(zoneId ? { zoneId } : {}), ...(diagramme ? { diagramme } : {}) };
 }

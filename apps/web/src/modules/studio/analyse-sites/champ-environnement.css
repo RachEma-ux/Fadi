@@ -1,0 +1,55 @@
+.analyse-sites .as-champ {
+  min-width: 0;
+}
+
+.analyse-sites .as-champ-donnees,
+.analyse-sites .as-champ-parametres {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.analyse-sites .as-champ-donnees dt {
+  opacity: 0.75;
+}
+
+.analyse-sites .as-champ-donnees dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-champ-donnees dd p {
+  margin: 0;
+}
+
+.analyse-sites .as-champ .as-champ-form {
+  padding: 0;
+  margin: 10px 0 0;
+  border: 0;
+}
+
+.analyse-sites .as-champ input,
+.analyse-sites .as-champ select,
+.analyse-sites .as-champ button {
+  min-height: 44px;
+}
+
+.analyse-sites .as-champ-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analyse-sites .as-champ output {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 540px) {
+  .analyse-sites .as-champ-parametres {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

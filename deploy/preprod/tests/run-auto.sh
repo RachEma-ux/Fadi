@@ -65,7 +65,7 @@ echo "== Déploiement nominal"
 cas nominal; en_ligne "$P"; auto
 verifie "nouveau commit à CI verte : déployé (code 0)" test "$RC" = 0
 verifie "séquence sync, build, migrate, up, smoke, e2e court, puis nettoyage (précédent $P gardé)" \
-  test "$(trace)" = "sync $S;build;migrate;up;smoke;e2e sandbox-module accueils-design studio-exemple-p118;nettoyer $P"
+  test "$(trace)" = "sync $S;place;build;migrate;up;smoke;e2e sandbox-module accueils-design studio-exemple-p118;nettoyer $P"
 verifie "fadi-preprod appelé en administrateur (sans SUDO_USER)" bash -c "! grep -v 'SUDO_USER=absent' '$C/mock/fp.trace'"
 verifie "état : succès, commit en ligne et dernier essai = $S" \
   test "$(etat resultat):$(etat en_ligne):$(etat dernier_essai):$(etat etape)" = "succes:$S:$S:fin"
@@ -213,12 +213,27 @@ verifie "réserve d'appels sous le seuil : arrêt après 1 appel, rien déployé
 echo "== Échecs de construction et de démarrage"
 cas build; en_ligne "$P"; auto MOCK_FP_FAIL=build
 verifie "construction en échec : code 1" test "$RC" = 1
-verifie "construction en échec : rien redémarré, code approuvé rendu à $P" test "$(trace)" = "sync $S;build;sync $P"
+verifie "construction en échec : rien redémarré, code approuvé rendu à $P" test "$(trace)" = "sync $S;place;build;sync $P"
 verifie "construction en échec : état échec, en ligne = $P, essai consigné" \
   test "$(etat resultat):$(etat etape):$(etat en_ligne):$(etat dernier_essai)" = "echec:build:$P:$S"
 verifie "construction en échec : notification /fail" grep -q "^$HC/fail | .*étape build" "$C/mock/notifications"
 : > "$C/mock/fp.trace"; auto
 verifie "commit en échec non réessayé au passage suivant" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
+
+echo "== Place disque avant la construction"
+cas place-liberee; en_ligne "$P"; auto MOCK_FP_FAIL='place#1'
+verifie "place insuffisante puis libérée par nettoyer <en ligne> : déployé" \
+  bash -c "[ $RC = 0 ] && [ '$(etat en_ligne)' = $S ] && grep -qx 'sync $S;place;nettoyer $P;place;build;migrate.*' <<< '$(trace)'"
+verifie "nettoyage avant construction : reçoit la version en ligne, jamais sans argument" \
+  bash -c "grep -qx 'nettoyer $P' <(sed 's/ (SUDO_USER=.*)\$//' '$C/mock/fp.trace' | sed -n 3p) && ! grep -qx 'nettoyer (SUDO_USER=.*' '$C/mock/fp.trace'"
+cas place-manque; en_ligne "$P"; auto MOCK_FP_FAIL=place
+verifie "place toujours insuffisante après nettoyage : refus (code 1), code approuvé rendu à $P, rien construit" \
+  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $S;place;nettoyer $P;place;sync $P' ]"
+verifie "place toujours insuffisante : état echec à l'étape place, version en ligne inchangée" \
+  test "$(etat resultat):$(etat etape):$(etat en_ligne):$(cat "$C/mock/en-ligne")" = "echec:place:$P:$P"
+cas place-sans-prec; auto MOCK_FP_FAIL=place
+verifie "place insuffisante sans version en ligne connue : aucun nettoyage, refus" \
+  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $S;place' ] && [ '$(etat etape)' = place ]"
 
 cas sync; en_ligne "$P"; auto MOCK_FP_FAIL='sync#1'
 verifie "copie du code en échec : code 1, ni construction ni démarrage" \
@@ -226,7 +241,7 @@ verifie "copie du code en échec : code 1, ni construction ni démarrage" \
 
 for e in migrate up smoke e2e; do
   cas "demarrage-$e"; en_ligne "$P"; auto MOCK_FP_FAIL="$e#1"
-  attendu="sync $S;build;migrate"
+  attendu="sync $S;place;build;migrate"
   case $e in up) attendu="$attendu;up" ;; smoke) attendu="$attendu;up;smoke" ;; e2e) attendu="$attendu;up;smoke;e2e sandbox-module accueils-design studio-exemple-p118" ;; esac
   verifie "échec à l'étape $e : code 1, retour à l'image précédente (sync $P, up, smoke, /version)" \
     bash -c "[ $RC = 1 ] && [ '$(trace)' = '$attendu;sync $P;up;smoke' ] && [ \"\$(cat '$C/mock/en-ligne')\" = $P ]"
@@ -245,7 +260,7 @@ verifie "échec du retour : notification /fail « intervention requise »" grep 
 
 cas premier; auto MOCK_FP_FAIL=migrate
 verifie "premier déploiement en échec sans version précédente : code 1, aucun retour tenté" \
-  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $S;build;migrate' ] && grep -q 'aucune version précédente' '$C/base/etat.json'"
+  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $S;place;build;migrate' ] && grep -q 'aucune version précédente' '$C/base/etat.json'"
 cas premier-ok; auto
 verifie "premier déploiement (aucun état) : déployé" bash -c "[ $RC = 0 ] && [ '$(etat en_ligne)' = $S ]"
 cas approuve; echo "$P" > "$C/base/approved-commit"; echo "$P" > "$C/mock/src"; echo "$P" > "$C/mock/en-ligne"

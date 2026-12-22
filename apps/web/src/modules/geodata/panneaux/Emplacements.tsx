@@ -7,8 +7,10 @@
  * L'adresse de la Planche est écrite en toutes lettres : aucun import du Sandbox (test d'indépendance).
  */
 import { lireSaisieEmplacementGeoData, type ChampEmplacementGeoData, type EmplacementGeoData } from "@parcours/geodata-model";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ErreurGeoData, type EmplacementRecu } from "../client";
+import { reprendreSiInchange } from "../../../lib/saisie-gardee";
+import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 /** Libellé du bouton et du panneau, tel que demandé par le maître d'ouvrage. */
 export const LIBELLE_EMPLACEMENTS = "Emplacements Projets";
@@ -53,7 +55,9 @@ export function PanneauEmplacements(p: {
   const [edite, setEdite] = useState<EmplacementRecu | null>(null);
   const [champFaux, setChampFaux] = useState<ChampEmplacementGeoData | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [enCours, setEnCours] = useState(false);
+  const { enCours, lancer } = useUnSeulEnvoi();
+  // Formulaire ouvert : une réponse ne concerne plus l'écran si un autre emplacement a été ouvert entre-temps.
+  const formulaire = useRef(0);
 
   const charger = useCallback(async () => {
     setErreurListe(null);
@@ -61,7 +65,7 @@ export function PanneauEmplacements(p: {
   }, []);
   useEffect(() => { void charger(); }, [charger]);
 
-  const nouveau = () => { setEdite(null); setSaisie(VIDE); setChampFaux(null); setErreur(null); };
+  const nouveau = () => { formulaire.current += 1; setEdite(null); setSaisie(VIDE); setChampFaux(null); setErreur(null); };
   const remplirCentre = () => {
     const c = p.centre();
     if (!c) return;
@@ -70,14 +74,19 @@ export function PanneauEmplacements(p: {
   const enregistrer = async () => {
     const r = lireSaisieEmplacementGeoData(saisie);
     if (!r.ok) { setChampFaux(r.champ); setErreur(ERREURS[r.champ]); return; }
-    setChampFaux(null); setErreur(null); setEnCours(true);
+    setChampFaux(null); setErreur(null);
+    const ouvert = formulaire.current;
     try {
-      const e = edite ? await api.modifierEmplacement(edite.id, edite.revision, r.emplacement) : await api.creerEmplacement(r.emplacement);
-      setEdite(e);
-      setSaisie(saisieDe(e));
+      const e = await lancer({ id: edite?.id ?? null, revision: edite?.revision ?? null, ...r.emplacement }, (cle) => (edite ? api.modifierEmplacement(edite.id, edite.revision, r.emplacement) : api.creerEmplacement(r.emplacement, cle)));
+      if (!e) return;
+      if (formulaire.current === ouvert) {
+        setEdite(e);
+        // Ce qui a été tapé pendant l'envoi reste dans le formulaire, à enregistrer ensuite.
+        setSaisie(reprendreSiInchange(saisie, saisieDe(e)));
+      }
       p.onAnnonce(`Emplacement « ${e.lieu} » enregistré.`);
       await charger();
-    } catch (e) { setErreur(message(e)); } finally { setEnCours(false); }
+    } catch (e) { setErreur(message(e)); } 
   };
   const retirer = async (e: EmplacementRecu) => {
     if (!window.confirm(`Retirer l'emplacement « ${e.lieu} » ? Une Planche qui l'a déjà ouvert garde sa copie.`)) return;
@@ -119,7 +128,7 @@ export function PanneauEmplacements(p: {
             <div className="gd-actions">
               <a className="gd-bouton-lien" href={adressePlanche(e.id)} data-gd-emplacement-planche={e.id}>Ouvrir dans Planche</a>
               <button type="button" onClick={() => p.onCentrer({ lon: e.longitude, lat: e.latitude })}>Centrer</button>
-              <button type="button" onClick={() => { setEdite(e); setSaisie(saisieDe(e)); setChampFaux(null); setErreur(null); }} data-gd-emplacement-modifier={e.id}>Modifier</button>
+              <button type="button" onClick={() => { formulaire.current += 1; setEdite(e); setSaisie(saisieDe(e)); setChampFaux(null); setErreur(null); }} data-gd-emplacement-modifier={e.id}>Modifier</button>
               <button type="button" onClick={() => void retirer(e)} data-gd-emplacement-retirer={e.id}>Retirer</button>
             </div>
           </li>

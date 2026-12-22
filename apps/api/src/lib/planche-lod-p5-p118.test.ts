@@ -71,8 +71,8 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
     const options = { schema, maintenant: new Date(horodatage), georef: false, reference: null, nom: "P118" };
     const stock = exporterIfcStructure(m, options);
     expect(stock.renouveles).toBe(0);
-    expect(stock.objets).toBe(1420);
-    expect(stock.triangles).toBe(58444);
+    expect(stock.objets).toBe(1421);
+    expect(stock.triangles).toBe(58456);
     const entites = [...lireStep(stock.contenu).entites.values()];
     const contenances = entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
     const preuve = capturerToituresIfc(m, options, entree, sources);

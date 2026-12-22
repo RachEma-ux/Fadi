@@ -3,6 +3,7 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
@@ -430,7 +431,8 @@ export function PanneauLegende(p: {
               )}
             </>}
             {(k.mode !== "indicateur" || !k.coloration.lue) && (
-              <p className="gd-discret"><span>Source et version</span>{" "}<span translate="no">{c?.version.id === k.versionId ? c.version.attribution : ""} {k.versionId}</span></p>
+              <p className="gd-discret"><span>Source et version</span>{" "}{c?.version.id === k.versionId && <span translate="no">{c.version.attribution} </span>}{c?.version.id === k.versionId && c.version.libelle?.trim() && c.version.libelle.trim() !== k.versionId
+                ? <span translate="no">{c.version.libelle}</span> : <span>{libelleVersion(c?.version.id === k.versionId ? c.version.libelle : null, k.versionId)}</span>}</p>
             )}
             <button type="button" className="gd-action-style" onClick={() => p.onRetour(k.coucheId)}>
               <IconeTabler nom="arrow-left" />Retour à la couche

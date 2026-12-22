@@ -129,17 +129,26 @@ try {
   check("NAV-003 : « Nouvelle étude » proposée, sans choix de planche (la planche se choisit dans le domaine 01)", (await page.locator("[data-studio-creer-etude]").count()) === 1 && (await page.locator("[data-studio-creer-etude] [data-studio-planche-depart]").count()) === 0);
 
   // NAV-002 : ouverture d'un projet sans passer par le Parcours ni l'Atelier.
-  const requetes = [];
-  page.on("request", (r) => requetes.push(new URL(r.url()).pathname));
+  const requetes = [], ecritures = [];
+  page.on("request", (r) => {
+    const chemin = new URL(r.url()).pathname;
+    requetes.push(chemin);
+    if (r.method() !== "GET") ecritures.push(`${r.method()} ${chemin}`);
+  });
   await liste.filter({ hasText: "P.STU.A" }).click();
   await page.locator(`[data-studio-lanceur-etudes="${pA.id}"] [data-studio-aucune-etude]`).waitFor();
   check("NAV-003 : le projet choisi montre ses études (aucune), choix explicite", (await liste.filter({ hasText: "P.STU.A" }).getAttribute("aria-pressed")) === "true");
+  // Depuis S02/S03 (20 décembre 2026), la page du projet lit exprès le programme et le site du projet ; ses outils se chargent
+  // après elle : la recette attend ces deux lectures avant de juger, sinon elle regarde trop tôt.
+  const ADMISES = [`/projects/${pA.id}/programme`, `/projects/${pA.id}/steps/1/site/site-projet`];
+  const lues = Promise.all(ADMISES.map((chemin) => page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === chemin)));
   await page.locator(`[data-studio-lanceur-etudes="${pA.id}"] [data-studio-gerer-etudes]`).click();
   await page.waitForURL(`${BASE}/studio/projets/${pA.id}`);
   await page.locator(`[data-studio-projet="${pA.id}"]`).waitFor();
   await page.locator("[data-studio-aucune-etude]").waitFor();
-  const parcours = requetes.filter((p) => LECTURES_INTERDITES.test(p));
-  check("NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier", parcours.length === 0, parcours.join(", "));
+  await lues;
+  const interdites = [...requetes.filter((p) => LECTURES_INTERDITES.test(p) && !ADMISES.includes(p)), ...ecritures];
+  check("NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier", interdites.length === 0, interdites.join(", "));
   check("NAV-006 : l'en-tête de Fadi nomme le bon projet ; le fil d'Ariane ne le répète pas", (await titre(page)).includes("P.STU.A") && (await page.locator(".studio-fil").textContent()).includes("Études")
     && !(await page.locator(".studio-fil").textContent()).includes("P.STU.A"));
   check("NAV-008 : barre latérale visible, aucun mode immersif", (await page.locator(".app-sidebar").isVisible()) && !(await page.evaluate(() => document.body.classList.contains("atelier-immersive"))));

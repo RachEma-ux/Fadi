@@ -260,3 +260,11 @@ it("rattache les trois commandes du patron à Fabrication, dans Outils et sous �
     expect(extensionDe("commande", id)?.id).toBe("fabrication");
   }
 });
+
+describe("Modes de « Charger le contexte depuis l'emplacement » (T12-6, décision du coordinateur du 22.12.2026)", () => {
+  it("« Jeu de contexte » est un mode de la commande existante : aucune entrée, aucun raccourci propre", () => {
+    expect(REGISTRE_SANDBOX.filter((e) => /jeu[-_]?contexte|contexte[-_]?jeu/i.test(e.id)).map((e) => e.id)).toEqual([]);
+    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "emplacement" && e.id.startsWith("contexte")).map((e) => [e.id, e.raccourci])).toEqual([["contexte-emplacement", "Ctrl+Maj+Espace, Maj+T, Maj+W"]]);
+  });
+});
+

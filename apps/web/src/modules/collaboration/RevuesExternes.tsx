@@ -12,6 +12,7 @@ import { useId, useEffect, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
+import { viderSiInchange } from "../../lib/saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, CopyLink } from "../../components/comptes/ComptesUI";
 import {
@@ -81,8 +82,8 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
   const share = useMutation({ mutationFn: () => revuesApi.teamShare(projectId, id), onSuccess: (r) => { setMails(r.invitations); refresh(); onMsg({ ok: true, text: "Paquet partagé : contenu figé, empreintes vérifiées." }); }, onError: fail("Le paquet n’a pas pu être partagé.") });
   const version = useMutation({ mutationFn: () => revuesApi.teamVersion(projectId, id), onSuccess: (r) => { refresh(); onMsg({ ok: true, text: `Version ${r.version} préparée (brouillon) : partagée, elle remplacera celle-ci.` }); }, onError: fail("La nouvelle version n’a pas pu être préparée.") });
   const revoke = useMutation({ mutationFn: (a: string) => revuesApi.teamRevoke(projectId, id, a, "Accès révoqué par l’équipe"), onSuccess: () => { refresh(); onMsg({ ok: true, text: "Accès révoqué : il cesse immédiatement ; les constats restent attribués." }); }, onError: fail("La révocation a échoué.") });
-  const addNote = useMutation({ mutationFn: () => revuesApi.teamNote(projectId, id, note.trim()), onSuccess: () => { setNote(""); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
-  const reply = useMutation({ mutationFn: (f: string) => revuesApi.teamReply(projectId, id, f, (replies[f] ?? "").trim()), onSuccess: (_r, f) => { setReplies((x) => ({ ...x, [f]: "" })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
+  const addNote = useMutation({ mutationFn: (texte: string) => revuesApi.teamNote(projectId, id, texte), onSuccess: (_r, texte) => { setNote(viderSiInchange(texte)); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
+  const reply = useMutation({ mutationFn: ({ f, texte }: { f: string; texte: string }) => revuesApi.teamReply(projectId, id, f, texte), onSuccess: (_r, { f, texte }) => { setReplies((x) => ({ ...x, [f]: viderSiInchange(texte)(x[f] ?? "") })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
   const ouvrirInvitation = () => { if (canSend) setInvite(true); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -180,7 +181,7 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
               <p className="revue-constat-texte" translate="no">{f.body}</p>
               <small className="revue-block"><span translate="no">{f.author}</span> · version {f.packageVersion} · <span className="admin-status revue-status" data-status={f.statut}>{STATUT_CONSTAT[f.statut] ?? f.statut}</span> · responsable <span translate="no">{f.responsable}</span> · révision <code translate="no">{court(f.revisionId)}</code>{f.document && <> · <span translate="no">{f.document.format.toUpperCase()}</span></>}</small>
               {f.replies.length > 0 && <ol className="revue-fil">{f.replies.map((r) => <li key={r.id}><small translate="no">{r.author}</small><p translate="no">{r.body}</p></li>)}</ol>}
-              <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if ((replies[f.id] ?? "").trim()) reply.mutate(f.id); }}>
+              <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if ((replies[f.id] ?? "").trim()) reply.mutate({ f: f.id, texte: (replies[f.id] ?? "").trim() }); }}>
                 <label htmlFor={`revue-rep-${f.id}`}>Réponse visible des destinataires</label>
                 <textarea id={`revue-rep-${f.id}`} rows={2} maxLength={4000} value={replies[f.id] ?? ""} onChange={(e) => setReplies((x) => ({ ...x, [f.id]: e.target.value }))} />
                 <button type="submit" className="button-secondary" disabled={!online || !(replies[f.id] ?? "").trim()}>Répondre</button>
@@ -192,7 +193,7 @@ function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDet
       <h4>Notes internes</h4>
       <p className="h7-muted">Réservées à l’équipe : jamais montrées aux destinataires.</p>
       <ul className="revue-list">{d.internalNotes.map((n) => <li key={n.id} data-revue-note={n.id}><div><p className="revue-constat-texte" translate="no">{n.body}</p><small translate="no">{n.author}</small></div></li>)}</ul>
-      <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (note.trim()) addNote.mutate(); }}>
+      <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (note.trim()) addNote.mutate(note.trim()); }}>
         <label htmlFor="revue-note-interne">Nouvelle note interne</label>
         <textarea id="revue-note-interne" rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="submit" className="button-secondary" disabled={!online || !note.trim()}>Ajouter la note</button>

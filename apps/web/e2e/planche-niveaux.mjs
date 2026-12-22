@@ -5,6 +5,8 @@
  * - altitude absolue « non évaluée » sans niveau de référence, calculée dès qu'il est saisi ;
  * - « Travailler sur ce niveau » pose le plan de travail à l'altitude du niveau ; un objet créé ensuite lui est rattaché ;
  * - changer l'altitude du niveau déplace ses objets en un seul pas d'annulation, Annuler les remet ;
+ * - à 1280 et 390, les repères de niveau de la vue ne se couvrent jamais : écartés avec un trait, dans l'ordre ; de très loin,
+ *   le premier, « N niveaux » et le dernier ; toucher « N niveaux » les montre tous, bouger la vue les replie ;
  * - Info entité montre le niveau de l'objet et son altitude ; aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-niveaux node apps/web/e2e/planche-niveaux.mjs
@@ -128,6 +130,88 @@ check("Info entité : l'objet porte R+1", (await info.inputValue()) === r1.id);
 const altitudeInfo = await page.locator("[data-planche-info-niveau-altitude]").textContent();
 check("Info entité : altitude du niveau et altitude absolue", altitudeInfo?.trim() === "+2,85 m · 378,05 m (système non évalué)", altitudeInfo ?? "");
 await page.screenshot({ path: `${OUT}/3-info-entite.png` });
+
+// --- Repères de niveau dans la vue : jamais l'un sur l'autre ------------------------------------------------------------
+async function reperes(largeur) {
+  const doigt = largeur < 760;
+  const c = await browser.newContext({ viewport: { width: largeur, height: 844 }, deviceScaleFactor: 1, locale: "fr-CH", hasTouch: doigt, isMobile: doigt });
+  const p = await c.newPage();
+  p.setDefaultTimeout(30000);
+  p.on("pageerror", (e) => erreurs.push(`${largeur} : ${e.message}`));
+  // Compte neuf : la même Planche ouverte deux fois ouvrirait le dialogue de conflit.
+  await inscrireDansLaPage(p, `reperes-${largeur}-${Date.now()}@example.com`, "planche-niveaux-ci-123", BASE);
+  await p.waitForURL(/\/(accueil|projets)$/);
+  await p.goto(`${BASE}/sandbox`);
+  await p.waitForFunction(() => !!window.fadiPlanche && document.querySelector("[data-planche-brouillon]")?.getAttribute("data-sauvegarde") !== "chargement");
+  await p.locator("[data-planche-panneau-icone='niveaux']").click();
+  const pan = p.locator("[data-planche-niveaux]");
+  await pan.waitFor();
+  for (const [champ, valeur] of [["nom", "RDC"], ["altitude", "0"], ["hauteur", "2,85"]]) await pan.locator(`[data-planche-niveau-champ='${champ}']`).fill(valeur);
+  for (let n = 0; n < 6; n++) {
+    await pan.locator("[data-planche-commande='ajouter-niveau']").click();
+    await p.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().annotations?.niveaux ?? {}).length === k, n + 1);
+  }
+  await p.locator("section.planche-panneau .canevas-fermer").first().click();
+  const toile = p.locator("[data-planche-vue] canvas");
+  const b = await toile.boundingBox();
+  /** Recule la vue de `crans`, puis attend que la pile soit choisie, geste fini. */
+  const reculer = async (crans) => {
+    for (let k = 0; k < crans; k++) await toile.dispatchEvent("wheel", { deltaY: 240, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true });
+    await p.waitForFunction(() => document.querySelector(".planche-etiquettes")?.dataset.planchePileNiveaux === undefined).catch(() => undefined);
+    await p.locator("[data-planche-pile-niveaux]").waitFor({ state: "attached" });
+  };
+  const lire = () => p.evaluate(() => {
+    const boites = [...document.querySelectorAll(".planche-etiquette-niveau, .planche-niveaux-pile")].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).opacity !== "0")
+      .map((e) => { const r = e.getBoundingClientRect(); return { texte: e.textContent, haut: r.top, bas: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2, bouton: e.tagName === "BUTTON" }; }).sort((u, v) => u.haut - v.haut);
+    return {
+      textes: boites.map((x) => x.texte),
+      separes: boites.every((x, i) => i === 0 || x.haut >= boites[i - 1].bas),
+      traits: (document.querySelector(".planche-niveaux-traits path").getAttribute("d").match(/M/g) ?? []).length,
+      clicDessous: boites.filter((x) => !x.bouton).every((x) => !document.elementFromPoint(x.x, x.y)?.closest(".planche-etiquettes, .planche-niveaux-pile")),
+      pile: document.querySelector(".planche-etiquettes").dataset.planchePileNiveaux,
+    };
+  });
+  const tous = ["R+5  +14,25", "R+4  +11,40", "R+3  +8,55", "R+2  +5,70", "R+1  +2,85", "RDC  ±0,00"];
+  let serres = null;
+  for (let k = 0; k < 14 && !serres; k++) {
+    await reculer(1);
+    const e = await lire();
+    if (!e.separes) check(`${largeur} : repères séparés en reculant`, false, JSON.stringify(e));
+    if (e.traits === 6) serres = e;
+  }
+  check(`${largeur} : repères écartés, dans l'ordre, mêmes valeurs, un trait chacun`, serres !== null && serres.separes && JSON.stringify(serres.textes) === JSON.stringify(tous), JSON.stringify(serres));
+  check(`${largeur} : un repère ne prend aucun clic`, serres?.clicDessous === true);
+  await p.screenshot({ path: `${OUT}/4-reperes-ecartes-${largeur}.png` });
+  let loin = await lire();
+  for (let k = 0; k < 20 && !loin.pile?.includes("replie"); k++) {
+    await reculer(1);
+    loin = await lire();
+  }
+  check(`${largeur} : de très loin, le premier, « 4 niveaux », le dernier`, loin.separes && JSON.stringify(loin.textes) === JSON.stringify([tous[0], "4 niveaux", tous[5]]), JSON.stringify(loin));
+  const bouton = p.getByRole("button", { name: "4 niveaux entre R+5 et RDC : montrer" });
+  if (doigt) {
+    const zone = await bouton.evaluate((e) => { const r = e.getBoundingClientRect(); const x = r.left + r.width / 2; return [r.top + r.height / 2 - 20, r.top + r.height / 2 + 20].every((y) => document.elementFromPoint(x, y) === e); });
+    check(`${largeur} : « 4 niveaux » a 44 px de zone au toucher`, zone);
+    check(`${largeur} : « 4 niveaux », aucun voile du navigateur au toucher`, (await bouton.evaluate((e) => getComputedStyle(e).webkitTapHighlightColor)) === "rgba(0, 0, 0, 0)");
+    await bouton.tap();
+  } else {
+    await bouton.focus();
+    await p.keyboard.press("Enter");
+  }
+  const ouverte = await p.waitForFunction(() => document.querySelector(".planche-niveaux-pile")?.getAttribute("aria-expanded") === "true").then(lire);
+  check(`${largeur} : « 4 niveaux » choisi, les six repères se lisent`, ouverte.separes && JSON.stringify(ouverte.textes.slice(0, 6)) === JSON.stringify(tous), JSON.stringify(ouverte));
+  await p.screenshot({ path: `${OUT}/5-reperes-ouverts-${largeur}.png` });
+  if (!doigt) {
+    await p.keyboard.press("Escape");
+    check(`${largeur} : Échap replie la pile, le bouton garde le focus`, await bouton.evaluate((e) => e === document.activeElement && e.getAttribute("aria-expanded") === "false"));
+    await p.keyboard.press("Enter");
+  }
+  await reculer(1);
+  check(`${largeur} : bouger la vue replie la pile`, (await lire()).textes.length === 3);
+  await c.close();
+}
+await reperes(1280);
+await reperes(390);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

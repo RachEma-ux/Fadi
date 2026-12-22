@@ -18,8 +18,10 @@ const zone = {
   },
 };
 const ids = ["triangle-synthetique", "milieu-synthetique", "haut-synthetique"];
+// Titre lisible, distinct de l'identifiant : un titre égal à l'identifiant est dit « Nom indisponible » (libelles-couche).
+const titres = { "triangle-synthetique": "Triangle synthétique", "milieu-synthetique": "Milieu synthétique", "haut-synthetique": "Haut synthétique" };
 const couches = ids.map(id => ({
-  id, titre: id, description: "", typeGeometrie: "polygone", niveau: null,
+  id, titre: titres[id], description: "", typeGeometrie: "polygone", niveau: null,
   proprietesExposees: [], styleDefaut: { mode: "simple", couleur: "#1a6b70" },
   nombreObjets: 1, emprise: null, indicateurs: [], raster: null,
   version: {
@@ -187,7 +189,7 @@ try {
       assert.equal(await selection.textContent(), identite);
 
       if (francais) {
-        const milieu = dialogue.getByRole("group", { name: ids[1], exact: true });
+        const milieu = dialogue.getByRole("group", { name: titres[ids[1]], exact: true });
         const visibilite = milieu.getByRole("button", { name: "Afficher la couche" });
         assert.equal(await visibilite.getAttribute("aria-pressed"), "true");
         const depuis = await page.evaluate(() => window.temoinEclate.images.length);

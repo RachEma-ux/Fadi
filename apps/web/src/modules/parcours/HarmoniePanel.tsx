@@ -11,8 +11,8 @@
  * proposition concernée.
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput } from "../../lib/api";
-import { SiteDataFold, SiteHero } from "./SiteHarmonie";
+import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep } from "../../lib/api";
+import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
 import { LOCALE } from "../../lib/i18n";
 
 const fmt = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
@@ -235,7 +235,7 @@ export function HarmoniePanel({
   /** Dernier refus du serveur par proposition (message en français). */
   errors: Record<string, string>;
   /** Étape 01 : enregistrement des données du site (`save-site`). */
-  onSaveSite?: ((input: SiteObservationsInput) => void) | null;
+  onSaveSite?: EnregistrerSite | null;
   siteError?: string | null;
   /** Étape 07 : le pli « Proposer un transfert surfacique à total constant » (`programmeTransferHTML`), sous les propositions. */
   afterProposals?: ReactNode;
@@ -317,7 +317,7 @@ export function HarmoniePanel({
         {missionsPreparatory && <div className="h7-callout warn">Les missions ci-dessous sont préparatoires. Aucune mission n’est engagée sans décision favorable.</div>}
 
         {site && onSaveSite ? (
-          <SiteDataFold key={site.observations.observedAt ?? "initial"} projectId={projectId} step={step} active={activeSite} onSave={onSaveSite} pending={pending} error={siteError} open={siteFoldOpen} onToggle={setSiteFoldOpen} />
+          <SiteDataFold projectId={projectId} step={step} active={activeSite} onSave={onSaveSite} pending={pending} error={siteError} open={siteFoldOpen} onToggle={setSiteFoldOpen} />
         ) : (
           <details className="h7-fold">
             <summary>Données mobilisées et intentions reçues ({step.incoming.length})</summary>

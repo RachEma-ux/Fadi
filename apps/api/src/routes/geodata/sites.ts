@@ -130,9 +130,11 @@ sitesRouter.post("/sites-desactiver", async (req, res) => {
 
 sitesRouter.delete("/sites/:id", async (req, res) => {
   if (!UUID.test(req.params.id)) return introuvable(res);
+  // T12 : le déclencheur de 0127 efface le centre des jeux de contexte posés sur ce site (compté ici pour le journal).
+  const [jeux] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE site_id = $1", [req.params.id]);
   const lignes = await requete(`DELETE FROM geodata_sites WHERE id = $1 AND espace_id = $2 RETURNING id`, [req.params.id, await espaceDe(req)]);
   oublier(req.user!.id);
   if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "site.supprime", req.params.id, "succes");
+  await journal(req.user!.id, "site.supprime", req.params.id, "succes", { jeuxContexteRecentres: Number(jeux?.n ?? 0) });
   res.status(204).end();
 });

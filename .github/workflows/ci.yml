@@ -288,9 +288,11 @@ jobs:
           Les éventuels échecs des étapes de ce job restent des échecs ; ce résumé n'en modifie pas le verdict.
           SUMMARY
 
-  validate:
+  validate-noyau:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    # Job validate découpé (plan du 22.12.2026) : ce job garde tout sauf les tests API ; l'agrégateur `validate` garde le
+    # nom du contrôle requis (fadi-preprod-auto exige validate, e2e, image).
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -377,37 +379,17 @@ jobs:
         run: npm run test --workspace=@parcours/core-geometry --workspace=@parcours/domain-model --workspace=@parcours/atelier-model --workspace=@parcours/planche-model --workspace=@parcours/sandbox-planche-model --workspace=@parcours/geodata-model --workspace=@parcours/geometry-exact --workspace=@fadi/web
       - name: Garde DB-1/2 — tests simulés sans base
         run: npm run test:db-guard
-      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
-      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
-      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
-      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
-      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
-      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
-      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
-      - name: GDAL pour les tests du travailleur terrain
+      # Tests API : jobs validate-api (tranches parallèles, une base jetable chacune), réunis par l'agrégateur validate.
+      # Un fichier de test nouveau va dans la tranche « reste » : essai réel avec un fichier factice, à chaque CI.
+      - name: Tranches API — un fichier de test nouveau va dans la tranche « reste » (essai avec un fichier factice)
         run: |
-          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
-          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
-      - name: Tests API — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
-        env:
-          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
-        run: |
-          node --test scripts/check-api-tests-db3.test.mjs
-          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
-            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
-              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
-              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
-            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
-            set -a; . "$RUNNER_TEMP/db3/env"; set +a
-            unset FADI_TEST_DB_SIGNING_KEY
-            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
-            node scripts/check-api-tests-db3.mjs --db3-actif api-vitest.json
-          else
-            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
-            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
-            node scripts/check-api-tests-db3.mjs api-vitest.json
-          fi
+          node --test scripts/ci/tranches-api.test.mjs
+          printf 'import { it } from "vitest";\nit("factice", () => {});\n' > apps/api/src/zz-factice-tranches.test.ts
+          (cd apps/api && npx vitest list --filesOnly --json="$RUNNER_TEMP/liste-factice.json" > /dev/null)
+          rm apps/api/src/zz-factice-tranches.test.ts
+          node scripts/ci/tranches-api.mjs fichiers reste "$RUNNER_TEMP/liste-factice.json" | grep -qx 'src/zz-factice-tranches.test.ts'
+          for t in p7 lourds; do ! node scripts/ci/tranches-api.mjs fichiers $t "$RUNNER_TEMP/liste-factice.json" | grep -q zz-factice; done
+          echo "✓ fichier factice pris par la tranche « reste », par elle seule"
       - run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -433,6 +415,130 @@ jobs:
           # Propriétés déclarées de Studio (E.1-01) relues : jeu Fadi_ProprietesDeclarees, types, valeurs, descriptions.
           python3 apps/api/test-corpus/ifc/valider-proprietes.py ifc-sortie/studio.ifc ifc-sortie/studio.proprietes.json
 
+  # Tests API en tranches parallèles (scripts/ci/tranches-api.json, équilibrées sur les temps mesurés). Chaque tranche a
+  # son propre PostGIS : base jetable migrée puis attestée DB-3 avec la même clé et le même DB3_RUN_ID (une base par
+  # service, aucune modification du registre des autorités). Dans une tranche, les fichiers restent en série.
+  validate-api:
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tranche: [p7, lourds, reste]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      # app.test.ts registers one user per authorization scenario against a
+      # single shared Express app (one in-memory rate limiter for the whole
+      # file) — see apps/api/.env.test.example for the full explanation.
+      AUTH_RATE_LIMIT: "2000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:migrate
+      - name: GDAL pour les tests du travailleur terrain
+        run: |
+          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
+      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
+      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
+      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
+      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
+      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
+      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          sortie="$RUNNER_TEMP/api-tranche-$TRANCHE"; mkdir -p "$sortie"
+          node --test scripts/check-api-tests-db3.test.mjs
+          (cd apps/api && npx vitest list --filesOnly --json="$sortie/liste.json" > /dev/null)
+          node scripts/ci/tranches-api.mjs fichiers "$TRANCHE" "$sortie/liste.json" > "$sortie/fichiers.txt"
+          echo "tranche $TRANCHE : $(wc -l < "$sortie/fichiers.txt") fichier(s)"
+          mapfile -t fichiers < <(sed "s|^|$PWD/apps/api/|" "$sortie/fichiers.txt")
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
+            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
+              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
+              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
+            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+            set -a; . "$RUNNER_TEMP/db3/env"; set +a
+            unset FADI_TEST_DB_SIGNING_KEY
+            echo db3 > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json" --db3-actif
+          else
+            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
+            echo garde > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json"
+          fi
+      # Rapport publié même en échec (diagnostic) ; l'agrégateur refuse de toute façon une tranche rouge.
+      - name: Rapport de la tranche pour l'agrégateur
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-tranche-${{ matrix.tranche }}
+          path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Agrégateur : garde le nom du contrôle requis `validate`. Rouge si le noyau ou une tranche n'est pas « success »
+  # (rouge, annulée, sautée), si une tranche n'a pas de rapport, ou si les fichiers exécutés ne sont pas exactement la
+  # liste vitest du dépôt (aucun manquant, aucun doublon) ; puis la règle DB-3 historique sur le rapport réuni.
+  validate:
+    needs: [validate-noyau, validate-api]
+    if: ${{ always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Noyau et toutes les tranches API ont réussi
+        env:
+          NOYAU: ${{ needs.validate-noyau.result }}
+          API: ${{ needs.validate-api.result }}
+        run: |
+          echo "validate-noyau : $NOYAU ; validate-api : $API"
+          test "$NOYAU" = success && test "$API" = success
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: api-tranche-*
+          path: ${{ runner.temp }}/tranches
+      - name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
+        run: |
+          node scripts/ci/tranches-api.mjs fusionner "$RUNNER_TEMP/tranches" api-vitest.json
+          if [ "$(cat api-vitest.json.mode)" = db3 ]; then
+            node scripts/check-api-tests-db3.mjs --db3-actif api-vitest.json
+          else
+            node scripts/check-api-tests-db3.mjs api-vitest.json
+          fi
+
   # Scénario Playwright de bout en bout (apps/web/e2e/parcours-scenario.mjs) :
   # le parcours complet sur P.118 — import, 21 étapes, Atelier, parcelle,
   # Harmonie, bibliothèque, liaisons, documents, collaboration, hors-ligne,
@@ -455,6 +561,10 @@ jobs:
   # (extensions déposées en base, dont une active par défaut ; bibliothèque, matières, textures, classification et
   # exigences d'un administrateur). Une recette déplacée ne passe jamais après un de ces états qu'elle ne voyait pas
   # dans son ancienne tranche. Une recette ajoutée va dans la tranche la plus légère, en respectant cette règle.
+  # Huitième tranche `geodata` (22 décembre 2026) : le bloc GeoData qui ouvrait complements (geodata.mjs à sites-projet,
+  # 24 recettes, ≈ 18 min) en sort tel quel, dans le même ordre et toujours en tête d'une base neuve ; complements garde
+  # Studio et les lots (≈ 8 min de recettes). complements durait 29,5 min en médiane (jusqu'à 36). Chaque recette est
+  # dans une tranche et une seule, et chaque tranche de la matrice est requise par `e2e` : scripts/ci/tranches-e2e.mjs.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     name: e2e (${{ matrix.shard }})
@@ -470,7 +580,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parcours, complements, organisations, atelier, planche, planche-suite, p2]
+        shard: [parcours, complements, geodata, organisations, atelier, planche, planche-suite, p2]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -915,7 +1025,7 @@ jobs:
       # GeoData (9ᵉ module, ADR-GEODATA-02) : amorçage par la chaîne administrative réelle (rôles GeoData, jeu SYNTHÉTIQUE
       # publié), puis GEO 01 à GEO 13 dans le navigateur (WebGL logiciel), sans WebGL, au téléphone et en anglais.
       - name: Recette GeoData — compte sans projet, carte, catalogue, absence ≠ zéro, cartes et conflits, import, études, export, sans WebGL, téléphone, anglais (apps/web/e2e/geodata.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata node apps/web/e2e/geodata.mjs 2>&1 | tee -a e2e.log
@@ -923,125 +1033,137 @@ jobs:
       # légende verrouillée / adaptée, équidistances jamais sous le seuil, altitude au point, profil, anglais) ; services du
       # terrain interceptés avec un jeu SYNTHÉTIQUE « test seulement » (la chaîne serveur est vérifiée par les suites DB-3).
       - name: Recette GeoData — terrain haute résolution, interface (apps/web/e2e/geodata-terrain.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-6c sur base jetable uniquement — motif « indisponible », fiche territoriale, tableaux croisé et ventilé, copie imprimable, français et anglais (apps/web/e2e/geodata-src6c.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-axes node apps/web/e2e/geodata-source-axes.mjs 2>&1 | tee -a e2e.log
       # SRC-2abc. E2E_DEFAUT reprend automatiquement cet appel. Le panneau réel lit des réponses synthétiques.
       - name: Recette GeoData — qualification Source, fiches et retour clavier (apps/web/e2e/geodata-source-qualification.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-qualification node apps/web/e2e/geodata-source-qualification.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData — Contexte territorial et fond neutre, FR/EN bureau et mobile (apps/web/e2e/geodata-source-contexte.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
       # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # T12 : jeux de contexte de bout en bout sur la vraie API (base jetable) : préparer, dépasser, filtrer, enregistrer dans
+      # GeoData, importer dans Studio 05, enregistrer l'étude, recharger, relire. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData T12 — jeux de contexte, de GeoData à Studio 05 (apps/web/e2e/geodata-jeux-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           SRC7_SHA_4C=bfc6179d32d2e3086953204191355e497897113b OUT=atelier-captures/geodata-source node apps/web/e2e/geodata-source.mjs 2>&1 | tee -a e2e.log
       # SRC-4d : motifs du mode 3D du bloc Source (toujours indisponible, motivé), panneau réel assemblé par esbuild,
       # réponses synthétiques isolées, sans base. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData SRC-4d — motifs du mode 3D du bloc Source, FR 1 280 et EN 390 px (apps/web/e2e/geodata-source-3d.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-3d node apps/web/e2e/geodata-source-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
       # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
       # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
       - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
       # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
       # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-gabarits.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — axonométrie des calques (apps/web/e2e/gde-axonometrie.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-eclate.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L10 — lecture narrative de l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-timeline.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L11 — export GLB du diagramme depuis les surfaces L02, FR 1 280 et EN 390 px (apps/web/e2e/gde-glb.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/gde-glb.mjs 2>&1 | tee -a e2e.log
       # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
       # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
       - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
@@ -1049,14 +1171,22 @@ jobs:
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
       - name: Recette GeoData — SU-7, chaîne Source universelle sur un site de projet (apps/web/e2e/recette-p118.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
+      # GDE-L13a et L13b (jalon J6) : recette transversale du diagramme sur P.118, lots L01 à L11 ; ce qui ne peut être
+      # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
+      # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
+      - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
@@ -1067,6 +1197,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
+      # Réponses du serveur retenues puis rendues par la recette (aucune attente fixe) ; elle supprime ses projets, zones et collections.
+      - name: Recette de la saisie gardée pendant l'enregistrement — réponse lente, échec, autre appareil, double clic, FR/EN à 1 280 et 390 px (apps/web/e2e/saisie-pendant-envoi.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/saisie-pendant-envoi node apps/web/e2e/saisie-pendant-envoi.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.
@@ -1126,6 +1262,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/comptes node apps/web/e2e/comptes-admin.mjs 2>&1 | tee -a e2e.log
+      # T11 : clé MapTiler de la plateforme, de l'administration à l'outil Parcelle, sur l'API et la base réelles ; MapTiler
+      # est joué dans le navigateur, avec des clés factices. Deux onglets : la clé d'un compte ne sert jamais sous un autre.
+      - name: Recette T11 — clé fournie, outil Parcelle et changement de compte entre onglets, 1 280 et 390 px (apps/web/e2e/parcelle-cle-fournie.mjs)
+        if: ${{ matrix.shard == 'organisations' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/parcelle-cle node apps/web/e2e/parcelle-cle-fournie.mjs 2>&1 | tee -a e2e.log
       # Organisations-participation, phase 3 bis (OP-D13 a) : journal d'activité consultable par audience — administration,
       # Mon historique, historique du projet réservé aux responsables ; axe-core bureau et téléphone, passe anglaise.
       - name: Recette du journal d'activité et de l'historique — audiences, axe-core bureau et téléphone, anglais (apps/web/e2e/journal-activite.mjs)
@@ -1644,6 +1787,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2522,6 +2670,41 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12b « Diagramme publié dans Présenter › Vues » — étude enregistrée et sa zone, révisions publiées de la zone seules proposées, rendu D6 en lecture seule après relecture, sections pliées, retrait et brouillon identique octet pour octet, vue courante du Récit, motif d'indisponibilité sans image, aucun calcul ni écriture GeoData, FR 1280 et EN 390 tactile (apps/web/e2e/studio-gde.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-gde.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12d « Adresse directe d'un diagramme publié » — lien ouvert sur la révision relue, retour à l'étude, lecteur sans droit, zone changée depuis la publication, diagramme absent, base jetable, 1 280 et 390 px tactile (apps/web/e2e/geodata-diagramme-adresse.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-adresse node apps/web/e2e/geodata-diagramme-adresse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Champs environnementaux » (ASP-L09) — révision exacte, preuve E0 à E3, zéro et NoData en français et en anglais
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-environnement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Eau et risques, Règles et contraintes » (ASP-L10) — zone retenue, une lecture par action, contrainte dure déclarée, scénario source, liste vide non probante, refus 400, 404, 409 et 422, réponse tardive, en français et en anglais (apps/web/e2e/studio05-contraintes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-contraintes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Trajectoires solaires et exposition » (ASP-L07 / J2) — saisie libre au cas de référence, heure répétée refusée, site retenu en lecture seule, nord non renseigné non évalué, révision modifiée sans calcul, durée et irradiation non évaluées, aucune écriture, 1 280 px et 390 px (apps/web/e2e/studio05-soleil.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Mobilité et services » (ASP-L08 / J3) — catalogue lu en entier et filtré (qualifié, daté, non synthétique), distance directe, temps sur réseau en mode PMR sans chemin puis en marche, départ au site retenu, offre avec champ non documenté, capacité et isochrones non évaluées, droit de calcul refusé, seule écriture la route mobilité, 1 280 px et 390 px (apps/web/e2e/studio05-mobilite.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-mobilite.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Scénarios de site » (ASP-L11 / J4) — section pliée par défaut, segment Sandbox rattaché à la révision enregistrée, Dessin sans segment pris en charge non évalué, conflit de révision sans second reçu, brouillon modifié refusé, aucune requête de projet ni de planche, 1 280 px et 390 px (apps/web/e2e/studio05-scenarios.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

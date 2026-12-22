@@ -12,6 +12,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -36,14 +37,14 @@ await page.waitForURL(/\/(projets|accueil)/);
 const ref = (await api("post", "/examples/p118-exemple-complet/import")).body.id;
 const pid = (await api("post", `/projects/${ref}/copies`, { name: "P.118-A" })).body.id;
 const modele = async () => (await api("get", `/projects/${pid}/atelier/model`)).body;
-const enregistre = () => page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 30000 });
+const enregistre = () => attendreRevisionSuivante(page);
 const message = async () => { await page.waitForSelector(".automatisation .ver-info, .automatisation .ver-erreur", { timeout: 30000 }).catch(() => {}); return (await page.locator(".automatisation .ver-info, .automatisation .ver-erreur").first().textContent().catch(() => "")) ?? ""; };
 const classe = (mod, c) => Object.values(mod.objets).filter((o) => o.classe === c);
 
 // 1. P.118-A : panneau d'automatisation ouvert, graphes présents.
 await page.goto(`${BASE}/projets/${pid}?module=atelier`);
 await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
-await page.waitForFunction(() => /^Enregistré · r\d+/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+await attendreOuvert(page);
 const urlAtelier = page.url();
 navigations.length = 0;
 const m0 = await modele();
