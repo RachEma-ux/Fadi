@@ -228,7 +228,9 @@ export function modeleEtagesEclates(m: Modele, a: AnalyseEtages, etat: EtatEtage
     }),
     textes: table(an.textes, (t) => {
       if (t.genre !== "repere") return t;
-      const d = deZ(t.ancre.z);
+      // Un texte suit l'objet qu'il commente ; sans objet, l'étage de son ancre.
+      const o = t.chemin?.[0] ?? t.entite;
+      const d = o !== undefined && m.racine.occurrences[o] ? objet(o) : deZ(t.ancre.z);
       return nul(d) ? t : { ...t, ancre: plus(t.ancre, d!), position: plus(t.position, d!) };
     }),
     // Altitudes d'affichage : une baie se cale sur le sol fini de son niveau, un local retrouve le sien par l'altitude.

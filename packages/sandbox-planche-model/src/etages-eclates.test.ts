@@ -102,6 +102,17 @@ describe("étages éclatés", () => {
     expect(placeDuGroupe(a, 3, "n2")).toEqual(v3(0, 0, 6));
   });
 
+  it("une rampe ou une volée d'un seul étage suit le sien ; plus haute qu'un étage entier de plus, elle est sur plusieurs étages", () => {
+    const { m: m0 } = immeuble();
+    const volee = boite(m0, 12, 0, 3, "n0");
+    const deux = boite(volee.m, 16, 0, 6, "n0");
+    const a = analyserEtages(deux.m);
+    expect(a.traversants.has(volee.id)).toBe(false);
+    expect(groupeDeLObjet(a, ETAT, volee.id)).toBe("n0");
+    expect(a.traversants.has(deux.id)).toBe(true);
+    expect(groupeDeLObjet(a, { ...ETAT, traversants: "a-part" }, deux.id)).toBe(GROUPE_TRAVERSANTS);
+  });
+
   it("une cote d'un étage le suit, une cote entre deux étages n'est pas montrée", () => {
     const { m: m0 } = immeuble();
     const m = modifierAnnotations(m0, (a) => {
@@ -119,6 +130,17 @@ describe("étages éclatés", () => {
     expect(c["c3"]).toEqual(m.annotations!.cotes["c3"]);
     expect(c["c4"]).toMatchObject({ point: v3(0, 0, 12) });
     expect(c["c5"]).toEqual(m.annotations!.cotes["c5"]);
+  });
+
+  it("un texte à repère suit l'objet qu'il commente, même posé à l'altitude de l'étage du dessus", () => {
+    const { m: m0, o } = immeuble();
+    const m = modifierAnnotations(m0, (a) => {
+      a.textes["t1"] = { id: "t1", genre: "repere", texte: "Mur", ancre: v3(0, 0, 6), position: v3(-1, 0, 6), entite: o[1]! };
+      a.textes["t2"] = { id: "t2", genre: "repere", texte: "Libre", ancre: v3(0, 0, 6), position: v3(-1, 0, 6) };
+    }).modele;
+    const t = modeleEtagesEclates(m, analyserEtages(m), ETAT).modele.annotations!.textes;
+    expect(t["t1"]).toMatchObject({ ancre: v3(0, 0, 9), position: v3(-1, 0, 9) });
+    expect(t["t2"]).toMatchObject({ ancre: v3(0, 0, 12) });
   });
 
   it("sans niveau : aucun étage, écart non proposé ; un écart négatif est refusé", () => {

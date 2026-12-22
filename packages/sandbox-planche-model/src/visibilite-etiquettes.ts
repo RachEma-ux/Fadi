@@ -1,9 +1,12 @@
 /**
  * Visibilité des étiquettes liées à un composant (demande du maître d'ouvrage, 22 décembre 2026) : une étiquette ne
- * s'affiche que si son composant est affiché et visible depuis la caméra. Deux calculs purs, sans React, DOM ni three.js :
+ * s'affiche que si son composant est affiché et visible depuis la caméra. Calculs purs, sans React, DOM ni three.js :
  * - `creerOccultation` : les triangles opaques dessinés, rangés dans un arbre de boîtes ; répond si un point est caché ;
- * - `rangerEtiquettes` : étiquettes visibles qui se chevauchent à l'écran → texte entier, texte court, ou rien.
+ * - `rangerEtiquettes` : étiquettes visibles qui se chevauchent à l'écran → texte entier, texte court, ou rien ;
+ * - `creerIndexAffiche` : l'entité cotée ou commentée est-elle affichée (ni masquée, ni hors de l'étage ou de l'isolement).
  */
+import type { Contexte, Id, Modele } from "./geometrie-libre.js";
+import type { GeometrieVisible } from "./inference.js";
 import type { Vec3 } from "./vecteur.js";
 
 export interface Occultation {
@@ -174,4 +177,75 @@ export function rangerEtiquettes(liste: readonly EtiquetteARanger[]): FormeEtiqu
     formes[i] = poser(e, e.entier) ? "entier" : poser(e, e.court) ? "court" : "aucune";
   }
   return formes;
+}
+
+export interface IndexAffiche {
+  /** Le sommet porte-t-il une arête ou une face affichée ? Sommet disparu ou isolé : oui (rien ne le masque). */
+  sommet(chemin: readonly Id[] | undefined, id: Id): boolean;
+  /** La face, l'arête ou l'objet est-il affiché ? Entité disparue : oui (l'annotation orpheline doit rester lisible). */
+  entite(chemin: readonly Id[] | undefined, id: Id): boolean;
+}
+
+/** Une cote reste tant qu'un de ses sommets cotés est affiché ; une cote sans sommet lié n'a pas de composant à suivre. */
+export function coteAffichee(index: IndexAffiche, chemin: readonly Id[] | undefined, sommets: readonly Id[]): boolean {
+  return sommets.length === 0 || sommets.some((s) => index.sommet(chemin, s));
+}
+
+/** Arêtes et faces portant chaque sommet d'un contexte. */
+function porteursParSommet(c: Contexte): Map<Id, Id[]> {
+  const table = new Map<Id, Id[]>();
+  const ajouter = (sommet: Id, porteur: Id): void => {
+    const liste = table.get(sommet);
+    if (liste) liste.push(porteur);
+    else table.set(sommet, [porteur]);
+  };
+  for (const a of Object.values(c.aretes)) {
+    ajouter(a.a, a.id);
+    ajouter(a.b, a.id);
+  }
+  for (const f of Object.values(c.faces)) for (const contour of [f.exterieur, ...f.trous]) for (const s of contour) ajouter(s, f.id);
+  return table;
+}
+
+/**
+ * `g` : géométrie visible calculée avec `avecCheminsOccurrences`. À garder tant que le modèle et l'affichage ne changent
+ * pas : la table des porteurs d'un contexte n'est construite qu'une fois, à la première question.
+ */
+export function creerIndexAffiche(m: Modele, g: GeometrieVisible): IndexAffiche {
+  const cle = (chemin: readonly Id[] | undefined, id: Id): string => [...(chemin ?? []), id].join("/");
+  const entites = new Set<string>();
+  const objets = new Set<Id>();
+  for (const e of [...g.faces, ...g.aretes]) {
+    entites.add(cle(e.cheminOccurrence, e.id));
+    for (const o of e.cheminOccurrence ?? []) objets.add(o);
+  }
+  for (const f of g.couvertes ?? []) entites.add(f);
+  const porteurs = new Map<Contexte, Map<Id, Id[]>>();
+  const porteursDe = (c: Contexte): Map<Id, Id[]> => {
+    let table = porteurs.get(c);
+    if (!table) porteurs.set(c, (table = porteursParSommet(c)));
+    return table;
+  };
+  const contexteDe = (chemin: readonly Id[] | undefined) => {
+    let c: Contexte | undefined = m.racine;
+    for (const id of chemin ?? []) {
+      const definition: Id | undefined = c?.occurrences[id]?.definition;
+      c = definition === undefined ? undefined : m.definitions[definition]?.contenu;
+    }
+    return c;
+  };
+  const objetsDuModele = new Set<Id>([m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.keys(c.occurrences)));
+  return {
+    sommet(chemin, id) {
+      const c = contexteDe(chemin);
+      if (!c?.sommets[id]) return true;
+      const liste = porteursDe(c).get(id);
+      return !liste || liste.some((x) => entites.has(cle(chemin, x)));
+    },
+    entite(chemin, id) {
+      if (objetsDuModele.has(id)) return objets.has(id);
+      const c = contexteDe(chemin);
+      return !(c?.faces[id] || c?.aretes[id]) || entites.has(cle(chemin, id));
+    },
+  };
 }
