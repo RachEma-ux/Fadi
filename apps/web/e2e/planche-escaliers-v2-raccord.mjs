@@ -2,6 +2,8 @@
  * Recette additionnelle de la carte Escaliers V2, appelée par planche-escalier.mjs.
  * Réutilise le vrai compte et les niveaux finis de cette recette et sert le vrai build sous test.
  * En CI, le dépôt auto est coupé : on insère le seul paquet livré exact si absent, sans import ni écrasement.
+ * Le catalogue est commun à la base : des recettes lancées ensemble partagent ce paquet, et celle qui l'a inséré attend
+ * la fin des autres avant de le retirer (sinon leur preuve d'empreinte tombe en cours de route).
  * Ce secours DB ne s’applique qu’à fadi_e2e en local et en mode de recette explicitement déclaré.
  */
 import assert from "node:assert/strict";
@@ -9,6 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { lacherPaquets, retirerPaquet, tenirPaquets } from "./lib-paquet-partage.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { verifierCarte } from "./planche-escaliers-documents.mjs";
 import { verifierPersistance } from "./planche-escaliers-persistance.mjs";
@@ -28,23 +31,28 @@ const BOUCLE = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export async function avecPaquetLivré(base, page, verifier) {
   assert(BOUCLE.has(new URL(base).hostname), "La recette modifie exclusivement un compte de test sur boucle locale.");
   const url = (p) => new URL(p, base).href;
+  const db = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
+  const lanceurAutorise = process.env.GITHUB_ACTIONS === "true" || process.env.FADI_RECETTE_ESCALIERS_BASE_JETABLE === "oui";
+  const baseJetable = lanceurAutorise && process.env.EXTENSIONS_DEPOT_AUTO === "non" && process.env.FADI_EXTENSIONS_HORS_DEPOT === "essai" &&
+    !!db && ["postgres:", "postgresql:"].includes(db.protocol) && BOUCLE.has(db.hostname) && db.pathname === "/fadi_e2e" && db.username === "fadi_app";
   const lireCatalogue = () => page.request.get(url(PREF + "/catalogue"));
-  let catalogue = await lireCatalogue();
-  assert.equal(catalogue.status(), 200, "la recette native a ouvert le vrai compte");
-  let presente = (await catalogue.json()).paquets.some((e) => e.id === "escaliers");
   let sql;
   let estampille;
   const fichier = JSON.stringify(PAQUET);
   try {
-    if (!presente) {
-      const db = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
-      const lanceurAutorise = process.env.GITHUB_ACTIONS === "true" || process.env.FADI_RECETTE_ESCALIERS_BASE_JETABLE === "oui";
-      assert(lanceurAutorise && process.env.EXTENSIONS_DEPOT_AUTO === "non" && process.env.FADI_EXTENSIONS_HORS_DEPOT === "essai" &&
-        db && ["postgres:", "postgresql:"].includes(db.protocol) && BOUCLE.has(db.hostname) && db.pathname === "/fadi_e2e" && db.username === "fadi_app",
-        "Paquet Escaliers absent : aucun accès DB hors de la base jetable locale fadi_e2e. Lancer avec le dépôt officiel actif ou la configuration du runner.");
+    if (baseJetable) {
       const { Client } = (await import("pg")).default;
       sql = new Client({ connectionString: process.env.DATABASE_URL });
       await sql.connect();
+      // Pris avant de lire le catalogue : le paquet vu présent ne peut plus être retiré pendant la recette.
+      await tenirPaquets(sql, ["escaliers"]);
+    }
+    let catalogue = await lireCatalogue();
+    assert.equal(catalogue.status(), 200, "la recette native a ouvert le vrai compte");
+    let presente = (await catalogue.json()).paquets.some((e) => e.id === "escaliers");
+    if (!presente) {
+      assert(baseJetable,
+        "Paquet Escaliers absent : aucun accès DB hors de la base jetable locale fadi_e2e. Lancer avec le dépôt officiel actif ou la configuration du runner.");
       const r = await sql.query(
         "INSERT INTO addon_packages (addon_id, version, package, state, default_active) VALUES ($1, $2, $3::jsonb, 'disponible', false) ON CONFLICT (addon_id) DO NOTHING RETURNING imported_at::text AS estampille",
         ["escaliers", PAQUET.fiche.version, fichier],
@@ -64,10 +72,11 @@ export async function avecPaquetLivré(base, page, verifier) {
     await verifier();
   } finally {
     try {
-      if (estampille) await sql.query(
+      if (sql) await lacherPaquets(sql, ["escaliers"]);
+      if (estampille) await retirerPaquet(sql, "escaliers", () => sql.query(
         "DELETE FROM addon_packages WHERE addon_id = $1 AND version = $2 AND package = $3::jsonb AND imported_at = $4::timestamptz AND imported_by IS NULL AND NOT default_active AND state = 'disponible'",
         ["escaliers", PAQUET.fiche.version, fichier, estampille],
-      );
+      ));
     } finally {
       if (sql) await sql.end();
     }

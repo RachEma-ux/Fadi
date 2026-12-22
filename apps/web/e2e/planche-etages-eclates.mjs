@@ -80,6 +80,100 @@ async function charger(page) {
   await posee(page);
   for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
 }
+/** Le dessin entier est dans la vue, au téléphone entre les outils et la colonne. */
+const entier = (page) => page.evaluate(() => {
+  const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
+  const etroit = innerWidth <= 760;
+  const [g, d] = etroit ? [document.querySelector(".planche-outils").getBoundingClientRect().right, document.querySelector(".planche-colonne").getBoundingClientRect().left] : [c.left, c.right];
+  return [0, 10].every((x) => [0, 7].every((y) => [0, 8.8].every((z) => { const e = window.fadiPlanche.versEcran({ x, y, z }); return e && e.x + c.left >= g && e.y >= 0 && e.x + c.left <= d && e.y <= c.height; })));
+});
+const camera = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.camera()));
+/** Ouverture : le dessin est cadré ; une vue bougée pendant le chargement, une Planche vide ou un enregistrement ne le sont pas. */
+/** Vue choisie sur un détail : le même dessin rechargé (brouillon, original, version du serveur) ne la reprend jamais. */
+async function vueGardee(page, l) {
+  const toile = page.locator("[data-planche-vue] canvas");
+  const b = await toile.boundingBox();
+  for (let i = 0; i < 8; i++) await toile.dispatchEvent("wheel", { deltaY: -240, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true });
+  await posee(page);
+  const choisie = await camera(page);
+  check(`${l} : vue choisie sur un détail`, !(await entier(page)));
+  /** Attend le dessin rechargé, puis le temps d'un cadrage. */
+  const recharger = async (nom, geste, fini = () => window.fadiPlanche.modele() !== window.__avant) => {
+    await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
+    await geste();
+    await page.waitForFunction(fini);
+    await page.waitForTimeout(500);
+    check(`${l} : ${nom}, la vue choisie reste`, (await camera(page)) === choisie);
+  };
+  const essai = async (bouton) => {
+    if ((await page.locator("[data-planche-panneau=brouillon]").count()) === 0) {
+      await page.locator("[data-planche-vue]").focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.locator("[data-planche-deux-temps]").waitFor();
+      await page.keyboard.press("Shift+V");
+    }
+    await page.locator(`[data-planche-brouillon-${bouton}]`).click();
+  };
+  const bandeau = page.locator("[data-planche-brouillon-bandeau]");
+  await recharger("« Essayer en brouillon »", async () => { await essai("essayer"); await bandeau.waitFor(); });
+  await recharger("« Abandonner »", async () => { await essai("abandonner"); await bandeau.waitFor({ state: "detached" }); });
+  await recharger("« Essayer en brouillon » de nouveau", async () => { await essai("essayer"); await bandeau.waitFor(); });
+  await recharger("« Appliquer »", async () => { await essai("appliquer"); await bandeau.waitFor({ state: "detached" }); }, () => window.fadiPlanche.pas() === 1);
+  // Version plus récente enregistrée ailleurs, prise pour la Planche déjà ouverte.
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  await page.waitForTimeout(500);
+  const nom = await page.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom");
+  const id = await page.evaluate(async (n) => {
+    const lire = async (u, o) => (await fetch(u, { credentials: "include", ...o })).json();
+    const p = (await lire("/sandbox/planches")).planches.find((x) => x.nom === n);
+    const s = await lire(`/sandbox/planches/${p.id}`);
+    s.modele.annotations.niveaux[Object.keys(s.modele.annotations.niveaux)[0]].nom = "Rez";
+    await lire(`/sandbox/planches/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: n, modele: s.modele, versionBase: p.version, operations: [] }) });
+    return p.id;
+  }, nom);
+  await recharger("version plus récente du serveur prise", async () => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    const ligne = page.locator(`[data-planche-ouvrir='${id}']`);
+    if ((await ligne.count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
+    await ligne.locator("[data-planche-plus-recente]").or(page.locator("[data-planche-plus-recente]")).first().waitFor();
+    await ligne.click();
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.niveaux).some((n) => n.nom === "Rez"));
+  });
+  await page.keyboard.press("Escape");
+}
+
+async function ouverture(largeur) {
+  const { c, page } = await ouvrir(largeur, largeur < 760);
+  const l = `${largeur} px`;
+  const vide = await camera(page);
+  await page.waitForFunction(() => document.querySelector("[data-planche-brouillon]")?.getAttribute("data-sauvegarde") !== "chargement");
+  await posee(page);
+  check(`${l} : Planche vide, la vue ne bouge pas`, (await camera(page)) === vide);
+  await charger(page);
+  check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
+  await page.screenshot({ path: `${out}/0-ouverture-${largeur}.png` });
+  const cadree = await camera(page);
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  check(`${l} : enregistrée puis relue, la vue ne bouge pas`, (await camera(page)) === cadree);
+  // Molette tournée sans arrêt pendant qu'une autre Planche se charge : la vue reste celle de la personne.
+  await page.evaluate(() => {
+    const avant = window.fadiPlanche.modele();
+    const toile = document.querySelector("[data-planche-vue] canvas");
+    const b = toile.getBoundingClientRect();
+    const tourner = () => {
+      if (window.fadiPlanche.modele() !== avant) return void (window.__bougee = true);
+      toile.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true }));
+      setTimeout(tourner, 4);
+    };
+    tourner();
+  });
+  await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(modele));
+  await page.waitForFunction(() => window.__bougee === true);
+  await posee(page);
+  check(`${l} : vue bougée avant la fin du chargement, elle n'est pas reprise`, !(await entier(page)));
+  await vueGardee(page, l);
+  await c.close();
+}
 /** Première image du .zip « série d'images des scènes » (rangée sans compression). */
 async function imageDeSerie(page, nom) {
   await page.locator("[data-planche-vue]").focus();
@@ -216,6 +310,19 @@ async function souris() {
   check(`${l} : la série d'images des scènes suit le modèle, image identique à celle d'avant`, (await imageDeSerie(page, "5-serie-vue-eclatee")) === serie);
   check(`${l} : la vue éclatée est toujours là après cet export`, (await pastilles.count()) === 3 && (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) !== avant);
 
+  // Panneau Scènes ouvert : la vignette se calcule sans toucher aux étages déplacés.
+  const vueEtages = () => page.evaluate(() => JSON.stringify([window.fadiPlanche.modeleAffiche(), window.fadiPlanche.camera()]));
+  const etagesAvant = await vueEtages();
+  // L'export de la série a déjà ouvert le panneau : la vignette est redemandée, une image neuve remplace la précédente.
+  const vignette = page.locator("img[data-planche-scene-vignette=vue]");
+  await page.locator("li[data-planche-scene=vue]").scrollIntoViewIfNeeded();
+  await vignette.waitFor();
+  const ancienne = await vignette.getAttribute("src");
+  await page.locator("[data-planche-scene-vignettes-actualiser]").click();
+  await page.waitForFunction((x) => { const i = document.querySelector("img[data-planche-scene-vignette=vue]"); return !!i && i.src !== x; }, ancienne);
+  check(`${l} : la vignette d'une scène laisse les étages déplacés et la caméra en place`, (await vueEtages()) === etagesAvant);
+  await page.locator("[data-planche-panneau-icone=scenes]").click();
+
   await page.locator("[data-etages-rassembler]").click();
   await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
   check(`${l} : « Rassembler » remet tout, le modèle affiché est le modèle`, (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) === avant && (await lire(page)) === avant);
@@ -283,6 +390,8 @@ async function doigt() {
 
 try {
   mkdirSync(out, { recursive: true });
+  await ouverture(1280);
+  await ouverture(390);
   await souris();
   await doigt();
 } finally {

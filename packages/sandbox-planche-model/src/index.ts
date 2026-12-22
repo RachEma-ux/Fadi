@@ -159,6 +159,7 @@ export * from "./lecture-qualification-ifc.js";
 export { releverBaiesIfc, qualifierBaiesIfc, type BaieLueIfc, type BaiePoseeIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 export { qualifierMursIfc, type PreuveMurIfc, type MurQualifieIfc } from "./qualification-murs-ifc.js";
 export * from "./qualification-niveaux-ifc.js";
+export * from "./qualification-escaliers-ifc.js";
 export * from "./qualification-locaux-ifc.js";
 export * from "./proprietes-ifc.js";
 export * from "./classification.js";
@@ -226,7 +227,8 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export { previsualiserTremiesEscalier, appliquerTremiesEscalier, percerTremieLiee, type DemandeTremies, type CibleTremie, type ApercuTremies } from "./escaliers-tremies.js";
-export { projeterEscalierF10 } from "./escaliers-f10.js";
+export { coupeEscalierF10, planEscalierF10, projeterEscalierF10 } from "./escaliers-f10.js";
+export { lireFouleeEscalier, type FouleeEscalier } from "./escaliers-foulee.js";
 export { controlerCollisionEscalier } from "./escaliers-collisions.js";
 export * from "./nuanciers.js";
 

@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { type Modele, ajouterRectangle, boiteOccurrence, deplacer, effacerEntites, grouper, masquerEntites, modeleVide, pousserTirer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
-import { creerLocal, epaisseurDalle, estLocal, lireFauxPlafond, lireSaisieLocal, modifierFauxPlafond, localDeLaFace, mesurerLocal, modifierLocal, numeroSuivant, supprimerLocal, tableauLocaux } from "./locaux.js";
+import { creerLocal, epaisseurDalle, estLocal, lireFauxPlafond, lireSaisieLocal, modifierFauxPlafond, localDeLaFace, mesurerLocal, modifierLocal, numeroSuivant, supprimerLocal, tableauLocaux, tableauLocauxGarde } from "./locaux.js";
+import { analyserEtages, modeleEtagesEclates } from "./etages-eclates.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -34,6 +35,24 @@ describe("locaux", () => {
     expect(l!.hauteur).toBeNull();
     expect(l!.volume).toBeNull();
     expect(localDeLaFace(m, s.face)?.nom).toBe("Séjour");
+  });
+
+  it("tableau gardé : calculé une fois par dessin, juste après une modification, une annulation et dans la vue éclatée", () => {
+    const rdc = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+    const haut = ok(ajouterNiveau(rdc.modele, { nom: "R+1", altitude: 3, hauteur: 3 }));
+    const s0 = sol(haut.modele, 0);
+    const s1 = sol(ok(creerLocal(s0.modele, s0.face, { numero: "1", nom: "A" })).modele, 3);
+    const m = ok(creerLocal(s1.modele, s1.face, { numero: "2", nom: "B" })).modele;
+    const garde = tableauLocauxGarde(m);
+    expect(tableauLocauxGarde(m)).toBe(garde);
+    const change = ok(modifierLocal(m, Object.keys(m.annotations!.locaux!)[0]!, { numero: "9", nom: "C" })).modele;
+    expect(tableauLocauxGarde(change)).toEqual(tableauLocaux(change));
+    expect(tableauLocauxGarde(change).lignes.some((l) => l.local.numero === "9")).toBe(true);
+    // Annuler rend le dessin d'avant : son tableau est toujours juste.
+    expect(tableauLocauxGarde(m)).toEqual(tableauLocaux(m));
+    const vu = modeleEtagesEclates(m, analyserEtages(m), { ecart: 4, deplacements: {}, traversants: "avec" }).modele;
+    expect(tableauLocauxGarde(vu).lignes.map((l) => l.centre?.z)).toEqual([0, 7]);
+    expect(tableauLocauxGarde(m).lignes.map((l) => l.centre?.z)).toEqual([0, 3]);
   });
 
   it("refus nommés : face inconnue ou déjà prise, numéro pris, hauteur non positive", () => {
