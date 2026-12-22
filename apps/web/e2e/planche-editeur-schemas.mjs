@@ -123,6 +123,19 @@ try{
   await panneau.locator("[data-planche-schema-nouveau]").click();
   await panneau.locator("[data-planche-schema-remplacer]").click();
   assert.equal(await nomSchema.inputValue(),"Nouveau schéma");
+  // Un nouveau schéma seulement renommé est déjà du travail ; l'onglet Scripts puis le panneau fermé le gardent.
+  await nomSchema.fill("Le mien");
+  await panneau.locator("[data-planche-schema-exemple]").click();
+  await panneau.locator("[data-planche-schema-garder]").click();
+  await p.locator(".planche-schema-onglets button").first().click();
+  await panneau.waitFor({state:"detached"});
+  await p.locator("[data-planche-schema-onglet]").click();
+  assert.equal(await nomSchema.inputValue(),"Le mien","Changer d'onglet garde le brouillon");
+  await p.locator('[data-planche-panneau-icone="scripts"]').click();
+  await panneau.waitFor({state:"detached"});
+  await ouvrirSchemas();
+  assert.equal(await nomSchema.inputValue(),"Le mien","Fermer le panneau garde le brouillon");
+  await nomSchema.fill("Nouveau schéma");
   await panneau.locator("[data-planche-schema-exemple]").click();
   assert.equal(await question.count(),0,"Un brouillon vide se remplace sans question");
   await liste.selectOption(entree.schema.id);

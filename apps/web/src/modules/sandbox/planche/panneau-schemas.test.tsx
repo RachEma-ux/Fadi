@@ -39,6 +39,13 @@ describe("F18 · import d'un schéma", () => {
     const schemas = { volume: { schema: enregistre } };
     expect(brouillonNonApplique(null, schemas)).toBe(false);
     expect(brouillonNonApplique({ ...enregistre, noeuds: [] }, {})).toBe(false);
+    // Schéma enregistré vidé de ses nœuds, ou nouveau schéma seulement renommé : du travail aussi.
+    expect(brouillonNonApplique({ ...enregistre, noeuds: [] }, schemas)).toBe(true);
+    const neuf = { ...enregistre, id: "neuf", noeuds: [] };
+    expect(brouillonNonApplique(neuf, schemas, neuf)).toBe(false);
+    expect(brouillonNonApplique({ ...neuf, nom: "Le mien" }, schemas, neuf)).toBe(true);
+    // Exemple laissé tel quel : rien à perdre.
+    expect(brouillonNonApplique({ ...enregistre, id: "exemple" }, schemas, { ...enregistre, id: "exemple" })).toBe(false);
     expect(brouillonNonApplique(enregistre, schemas)).toBe(false);
     expect(brouillonNonApplique({ ...enregistre, nom: "Volume modifié" }, schemas)).toBe(true);
     // Relu avec ses clés dans un autre ordre, c'est le même schéma ; un nombre effacé est un changement.
