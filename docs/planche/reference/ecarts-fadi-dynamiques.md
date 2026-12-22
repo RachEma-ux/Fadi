@@ -66,9 +66,12 @@ comme choix Fadi déclarés (statut « fadi » à l'Instructeur), révisables pa
   lignes de nomenclature.
 - Sans ce paramètre, l'objet est étiré comme avant et un avis nomme l'axe. Une longueur hors de la liste ou des bornes de
   l'option est refusée, jamais arrondie.
-- Limites d'un geste : 8 niveaux, 2 000 redessins, aucun composant qui se contient lui-même. Au-delà, rien n'est modifié.
+- Limites d'un geste : 8 niveaux, 2 000 redessins, comptés avant le premier, aucun composant qui se contient lui-même. Au-delà, le geste est refusé aussitôt avec le nombre demandé, et rien n'est modifié.
 - Dessin d'avant ce lot : rien ne change à l'ouverture. À la modification suivante du composant, la taille affichée devient
   sa valeur (sauf sur la longueur saisie dans ce même geste), un message le dit et l'annulation défait les deux.
+  L'objet ne bouge pas : le début de sa boîte affichée reste en place, même s'il est centré sur son origine ou en miroir.
+- Session partagée : la copie étirée par l'outil Échelle prend toujours sa propre définition, même quand elle est la seule.
+  Sans cela, un participant qui annule retrouverait la taille donnée entre-temps par un autre.
 - Non repris : « Remettre à l'échelle un import » garde l'échelle brute ; une échelle oblique aux axes de l'objet l'étire,
   avec un avis.
-- Recette : `apps/web/e2e/planche-dynamique-longueur.mjs`, tranche `p2`.
+- Recette : `apps/web/e2e/planche-dynamique-longueur.mjs`, tranche `p2` ; session à deux navigateurs : `planche-dynamique-session.mjs`, tranche `organisations`.

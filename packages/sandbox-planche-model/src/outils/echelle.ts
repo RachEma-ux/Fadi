@@ -238,10 +238,10 @@ function appliquer(e: EtatEchelle, ctx: ContexteOutil, params: ParamsEchelle, te
   const base = remplace ? remplace.avant : ctx.modele;
   try {
     const L = enLocal({ ...ctx, modele: base });
-    const r = mettreAEchelleDynamique(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece" });
+    const r = mettreAEchelleDynamique(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece", ...(ctx.enSession ? { enSession: true } : {}) });
     const ancre = pivotRelatif(L.point(params.ancre), centreSelectionRejouable({ ...ctx, modele: base }, params.entites));
     return {
-      etat: { ...retour(e), entites: params.entites, texte, erreur: r.avis.length ? r.avis.map(phraseAvis).join(" ") : null, derniere: { avant: base, apres: r.modele, params } },
+      etat: { ...retour(e), entites: params.entites, texte, erreur: r.avis.length ? r.avis.map(phraseAvis).join("\n") : null, derniere: { avant: base, apres: r.modele, params } },
       modele: r.modele,
       selection: params.entites,
       operation: "Échelle",

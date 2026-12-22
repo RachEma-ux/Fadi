@@ -1,8 +1,8 @@
 /** (DC-0) Un composant dynamique se recalcule à sa nouvelle longueur, dans un autre composant comme sous l'outil Échelle. */
 import { describe, expect, it } from "vitest";
-import { boiteDefinition, definirDynamique, definirParametre, estAvisDynamique, estComposantDynamique, PROFONDEUR_MAX, redessinerDynamique } from "./composants-dynamiques.js";
+import { boiteDefinition, compterRedessins, ecrireLongueurs, gesteNeuf, poserLongueurs, definirDynamique, definirParametre, estAvisDynamique, estComposantDynamique, PROFONDEUR_MAX, redessinerDynamique } from "./composants-dynamiques.js";
 import { mettreAEchelleDynamique } from "./echelle-dynamique.js";
-import { type ComposantDynamique, type Id, type Matrice4, type Modele, type Occurrence, retourner } from "./geometrie-libre.js";
+import { type ComposantDynamique, type Id, type Matrice4, type Modele, type Occurrence, appliquer, retourner } from "./geometrie-libre.js";
 import { appliquerDeltaPlanche, canoniquePlanche, differencePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { nomenclaturesMetre } from "./metres-nomenclatures.js";
 import { v3 } from "./vecteur.js";
@@ -139,10 +139,90 @@ describe("composant dynamique placé dans un autre", () => {
       const pose = { ...x.m, definitions: { ...x.m.definitions, [`d5${k}`]: { id: `d5${k}`, nom: `R${k}`, genre: "composant", contenu: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: { [`o5${k}`]: occ(`o5${k}`, x.d) } } } } } as Modele;
       return { d: `d5${k}`, m: definirDynamique(pose, `d5${k}`, { parametres: [{ nom: "LenX", valeur: "2" }, { nom: "N", valeur: "0" }], regles: [{ objet: `o5${k}`, attribut: "Copies", formule: k ? "=59*(LenX>2)" : "=0" }, { objet: `o5${k}`, attribut: "LenX", formule: "=LenX+Copy/100" }] }).modele };
     }, { m, d: "d3" });
+    const debut = performance.now();
     const t = definirParametre(nombreux.m, nombreux.d, "LenX", "3");
-    expect(t.erreurs[0]?.cle).toBe("redessins");
+    expect(performance.now() - debut, "refus avant le premier recalcul").toBeLessThan(1500);
+    // 1 composant, 60 du niveau suivant, 3 600 de chacun des deux derniers.
+    expect(t.erreurs[0]).toMatchObject({ cle: "redessins", args: { n: "7261", max: "2000" } });
     expect(t.modele).toBe(nombreux.m);
   }, 60_000);
+});
+
+describe("ancien dessin : la place affichée est gardée", () => {
+  const monde = (m: Modele, o: Occurrence) => {
+    const b = boiteDefinition(m, o.definition)!;
+    const [p, q] = [appliquer(o.transformation, b.min), appliquer(o.transformation, b.max)];
+    return [p.x, q.x, p.y, q.y, p.z, q.z].map((v) => Number(v.toFixed(6)));
+  };
+  /** La même étagère, dessinée de −1 à 1 m autour de son origine. */
+  const centree = (): Modele => {
+    const m = etagere();
+    const d3 = m.definitions["d3"]!;
+    const occurrences = { ...d3.contenu.occurrences, o2: { ...d3.contenu.occurrences["o2"]!, transformation: en(-1, 2) } };
+    const regles = [...d3.dynamique!.regles.map((r) => (r.attribut === "X" ? { ...r, formule: `${r.formule}-LenX/2` } : r)), { objet: "o2", attribut: "X" as const, formule: "=-LenX/2" }];
+    return definirDynamique({ ...m, definitions: { ...m.definitions, d3: { ...d3, contenu: { ...d3.contenu, occurrences } } } } as Modele, "d3", { ...d3.dynamique!, regles }).modele;
+  };
+  it("composant à son origine, centré, en miroir ou tourné", () => {
+    const tourne: Matrice4 = [0, -1, 0, 5, 3, 0, 0, 6, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (const m0 of [etagere(), centree()]) {
+      const a = poser(m0, occ("o1", "d3", en(0, 3)), occ("o4", "d3", en(10, -2)), occ("o5", "d3", en(20)), occ("o6", "d3", tourne));
+      const r = redessinerDynamique(a, "d3");
+      expect(r.erreurs.map((e) => e.cle)).toEqual(["taille-reprise", "taille-reprise"]);
+      for (const id of ["o1", "o4", "o5", "o6"]) {
+        expect(monde(r.modele, r.modele.racine.occurrences[id]!)).toEqual(monde(a, a.racine.occurrences[id]!));
+        expect(lu(r.modele, r.modele.racine.occurrences[id]!).ech).toBe(1);
+      }
+      expect(redessinerDynamique(r.modele, "d3").modele).toEqual(r.modele);
+      // Une seule instance : la définition change sur place.
+      const seul = { ...a, racine: { ...a.racine, occurrences: { o1: a.racine.occurrences["o1"]! } } };
+      const s = redessinerDynamique(seul, "d3").modele;
+      expect(monde(s, s.racine.occurrences["o1"]!)).toEqual(monde(seul, seul.racine.occurrences["o1"]!));
+    }
+  });
+  it("composant centré placé, étiré, dans un autre", () => {
+    const m = centree();
+    const pose = { ...m, definitions: { ...m.definitions, d10: { id: "d10", nom: "Meuble", genre: "composant", contenu: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: { o10: occ("o10", "d3", en(4, 3)) } } } } } as Modele;
+    const r = definirDynamique(pose, "d10", { parametres: [{ nom: "N", valeur: "1" }], regles: [{ objet: "o10", attribut: "Hidden", formule: "=0" }] });
+    expect(r.erreurs.map((e) => e.cle)).toEqual(["taille-reprise"]);
+    expect(monde(r.modele, r.modele.definitions["d10"]!.contenu.occurrences["o10"]!)).toEqual(monde(pose, occ("o10", "d3", en(4, 3))));
+  });
+  it("dit qu'un groupe étiré le contient", () => {
+    const m = etagere();
+    const g = { ...m, definitions: { ...m.definitions, d20: { id: "d20", nom: "Groupe", genre: "groupe", contenu: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: { o20: occ("o20", "d3") } } } } } as unknown as Modele;
+    expect(redessinerDynamique(poser(g, occ("o21", "d20", en(0, 3))), "d3").erreurs.map((e) => [e.ou, e.cle])).toEqual([["Groupe", "etire-contenu"]]);
+    expect(redessinerDynamique(poser(g, occ("o21", "d20", en(5))), "d3").erreurs).toEqual([]);
+  });
+});
+
+describe("compte des redessins avant le geste", () => {
+  const empile = (copies: readonly string[]) => copies.reduce((x, formule, k) => {
+    const pose = { ...x.m, definitions: { ...x.m.definitions, [`d5${k}`]: { id: `d5${k}`, nom: `R${k}`, genre: "composant", contenu: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: { [`o5${k}`]: occ(`o5${k}`, x.d) } } } } } as Modele;
+    return { d: `d5${k}`, m: definirDynamique(pose, `d5${k}`, { parametres: [{ nom: "LenX", valeur: "2" }], regles: [{ objet: `o5${k}`, attribut: "Copies", formule }, { objet: `o5${k}`, attribut: "LenX", formule: "=LenX+Copy/100" }] }).modele };
+  }, { m: etagere(), d: "d3" });
+  const comparer = (m: Modele, d: string, v: number) => {
+    const geste = gesteNeuf();
+    const def = m.definitions[d]!;
+    const attendu = compterRedessins(m, [{ definition: d, dyn: ecrireLongueurs(m, def.dynamique!, { LenX: v }), neuf: false }]);
+    const r = poserLongueurs(m, d, { LenX: v }, geste);
+    expect(attendu).toEqual({ n: geste.compte.n, complet: true });
+    return { m: r.modele, n: attendu.n };
+  };
+  it("donne le nombre exact, copies neuves, reprises et partagées comprises", () => {
+    for (const copies of [["=0"], ["=5"], ["=3", "=4"], ["=2", "=2", "=2"], ["=INT(LenX)", "=INT(LenX)"]]) {
+      let { m, d } = empile(copies);
+      const nombres: number[] = [];
+      for (const v of [3, 4, 4, 2.5, 6]) {
+        const x = comparer(m, d, v);
+        m = x.m;
+        nombres.push(x.n);
+      }
+      expect(Math.max(...nombres)).toBeGreaterThan(1);
+      // Le composant du dessous est aussi posé seul : il est détaché, plus rien n'est repris.
+      const sous = m.definitions[d]!.contenu.occurrences;
+      const premier = Object.values(sous)[0]!.definition;
+      comparer(poser(m, occ("o90", premier, en(30))), d, 7);
+    }
+  });
 });
 
 describe("outil Échelle sur un composant dynamique", () => {
@@ -158,6 +238,17 @@ describe("outil Échelle sur un composant dynamique", () => {
     // Le défaut relevé : 6 m saisis ensuite donnaient 21 m.
     const suite = definirParametre(r.modele, o4.definition, "LenX", "7 m").modele;
     expect(lu(suite, suite.racine.occurrences["o4"]!)).toMatchObject({ ech: 1, taille: 7, nom: "Étagère 7,00 m" });
+  });
+
+  it("en session, une copie seule prend aussi sa définition : celle d'origine garde sa taille pour qui annule", () => {
+    const seul = mettreAEchelleDynamique(etagere(), ["o1"], O, v3(2, 1, 1));
+    expect(seul.modele.racine.occurrences["o1"]!.definition).toBe("d3");
+    const m = etagere();
+    const r = mettreAEchelleDynamique(m, ["o1"], O, v3(2, 1, 1), { enSession: true });
+    const o1 = r.modele.racine.occurrences["o1"]!;
+    expect(o1.definition).not.toBe("d3");
+    expect(r.modele.definitions["d3"]).toBe(m.definitions["d3"]);
+    expect(lu(r.modele, o1)).toMatchObject({ ech: 1, taille: 4, nom: "Étagère 4,00 m" });
   });
 
   it("garde le miroir, et nomme l'axe étiré sans option", () => {

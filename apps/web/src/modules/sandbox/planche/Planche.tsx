@@ -299,6 +299,7 @@ import {
   REGLAGES_DEFAUT,
   matriceMonde,
   type ComposantDynamique,
+  type ErreurDynamique,
   type ResultatDynamique,
   definirDynamique,
   definirParametre,
@@ -2248,6 +2249,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // (Lot C1, étape 1a) Les objets des autres étages ne sont ni visés ni accrochés.
       ...(etageRef.current ? { etage: etageRef.current } : {}),
       selection: selectionRef.current,
+      ...(reservationsRef.current.enSession ? { enSession: true } : {}),
       separateurDecimal: SEPARATEUR_DECIMAL,
       entitesDansCadre: (de, a, genre) => vueRef.current?.entitesDansCadre(de, a, genre) ?? [],
       // (F02, lot 2) Étirer par fenêtre : un sommet est pris si sa projection tombe dans la fenêtre tracée.
@@ -10774,7 +10776,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const nomDe = (d: string) => m.definitions[d]?.nom ?? d;
     const noms = r.redessines.map(nomDe).join(", ");
     const erreurs = r.enErreur.length ? t("planche.parametres.avis.erreurs", { noms: r.enErreur.map(nomDe).join(", ") }) : t("planche.parametres.avis.sans-erreur");
-    return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs });
+    const reprises = r.avis.length ? ` ${noteDynamique(r.avis)}` : "";
+    return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs }) + reprises;
   };
   const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) =>
     operer(nomOperation("planche.parametres.titre"), (m) => {
@@ -12976,7 +12979,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = composantSelectionne();
     if (d) operer(nomOperation("planche.dynamique.redessiner"), (m) => { const r = redessinerDynamique(m, d); return { modele: r.modele, message: noteDynamique(r.erreurs) ?? t("planche.dynamique.note.redessine") }; });
     const g = d === null ? groupeSelectionne() : null;
-    if (g) operer(nomOperation("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
+    if (g) operer(nomOperation("planche.dynamique.redessiner"), (m) => {
+      const erreurs: ErreurDynamique[] = [];
+      const modele = g.definitions.reduce((x, def) => { const r = redessinerDynamique(x, def); erreurs.push(...r.erreurs); return r.modele; }, m);
+      return { modele, message: noteDynamique(erreurs) ?? t("planche.dynamique.note.redessine") };
+    });
   };
   /** (DC-0) Le message dit ce que le geste n'a pas pu faire, ou la taille affichée qu'il a reprise. */
   const avecNoteDynamique = (r: ResultatDynamique) => {
@@ -21089,7 +21096,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               appliquerResultat={(a) => operer(nomOperation(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
             />}
             {panneau === "dynamique" && !modeVariation && (
-              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
+              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}
             {panneau === "echange-export" && exportPrepare && (
@@ -22029,7 +22036,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
                 {refusVolume && !dans ? "" : <span className="planche-message-separateur"> | </span>}
-                <span>{d.message}</span>
+                {/* Une phrase par ligne reçue : chacune est un texte à elle, traduit seul. */}
+                <span>{d.message.split("\n").map((phrase, i) => <Fragment key={i}>{i > 0 && " "}<span>{phrase}</span></Fragment>)}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>
             );
