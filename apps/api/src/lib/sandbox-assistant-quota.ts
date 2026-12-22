@@ -17,6 +17,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { audit } from "./audit.js";
+import type { Tx } from "./sandbox-assistant-stockage.js";
 
 export const ACTION_GENERATION = "account.assistant.generation" as const;
 export const ACTION_QUOTA_ATTEINT = "account.assistant.quota_exceeded" as const;
@@ -47,8 +48,11 @@ export interface ContexteGeneration {
 /** Contrôle et réservation, injectables (les tests de route passent une doublure). */
 export interface QuotaDeps {
   readonly regle: () => QuotaAssistant | null;
-  /** `reserver` faux : contrôle sans rien consommer ; vrai : réserve une génération si la limite le permet. */
-  readonly controler: (c: ContexteGeneration, regle: QuotaAssistant, reserver: boolean) => Promise<DepassementAssistant | null>;
+  /**
+   * `reserver` faux : contrôle sans rien consommer ; vrai : réserve une génération si la limite le permet. `tx` : la
+   * transaction déjà ouverte par l'appelant ; sans elle, une transaction courte est ouverte.
+   */
+  readonly controler: (c: ContexteGeneration, regle: QuotaAssistant, reserver: boolean, tx?: Tx) => Promise<DepassementAssistant | null>;
 }
 
 const entier = (v: string | undefined, max: number): number | null => {
@@ -63,8 +67,6 @@ export function lireQuotaAssistant(env: Record<string, string | undefined> = pro
   const fenetreMinutes = entier(env["ASSISTANT_QUOTA_FENETRE_MINUTES"], FENETRE_MAX_MINUTES);
   return max !== null && fenetreMinutes !== null ? { max, fenetreMinutes } : null;
 }
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Dépassement que provoquerait une génération de plus, ou null. La `max`-ième génération la plus récente de la fenêtre
@@ -82,8 +84,8 @@ async function depassement(tx: Tx, compte: string, regle: QuotaAssistant): Promi
   return { limite: regle.max, fenetreMinutes: regle.fenetreMinutes, reessayerDansS: Math.max(1, Math.ceil(Number(ligne.reste))) };
 }
 
-export async function controlerQuotaAssistant(c: ContexteGeneration, regle: QuotaAssistant, reserver: boolean): Promise<DepassementAssistant | null> {
-  return db.transaction(async (tx) => {
+export async function controlerQuotaAssistant(c: ContexteGeneration, regle: QuotaAssistant, reserver: boolean, ouverte?: Tx): Promise<DepassementAssistant | null> {
+  const dans = async (tx: Tx): Promise<DepassementAssistant | null> => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`assistant-quota:${c.compte}`}))`);
     const d = await depassement(tx, c.compte, regle);
     const metadata = { planche: c.planche, ...(c.service ? { service: c.service } : {}), limite: regle.max, fenetreMinutes: regle.fenetreMinutes };
@@ -93,7 +95,8 @@ export async function controlerQuotaAssistant(c: ContexteGeneration, regle: Quot
     }
     if (reserver) await audit(tx, { actorId: c.compte, action: ACTION_GENERATION, target: { type: "project", id: c.projet }, metadata, ip: c.ip });
     return null;
-  });
+  };
+  return ouverte ? dans(ouverte) : db.transaction(dans);
 }
 
 export const quotaAssistant: QuotaDeps = { regle: () => lireQuotaAssistant(), controler: controlerQuotaAssistant };

@@ -6,7 +6,7 @@ import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
 import { lockProject } from "./step-rows.js";
 import type { PorteeAssistant, ProjetAssistant, ReglagesAssistant } from "./sandbox-assistant.js";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Execution = Pick<Tx, "execute">;
 type Ligne = {
   revision: string; service: string; plafondCentimes: number; devise: string; retentionMinutes: number;
@@ -69,9 +69,10 @@ export interface BancAssistant {
   readonly prendre: (identite: string, compte: string, session: string) => Promise<string | null>;
   /**
    * Relire projet, droits, révision et réglages sous verrou et décider. `fn` doit rester bref : aucun appel externe
-   * n'est fait dans cette transaction (suivi de #877, P1-1) ; le port est appelé après la validation.
+   * n'est fait dans cette transaction (suivi de #877, P1-1) ; le port est appelé après la validation. `fn` écrit par `tx` :
+   * prendre une seconde connexion pendant que celle-ci est tenue viderait le pool sous des demandes simultanées.
    */
-  readonly verifier: <T>(compte: string, projet: string, portee: PorteeAssistant, fn: (s: SituationAssistant) => Promise<T>) => Promise<T | null>;
+  readonly verifier: <T>(compte: string, projet: string, portee: PorteeAssistant, fn: (s: SituationAssistant, tx: Tx) => Promise<T>) => Promise<T | null>;
 }
 
 async function situation(c: typeof db | Tx, compte: string, projet: string, p: PorteeAssistant, verrou: boolean): Promise<SituationAssistant | null> {
@@ -115,6 +116,6 @@ export const bancAssistant: BancAssistant = {
   verifier: (compte, projet, p, fn) => db.transaction(async tx => {
     await lockProject(tx, projet);
     const s = await situation(tx, compte, projet, p, true);
-    return s ? fn(s) : null;
+    return s ? fn(s, tx) : null;
   }),
 };

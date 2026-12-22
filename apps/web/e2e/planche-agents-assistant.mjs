@@ -15,10 +15,10 @@ const modele = { racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occu
 const textes = {
   fr: { assistant: "Assistant intégré", non: "Assistant intégré non configuré.", preparer: "Vérifier avant envoi",
     demande: "Votre demande", projet: "Projet", classification: "Classification du texte", refus: "Refuser",
-    encours: "Traitement en cours…", envoyer: "Autoriser et envoyer", resultat: "Généré, non contractuel", hypotheses: "Voir les hypothèses et effets" },
+    encours: "Traitement en cours…", envoyer: "Autoriser et envoyer", resultat: "Généré, non contractuel", quota: /Quota de l’assistant atteint.*Rien n’a été envoyé/, hypotheses: "Voir les hypothèses et effets" },
   en: { assistant: "Integrated assistant", non: "Integrated assistant not configured.", preparer: "Review before sending",
     demande: "Your request", projet: "Project", classification: "Text classification", refus: "Decline",
-    encours: "Processing…", envoyer: "Authorise and send", resultat: "Generated, non-contractual", hypotheses: "View assumptions and effects" },
+    encours: "Processing…", envoyer: "Authorise and send", resultat: "Generated, non-contractual", quota: /Assistant quota reached.*Nothing was sent/, hypotheses: "View assumptions and effects" },
 };
 async function verifie(lg, largeur) {
   const t = textes[lg], contexte = await browser.newContext({ viewport: { width: largeur, height: 900 }, locale: lg, serviceWorkers: "block", ignoreHTTPSErrors: process.env.ASSISTANT_BANC_TLS === "1" });
@@ -72,7 +72,7 @@ async function verifie(lg, largeur) {
   await ouvrir.click();
 
   // Service fictif par interception des réponses HTTP de la page, jamais configuré ni démarré côté serveur.
-  let generations = 0, annulations = 0, apercus = 0;
+  let quotaAtteint = false, generations = 0, annulations = 0, apercus = 0;
   const saisie = "Vérifier la légende de la façade nord.";
   await page.route("**/projects", async route => {
     if (route.request().method() !== "GET" || !route.request().resourceType().match(/fetch|xhr/)) return route.fallback();
@@ -94,6 +94,7 @@ async function verifie(lg, largeur) {
         assert.match(d.apercu, /^temoin-\d+$/); return route.fulfill({ status: 204 });
       case "generer":
         generations++;
+        if (quotaAtteint) return route.fulfill({ status: 429, headers: { "Retry-After": "42" }, json: { error: "quota_exceeded", limite: 1, fenetreMinutes: 60, retryAfterSeconds: 42 } });
         assert.equal(d.apercu, "temoin-" + apercus); assert.equal(d.accord, true); assert.equal(d.texte, saisie);
         return route.fulfill({ json: { texte: lg === "fr" ? "Une réponse témoin." : "A sample answer.", hypotheses: ["Élévation inchangée"], propositionEnAttente: false, nature: "genere_non_contractuel" } });
       default:
@@ -138,6 +139,15 @@ async function verifie(lg, largeur) {
   assert.equal(await details.locator("svg path").getAttribute("d"), "M6 9l6 6l6 -6");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await page.screenshot({ path: `${out}/${lg}-${largeur}-resultat.png` });
+  // Quota atteint : la cause est écrite, aucun résultat ne s'affiche.
+  quotaAtteint = true;
+  await ouvrir.click();
+  await saisir();
+  await assistant.getByRole("checkbox").check();
+  await assistant.getByRole("button", { name: t.envoyer }).click();
+  await assistant.getByText(t.quota).waitFor();
+  assert.equal(await assistant.getByRole("heading", { name: t.resultat }).count(), 0);
+  await page.screenshot({ path: `${out}/${lg}-${largeur}-quota.png` });
   assert.deepEqual(erreurs, []);
   assert.deepEqual(externes, []);
   assert.equal(sortiesRefusees, 0);

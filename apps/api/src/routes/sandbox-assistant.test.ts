@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "../lib/auth.js";
 import { assistantPorts, type DemandeAssistant, type ProjetAssistant, type ReglagesAssistant } from "../lib/sandbox-assistant.js";
-import { type BancAssistant, type ConsentementAssistant } from "../lib/sandbox-assistant-stockage.js";
+import { type BancAssistant, type ConsentementAssistant, type Tx } from "../lib/sandbox-assistant-stockage.js";
 import type { ContexteGeneration, QuotaAssistant, QuotaDeps } from "../lib/sandbox-assistant-quota.js";
 import type { StudioPolitiqueTransfert } from "@parcours/atelier-model/studio-agents";
 
@@ -28,6 +28,7 @@ function banc(configure = true, portPresent = true, regle: QuotaAssistant | null
   const apercus = new Map<string, ConsentementAssistant>();
   // Suivi de #877 (P1-1) : le port ne doit jamais être appelé pendant la transaction verrouillée de `verifier`.
   const etat = { enTransaction: false, appelsSousVerrou: 0 };
+  const transaction = {} as Tx;
   const generer = vi.fn(async (_: unknown, _signal: AbortSignal): Promise<unknown> => {
     if (etat.enTransaction) etat.appelsSousVerrou++;
     return sortie;
@@ -56,7 +57,7 @@ function banc(configure = true, portPresent = true, regle: QuotaAssistant | null
     verifier: async (c, id, p, f) => {
       etat.enTransaction = true;
       try {
-        const s = await preparer(c, id, p); return s ? await f(s) : null;
+        const s = await preparer(c, id, p); return s ? await f(s, transaction) : null;
       } finally { etat.enTransaction = false; }
     },
   };
@@ -64,9 +65,9 @@ function banc(configure = true, portPresent = true, regle: QuotaAssistant | null
   const quota = { regle, reservations: [] as ContexteGeneration[], controles: [] as ContexteGeneration[], avantReservation: null as (() => void) | null, sousVerrou: [] as boolean[] };
   const quotaDeps: QuotaDeps = {
     regle: () => quota.regle,
-    controler: async (c, r, reserver) => {
+    controler: async (c, r, reserver, tx) => {
       quota.controles.push(c);
-      if (reserver) { quota.sousVerrou.push(etat.enTransaction); quota.avantReservation?.(); }
+      if (reserver) { quota.sousVerrou.push(etat.enTransaction && tx === transaction); quota.avantReservation?.(); }
       const n = quota.reservations.filter((x) => x.compte === c.compte).length;
       if (n >= r.max) return { limite: r.max, fenetreMinutes: r.fenetreMinutes, reessayerDansS: 42 };
       if (reserver) quota.reservations.push(c);
@@ -244,7 +245,7 @@ describe("Assistant intégré : quota par compte (F23.6-Q)", () => {
     for (let i = 0; i < 2; i++) expect((await c.consentir((await c.revoir()).body.apercu)).status).toBe(200);
     expect(c.quota.reservations.map((x) => [x.compte, x.projet, x.planche, x.service])).toEqual([
       ["c1", demande.projet, demande.planche, "service-temoin"], ["c1", demande.projet, demande.planche, "service-temoin"]]);
-    // La réservation se fait dans la phase sous verrou ; le port est appelé après, hors transaction (suivi de #877).
+    // La réservation se fait dans la phase sous verrou, par la même transaction ; le port est appelé après, hors transaction (suivi de #877).
     expect(c.quota.sousVerrou).toEqual([true, true]);
     expect(c.etat.appelsSousVerrou).toBe(0);
     const a = (await c.revoir()).body.apercu as string;

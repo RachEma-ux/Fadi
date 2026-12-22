@@ -121,13 +121,13 @@ export function creerSandboxAssistantRouter(d: Deps) {
     if (!engagement) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
     // 1. Décision sous verrou (projet, droits, Planche, réglages, engagement), transaction aussitôt validée. Aucun appel
     //    externe n'est fait pendant que le verrou du projet et une connexion du pool sont tenus (suivi de #877, P1-1).
-    const decide = await d.banc.verifier(compte, demande.projet, demande, async s => {
+    const decide = await d.banc.verifier(compte, demande.projet, demande, async (s, tx) => {
       const p = d.politique(), service = assistantDisponible(s.reglages, d.ports, p);
       if (!service || !examinerAssistant(p, service, s.projet, demande, accord) || lierAssistant(demande, service, s.projet, p, apercu) !== engagement)
         return { sorte: "refus" } as const;
       // Réservation du quota (F23.6-Q) sous ce verrou, juste avant l'appel : la génération compte dès qu'elle est
-      // décidée. Le contrôle prend son propre verrou consultatif par compte, dans une transaction courte.
-      const depasse = await d.quota.controler({ ...contexte, service: service.port.autorite.id }, regle, true);
+      // décidée. Même transaction : ni seconde connexion, ni réservation gardée si la décision n'est pas validée.
+      const depasse = await d.quota.controler({ ...contexte, service: service.port.autorite.id }, regle, true, tx);
       if (depasse) return { sorte: "quota", depasse } as const;
       return { sorte: "decide", service, projet: s.projet } as const;
     });

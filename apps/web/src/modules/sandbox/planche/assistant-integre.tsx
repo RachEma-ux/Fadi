@@ -8,7 +8,8 @@ type CleAssistant = Extract<CleMessage, `planche.agents.assistant.${string}`> ex
 const tr = (nom: CleAssistant, params?: Record<string, string>) => t(`planche.agents.assistant.${nom}`, params);
 const erreursConnues: Partial<Record<string, CleAssistant>> = {
   assistant_apercu_perime: "perime", assistant_projet_interdit: "interdit", assistant_non_configure: "non-configure",
-  assistant_transfert_refuse: "refuse", assistant_service_indisponible: "indisponible", not_found: "refuse",
+  assistant_transfert_refuse: "refuse", assistant_service_indisponible: "indisponible",
+  quota_exceeded: "quota", assistant_quota_non_configure: "quota-absent", not_found: "refuse",
 };
 type Apercu = Awaited<ReturnType<typeof client.apercu>>;
 type Sortie = Awaited<ReturnType<typeof client.generer>>;

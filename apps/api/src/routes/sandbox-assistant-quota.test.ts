@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pool } from "../db/client.js";
+import { db, pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { ACTION_GENERATION, ACTION_QUOTA_ATTEINT, controlerQuotaAssistant, type ContexteGeneration } from "../lib/sandbox-assistant-quota.js";
 
@@ -54,6 +54,17 @@ describe("F23.6-Q : quota des générations de l'assistant sur base réelle", ()
     expect(d).toMatchObject({ limite: 1, fenetreMinutes: 60 });
     expect(d!.reessayerDansS).toBeGreaterThanOrEqual(55);
     expect(d!.reessayerDansS).toBeLessThanOrEqual(61);
+  });
+
+  it("dans la transaction de l'appelant : une réservation annulée avec elle ne compte pas, validée elle compte", async () => {
+    const compte = `quota-${randomUUID()}`, regle = { max: 1, fenetreMinutes: 10 };
+    await expect(db.transaction(async (tx) => {
+      expect(await controlerQuotaAssistant(contexte(compte), regle, true, tx)).toBeNull();
+      throw new Error("décision abandonnée");
+    })).rejects.toThrow("décision abandonnée");
+    expect(await lignes(compte, ACTION_GENERATION)).toEqual([]);
+    expect(await db.transaction((tx) => controlerQuotaAssistant(contexte(compte), regle, true, tx))).toBeNull();
+    expect(await controlerQuotaAssistant(contexte(compte), regle, false)).toMatchObject({ limite: 1 });
   });
 
   it("demandes simultanées du même compte : jamais plus de réservations que la limite", async () => {
