@@ -21,7 +21,7 @@ import { accesMaptiler, satellitePreview, type SatellitePreview } from "../../li
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
 const TABS: [Tab, string][] = [
@@ -35,7 +35,7 @@ const TABS: [Tab, string][] = [
 /** Sources des événements de transmission, comme `log(p, kind, …)` du prototype (modèle, programme, parcelle, revue, MapTiler). */
 const EVENT_SOURCE: Record<string, string> = { modele: "modèle", programme: "programme", parcelle: "parcelle", revue: "revue", maptiler: "MapTiler" };
 
-const fmt = (v: number | null | undefined, n = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(LOCALE, { maximumFractionDigits: n }) : "Non renseigné");
+const fmt = (v: number | null | undefined, n = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(NOMBRES, { maximumFractionDigits: n }) : "Non renseigné");
 
 /** `compassHTML` : références directionnelles du bâtiment — saisie, enregistrement, état calculé par le moteur. */
 /**

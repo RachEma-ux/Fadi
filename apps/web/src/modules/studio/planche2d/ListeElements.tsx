@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { STUDIO_TOOLS, type StudioDocument } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { annonce, deplacer, focusApresSuppression, groupesElements, ordreElements, plage, TYPES_ELEMENT, type ElementListe, type ToucheListe } from "./liste-elements";
 import { LIBELLES_RAISON_NON_NATIF } from "../import/import-ifc-ui";
 import { NOM_CALQUE_DEFAUT } from "./calques";
@@ -31,7 +31,7 @@ export interface PropsListeElements {
 
 const ICONE_SUPPRIMER = (STUDIO_TOOLS.find((t) => t.toolId === "studio.dessin.supprimer")?.iconeSymbolique ?? "studio-delete") as IconName;
 const ICONE_RETIRER_NON_NATIFS = (STUDIO_TOOLS.find((t) => t.toolId === "studio.nonnatif.retirer")?.iconeSymbolique ?? "studio-non-native-remove") as IconName;
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 const TOUCHES: Record<string, ToucheListe> = { ArrowDown: "suivant", ArrowUp: "precedent", Home: "premier", End: "dernier" };
 
 function texteExtrusion(e: ElementListe): string {

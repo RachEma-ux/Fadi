@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { altitudeZeroIfc, type AltitudeZero, type Emplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
-import { empechementDuSite, georefDuSite, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
+import { REGLAGES_DEFAUT, altitudeZeroIfc, modeleVide, modifierAnnotations, type AltitudeZero, type GeoreferencementIfc, type Emplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
+import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection } from "./projections-client";
 
 const lieu: Emplacement = { latitude: 33.5899, longitude: -7.6039, nord: 0 };
@@ -10,6 +10,36 @@ const altitude = (x: Partial<AltitudeZero> = {}): AltitudeZero => ({ h: 42.84, s
 const texte = (georef: GeorefSite, h: AltitudeZero = altitude(), statutNord: StatutValeur | null = "estimee") =>
   texteGeorefIfc(null, h, { nom: "Site A", systeme, georef, statutNord }, ",");
 
+describe("IFC-GEO : ±0,00 du projet repris d'un fichier", () => {
+  const fichier = (x: Partial<GeoreferencementIfc> = {}): GeoreferencementIfc => ({ systeme, e: 1, n: 2, h: 57.3, xAbscisse: 1, xOrdonnee: 0, echelle: 1, systemeVertical: "NGM", statutAltitude: "declaree", statutNord: null, ...x });
+  const importe = modifierAnnotations(modeleVide(), (a) => { a.reglages = { ...REGLAGES_DEFAUT, pointDeBase: { e: 1, n: 2, systeme, systemeVertical: "NGM", rotation: 0 } }; }).modele;
+  const vertical = (m: typeof importe) => m.annotations?.reglages?.pointDeBase?.systemeVertical;
+  const vide = { altitudeRef: null, altitudeQualite: null }, projet = { altitudeRef: 42.84, altitudeQualite: { systemeVertical: "EGM2008", statut: "estimee" as const } };
+
+  it("vide : altitude, système et statut du fichier, ensemble", () => {
+    const r = reprendreZeroIfc(importe, fichier(), vide, false);
+    expect(r.zero).toEqual({ altitudeRef: 57.3, altitudeQualite: { systemeVertical: "NGM", statut: "declaree" } });
+    expect([vertical(r.modele), r.ecarte]).toEqual(["NGM", false]);
+  });
+
+  it("déjà déclaré : gardé, le point de base s'aligne sur son système et l'écart est annoncé", () => {
+    const r = reprendreZeroIfc(importe, fichier(), projet, false);
+    expect([r.zero, vertical(r.modele), r.ecarte]).toEqual([null, "EGM2008", true]);
+    expect(reprendreZeroIfc(importe, fichier({ h: 42.84, systemeVertical: "EGM2008" }), projet, false).ecarte).toBe(false);
+  });
+
+  it("figé par une session, ou altitude absente du fichier : rien n'est posé, son système ne qualifie pas une autre altitude", () => {
+    const fige = reprendreZeroIfc(importe, fichier(), vide, true);
+    expect([fige.zero, vertical(fige.modele), fige.ecarte]).toEqual([null, undefined, true]);
+    const sans = reprendreZeroIfc(importe, fichier({ h: null }), vide, false);
+    expect([sans.zero, vertical(sans.modele), sans.ecarte]).toEqual([null, undefined, false]);
+    expect(texteHauteurIfc(fichier({ h: null }), ",")).not.toMatch(/0,00 m/);
+    expect(texteHauteurIfc(fichier({ h: null, hSansUnite: 432.15 }), ",")).toMatch(/^non évaluée.*432,15.*MapUnit/);
+    expect(reprendreZeroIfc(importe, fichier({ h: null, hSansUnite: 432.15 }), vide, false).zero).toBeNull();
+    expect(texteHauteurIfc(fichier(), ",")).toContain("NGM");
+  });
+});
+
 describe("IFC-GEO : géoréférencement montré avant l'export", () => {
   it("un nord non évalué arrête tout avant la projection et le dit", async () => {
     const p = projeter();
@@ -17,6 +47,14 @@ describe("IFC-GEO : géoréférencement montré avant l'export", () => {
     expect(g).toEqual({ etat: "nord-non-evalue" });
     expect(p).not.toHaveBeenCalled();
     expect(texte(g)).toEqual({ possible: false, texte: "Nord du dessin sur le site « Site A » : Non évalué. L'export n'est pas géoréférencé." });
+  });
+
+  it("invité d'une session sans point de base partagé : le panneau et le contrôle disent que la position n'est pas transmise", () => {
+    const g = georefEnSession({ etat: "sans-site" }, true);
+    expect(texte(g)).toEqual({ possible: false, texte: expect.stringMatching(/^Export non géoréférencé : .*n’est pas transmise aux invités/) });
+    expect(empechementDuSite(g)).toEqual({ empechementSite: "position-non-transmise" });
+    expect(georefEnSession({ etat: "sans-site" }, false)).toEqual({ etat: "sans-site" });
+    expect(georefEnSession({ etat: "nord-non-evalue" }, true)).toEqual({ etat: "nord-non-evalue" });
   });
 
   it("une projection refusée ou inutilisable n'est pas confondue avec un point de base absent", async () => {

@@ -14,6 +14,7 @@
  *
  * Aucune valeur réglementaire n'est fournie ici : la plage d'une cote est saisie par l'utilisateur.
  */
+import { altitudeLue, type ZeroProjet } from "./altitude-zero.js";
 import { type Cote, type DirectionCote, type FormatCote, type ReglagesPlanche, REGLAGES_DEFAUT, type TexteAnnotation } from "./annotations.js";
 import { type Contexte, type Id, type Matrice4, type Modele, type Resultat, appliquer, deplacer, inverserMatrice, matriceChemin } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, add, cross, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
@@ -107,7 +108,7 @@ export function directionMesuree(a: Vec3, b: Vec3, direction: DirectionCote | un
  * Valeur mesurée : mètres (linéaire, diamètre, niveau), pourcentage (pente), degrés (angulaire). `null` = non évaluable
  * (pente verticale, altitude du ±0,00 non déclarée).
  */
-export function valeurCote(m: Modele, c: Cote): number | null {
+export function valeurCote(m: Modele, c: Cote, zero?: ZeroProjet): number | null {
   const p = pointsCote(m, c);
   switch (c.genre) {
     case "lineaire": {
@@ -118,8 +119,8 @@ export function valeurCote(m: Modele, c: Cote): number | null {
       return 2 * c.rayon;
     case "niveau": {
       if (c.reference === "projet") return p.a.z;
-      // Une cote posée sur le terrain GeoData garde le zéro du terrain ; sinon l'altitude de l'Emplacement.
-      const alt = c.altitudeZero ?? reglagesDe(m).emplacement?.altitude;
+      // Une cote posée sur le terrain GeoData garde le zéro du terrain ; sinon le ±0,00 du projet, lu à chaque dessin.
+      const alt = c.altitudeZero ?? altitudeLue(zero, reglagesDe(m).emplacement?.altitude)?.altitude;
       return alt === undefined ? null : p.a.z + alt;
     }
     case "pente": {
@@ -197,18 +198,26 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
   return { texte: arrondie ? `≈ ${texte}` : texte, plein: valeurPleine(v, sep), arrondie, affichee };
 }
 
-/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData). Une cote posée à la main lit l'altitude
- * de l'Emplacement, qui n'a pas de système : « système non évalué », jamais celui d'une autre valeur. */
-function systemeCote(c: Cote): string {
-  return (c.genre === "niveau" && c.systeme?.trim()) || "(système non évalué)";
+const STATUTS_COTE = { declaree: "déclaré", estimee: "estimé" } as const;
+
+/**
+ * Ce que dit une cote d'altitude après sa valeur. Posée sur le terrain GeoData : le système déclaré à la pose. Posée à la
+ * main : le système et le statut du ±0,00 du projet. Ce qui n'est pas déclaré est dit, jamais emprunté à une autre valeur.
+ */
+function qualiteCote(m: Modele, c: Cote, zero?: ZeroProjet): string {
+  const inconnu = "système non évalué";
+  if (c.genre === "niveau" && c.altitudeZero !== undefined) return c.systeme?.trim() || `(${inconnu})`;
+  const q = altitudeLue(zero, reglagesDe(m).emplacement?.altitude);
+  const statut = q?.statut ? STATUTS_COTE[q.statut] : null;
+  return q?.systemeVertical ? `${q.systemeVertical}, ${statut ?? "statut non précisé"}` : `(${inconnu}${statut ? `, ${statut}` : ""})`;
 }
 
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
-export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",", format?: FormatCote): ValeurAffichee & { readonly force: boolean } {
+export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",", format?: FormatCote, zero?: ZeroProjet): ValeurAffichee & { readonly force: boolean } {
   const r = reglagesDe(m);
   // (C2, D1a) Le format imposé par la table des échelles d'une fenêtre l'emporte sur le style de la cote.
   const st = format ? { ...styleEffectif(r, c), format } : styleEffectif(r, c);
-  const v = valeurCote(m, c);
+  const v = valeurCote(m, c, zero);
   let base: ValeurAffichee;
   if (v === null) {
     const niveau = c.genre === "niveau";
@@ -225,7 +234,7 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
     const f = formaterLongueurCote(Math.abs(v), st.format, precision, sep);
     const signe = Math.abs(f.affichee) < 1e-12 ? "±" : v > 0 ? "+" : "−";
     const sans = f.texte.replace(/^≈ /, "");
-    const sys = c.reference === "ngf" ? ` ${systemeCote(c)}` : "";
+    const sys = c.reference === "ngf" ? ` ${qualiteCote(m, c, zero)}` : "";
     base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${sys}`, plein: `${v < 0 ? "−" : ""}${f.plein}${sys}` };
   } else if (c.genre === "diametre") {
     const f = formaterLongueurCote(v, st.format, precision, sep);
@@ -275,11 +284,11 @@ function extremite(genre: ReglagesPlanche["extremitesCote"], p: Vec3, u: Vec3, n
  * texte suivent le style effectif ; une cote linéaire plus courte que `LARGEUR_MIN_INTERIEUR_PX` passe sa valeur et ses
  * extrémités à l'extérieur des lignes d'attache.
  */
-export function dessinerCote(m: Modele, c: Cote, pas: number, precision: number, sep: "." | ",", format?: FormatCote): DessinCote | null {
+export function dessinerCote(m: Modele, c: Cote, pas: number, precision: number, sep: "." | ",", format?: FormatCote, zero?: ZeroProjet): DessinCote | null {
   const r = reglagesDe(m);
   const st = styleEffectif(r, c);
   const p = pointsCote(m, c);
-  const t = texteCote(m, c, precision, sep, format);
+  const t = texteCote(m, c, precision, sep, format, zero);
   const orpheline = p.association === "orpheline";
   const taille = 8 * pas;
   const base = { texte: t.texte, plein: t.plein, orpheline };

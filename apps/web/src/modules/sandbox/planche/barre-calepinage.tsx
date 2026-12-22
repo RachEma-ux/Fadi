@@ -9,7 +9,8 @@
  * données »). La conversion saisie → réglages est pure (`lireSaisieCalepinage`) et testée.
  */
 import { entreeCommande, lireNombreSaisi, MOTIFS_CALEPINAGE, REPARTITIONS_CALEPINAGE, type MetadonneesCalepinage, type MotifCalepinage, type ReglagesCalepinage, type RepartitionCalepinage, type Vec3 } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { t, tn } from "../messages";
+import { PliableInfo } from "./section-info";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { afficherRaccourci } from "./outils-planche";
 import "./barre-calepinage.css";
@@ -265,7 +266,7 @@ export function BarreCalepinage({
           <select value="" disabled={lecture || !restantes.length} onKeyDown={arreter} onChange={(e) => e.target.value && onSaisie({ ...saisie, matieres: [...saisie.matieres, e.target.value] })} data-planche-calepinage-ajouter>
             <option value="">{t("planche.calepinage.matiere.ajouter")}</option>
             {restantes.map((m) => (
-              <option key={m.id} value={m.id}>{m.nom}</option>
+              <option key={m.id} value={m.id} translate="no">{m.nom}</option>
             ))}
           </select>
         </label>
@@ -351,7 +352,7 @@ export function SectionCalepinage({
   const m2 = (x: number) => fixe(x, 2, separateur);
   return (
     <section className="planche-calepinage-info" aria-label={t("planche.calepinage.info.titre")} data-planche-calepinage-info>
-      <h3>{t("planche.calepinage.info.titre")}</h3>
+      <PliableInfo nom="calepinage" titre={t("planche.calepinage.info.titre")} resume={<><span>{`${tn("planche.calepinage.info.resume", d.entiers + d.coupes)} · `}</span><span className="est-abregeable">{texteMotifCalepinage(r, separateur)}</span></>}>
       <dl>
         <dt>{t("planche.calepinage.info.motif")}</dt>
         <dd data-planche-calepinage-info-motif>{texteMotifCalepinage(r, separateur)}</dd>
@@ -382,6 +383,7 @@ export function SectionCalepinage({
       </div>
       {note && <p role="status" data-planche-calepinage-note>{note}</p>}
       <p className="planche-calepinage-aide">{t("planche.calepinage.info.aide")}</p>
+      </PliableInfo>
     </section>
   );
 }

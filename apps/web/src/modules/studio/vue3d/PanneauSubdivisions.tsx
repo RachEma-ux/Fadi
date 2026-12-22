@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { studioEmpreinteContenu, studioSubdivisionFermee, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import {
   demandeSolidification, engagementSolidification, etatApresSolidification, etatCourantSolidification, tacheSolidification, type EtatSolidification,
 } from "../exact/solidification-session";
@@ -20,7 +20,7 @@ import { noyauExactStudio, ordonnanceurExact } from "../exact/noyau-studio";
 import type { PoigneeTache } from "../taches/ordonnanceur";
 import { commandeModifierSommet, commandeSubdivision, descriptionSubdivision, valeursSommet, type ResultatSurface, type ValeursSommet } from "./surfaces-ui";
 
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 const LIBELLES_NOYAU: Record<string, string> = { absent: "non chargé", chargement: "chargement en cours", pret: "prêt", echec: "en échec" };
 
 function Champ({ nom, libelle, valeur, surValeur, pas = "any" }: { nom: string; libelle: string; valeur: number; surValeur: (v: number) => void; pas?: string }) {
@@ -42,7 +42,8 @@ export function PanneauSubdivisions({ doc, outil, revision, modifiable, selectio
   surCommandes?: (cs: StudioCommand[]) => boolean;
   surSelection?: (id: string | null) => void;
 }) {
-  const subdivisions = doc.subdivisions ?? [];
+  // Un ouvrage venu de la Planche a sa fiche (`PanneauOuvrage`) : sa forme ne se modifie pas ici et ne se solidifie pas.
+  const subdivisions = (doc.subdivisions ?? []).filter((s) => !s.ouvrage);
   const choisie = subdivisions.find((s) => s.id === selection) ?? null;
   const [texteSommets, setTexteSommets] = useState("");
   const [texteFaces, setTexteFaces] = useState("");

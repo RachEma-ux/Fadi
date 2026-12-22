@@ -11,12 +11,15 @@
  *   le dialogue dit ce que contient chaque version (« vide » compris) et leur date ; « Garder la mienne » et « Prendre celle
  *   du serveur » rangent d'abord l'autre version dans « Versions et jalons », d'où elle se rouvre ;
  * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
- *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT.
+ *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT ;
+ * - un dessin de plus de 8 Mo : le bandeau dit sa taille et la limite, rien ne part ; rechargé, le dessin est toujours
+ *   là, et son export .planche se rouvre à l'identique.
  *
  * Écrit dans la base (Planches du compte de la recette) :
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs
  */
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -165,7 +168,55 @@ try {
   await bandeau.waitFor({ state: "detached" });
   check("le dessin suivant accepté retire le bandeau", (await bandeau.count()) === 0);
 
-  // ——— 5. Navigateur neuf, même compte : la feuille vide jamais touchée ne remplace jamais le dessin du compte.
+  // ——— 5. Dessin de plus de 8 Mo : taille et limite dites, rien ne part, rien n'est perdu.
+  const panneauNatif = async () => {
+    if (await page.locator("[data-planche-natif-exporter]").count()) return;
+    await vue.focus();
+    await page.keyboard.press("Alt+F1");
+    await page.locator("[data-planche-natif-exporter]").waitFor();
+  };
+  const exporter = async () => {
+    await panneauNatif();
+    const [d] = await Promise.all([page.waitForEvent("download"), page.locator("[data-planche-natif-exporter]").click()]);
+    return JSON.parse(readFileSync(await d.path(), "utf8"));
+  };
+  const sha = (x) => createHash("sha256").update(x, "utf8").digest("hex");
+  const leger = await exporter();
+  const lourd = JSON.parse(leger.modele);
+  const m = lourd.modele;
+  const vide = Object.fromEntries(Object.keys(m.racine).map((k) => [k, {}]));
+  m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: "x".repeat(9 * 1024 * 1024) } };
+  const texteLourd = JSON.stringify(lourd);
+  // Les Planches déjà connues peuvent encore finir un envoi : seul celui de la Planche lourde est en cause.
+  const connues = new Set((await serveur()).map((x) => x.id));
+  const envois = [];
+  const noterEnvoi = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && !connues.has(r.url().split("/").at(-1))) envois.push(r.url()); };
+  page.on("request", noterEnvoi);
+  const [choixLourd] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
+  await choixLourd.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom: "Relevé lourd", empreinte: sha(texteLourd), modele: texteLourd }), "utf8") });
+  const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
+  await bandeauTaille.waitFor();
+  const tt = ((await bandeauTaille.textContent()) ?? "").replace(/\s+/g, " ");
+  check("dessin de plus de 8 Mo : sa taille, la limite, où il reste et comment le garder", /Ce dessin pèse 9(,\d+)? Mo et le serveur en accepte 8 : il n'y est pas enregistré\. Rien n'est perdu : il reste ouvert dans cet onglet et enregistré dans ce navigateur\. Gardez-en une copie avec « Exporter la Planche \(\.planche\) » ; en navigation privée, c'est la seule qui reste\./.test(tt), tt);
+  await page.screenshot({ path: `${OUT}/8-trop-lourd.png` });
+  check("rien n'est monté ni écrit sur le serveur pour ce dessin", (await serveur()).every((x) => connues.has(x.id)) && envois.length === 0, envois.join(" "));
+  const facesLourd = await faces();
+  await page.reload();
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n && window.fadiPlanche.modele().definitions.releve?.description?.length === 9 * 1024 * 1024, facesLourd);
+  check("page rechargée : le dessin lourd est toujours là, en entier", true, `${facesLourd} faces`);
+  const relu = await exporter();
+  check("export .planche du dessin lourd : contenu identique, empreinte juste", sha(relu.modele) === relu.empreinte && JSON.stringify(JSON.parse(relu.modele).modele) === JSON.stringify(m), `${Math.round(relu.modele.length / 1048576)} Mo`);
+  page.off("request", noterEnvoi);
+  // Stockage du navigateur plein : ne plus dire que le dessin y est enregistré.
+  await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("plein", "QuotaExceededError"); }; });
+  await rectangle(0.45, 0.7);
+  const echecLocal = page.locator("[data-planche-sauvegarde-erreur]");
+  await echecLocal.waitFor();
+  const te = (await echecLocal.textContent()) ?? "";
+  check("stockage du navigateur plein : seule la copie exportée garde le dessin, plus aucune mention d'un enregistrement ici", te.includes("seule une copie exportée le garde") && (await bandeauTaille.count()) === 0, te);
+
+  // ——— 6. Navigateur neuf, même compte : la feuille vide jamais touchée ne remplace jamais le dessin du compte.
   await page.waitForTimeout(800);
   const lireDuCompte = () => page.evaluate(async () => (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json());
   const avant = await lireDuCompte();
@@ -184,7 +235,7 @@ try {
   check("navigateur neuf : aucune écriture d'une feuille vide ; le nom suit", (await lireDuCompte()).version >= avant.version && Object.keys((await lireDuCompte()).modele.racine.faces).length === nbCompte && ecritures.length === 0 && (await p2.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom")) === avant.nom, `${ecritures.length} écriture(s)`);
   await p2.screenshot({ path: `${OUT}/5-navigateur-neuf.png` });
 
-  // ——— 6. Contenu de chaque version ; celle qui n'est pas gardée se retrouve dans « Versions et jalons ».
+  // ——— 7. Contenu de chaque version ; celle qui n'est pas gardée se retrouve dans « Versions et jalons ».
   const VIDE = { racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} }, definitions: {}, prochainId: 1 };
   const ecrireAilleurs = async (modele) => page.evaluate(async (m) => {
     const g = await (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json();

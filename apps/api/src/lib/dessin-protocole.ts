@@ -8,6 +8,7 @@
  *   HTTP (`routes/sessions-dessin.ts`) ; une opération est relue par la route `GET …/operations?depuis=` avec le droit
  *   du destinataire, jamais transportée par le canal.
  */
+import { STATUTS_VALEUR, SYSTEME_VERTICAL_MAX } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 import { BORNES_TEMPS_REEL } from "./temps-reel-protocole.js";
 
@@ -25,6 +26,15 @@ export const BORNES_DESSIN = Object.freeze({
   /** (F19, lot 4) Réservations d'une session (borne technique). */
   reservations: 200,
 });
+
+/**
+ * ±0,00 de l'hôte, transmis à l'ouverture d'une session : altitude, système vertical, statut, et rien d'autre. Sans
+ * altitude (`null` = non évaluée), il n'a ni système ni statut.
+ */
+export const ZERO_SESSION = z
+  .object({ altitude: z.number().finite().nullable(), systemeVertical: z.string().trim().max(SYSTEME_VERTICAL_MAX), statut: z.enum(STATUTS_VALEUR).nullable() })
+  .strict()
+  .refine((x) => x.altitude !== null || (x.systemeVertical === "" && x.statut === null));
 
 const identifiant = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:-]+$/);
 const coordonnee = z.number().finite().min(-1e7).max(1e7);

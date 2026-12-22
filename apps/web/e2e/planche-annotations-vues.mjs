@@ -15,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-annotations-vues";
@@ -104,6 +105,7 @@ check("fenêtre F1 posée au milieu du mur, sans repère", w.baies[0].id === "F1
 
 // --- Repère de menuiserie « M1 » dans Info entité ---------------------------------------------------------------------------
 const info = await ouvrirPanneau("info-entite");
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-baies]").waitFor();
 const champRepere = info.locator("[data-planche-baie='F1'] [data-planche-baie-cellule='repere']");
 const pasRepere = await pas();

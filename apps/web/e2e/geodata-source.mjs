@@ -5,6 +5,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { preparerSourceAxes } from "./lib-geodata-source-axes.mjs";
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
@@ -567,9 +568,8 @@ async function scenario(navigateur, langue, largeur) {
     await page.locator("[data-gd-fond-choix=temoin]").click();
     await moteur.locator(".maplibregl-ctrl-attrib:not(.maplibregl-attrib-empty)").filter({ hasText: attribution }).waitFor({ state: "attached" });
     const moteurInitial = await moteur.evaluateHandle((el) => el);
-    const camera = (url) => new URLSearchParams(new URL(url).hash.slice(1)).get("v");
-    await page.waitForURL((url) => url.pathname === "/geodata" && !!camera(url));
-    const cameraInitiale = camera(page.url());
+    await page.waitForFunction(`location.pathname === "/geodata" && !!(${LIRE_CAMERA})`);
+    const cameraInitiale = await cameraGeoData(page);
     rapport.controle = "Structure du panneau Source";
     await source.click();
     await panneau.waitFor();
@@ -611,7 +611,7 @@ async function scenario(navigateur, langue, largeur) {
     await capture("contexte");
     await page.locator("[data-gd-onglet-page=cartes]").click();
     await panneau.waitFor({ state: "detached" });
-    await page.waitForURL((url) => url.pathname === "/geodata" && camera(url) === cameraInitiale);
+    await page.waitForFunction(`location.pathname === "/geodata" && (${LIRE_CAMERA}) === ${JSON.stringify(cameraInitiale)}`);
     assert.equal(await moteurInitial.evaluate((el) => el === document.querySelector("[data-gd-moteur]")), true);
     assert.equal(await page.locator("[data-gd-moteur] canvas.maplibregl-canvas").count(), 1);
     assert.equal(await page.locator("[data-gd-mini-fond]").getAttribute("data-gd-fond-actif"), "neutre");

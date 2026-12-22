@@ -47,7 +47,7 @@ export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut
 }
 
 /** ±0,00 du projet (n° 5) : valeur cliquée puis tapée en place. */
-export function SectionZeroProjet({ session = false, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule, avec le motif. */ session?: boolean; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
+export function SectionZeroProjet({ session = null, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule ; voici le motif. */ session?: string | null; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
   const [saisie, setSaisie] = useState<string | null>(null);
   const systeme = qualite?.systemeVertical ?? "";
   const statut = qualite?.statut ?? null;
@@ -108,8 +108,8 @@ export function SectionZeroProjet({ session = false, desaccord = null, reference
         </label>
       </div>
       {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
-      {session && <p className="inspecteur-aide" data-planche-zero-session>{t("planche.l5.zero.session")}</p>}
-      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>
+      {session && <p className="inspecteur-aide" data-planche-zero-session>{session}</p>}
+      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}{!session && ` ${t("planche.l5.zero.aide.cliquer")}`}</p>
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
     </SectionPliable>
@@ -154,22 +154,34 @@ export function SectionSystemes({ point, vertical, systemes, lecture, onSysteme 
 
 /** Rappel du système et du ±0,00 dans Info modèle (n° 92). */
 export function RappelSysteme({ point, reference, qualite }: { point: PointDeBase | null; reference: number | null; qualite: QualiteAltitude | null }) {
+  // Le résumé dit ce qui est déclaré, jamais le nom du système ni l'altitude : ils situeraient la parcelle.
+  const vertical = systemeVerticalPlanche(qualite, point);
+  const declares = [point?.systeme, vertical, reference !== null].filter(Boolean).length;
   return (
     <div className="planche-l5-rappel" data-planche-rappel-systeme={point?.systeme ?? "non-declare"}>
-      <h4>{t("planche.l5.systemes.titre")}</h4>
+      <SectionPliable nom="systeme" titre={t("planche.l5.systemes.titre")} alerte={declares < 3} resume={t(declares === 3 ? "planche.section.systeme.declare" : declares > 0 ? "planche.section.systeme.partiel" : "planche.section.systeme.absent")}>
       <dl>
         <dt>{t("planche.l5.systemes.horizontal")}</dt>
         <dd translate="no">{point?.systeme || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.systemes.vertical")}</dt>
-        <dd translate="no">{systemeVerticalPlanche(qualite, point) || t("planche.l5.systemes.non-declare")}</dd>
+        <dd translate="no">{vertical || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.zero.libelle")}</dt>
         <dd data-planche-rappel-zero>{reference === null ? t("planche.l5.zero.non-declare") : `${altitudeSaisieTexte(reference)}, ${libelleStatut(qualite?.statut ?? null)}`}</dd>
       </dl>
+      </SectionPliable>
     </div>
   );
 }
 
 /** Altitudes basse et haute et encombrement d'une sélection de la racine (n° 45 ; même panneau sur tablette, n° 18). */
+/** Altitudes basse et haute en une ligne ; `null` sans encombrement. */
+export function resumeAltitudes(modele: Modele, ids: readonly Id[]): string | null {
+  const e = encombrement(modele, ids);
+  if (!e) return null;
+  const basse = signe(e.basse), haute = signe(e.haute);
+  return basse === haute ? t("planche.info.resume.altitude", { basse }) : t("planche.info.resume.altitudes", { basse, haute });
+}
+
 export function SectionAltitudes({ modele, ids, reference, systemeVertical }: { modele: Modele; ids: readonly Id[]; reference: number | null; systemeVertical?: string }) {
   const e = encombrement(modele, ids);
   if (!e) return null;

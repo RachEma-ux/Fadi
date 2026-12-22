@@ -124,7 +124,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
       <select aria-label={t("planche.schemas.choisir")} value={schema&&p.schemas[schema.id]?schema.id:""} onChange={ev=>{
         const s=p.schemas[ev.target.value]?.schema;if(s)choisir(s);
       }}><option value="">{t("planche.schemas.choisir")}</option>
-      {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id}>{s.nom}</option>)}</select>
+      {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id} translate="no">{s.nom}</option>)}</select>
       {!mobile&&!p.lecture&&<button type="button" onClick={()=>nouveau(false)}>{t("planche.schemas.nouveau")}</button>}
       {!p.lecture&&<button type="button" onClick={()=>nouveau(true)} data-planche-schema-exemple>{t("planche.schemas.exemple")}</button>}
     </div>

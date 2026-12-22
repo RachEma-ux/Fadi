@@ -180,6 +180,14 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect((await a.get("/sandbox/planches/p1/jalons/j-1")).body).toEqual({ contenu: j1.contenu });
     expect((await a.get("/sandbox/planches/p1/jalons/j-2")).status).toBe(404);
     expect((await a.get("/sandbox/planches/p1/versions")).body.jalons).toEqual(["j-1"]);
+    // Un jalon porte le dessin entier : ni la limite générale des corps JSON, ni les guillemets doublés ne l'arrêtent.
+    const releve = (n: number) => ({ ...modeleVide(), definitions: { releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: modeleVide().racine, description: '"'.repeat(n) } } }) as unknown as Modele;
+    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 3_500_000, 201], ["j-5", 5_000_000, 413]] as const) {
+      const j = poserJalon(registreVide(), releve(n), { nom: id, date: "2026-12-22T15:00:00.000Z", id });
+      expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: registreCompte(j.registre) })).status).toBe(200);
+      expect([id, (await a.put(`/sandbox/planches/p1/jalons/${id}`).send({ contenu: j.contenu })).status]).toEqual([id, statut]);
+      if (statut === 201) expect((await a.get(`/sandbox/planches/p1/jalons/${id}`)).body.contenu === j.contenu).toBe(true);
+    }
     // Un autre compte ne voit rien.
     expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
     expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);
