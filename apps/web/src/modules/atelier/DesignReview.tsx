@@ -14,10 +14,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
-import { CenterElevationButton } from "../parcours/MapTilerCard";
+import { CenterElevationButton, IDENTITE_NON_VERIFIEE } from "../parcours/MapTilerCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api, type CompassInput, type DesignReviewView } from "../../lib/api";
-import { cleMaptiler, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
+import { accesMaptiler, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
 import { LOCALE } from "../../lib/i18n";
@@ -45,15 +45,16 @@ function SatelliteButton({ center, onStatus, onPreview }: { center: [number, num
   const [busy, setBusy] = useState(false);
   async function run() {
     if (!center) return;
-    const key = await cleMaptiler("fond");
-    if (!key) {
-      onStatus("Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé.");
+    const acces = await accesMaptiler("fond");
+    if (acces.statut !== "prete") {
+      onStatus(acces.statut === "sans-cle" ? "Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé."
+        : acces.statut === "session-changee" ? "Fond abandonné : la session a changé pendant la demande." : IDENTITE_NON_VERIFIEE);
       return;
     }
     setBusy(true);
     onStatus("Lecture du descripteur MapTiler…");
     try {
-      onPreview(await satellitePreview(center, key));
+      onPreview(await satellitePreview(center, acces.cle));
     } catch (err) {
       onPreview(null);
       onStatus(`Satellite indisponible : ${err instanceof Error ? err.message : String(err)}. Aucune observation de contexte déduite.`);

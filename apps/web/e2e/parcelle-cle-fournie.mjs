@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+/**
+ * Recette T11 : clé MapTiler fournie par la plateforme, de l'administration jusqu'à l'outil Parcelle, sur l'API et la
+ * base réelles (rôle applicatif). MapTiler est joué par des réponses de recette dans le navigateur : aucune vraie clé.
+ *
+ * BASE_URL=http://localhost:3001 DATABASE_URL=… API_LOG=<journal de l'API> node apps/web/e2e/parcelle-cle-fournie.mjs
+ * OUT=<dossier> : captures à 1280 et 390 px, sections pliées puis dépliées.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import pg from "pg";
+import { chromium } from "playwright";
+import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { partagerEnBase } from "./lib-partage-sql.mjs";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3001";
+const OUT = process.env.OUT;
+if (OUT) mkdirSync(OUT, { recursive: true });
+const MOT_DE_PASSE = "parcelle-cle-ci-123";
+const JETON = "jeton-de-recette-t11-0001";
+const FICHES = "/admin/fournisseurs-carte";
+const TUILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaGj4DwAEhAKAgZ3rWQAAAABJRU5ErkJggg==", "base64");
+
+const sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await sql.connect();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const marque = Date.now();
+
+const compte = async (nom, options = {}) => {
+  const contexte = await browser.newContext({ locale: "fr-CH", serviceWorkers: "block", ...options });
+  const email = `${nom}-${marque}@example.com`;
+  const inscrit = await inscrireAvecContexte(contexte.request, BASE, { email, password: MOT_DE_PASSE, displayName: nom });
+  assert.equal(inscrit.status, 201, `Inscription de ${nom} : ${inscrit.status}`);
+  const appel = async (method, chemin, data) => {
+    const r = await contexte.request.fetch(BASE + chemin, { method, data, headers: { origin: BASE } });
+    return { status: r.status(), entetes: r.headers(), texte: await r.text(), get json() { return JSON.parse(this.texte); } };
+  };
+  return { contexte, email, id: inscrit.body.id, appel };
+};
+const cle = usage => `/geodata/api/cle-maptiler${usage ? `?usage=${usage}` : ""}`;
+const fiche = (surcharge = {}) => ({
+  id: "maptiler", nom: "MapTiler", type: "maptiler", mode: "cle-derivee", actif: true, zoomMax: null, conditions: {},
+  attribution: "© MapTiler © OpenStreetMap contributors",
+  styles: [{ id: "satellite", libelle: "Satellite", modele: "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}" }],
+  ...surcharge,
+});
+
+try {
+  // ——— 1. Serveur et base : qui reçoit le jeton, et ce qui est refusé.
+  await sql.query("DELETE FROM fournisseurs_carte WHERE id = 'maptiler'");
+  const admin = await compte("t11-admin");
+  await sql.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [admin.id]);
+  // L'enrôlement du second facteur a sa propre recette (comptes-admin.mjs).
+  await sql.query("UPDATE sessions SET mfa_verified_at = now() + interval '1 second' WHERE user_id = $1", [admin.id]);
+  const usager = await compte("t11-usager", { viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 });
+
+  assert.equal((await usager.appel("GET", FICHES)).status, 404, "L'administration ne se montre pas à un compte ordinaire.");
+  assert.equal((await usager.appel("GET", cle("parcelle"))).status, 403, "Compte sans espace GeoData : refusé.");
+  assert.equal((await usager.appel("GET", "/geodata/api/espace?usage=fond")).status, 200);
+  assert.equal((await usager.appel("GET", cle())).status, 400, "Usage non déclaré : refusé.");
+  assert.equal((await usager.appel("GET", cle("parcelle"))).status, 404, "Aucune clé posée.");
+
+  for (const refusee of [
+    fiche({ mode: "relais", conditions: { relaisAutorise: true, reference: "Essai" } }),
+    fiche({ styles: [{ id: "satellite", libelle: "Satellite", modele: "https://exemple.test/{z}/{x}/{y}.jpg?key={cle}" }] }),
+    fiche({ styles: [{ id: "satellite", libelle: "Satellite", modele: `https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key=${JETON}` }] }),
+  ]) assert.equal((await admin.appel("POST", FICHES, refusee)).status, 400);
+  assert.equal((await admin.appel("POST", FICHES, fiche())).status, 201);
+  assert.equal((await admin.appel("POST", FICHES, fiche())).status, 409);
+  const secret = `${FICHES}/maptiler/secrets/jeton-navigateur`;
+  assert.equal((await admin.appel("PUT", secret, { valeur: JETON })).status, 400, "Restriction d'origine non confirmée : refusé.");
+  assert.equal((await admin.appel("PUT", secret, { valeur: JETON, origineRestreinte: true })).status, 204);
+  const liste = await admin.appel("GET", FICHES);
+  assert.equal(liste.status, 200);
+  assert.ok(!liste.texte.includes(JETON), "La fiche ne rend jamais la valeur.");
+
+  const { rows: [scelle] } = await sql.query("SELECT scelle, origine_confirmee FROM fournisseurs_carte_secrets WHERE fournisseur_id = 'maptiler'");
+  assert.ok(scelle.scelle.startsWith("v2.") && !scelle.scelle.includes(JETON) && scelle.origine_confirmee);
+  const refusSql = async (contrainte, texte, valeurs) =>
+    assert.rejects(sql.query(texte, valeurs), e => e.code === "23514" && e.constraint === contrainte, contrainte);
+  await refusSql("fournisseurs_carte_secrets_origine_ck", "UPDATE fournisseurs_carte_secrets SET origine_confirmee = false");
+  await refusSql("fournisseurs_carte_secrets_scelle_ck", "UPDATE fournisseurs_carte_secrets SET scelle = 'en clair'");
+  await refusSql("fournisseurs_carte_maptiler_ck", "UPDATE fournisseurs_carte SET mode = 'relais', conditions = '{\"relaisAutorise\":true,\"reference\":\"x\"}'");
+  const relais = conditions => ["INSERT INTO fournisseurs_carte (id, nom, type, mode, actif, styles, attribution, conditions, revision) VALUES ('essai-relais', 'Essai', 'xyz', 'relais', false, '[{}]', 'Essai', $1, 1)", [conditions]];
+  for (const conditions of [{}, { relaisAutorise: "true", reference: "x" }, { relaisAutorise: true }, { relaisAutorise: true, reference: "  " }]) {
+    await refusSql("fournisseurs_carte_relais_ck", ...relais(conditions));
+  }
+
+  const remise = await usager.appel("GET", cle("parcelle"));
+  assert.equal(remise.status, 200);
+  assert.deepEqual(remise.json, { cle: JETON });
+  assert.equal(remise.entetes["cache-control"], "private, no-store");
+  assert.ok(!(await usager.appel("GET", "/geodata/api/espace")).texte.includes(JETON), "Sans usage déclaré, aucun jeton.");
+  assert.ok((await usager.appel("GET", "/geodata/api/espace?usage=fond")).texte.includes(JETON));
+  const { rows: journal } = await sql.query("SELECT * FROM geodata_journal WHERE action = 'fournisseur_carte.jeton_remis'");
+  assert.ok(journal.length >= 4 && !JSON.stringify(journal).includes(JETON), "Remises et refus au journal, sans la valeur.");
+  const { rows: audits } = await sql.query("SELECT * FROM audit_log WHERE action LIKE 'admin.fournisseur_carte.%'");
+  assert.ok(audits.length >= 2 && !JSON.stringify(audits).includes(JETON), "Audit sans la valeur.");
+  console.log("T11 serveur : éligibilité, usage, refus, scellé, contraintes 0121, journal et audit vérifiés.");
+
+  // ——— 2. Outil Parcelle dans l'application.
+  const projet = await usager.appel("POST", "/projects", { code: "P.T11", name: "Parcelle de recette" });
+  assert.equal(projet.status, 201, projet.texte);
+  let retenirGeocodage = false;
+  const geocodages = [];
+  const clesVues = new Set();
+  await usager.contexte.route("https://api.maptiler.com/**", async route => {
+    const u = new URL(route.request().url());
+    clesVues.add(u.searchParams.get("key"));
+    if (u.pathname.startsWith("/geocoding/")) {
+      if (retenirGeocodage) await new Promise(suite => geocodages.push(suite));
+      return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette", context: [{ id: "place.1", text: "Commune de recette" }] }] } }).catch(() => {});
+    }
+    if (u.pathname === "/maps/satellite/style.json") {
+      return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
+    }
+    if (/^\/tiles\/recette\//.test(u.pathname)) return route.fulfill({ contentType: "image/png", body: TUILE, headers: { "access-control-allow-origin": "*" } });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  const erreurs = [];
+  const ouvrir = async () => {
+    const page = await usager.contexte.newPage();
+    page.on("pageerror", e => erreurs.push(e.message));
+    await page.goto(`${BASE}/projets/${projet.json.id}?module=projets-sources`);
+    await page.waitForFunction(() => document.querySelector(".parcelle-tool iframe")?.contentWindow?.ParcoursParcel?.ready);
+    return { page, outil: page.frameLocator('iframe[title="Parcelle — Atelier satellite"]') };
+  };
+  const { page, outil } = await ouvrir();
+  const statut = outil.locator("#satellite-status");
+  await statut.filter({ hasText: /^Connectée$/ }).waitFor();
+  assert.deepEqual([...clesVues], [JETON], "Le fond satellite emploie la clé de la plateforme.");
+  const stockage = () => page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+  assert.ok(!(await stockage()).includes(JETON), "La clé fournie n'est jamais écrite sur l'appareil.");
+  const plis = outil.locator("details[data-panel-fold]");
+  assert.ok(await plis.count() > 5);
+  assert.equal(await outil.locator("details[data-panel-fold][open]").count(), 0, "Sections pliées par défaut.");
+
+  const photo = async nom => {
+    if (!OUT) return;
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator(".parcelle-tool iframe").screenshot({ path: `${OUT}/${nom}-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  await photo("1-plie");
+  await page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("site-info-panel"));
+  await outil.locator("#site-info-refresh").click();
+  await outil.locator("#site-info-status").filter({ hasText: /^Informations MapTiler chargées\.$/ }).waitFor();
+  assert.equal(await outil.locator("#site-info-address").inputValue(), "Adresse de recette");
+  await photo("2-informations-du-site");
+  // La commune reçue change la parcelle : l'application la transmet au modèle (l'étape 01 en dépend, partie 5).
+  for (let i = 0; !(await usager.appel("GET", `/projects/${projet.json.id}/parcels`)).json.transmission; i++) {
+    assert.ok(i < 40, "Parcelle non transmise au modèle.");
+    await page.waitForTimeout(250);
+  }
+
+  // ——— 3. Un autre onglet annonce un changement de compte pendant une lecture : la requête est coupée, l'écran est
+  //      démonté, l'onglet relit la session et rouvre l'outil ; la réponse tardive n'est appliquée nulle part.
+  await outil.locator("#site-info-address").evaluate(e => { e.value = ""; });
+  await page.evaluate(() => { document.querySelector(".parcelle-tool iframe").dataset.avant = "oui"; });
+  retenirGeocodage = true;
+  await outil.locator("#site-info-refresh").click();
+  while (!geocodages.length) await page.waitForTimeout(50);
+  const coupee = page.waitForEvent("requestfailed", r => new URL(r.url()).pathname.startsWith("/geocoding/"));
+  const autre = await usager.contexte.newPage();
+  await autre.goto(`${BASE}/health`);
+  await autre.evaluate(() => localStorage.setItem("fadi.lastUser", JSON.stringify({ id: "autre-compte" })));
+  await coupee;
+  await page.waitForFunction(() => {
+    const f = document.querySelector(".parcelle-tool iframe");
+    return f && !f.dataset.avant && f.contentWindow?.ParcoursParcel?.ready;
+  });
+  geocodages.shift()();
+  await page.waitForTimeout(500);
+  assert.equal(await outil.locator("#site-info-address").inputValue(), "", "La réponse demandée avant la bascule n'est pas appliquée.");
+  geocodages.splice(0).forEach(suite => suite());
+  await photo("3-compte-relu");
+  await page.close();
+  await autre.close();
+
+  // ——— 4. Clé retirée : la clé personnelle mémorisée sert de repli, sans être réécrite ni effacée.
+  retenirGeocodage = false;
+  assert.equal((await admin.appel("DELETE", secret)).status, 204);
+  assert.equal((await usager.appel("GET", cle("parcelle"))).status, 404);
+  clesVues.clear();
+  await usager.contexte.addInitScript(() => { try { localStorage.setItem("parcelle-maptiler-key-v1", "cle-personnelle-recette"); } catch { /* origine opaque */ } });
+  const repli = await ouvrir();
+  await repli.outil.locator("#satellite-status").filter({ hasText: /^Connectée$/ }).waitFor();
+  assert.deepEqual([...clesVues], ["cle-personnelle-recette"]);
+  assert.equal(await repli.page.evaluate(() => localStorage.getItem("parcelle-maptiler-key-v1")), "cle-personnelle-recette");
+  await repli.page.close();
+  assert.equal((await admin.appel("DELETE", `${FICHES}/maptiler`)).status, 204);
+  assert.equal((await sql.query("SELECT 1 FROM fournisseurs_carte_secrets")).rowCount, 0, "Les secrets partent avec la fiche.");
+
+  // ——— 5. Deux onglets : le compte A garde un onglet ouvert, l'autre onglet passe au compte B, qui a lui aussi accès au
+  //      projet. Aucune collecte de l'onglet resté ouvert ne part avec la clé de A, ni ne s'enregistre sous B.
+  const CLE_A = "cle-de-session-du-compte-a";
+  const CLE_SESSION = "fadi.maptiler.session-key";
+  const autreCompte = await compte("t11-autre");
+  await partagerEnBase(sql, projet.json.id, autreCompte.id, "editeur");
+  // Contexte neuf : la clé personnelle de la partie 4 n'y est pas.
+  const deux = await browser.newContext({ locale: "fr-CH", serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  const requetes = [];
+  const enregistrements = [];
+  await deux.route("https://api.maptiler.com/**", route => {
+    const u = new URL(route.request().url());
+    requetes.push(`${u.pathname.split("/")[1]} ${u.searchParams.get("key")}`);
+    if (!u.pathname.startsWith("/elevation/")) return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette" }] } });
+    const points = decodeURIComponent(u.pathname.slice("/elevation/".length, -".json".length)).split(";");
+    return route.fulfill({ json: points.map(p => [...p.split(",").map(Number), 40]) });
+  });
+  deux.on("request", r => { if (r.method() !== "GET" && /elevation/.test(new URL(r.url()).pathname) && r.url().startsWith(BASE)) enregistrements.push(r.url()); });
+  const connecter = async c => {
+    const r = await deux.request.post(`${BASE}/auth/login`, { data: { email: c.email, password: MOT_DE_PASSE }, headers: { origin: BASE } });
+    assert.equal(r.status(), 200);
+  };
+  const etape1 = `${BASE}/projets/${projet.json.id}?module=parcours&etape=1`;
+  const ongletA = await deux.newPage();
+  ongletA.on("pageerror", e => erreurs.push(e.message));
+  const outilA = ongletA.frameLocator(".parcelle-tool iframe");
+  const harmonie = outilA.locator("#fadi-harmonie-slot");
+  const bouton = nom => harmonie.locator(".h7-maptiler").getByRole("button", { name: nom });
+  const attendreEtape1 = async () => {
+    await ongletA.waitForFunction(() => {
+      const f = document.querySelector(".parcelle-tool iframe");
+      return f?.contentWindow?.ParcoursParcel?.ready && f.contentDocument.querySelector("#fadi-harmonie-slot .h7-maptiler");
+    });
+    await harmonie.locator(".h7-panel").evaluate(d => { for (const e of [d, ...d.querySelectorAll("details")]) e.open = true; });
+  };
+  const ouvrirAvecCleA = async () => {
+    await connecter(usager);
+    await ongletA.goto(etape1);
+    await attendreEtape1();
+    await bouton("Connexion MapTiler").click();
+    await harmonie.locator("#h7-map-key").fill(CLE_A);
+    await bouton("Utiliser cette clé").click();
+    assert.equal(await ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION), CLE_A);
+  };
+  const cleRestante = () => ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION);
+
+  // Témoin : sous le compte A, la collecte part bien avec sa clé et s'enregistre.
+  await ouvrirAvecCleA();
+  await bouton("Collecter centre + sommets").click();
+  await harmonie.locator("#h7-map-status").filter({ hasText: /points reçus/ }).waitFor();
+  assert.deepEqual(requetes, [`elevation ${CLE_A}`]);
+  assert.equal(enregistrements.length, 1);
+
+  // 5 a. L'autre onglet passe au compte B dans l'application : l'onglet resté ouvert vide tout et relit la session.
+  const echecs = [];
+  const controler = (nom, condition) => { if (!condition) echecs.push(nom); };
+  requetes.length = 0; enregistrements.length = 0;
+  await connecter(autreCompte);
+  const ongletB = await deux.newPage();
+  await ongletB.goto(`${BASE}/accueil`);
+  await ongletB.waitForFunction(id => JSON.parse(localStorage.getItem("fadi.lastUser") || "null")?.id === id, autreCompte.id);
+  await ongletA.waitForTimeout(1500);
+  await attendreEtape1();
+  controler("la clé de session du compte A est vidée", (await cleRestante()) === null);
+  await bouton("Collecter centre + sommets").click();
+  await harmonie.locator("#h7-map-status").filter({ hasText: /points reçus|connexion requise/ }).waitFor();
+  controler(`aucune requête après la bascule (${requetes})`, requetes.length === 0);
+  controler("aucun enregistrement après la bascule", enregistrements.length === 0);
+  await ongletB.close();
+
+  // 5 b. La session change sans aucun signal entre onglets : l'identité est relue au moment même de la collecte.
+  await ouvrirAvecCleA();
+  requetes.length = 0; enregistrements.length = 0;
+  await connecter(autreCompte);
+  await bouton("Collecter centre + sommets").click();
+  await ongletA.waitForTimeout(1500);
+  controler(`sans signal, aucune requête (${requetes})`, requetes.length === 0);
+  controler("sans signal, aucun enregistrement", enregistrements.length === 0);
+  controler("sans signal, la clé est vidée à la collecte", (await cleRestante()) === null);
+
+  // 5 c. Même bascule sans signal, depuis l'outil Parcelle connecté avec la clé de A.
+  await ouvrirAvecCleA();
+  await outilA.locator("#api-key").evaluate((e, k) => { e.value = k; }, CLE_A);
+  requetes.length = 0;
+  await connecter(autreCompte);
+  await outilA.locator("#site-info-collect").evaluate(b => b.click());
+  await ongletA.waitForTimeout(1500);
+  controler(`Parcelle, sans signal, aucune requête (${requetes})`, requetes.length === 0);
+  controler("Parcelle, sans signal, la clé est vidée", (await cleRestante()) === null);
+  await deux.close();
+  assert.deepEqual(echecs, [], "Deux onglets : la clé du compte A ne sert jamais sous la session du compte B.");
+  console.log("T11 deux onglets : clé, cache et utilisateur vidés ; collecte refusée tant que l'identité ne correspond pas.");
+
+  assert.deepEqual(erreurs, []);
+  console.log("T11 Parcelle : clé fournie, aucun stockage, sections pliées, changement de compte et repli personnel vérifiés.");
+} finally {
+  await browser.close();
+  await sql.end();
+}

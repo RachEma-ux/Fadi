@@ -12,11 +12,12 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView } from "../../lib/api";
 import { adoptStep } from "../../lib/mutations";
-import { cleMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
+import { accesMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
 const fmt = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+export const IDENTITE_NON_VERIFIEE = "Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.";
 const toLonLat = (c: { lon: number; lat: number }): LonLat => [c.lon, c.lat];
 
 /** « Connexion MapTiler » : la clé déjà configurée dans Parcelle est réutilisée ; une nouvelle clé reste en session sauf choix explicite. */
@@ -159,11 +160,13 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       return;
     }
     const session = generationCleMaptiler();
-    const key = await cleMaptiler("fond");
-    if (!key) {
-      setStatus("Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée.");
+    const acces = await accesMaptiler("fond");
+    if (acces.statut !== "prete") {
+      setStatus(acces.statut === "sans-cle" ? "Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée."
+        : acces.statut === "session-changee" ? "Fond abandonné : la session a changé pendant la demande." : IDENTITE_NON_VERIFIEE);
       return;
     }
+    const key = acces.cle;
     setBusy(true);
     setStatus("Demande du fond satellite pour le site courant…");
     try {
@@ -202,6 +205,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       );
       if (r.statut === "sans-cle") setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
       else if (r.statut === "session-changee") setStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
+      else if (r.statut === "identite-non-verifiee") setStatus(IDENTITE_NON_VERIFIEE);
     } catch (err) {
       setStatus(`Collecte non réalisée : ${err instanceof Error ? err.message : String(err)}. Les valeurs précédentes restent inchangées.`);
     } finally {
@@ -269,6 +273,7 @@ export function CenterElevationButton({
       );
       if (r.statut === "fait") onSaved(r.resultat);
       else if (r.statut === "sans-cle") onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
+      else if (r.statut === "identite-non-verifiee") onStatus(IDENTITE_NON_VERIFIEE);
       else onStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
     } catch (err) {
       onStatus(`Collecte non réalisée : ${err instanceof ApiError && err.serverMessage ? err.serverMessage : err instanceof Error ? err.message : String(err)}. Les hypothèses restent visibles.`);

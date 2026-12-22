@@ -181,12 +181,16 @@ export const conflictsStore = {
   },
   /** Déconnexion ou changement d'utilisateur : les refus de l'autre compte ne sont pas montrés. */
   clearAll() {
-    conflictsMemory.clear();
     try {
       for (const key of Object.keys(localStorage)) if (key.startsWith(CONFLICTS_PREFIX)) localStorage.removeItem(key);
     } catch {
       /* rien à vider */
     }
+    conflictsStore.oublierMemoire();
+  },
+  /** Mémoire de cet onglet seulement (compte changé dans un autre onglet) : le stockage partagé n'est pas touché. */
+  oublierMemoire() {
+    conflictsMemory.clear();
     for (const fn of conflictListeners) fn();
   },
 };

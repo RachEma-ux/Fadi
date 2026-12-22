@@ -1,5 +1,6 @@
 {
 "Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.": "Collection abandoned: the session changed during collection. Nothing was saved.",
+"Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.": "Account identity not verified with the server: nothing is requested from MapTiler or saved. Try again.",
 "Fond abandonné : la session a changé pendant la demande.": "Base map abandoned: the session changed during the request.",
   "Interdire l’assistant intégré pour ce projet": "Block the integrated assistant for this project",
   "Cette restriction bloque les transferts même si le service est configuré.": "This restriction blocks transfers even when the service is configured.",

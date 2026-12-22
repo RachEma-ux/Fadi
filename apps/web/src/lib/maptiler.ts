@@ -94,6 +94,53 @@ export const generationCleMaptiler = (): number => generation;
  */
 export const signalSessionCleMaptiler = (): AbortSignal => annulation.signal;
 
+/**
+ * Identité de l'onglet (relecture de T11, P2). Ce qu'un onglet garde (mémoire de la page, clé de session) lui est propre :
+ * quand un autre onglet change de compte, le cookie de session change ici aussi, mais pas ce que cet onglet garde. Le
+ * compte affiché (posé par `AuthProvider`) est donc comparé à celui de la session au moment même de chaque collecte.
+ */
+let compteOnglet: string | null = null;
+const ecouteursIdentite = new Set<() => void>();
+export type IdentiteOnglet = "conforme" | "changee" | "inconnue";
+
+/** Compte affiché par cet onglet (`null` : aucun). */
+export function definirCompteOnglet(id: string | null): void {
+  compteOnglet = id;
+}
+
+/** Prévenu quand une vérification constate que la session n'est plus celle du compte de l'onglet. */
+export function ecouterIdentiteChangee(f: () => void): () => void {
+  ecouteursIdentite.add(f);
+  return () => { ecouteursIdentite.delete(f); };
+}
+
+/**
+ * Relit le compte de la session auprès du serveur. « changee » (autre compte, ou plus de session) oublie les clés et
+ * prévient l'application ; « inconnue » (serveur muet, aucun compte affiché) refuse la collecte sans rien effacer.
+ */
+export async function verifierIdentiteOnglet(): Promise<IdentiteOnglet> {
+  const attendu = compteOnglet;
+  if (!attendu) return "inconnue";
+  const gen = generation;
+  let session: string | null;
+  try {
+    const r = await fetch("/auth/me", { credentials: "include", cache: "no-store", signal: annulation.signal });
+    if (r.status === 401) session = null;
+    else {
+      const id = r.ok ? ((await r.json()) as { id?: unknown }).id : undefined;
+      if (typeof id !== "string") return "inconnue";
+      session = id;
+    }
+  } catch {
+    return gen === generation ? "inconnue" : "changee";
+  }
+  if (gen !== generation) return "changee";
+  if (session === attendu) return "conforme";
+  oublierCleMaptilerFadi();
+  for (const f of [...ecouteursIdentite]) f();
+  return "changee";
+}
+
 /** Erreur d'une opération interrompue parce que la session a changé (jamais un résultat, jamais une écriture). */
 export class SessionChangee extends Error {
   constructor() {
@@ -105,26 +152,28 @@ export class SessionChangee extends Error {
 /**
  * Opération MapTiler liée à la session de départ (contre-revue de A, P2) : la clé, les requêtes et l'enregistrement
  * restent attachés à la génération relevée au départ. Un oubli du compte (dans cet onglet ou un autre) annule les
- * requêtes en vol ; `enregistrer` n'est appelé que si la session est toujours la même.
+ * requêtes en vol ; `enregistrer` n'est appelé que si la session est toujours la même. L'identité est vérifiée auprès
+ * du serveur avant d'employer une clé, puis avant d'enregistrer.
  */
 export async function operationLieeSession<T, R>(
   usage: UsageCleMaptiler,
   operation: (cle: string, signal: AbortSignal) => Promise<T>,
   enregistrer: (valeur: T) => R | Promise<R>,
-): Promise<{ statut: "fait"; resultat: R } | { statut: "sans-cle" } | { statut: "session-changee" }> {
+): Promise<{ statut: "fait"; resultat: R } | RefusCleMaptiler> {
   const gen = generation;
   const signal = annulation.signal;
-  const cle = await cleMaptiler(usage);
-  if (gen !== generation) return { statut: "session-changee" };
-  if (!cle) return { statut: "sans-cle" };
+  const acces = await accesMaptiler(usage);
+  if (acces.statut !== "prete") return acces;
   let valeur: T;
   try {
-    valeur = await operation(cle, signal);
+    valeur = await operation(acces.cle, signal);
   } catch (err) {
     if (gen !== generation || signal.aborted || err instanceof SessionChangee) return { statut: "session-changee" };
     throw err;
   }
   if (gen !== generation) return { statut: "session-changee" };
+  const refus = refusIdentite(await verifierIdentiteOnglet());
+  if (refus) return refus;
   return { statut: "fait", resultat: await enregistrer(valeur) };
 }
 
@@ -136,12 +185,29 @@ export function oublierCleMaptilerFadi(): void {
   clesFadi.clear();
 }
 
-/** (T11-5) Clé à utiliser : celle fournie par la plateforme d'abord, la clé personnelle (session, puis locale) en repli. */
-export async function cleMaptiler(usage: UsageCleMaptiler): Promise<string> {
+/** Pourquoi aucune clé n'est remise ; « identite-non-verifiee » : le serveur n'a pas pu confirmer le compte. */
+export type RefusCleMaptiler = { statut: "sans-cle" } | { statut: "session-changee" } | { statut: "identite-non-verifiee" };
+
+const refusIdentite = (identite: IdentiteOnglet): RefusCleMaptiler | null =>
+  identite === "conforme" ? null : { statut: identite === "changee" ? "session-changee" : "identite-non-verifiee" };
+
+/**
+ * (T11-5) Clé à utiliser : celle fournie par la plateforme d'abord, la clé personnelle (session, puis locale) en repli.
+ * L'identité est vérifiée en dernier : la clé lue avant elle ne sort d'ici que si l'onglet et la session concordent.
+ */
+export async function accesMaptiler(usage: UsageCleMaptiler): Promise<{ statut: "prete"; cle: string } | RefusCleMaptiler> {
   const gen = generation;
   const fournie = await cleMaptilerFadi(usage);
-  if (gen !== generation) return "";
-  return fournie || maptilerKey();
+  if (gen !== generation) return { statut: "session-changee" };
+  const cle = fournie || maptilerKey();
+  if (!cle) return { statut: "sans-cle" };
+  return refusIdentite(await verifierIdentiteOnglet()) ?? { statut: "prete", cle };
+}
+
+/** Clé seule, ou "" pour tout refus. */
+export async function cleMaptiler(usage: UsageCleMaptiler): Promise<string> {
+  const acces = await accesMaptiler(usage);
+  return acces.statut === "prete" ? acces.cle : "";
 }
 
 export function forgetMaptilerKey(): void {

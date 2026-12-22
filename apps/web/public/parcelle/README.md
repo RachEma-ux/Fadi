@@ -1,7 +1,7 @@
 # Outil Parcelle — extrait tel quel du prototype
 
 Source : `EMB.parcel` de `Parcours_V8_19_Escalier_B_Mezzanine.html` (SHA-256 `e91492a0b382dd4ca11c20abe70f11ebe44d3bb48d2951b0b9eba9451171f0b9`),
-document « Parcelle — Atelier satellite » (967010 octets après adaptation). Généré par
+document « Parcelle — Atelier satellite » (968746 octets après adaptation). Généré par
 `apps/web/scripts/extract-parcelle.mjs` — ne pas modifier `index.html` à la main.
 
 Modules du document (attribut `data-source`) : vendor/leaflet.js, vendor/proj4.js, geometry.js,

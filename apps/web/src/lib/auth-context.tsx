@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { oublierCleMaptilerFadi } from "./maptiler";
+import { definirCompteOnglet, ecouterIdentiteChangee, oublierCleMaptilerFadi } from "./maptiler";
 import { ApiError, accountApi, api, ecouterSessionPerdue, type CurrentUser } from "./api";
 import { localStore } from "./local-store";
 import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
-import { EVENEMENT_OUBLI_COMPTE, oublierStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
+import { EVENEMENT_IDENTITE_CHANGEE, oublierStockageCompte, oublierStockageOnglet, rendreCleMaptiler } from "./purge-stockage-compte";
 import { ecouterCompteAutreOnglet } from "./session-onglets";
 
 interface AuthState {
@@ -82,6 +82,22 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
 }
 
 /**
+ * Oubli de ce que CET onglet garde du compte précédent (relecture de T11, P2) : clé et données de `sessionStorage`,
+ * cache des requêtes, conflits et files en mémoire, propriétaire des lots, clé MapTiler. `sessionStorage` est propre à
+ * l'onglet : aucun autre ne peut le vider. Rien n'est écrit dans le stockage partagé, qui peut déjà porter les données
+ * du nouveau compte et dont une écriture serait relue ailleurs comme un nouveau changement.
+ */
+export function oublierOnglet(queryClient: ReturnType<typeof useQueryClient>): void {
+  definirCompteOnglet(null);
+  oublierCleMaptilerFadi();
+  queryClient.clear();
+  conflictsStore.oublierMemoire();
+  localStore.setOwner(null);
+  localStore.oublierMemoire();
+  oublierStockageOnglet();
+}
+
+/**
  * BD-7.4 (chantier base-donnees, constat A5) : garde « session perdue en cours de session ». Appelée sur chaque 401
  * `authentication_required` (`ecouterSessionPerdue`) ; ne purge que si un compte est connu de l'appareil (le 401 du
  * démarrage est traité par la vérification de `/auth/me`), une seule fois pour une rafale de 401 simultanés.
@@ -102,6 +118,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const userRef = useRef<CurrentUser | null>(null);
   userRef.current = user;
+  definirCompteOnglet(user?.id ?? null);
+  // Une lecture de `/auth/me` partie avant un changement de compte n'est jamais adoptée après lui.
+  const lecture = useRef(0);
 
   // BD-7.4 : un 401 en cours de session purge l'appareil comme la déconnexion, puis ramène à la connexion.
   useEffect(() => {
@@ -114,19 +133,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Contre-revue de A (P2) : un changement de compte fait dans un autre onglet (déconnexion, autre compte, stockage vidé)
   // change la génération des clés et annule les lectures et collectes MapTiler en vol de cet onglet ; le signal d'oubli
-  // est relayé aux modules déjà chargés (Parcelle, Atelier). Le stockage n'est pas réécrit ici : l'autre onglet l'a fait,
-  // et une écriture d'ici serait relue là-bas comme un nouveau changement.
+  // est relayé aux modules déjà chargés (Parcelle, Atelier). Relecture de T11 (P2) : l'onglet se vide entièrement, puis
+  // adopte le compte de la session. Même traitement quand une collecte constate le changement sans signal entre onglets.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    return ecouterCompteAutreOnglet(window, () => {
-      oublierCleMaptilerFadi();
-      window.dispatchEvent(new Event(EVENEMENT_OUBLI_COMPTE));
-    });
-  }, []);
+    const relire = async (constate: "autre-onglet" | "ici") => {
+      const numero = ++lecture.current;
+      userRef.current = null;
+      setUser(null);
+      setLoading(true); // l'écran de l'ancien compte est démonté le temps de la relecture
+      oublierOnglet(queryClient);
+      try {
+        const u = await api.me();
+        if (numero !== lecture.current) return;
+        // Constat fait ici : aucun onglet n'a purgé l'appareil. Sinon le stockage partagé est l'affaire de l'autre onglet.
+        if (constate === "ici") {
+          const precedent = readLastUser();
+          if (precedent && precedent.id !== u.id) await forgetDevice(queryClient);
+          if (numero !== lecture.current) return;
+          rendreCleMaptiler(u.id);
+          writeLastUser(u);
+        }
+        localStore.setOwner(u.id);
+        setUser(u);
+      } catch (err) {
+        // Identité non confirmée : aucun compte n'est affiché. Une session perdue constatée ici purge aussi l'appareil.
+        if (constate === "ici" && numero === lecture.current && forgetsSession(err)) await forgetDevice(queryClient);
+      } finally {
+        if (numero === lecture.current) setLoading(false);
+      }
+    };
+    const constater = () => { void relire("ici"); };
+    const retraits = [ecouterCompteAutreOnglet(window, () => { void relire("autre-onglet"); }), ecouterIdentiteChangee(constater)];
+    window.addEventListener(EVENEMENT_IDENTITE_CHANGEE, constater);
+    return () => {
+      for (const retirer of retraits) retirer();
+      window.removeEventListener(EVENEMENT_IDENTITE_CHANGEE, constater);
+    };
+  }, [queryClient]);
 
   /** Un autre utilisateur sur le même appareil ne doit pas relire le cache du précédent : cache vidé (mémoire et IndexedDB). */
   async function adopt(fromLogin: CurrentUser) {
     // La réponse de connexion ne porte pas tout l'état du compte (`adminEnabled`) : relu une fois, sinon gardée telle quelle.
+    lecture.current++;
     const u = await api.me().catch(() => fromLogin);
     const previous = readLastUser();
     if (previous && previous.id !== u.id) await forgetDevice(queryClient);
@@ -134,25 +183,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStore.setOwner(u.id);
     setUser(u);
     writeLastUser(u);
+    setLoading(false);
   }
 
   useEffect(() => {
     let cancelled = false;
+    const numero = lecture.current;
+    const perimee = () => cancelled || numero !== lecture.current;
     api
       .me()
       .then(async (u) => {
-        if (cancelled) return;
+        if (perimee()) return;
         // La session ouverte n'est pas celle du dernier utilisateur connu : ce qu'il a laissé sur l'appareil est oublié.
         const previous = readLastUser();
         if (previous && previous.id !== u.id) await forgetDevice(queryClient);
-        if (cancelled) return;
+        if (perimee()) return;
         rendreCleMaptiler(u.id);
         localStore.setOwner(u.id);
         setUser(u);
         writeLastUser(u);
       })
       .catch(async (err: unknown) => {
-        if (cancelled) return;
+        if (perimee()) return;
         // Seule une réponse 401 dit « pas de session » (expirée, déconnectée) : état normal pour un visiteur,
         // l'utilisateur mémorisé est oublié. Tout le reste — pas de réponse (réseau), serveur en erreur (5xx),
         // limitation (429) — est « serveur indisponible pour l'instant » : on garde le dernier utilisateur
@@ -168,7 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(last);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!perimee()) setLoading(false);
       });
     return () => {
       cancelled = true;
