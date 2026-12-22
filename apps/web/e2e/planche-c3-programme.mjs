@@ -156,7 +156,10 @@ try {
     await panneau.locator("section input").nth(1).fill("Texte d’essai, art. 4");
     await panneau.locator("[data-c3-enregistrer]").click();
     await panneau.locator("[data-c3-marge]").waitFor();
-    assert.match(await panneau.locator("[data-c3-marge]").innerText(),langue==="fr"?/Marge −0[,.]08 m · 1[,.]20 m² sous 2[,.]20 m/:/Margin −0[,.]08 m · 1[,.]20 m² under 2[,.]20 m/);
+    assert.match(await panneau.locator("[data-c3-marge]").innerText(),langue==="fr"?/Marge −0,08 m · 1,20 m² sous 2,20 m/:/Margin −0[.]08 m · 1[.]20 m² under 2[.]20 m/);
+    // L'intitulé donné par Fadi se traduit ; la mesure et le seuil portent leur unité.
+    assert.match(await panneau.locator("section article").innerText(),langue==="fr"
+      ? /102 · Hauteur libre \(m\)\s+2,12 m · au moins 2,20 m · Critère non satisfait/ : /102 · Clear height \(m\)\s+2[.]12 m · at least 2[.]20 m · Criterion not met/);
     const capture = async nom=>{
       await panneau.locator("[data-c3-hauteurs]").evaluate(e=>e.scrollIntoView({block:"start"}));
       await page.screenshot({ path:`${OUT}/${nom}-${width}-${langue}.png` });
@@ -209,7 +212,7 @@ try {
     await saisir(1,"Essai p. 1");
     await bouton.click();
     await section.locator("article").waitFor();
-    assert.match(await section.locator("article").innerText(),langue==="fr"?/3 au moins 2[,.]8/:/3 at least 2[,.]8/);
+    assert.match(await section.locator("article").innerText(),langue==="fr"?/3,00 m · au moins 2,80 m/:/3[.]00 m · at least 2[.]80 m/);
     await panneau.locator("nav button").nth(1).click();
     await choisir(0,{index:1});
     await saisir(0,"Essai");
@@ -219,7 +222,7 @@ try {
     await saisir(2,"Fiche 1");
     await bouton.click();
     await section.locator("article").waitFor();
-    assert.match(await section.locator("article").innerText(),langue==="fr"?/60 au plus 0/:/60 at most 0/);
+    assert.match(await section.locator("article").innerText(),langue==="fr"?/Volume · 60,00 m³ · au plus 0,00 m³/:/Volume · 60[.]00 m³ · at most 0[.]00 m³/);
     await section.locator("article button").click();
     assert.equal(await section.locator("article").count(),0);
     await panneau.locator("nav button").first().click();
