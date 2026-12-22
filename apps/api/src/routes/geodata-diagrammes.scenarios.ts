@@ -452,12 +452,12 @@ export const scenariosDiagrammes: Scenario[] = [
     const sansConsultation = await nouvelle("F09-9-sans-consultation", { ...DROITS_IMPORT_PERSONNEL, consultation: "refuse" });
     await sansConsultation.publier();
     // Source commune inscrite au registre des prix : lue seulement avec « prix-exporter » (compte d'essai sans rôle).
-    const prix = await nouvelle("F09-9-prix", DROITS_IMPORT_PERSONNEL);
+    const prix = await nouvelle("f09-9-prix", DROITS_IMPORT_PERSONNEL);
     await prix.publier();
     await pool.query(`INSERT INTO geodata_prix_sources(cle,titre,couche,produit,statut,editeur,fiche_geodata,
         licence,empreinte_registre,revue_le,revue_avant)
       VALUES ($1,'Témoin F09.9','officielle','agregat-publie','active','Témoin F09.9',$1,'Témoin F09.9',repeat('d',64),
-        (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, ["F09-9-prix"]);
+        (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, ["f09-9-prix"]);
     const refus = [
       await lire(voirie.couche, "autre-version", "-0.001,-0.001,0.001,0.001"),
       await lire(randomUUID(), voirie.version, "-0.001,-0.001,0.001,0.001"),
@@ -465,7 +465,7 @@ export const scenariosDiagrammes: Scenario[] = [
       await lire(sansConsultation.couche, sansConsultation.version, "-0.001,-0.001,0.001,0.001"),
       await lire(prix.couche, prix.version, "-0.001,-0.001,0.001,0.001"),
     ];
-    await pool.query("DELETE FROM geodata_prix_sources WHERE cle='F09-9-prix'");
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle='f09-9-prix'");
     assert.deepEqual(refus.map((r) => r.status), [404, 404, 404, 404, 404]);
     assert.equal(new Set(refus.map((r) => JSON.stringify(r))).size, 1);
     // Au-delà de la borne : 413, aucun objet servi (jamais tronqué en silence).
