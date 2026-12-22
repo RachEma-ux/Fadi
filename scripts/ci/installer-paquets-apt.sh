@@ -37,15 +37,23 @@ installes() {
 sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} + 2>/dev/null || true
 
 # 1. Cache.
-if compgen -G "$DOSSIER/*.deb" > /dev/null; then
+# Les .deb ont été vérifiés par apt (Release signé) au téléchargement ; SHA256SUMS, écrit à ce moment-là, contrôle qu'ils
+# reviennent intacts. Le cache de la CI est cloisonné par branche : une branche ne lit que ses caches et ceux de main,
+# et main ne lit jamais ceux d'une branche.
+if compgen -G "$DOSSIER/*.deb" > /dev/null && [ -s "$DOSSIER/SHA256SUMS" ] \
+  && (cd "$DOSSIER" && sha256sum --quiet -c SHA256SUMS) \
+  && [ "$(find "$DOSSIER" -name '*.deb' | wc -l)" = "$(grep -c '\.deb$' "$DOSSIER/SHA256SUMS")" ]; then
   if sudo timeout 120 dpkg -i "$DOSSIER"/*.deb > /tmp/installer-paquets-dpkg.log 2>&1 && installes; then
     echo "Paquets installés depuis le cache (${PAQUETS[*]}) en $(( $(date +%s) - DEBUT )) s, sans réseau."
     exit 0
   fi
-  echo "::warning::Cache des paquets inutilisable (voir ci-dessous) : téléchargement."
+  echo "::warning::Paquets du cache refusés par dpkg (voir ci-dessous) : téléchargement."
   tail -n 20 /tmp/installer-paquets-dpkg.log || true
   sudo apt-get -f install -y -q > /dev/null 2>&1 || true
+elif compgen -G "$DOSSIER/*.deb" > /dev/null; then
+  echo "::warning::Paquets du cache non conformes à leurs sommes de contrôle : écartés, téléchargement."
 fi
+sudo rm -f "$DOSSIER"/*.deb "$DOSSIER/SHA256SUMS" 2>/dev/null || true
 
 # 2. Réseau, miroir du runner puis APT_REPLI. Délai court par connexion, deux reprises par fichier.
 OPTIONS=(-o APT::Keep-Downloaded-Packages=true -o Binary::apt::APT::Keep-Downloaded-Packages=true -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60)
@@ -74,4 +82,5 @@ echo "Paquets installés depuis le $origine en $(( $(date +%s) - DEBUT )) s."
 # Le dossier ne garde que les .deb (lisibles par le cache de la CI) : ni verrou ni téléchargements partiels d'apt.
 sudo rm -rf "$DOSSIER/partial" "$DOSSIER/lock"
 sudo chown -R "$(id -u):$(id -g)" "$DOSSIER"
+(cd "$DOSSIER" && sha256sum -- *.deb > SHA256SUMS)
 echo "$(find "$DOSSIER" -name '*.deb' | wc -l) paquet(s) gardés pour le cache dans $DOSSIER."
