@@ -280,6 +280,7 @@ export * from "./assemblages-bois-calcul.js";
 export * from "./assemblages-bois.js";
 export * from "./debit-assemblages-bois.js";
 export * from "./commande-bois.js";
+export { CONSIGNES_ASSEMBLAGE_BOIS, lectureAssemblageBois, type EtatAssemblageBois, type ParametresOutilAssemblageBois } from "./outils/assemblage-bois.js";
 export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
 
 export * from "./agents-script-propose.js";

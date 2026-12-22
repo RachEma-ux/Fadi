@@ -89,16 +89,15 @@ export const TOL_CONTACT = 1e-5;
 const HORS = 1e-3;
 const RECOUVRE = 1e-4;
 
-/** Toutes les cotes du type sont saisies, avec leur signe et, pour un nombre, entières. */
-export function parametresComplets(type: TypeAssemblageBois, p: ParametresAssemblageBois): boolean {
-  return champsRequis(type, p).every((c) => {
-    const v = p[c.cle];
-    if (typeof v !== "number" || !Number.isFinite(v)) return false;
-    if (c.unite === "nombre") return Number.isInteger(v) && v >= 1 && v <= 100;
-    if (c.unite === "angle") return v > 0 && v < 90;
-    return c.negatif || (c.zero ? v >= 0 : v > 1e-7);
-  });
+/** Une cote saisie, avec son signe ; un nombre est entier, un angle reste entre 0 et 90°. */
+export function champValide(c: ChampAssemblageBois, v: number | null | undefined): v is number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return false;
+  if (c.unite === "nombre") return Number.isInteger(v) && v >= 1 && v <= 100;
+  if (c.unite === "angle") return v > 0 && v < 90;
+  return c.negatif || (c.zero ? v >= 0 : v > 1e-7);
 }
+/** Toutes les cotes du type sont saisies. */
+export const parametresComplets = (type: TypeAssemblageBois, p: ParametresAssemblageBois): boolean => champsRequis(type, p).every((c) => champValide(c, p[c.cle]));
 
 interface Facette {
   readonly centre: Vec3;

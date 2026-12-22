@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, COTES_PANNEAU, mmAuDixieme } from "@parcours/sandbox-planche-model";
+import { OngletAssemblages, type DonneesDebitAssemblages } from "./onglet-assemblages";
 import { LOCALE } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -101,6 +102,7 @@ function ChampValide({ valeur, fige, libelle, aide, onValider, ...data }: { vale
 export function PanneauDebit({
   lignes,
   panneaux,
+  assemblages,
   reglages,
   onReglages,
   onLigne,
@@ -111,6 +113,8 @@ export function PanneauDebit({
 }: {
   lignes: readonly LigneDebit[];
   panneaux: DonneesDebitPanneaux;
+  /** (F08.10) Onglet Assemblages. */
+  assemblages: DonneesDebitAssemblages;
   reglages: ReglagesDebit;
   onReglages: (r: ReglagesDebit) => void;
   onLigne: (l: { readonly chemins: readonly (readonly Id[])[] }) => void;
@@ -132,9 +136,9 @@ export function PanneauDebit({
   return (
     <div className="planche-debit" data-planche-debit data-planche-debit-onglet-ouvert={onglet}>
       <div className="planche-reseaux-onglets planche-debit-onglets" role="tablist" aria-label={t("planche.debit.onglets")}>
-        {(["profiles", "panneaux"] as const).map((o) => (
+        {(["profiles", "panneaux", "assemblages"] as const).map((o) => (
           <button key={o} type="button" role="tab" aria-selected={onglet === o} className={onglet === o ? "actif" : ""} onClick={() => onReglages({ ...reglages, onglet: o })} data-planche-debit-onglet={o}>
-            {t(o === "profiles" ? "planche.debit.onglet.profiles" : "planche.debit.onglet.panneaux", { nombre: String(o === "profiles" ? totalN : totalP) })}
+            {t(`planche.debit.onglet.${o}`, { nombre: String(o === "profiles" ? totalN : o === "panneaux" ? totalP : assemblages.lignes.reduce((s, l) => s + l.nombre, 0)) })}
           </button>
         ))}
       </div>
@@ -161,7 +165,9 @@ export function PanneauDebit({
         {onglet === "profiles" && champ("masseVolumique", t("planche.debit.masse-volumique"), { "data-planche-debit-rho": "", inputMode: "decimal" })}
         {onglet === "profiles" && champ("sourceMasse", t("planche.debit.source-masse"), { "data-planche-debit-rho-source": "", placeholder: t("planche.debit.source-masse.aide") })}
       </div>
-      {onglet === "panneaux" ? (
+      {onglet === "assemblages" ? (
+        <OngletAssemblages donnees={assemblages} lecture={lecture} />
+      ) : onglet === "panneaux" ? (
         <OngletPanneaux donnees={panneaux} reglages={reglages} onReglages={onReglages} onLigne={onLigne} lecture={lecture} />
       ) : lignes.length === 0 ? (
         <p className="inspecteur-aide" data-planche-debit-vide>{t("planche.debit.vide")}</p>
