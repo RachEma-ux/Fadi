@@ -1,4 +1,4 @@
-import type { CodeRefusDalleP118, CodeRefusPoteauP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118, MotifRampeNonEvalueeP118 } from "@parcours/atelier-model/studio-exemples";
 
 export const MESSAGES_EXEMPLE_STUDIO = {
   rapport: "Rapport de conversion",
@@ -79,7 +79,7 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   courtEtage: "Non corrigées, sur {0} étage",
   courtRegleRampe: "Bande de 1 m devant la porte",
   courtProchesFosse: "Protection à prévoir (estimé)",
-  courtNonRepresentesListe: "Seconde peau, parements, socle",
+  courtNonRepresentesListe: "Déclarés, jamais dessinés",
   completNonRepresentes: "Éléments de façade du projet retenu déclarés dans les données, jamais dessinés ni approchés.",
   facade: "Façades du projet retenu",
   resumeCroisements: "{0} croisements signalés",
@@ -90,7 +90,22 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   motifsEcrits: "Baies dont la source écrit le motif",
   resumeConflitsRampe: "{0} portes sur la rampe",
   resumeConflitRampe: "{0} porte sur la rampe",
+  revisionSource: "révision {0}",
+  nonEvalueMotif: "Non évalué : {0}",
+  sourceNonLue: "projet retenu non lu",
+  motifRampeAutreNiveau: "aucun niveau à l’altitude de départ de la rampe (tolérance 1 cm)",
+  motifRampeAbsentDuRapport: "contrôle de la rampe absent de ce rapport",
+  motifRampeInconnu: "déclaration de la rampe incomplète",
 } as const;
+
+/** Motifs d'un contrôle de rampe non fait (rapport de conversion 6). */
+export const MOTIFS_RAMPE_NON_EVALUEE: Record<MotifRampeNonEvalueeP118, string> = {
+  "acces-sous-sol-absent": "accès au sous-sol non déclaré",
+  "identifiant-absent": "rampe sans identifiant",
+  "cote-depart-absente": "cote de départ de la rampe absente",
+  "tremie-absente": "trémie de la rampe absente",
+  "tremie-illisible": "trémie de la rampe illisible",
+};
 
 export const LIBELLES_REFUS_DALLES = {
   "contour-invalide": "Contour de dalle invalide",

@@ -9,8 +9,12 @@
  * BASE_URL=http://localhost:3001 OUT=/chemin [APRES=1] node apps/web/e2e/studio-facade-p118-captures.mjs
  */
 import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+/** Projet retenu versé au dépôt : le rapport doit en reprendre la proposition, la révision, le statut et les éléments. */
+const retenu = JSON.parse(readFileSync(new URL("../../api/src/data/examples/p118-retenu-peau-flottante.json", import.meta.url), "utf8"));
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "";
@@ -41,21 +45,24 @@ try {
   check("étude exemple installée", installe.status === 200 || installe.status === 201, `${installe.status} · version ${installe.body?.rapport?.version}`);
   const sid = installe.body.etude.study.id;
   // Après la reprise (APRES=1, projet retenu révision 1) : conversion 6, rapport des façades (source retenue, statut
-  // « estimé », 8 motifs écrits, 11 croisements signalés, aucune porte sur la trémie de la rampe, la porte 12 près de la
-  // fosse en information, 7 éléments non représentés, la seconde peau en tête).
+  // « estimé », lus dans le fichier retenu versé ; 8 motifs écrits, 11 croisements signalés ; rampe contrôlée au rez,
+  // aucune porte sur la trémie, la porte 12 près de la fosse en information ; 10 éléments non représentés, lus de la source).
   const APRES = Boolean(process.env.APRES);
   if (APRES) {
     const niveaux = installe.body?.rapport?.niveaux ?? [];
     const facades = niveaux.map((n) => n.rapport?.facade).filter(Boolean);
     check("conversion version 6", installe.body?.rapport?.version === 6, String(installe.body?.rapport?.version));
-    check("rapport des façades : source « Peau flottante » et statut « estimé, non vérifié » sur chaque niveau à baies",
-      facades.length > 0 && facades.every((f) => f.statut === "estimé, non vérifié" && f.source.includes("« Peau flottante »")), String(facades.length));
+    check("rapport des façades : proposition, révision et statut du fichier retenu sur chaque niveau à baies",
+      facades.length > 0 && facades.every((f) => f.statut === retenu.statut && f.source?.proposition === retenu.proposition && f.source?.revision === retenu.revision), String(facades.length));
     const motifs = facades.flatMap((f) => f.roles).length, croisements = facades.flatMap((f) => f.croisements).length;
     check("8 motifs écrits par la source, 11 baies croisées signalées", motifs === 8 && croisements === 11, `${motifs} · ${croisements}`);
-    const conflits = facades.flatMap((f) => f.conflitsRampe).map((c) => c.baieId).join(", ");
-    const proches = facades.flatMap((f) => f.prochesFosse).map((c) => `${c.baieId} ${c.distanceBord}`).join(", ");
+    const etats = niveaux.filter((n) => n.rapport?.facade).map((n) => `${n.niveauId} ${n.rapport.facade.rampe?.etat}`).join(", ");
+    check("rampe contrôlée au rez seulement (cote de départ, tolérance 1 cm), sans objet ailleurs", etats === "ss autre-niveau, rdc controle, mezz autre-niveau, r1 autre-niveau, r2 autre-niveau, r3 autre-niveau", etats);
+    const conflits = facades.flatMap((f) => f.conflitsRampe ?? []).map((c) => c.baieId).join(", ");
+    const proches = facades.flatMap((f) => f.prochesFosse ?? []).map((c) => `${c.baieId} ${c.distanceBord}`).join(", ");
     check("aucune porte sur la trémie de la rampe ; la porte 12 près de la fosse, en information", conflits === "" && proches === "EX118-rdc-doors-12 0.539", `${conflits} | ${proches}`);
-    check("7 éléments non représentés, la seconde peau en tête", facades.every((f) => f.nonRepresentes.length === 7 && f.nonRepresentes[0].startsWith("seconde peau ")));
+    check("10 éléments non représentés lus de la source (8 éléments, socle, couronnement), le premier parement en tête",
+      facades.every((f) => f.nonRepresentes?.length === retenu.elements.length + 2 && f.nonRepresentes.length === 10 && f.nonRepresentes[0].startsWith("parement — ")));
   }
   const vRdc = (await api("get", `${studio(pid)}/studies/${sid}/variants`)).body.variants.find((v) => v.name === "RDC");
   const blur = (p) => p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
@@ -111,16 +118,16 @@ try {
       const cadre = rapportUi.locator("[data-studio-facade-source]");
       const facadeUi = cadre.locator(":scope > details");
       const resume = (await facadeUi.locator(":scope > summary .as-section-ligne").textContent())?.trim();
-      check(`${largeur} : « Façades du projet retenu » plié, résumé « 11 croisements · 7 non représentés »`,
-        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements · 7 non représentés", resume);
+      check(`${largeur} : « Façades du projet retenu » plié, résumé « 11 croisements · 10 non représentés »`,
+        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements · 10 non représentés", resume);
       await cadre.scrollIntoViewIfNeeded();
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
       await facadeUi.locator(":scope > summary").click();
       const sous = facadeUi.locator(".as-sections-pliees > div > details");
       const titres = (await sous.locator(":scope > summary .as-section-titre").allTextContents()).map((t) => t.trim());
-      check(`${largeur} : quatre sous-sections pliées « Baies croisées : 11 », « Portes sur la rampe : aucune », « Portes près de la fosse : 1 », « Non représentés : 7 »`,
-        titres.join(" | ") === "Baies croisées : 11 | Portes sur la rampe : aucune | Portes près de la fosse : 1 | Non représentés : 7"
+      check(`${largeur} : quatre sous-sections pliées « Baies croisées : 11 », « Portes sur la rampe : aucune », « Portes près de la fosse : 1 », « Non représentés : 10 »`,
+        titres.join(" | ") === "Baies croisées : 11 | Portes sur la rampe : aucune | Portes près de la fosse : 1 | Non représentés : 10"
         && (await sous.evaluateAll((ds) => ds.every((d) => !d.open))), titres.join(" | "));
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });
@@ -129,13 +136,14 @@ try {
       check(`${largeur} : résumés pliés entiers, aucun coupé`, coupes.length === 0, coupes.join(" | "));
       for (const s of await sous.all()) await s.locator(":scope > summary").click();
       const texte = (await facadeUi.locator("[data-studio-facade-croisements] li").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
-      check(`${largeur} : statut « estimé, non vérifié », 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, seconde peau en tête`,
-        (await facadeUi.locator("[data-studio-facade-statut]").textContent())?.trim() === "estimé, non vérifié"
+      check(`${largeur} : statut de la source tel quel (non traduit), 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, parement en tête`,
+        (await facadeUi.locator('[data-studio-facade-statut] [translate="no"]').textContent())?.trim() === retenu.statut
         && texte.length === 11 && (await facadeUi.locator("[data-studio-facade-croisements] h5").count()) === 4
         && texte.every((t) => /^(Fenêtre|Porte) \d+ .* croisée par .* · à \d+,\d+ m du centre EX118-/.test(t))
         && (await facadeUi.locator("[data-studio-facade-conflit-rampe]").count()) === 0
         && (await facadeUi.locator("[data-studio-facade-proche-fosse]").count()) === 1
-        && ((await facadeUi.locator("[data-studio-facade-non-representes] li").first().textContent()) ?? "").startsWith("seconde peau "), texte[0]);
+        && !texte.some((t) => t.includes(" × "))
+        && ((await facadeUi.locator('[data-studio-facade-non-representes] li[translate="no"]').first().textContent()) ?? "").startsWith("parement — "), texte[0]);
       await blur(p);
       if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-detail-${largeur}.png` });
     }

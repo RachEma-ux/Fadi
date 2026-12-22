@@ -48,8 +48,8 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * conventions graphiques indispensables au format (hauteur, rotation et justification d'un texte, qui n'existent pas
  * dans l'exemple) sont nommées dans `conventions` : ce sont des réglages d'affichage, pas des données du projet.
  *
- * Façades (version 6) : les baies du corpus sont celles du projet retenu (`SOURCE_FACADE_P118`, statut
- * `STATUT_FACADE_P118`), sur les murs de façade et poteaux du tracé corrigé de 1 cm. Pour un niveau dont les baies portent
+ * Façades (version 6) : les baies du corpus sont celles du projet retenu (lu par `lireFacadeRetenueP118` et passé
+ * en option), sur les murs de façade et poteaux du tracé corrigé de 1 cm. Pour un niveau dont les baies portent
  * la clé `role` de cette source, `rapport.facade` rappelle la source et son statut, liste les motifs écrits par la source
  * (`roles`), les baies de façade croisées par un bout de mur ou par un poteau de source (signalé, jamais corrigé) et les
  * éléments de façade du projet retenu que studio-document/1 ne représente pas (`nonRepresentes`). La clé `role` est
@@ -90,22 +90,53 @@ const EXTRUSION = "tracés dessinés en plan seulement : solides, dalles de toit
 /** Rôle des tracés repris en dalles (LOD-S2). */
 export const ROLE_DALLE_P118 = "floor-slab";
 const COULEUR_OBJET = "couleur propre d'un objet non reprise (seule la couleur du calque l'est)";
-/** Projet retenu dont viennent les baies du corpus (Façade P.118), et son statut, tel qu'il l'écrit. */
-export const SOURCE_FACADE_P118 = "P118-retenu-peau-flottante.json (proposition 2 « Peau flottante », retenue par le maître d’ouvrage le 21.12.2026)";
-export const STATUT_FACADE_P118 = "estimé, non vérifié";
 /**
- * Éléments de façade du projet retenu sans représentation dans studio-document/1 : déclarés, jamais dessinés ni
- * approchés. Libellés repris des éléments de la source (`elements`, `socle`, `couronnement`).
+ * Projet retenu dont viennent les baies du corpus (Façade P.118), lu dans le fichier versé au dépôt
+ * (`apps/api/src/data/examples/p118-retenu-peau-flottante.json`) par `lireFacadeRetenueP118` : rien n'est écrit ici.
+ * Les textes restent ceux de la source, dans sa langue.
  */
-export const NON_REPRESENTES_FACADE_P118 = Object.freeze([
-  "seconde peau métallique des trois plateaux (R+1 à R+3), qui change selon l'orientation : regroupe les claustras et les ailettes ci-dessous",
-  "parements (3) : verre du socle de 0 à 6,40 m, métal de 6,40 à 16,60 m et de 16,60 à 17,50 m",
-  "bandeau à +6,40 m (saillie 1,20 m)",
-  "claustras (3) de la seconde peau, R+1 à R+3 : métal perforé (E), lames horizontales (S), lames verticales (O)",
-  "ailettes verticales (N), de 6,85 à 17,50 m",
-  "socle : boîte de verre de 6,40 m, trumeaux et nez de dalle de la mezzanine habillés de verre émaillé",
-  "couronnement : seconde peau et panneaux montés d'un seul plan jusqu'à +17,50 m, acrotère affleurant",
-] as const);
+export interface FacadeRetenueP118 {
+  /** Proposition retenue, telle que la source la nomme. */
+  proposition: string;
+  /** Révision de la source (`revision`), ou null si elle n'en déclare pas. */
+  revision: number | null;
+  /** Statut écrit par la source. */
+  statut: string;
+  /**
+   * Éléments de façade sans représentation dans studio-document/1 : chaque entrée de `elements`, puis `socle` et
+   * `couronnement`, décrits par leurs propres clés et valeurs (déclarés, jamais dessinés ni approchés).
+   */
+  nonRepresentes: string[];
+}
+const RUBRIQUES_NON_REPRESENTEES = ["socle", "couronnement"] as const;
+/** Valeur de la source écrite telle quelle (liste séparée par des virgules, nombre dans sa notation). */
+function valeurSource(v: unknown): string | null {
+  if (typeof v === "string") return v.trim() || null;
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (Array.isArray(v)) { const l = v.map(valeurSource).filter((x): x is string => x !== null); return l.length ? l.join(", ") : null; }
+  return null;
+}
+/** « clé valeur, clé valeur » pour un objet de la source, dans l'ordre de la source ; `sauf` : clés écrites ailleurs. */
+function descriptionSource(o: Brut, sauf: readonly string[] = []): string {
+  return Object.entries(o).filter(([k]) => !sauf.includes(k)).flatMap(([k, v]) => { const t = valeurSource(v); return t === null ? [] : [`${k} ${t}`]; }).join(", ");
+}
+/** Lit le projet retenu versé ; null si la proposition ou le statut manque (le rapport dit alors « non évalué »). */
+export function lireFacadeRetenueP118(brut: unknown): FacadeRetenueP118 | null {
+  if (!estObjet(brut)) return null;
+  const proposition = chaine(brut["proposition"]), statut = chaine(brut["statut"]);
+  if (!proposition || !statut) return null;
+  const nonRepresentes = liste(brut, "elements").map((e) => {
+    const type = chaine(e["type"]) ?? "élément";
+    const reste = descriptionSource(e, ["type"]);
+    return reste ? `${type} — ${reste}` : type;
+  });
+  for (const r of RUBRIQUES_NON_REPRESENTEES) {
+    const v = brut[r];
+    const texte = estObjet(v) ? descriptionSource(v) : valeurSource(v);
+    if (texte) nonRepresentes.push(`${r} — ${texte}`);
+  }
+  return { proposition, revision: nombre(brut["revision"]), statut, nonRepresentes };
+}
 const RAISON_ROLE = "motif écrit par le projet retenu (vide quand il n'en donne pas) : les motifs écrits sont listés dans rapport.facade.roles, sans représentation dans studio-document/1";
 /** Raisons propres des clés non consommées connues ; les autres reçoivent la raison générale. */
 const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
@@ -280,24 +311,43 @@ export interface ConflitRampeP118 {
 }
 /** Profondeur de la bande contrôlée devant une porte, et distance d'information au bord de la fosse (m) : un repère de contrôle, pas une règle. */
 export const SEUIL_RAMPE_P118 = 1;
+/**
+ * Écart d'altitude toléré entre un niveau et la cote de départ de la rampe (m) : en deçà, le niveau est celui du
+ * départ (une cote arrondie ne fait pas sauter le contrôle) ; au-delà, la règle ne s'y applique pas.
+ */
+export const TOLERANCE_ALTITUDE_RAMPE_P118 = 0.01;
 /** Rampe du sous-sol telle que l'exemple la déclare (`floorDesign.meta.basementAccess`). */
 interface RampeP118 { id: string; niveauDepart: number; tremie: StudioPoint[] }
+/** Pourquoi le contrôle de la rampe n'a pas pu se faire. */
+export type MotifRampeNonEvalueeP118 = "acces-sous-sol-absent" | "identifiant-absent" | "cote-depart-absente" | "tremie-absente" | "tremie-illisible";
+/**
+ * État du contrôle de la rampe pour un niveau : contrôlé (niveau de départ, à la tolérance près), sans objet (autre
+ * niveau), ou non évalué avec son motif. Jamais un « aucun conflit » quand rien n'a été contrôlé.
+ */
+export type ControleRampeP118 =
+  | { etat: "controle"; rampeId: string; niveauDepart: number }
+  | { etat: "autre-niveau"; rampeId: string; niveauDepart: number }
+  | { etat: "non-evalue"; motif: MotifRampeNonEvalueeP118 };
 /** Façades d'un niveau dont les baies viennent de la source d'architecture (version 6). */
 export interface RapportFacadeP118 {
-  source: string;
-  statut: string;
+  /** Proposition retenue et sa révision, lues dans la source ; null si elle n'a pas été lue (non évalué). */
+  source: { proposition: string; revision: number | null } | null;
+  /** Statut écrit par la source ; null si elle n'a pas été lue. */
+  statut: string | null;
   /** Motifs écrits par la source (champ `role`), baie par baie. */
   roles: { baieId: string; repere: string | null; motif: string }[];
   croisements: CroisementBaieP118[];
-  /** Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées). */
-  conflitsRampe: ConflitRampeP118[];
+  /** Contrôle de la rampe sur ce niveau ; `conflitsRampe` et `prochesFosse` ne valent que s'il est « controle ». */
+  rampe: ControleRampeP118;
+  /** Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées) ; null hors contrôle. */
+  conflitsRampe: ConflitRampeP118[] | null;
   /**
    * Information, distincte des conflits : portes qui n'ouvrent pas sur la trémie mais dont une face est à moins de
    * SEUIL_RAMPE_P118 de son bord (plus courte distance, toutes directions) : protection à prévoir (estimé).
    */
-  prochesFosse: ConflitRampeP118[];
-  /** Éléments de façade du projet retenu non représentés (NON_REPRESENTES_FACADE_P118). */
-  nonRepresentes: string[];
+  prochesFosse: ConflitRampeP118[] | null;
+  /** Éléments de façade du projet retenu non représentés, lus dans la source ; null si elle n'a pas été lue. */
+  nonRepresentes: string[] | null;
 }
 
 const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Array.isArray(v);
@@ -423,12 +473,16 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   return convertirNiveauAvecPoteaux(niveau, identifiantsPoteauxAmbigus([niveau]));
 }
 
-/** Rampe déclarée par l'exemple : identifiant, cote de départ et trémie (`excavationNative`, repère du plan) ; sinon null. */
-function rampeP118(fd: Brut | null): RampeP118 | null {
+/** Rampe déclarée par l'exemple : identifiant, cote de départ et trémie (`excavationNative`, repère du plan), ou le motif qui l'empêche. */
+function rampeP118(fd: Brut | null): RampeP118 | { motif: MotifRampeNonEvalueeP118 } {
   const r = fd && estObjet(fd["meta"]) && estObjet(fd["meta"]["basementAccess"]) ? fd["meta"]["basementAccess"] : null;
-  if (!r) return null;
-  const id = chaine(r["id"]), niveauDepart = nombre(r["startLevelM"]), tremie = sommets(r["excavationNative"], true);
-  return id && niveauDepart !== null && tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : null;
+  if (!r) return { motif: "acces-sous-sol-absent" };
+  const id = chaine(r["id"]), niveauDepart = nombre(r["startLevelM"]);
+  if (!id) return { motif: "identifiant-absent" };
+  if (niveauDepart === null) return { motif: "cote-depart-absente" };
+  if (r["excavationNative"] === undefined) return { motif: "tremie-absente" };
+  const tremie = sommets(r["excavationNative"], true);
+  return tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : { motif: "tremie-illisible" };
 }
 
 /** Distance entre deux segments du plan (0 s'ils se coupent). */
@@ -465,7 +519,10 @@ function decoupeRectangle(poly: readonly StudioPoint[], u0: number, u1: number, 
   return res;
 }
 
-function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string, rampe: RampeP118 | null = null): ConversionNiveauP118 {
+function convertirNiveauAvecPoteaux(
+  niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string,
+  rampe: RampeP118 | { motif: MotifRampeNonEvalueeP118 } = { motif: "acces-sous-sol-absent" }, retenue: FacadeRetenueP118 | null = null,
+): ConversionNiveauP118 {
   if (!estObjet(niveau)) throw new Error("niveau floorDesign attendu");
   // La clé d'inventaire fait foi quand elle est connue ; l'identifiant interne ne sert alors qu'au contrôle.
   const niveauId = niveauAttendu ?? chaine(niveau["id"]);
@@ -896,9 +953,11 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     }
     // Portes du niveau de départ de la rampe dont la bande de dégagement (largeur de la porte × SEUIL_RAMPE_P118 depuis la
     // face) reçoit la trémie : elles ouvriraient sur la rampe. Repère local du mur hôte : u le long de l'axe, v vers sa gauche.
+    const controle: ControleRampeP118 = "motif" in rampe ? { etat: "non-evalue", motif: rampe.motif }
+      : { etat: Math.abs(elevation - rampe.niveauDepart) <= TOLERANCE_ALTITUDE_RAMPE_P118 ? "controle" : "autre-niveau", rampeId: rampe.id, niveauDepart: rampe.niveauDepart };
     const conflitsRampe: ConflitRampeP118[] = [];
     const prochesFosse: ConflitRampeP118[] = [];
-    if (rampe && elevation === rampe.niveauDepart) {
+    if (!("motif" in rampe) && controle.etat === "controle") {
       for (const b of baiesFacade.filter((x) => x.famille === "doors")) {
         const hote = murs.get(b.hostId)!.mur;
         const [a, z] = hote.axis as [StudioPoint, StudioPoint];
@@ -918,7 +977,12 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
         if (proche < SEUIL_RAMPE_P118) prochesFosse.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(proche * 1000) / 1000 });
       }
     }
-    facade = { source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, roles: motifsFacade, croisements, conflitsRampe, prochesFosse, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] };
+    const evalue = controle.etat === "controle";
+    facade = {
+      source: retenue ? { proposition: retenue.proposition, revision: retenue.revision } : null, statut: retenue?.statut ?? null,
+      roles: motifsFacade, croisements, rampe: controle, conflitsRampe: evalue ? conflitsRampe : null, prochesFosse: evalue ? prochesFosse : null,
+      nonRepresentes: retenue ? [...retenue.nonRepresentes] : null,
+    };
   }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
@@ -991,7 +1055,11 @@ function niveauRefuse(cle: string, niveau: unknown, raison: string): NiveauRefus
  * ou annoncé sans plan, est rapporté dans `niveauxRefuses`. Les domaines cadastraux (`nativeParcel`,
  * `buildingFootprint`) ne sont jamais lus.
  */
-export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: unknown }): ConversionExempleP118 {
+export function convertirExempleP118(
+  domains: { levels?: unknown; floorDesign?: unknown },
+  /** `facadeRetenue` : projet retenu lu par `lireFacadeRetenueP118` ; absent, source et non-représentés sont non évalués. */
+  options: { facadeRetenue?: FacadeRetenueP118 | null } = {},
+): ConversionExempleP118 {
   const fd = estObjet(domains.floorDesign) ? domains.floorDesign : null;
   const inventaire = fd && estObjet(fd["levels"]) ? fd["levels"] : null;
   if (!inventaire) throw new Error("floorDesign.levels attendu");
@@ -1004,7 +1072,7 @@ export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: 
     const niveau = Object.hasOwn(inventaire, cle) ? inventaire[cle] : undefined;
     const motif = Object.hasOwn(inventaire, cle) ? motifNiveauRefuse(cle, niveau) : "niveau annoncé par domains.levels sans plan dans floorDesign.levels";
     if (motif) niveauxRefuses.push(niveauRefuse(cle, niveau, motif));
-    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle, rampe));
+    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle, rampe, options.facadeRetenue ?? null));
   }
   return { version: VERSION_CONVERSION_P118, niveaux, niveauxRefuses };
 }

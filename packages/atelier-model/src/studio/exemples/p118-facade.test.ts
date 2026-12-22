@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { convertirExempleP118, NON_REPRESENTES_FACADE_P118, SEUIL_RAMPE_P118, SOURCE_FACADE_P118, STATUT_FACADE_P118, VERSION_CONVERSION_P118 } from "./p118.js";
+import { convertirExempleP118, lireFacadeRetenueP118, SEUIL_RAMPE_P118, TOLERANCE_ALTITUDE_RAMPE_P118, VERSION_CONVERSION_P118, type ControleRampeP118 } from "./p118.js";
 
 type Pt = [number, number];
 interface Objet { id: string; [k: string]: unknown }
@@ -19,6 +19,9 @@ interface Retenu {
   proposition: string;
   statut: string;
   revision: number;
+  elements: Record<string, unknown>[];
+  socle: string;
+  couronnement: Record<string, string>;
   ouvertures: { id: string; niveau: string; mur: string; mur0: string; t: number; t_ancien: number | null; largeur: number; hauteur: number; allege: number; centre_s: number; role: string; statut: string }[];
 }
 
@@ -46,6 +49,9 @@ const unique = (famille: (keyof Niveau)[], id: string) => {
   expect(r, id).toHaveLength(1);
   return r[0]!;
 };
+
+const etats = (c: ReturnType<typeof convertirExempleP118>) =>
+  Object.fromEntries(c.niveaux.flatMap((n) => n.rapport.facade ? [[n.niveauId, n.rapport.facade.rampe.etat as ControleRampeP118["etat"]]] : []));
 
 describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => {
   it("les sources versées : statut estimé, aucune position de parcelle", () => {
@@ -127,16 +133,41 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     expect(empreinte).toBe(EMPREINTE_HORS_REPRISE);
   });
 
+  it("source, statut et éléments non représentés : lus dans le fichier retenu versé, textes de la source tels quels", () => {
+    const lue = lireFacadeRetenueP118(retenu)!;
+    expect(lue).toMatchObject({ proposition: retenu.proposition, revision: retenu.revision, statut: retenu.statut });
+    // Une entrée par élément de la source, puis le socle et le couronnement : rien n'est écrit dans le convertisseur.
+    expect(lue.nonRepresentes).toHaveLength(retenu.elements.length + 2);
+    retenu.elements.forEach((e, i) => {
+      const entree = lue.nonRepresentes[i]!;
+      expect(entree.startsWith(`${String(e["type"])} — `), entree).toBe(true);
+      for (const [k, v] of Object.entries(e)) if (k !== "type") expect(entree).toContain(`${k} ${Array.isArray(v) ? v.join(", ") : String(v)}`);
+    });
+    expect(lue.nonRepresentes.at(-2)).toBe(`socle — ${retenu.socle}`);
+    expect(lue.nonRepresentes.at(-1)).toBe(`couronnement — ${Object.entries(retenu.couronnement).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+    // Source changée : le rapport suit le fichier, sans texte de repli.
+    const autre = lireFacadeRetenueP118({ ...retenu, proposition: "autre", elements: [{ type: "essai", matiere: "verre" }], socle: "", couronnement: undefined })!;
+    expect(autre).toMatchObject({ proposition: "autre", nonRepresentes: ["essai — matiere verre"] });
+    // Sans proposition ou sans statut : non lue.
+    expect(lireFacadeRetenueP118({ ...retenu, statut: "" })).toBeNull();
+    expect(lireFacadeRetenueP118({ ...retenu, proposition: undefined })).toBeNull();
+    expect(lireFacadeRetenueP118(null)).toBeNull();
+    // Non passée au convertisseur : source, statut et non-représentés sont non évalués (null), jamais remplis.
+    const sansSource = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign });
+    for (const n of sansSource.niveaux) if (n.rapport.facade) expect(n.rapport.facade).toMatchObject({ source: null, statut: null, nonRepresentes: null });
+  });
+
   it("conversion v6 : source et statut rappelés, 8 motifs écrits, 11 baies croisées listées sans correction, éléments non représentés déclarés, aucune baie refusée", () => {
     expect(VERSION_CONVERSION_P118).toBe(6);
-    expect(STATUT_FACADE_P118).toBe("estimé, non vérifié");
-    const conversion = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign });
+    const lue = lireFacadeRetenueP118(retenu)!;
+    const conversion = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign }, { facadeRetenue: lue });
     expect(conversion.niveauxRefuses).toEqual([]);
     const facades = Object.fromEntries(conversion.niveaux.map((n) => [n.niveauId, n.rapport.facade]));
     expect(Object.keys(facades).filter((k) => facades[k])).toHaveLength(6);
-    for (const f of Object.values(facades)) expect(f).toMatchObject({ source: SOURCE_FACADE_P118, statut: STATUT_FACADE_P118, nonRepresentes: [...NON_REPRESENTES_FACADE_P118] });
-    expect(NON_REPRESENTES_FACADE_P118).toHaveLength(7);
-    expect(NON_REPRESENTES_FACADE_P118[0]).toMatch(/^seconde peau /);
+    for (const f of Object.values(facades)) {
+      expect(f).toMatchObject({ source: { proposition: retenu.proposition, revision: retenu.revision }, statut: retenu.statut, nonRepresentes: lue.nonRepresentes });
+    }
+    expect(lue.nonRepresentes).toHaveLength(10);
     for (const n of conversion.niveaux) expect(n.rapport.refus.filter((r) => r.famille === "doors" || r.famille === "windows")).toEqual([]);
     // Motifs : ceux écrits par le retenu (champ role non vide), baie par baie.
     const roles = Object.values(facades).flatMap((f) => f!.roles).map((r) => r.baieId).sort();
@@ -172,9 +203,13 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     const facades = conversion.niveaux.flatMap((n) => n.rapport.facade ? [n.rapport.facade] : []);
     const lignes = (l: { baieId: string; murHoteId: string; rampeId: string; distanceBord: number }[]) => l.map((c) => `${c.baieId} · ${c.murHoteId} · ${c.rampeId} · ${c.distanceBord}`);
     expect(SEUIL_RAMPE_P118).toBe(1);
-    expect(facades.flatMap((f) => f.conflitsRampe)).toEqual([]);
+    // Contrôlé au rez (cote de départ 0), sans objet ailleurs : l'absence de conflit vient d'un contrôle fait.
+    expect(etats(conversion)).toEqual({ ss: "autre-niveau", rdc: "controle", mezz: "autre-niveau", r1: "autre-niveau", r2: "autre-niveau", r3: "autre-niveau" });
+    expect(facades.flatMap((f) => f.conflitsRampe ?? [])).toEqual([]);
+    expect(facades.filter((f) => f.rampe.etat === "controle").map((f) => f.conflitsRampe)).toEqual([[]]);
+    expect(facades.filter((f) => f.rampe.etat !== "controle").every((f) => f.conflitsRampe === null && f.prochesFosse === null)).toBe(true);
     // Distincte du conflit : n'ouvre pas sur la trémie (rien devant elle), mais à 0,54 m du coin de la fosse (palier bas).
-    expect(lignes(facades.flatMap((f) => f.prochesFosse))).toEqual(["EX118-rdc-doors-12 · EX118-rdc-EXT-1 · EX118-RAMP · 0.539"]);
+    expect(lignes(facades.flatMap((f) => f.prochesFosse ?? []))).toEqual(["EX118-rdc-doors-12 · EX118-rdc-EXT-1 · EX118-RAMP · 0.539"]);
     // Les positions de la révision 1 sont copiées telles quelles (aucune correction dans ce lot).
     const portes = (fd: unknown) => (fd as { levels: { rdc: { doors: { id: string; hostWallId: string; t: number }[]; windows: { id: string; hostWallId: string; t: number }[] } } }).levels.rdc;
     for (const id of ["EX118-rdc-doors-11", "EX118-rdc-doors-12"]) {
@@ -187,11 +222,57 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     [p12.t, f6.t] = [f6.t, p12.t];
     const avant = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: copie }).niveaux.flatMap((n) => n.rapport.facade?.conflitsRampe ?? []);
     expect(lignes(avant)).toEqual(["EX118-rdc-doors-12 · EX118-rdc-EXT-1 · EX118-RAMP · 0.355"]);
-    // Sans rampe déclarée, ni conflit ni information.
-    const sansRampe = structuredClone(corpus.domains.floorDesign) as unknown as { meta: Record<string, unknown> };
-    delete sansRampe.meta["basementAccess"];
-    const sans = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: sansRampe }).niveaux.flatMap((n) => n.rapport.facade ? [n.rapport.facade] : []);
-    expect(sans.flatMap((f) => [...f.conflitsRampe, ...f.prochesFosse])).toEqual([]);
+  });
+
+  it("contrôle rampe non fait : « non évalué » avec son motif, jamais « aucun conflit »", () => {
+    const avec = (change: (acces: Record<string, unknown>, meta: Record<string, unknown>) => void) => {
+      const fd = structuredClone(corpus.domains.floorDesign) as unknown as { meta: Record<string, unknown> };
+      change(fd.meta["basementAccess"] as Record<string, unknown>, fd.meta);
+      return convertirExempleP118({ levels: corpus.domains.levels, floorDesign: fd });
+    };
+    const nonEvalue = (motif: string) => ({ etat: "non-evalue", motif });
+    const cas: [string, (a: Record<string, unknown>, m: Record<string, unknown>) => void][] = [
+      ["acces-sous-sol-absent", (_a, m) => { delete m["basementAccess"]; }],
+      ["identifiant-absent", (a) => { delete a["id"]; }],
+      ["cote-depart-absente", (a) => { delete a["startLevelM"]; }],
+      ["tremie-absente", (a) => { delete a["excavationNative"]; }],
+      ["tremie-illisible", (a) => { a["excavationNative"] = [[0, 0], [1, 0]]; }],
+    ];
+    for (const [motif, change] of cas) {
+      const conversion = avec(change);
+      for (const n of conversion.niveaux) {
+        const f = n.rapport.facade;
+        if (!f) continue;
+        expect(f.rampe, `${motif} · ${n.niveauId}`).toEqual(nonEvalue(motif));
+        expect(f.conflitsRampe).toBeNull();
+        expect(f.prochesFosse).toBeNull();
+      }
+    }
+  });
+
+  it("contrôle rampe : altitude de départ comparée avec une tolérance déclarée (1 cm)", () => {
+    expect(TOLERANCE_ALTITUDE_RAMPE_P118).toBe(0.01);
+    const avec = (startLevelM: number, echange = false) => {
+      const fd = structuredClone(corpus.domains.floorDesign) as unknown as { meta: Record<string, Record<string, unknown>>; levels: { rdc: { doors: { id: string; t: number }[]; windows: { id: string; t: number }[] } } };
+      fd.meta["basementAccess"]!["startLevelM"] = startLevelM;
+      if (echange) {
+        const p12 = fd.levels.rdc.doors.find((d) => d.id === "EX118-rdc-doors-12")!, f6 = fd.levels.rdc.windows.find((d) => d.id === "EX118-rdc-windows-6")!;
+        [p12.t, f6.t] = [f6.t, p12.t];
+      }
+      return convertirExempleP118({ levels: corpus.domains.levels, floorDesign: fd });
+    };
+    // Cote arrondie (écart de 1e-9 m, puis de 9 mm) : le rez reste le niveau de départ, le conflit reste vu.
+    for (const ecart of [1e-9, -1e-9, 0.009]) {
+      const c = avec(ecart, true);
+      expect(etats(c)["rdc"], String(ecart)).toBe("controle");
+      expect(c.niveaux.flatMap((n) => n.rapport.facade?.conflitsRampe ?? []).map((x) => x.baieId)).toEqual(["EX118-rdc-doors-12"]);
+    }
+    // Cote sans niveau correspondant (au-delà de la tolérance) : aucun niveau contrôlé, rien n'est affirmé.
+    for (const ecart of [0.011, 1]) {
+      const c = avec(ecart, true);
+      expect(Object.values(etats(c)).every((e) => e === "autre-niveau"), String(ecart)).toBe(true);
+      expect(c.niveaux.every((n) => !n.rapport.facade || (n.rapport.facade.conflitsRampe === null && n.rapport.facade.prochesFosse === null))).toBe(true);
+    }
   });
 
   it("extrait de la note de projet versé au dépôt : le 1 cm, le projet retenu et sa révision 1, sans donnée de site ni nom de personne", () => {
