@@ -12,7 +12,7 @@ export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
 /** Motifs qui expliquent une quantité absente ; un chevauchement ou une grandeur absente se dit par `motif`. */
-const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus", "corps-superposes", "plaque-non-horizontale",
+const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus", "corps-superposes", "plaque-non-horizontale", "mur-non-plan", "raccord-non-resolu",
   "orientation-incoherente", "relation-coques-non-qualifiee"] as const;
 type MotifQuantiteContractuelle = typeof MOTIFS_CONTRACTUELS[number];
 const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[]): MotifQuantiteContractuelle[] =>
@@ -63,6 +63,9 @@ const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unit
 /** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
 export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
   (portee === "metres" || portee === "metre-classe") && regleSurface !== REGLE_SURFACE && postes.some(p => p.unite === "m²" && p.quantite !== null);
+/** Une publication garde le seuil de baies avec lequel elle a été calculée ; elle le signale quand la Planche en utilise un autre. */
+export const seuilBaiesDifferent = (portee: PorteeChiffrage, regleSurface: number | undefined, seuil: number | null | undefined, courant: number | null, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
+  (portee === "metres" || portee === "metre-classe") && regleSurface === REGLE_SURFACE && (seuil ?? null) !== courant && postes.some(p => p.unite === "m²" && p.quantite !== null);
 /** null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet). */
 export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): readonly LigneChiffrable[] | null {
   if (portee === "metre-classe") {

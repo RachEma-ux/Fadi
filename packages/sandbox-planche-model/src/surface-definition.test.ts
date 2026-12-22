@@ -102,14 +102,14 @@ describe("surface par définition", () => {
     }
   });
 
-  it("menuiserie : la baie, largeur × hauteur ; mur : jamais une surface sans qualification", () => {
+  it("menuiserie : la baie, largeur × hauteur ; mur : une face, 5 × 2,7 m, baie déduite", () => {
     const w = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)]], { epaisseur: 0.3, hauteur: 2.7, reference: "axe" }));
     const id = w.ids[0]!;
     const b = ok(poserBaie(w.modele, id, { genre: "fenetre", distance: 1, largeur: 1, hauteur: 1.25, allege: 0.95, vantaux: 1, main: "gauche", cote: "gauche" }));
     const m = ok(poserMenuiserie(b.modele, id, b.id, { dormant: 0.07, profondeur: 0.07, ouvrant: 0.06, vitrage: 0.024,
       seuil: 0.02, pose: "tableau", decalage: 0.1, colonnes: 2, rangees: 3, petitBois: 0.03 })).modele;
     expect(surface(m, Object.values(m.annotations!.menuiseriesGenerees!)[0]!.occurrence)).toEqual({ quantite: 1.25 });
-    expect(surface(m, m.annotations!.murs![id]!.occurrence)).toEqual({ quantite: null, motif: "surface-mur-non-qualifiee" });
+    expect(surface(m, m.annotations!.murs![id]!.occurrence).quantite).toBeCloseTo(13.5 - 1.25, 9);
   });
 
   it("solide sans classe : aucune surface définie, sa somme des faces ne se chiffre pas", () => {
@@ -170,10 +170,15 @@ describe("surface d'un objet importé d'IFC", () => {
     expect(surface(m, id)).toEqual(attendu === null ? { quantite: null, motif: "corps-superposes" } : { quantite: attendu, surImport: true });
   });
 
-  it.each([["IfcWall", "surface-mur-non-qualifiee"], ["IfcStair", "definition-absente"], ["IfcColumn", "definition-absente"],
+  it.each([["IfcStair", "definition-absente"], ["IfcColumn", "definition-absente"],
     ["IfcBuildingElementProxy", "definition-absente"], ["IfcDoor", "definition-absente"]])("%s sans définition : %s", (classe, motif) => {
     const g = boite(modeleVide(), 1, 0.2, 2);
     expect(surface(importe(classe, g.modele, g.occurrence), g.occurrence)).toEqual({ quantite: null, motif });
+  });
+
+  it("IfcWall sans constat d'import : ses ouvertures ne sont pas attestées", () => {
+    const g = boite(modeleVide(), 1, 0.2, 2);
+    expect(surface(importe("IfcWall", g.modele, g.occurrence), g.occurrence)).toEqual({ quantite: null, motif: "vides-non-lus", mur: null });
   });
 });
 

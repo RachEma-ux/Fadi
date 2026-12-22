@@ -42,6 +42,8 @@ type PublicationCsv = {
   readonly devise: string; readonly date: string; readonly calcul: EstimationChiffrage;
   /** Règle de surface de la publication ; absente avant les surfaces par définition. */
   readonly regleSurface?: number;
+  /** Seuil des baies de la publication (m²) ; `null` = toutes déduites ; absent avant la surface des murs. */
+  readonly seuilBaies?: number | null;
 };
 // Les champs décimaux et les champs texte restent distincts ; seul un texte pouvant être lu comme une formule est neutralisé.
 export const celluleTexteCsvChiffrage = (champ: string) => /^[\s\u0000-\u001f\uFEFF]*[=+\-@＝＋－＠]/u.test(champ) || /^[\t\r\n]/.test(champ) ? "'" + champ : champ;
@@ -49,7 +51,7 @@ const decimalCsv = (v: string | null) => v?.includes(".") ? v.replace(/0+$/, "")
 const ligne = (champs: readonly (string | null)[]) => champs.map(c => '"' + (c ?? "").replaceAll('"', '""') + '"').join(";");
 const entete = ["schema", "estimatif", "bordereau_revision", "bordereau_sha256", "date_source", "devise", "portee", "ordre",
   "origine", "libelle", "lot", "unite", "quantite", "code", "prix_unitaire", "source_prix", "montant", "motif_non_evalue",
-  "coefficient", "motif_coefficient", "sous_total_evalue", "total_evalue", "couverture_evalues", "couverture_nombre", "etat_total"];
+  "coefficient", "motif_coefficient", "sous_total_evalue", "total_evalue", "couverture_evalues", "couverture_nombre", "etat_total", "seuil_baies_m2"];
 /** Export projet d'une publication : jamais d'identifiant de Planche, de variante ou de source native privée. */
 export function csvChiffragePublication(x: PublicationCsv): string {
   const c = x.calcul;
@@ -60,5 +62,6 @@ export function csvChiffragePublication(x: PublicationCsv): string {
     decimalCsv(p.prixUnitaire), p.sourcePrix === null ? null : celluleTexteCsvChiffrage(p.sourcePrix), decimalCsv(p.montant), p.motifsQuantite?.length ? p.motifsQuantite.join(" / ") : p.motif,
     decimalCsv(c.coefficient?.valeur ?? null), c.coefficient ? celluleTexteCsvChiffrage(c.coefficient.motif) : null,
     decimalCsv(c.sousTotal), decimalCsv(c.total), String(c.evalues), String(c.nombre), (c.evalues === 0 ? "non_evalue" : c.evalues < c.nombre ? "partiel" : "complet") + regle,
+    x.seuilBaies === undefined ? null : x.seuilBaies === null ? "aucun" : String(x.seuilBaies),
   ]))].join("\r\n") + "\r\n";
 }

@@ -17,6 +17,7 @@
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
+import { constaterMur, estClasseMur, JEU_MUR, lecteurMurs, volumeFaces, type MurDeclare } from "./surface-mur.js";
 import { CLASSES_PLAQUES_IFC, VIDES_IFC_LUS } from "./surface-definition.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
@@ -107,6 +108,8 @@ export interface ObjetIfcStructure {
   readonly decoupesNonFaites?: number;
   /** Corps lu en entier et tous ses vides percés : sa surface peut être calculée. Absent = non prouvé. */
   readonly videsLus?: true;
+  /** Mur : volume ôté par chaque ouverture (m³, `null` = inconnu), `IsExternal`, et ce que notre export en a déclaré. */
+  readonly mur?: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare };
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
   readonly escalier?: PieceEscalierLue;
   readonly baie?: BaieLueIfc;
@@ -594,9 +597,48 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   let decoupesFaites = 0;
   const videsPerces = new Set<number>();
 
+  /** Jeux qui parlent d'un mur, `Pset_WallCommon` et le nôtre : posés sur l'objet, sinon sur son type. */
+  function lireJeuxMurs(): (id: number) => { readonly exterieur?: boolean; readonly declare?: MurDeclare } {
+    type Lu = { exterieur?: boolean; declare?: MurDeclare };
+    const jeuxLus = new Map<number, Lu>();
+    const lireJeu = (id: number): Lu => {
+      const deja = jeuxLus.get(id);
+      if (deja) return deja;
+      const r: Lu = {}, ps = get(id), nom = ps?.type === "IFCPROPERTYSET" ? texteDe(ps.args[2]) : null;
+      if (ps && (nom?.toLowerCase() === "pset_wallcommon" || nom === JEU_MUR)) {
+        const v = new Map(refsDe(ps.args[4]).flatMap((x) => { const p = get(x); return p?.type === "IFCPROPERTYSINGLEVALUE" ? [[texteDe(p.args[0]) ?? "", p.args[2] ?? null] as const] : []; }));
+        if (nom !== JEU_MUR) {
+          const x = [...v].find(([k]) => k.toLowerCase() === "isexternal")?.[1];
+          const b = enumDe(typeof x === "object" && x !== null && "type" in x ? x.valeur : x);
+          // « Inconnu » (.U.) reste non précisé.
+          if (b === "T" || b === "F") r.exterieur = b === "T";
+        } else if (echelle === 1) {
+          const surface = nombreDe(v.get("SurfaceNette")), volume = nombreDe(v.get("VolumeNet")), sansMesure = nombreDe(v.get("BaiesSansMesure"));
+          const baies = (texteDe(v.get("SurfacesBaies")) ?? "").split(";").filter((x) => x).map(Number);
+          if (surface && volume && surface > 0 && volume > 0 && sansMesure !== null && sansMesure >= 0 && Number.isSafeInteger(sansMesure) && baies.every((x) => Number.isFinite(x) && x > 0)) r.declare = { surface, volume, baies, sansMesure };
+        }
+      }
+      jeuxLus.set(id, r);
+      return r;
+    };
+    const propres = new Map<number, Lu>(), types = new Map<number, Lu>();
+    for (const r of parType("IFCRELDEFINESBYPROPERTIES")) {
+      const j = refDe(r.args[5]);
+      if (j === null) continue;
+      const lu = lireJeu(j);
+      if (lu.exterieur !== undefined || lu.declare) for (const x of refsDe(r.args[4])) propres.set(x, { ...propres.get(x), ...lu });
+    }
+    for (const r of parType("IFCRELDEFINESBYTYPE")) {
+      const lu = refsDe(get(refDe(r.args[5]))?.args[5]).map(lireJeu).find((x) => x.exterieur !== undefined);
+      if (lu) for (const x of refsDe(r.args[4])) types.set(x, { exterieur: lu.exterieur! });
+    }
+    return (id) => ({ ...types.get(id), ...propres.get(id) });
+  }
+
   // Objets.
   const origineDe = origineIfcDe(E, (a) => { const r = refDe(a); return r === null ? refsDe(a) : [r]; });
   const baiesImportees = releverBaiesIfc(f);
+  const murDit = lireJeuxMurs();
   const objets: ObjetIfcStructure[] = [];
   const entitesLues: number[] = [];
   const nonLus: Record<string, number> = {};
@@ -620,7 +662,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     decoupesFaites += percees;
     const enEntier = !illisible;
     const motifs = refus;
-    const { corps, percees: perces, dejaPercees } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
+    const { corps, percees: perces, dejaPercees, retires } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
     decoupesFaites += perces.length;
     for (const id of [...perces, ...dejaPercees]) videsPerces.add(id);
     const nonFaites = [...motifs.values()].reduce((s, n) => s + n, 0);
@@ -629,6 +671,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : enEntier ? { videsLus: true as const } : {}),
+      ...(estClasseMur(classe) ? { mur: { retires: [...perces.map((id) => retires.get(id) || null), ...dejaPercees.map(() => null)], ...murDit(e.id) } } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
@@ -791,6 +834,12 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   r.occurrences.forEach((id, i) => {
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
     if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], decoupesNonFaites: vides } } };
+  });
+  // Un mur lu et percé en entier : sa surface, ses baies et `IsExternal`, constatés sur la forme posée. Sinon, rien n'est
+  // attesté et sa surface reste non évaluée.
+  r.occurrences.forEach((id, i) => {
+    const o = paires[i]?.objet, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (o?.mur && o.videsLus && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], mur: constaterMur(modele, d, o.mur) } } };
   });
   // Une plaque dont le corps et les vides sont lus en entier l'atteste : sans quoi sa surface reste non évaluée.
   r.occurrences.forEach((id, i) => {
@@ -1686,6 +1735,24 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-extension|${id}|${x.extension}`)}',${hist},$,$,(#${p}),#${jeu})`);
       jeuxProprietes++;
     }
+  }
+  // Chaque mur mesuré déclare sa surface, ses baies et le volume qui les prouve : un réimport retrouve le même chiffre,
+  // même en plusieurs pans ou en couches. `IsExternal` lu à l'import revient dans son jeu normalisé.
+  const mesurer = lecteurMurs(m);
+  for (const [id, p] of produits) {
+    const o = m.racine.occurrences[id]!, d = m.definitions[o.definition]!, w = mesurer(o, o.transformation);
+    if (typeof w === "string") continue;
+    const jeux = jeuxProprietesDe(m, d.id);
+    const poserJeu = (nom: string, vs: readonly (readonly [string, string])[]) => {
+      if (jeux.some((j) => j.nom.toLowerCase() === nom.toLowerCase())) return;
+      const refs = vs.map(([k, v]) => `#${e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(k)},$,${v},$)`)}`);
+      const jeu = e(`IFCPROPERTYSET('${guidIfc(`mur|${id}|${nom}`)}',${hist},${chaineIfc(nom)},$,(${refs.join(",")}))`);
+      e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-mur|${id}|${nom}`)}',${hist},$,$,(#${p}),#${jeu})`);
+      jeuxProprietes++;
+    };
+    poserJeu(JEU_MUR, [["SurfaceNette", `IFCAREAMEASURE(${reel(w.nette)})`], ["VolumeNet", `IFCVOLUMEMEASURE(${reel(volumeFaces(m, d))})`],
+      ["SurfacesBaies", `IFCTEXT(${chaineIfc(w.baies.map((b) => String(Math.round(b * 1e6) / 1e6)).join(";"))})`], ["BaiesSansMesure", `IFCINTEGER(${w.sansMesure})`]]);
+    if (w.exterieur !== null) poserJeu("Pset_WallCommon", [["IsExternal", `IFCBOOLEAN(.${w.exterieur ? "T" : "F"}.)`]]);
   }
   // Q14 : chaque toiture native intacte déclare son identité et ses paramètres (Fadi_Toiture) ; une toiture retouchée à la
   // main n'en déclare aucun (ses paramètres ne décrivent plus sa géométrie).

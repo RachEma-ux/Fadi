@@ -30,5 +30,9 @@ it("P.118 exportée puis importée : dalles, portes et fenêtres retrouvent la s
     expect(total(classe)).toBeCloseTo(baies(famille), 6);
   }
   // Aucune surface inventée pour les classes sans définition.
-  for (const classe of ["IfcWall", "IfcColumn", "IfcStair", "IfcBuildingElementProxy"]) expect(new Set(surfaces.get(classe)), classe).toEqual(new Set([null]));
+  for (const classe of ["IfcColumn", "IfcStair", "IfcBuildingElementProxy"]) expect(new Set(surfaces.get(classe)), classe).toEqual(new Set([null]));
+  // Lus ici sans moteur booléen : un mur dont une ouverture n'est pas percée reste sans surface, les murs pleins en ont une
+  // (les 220 murs percés : `planche-murs-p118.test.ts`, côté web).
+  const murs = surfaces.get("IfcWall")!, perces = murs.filter((x) => x === null).length;
+  expect([murs.length, perces]).toEqual([220, 93]);
 }, 300_000);

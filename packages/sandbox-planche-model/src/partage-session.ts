@@ -1,3 +1,4 @@
+import { estFicheMurIfc } from "./surface-mur.js";
 import { ranger } from "./cles-reservees.js";
 import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
@@ -197,7 +198,8 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
         const s = separerJeux(classeSure(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         ranger(partage, extension, cle, retenues ? s.partage : valeur);
         if (retenues) ranger(reserve, extension, cle, s.reserve);
-      } else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      } else if (cle === "mur") ranger(estFicheMurIfc(valeur) ? partage : reserve, extension, cle, valeur);
+      else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
       else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
       continue;
     }

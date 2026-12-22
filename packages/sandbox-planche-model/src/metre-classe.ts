@@ -2,6 +2,7 @@
 import { ANNOTATIONS_VIDES } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import type { MotifSurface } from "./surface-definition.js";
+import { bilanMurs, estClasseMur, type BilanMurs, type DetailMur } from "./surface-mur.js";
 import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
@@ -32,7 +33,11 @@ export interface ClassementMetre {
   readonly categories: readonly CategorieMetreClasse[];
   readonly regles: readonly RegleMetreClasse[];
   readonly affectations: readonly AffectationMetreClasse[];
+  /** Saisie du métreur (m²) : une baie de mur plus petite n'est pas déduite. Absent = toutes les baies sont déduites. */
+  readonly seuilBaies?: number;
 }
+/** Un seuil est un nombre de m² positif ; au-delà de cette taille, ce n'est plus une baie. */
+export const estSeuilBaies = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1000;
 
 const VIDE: ClassementMetre = Object.freeze({
   version: 1, categories: Object.freeze([]), regles: Object.freeze([]), affectations: Object.freeze([]),
@@ -47,7 +52,8 @@ const ferme = (v: Record<string, unknown>, cles: readonly string[]): boolean =>
 const normaliser = (v: string): string => v.normalize("NFKC").trim().toLowerCase();
 
 export function estClassementMetre(v: unknown): v is ClassementMetre {
-  if (!objet(v) || v.version !== 1 || !ferme(v, ["version", "categories", "regles", "affectations"])) return false;
+  if (!objet(v) || v.version !== 1 || !ferme(v, ["version", "categories", "regles", "affectations", "seuilBaies"])) return false;
+  if (v.seuilBaies !== undefined && !estSeuilBaies(v.seuilBaies)) return false;
   if (!Array.isArray(v.categories) || v.categories.length > 500 ||
       !Array.isArray(v.regles) || v.regles.length > 500 ||
       !Array.isArray(v.affectations) || v.affectations.length > 10_000) return false;
@@ -96,8 +102,15 @@ export function ecrireClassementMetre(m: Modele, valeur: unknown): Modele | null
     categories: Object.freeze(valeur.categories.map(c => Object.freeze({ ...c }))),
     regles: Object.freeze(valeur.regles.map(r => Object.freeze({ ...r }))),
     affectations: Object.freeze(valeur.affectations.map(a => Object.freeze({ ...a, chemin: Object.freeze([...a.chemin]) }))),
+    ...(valeur.seuilBaies === undefined ? {} : { seuilBaies: valeur.seuilBaies }),
   });
   return { ...m, annotations: { ...(m.annotations ?? ANNOTATIONS_VIDES), classementMetre: classement } };
+}
+
+/** Change le seuil des baies ; `null` : toutes les baies sont déduites. */
+export function definirSeuilBaies(m: Modele, seuil: number | null): Modele | null {
+  const { seuilBaies: _ancien, ...reste } = classementMetre(m);
+  return ecrireClassementMetre(m, { ...reste, ...(seuil === null ? {} : { seuilBaies: seuil }) });
 }
 
 const cleChemin = (c: readonly Id[]): string => JSON.stringify(c);
@@ -192,14 +205,18 @@ export interface QuantiteMetreClasse {
   readonly toutesFaces?: number;
   /** En m² : la surface est calculée sur un objet importé d'IFC. Son identité prouve l'origine, pas la justesse. */
   readonly surImport?: true;
+  /** Mur entier ; `null` : sa surface n'est pas évaluée. */
+  readonly mur?: DetailMur | null;
 }
 const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
-const estMurIfc = (classe: string | undefined) => classe !== undefined && /^IfcWall/.test(classe);
 /** Surface d'un objet selon sa définition : jamais la somme de ses faces. */
-export function surfaceClassee(o: MesureOccurrenceClassee): { readonly quantite: number | null; readonly motif?: MotifQuantiteClassee; readonly surImport?: true } {
-  if (o.surfaceMurNonQualifiee || estMurIfc(o.importeIfc)) return { quantite: null, motif: "surface-mur-non-qualifiee" };
-  if (!o.nombreFaces) return { quantite: null, motif: "grandeur-absente" };
+export function surfaceClassee(o: MesureOccurrenceClassee): { readonly quantite: number | null; readonly motif?: MotifQuantiteClassee; readonly surImport?: true; readonly mur?: DetailMur | null } {
   const s = o.surfaceDefinie;
+  if (o.mur) return s.surface === null ? { quantite: null, motif: s.motif, mur: null }
+    : { quantite: s.surface, mur: s.mur ?? null, ...(o.importeIfc ? { surImport: true as const } : {}) };
+  // Couche seule ou groupe qui contient un mur : aucune des deux n'est la surface d'un mur.
+  if (o.surfaceMurNonQualifiee || estClasseMur(o.importeIfc)) return { quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (!o.nombreFaces) return { quantite: null, motif: "grandeur-absente" };
   if (s.surface === null) return { quantite: null, motif: s.motif };
   // L'identité IFC atteste l'origine de l'objet importé ; un groupe sans origine reste sans surface.
   if (o.importeIfc) return { quantite: s.surface, surImport: true };
@@ -245,6 +262,8 @@ export interface LigneMetreClasse {
   readonly categorie: CategorieMetreClasse;
   readonly objets: readonly QuantiteMetreClasse[];
   readonly couverture: CouvertureMetreClasse;
+  /** Catégorie en m² qui contient des murs. */
+  readonly murs?: BilanMurs;
 }
 export type RapportMetreClasse =
   | { readonly ok: false; readonly motif: "budget_metres_depasse" | "profondeur_metres_depassee" }
@@ -252,7 +271,9 @@ export type RapportMetreClasse =
     readonly ok: true;
     readonly lots: readonly { readonly lot: string; readonly lignes: readonly LigneMetreClasse[]; readonly sousTotaux: readonly CouvertureMetreClasse[] }[];
     readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[];
-      /** Objets non classés sans surface, comptés par motif ; absent quand il n'y en a pas. */
+      /** Murs non classés, avec leurs motifs à eux ; absent quand il n'y en a pas. */
+      readonly murs?: BilanMurs;
+      /** Autres objets non classés sans surface, comptés par motif ; absent quand il n'y en a pas. */
       readonly sansSurface?: readonly { readonly motif: MotifQuantiteClassee; readonly n: number }[] };
     readonly orphelins: readonly (readonly Id[])[];
     readonly geometrieNue: boolean;
@@ -305,7 +326,8 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
     const cle = normaliser(categorie.lot);
     const lot = parLot.get(cle) ?? { lot: categorie.lot.trim(), lignes: [] };
     const ligne = (parCategorie.get(categorie.id) ?? []).sort((a,b) => ordre(cleChemin(a.chemin), cleChemin(b.chemin)));
-    lot.lignes.push({ categorie, objets: ligne, couverture: couverture(categorie.unite, ligne) });
+    const murs = bilanMurs(ligne);
+    lot.lignes.push({ categorie, objets: ligne, couverture: couverture(categorie.unite, ligne), ...(murs ? { murs } : {}) });
     parLot.set(cle, lot);
   }
   const lots = [...parLot.values()].map(l => ({ ...l, sousTotaux: UNITES.flatMap(unite => {
@@ -319,14 +341,17 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
     return mesures.some(o => o.quantite !== null) ? [couverture(u, mesures)] : [];
   });
   const parMotif = new Map<MotifQuantiteClassee, number>();
+  const mursNC: ReturnType<typeof surfaceClassee>[] = [];
   for (const o of racinesNC) {
     if (o.nombreFaces === 0 || contientClasse.has(cleChemin(o.chemin))) continue;
-    const { motif } = surfaceClassee(o);
-    if (motif) parMotif.set(motif, (parMotif.get(motif) ?? 0) + 1);
+    const s = surfaceClassee(o), { motif } = s;
+    if (s.mur !== undefined) mursNC.push(s);
+    else if (motif) parMotif.set(motif, (parMotif.get(motif) ?? 0) + 1);
   }
+  const murs = bilanMurs(mursNC);
   const sansSurface = [...parMotif].map(([motif, n]) => ({ motif, n }));
   return {
-    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(sansSurface.length ? { sansSurface } : {}) },
+    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(murs ? { murs } : {}), ...(sansSurface.length ? { sansSurface } : {}) },
     orphelins: portee.portee === "tout" ? d.affectations.filter(a => a.orpheline || !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };

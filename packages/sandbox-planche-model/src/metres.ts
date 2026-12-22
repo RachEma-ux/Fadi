@@ -18,6 +18,7 @@
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
 import { definitionsNativesMurs } from "./provenance-mur.js";
+import { estClasseMur } from "./surface-mur.js";
 import { lecteurSurfaces, type SupportFaces, type SurfaceDefinie } from "./surface-definition.js";
 import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
@@ -598,6 +599,8 @@ export interface MesureOccurrenceClassee extends GrandeursMetre {
   readonly provenanceNonProuvee: boolean;
   /** Surface selon la définition de la classe ; `faces` reste la somme de toutes les faces. */
   readonly surfaceDefinie: SurfaceDefinie;
+  /** Mur entier, dessiné ou reçu : sa surface suit la règle des murs. */
+  readonly mur?: true;
   /** Classe IFC de l'objet importé dont la surface est calculée. */
   readonly importeIfc?: string;
   readonly orientationIncoherente: boolean;
@@ -694,7 +697,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
       surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, provenanceNonProuvee: s.provenanceNonProuvee,
-      surfaceDefinie: surfaceDe(o, g, s.support ?? null, Wo), ...(o.ifc && !g ? { importeIfc: o.ifc.classe } : {}),
+      surfaceDefinie: surfaceDe(o, g, s.support ?? null, Wo), ...(g === "mur" || (!g && estClasseMur(o.ifc?.classe)) ? { mur: true as const } : {}), ...(o.ifc && !g ? { importeIfc: o.ifc.classe } : {}),
       orientationIncoherente: !!s.acc.orientationIncoherente,
       relationCoquesNonQualifiee: !!s.acc.relationCoquesNonQualifiee,
       ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),

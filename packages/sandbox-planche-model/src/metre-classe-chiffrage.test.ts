@@ -87,9 +87,12 @@ it("exclut la surface sans preuve du mur 4 × 2,5 × 0,20 m, y compris les couch
     const copie = copier(r.modele, [mur.occurrence], v3(8, 0, 0)).modele;
     const alias = Object.keys(copie.racine.occurrences).find(id => id !== mur.occurrence)!;
     const cas: [Modele, string[]][] = [
-      [r.modele, [mur.occurrence]], [parent.modele, [parent.occurrence]], [copie, [alias]],
+      [parent.modele, [parent.occurrence]],
       ...Object.keys(contexte.occurrences).map((id): [Modele, string[]] => [r.modele, [mur.occurrence, id]]),
     ];
+    // Le mur entier et sa copie : une face, 4 × 2,5 m. Un groupe qui le contient ou une couche seule : toujours rien.
+    for (const [m, id] of [[r.modele, mur.occurrence], [copie, alias]] as const)
+      expect(Number(devisDuTemoin(classerPourChiffrage(m, [id], "m²"), "m²").postes[0]?.quantite)).toBeCloseTo(10, 9);
     for (const [m, chemin] of cas) {
       const classe = classerPourChiffrage(m, chemin, "m²");
       const rapport = calculerMetreClasse(classe, { portee: "tout" });

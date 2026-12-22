@@ -61,7 +61,9 @@ describe("(LOD-V) ouvertures percées", () => {
 
   it("l'ouverture change la forme du mur, jamais son identité ni son nom", () => {
     const [plein, perce] = [murDe(mur()), murDe(mur(PORTE))];
-    expect({ ...perce, positions: 0, triangles: 0 }).toEqual({ ...plein, positions: 0, triangles: 0 });
+    expect({ ...perce, positions: 0, triangles: 0, mur: 0 }).toEqual({ ...plein, positions: 0, triangles: 0, mur: 0 });
+    // Le volume ôté par l'ouverture suit le mur, pour sa surface : 1 × 2 × 0,2 m.
+    expect(perce.mur!.retires).toEqual([expect.closeTo(0.4, 6)]);
     expect(ligneMur(importer(mur(PORTE))).volume).toBeCloseTo(2, 6);
   });
 

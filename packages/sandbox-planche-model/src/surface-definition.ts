@@ -4,7 +4,9 @@
  * - dalle et toiture plate : une face, le dessus (contour moins trémies), jamais le dessous ni les rives ;
  * - toiture en pente posée par la Planche : surface rampante ;
  * - porte, fenêtre et menuiserie générée : leur baie, largeur × hauteur ;
- * - objet plan (toutes ses faces dans un même plan) : cette surface.
+ * - objet plan (toutes ses faces dans un même plan) : cette surface ;
+ * - mur : une face, au milieu de l'épaisseur, baies déduites (volume net ÷ épaisseur, soit la moyenne des deux grandes
+ *   faces) ; une baie plus petite que le seuil saisi avec le classement n'est pas déduite (`surface-mur.ts`).
  *
  * Deux faces d'un même plan ne s'additionnent que si elles ne se recouvrent pas : un objet importé peut porter deux corps
  * qui se chevauchent, ou le même corps écrit deux fois.
@@ -12,22 +14,24 @@
  * Toute autre classe n'a pas de surface définie : la ligne reste « non évaluée » avec son motif. La somme de toutes les
  * faces existe toujours (`GrandeursMetre.faces`), sous son nom, sans lien avec un prix.
  */
+import { classementMetre } from "./metre-classe.js";
 import { estRigide } from "./formats-3d.js";
 import { appliquer, IDENTITE, positionsFace, videsNonPercesDe, type Contexte, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { triangulerFaceControlee } from "./maillage.js";
 import { baieDeMenuiserie, menuiserieDeOccurrence } from "./menuiseries-generees.js";
 import { empreintesTopologiquesDe, estMatrice, longueursConservees } from "./qualification-baies-ifc.js";
+import { estClasseMur, lecteurMurs, surfaceMur, type DetailMur } from "./surface-mur.js";
 import { formeToitureConservee, surfaceRampante } from "./toitures.js";
 import { aireFaceMonde } from "./metres.js";
 import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
 
 /** Numéro de la règle : un chiffrage enregistré sans numéro, ou avec un autre, a été calculé sur une autre surface. */
-export const REGLE_SURFACE = 2;
+export const REGLE_SURFACE = 3;
 
-export type DefinitionSurface = "dessus" | "rampante" | "baie" | "plane";
-export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale";
+export type DefinitionSurface = "dessus" | "rampante" | "baie" | "plane" | "mur";
+export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale" | "mur-non-plan" | "raccord-non-resolu";
 export type SurfaceDefinie =
-  | { readonly surface: number; readonly definition: DefinitionSurface }
+  | { readonly surface: number; readonly definition: DefinitionSurface; readonly mur?: DetailMur }
   | { readonly surface: null; readonly motif: MotifSurface };
 
 /**
@@ -159,6 +163,8 @@ export interface SupportFaces { readonly contexte: Contexte; readonly monde: Mat
 /** Lecteur des surfaces définies d'un modèle ; les empreintes des baies importées ne se calculent qu'une fois. */
 export function lecteurSurfaces(m: Modele): (o: Occurrence, genre: string | undefined, support: SupportFaces | null, W: Matrice4) => SurfaceDefinie {
   let empreinte: ((definition: Id) => string | null) | undefined;
+  const mesurerMur = lecteurMurs(m);
+  const seuil = classementMetre(m).seuilBaies ?? null;
   // Une copie partage la définition de l'original sans son annotation : elle a la même surface que lui.
   let originaux: Map<Id, { readonly genre: string; readonly id: Id }> | undefined;
   const lireOriginaux = () => {
@@ -172,6 +178,13 @@ export function lecteurSurfaces(m: Modele): (o: Occurrence, genre: string | unde
     return r;
   };
   return (o, genreLu, support, W) => {
+    if (genreLu === "mur" || (!genreLu && estClasseMur(o.ifc?.classe))) {
+      const f = mesurerMur(o, W);
+      if (typeof f === "string") return { surface: null, motif: f };
+      const { surface, detail } = surfaceMur(f, seuil);
+      const d = definie(surface, "mur");
+      return d.surface === null ? d : { ...d, mur: detail };
+    }
     const original = genreLu ? undefined : (originaux ??= lireOriginaux()).get(o.definition);
     const genre = genreLu ?? original?.genre;
     const id = original?.id ?? o.id;
