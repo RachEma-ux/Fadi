@@ -1,6 +1,6 @@
 /** Rendu SVG d'une cote (planche 2D) : attaches, ligne de cote, traits obliques, valeur mesurée ou « à résoudre ». */
 import type { StudioDimension } from "@parcours/atelier-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 import { formaterMetres, traceCote, valeurCote } from "../geometrie-2d";
 import type { PropsElement } from "./formes";
 
@@ -25,7 +25,7 @@ export function Cote({ d, choisie, selectionnable, surSelection, versPlanche }: 
       <line className="studio-cote-trait" x1={g.b.x - t.x} y1={g.b.y - t.y} x2={g.b.x + t.x} y2={g.b.y + t.y} />
       {valeur === null
         ? <text x={g.texte.x} y={g.texte.y} transform={`rotate(${g.angle} ${g.texte.x} ${g.texte.y})`} data-studio-cote-texte>à résoudre</text>
-        : <text x={g.texte.x} y={g.texte.y} transform={`rotate(${g.angle} ${g.texte.x} ${g.texte.y})`} data-studio-cote-texte>{formaterMetres(valeur, LOCALE)}</text>}
+        : <text x={g.texte.x} y={g.texte.y} transform={`rotate(${g.angle} ${g.texte.x} ${g.texte.y})`} data-studio-cote-texte>{formaterMetres(valeur, NOMBRES)}</text>}
     </g>
   );
 }

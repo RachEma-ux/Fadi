@@ -42,7 +42,9 @@ import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
-export const LIMITE_PLANCHE = "8mb";
+export const LIMITE_PLANCHE = BORNES_PLANCHE_SERVEUR.octets;
+/** Un jalon porte le dessin entier en texte : chaque guillemet y compte double dans l'envoi. Le dessin garde sa limite. */
+const LIMITE_CORPS_JALON = 2 * LIMITE_PLANCHE + 1024;
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -63,6 +65,7 @@ const COLONNES = "id, nom, version, modifie_le, incarnation, taille";
 export const sandboxPlanchesRouter = Router();
 sandboxPlanchesRouter.use(requireAuth);
 sandboxPlanchesRouter.use(prive);
+sandboxPlanchesRouter.use("/:id/jalons/:jalon", express.json({ limit: LIMITE_CORPS_JALON }));
 sandboxPlanchesRouter.use(express.json({ limit: LIMITE_PLANCHE }));
 sandboxPlanchesRouter.use(sandboxEditionsFeuillesRouter);
 sandboxPlanchesRouter.use(emissionsC5);
@@ -228,6 +231,7 @@ sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
   const jalon = registre.jalons.find((j) => j.id === jalonId);
   if (!jalon) return void res.status(404).json({ error: "not_found", message: "Jalon absent du registre." });
   const contenu = (req.body as Record<string, unknown> | null)?.["contenu"];
+  if (typeof contenu === "string" && Buffer.byteLength(contenu) > LIMITE_PLANCHE) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
   const modele = typeof contenu === "string" ? lireContenuJalon(jalon, contenu) : null;
   if (typeof contenu !== "string" || !modele || !lireModelePlanche(modele)) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
   const r = await pool.query(

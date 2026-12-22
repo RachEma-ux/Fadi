@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -24,6 +24,7 @@ import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiec
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
+import { type Boite, type Marges, PROCHE_MINIMAL, cadrageSerre, planProche, pointsOuvrages, zoneLibre } from "./cadrage-ouvrages";
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
 import { type PileReperes, type RepereNiveau, type ZoneReperes, REPLI_MIN, choisirPile, placerReperes } from "./reperes-niveaux";
 import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, placerTriadeSansColonne, segmentsTriade } from "./triade";
@@ -216,6 +217,8 @@ export interface OptionsAffichage {
   readonly plansDeCoupe: boolean;
   readonly objetsMasques: boolean;
   readonly geometrieMasquee: boolean;
+  /** (P.118 bis) Étiquettes des locaux dans la vue ; décochée, elles la quittent, même celle du local choisi. */
+  readonly etiquettesLocaux: boolean;
   /** Objets O-5 : dans un groupe ou composant ouvert, le reste du modèle n'est pas rendu (au lieu d'être délavé). */
   readonly masquerReste: boolean;
   /** Objets O-5 : dans un composant ouvert, ses autres occurrences ne sont pas rendues. */
@@ -242,7 +245,7 @@ export interface OptionsAffichage {
 }
 /** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
 export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, etiquettesLocaux: true, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -501,14 +504,15 @@ export class VuePlanche {
   private readonly moteur: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly relief = new CalqueRelief(this.scene);
-  private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, 0.02, 20000);
+  private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, PROCHE_MINIMAL, 20000);
   /**
    * Cas 2, lot 8 (n° 12) : projection parallèle exacte. La caméra perspective reste le pilote (orbite, zoom, scènes,
    * échelle nominale) ; en projection parallèle, l'image, la visée et la projection à l'écran passent par cette caméra
    * orthographique, recalée à chaque usage sur la perspective (même position, même orientation, même demi-hauteur au plan
    * de la cible) : les parallèles restent parallèles, sans approximation.
    */
-  private readonly cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.02, 20000);
+  private readonly cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, PROCHE_MINIMAL, 20000);
+  private boiteDessin: { readonly geometrie: unknown; readonly boite: Boite | null } | null = null;
   private readonly cible = new THREE.Vector3(0, 0, 0);
   private readonly groupeModele = new THREE.Group();
   private readonly groupeSelection = new THREE.Group();
@@ -646,6 +650,7 @@ export class VuePlanche {
   /** (Cas 2, lot 1) Précision d'affichage (préférence de l'appareil) et séparateur décimal des cotes. */
   private precisionCotes = 2;
   private separateurCotes: "." | "," = ",";
+  private zeroCotes: ZeroProjet | undefined;
   /** Échelle (m par pixel) à laquelle les annotations ont été construites : extrémités et cotes courtes en dépendent. */
   private pasAnnotations = 0;
   private visiteActive = false;
@@ -1236,7 +1241,7 @@ export class VuePlanche {
    * posés (trait sombre, repère à côté) et aperçu de la trame de luminaires (bleu, rien n'est posé). Les symboles sont
    * dérivés du modèle par `symboleAppareil` ; la vue ne calcule rien. `null` efface.
    */
-  poserReseaux(d: { readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[]; /** (Lot 2) Chemins des câbles posés : le câble choisi en bleu, les autres en gris. */ readonly cables?: readonly { readonly chemin: readonly Vec3[]; readonly choisi: boolean }[] } | null): void {
+  poserReseaux(d: { readonly fluides?: readonly { couleur:string; lignes:readonly (readonly Vec3[])[] }[]; readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[]; /** (Lot 2) Chemins des câbles posés : le câble choisi en bleu, les autres en gris. */ readonly cables?: readonly { readonly chemin: readonly Vec3[]; readonly choisi: boolean }[] } | null): void {
     vider(this.groupeReseaux);
     for (const e of this.etiquettesReseaux) e.el.remove();
     this.etiquettesReseaux = [];
@@ -1255,6 +1260,7 @@ export class VuePlanche {
       };
       lignes(d.appareils.flatMap((a) => a.lignes), "#1f1f1f", "appareils", true);
       lignes(d.trame, "#2f6fed", "trame", false);
+      for (const f of d.fluides ?? []) lignes(f.lignes, f.couleur, "conduits", false);
       const cables = d.cables ?? [];
       if (cables.some((c) => !c.choisi)) lignes(cables.filter((c) => !c.choisi).map((c) => c.chemin), "#7c8b86", "cables", true);
       if (cables.some((c) => c.choisi)) lignes(cables.filter((c) => c.choisi).map((c) => c.chemin), "#2f6fed", "cable-choisi", false);
@@ -1302,7 +1308,7 @@ export class VuePlanche {
   }
 
   /** (F06, lot 3) Surligne les arêtes en défaut d'un solide par motif (repère monde) ; `null` efface le surlignage. */
-  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null): void {
+  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null, courante?: readonly [Vec3, Vec3]): void {
     vider(this.groupeSolide);
     if (d) {
       for (const motif of Object.keys(COULEURS_SOLIDE) as MotifSurlignageSolide[]) {
@@ -1318,7 +1324,20 @@ export class VuePlanche {
         this.groupeSolide.add(l);
       }
     }
+    if (courante) {
+      const geo = new THREE.BufferGeometry().setFromPoints(courante.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false }));
+      l.renderOrder = 5;
+      l.name = "defaut-volume-courant";
+      this.groupeSolide.add(l);
+    }
     this.rendre();
+  }
+
+  /** Coordonnées réellement posées dans le canevas (recette F04.3). */
+  defautVolumeCourantAffiche(): readonly number[] | null {
+    const ligne = this.groupeSolide.children.find(x => x.name === "defaut-volume-courant") as THREE.LineSegments | undefined;
+    return ligne ? Array.from(ligne.geometry.getAttribute("position").array) : null;
   }
 
   /** Nombre de segments surlignés par motif du diagnostic de solide (recette). */
@@ -1427,7 +1446,8 @@ export class VuePlanche {
     const L = 1000;
     const avant = new THREE.Vector3();
     this.camera.getWorldDirection(avant);
-    const marge = this.camera.near * 20;
+    // Plan avant proche de l'œil : 40 cm au moins ; de loin, juste après lui.
+    const marge = Math.max(PROCHE_MINIMAL * 20, this.camera.near * 2);
     const profondeur0 = new THREE.Vector3().sub(this.camera.position).dot(avant);
     const pas = this.metresParPixel(new THREE.Vector3());
     for (const { ligne, direction } of this.demiAxes) {
@@ -2787,10 +2807,10 @@ export class VuePlanche {
       if (baliseMasquee(modele, c.balise)) continue;
       const cotes = c.genre === "lineaire" || c.genre === "pente" ? c.sommets ?? [] : c.genre === "niveau" && c.sommet ? [c.sommet] : [];
       if (!coteAffichee(affiche!, c.chemin, cotes)) continue;
-      const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes);
+      const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes, undefined, this.zeroCotes);
       if (!d) continue;
       const vraie = reel.annotations?.cotes[c.id];
-      const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes) ?? d;
+      const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes, undefined, this.zeroCotes) ?? d;
       const groupe = etages ? groupeDeLaCote(etages, eclate!.etat, c.id) ?? undefined : undefined;
       const debut = this.groupeAnnotations.children.length;
       const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
@@ -2848,7 +2868,7 @@ export class VuePlanche {
       }
     }
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
-    for (const l of tableauLocauxGarde(modele).lignes) {
+    for (const l of this.options.etiquettesLocaux ? tableauLocauxGarde(modele).lignes : []) {
       if (l.centre === null || l.surface === null) continue;
       // Étage pris : seuls ses libellés s'affichent.
       const groupe = etages?.locaux.get(l.local.id);
@@ -3124,6 +3144,8 @@ export class VuePlanche {
     el.title = titre;
     el.setAttribute("role", "button");
     el.setAttribute("aria-label", titre);
+    // Titre déjà dans la langue de l'écran, avec le nom saisi de la vue : jamais retraduit.
+    el.setAttribute("translate", "no");
     this.etiquettesDom.append(el);
     const entree: { el: HTMLDivElement; point: Vec3 } = { el, point };
     this.stationsVol.push(entree);
@@ -3802,6 +3824,7 @@ export class VuePlanche {
     this.demande = requestAnimationFrame(() => {
       this.demande = 0;
       this.camera.updateMatrixWorld();
+      this.ajusterProche();
       this.ajusterAxes();
       this.eclairerDepuisCamera();
       this.jugerEtiquettes();
@@ -3914,6 +3937,17 @@ export class VuePlanche {
     if (Math.abs(pas / this.pasAnnotations - 1) < 0.2) return;
     this.majAnnotations(m, this.cleSelection ? this.cleSelection.split("|") : []);
     this.rendre();
+  }
+
+  /** ±0,00 du projet (hors du modèle) : les cotes d'altitude posées à la main le lisent. */
+  majZeroCotes(zero: ZeroProjet): void {
+    const z = this.zeroCotes;
+    if (z && z.altitude === zero.altitude && z.systemeVertical === zero.systemeVertical && z.statut === zero.statut) return;
+    this.zeroCotes = zero;
+    if (this.modele) {
+      this.majAnnotations(this.modele, this.cleSelection ? this.cleSelection.split("|") : []);
+      this.rendre();
+    }
   }
 
   /** (Cas 2, lot 1) Précision d'affichage et séparateur des valeurs de cote. */
@@ -4073,8 +4107,18 @@ export class VuePlanche {
     return d * Math.tan((this.camera.fov * Math.PI) / 360);
   }
 
+  /** Plan avant de la caméra réglé sur la distance au dessin : sans cela, vus de loin, les traits passent à travers les dalles. */
+  private ajusterProche(): void {
+    if (this.boiteDessin?.geometrie !== this.geometrie) this.boiteDessin = { geometrie: this.geometrie, boite: this.emprise() };
+    const proche = planProche(this.camera.position, this.boiteDessin.boite);
+    if (this.camera.near === proche) return;
+    this.camera.near = proche;
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Caméra du rendu et de la visée : la perspective, ou en projection parallèle l'orthographique recalée sur elle. */
   private cameraRendue(): THREE.Camera {
+    this.ajusterProche();
     if (!this.projectionParallele) return this.camera;
     const c = this.camera;
     const o = this.cameraOrtho;
@@ -4083,7 +4127,7 @@ export class VuePlanche {
     o.bottom = -demi;
     o.left = -demi * c.aspect;
     o.right = demi * c.aspect;
-    o.near = c.near;
+    o.near = PROCHE_MINIMAL;
     o.far = c.far;
     c.updateMatrixWorld();
     o.position.copy(c.position);
@@ -4252,6 +4296,42 @@ export class VuePlanche {
     this.camera.updateMatrixWorld();
     this.panoramique((marges.gauche - marges.droite) / 2, (marges.haut - marges.bas) / 2);
     this.rendre();
+  }
+
+  /** Points des ouvrages dessinés (ce qui a de la hauteur) ; vide si le dessin est entièrement à plat. */
+  pointsOuvrages(): Vec3[] {
+    return pointsOuvrages(this.geometrie.aretes);
+  }
+
+  /** Cadre au plus serré des points dans la zone libre, sans tourner la caméra ; un vingtième de la zone reste libre de chaque côté. */
+  cadrerPoints(points: readonly Vec3[], marges: Marges): void {
+    if (!this.cible.distanceToSquared(this.camera.position)) return;
+    this.camera.updateMatrixWorld();
+    const [droite, haut, arriere] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.camera.matrixWorld.extractBasis(droite, haut, arriere);
+    const avant = arriere.negate();
+    const tv = Math.tan((this.camera.fov * Math.PI) / 360);
+    const th = tv * this.camera.aspect;
+    const [l, h] = [Math.max(1, this.largeur), Math.max(1, this.hauteur)];
+    const [gl, dl] = zoneLibre(marges.gauche, marges.droite, l);
+    const [hl, bl] = zoneLibre(marges.haut, marges.bas, h);
+    const vue = cadrageSerre(points, { droite, haut, avant }, { gauche: gl * th, droite: dl * th, haut: hl * tv, bas: bl * tv });
+    if (!vue) return;
+    this.camera.position.set(vue.oeil.x, vue.oeil.y, vue.oeil.z);
+    this.cible.copy(this.camera.position).addScaledVector(avant, vue.profondeur);
+    this.camera.lookAt(this.cible);
+    this.camera.updateMatrixWorld();
+    this.rendre();
+  }
+
+  /** Tous les points sont dans la vue, hors `marges`, et occupent au moins la moitié de la zone libre dans un sens. */
+  pointsCadres(points: readonly Vec3[], marges: Marges): boolean {
+    const ecran = points.map((p) => this.versEcran(p));
+    if (ecran.some((c) => c === null)) return false;
+    let [g, d, h, b] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const c of ecran) [g, d, h, b] = [Math.min(g, c!.x), Math.max(d, c!.x), Math.min(h, c!.y), Math.max(b, c!.y)];
+    const [x1, y1] = [this.largeur - marges.droite, this.hauteur - marges.bas];
+    return g >= marges.gauche && h >= marges.haut && d <= x1 && b <= y1 && Math.max((d - g) / (x1 - marges.gauche), (b - h) / (y1 - marges.haut)) >= 0.5;
   }
 
   /** Tout le dessin tient dans la vue, hors `marges`, à une taille lisible (un dixième de la vue au moins). */

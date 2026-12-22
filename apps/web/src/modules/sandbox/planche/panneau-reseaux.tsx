@@ -7,12 +7,13 @@
  * Le panneau ne calcule rien : lignes, places et aperçus viennent du paquet `sandbox-planche-model` ; une valeur absente
  * s'affiche « non évaluée ».
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
-export type OngletReseaux = "circuits" | "appareils" | "nomenclature";
+export type OngletReseaux = "circuits" | "appareils" | "fluides" | "nomenclature";
 export interface SaisieCircuit {
   readonly nom: string;
   readonly tableau: string;
@@ -112,6 +113,11 @@ export interface LigneCable {
 }
 
 export interface PropsPanneauReseaux {
+  readonly fluides?: ReactNode;
+  readonly controleFluides?: ReactNode;
+  /** Commande « Contrôler les réseaux » : le contrôle seul, sous l'en-tête du panneau et sa croix. */
+  readonly controleSeul?: boolean;
+  readonly nomenclatureFluides?: ReactNode;
   readonly lignes: readonly LigneCircuit[];
   readonly appareils: readonly AppareilElectrique[];
   readonly onglet: OngletReseaux;
@@ -167,10 +173,16 @@ function ChampValide(p: { readonly valeur: string; readonly champ: string; reado
 }
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
-const ONGLETS: readonly OngletReseaux[] = ["circuits", "appareils", "nomenclature"];
+const ONGLETS: readonly OngletReseaux[] = ["circuits", "appareils", "fluides", "nomenclature"];
 
 export function PanneauReseaux(p: PropsPanneauReseaux) {
   const [edition, setEdition] = useState<{ readonly id: string; readonly v: SaisieCircuit } | null>(null);
+  // Les onglets tiennent sur une ligne qui défile : l'onglet ouvert reste visible.
+  const onglets = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const barre = onglets.current, actif = barre?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (barre && actif) barre.scrollLeft = actif.offsetLeft - barre.offsetLeft - (barre.clientWidth - actif.offsetWidth) / 2;
+  }, [p.onglet]);
   const nonSaisi = t("planche.reseaux.non-saisi");
   const nonEvaluee = t("planche.reseaux.non-evaluee");
   const nomCircuit = (id: string | null) => (id ? (p.lignes.find((l) => l.circuit.id === id)?.circuit.nom ?? id) : "");
@@ -195,7 +207,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
   const pose = p.pose;
   return (
     <div className="planche-controle planche-reseaux" data-planche-reseaux={p.onglet}>
-      <div className="planche-reseaux-onglets" role="tablist">
+      <div className="planche-reseaux-onglets" role="tablist" ref={onglets}>
         {ONGLETS.map((o) => (
           <button key={o} type="button" role="tab" aria-selected={p.onglet === o} className={p.onglet === o ? "actif" : ""} onClick={() => p.onOnglet(o)} data-planche-reseaux-onglet={o}>
             {t(`planche.reseaux.onglet.${o}` as CleMessage)}
@@ -314,6 +326,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
+      {p.onglet === "fluides" && <>{!p.controleSeul && p.fluides}{p.controleFluides}</>}
       {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
@@ -337,7 +350,7 @@ function FormulairePose(p: PropsPanneauReseaux & { readonly pose: PoseAppareilVu
     <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
       <option value="">{t("planche.reseaux.non-saisi")}</option>
       {(p.circuits ?? []).map((c) => (
-        <option key={c.id} value={c.id}>
+        <option key={c.id} value={c.id} translate="no">
           {c.nom}
         </option>
       ))}
@@ -473,7 +486,7 @@ function ListeCables(p: PropsPanneauReseaux) {
           return (
             <div key={l.circuit.id} data-planche-reseaux-cables-circuit={l.circuit.id}>
               <p className="planche-reseaux-cables-titre">
-                <b>{l.circuit.nom}</b> {t("planche.reseaux.cables.resume", { appareils: String(l.appareils), cables: String(siens.length), longueur: l.longueur === null ? t("planche.reseaux.non-evaluee") : m(l.longueur) })}
+                <b translate="no">{l.circuit.nom}</b> {t("planche.reseaux.cables.resume", { appareils: String(l.appareils), cables: String(siens.length), longueur: l.longueur === null ? t("planche.reseaux.non-evaluee") : m(l.longueur) })}
               </p>
               <table className="planche-reseaux-table">
                 <thead>
@@ -487,7 +500,7 @@ function ListeCables(p: PropsPanneauReseaux) {
                 <tbody>
                   {siens.map((c) => (
                     <tr key={c.id} className={p.cableChoisi === c.id ? "sel" : ""} onClick={() => p.onChoisirCable?.(c.id)} data-planche-reseaux-cable={c.id}>
-                      <td>{c.nom}</td>
+                      <td translate="no">{c.nom}</td>
                       <td className="n">{m(c.trace)}</td>
                       <td className="n">{c.reserve === null ? t("planche.reseaux.non-saisi") : m(c.reserve)}</td>
                       <td className="n" data-planche-reseaux-cable-total={c.total}>{m(c.total)}</td>
@@ -538,7 +551,7 @@ function FormulaireCable(p: PropsPanneauReseaux & { readonly pose: CableVue }) {
             <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
               <option value="">{t("planche.reseaux.non-saisi")}</option>
               {(p.circuits ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} translate="no">
                   {c.nom}
                 </option>
               ))}
@@ -682,10 +695,12 @@ function FormulaireSolaire(p: PropsPanneauReseaux & { readonly pose: SolaireVue 
 /** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
 function Nomenclature(p: PropsPanneauReseaux) {
   const n = p.nomenclature ?? { appareils: [], cables: [] };
-  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const electrique = n.appareils.length > 0 || n.cables.length > 0;
+  if (!electrique && !p.nomenclatureFluides) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
   const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
   return (
     <div data-planche-reseaux-nomenclature>
+      {electrique && <>
       <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
       <table className="planche-reseaux-table">
         <thead>
@@ -731,7 +746,7 @@ function Nomenclature(p: PropsPanneauReseaux) {
         <tbody>
           {n.cables.map((l) => (
             <tr key={l.circuit} data-planche-reseaux-nomenclature-circuit={l.circuit}>
-              <td>{l.nom}</td>
+              <td translate="no">{l.nom}</td>
               <td>{l.cable ?? t("planche.reseaux.non-saisi")}</td>
               <td className="n">{l.nombre}</td>
               <td className="n">{l.longueur === null ? t("planche.reseaux.non-evaluee") : `${texteMetres(l.longueur, p.separateur)} m`}</td>
@@ -739,12 +754,15 @@ function Nomenclature(p: PropsPanneauReseaux) {
           ))}
         </tbody>
       </table>
+      </>}
+      {p.nomenclatureFluides}
       <div className="planche-reseaux-boutons">
         <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
-          {t("planche.reseaux.nomenclature.exporter")}
+          <Pictogramme picto={{ source: "tabler", nom: "download", teinte: "info" }} />
+          {t(p.nomenclatureFluides ? "planche.fluides.controle.export" : "planche.reseaux.nomenclature.exporter")}
         </button>
       </div>
-      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
+      {electrique && <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>}
     </div>
   );
 }

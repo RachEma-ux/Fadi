@@ -16,6 +16,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-ombres-capturees";
@@ -27,7 +28,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -157,7 +158,7 @@ check("Capturer : le refus sans face ne modifie pas le modèle", (await pas()) =
 
 // 2. Capture sur le toit : aire calculée à la main depuis le soleil affiché par les Ombres.
 await choisir([toitAnneau]);
-await page.waitForTimeout(300);
+await page.waitForFunction(() => document.querySelector("[data-planche-ombre-face] b")?.textContent.includes("m²"));
 check("Capturer : face choisie nommée avec son aire", (await capt.locator("[data-planche-ombre-face] b").innerText()).includes("m²"), await capt.locator("[data-planche-ombre-face] b").innerText());
 const az = Number(await opt.locator("[data-planche-ombres-azimut]").getAttribute("data-planche-ombres-azimut"));
 const h = Number(await opt.locator("[data-planche-ombres-hauteur]").getAttribute("data-planche-ombres-hauteur"));
@@ -173,6 +174,15 @@ let g = await ombres();
 check("Capturer : groupe posé sous la balise « Ombres capturées »", g.length === 1 && g[0].nom === "Ombre 21.06 13 h 00" && g[0].balise === "Ombres capturées", JSON.stringify(g));
 check("Capturer : un seul pas d'annulation", (await pas()) === pasAvant + 1, `${pasAvant} → ${await pas()}`);
 await page.screenshot({ path: `${OUT}/1-ombre-capturee.png` });
+// Le résultat ouvre la section une fois ; repliée à la main, elle le reste quand le panneau change.
+const section = racine.locator('[data-section-pliable="capturer-ombre"]');
+await section.locator("> summary").click();
+await opt.locator('[data-planche-option="ombres"]').click();
+await page.waitForTimeout(300);
+await opt.locator('[data-planche-option="ombres"]').click();
+await page.waitForTimeout(300);
+check("Capturer : la section repliée reste pliée, son résumé nomme le groupe", !(await section.evaluate((d) => d.open)) && (await section.locator("> summary").innerText()).includes("Ombre 21.06 13 h 00"));
+await section.locator("> summary").click();
 await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);

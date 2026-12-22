@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif, type Point2 } from "@parcours/atelier-model";
 import {
-  guidIfc as guidPlanche, lireStep, refDe, refsDe, texteDe, SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
+  lireStep, refDe, refsDe, texteDe, SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
 } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 
@@ -32,6 +32,13 @@ function boucle(points: Point2[]) {
   });
   return { aire: Math.abs(double)/2, longueur };
 }
+
+/**
+ * Surfaces attendues, calculées à part du code testé : aire du contour moins celle du trou (`EX118-roof`, `EX118-parapet`
+ * du jeu natif, formule des lacets), sommets arrondis au micromètre comme dans le fichier IFC. Sans l'arrondi : 673,0000
+ * et 16,2954 m² ; un acrotère dont le trou serait perdu mesurerait 673 m².
+ */
+const SURFACES_AU_MICROMETRE = { couverture: 672.9999929131048, acrotère: 16.29538565228095 } as const;
 
 it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque schéma", async () => {
   const brut = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url), "utf8");
@@ -72,7 +79,8 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
     const stock = exporterIfcStructure(m, options);
     expect(stock.renouveles).toBe(0);
     expect(stock.objets).toBe(1421);
-    expect(stock.triangles).toBe(58456);
+    // (LOD-V) 58 456 + 740 : les trous relus de cinq dalles (144 triangles chacune) et de l'acrotère (20).
+    expect(stock.triangles).toBe(59196);
     const entites = [...lireStep(stock.contenu).entites.values()];
     const contenances = entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
     const preuve = capturerToituresIfc(m, options, entree, sources);
@@ -83,7 +91,7 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
       expect(ligne).toMatchObject({ usage: s.usage, niveauSource: s.etage, corpsParent: null, parentRetour: s.toit, corpsRetour: null });
       expect(ligne.pans).toHaveLength(1);
       const pan = ligne.pans[0]!;
-      const niveau = guidPlanche("niveau|" + pan.niveau);
+      const niveau = s.etage; // Q15 : l'étage source garde son GlobalId au retour.
       expect(ligne.niveauRetour).toBe(niveau);
       expect(pan.etageRetour).toBe(niveau);
       expect(pan.relationRetour).toBe(pan.relationSource);
@@ -107,10 +115,10 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
       const motifs = r.motifs.filter(x => x.toit === s.toit).map(x => x.motif);
       expect(motifs).toEqual(expect.arrayContaining(["corps-absent", "pente-absente"]));
       for (const perte of ["parent-perdu", "agregation-perdue", "type-roof-perdu"]) expect(motifs).not.toContain(perte);
-      if (s.usage === "acrotère") {
-        expect(pan.surface).toBeNull();
-        expect(motifs).toEqual(expect.arrayContaining(["projection-divergente", "evidement-perdu"]));
-      } else expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
+      // (LOD-V) L'évidement de l'acrotère revient : même surface que la source, comme la toiture, et aucun autre motif.
+      expect(motifs).toEqual(["corps-absent", "pente-absente", "representation-transformee"]);
+      expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
+      expect(pan.surface).toBe(SURFACES_AU_MICROMETRE[s.usage]);
     }
     expect(exporterIfcStructure(m, options).contenu).toBe(stock.contenu);
     expect(JSON.stringify(m)).toBe(avant);

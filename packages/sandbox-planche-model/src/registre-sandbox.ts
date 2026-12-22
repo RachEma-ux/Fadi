@@ -118,8 +118,10 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   rampe: "fadi:rampe",
   menuiserie: "fadi:menuiserie",
   "sol-plinthes": "fadi:sol-plinthes",
+  "profil-chemin": "fadi:profil-chemin",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "conduit-fluide": "pipeline",
   "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
@@ -239,10 +241,12 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   menuiserie: "Ctrl+Maj+Espace, Maj+B, Maj+F",
   // Famille F07, lot 6 (point 108) : sol et plinthes d'un local, famille Bâtiment, Maj+L (lettre réservée F07).
   "sol-plinthes": "Ctrl+Maj+Espace, Maj+B, Maj+L",
+  "profil-chemin": "Ctrl+Maj+Espace, Maj+B, Maj+U",
   // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  "conduit-fluide": "Ctrl+Maj+Espace, Maj+B, Maj+2",
   // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
   "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
@@ -374,6 +378,9 @@ const commandes: EntreeSandbox[] = [
   c("monter-operation-volume", "volume-compose", "arrow-bar-up", "Ctrl+Maj+Espace, Maj+Q, Maj+H", "outils", true),
   c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
   c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
+  c("voir-aretes-volume", "volume-compose", "vector-off", "Ctrl+Maj+Espace, Maj+Q, X", "outils", true),
+  c("defaut-volume-precedent", "volume-compose", "square-chevron-left", "Ctrl+Maj+Espace, Maj+Q, Maj+P", "outils", true),
+  c("defaut-volume-suivant", "volume-compose", "square-chevron-right", "Ctrl+Maj+Espace, Maj+Q, Maj+S", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
@@ -744,6 +751,7 @@ const commandes: EntreeSandbox[] = [
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("controle-fluides", "reseau", "clipboard-search", "Ctrl+Maj+Espace, Maj+B, Maj+3", "outils", true),
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
@@ -964,6 +972,7 @@ const panneaux: EntreeSandbox[] = [
   p("menuiserie", "fadi:menuiserie", "outils", true),
   // Famille F07, lot 6 (point 108) : panneau du sol et des plinthes d'un local, ouvert par double-clic (hors colonne).
   p("sol-plinthes", "fadi:sol-plinthes", "outils", true),
+  p("profil-chemin", "fadi:profil-chemin", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -1031,6 +1040,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["outil:rampe", "panneau:rampe"],
   ["outil:menuiserie", "panneau:menuiserie"],
   ["outil:sol-plinthes", "panneau:sol-plinthes"],
+  ["outil:profil-chemin", "panneau:profil-chemin"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
@@ -1054,9 +1064,19 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
 export const REGISTRE_SANDBOX: readonly EntreeSandbox[] = Object.freeze([...outils, ...commandes, ...panneaux]);
 
 
+/** Le registre est figé : la première entrée de chaque nature et identifiant, comme le ferait une recherche, lue sans parcours. */
+let indexDuRegistre: ReadonlyMap<string, EntreeSandbox> | null = null;
+
 /** Entrée du registre par nature et identifiant (`undefined` si absente). */
 export function entreeSandbox(nature: NatureEntree, id: string): EntreeSandbox | undefined {
-  return REGISTRE_SANDBOX.find((e) => e.nature === nature && e.id === id);
+  return indexRegistre().get(`${nature}:${id}`);
+}
+
+function indexRegistre(): ReadonlyMap<string, EntreeSandbox> {
+  if (indexDuRegistre) return indexDuRegistre;
+  const m = new Map<string, EntreeSandbox>();
+  for (const e of REGISTRE_SANDBOX) if (!m.has(`${e.nature}:${e.id}`)) m.set(`${e.nature}:${e.id}`, e);
+  return (indexDuRegistre = m);
 }
 
 function exiger(nature: NatureEntree, id: string): EntreeSandbox {

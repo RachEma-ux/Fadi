@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -119,11 +120,28 @@ await page.waitForFunction(() => Math.abs(window.fadiPlanche.contexteTravail().c
 check("Annuler ramène aussi le plan de travail à +2,85 m", Math.abs((await zPlan()) - 2.85) < 1e-9, String(await zPlan()));
 check("« Supprimer le niveau » : commande avec icône et raccourci (Ctrl+F2)", ((await panneau.locator("[data-planche-commande='supprimer-niveau']").getAttribute("title")) ?? "").includes("Ctrl+F2") && (await panneau.locator("[data-planche-commande='supprimer-niveau'] svg").count()) === 1);
 
+// Tout se lit sans défiler de côté, au bureau comme au téléphone ; le raccourci se lit au survol de l'en-tête.
+for (const width of [1440, 390]) {
+  await page.setViewportSize({ width, height: 900 });
+  const vue = await panneau.evaluate((n, ligne) => {
+    const corps = n.closest(".canevas-panneau-corps"), cadre = corps.getBoundingClientRect();
+    const hors = [...n.querySelectorAll(ligne)].filter((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && (r.right > cadre.right + 1 || r.left < cadre.left - 1); });
+    return { defile: n.scrollWidth - n.clientWidth > 1 || corps.scrollWidth - corps.clientWidth > 1, hors: hors.map((c) => c.textContent) };
+  }, ".planche-niveaux-table tbody :is(tr, td, input)");
+  check(`${width} : « Niveaux » tient dans le panneau, sans défilement de côté`, !vue.defile && vue.hors.length === 0, JSON.stringify(vue));
+  await panneau.locator("[data-planche-niveau]").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/niveaux-panneau-${width}.png` });
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+const tete = page.locator("[data-planche-panneau] > .canevas-panneau-tete");
+check("raccourci : au survol de l'en-tête, absent du titre", Boolean(await tete.getAttribute("title")) && (await tete.locator("[data-planche-panneau-raccourci]").count()) === 0);
+
 // --- Info entité : niveau et altitude de l'objet ---------------------------------------------------------------------
 await page.locator("[data-planche-vue]").focus();
 await page.keyboard.press("Control+a");
 await page.waitForFunction((id) => JSON.stringify(window.fadiPlanche.selection()).includes(id), occ.id);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "niveau");
 const info = page.locator("[data-planche-info-niveau]");
 await info.waitFor();
 check("Info entité : l'objet porte R+1", (await info.inputValue()) === r1.id);

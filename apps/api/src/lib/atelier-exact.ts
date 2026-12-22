@@ -19,6 +19,14 @@ export function moteurExact(): Promise<MoteurExact> {
 
 export const TYPE_CREER_EXACT = "solideExact.creer";
 
+/** Solides déjà calculés par le serveur pour un import STEP, repérés par l'opération elle-même (jamais par son contenu). */
+const calcules = new WeakMap<object, SolideExact>();
+export function retenirSolideCalcule(entrees: object, solide: SolideExact): void { calcules.set(entrees, solide); }
+
+/** Un fichier STEP se lit à part, à son tour, par la route d'import : une commande ne peut pas en apporter un. */
+const estImportStep = (e: unknown): boolean => typeof e === "object" && e !== null && (e as { type?: unknown }).type === "import-step";
+const STEP_PAR_IMPORT = "Un fichier STEP ne s'ajoute pas par une commande : importez-le depuis le menu Fichier.";
+
 export interface RefusExact { status: 400 | 409; reponse: Record<string, unknown> }
 
 type Brut = Record<string, unknown>;
@@ -39,13 +47,16 @@ function entreesDe(c: Commande): unknown {
 export async function revaliderSolidesExacts(commandes: Commande[]): Promise<RefusExact | null> {
   const cibles = commandes.map((c, i) => [c, i] as const).filter(([c]) => c.type === TYPE_CREER_EXACT);
   if (!cibles.length) return null;
-  const M = await moteurExact();
+  const calcule = (e: unknown) => typeof e === "object" && e !== null && calcules.has(e);
+  const recu = cibles.find(([c]) => estImportStep(entreesDe(c)) && !calcule(entreesDe(c)));
+  if (recu) return { status: 400, reponse: { erreur: "invalide", message: STEP_PAR_IMPORT, details: [{ chemin: `commands[${recu[1]}].params.operation.entrees`, message: STEP_PAR_IMPORT }] } };
+  const M = cibles.every(([c]) => calcule(entreesDe(c))) ? null : await moteurExact();
   for (const [c, i] of cibles) {
     const entrees = entreesDe(c);
     if (!entrees) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: "opération exacte absente : le serveur recalcule toute géométrie exacte" }] } };
     let r: SolideExact;
     try {
-      r = surveillanceStudio.mesurer("exact", TYPE_CREER_EXACT, () => M.executer(entrees as OperationExacte));
+      r = calcules.get(entrees) ?? surveillanceStudio.mesurer("exact", TYPE_CREER_EXACT, () => M!.executer(entrees as OperationExacte));
     } catch (err) {
       if (err instanceof ErreurExacte) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees.${err.chemin}`, message: err.message }] } };
       return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: `noyau exact : ${err instanceof Error ? err.message : String(err)}` }] } };

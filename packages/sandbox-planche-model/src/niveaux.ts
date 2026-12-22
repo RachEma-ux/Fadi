@@ -35,7 +35,16 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 
 /** Niveau reçu (document, delta) : jamais cru sur parole. */
 export function estNiveau(id: Id, v: unknown): v is Niveau {
-  return estObjet(v) && v["id"] === id && typeof v["nom"] === "string" && v["nom"].trim() !== "" && v["nom"].length <= NOM_NIVEAU_MAX && fini(v["altitude"]) && fini(v["hauteur"]) && v["hauteur"] > 0 && (v["coupe"] === undefined || (fini(v["coupe"]) && v["coupe"] > 0 && v["coupe"] <= v["hauteur"])) && (v["solFini"] === undefined || (fini(v["solFini"]) && v["solFini"] >= 0 && v["solFini"] < v["hauteur"])) && (v["lien"] === undefined || estLien(id, v["lien"])) && (v["arase"] === undefined || estArase(v["arase"]));
+  return estObjet(v) && v["id"] === id && typeof v["nom"] === "string" && v["nom"].trim() !== "" && v["nom"].length <= NOM_NIVEAU_MAX && fini(v["altitude"]) && fini(v["hauteur"]) && v["hauteur"] > 0 && (v["coupe"] === undefined || (fini(v["coupe"]) && v["coupe"] > 0 && v["coupe"] <= v["hauteur"])) && (v["solFini"] === undefined || (fini(v["solFini"]) && v["solFini"] >= 0 && v["solFini"] < v["hauteur"])) && (v["lien"] === undefined || estLien(id, v["lien"])) && (v["arase"] === undefined || estArase(v["arase"])) && (v["ifc"] === undefined || estIfcNiveau(v["ifc"]));
+}
+
+/** GlobalId IFC : 22 caractères de l'alphabet IFC (base 64 compressée). */
+export const estGlobalIdIfc = (v: unknown): v is string => typeof v === "string" && /^[0-9A-Za-z_$]{22}$/.test(v);
+
+/** Étage IFC d'origine (Q15) : GlobalId valide, provenance de la hauteur en liste fermée. */
+function estIfcNiveau(v: unknown): boolean {
+  return estObjet(v) && estGlobalIdIfc(v["globalId"]) && (v["hauteur"] === undefined || v["hauteur"] === "deduite" || v["hauteur"] === "non-evaluee")
+    && Object.keys(v).every((k) => k === "globalId" || k === "hauteur");
 }
 
 /** Lien d'un étage répété : source distincte de l'étage, exceptions = identifiants d'objets, sans doublon. */
@@ -133,9 +142,18 @@ export function modifierNiveau(m: Modele, id: Id, v: ValeursNiveau): ResultatNiv
     const coupe = n.coupe !== undefined && n.coupe <= v.hauteur ? { coupe: n.coupe } : {};
     // L'épaisseur de sol fini reste si elle tient encore dans l'étage ; sinon elle redevient « non évaluée ».
     const solFini = n.solFini !== undefined && n.solFini < v.hauteur ? { solFini: n.solFini } : {};
-    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe, ...solFini, ...(n.lien ? { lien: n.lien } : {}), ...(n.arase ? { arase: n.arase } : {}) };
+    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe, ...solFini, ...(n.lien ? { lien: n.lien } : {}), ...(n.arase ? { arase: n.arase } : {}), ...ifcModifie(n, v.hauteur) };
   }).modele;
   return { ok: true, modele, id };
+}
+
+/**
+ * (Q15) L'étage IFC d'origine reste après une modification (même niveau, même GlobalId) ; une hauteur changée dans la
+ * Planche n'est plus « déduite » ni « non évaluée » : elle est déclarée.
+ */
+function ifcModifie(n: Niveau, hauteur: number): { readonly ifc?: NonNullable<Niveau["ifc"]> } {
+  if (!n.ifc) return {};
+  return { ifc: n.ifc.hauteur !== undefined && hauteur === n.hauteur ? n.ifc : { globalId: n.ifc.globalId } };
 }
 
 /** Supprime un niveau : ses objets en sont détachés, sans bouger (un seul pas d'historique). */

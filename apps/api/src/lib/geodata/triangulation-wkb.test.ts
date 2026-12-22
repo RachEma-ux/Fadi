@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { airePolygone, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
+import { airePolygone, compterSommetsWkb, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
 import { calculerTriangulations } from "./triangulation-calques.js";
 import { DELAI_TRIANGULATION_MS, triangulerIsole } from "./triangulation-isolee.js";
 
@@ -99,6 +99,28 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
 
   it("compte les sommets avant tout calcul (anneaux ouverts)", () => {
     assert.equal(sommetsDesPolygones(lirePolygonesWkb(wkb([[ferme(carre), ferme(trou)]]))!), 8);
+  });
+
+  it("comptage sur les en-têtes : même réponse que la lecture entière, WKB abîmés compris", () => {
+    const lent = (hex: string) => { const p = lirePolygonesWkb(hex); return p?.length ? sommetsDesPolygones(p) : null; };
+    const sources = [[[ferme(carre), ferme(trou)]], [[ferme(carre)], [ferme(trou), carre]], [[carre]], [[[[0, 0]] as P[]]], [[[]]], [[]]] as P[][][][];
+    const bons = [...sources.flatMap(q => [wkb(q), wkb(q, { le: false }), wkb(q, { multi: true })]), wkb([], { multi: true }), wkb([[carre]], { type: 1003 }), wkb([[carre]], { type: 2 }), "", "zz", "0", "01"];
+    let graine = 11;
+    const hasard = (n: number) => (graine = (graine * 1103515245 + 12345) % 2147483648) % n;
+    let lisibles = 0;
+    for (const hex of bons) {
+      assert.equal(compterSommetsWkb(hex), lent(hex), hex);
+      if (hex.length < 20) continue;
+      for (let i = 0; i < 400; i++) {
+        const o = Buffer.from(hex, "hex");
+        o[hasard(Math.min(o.length, 40))] = [0, 1, 2, 3, 6, 32, 128, 255][hasard(8)]!;
+        const abime = o.subarray(0, i % 3 ? o.length : hasard(o.length) + 1).toString("hex");
+        const attendu = lent(abime);
+        if (attendu !== null) lisibles++;
+        assert.equal(compterSommetsWkb(abime), attendu, abime);
+      }
+    }
+    assert.ok(lisibles > 500);
   });
 
   it("calcule hors du fil des requêtes ; une étoile au plafond de sommets passe sous la seconde", async () => {

@@ -66,7 +66,7 @@ export const CONTRAT_PLANCHE_MAJ_APERCU = contratRoute({
 });
 export const CONTRAT_PLANCHE_MAJ = contratRoute({
   id: "studio-api-planche-mise-a-jour/1", routes: ["POST /studio/api/planches/:id/mise-a-jour"], objet: "Mise à jour acceptée de la variante : une révision, sous les droits d'écriture du projet.",
-  entree: `Corps : ${portee}, \`prendre\`, \`aVerifier\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté.`, statuts: [200], corps: "json", reponse: z.looseObject({ revision: z.looseObject({ id: z.string() }) }),
+  entree: `Corps : ${portee}, \`prendre\`, \`aVerifier\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté.`, statuts: [200], corps: "json", reponse: z.strictObject({ replayed: z.boolean(), revision: z.strictObject({ id: z.string() }), fusion: z.looseObject({ type: z.literal("planche") }) }),
 });
 
 export const planchesStudioRouter = Router();

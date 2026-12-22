@@ -33,6 +33,7 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   resumeNiveau: "{0} niveau",
   dallesReprises: "Dalles reprises",
   videsReportes: "Vides reportés dans les dalles",
+  videsNonReportes: "Vides non reportés",
   dallesRefusees: "Dalles refusées",
   planSeul: "Dalles dessinées en plan seulement",
   epaisseurStructurelle: "Épaisseur structurelle",

@@ -11,6 +11,7 @@
  */
 import * as WebIFC from "web-ifc";
 import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, ProduitIfcLu } from "@parcours/atelier-model";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
 let instance: Promise<WebIFC.IfcAPI> | null = null;
 function ifcApi(): Promise<WebIFC.IfcAPI> {
@@ -57,11 +58,24 @@ function ids(api: WebIFC.IfcAPI, modele: number, type: number): number[] {
   return out;
 }
 
-export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
+export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR): Promise<LectureIfc> {
   const api = await ifcApi();
+  try {
+    return lireModele(api, octets, bornes);
+  } catch (err) {
+    if (err instanceof LectureIfcRefusee) throw err;
+    // Une erreur du moteur peut laisser sa mémoire abîmée ou pleine : la lecture suivante repart d'un moteur neuf.
+    instance = null;
+    throw err instanceof Error && err.name !== "RuntimeError" ? err : new Error("sa géométrie n'a pas pu être calculée.");
+  }
+}
+
+function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur): LectureIfc {
+  const verifierDuree = minuterieIfc(bornes.duree);
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
   try {
+    controlerImbricationsIfc(api, modele, bornes);
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {
@@ -116,7 +130,9 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
     };
 
     const produits = new Map<number, ProduitIfcLu>();
+    const compter = compteurGeometrie(bornes.triangles);
     const ajouterMaillage = (mesh: WebIFC.FlatMesh) => {
+      verifierDuree();
       const id = mesh.expressID;
       let p = produits.get(id);
       if (!p) {
@@ -132,8 +148,10 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
         produits.set(id, p);
       }
       for (let g = 0; g < mesh.geometries.size(); g++) {
+        verifierDuree();
         const pg = mesh.geometries.get(g);
         const geo = api.GetGeometry(modele, pg.geometryExpressID);
+        compter(geo.GetVertexDataSize() / 6, geo.GetIndexDataSize() / 3);
         const v = api.GetVertexArray(geo.GetVertexData(), geo.GetVertexDataSize());
         const ix = api.GetIndexArray(geo.GetIndexData(), geo.GetIndexDataSize());
         const t = pg.flatTransformation;
@@ -202,9 +220,21 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
       const nom = t ? texte(t["Name"]) : null;
       if (nom) for (const e of refs(l["RelatedObjects"])) typeNom.set(e, nom);
     }
-    const materiauxDe = (id: number, profondeur = 0): { nom: string; epaisseur: number | null }[] => {
+    type MateriauLu = { nom: string; epaisseur: number | null };
+    const materiauxLus = new Map<number, MateriauLu[]>();
+    /** Chaque matériau n'est lu qu'une fois, quel que soit le nombre d'éléments qui le citent. */
+    const materiauxDe = (id: number): MateriauLu[] => {
+      const deja = materiauxLus.get(id);
+      if (deja) return deja;
+      materiauxLus.set(id, []); // un matériau qui se cite lui-même n'ajoute rien
+      const lus = lireMateriaux(id);
+      materiauxLus.set(id, lus);
+      return lus;
+    };
+    const lireMateriaux = (id: number): MateriauLu[] => {
+      verifierDuree();
       const l = ligne(id);
-      if (!l || profondeur > 4) return [];
+      if (!l) return [];
       const t = typeDe(id);
       const nomMat = (m: unknown) => {
         const x = ligne(Number(val(m)));
@@ -214,7 +244,7 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
         case "IfcMaterial":
           return texte(l["Name"]) ? [{ nom: texte(l["Name"])!, epaisseur: null }] : [];
         case "IfcMaterialLayerSetUsage":
-          return materiauxDe(Number(val(l["ForLayerSet"])), profondeur + 1);
+          return materiauxDe(Number(val(l["ForLayerSet"])));
         case "IfcMaterialLayerSet":
           return refs(l["MaterialLayers"]).flatMap((c) => {
             const x = ligne(c);
@@ -223,7 +253,7 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
             return [{ nom: nomMat(x["Material"]) ?? texte(x["Name"]) ?? "couche sans matériau", epaisseur: e === null ? null : Math.round(e * unite * 1e6) / 1e6 }];
           });
         case "IfcMaterialList":
-          return refs(l["Materials"]).flatMap((m) => materiauxDe(m, profondeur + 1));
+          return refs(l["Materials"]).flatMap((m) => materiauxDe(m));
         case "IfcMaterialConstituentSet":
           return refs(l["MaterialConstituents"]).flatMap((c) => {
             const x = ligne(c);
@@ -231,7 +261,7 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
             return n ? [{ nom: n, epaisseur: null }] : [];
           });
         case "IfcMaterialProfileSetUsage":
-          return materiauxDe(Number(val(l["ForProfileSet"])), profondeur + 1);
+          return materiauxDe(Number(val(l["ForProfileSet"])));
         case "IfcMaterialProfileSet":
           return refs(l["MaterialProfiles"]).flatMap((c) => {
             const x = ligne(c);
@@ -250,6 +280,7 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
     }
     const proprietes = new Map<number, NonNullable<ProduitIfcLu["proprietes"]>>();
     for (const r of ids(api, modele, WebIFC.IFCRELDEFINESBYPROPERTIES)) {
+      verifierDuree();
       const l = api.GetLine(modele, r) as Ligne;
       const ps = ligne(Number(val(l["RelatingPropertyDefinition"])));
       if (!ps || typeDe(Number(val(l["RelatingPropertyDefinition"]))) !== "IfcPropertySet") continue;
@@ -326,6 +357,7 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
         if (r) items.push(...refs(r["Items"]));
       }
       const visiter = (item: number, profondeur: number) => {
+        verifierDuree();
         const x = ligne(item);
         if (!x || profondeur > 6) return;
         const t = typeDe(item);
@@ -366,6 +398,10 @@ export async function lireIfc(octets: Uint8Array): Promise<LectureIfc> {
     }
     return { schema, application, etages, produits: [...produits.values()], conversion, ignores, annotations };
   } finally {
-    api.CloseModel(modele);
+    try {
+      api.CloseModel(modele);
+    } catch {
+      // Moteur déjà arrêté par une erreur : `lireIfc` en prend un neuf.
+    }
   }
 }

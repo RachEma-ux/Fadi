@@ -51,12 +51,15 @@ try {
   // serveur différée (après rechargement) qui tombe dans cette fenêtre enregistre fidèlement ce modèle modifié : la
   // révision avance alors sans que l'export refusé y soit pour rien. On n'ouvre la fenêtre qu'une fois la synchronisation
   // au repos et sans envoi depuis 1,5 s, et on vérifie qu'aucune écriture n'a eu lieu pendant la fenêtre.
+  // À chaque ouverture, les informations et les jalons de la Planche suivent sur le compte 0,4 s après l'état
+  // « enregistre » (`versions-compte.ts`), même quand le dessin, déjà sur le serveur, ne repart pas : on attend cette
+  // réponse avant la première fenêtre, sinon elle y tombe une fois sur trois environ.
   const envois = [];
-  page.on("request", (r) => { if (r.method() === "PUT" && r.url().includes("/sandbox/planches/")) envois.push(Date.now()); });
+  page.on("request", (r) => { if (r.method() === "PUT" && r.url().includes("/sandbox/planches/")) envois.push({ date: Date.now(), chemin: new URL(r.url()).pathname }); });
   const synchroCalme = async () => {
     await attendreSynchroAuRepos(page);
     for (;;) {
-      const reste = 1500 - (Date.now() - (envois.at(-1) ?? 0));
+      const reste = 1500 - (Date.now() - (envois.at(-1)?.date ?? 0));
       if (reste <= 0) break;
       await page.waitForTimeout(reste);
     }
@@ -65,9 +68,11 @@ try {
   for (const langue of ["fr","en"]) for (const width of [1280, 390]) {
     await page.evaluate(l => localStorage.setItem("fadi.langue",l), langue);
     await page.setViewportSize({ width, height: 900 });
+    const informations = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/sandbox/planches/lod-escaliers/versions"));
     await page.reload();
     await page.locator("[data-planche-vue] canvas").first().waitFor();
     await verifierRevision();
+    assert.equal((await informations).status(), 200);
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Shift+Space");
     await page.locator("[data-planche-deux-temps]").waitFor();
@@ -126,7 +131,7 @@ try {
       assert.equal(fichiers.length,avant);
       await page.evaluate(id => { delete window.fadiPlanche.modele().racine.occurrences[id].ifc; }, occurrence);
       // L'export refusé n'écrit rien sur le serveur : aucun envoi pendant la fenêtre du témoin.
-      assert.equal(envois.length, envoisAvant, "aucune écriture serveur pendant l'export refusé");
+      assert.deepEqual(envois.slice(envoisAvant).map((e) => e.chemin), [], "aucune écriture serveur pendant l'export refusé");
       await verifierRevision();
       console.log("✓",langue,width,schema,format,attendu);
     }

@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type NotificationItem } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { useProjectAccess, lockedHint, READ_ONLY_HINT } from "../lib/access";
+import { useProjectAccess, lockedHint, messageLecture } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
 import { useDossierQueries, denied, dateLabel } from "../modules/accueil/dossier-data";
 import { useDossierSync } from "../modules/accueil/use-dossier-sync";
@@ -61,7 +61,7 @@ function ScopedBell({ projectId }: { projectId: string }) {
     projectAvailable: !!project && !denied(queries.project.error),
     accessKnown: access.known,
     canWrite: access.canWrite,
-    accessReason: access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : READ_ONLY_HINT,
+    accessReason: access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : messageLecture(access),
     projectReadFailed: queries.project.isError,
     projectLastRead: queries.project.dataUpdatedAt ? dateLabel(queries.project.dataUpdatedAt) : undefined,
     localSaveFailed: !!sync.localSaveError,

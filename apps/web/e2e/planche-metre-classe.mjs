@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { chromium } from "playwright";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const DIST = process.env.FADI_METRE_CLASSE_DIST ? resolve(process.env.FADI_METRE_CLASSE_DIST) : null;
 const BASE = DIST ? "http://localhost:31996" : (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -17,8 +18,8 @@ try {
         (process.env.FADI_METRE_LARGEUR && largeur !== Number(process.env.FADI_METRE_LARGEUR))) continue;
     const en = langue === "en";
     const lib = (fr, anglais) => en ? anglais : fr;
-    const context = await browser.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390,
-      isMobile: largeur === 390, locale: en ? "en-GB" : "fr-FR", serviceWorkers: "block", acceptDownloads: true });
+    const context = await sectionsOuvertes(browser.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390,
+      isMobile: largeur === 390, locale: en ? "en-GB" : "fr-FR", serviceWorkers: "block", acceptDownloads: true }));
     await context.addInitScript(l => localStorage.setItem("fadi.langue", l), langue);
     const page = await context.newPage();
     const erreurs = [];
@@ -65,6 +66,8 @@ try {
     } else {
       await page.locator("[data-planche-panneau-icone='metre-classe']").tap();
     }
+    // Un nom saisi reste tel quel dans le fil d'Ariane, en anglais aussi.
+    assert.equal(await page.locator("[data-sandbox-fil-planche]").getAttribute("translate"), "no");
     const panneau = page.locator("[data-planche-metre-classe]");
     await panneau.waitFor();
     const categories = panneau.getByRole("button", { name: lib("Catégories", "Categories"), exact: true });
@@ -107,8 +110,18 @@ try {
     assert.equal(await panneau.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true);
     const [fichier] = await Promise.all([page.waitForEvent("download"), panneau.getByRole("button", { name: lib("Exporter le CSV", "Export CSV") }).click()]);
     const csv = readFileSync(await fichier.path(), "utf8");
-    assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"[0-9]+,[0-9]+";"2";"2";/);
+    // Une table n'a pas de surface définie : aucune quantité ; la somme de ses faces reste lisible, sans prix, sous son nom.
+    assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée : aucune surface définie pour cet objet \(genre sans surface, ou copie dont l'original a été refait\)";"[0-9]+,[0-9]+"/);
+    assert.match(csv, /"Surface de toutes les faces \(m², sans prix\)"/);
     assert.match(csv, /"Non classés"/);
+    await panneau.locator("[data-metre-classe-faces]").getByText(lib(/^Surface de toutes les faces : .* m² \(sans prix\)$/, /^Area of all faces: .* m² \(never priced\)$/)).waitFor();
+    // Les objets non classés disent leur motif et leur nombre, au résumé comme dans le fichier.
+    const provenance = panneau.locator("[data-metre-classe-provenance='1']");
+    await provenance.waitFor();
+    assert.match(await provenance.textContent() ?? "", lib(/Surface non évaluée : provenance non prouvée.*Éclater le groupe/s, /Area not assessed: unproven provenance.*Explode the group/s));
+    await panneau.locator("[data-metre-classe-motif='definition-absente']").getByText(lib(/aucune surface définie/, /no area is defined/)).waitFor();
+    assert.equal(await panneau.getByText(lib(/2 sans surface/, /2 without area/)).count(), 2);
+    assert.match(csv, /"Quantité non classée";"";"";"";"m²";"";"1";"0";"Non évaluée";"Surface non évaluée : provenance non prouvée"/);
     await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}.png`) });
     // L'esquisse reste au même état quand on ne fait que surligner ou changer la couleur de vue.
     assert.equal(await page.evaluate(() => window.fadiPlanche.modele().annotations.classementMetre.affectations.length), 2);

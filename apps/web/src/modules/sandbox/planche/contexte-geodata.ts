@@ -7,10 +7,11 @@
  *   jamais supposée), surfaciques **qualifiées** qui exposent
  *   la balise OSM `building` pour le bâti (une version provisoire, ou une couche de polygones qui ne se déclare pas
  *   bâtie, commune ou parcelle, n'est pas proposée) ;
- * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
+ * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance. Une
+ *   couche OpenStreetMap dont une zone n'a pas été lue répond 409 avec les zones et leur motif (`zonesNonLues`).
  */
 import type { ContexteLu, EmpriseWgs84, ObjetContexteLu, ReferenceFicheConnecteur } from "@parcours/sandbox-planche-model";
-import { appel } from "./terrain-geodata";
+import { appel, ErreurTerrainGeoData } from "./terrain-geodata";
 
 export const ADRESSE_GEODATA = "/geodata/api";
 /** Pages du catalogue lues au plus (200 couches chacune) : au-delà, la liste le dit (`complete: false`). */
@@ -122,4 +123,46 @@ export function lireContexte(v: unknown, emprise: EmpriseWgs84): ContexteLu {
 export async function lireObjetsEmprise(c: CoucheContexte, emprise: EmpriseWgs84): Promise<ContexteLu> {
   const bbox = emprise.map((x) => x.toFixed(7)).join(",");
   return lireContexte(await appel(`${ADRESSE_GEODATA}/couches/${encodeURIComponent(c.coucheId)}/objets-emprise?version=${encodeURIComponent(c.versionId)}&bbox=${encodeURIComponent(bbox)}`), emprise);
+}
+
+/** Zone OpenStreetMap à lire dans GeoData : sa position par rapport à l'emplacement et le motif donné par le serveur. */
+export interface ZoneNonLue {
+  readonly zone: string;
+  readonly motif: string;
+}
+
+/** Position d'une zone, par ligne (sud, même, nord) puis par colonne (ouest, même, est). */
+const POSITIONS_ZONE = [
+  ["Zone au sud-ouest de l’emplacement", "Zone au sud de l’emplacement", "Zone au sud-est de l’emplacement"],
+  ["Zone à l’ouest de l’emplacement", "Zone de l’emplacement", "Zone à l’est de l’emplacement"],
+  ["Zone au nord-ouest de l’emplacement", "Zone au nord de l’emplacement", "Zone au nord-est de l’emplacement"],
+] as const;
+
+/** Côté de l'intervalle par rapport à `v` : 0 avant, 1 contient `v` (bord bas compris, comme la grille), 2 après. */
+const cote = (v: number, bas: number, haut: number): 0 | 1 | 2 => (haut <= v ? 0 : bas > v ? 2 : 1);
+/** Neuf décimales : le milieu d'une emprise ne tombe pas à côté d'un bord par arrondi flottant. */
+const arrondi = (v: number) => Math.round(v * 1e9) / 1e9;
+
+/**
+ * Zones nommées par un refus « osm-non-evalue », sinon `null` (autre erreur). Une zone mal formée ne fait pas perdre les
+ * autres : sa position ou son motif est « non évalué » ; sans liste, le refus reste reconnu et la liste est vide.
+ * L'emprise demandée est centrée sur l'emplacement ; aucune coordonnée n'est rendue. Pur, testé.
+ */
+export function zonesNonLues(erreur: unknown, emprise: EmpriseWgs84): readonly ZoneNonLue[] | null {
+  const corps = erreur instanceof ErreurTerrainGeoData ? objet(erreur.corps) : {};
+  if (corps["error"] !== "osm-non-evalue") return null;
+  const mailles: unknown[] = Array.isArray(corps["mailles"]) ? corps["mailles"] : [];
+  const x = arrondi((emprise[0] + emprise[2]) / 2), y = arrondi((emprise[1] + emprise[3]) / 2);
+  return mailles.map((m) => {
+    const e: unknown = objet(m)["emprise"], motif = texte(objet(m)["motif"]) ?? "Motif non évalué.";
+    if (!Array.isArray(e) || e.length !== 4 || !e.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return { zone: "Position non évaluée", motif };
+    const [ouest, sud, est, nord] = e.map(arrondi) as [number, number, number, number];
+    return { zone: POSITIONS_ZONE[cote(y, sud, nord)][cote(x, ouest, est)], motif };
+  });
+}
+
+/** Résumé du bâti lu, accordé en nombre (zéro et un au singulier). Pur, testé. */
+export function resumeBati(emprises: number, hauteurs: number): string {
+  if (emprises > 1) return hauteurs > 1 ? `${emprises} emprises, ${hauteurs} hauteurs évaluées` : `${emprises} emprises, ${hauteurs} hauteur évaluée`;
+  return `${emprises} emprise, ${hauteurs} hauteur évaluée`;
 }

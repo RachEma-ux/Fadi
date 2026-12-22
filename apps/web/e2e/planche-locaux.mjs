@@ -222,6 +222,20 @@ const cachees = async (...etiquettes) => (await Promise.all(etiquettes.map((e) =
 await ouvrirSousToiture({ toitureMasquee: true, solMasque: false });
 check("toiture masquée : l'étiquette du local se voit", await attendue("visible"));
 check("toiture masquée : la cote et le texte à repère se voient", (await attendue("visible", etiquetteCote)) && (await attendue("visible", etiquetteTexte)));
+// Case « Étiquettes des locaux » (bandeau, Affichage) : elle retire les étiquettes, même celle du local choisi, sans toucher
+// aux cotes ni aux textes ; cochée, la règle « une étiquette suit son sol » reprend seule.
+const basculerEtiquettes = async () => {
+  await page.locator("[data-planche-menu-bandeau=affichage]").click();
+  await page.locator("[data-planche-menu-bandeau-entree=etiquettes-locaux]").click();
+  await page.keyboard.press("Escape");
+};
+await choisir([face]);
+await basculerEtiquettes();
+await page.waitForFunction(() => document.querySelectorAll(".planche-etiquette-local").length === 0);
+check("étiquettes des locaux décochées : aucune, même pour le local choisi ; la cote et le texte restent", (await etiquetteLocal.count()) === 0 && (await vues(etiquetteCote, etiquetteTexte)));
+await basculerEtiquettes();
+check("étiquettes des locaux recochées : l'étiquette revient", await attendue("visible"));
+await choisir([]);
 await ouvrirSousToiture({ toitureMasquee: false, solMasque: false });
 check("toiture affichée entre la caméra et le sol : l'étiquette du local est cachée", (await attendue("hidden")) && (await etiquetteLocal.count()) === 1);
 check("sous la toiture : ni cote, ni texte à repère (posé au-dessus, mais lié au sol caché)", (await attendue("hidden", etiquetteCote)) && (await attendue("hidden", etiquetteTexte)) && (await etiquetteCote.count()) === 1);

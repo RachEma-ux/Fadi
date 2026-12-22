@@ -16,7 +16,8 @@ export async function droitDansSession(sessionId: string, userId: string): Promi
   const l = r.rows[0];
   if (!l) return null;
   const a = await loadProjectAccess(l.projet_id, userId);
-  if (!a || a.role === "support" || !accessAllows(a, "comment")) return null;
+  // Le dessin d'une session porte la position du terrain, et ses opérations ne s'en séparent pas : elle demande l'export.
+  if (!a || !accessAllows(a, "comment") || !accessAllows(a, "export")) return null;
   return l.droit === "dessine" && accessAllows(a, "write") ? "dessine" : "lecture";
 }
 

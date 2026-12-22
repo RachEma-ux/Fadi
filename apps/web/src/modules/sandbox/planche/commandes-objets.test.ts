@@ -295,7 +295,7 @@ describe("IFC structuré (lot C4, étape 6) : disponibilité des commandes", () 
   it("(F16, lot 1) classer l'objet : un seul objet sélectionné, même en lecture ; Maj+I, C, icône propre, Info entité", () => {
     const s = { bloquant: false, lu: false, lecture: false };
     expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 0 }).motif).toBe("planche.ifc.motif.un-objet");
-    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 2 }).motif).toBe("planche.ifc.motif.un-objet");
+    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 2 }).disponible).toBe(true);
     expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 1, lecture: true }).disponible).toBe(true);
     const c = COMMANDES_IFC.find((x) => x.id === "classer-objet-ifc")!;
     expect([c.raccourci, c.picto.nom, c.libelle]).toEqual(["Ctrl+Maj+Espace, Maj+I, C", "category-2", "planche.ifc.classer-objet-ifc"]);

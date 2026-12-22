@@ -36,6 +36,21 @@ describe("CSV du métré Studio", () => {
     expect(celluleCsv("-0,05")).toBe('-0,05');
   });
 
+  it("ouvrages à part : un total par classe, aucun pour les objets génériques, « estimé » gardé, superposition nommée", () => {
+    const boite = (id: string, nom: string, classe: string | null, type: string | null, x: number) => ({ id, type: "surface-subdivision" as const, niveau: 0, ouvrage: { nom, classe, type },
+      sommets: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, c]) => ({ x: x + a!, y: b!, z: c! })),
+      faces: [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]] as [number, number, number][] });
+    const d: StudioDocument = { ...doc, subdivisions: [boite("a", "GC 1", "IfcRailing", null, 0), boite("b", "GC 2", "IfcRailing", "proposé (estimé)", 0.5), boite("c", "Caniveau", "IfcBuildingElementProxy", "Caniveau", 9)] };
+    const metre = (x: StudioDocument) => appliquerAjustementsQuantites(quantitesStudio(x), []);
+    const avant = lignes(csvQuantites(metre(doc), { decimal: "." })), l = lignes(csvQuantites(metre(d), { decimal: "." }));
+    const neuves = l.filter((x) => !avant.includes(x));
+    expect(avant.filter((x) => !l.includes(x))).toEqual([]);
+    expect(neuves).toHaveLength(5);
+    expect(neuves[1]).toMatch(/Garde-corps.*GC 2, type déclaré : proposé \(estimé\), estimé, compté à part/);
+    expect(neuves.filter((x) => x.includes("TOTAL DES OUVRAGES"))).toEqual([expect.stringMatching(/Garde-corps.*;2;.*estimé : 1 sur 2/)]);
+    expect(neuves[4]).toMatch(/SUPERPOSITION.*;0\.5;.*GC 1 et GC 2 : volume commun, compté deux fois, non corrigé/);
+  });
+
   it("total général partiel quand un total de calque non évalué est ajusté (revue M2)", () => {
     const d: StudioDocument = { ...newStudioDocument("d"), layers: [{ id: "A", name: "A", visible: true, locked: false }, { id: "B", name: "B", visible: true, locked: false }], objects: [
       { id: "a1", type: "line", layerId: "A", start: { x: 0, y: 0 }, end: { x: 3, y: 0 } },

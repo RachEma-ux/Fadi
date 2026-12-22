@@ -1,6 +1,7 @@
 /** F11.4 : données saisies, pas de catalogue ni de quantités persistées. */
 import { ANNOTATIONS_VIDES } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
+import type { MotifSurface } from "./surface-definition.js";
 import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
@@ -21,6 +22,8 @@ export interface RegleMetreClasse {
   readonly active: boolean;
 }
 export interface AffectationMetreClasse {
+  /** L’ancien chemin est conservé pour le détachement, jamais pour une nouvelle occurrence. */
+  readonly orpheline?: true;
   readonly chemin: readonly Id[];
   readonly categorieId: Id;
 }
@@ -70,7 +73,7 @@ export function estClassementMetre(v: unknown): v is ClassementMetre {
   }
   const chemins = new Set<string>();
   for (const a of v.affectations) {
-    if (!objet(a) || !ferme(a, ["chemin", "categorieId"]) ||
+    if (!objet(a) || !ferme(a, ["chemin", "categorieId", "orpheline"]) || (a.orpheline !== undefined && a.orpheline !== true) ||
         !Array.isArray(a.chemin) || a.chemin.length < 1 || a.chemin.length > 32 ||
         !Array.from(a.chemin).every(identifiant) || !identifiant(a.categorieId) || !ids.has(a.categorieId)) return false;
     const cle = JSON.stringify(a.chemin);
@@ -124,7 +127,7 @@ export function preparerReglesMetre(m: Modele, portee: PorteeMetre): ApercuRegle
   const inv = inventorierOccurrencesMetrees(m, portee);
   if (!inv.ok) return inv;
   const d = classementMetre(m);
-  const fixes = new Set(d.affectations.map(a => cleChemin(a.chemin)));
+  const fixes = new Set(d.affectations.filter(a => !a.orpheline).map(a => cleChemin(a.chemin)));
   const actives = d.regles.filter(r => r.active).map(r => ({ r, recherche: normaliser(r.valeur) }));
   if (actives.length * inv.objets.length > 200_000) return { ok: false, motif: "budget_metres_depasse" };
   const propositions: AffectationMetreClasse[] = [];
@@ -143,7 +146,9 @@ export function confirmerReglesMetre(m: Modele, apercu: ApercuReglesMetre): Mode
   const verifie = preparerReglesMetre(m, apercu.portee);
   if (!verifie.ok || JSON.stringify(verifie.propositions) !== JSON.stringify(apercu.propositions)) return null;
   const d = classementMetre(m);
-  return ecrireClassementMetre(m, { ...d, affectations: [...d.affectations, ...verifie.propositions] });
+  const reprises = new Set(verifie.propositions.map(a => cleChemin(a.chemin)));
+  const conservees = d.affectations.filter(a => !a.orpheline || !reprises.has(cleChemin(a.chemin)));
+  return ecrireClassementMetre(m, { ...d, affectations: [...conservees, ...verifie.propositions] });
 }
 
 /** Édition explicite sur des chemins encore présents dans la portée. L'annulation utilise le résultat natif. */
@@ -177,21 +182,36 @@ export function supprimerCategorieMetre(m: Modele, id: Id, detacher: boolean): M
 }
 
 export type MotifQuantiteClassee = "chevauchement" | "non-solide" | "grandeur-absente" |
-  "surface-mur-non-qualifiee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
+  MotifSurface | "surface-mur-non-qualifiee" | "provenance-non-prouvee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 export interface QuantiteMetreClasse {
   readonly chemin: readonly Id[];
   readonly unite: UniteMetreClasse;
   readonly quantite: number | null;
   readonly motif?: MotifQuantiteClassee;
+  /** En m² : somme de toutes les faces, pour information ; jamais reliée à un prix. */
+  readonly toutesFaces?: number;
+  /** En m² : la surface est calculée sur un objet importé d'IFC. Son identité prouve l'origine, pas la justesse. */
+  readonly surImport?: true;
 }
 const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
+const estMurIfc = (classe: string | undefined) => classe !== undefined && /^IfcWall/.test(classe);
+/** Surface d'un objet selon sa définition : jamais la somme de ses faces. */
+export function surfaceClassee(o: MesureOccurrenceClassee): { readonly quantite: number | null; readonly motif?: MotifQuantiteClassee; readonly surImport?: true } {
+  if (o.surfaceMurNonQualifiee || estMurIfc(o.importeIfc)) return { quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (!o.nombreFaces) return { quantite: null, motif: "grandeur-absente" };
+  const s = o.surfaceDefinie;
+  if (s.surface === null) return { quantite: null, motif: s.motif };
+  // L'identité IFC atteste l'origine de l'objet importé ; un groupe sans origine reste sans surface.
+  if (o.importeIfc) return { quantite: s.surface, surImport: true };
+  return o.provenanceNonProuvee ? { quantite: null, motif: "provenance-non-prouvee" } : { quantite: s.surface };
+}
 function quantite(o: MesureOccurrenceClassee, unite: UniteMetreClasse, chevauche: boolean): QuantiteMetreClasse {
   if (chevauche) return { chemin: o.chemin, unite, quantite: null, motif: "chevauchement" };
-  if (unite === "m²" && o.surfaceMurNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (unite === "m²") return { chemin: o.chemin, unite, ...surfaceClassee(o), ...(o.nombreFaces ? { toutesFaces: o.faces } : {}) };
   if (unite === "m³" && o.orientationIncoherente) return { chemin: o.chemin, unite, quantite: null, motif: "orientation-incoherente" };
   if (unite === "m³" && o.relationCoquesNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "relation-coques-non-qualifiee" };
   const q = unite === "u" ? 1 : unite === "m" ? (o.aAretes ? o.aretes : null)
-    : unite === "m²" ? (o.nombreFaces ? o.faces : null) : o.volume;
+    : o.volume;
   const valide = q !== null && Number.isFinite(q) && q >= 0;
   return valide ? { chemin: o.chemin, unite, quantite: q }
       : { chemin: o.chemin, unite, quantite: null, motif: unite === "m³" && o.nombreFaces > 0 && o.motifVolume ? "non-solide" : "grandeur-absente" };
@@ -231,7 +251,9 @@ export type RapportMetreClasse =
   | {
     readonly ok: true;
     readonly lots: readonly { readonly lot: string; readonly lignes: readonly LigneMetreClasse[]; readonly sousTotaux: readonly CouvertureMetreClasse[] }[];
-    readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[] };
+    readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[];
+      /** Objets non classés sans surface, comptés par motif ; absent quand il n'y en a pas. */
+      readonly sansSurface?: readonly { readonly motif: MotifQuantiteClassee; readonly n: number }[] };
     readonly orphelins: readonly (readonly Id[])[];
     readonly geometrieNue: boolean;
   };
@@ -243,7 +265,7 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
   if (!inv.ok) return inv;
   const d = classementMetre(m);
   const categories = new Map(d.categories.map(c => [c.id, c]));
-  const affectations = new Map(d.affectations.map(a => [cleChemin(a.chemin), a.categorieId]));
+  const affectations = new Map(d.affectations.filter(a => !a.orpheline).map(a => [cleChemin(a.chemin), a.categorieId]));
   // La sélection filtre le rendu, pas les conflits du classement persistant.
   const global = portee.portee === "tout" ? inv : inventorierOccurrencesMetrees(m, { portee: "tout" });
   if (!global.ok) return global;
@@ -296,9 +318,16 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
     const mesures = (u === "u" ? nonClasses : racinesNC).map(o => quantite(o, u, u !== "u" && contientClasse.has(cleChemin(o.chemin))));
     return mesures.some(o => o.quantite !== null) ? [couverture(u, mesures)] : [];
   });
+  const parMotif = new Map<MotifQuantiteClassee, number>();
+  for (const o of racinesNC) {
+    if (o.nombreFaces === 0 || contientClasse.has(cleChemin(o.chemin))) continue;
+    const { motif } = surfaceClassee(o);
+    if (motif) parMotif.set(motif, (parMotif.get(motif) ?? 0) + 1);
+  }
+  const sansSurface = [...parMotif].map(([motif, n]) => ({ motif, n }));
   return {
-    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite },
-    orphelins: portee.portee === "tout" ? d.affectations.filter(a => !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
+    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(sansSurface.length ? { sansSurface } : {}) },
+    orphelins: portee.portee === "tout" ? d.affectations.filter(a => a.orpheline || !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };
 }

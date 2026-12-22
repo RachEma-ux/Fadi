@@ -6,7 +6,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   affectationsMetreClasse, chiffrer, coutVarianteChiffrage, csvChiffragePublication, IDENTIFIANT_PLANCHE, lignesChiffrables, lireModelePlanche,
-  modeleDeVariante, PORTEES_CHIFFRAGE, variantesDuModele,
+  modeleDeVariante, PORTEES_CHIFFRAGE, REGLE_SURFACE, surfaceAncienneRegle, variantesDuModele,
   type EstimationChiffrage, type PorteeChiffrage, type PrixChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
@@ -91,7 +91,8 @@ async function calculer(q: Execute, acteur: string, projetId: string, b: Brouill
   if (!choix) return { erreur: { status: 422, error: "affectations_invalides" } } as const;
   const calcul = chiffrer(mesure.lignes, prix.prix, choix, b.coefficient);
   if (!calcul) return { erreur: { status: 422, error: "affectations_invalides" } } as const;
-  const vue = { portee: b.portee, bordereau: b.bordereau, devise: prix.devise, date: prix.date, empreinteBordereau: prix.sha256, calcul };
+  const vue = { portee: b.portee, bordereau: b.bordereau, devise: prix.devise, date: prix.date, empreinteBordereau: prix.sha256,
+    ...(b.portee === "metres" || b.portee === "metre-classe" ? { regleSurface: REGLE_SURFACE } : {}), calcul };
   // Lie l'autorisation explicite à ce résultat et à ce dessin/compte/projet exacts, pas à une propriété d'accès.
   const empreinteApercu = createHash("sha256").update(JSON.stringify([projetId, acteur, b.planche, b.incarnation, b.version, b.affectations, vue])).digest("hex");
   return { vue, empreinteApercu } as const;
@@ -173,6 +174,8 @@ sandboxChiffrageEstimatifsRouter.get("/", async (req, res) => {
 
 type Instantane = {
   portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string;
+  /** Absente d'une publication d'avant les surfaces par définition : ses chiffres restent, le lecteur le signale. */
+  regleSurface?: number;
   calcul: Omit<EstimationChiffrage, "postes">;
 };
 type Publication = { id: string; calcule: Instantane; postes: { ligne: string; poste: EstimationChiffrage["postes"][number] }[] };
@@ -262,9 +265,11 @@ sandboxChiffrageEstimatifsRouter.post("/comparer", async (req, res) => {
     const valide = recalcule && recalcule.total !== null && recalcule.nombre === recalcule.evalues &&
       recalcule.nombre === reference!.length &&
       isDeepStrictEqual(recalcule, { ...m.calcul, postes: p.postes.map(l => l.poste) });
+    // Un estimatif d'avant la règle ne se recalcule plus à l'identique : le dire, plutôt que d'accuser sa couverture.
+    const ancienneRegle = surfaceAncienneRegle(m.portee, m.regleSurface, p.postes.map(l => l.poste));
     const colonnes = variantes.map(variante => ({
       variante, ...(valide ? coutVarianteChiffrage(reference!, lignesChiffrables(modeleDeVariante(source.modele, variante), m.portee), prix.prix, affectations, facteur)
-        : { montant: null, motif: "couverture" }),
+        : { montant: null, motif: ancienneRegle ? "regle-surface" : "couverture" }),
     }));
     return { comparaison: { devise: m.devise, colonnes } } as const;
   });

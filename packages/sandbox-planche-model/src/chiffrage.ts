@@ -2,15 +2,21 @@
 import { listeDebit } from "./debit.js";
 import { listeDebitPanneaux, totauxParMatiere } from "./debit-panneaux.js";
 import { tableauLocaux } from "./locaux.js";
-import { metrePourAgent } from "./metres.js";
-import { calculerMetreClasse } from "./metre-classe.js";
+import { inventorierOccurrencesMetrees, metrePourAgent } from "./metres.js";
+import { calculerMetreClasse, surfaceClassee, type MotifQuantiteClassee } from "./metre-classe.js";
+import { REGLE_SURFACE } from "./surface-definition.js";
 import type { Modele } from "./geometrie-libre.js";
 
 export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres", "metre-classe"] as const;
 export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
-type MotifQuantiteContractuelle = "surface-mur-non-qualifiee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
+/** Motifs qui expliquent une quantité absente ; un chevauchement ou une grandeur absente se dit par `motif`. */
+const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus", "corps-superposes", "plaque-non-horizontale",
+  "orientation-incoherente", "relation-coques-non-qualifiee"] as const;
+type MotifQuantiteContractuelle = typeof MOTIFS_CONTRACTUELS[number];
+const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[]): MotifQuantiteContractuelle[] =>
+  MOTIFS_CONTRACTUELS.filter(m => motifs.includes(m)).sort();
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
@@ -54,6 +60,9 @@ export function decimalQuantite(x: number | null): string | null {
       : `${chiffres.slice(0, deplacement)}.${chiffres.slice(deplacement)}`;
 }
 const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unite, quantite: decimalQuantite(quantite) });
+/** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
+export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
+  (portee === "metres" || portee === "metre-classe") && regleSurface !== REGLE_SURFACE && postes.some(p => p.unite === "m²" && p.quantite !== null);
 /** null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet). */
 export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): readonly LigneChiffrable[] | null {
   if (portee === "metre-classe") {
@@ -66,8 +75,7 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
       for (const horsQuantite of [false, true]) {
         const objets = l.objets.filter(o => (o.quantite === null) === horsQuantite);
         const chemins = objets.map(o => o.chemin);
-        const motifsQuantite = [...new Set(objets.flatMap(o =>
-          o.motif === "surface-mur-non-qualifiee" || o.motif === "orientation-incoherente" || o.motif === "relation-coques-non-qualifiee" ? [o.motif] : []))].sort();
+        const motifsQuantite = motifsContractuels(objets.map(o => o.motif));
         if (!chemins.length) continue;
         lignes.push({
           id: `classe:${lignes.length}`, origine: "metre-classe", libelle: c.libelle,
@@ -100,10 +108,19 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
       grandeurs: [g("m²", l.surface), g("m", l.perimetre), g("m³", l.volume)],
     }));
   } else {
-    lignes = metrage.mesures.lignes.filter(l => l.genre !== "geometrie").map((l, i) => ({
-      id: `metres:${i}`, origine: "metres", libelle: l.nom, chemins: l.occurrences.map(x => [x]),
-      grandeurs: [g("pièce", l.nombre), g("m", l.aretes), g("m²", l.faces), g("m³", l.volume)],
-    }));
+    // Le prix d'une surface porte sur la surface définie de chaque objet, jamais sur la somme de ses faces.
+    const inventaire = inventorierOccurrencesMetrees(modele, { portee: "tout" });
+    const surfaces = new Map(inventaire.ok ? inventaire.objets.filter(o => o.chemin.length === 1).map(o => [o.chemin[0]!, surfaceClassee(o)]) : []);
+    lignes = metrage.mesures.lignes.filter(l => l.genre !== "geometrie").map((l, i) => {
+      const s = l.occurrences.map(x => surfaces.get(x));
+      const surface = s.reduce((t: number | null, x) => t === null || !x || x.quantite === null ? null : t + x.quantite, 0);
+      const motifsQuantite = surface === null ? motifsContractuels(s.map(x => x?.motif)) : [];
+      return {
+        id: `metres:${i}`, origine: "metres", libelle: l.nom, chemins: l.occurrences.map(x => [x]),
+        ...(motifsQuantite.length ? { motifsQuantite } : {}),
+        grandeurs: [g("pièce", l.nombre), g("m", l.aretes), g("m²", surface), g("m³", l.volume)],
+      };
+    });
   }
   return lignes.length <= LIMITE_CANDIDATS ? lignes : null;
 }
@@ -224,7 +241,7 @@ export function chiffrer(
     lots.set(a.lot, lot);
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
       code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
-      ...(motif === "quantite" && l.motifsQuantite?.length ? { motifsQuantite: l.motifsQuantite } : {}) };
+      ...(motif === "quantite" && l.motifsQuantite?.length && (l.origine !== "metres" || grandeur.unite === "m²") ? { motifsQuantite: l.motifsQuantite } : {}) };
   });
   return {
     postes, coefficient: facteur, sousTotal: evalues ? texte(total) : null, total: evalues ? texte(facteur ? produit(total, lire(facteur.valeur)!) : total) : null,

@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
-  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE,
+  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
 } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { requeteChiffrage } from "./chiffrage-client";
 import "./panneau-chiffrage.css";
@@ -12,7 +12,7 @@ type Projet = { id: string; code: string; name: string; role: string };
 type Bordereau = { revision: string; date: string; devise: string; sha256: string };
 type Detail = Bordereau & { prix: { code: string; libelle: string; unite: string; prixUnitaire: string; source: string }[] };
 type Ligne = Omit<LigneChiffrable, "chemins">;
-type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; calcul: EstimationChiffrage };
+type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; regleSurface?: number; calcul: EstimationChiffrage };
 type Publie = Vue & { id: string; partageLe: string; peutRetirer: boolean };
 type Apercu = { vue: Vue; empreinteApercu: string };
 type PlancheSource = { planche: string; version: number; incarnation: string };
@@ -21,7 +21,7 @@ const mot = (k: string, valeurs?: Record<string, string>) => t(cle(k), valeurs);
 const unite = (v: string) => v === "pièce" ? mot("piece") : v;
 const porteeNom = (p: PorteeChiffrage) => mot("portee." + p);
 const couverture = (evalues: number, nombre: number) => mot(evalues === 1 ? "couverture-singulier" : "couverture", { evalues: String(evalues), nombre: String(nombre) });
-const montant = (valeur: string | null, devise: string) => valeur === null ? mot("non-evalue") : `${formatMontantChiffrage(valeur, LOCALE)} ${devise}`;
+const montant = (valeur: string | null, devise: string) => valeur === null ? mot("non-evalue") : `${formatMontantChiffrage(valeur, NOMBRES)} ${devise}`;
 
 class RefusChiffrage extends Error {
   constructor(readonly code: string) { super(code); }
@@ -50,16 +50,17 @@ function Calcul({ vue }: { readonly vue: Vue }) {
   return <>
     <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
+    {surfaceAncienneRegle(vue.portee, vue.regleSurface, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-regle-surface="">{mot("regle-surface")}</p>}
     <dl className="chiffrage-total">
       {r.lots.map(l => <div key={l.lot}><dt translate="no">{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
       <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
-      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd translate="no">{r.coefficient.motif}</dd></div></>}
+      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, NOMBRES)}</dd></div><div><dt>{mot("motif")}</dt><dd translate="no">{r.coefficient.motif}</dd></div></>}
       <div className="chiffrage-total-final"><dt>{mot(r.evalues === r.nombre ? "total" : "total-partiel")}</dt><dd>{montant(r.total, vue.devise)}</dd></div>
     </dl>
     <ol className="chiffrage-postes">{r.postes.map((l, i) =>
       <li key={i}>
         <strong>{l.libelle ? <span translate="no">{l.libelle}</span> : mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
-        <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, LOCALE)} ${unite(l.unite)}` })}</span>
+        <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, NOMBRES)} ${unite(l.unite)}` })}</span>
         {l.code && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}
         <span>{mot("montant", { valeur: montant(l.montant, vue.devise) })}</span>
@@ -220,7 +221,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             return <fieldset className="chiffrage-ligne" key={l.id} data-chiffrage-classe={l.id}>
               <legend translate="no">{l.libelle}</legend>
               <p><span translate="no">{regroupe.lot} / {regroupe.code}</span>
-                {g && <><br />{evaluable ? `${formatMontantChiffrage(g.quantite!, LOCALE)} ${unite(g.unite)}` : mot("non-evalue")}</>}
+                {g && <><br />{evaluable ? `${formatMontantChiffrage(g.quantite!, NOMBRES)} ${unite(g.unite)}` : mot("non-evalue")}</>}
               </p>
               {l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
               {(!regroupe.horsQuantite || !ligneEvaluee) && <label className="chiffrage-case">
@@ -233,13 +234,14 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             <label className="chiffrage-case"><input type="checkbox" disabled={charge} checked={!!x} onChange={e => changer(l, e.target.checked ? { id: l.id, unite: "", lot: "", code: null } : null)} />{mot("retenir")}</label>
             {x && <>
               <label>{mot("grandeur")}<select value={x.unite} disabled={charge} onChange={e => changer(l, { ...x, unite: e.target.value })}>
-                <option value="">{mot("choisir-grandeur")}</option>{l.grandeurs.map(g => <option key={g.unite} value={g.unite}>{`${unite(g.unite)} ${g.quantite === null ? mot("non-evalue") : formatMontantChiffrage(g.quantite, LOCALE)}`}</option>)}
+                <option value="">{mot("choisir-grandeur")}</option>{l.grandeurs.map(g => <option key={g.unite} value={g.unite}>{`${unite(g.unite)} ${g.quantite === null ? mot("non-evalue") : formatMontantChiffrage(g.quantite, NOMBRES)}`}</option>)}
               </select></label>
               <label>{mot("prix")}<input list={listeCodesId} value={x.code ?? ""} disabled={charge} maxLength={120}
                 onChange={e => changer(l, { ...x, code: e.target.value || null })} /></label>
               <label>{mot("lot")}<input value={x.lot} disabled={charge} maxLength={120} onChange={e => changer(l, { ...x, lot: e.target.value })} /></label>
               <label>{mot("libelle-partage")}<input value={x.libellePartage ?? ""} disabled={charge} maxLength={200} onChange={e => changer(l, { ...x, libellePartage: e.target.value })} /></label>
             </>}
+            {x?.unite === "m²" && l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
           </fieldset>;
         })}
         <label>{mot("coefficient")}<input inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>

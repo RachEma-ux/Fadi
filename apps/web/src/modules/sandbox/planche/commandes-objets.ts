@@ -172,7 +172,7 @@ export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume
  * chacune est une commande (icône propre, entrée Outils ▾, raccourci de la porte Modification) qui agit sur la ligne
  * courante de la liste ; les contrôles de chaque ligne appellent la même commande.
  */
-export type IdCommandeListeVolume = "changer-operation-volume" | "activer-operation-volume" | "monter-operation-volume" | "descendre-operation-volume" | "annuler-recalcul-volume";
+export type IdCommandeListeVolume = "changer-operation-volume" | "activer-operation-volume" | "monter-operation-volume" | "descendre-operation-volume" | "annuler-recalcul-volume" | "voir-aretes-volume" | "defaut-volume-precedent" | "defaut-volume-suivant";
 export interface CommandeListeVolume {
   readonly id: IdCommandeListeVolume;
   readonly picto: Pictogramme;
@@ -186,6 +186,9 @@ export const COMMANDES_LISTE_VOLUME: readonly CommandeListeVolume[] = [
   listeVolume("monter-operation-volume", "planche.volume.commande.monter"),
   listeVolume("descendre-operation-volume", "planche.volume.commande.descendre"),
   listeVolume("annuler-recalcul-volume", "planche.volume.commande.annuler"),
+  listeVolume("voir-aretes-volume", "planche.volume.defauts.voir"),
+  listeVolume("defaut-volume-precedent", "planche.volume.defauts.precedent"),
+  listeVolume("defaut-volume-suivant", "planche.volume.defauts.suivant"),
 ];
 export const commandeListeVolume = (id: IdCommandeListeVolume): CommandeListeVolume => COMMANDES_LISTE_VOLUME.find((c) => c.id === id)!;
 
@@ -1219,8 +1222,8 @@ export const COMMANDE_CLASSER_IFC: string = COMMANDES_IFC.find((c) => c.id === "
  * permis en lecture) ; importer un fichier lu, hors lecture.
  */
 export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean; readonly objets?: number }): Disponibilite {
-  // (F16, lot 1) Classer : un seul objet de la racine sélectionné (Info entité s'ouvre aussi en lecture).
-  if (id === "classer-objet-ifc") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
+  // (F16, lot 1 ; IP-4c) Classer : un ou plusieurs objets de la racine sélectionnés (Info entité s'ouvre aussi en lecture).
+  if (id === "classer-objet-ifc") return (s.objets ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
   if (id === "ifc-structure" || id === "import-ifc" || id === "controler-ifc") return { disponible: true, motif: null };
   if (id === "exporter-ifc") return s.bloquant ? { disponible: false, motif: "planche.ifc.motif.vide" } : { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
@@ -1503,7 +1506,7 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
  */
 export interface CommandeReseaux {
   /** (Lot 1) « Trame de luminaires » (Maj+B, Maj+G) ouvre le panneau en mode trame. */
-  readonly id: "reseaux-electriques" | "trame-luminaires";
+  readonly id: "reseaux-electriques" | "trame-luminaires" | "controle-fluides";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1523,6 +1526,7 @@ export interface CommandeFabrication {
 }
 export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
   { id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" },
+  { id: "controle-fluides", ...depuisRegistre("controle-fluides"), libelle: "planche.fluides.controle.commande" },
   { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
 ];
 

@@ -1,0 +1,211 @@
+/**
+ * Relevé des routes servies hors de `/projects/:projectId` qui touchent au contenu d'un projet : la garde des routes du
+ * projet ne relit pas leurs réponses. Chaque route est suivie dans le code, de fonction en fonction, jusqu'aux tables d'un
+ * projet. Sert à `lib/position-hors-projet.test.ts`.
+ */
+import { resolve } from "node:path";
+import ts from "typescript";
+
+const VERBES = new Set(["get", "post", "put", "patch", "delete", "all"]);
+/** Tables d'un projet en SQL écrit à la main : par leur nom, ou par la colonne qui désigne le projet. */
+const SQL_PROJET = /\bproj(?:ec|e)t_id\b|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:projects|project_\w+|projet_\w+|parcels|step_\w+|programme_\w+|atelier_\w+|studio_\w+)\b/i;
+
+export interface RouteHorsProjet {
+  readonly route: string;
+  readonly fichier: string;
+  /** Fonctions traversées, de la route à la table. */
+  readonly par: string;
+  /** Noms de toutes les fonctions que la route peut appeler ; `can_export` : une requête exige ce droit. */
+  readonly fonctions: ReadonlySet<string>;
+  /** Champs écrits par la route et par les fonctions de son fichier (`projetCode`, `publication`…). */
+  readonly champs: ReadonlySet<string>;
+  /** Codes et noms de projet lus en base sans passer par `identiteDeProjet` : extraits du code en cause. */
+  readonly identitesNues: readonly string[];
+}
+
+/** Colonnes d'un projet qui le nomment. En SQL, elles se lisent sous ces seuls noms, que la garde reconnaît. */
+const ALIAS: Readonly<Record<string, string>> = { code: "projet_code", name: "projet_nom" };
+const IDENTITE = /^identites?DeProjets?$/;
+/** Lectures SQL du code ou du nom d'un projet, hors de leurs noms convenus. */
+export function identitesSql(sql: string): string[] {
+  const alias = [...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:public\.)?projects\b(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|JOIN|LEFT|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS)\b)(\w+))?/gi)].map((m) => m[1] ?? "projects");
+  if (!alias.length) return [];
+  const nus = [...sql.matchAll(/(?<!\.)\b(\w+)\.(code|name|\*)(?![\w(])(\s+AS\s+(\w+))?/gi)]
+    .filter((m) => alias.includes(m[1]!) && (m[2] === "*" || m[4] !== ALIAS[m[2]!.toLowerCase()])).map((m) => m[0]);
+  // Sans préfixe, la colonne ne dit pas de quelle table elle vient : à écrire avec son alias.
+  const liste = /\bSELECT\s+([\s\S]*?)\bFROM\s+(?:public\.)?projects\b/i.exec(sql)?.[1] ?? "";
+  return [...nus, ...[...liste.matchAll(/(?<![.\w])(?:code|name|\*)(?![\w.(])/gi)].map((m) => `${m[0]} (sans alias)`)];
+}
+
+/** `gardes` : préfixes dont une garde relit déjà toutes les réponses. */
+export function releverRoutesHorsProjet(racine: string, gardes: readonly string[]): { readonly toutes: number; readonly touchent: readonly RouteHorsProjet[] } {
+  const conf = ts.parseJsonConfigFileContent(ts.readConfigFile(resolve(racine, "tsconfig.json"), ts.sys.readFile).config, ts.sys, racine);
+  const programme = ts.createProgram(conf.fileNames, conf.options), types = programme.getTypeChecker();
+  // L'accès à la base charge tout le schéma : il ne dit rien des tables qu'une route lit.
+  const interne = (n: ts.Node) => /\/apps\/api\/src\/(?!db\/client\.ts)/.test(n.getSourceFile().fileName);
+  const symbole = (n: ts.Node): ts.Symbol | undefined => {
+    const s = types.getSymbolAtLocation(n);
+    return s && s.flags & ts.SymbolFlags.Alias ? types.getAliasedSymbol(s) : s;
+  };
+  /** Table déclarée dans le schéma, si elle appartient à un projet. */
+  const tableDeProjet = (d: ts.Node): boolean => ts.isVariableDeclaration(d) && !!d.initializer && /^pgTable\(/.test(d.initializer.getText())
+    && (/["']project_id["']/.test(d.initializer.getText()) || /^pgTable\(\s*["'](?:projects|studio_\w+|atelier_\w+)["']/.test(d.initializer.getText()));
+
+  /** Chemin de fonctions jusqu'à une table d'un projet, ou `null`. Un nœud déjà vu dans ce parcours ne se relit pas. */
+  const suivre = (n: ts.Node, vus: Set<ts.Node>): string[] | null => {
+    if (vus.has(n)) return null;
+    vus.add(n);
+    let trouve: string[] | null = null;
+    const voir = (m: ts.Node): void => {
+      if (trouve || ts.isTypeNode(m) || ts.isImportDeclaration(m)) return;
+      if ((ts.isStringLiteralLike(m) || ts.isTemplateHead(m) || ts.isTemplateMiddle(m) || ts.isTemplateTail(m)) && SQL_PROJET.test(m.text)) return void (trouve = []);
+      if (ts.isIdentifier(m)) {
+        // `{ lire }` désigne deux choses : le champ et la fonction du même nom.
+        const s = ts.isShorthandPropertyAssignment(m.parent) ? types.getShorthandAssignmentValueSymbol(m.parent) : symbole(m);
+        const cible = s && s.flags & ts.SymbolFlags.Alias ? types.getAliasedSymbol(s) : s;
+        for (const d of cible?.declarations ?? []) {
+          if (!interne(d) || ts.isTypeAliasDeclaration(d) || ts.isInterfaceDeclaration(d) || ts.isPropertySignature(d) || ts.isParameter(d) || ts.isBindingElement(d)) continue;
+          if (tableDeProjet(d)) return void (trouve = [m.text]);
+          const suite = suivre(d, vus);
+          if (suite) return void (trouve = [m.text, ...suite]);
+        }
+      }
+      ts.forEachChild(m, voir);
+    };
+    ts.forEachChild(n, voir);
+    return trouve;
+  };
+
+  /** Toutes les fonctions du serveur qu'une route peut appeler, sans s'arrêter à la première table. */
+  const fonctionsDe = (n: ts.Node, noms: Set<string>, vus: Set<ts.Node>): Set<string> => {
+    const voir = (m: ts.Node): void => {
+      if (ts.isTypeNode(m)) return;
+      if ((ts.isStringLiteralLike(m) || ts.isTemplateLiteralToken(m)) && /\bAND \w+\.can_export\b/.test(m.text)) noms.add("can_export");
+      if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
+        if (!interne(d) || vus.has(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d))) continue;
+        vus.add(d);
+        noms.add(m.text);
+        fonctionsDe(d, noms, vus);
+      }
+      ts.forEachChild(m, voir);
+    };
+    ts.forEachChild(n, voir);
+    return noms;
+  };
+
+  /** Lectures nues dans la route et tout ce qu'elle appelle. */
+  const identitesNues = (n: ts.Node, vus: Set<ts.Node>): string[] => {
+    const nus: string[] = [], noter = (m: ts.Node, quoi: string) => nus.push(`${m.getSourceFile().fileName.split("/src/")[1]} : ${quoi}`);
+    const relue = (m: ts.Node): boolean => { for (let p = m.parent; p && !ts.isFunctionLike(p) || (p && ts.isArrowFunction(p) && !ts.isBlock(p.body)); p = p.parent) if (ts.isCallExpression(p) && IDENTITE.test(p.expression.getText())) return true; return false; };
+    const voir = (m: ts.Node): void => {
+      if (ts.isTypeNode(m)) return;
+      if (ts.isStringLiteralLike(m) || ts.isTemplateExpression(m)) for (const x of identitesSql(m.getText())) noter(m, x);
+      if (ts.isPropertyAccessExpression(m)) {
+        if (Object.values(ALIAS).includes(m.name.text) && !relue(m)) noter(m, m.getText());
+        if (m.name.text in ALIAS && ts.isIdentifier(m.expression) && m.expression.text === "projects"
+          && !(ts.isPropertyAssignment(m.parent) && m.parent.name.getText() === ALIAS[m.name.text])) noter(m, m.getText());
+      }
+      if (ts.isBindingElement(m) && Object.values(ALIAS).includes((m.propertyName ?? m.name).getText())) noter(m, m.getText());
+      if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
+        if (!interne(d) || vus.has(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d))) continue;
+        vus.add(d);
+        nus.push(...identitesNues(d, vus));
+      }
+      ts.forEachChild(m, voir);
+    };
+    ts.forEachChild(n, voir);
+    return [...new Set(nus)];
+  };
+  const champsDe = (n: ts.Node, noms = new Set<string>(), vus = new Set<ts.Node>()): Set<string> => {
+    ts.forEachChild(n, function voir(m): void {
+      if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
+        if (d.getSourceFile() !== n.getSourceFile() || !ts.isFunctionDeclaration(d) || vus.has(d)) continue;
+        vus.add(d);
+        champsDe(d, noms, vus);
+      }
+      if ((ts.isPropertyAssignment(m) || ts.isShorthandPropertyAssignment(m)) && ts.isIdentifier(m.name)) noms.add(m.name.text);
+      ts.forEachChild(m, voir);
+    });
+    return noms;
+  };
+
+  const textes = (n: ts.Node | undefined): string[] => {
+    if (!n) return [];
+    if (ts.isStringLiteralLike(n)) return [n.text];
+    // Chemin composé dans une boucle : son texte suffit à le nommer.
+    if (ts.isTemplateExpression(n)) return [n.getText().slice(1, -1)];
+    if (ts.isArrayLiteralExpression(n)) return n.elements.flatMap(textes);
+    if (ts.isIdentifier(n)) {
+      const d = symbole(n)?.valueDeclaration;
+      return d && ts.isVariableDeclaration(d) && d.initializer ? textes(d.initializer) : [];
+    }
+    return [];
+  };
+  const ROUTEUR = /router$/i;
+  /** Par son nom, ou parce qu'il est créé par `Router()`. */
+  const estRouteur = (n: ts.Identifier): boolean => {
+    const d = symbole(n)?.valueDeclaration;
+    return ROUTEUR.test(n.text) || (!!d && ts.isVariableDeclaration(d) && !!d.initializer && /^(?:express\.)?Router\(/.test(d.initializer.getText()));
+  };
+  /** Un routeur construit par une fonction (`export const xRouter = creer()`) est celui que cette fonction rend. */
+  const routeurDe = (s: ts.Symbol | undefined): ts.Symbol | undefined => {
+    const d = s?.valueDeclaration;
+    if (!d || !ts.isVariableDeclaration(d) || !d.initializer || !ts.isCallExpression(d.initializer)) return s;
+    return renduPar(d.initializer) ?? s;
+  };
+  const renduPar = (appel: ts.CallExpression): ts.Symbol | undefined => {
+    const f = symbole(appel.expression)?.valueDeclaration;
+    if (!f || !interne(f)) return undefined;
+    let rendu: ts.Symbol | undefined;
+    const voir = (m: ts.Node): void => {
+      if (ts.isReturnStatement(m) && m.expression && ts.isIdentifier(m.expression) && estRouteur(m.expression)) rendu = symbole(m.expression);
+      ts.forEachChild(m, voir);
+    };
+    voir(f);
+    return rendu;
+  };
+
+  const routes = new Map<ts.Symbol, { verbe: string; chemins: string[]; noeud: ts.CallExpression }[]>(), montages = new Map<ts.Symbol, { chemin: string; cible: ts.Symbol }[]>();
+  let directes: ts.Symbol | undefined;
+  const entrees: { chemin: string; cible: ts.Symbol }[] = [];
+  const ajouter = <T,>(m: Map<ts.Symbol, T[]>, s: ts.Symbol, x: T) => void m.set(s, [...(m.get(s) ?? []), x]);
+  for (const source of programme.getSourceFiles().filter((f) => /\/apps\/api\/src\//.test(f.fileName) && !/\.(test|scenarios)\.ts$/.test(f.fileName))) {
+    const voir = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression)) {
+        const verbe = n.expression.name.text, porteur = n.expression.expression, s = symbole(porteur);
+        if (s && (estRouteur(porteur) || porteur.text === "app") && VERBES.has(verbe) && n.arguments.length > 1) {
+          const chemins = textes(n.arguments[0]);
+          if (!chemins.length) throw new Error(`Route au chemin non lisible : ${n.getText().slice(0, 80)}`);
+          ajouter(routes, s, { verbe: verbe.toUpperCase(), chemins, noeud: n });
+          if (porteur.text === "app") directes = s;
+        } else if (s && verbe === "use" && (estRouteur(porteur) || porteur.text === "app")) {
+          for (const chemin of textes(n.arguments[0]).length ? textes(n.arguments[0]) : [""]) for (const a of n.arguments) {
+            const cible = ts.isIdentifier(a) && estRouteur(a) ? routeurDe(symbole(a)) : ts.isCallExpression(a) && ROUTEUR.test(a.expression.getText()) ? renduPar(a) : undefined;
+            const dedans = [cible];
+            // `app.use("/admin", (req, res, next) => … adminRouter(req, res, next))` : le routeur est appelé dans la fonction.
+            if (ts.isArrowFunction(a)) ts.forEachChild(a, function chercher(m): void { if (ts.isIdentifier(m) && ROUTEUR.test(m.text)) dedans.push(routeurDe(symbole(m))); ts.forEachChild(m, chercher); });
+            if (ROUTEUR.test(ts.isCallExpression(a) ? a.expression.getText() : a.getText()) && !cible && !ts.isStringLiteralLike(a)) throw new Error(`Routeur non suivi : ${a.getText()} (${chemin})`);
+            for (const c of new Set(dedans)) if (c) porteur.text === "app" ? entrees.push({ chemin, cible: c }) : ajouter(montages, s, { chemin, cible: c });
+          }
+        }
+      }
+      ts.forEachChild(n, voir);
+    };
+    voir(source);
+  }
+
+  const touchent: RouteHorsProjet[] = [];
+  let toutes = 0;
+  const visiter = (s: ts.Symbol, prefixe: string): void => {
+    for (const r of routes.get(s) ?? []) for (const c of r.chemins) {
+      const route = `${r.verbe} ${prefixe}${c === "/" ? "" : c}`, vus = new Set<ts.Node>();
+      toutes++;
+      const par = suivre(r.noeud, vus);
+      if (par) touchent.push({ route, fichier: r.noeud.getSourceFile().fileName.split("/src/")[1]!, par: par.join(" > "), fonctions: fonctionsDe(r.noeud, new Set(), new Set()), champs: champsDe(r.noeud), identitesNues: identitesNues(r.noeud, new Set()) });
+    }
+    for (const m of montages.get(s) ?? []) visiter(m.cible, prefixe + m.chemin);
+  };
+  if (directes) visiter(directes, "");
+  for (const e of entrees) if (!gardes.some((g) => e.chemin === g)) visiter(e.cible, e.chemin);
+  return { toutes, touchent };
+}
