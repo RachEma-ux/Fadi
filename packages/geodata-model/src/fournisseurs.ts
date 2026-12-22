@@ -12,6 +12,11 @@ export const CLE_SESSION_MAPTILER = "fadi.maptiler.session-key";
 export const CLE_LOCALE_MAPTILER = "parcelle-maptiler-key-v1";
 /** Préfixe des identifiants de fonds venus d'un fournisseur du navigateur (jamais configurés au serveur). */
 export const PREFIXE_FOND_NAVIGATEUR = "navigateur:";
+/**
+ * Préfixe des fonds fournis par la plateforme (T11-4) : fournisseurs administrés, clés gardées au serveur (relais) ou
+ * clé dérivée posée par l'admin. Identifiant `serveur:<fournisseur>:<style>`.
+ */
+export const PREFIXE_FOND_SERVEUR = "serveur:";
 
 export interface StyleFournisseur { readonly id: string; readonly libelle: string; readonly modele: string }
 
@@ -139,10 +144,11 @@ export function fondParDefaut(r: ReglagesFournisseurs, fonds: readonly FondFourn
 
 /** Styles d'imagerie (vue aérienne) des fournisseurs ; les autres styles sont des plans. */
 const STYLES_IMAGERIE = new Set(["satellite", "hybride"]);
-const styleDe = (id: string): { fournisseur: string; style: string } | null => {
-  if (!id.startsWith(PREFIXE_FOND_NAVIGATEUR)) return null;
-  const [fournisseur, style] = id.slice(PREFIXE_FOND_NAVIGATEUR.length).split(":");
-  return fournisseur && style ? { fournisseur, style } : null;
+const styleDe = (id: string): { prefixe: string; fournisseur: string; style: string } | null => {
+  const prefixe = [PREFIXE_FOND_NAVIGATEUR, PREFIXE_FOND_SERVEUR].find((p) => id.startsWith(p));
+  if (!prefixe) return null;
+  const [fournisseur, style] = id.slice(prefixe.length).split(":");
+  return fournisseur && style ? { prefixe, fournisseur, style } : null;
 };
 export const estFondImagerie = (id: string): boolean => STYLES_IMAGERIE.has(styleDe(id)?.style ?? "");
 
@@ -156,10 +162,27 @@ export function fondBascule(actif: string, fonds: readonly { readonly id: string
   const ids = new Set(fonds.map((f) => f.id));
   const courant = styleDe(actif);
   if (courant && STYLES_IMAGERIE.has(courant.style)) {
-    const plan = `${PREFIXE_FOND_NAVIGATEUR}${courant.fournisseur}:plan`;
+    const plan = `${courant.prefixe}${courant.fournisseur}:plan`;
     return { cible: ids.has(plan) ? plan : "neutre", versSatellite: false };
   }
-  const memeFournisseur = courant ? `${PREFIXE_FOND_NAVIGATEUR}${courant.fournisseur}:satellite` : null;
+  const memeFournisseur = courant ? `${courant.prefixe}${courant.fournisseur}:satellite` : null;
   const cible = memeFournisseur && ids.has(memeFournisseur) ? memeFournisseur : fonds.find((f) => styleDe(f.id)?.style === "satellite")?.id;
   return cible ? { cible, versSatellite: true } : null;
+}
+
+/**
+ * Fond par défaut d'une nouvelle carte quand la plateforme fournit des fonds (T11-4) : le fournisseur par défaut des
+ * Paramètres, servi par Fadi s'il l'est (premier style), sinon le fond du navigateur (clé personnelle, repli de #887).
+ */
+export function fondParDefautAvecServeur(fournisseurDefaut: string | null, fondsServeur: readonly { readonly id: string }[], defautNavigateur: string | null): string | null {
+  if (fournisseurDefaut) {
+    const servi = fondsServeur.find((f) => f.id.startsWith(`${PREFIXE_FOND_SERVEUR}${fournisseurDefaut}:`));
+    if (servi) return servi.id;
+  }
+  return defautNavigateur;
+}
+
+/** Fournisseurs servis par la plateforme, d'après les identifiants de leurs fonds. */
+export function fournisseursServis(fonds: readonly { readonly id: string }[]): ReadonlySet<string> {
+  return new Set(fonds.map((f) => styleDe(f.id)).filter((x) => x?.prefixe === PREFIXE_FOND_SERVEUR).map((x) => x!.fournisseur));
 }

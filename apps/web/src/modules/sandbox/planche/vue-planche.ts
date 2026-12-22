@@ -25,7 +25,8 @@ import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/m
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
-import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
+import { type PileReperes, type RepereNiveau, type ZoneReperes, REPLI_MIN, choisirPile, placerReperes } from "./reperes-niveaux";
+import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, placerTriadeSansColonne, segmentsTriade } from "./triade";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
 const RESERVES_TRIADE = { haut: 56, bas: 104, gauche: 72, droite: 72 };
@@ -116,6 +117,8 @@ const COULEUR_DERNIER_RESULTAT = "#9aa5b5";
 const COULEUR_SELECTION = "#1a5fd6";
 /** Plans de niveau (cas 4, niveaux d'étage) : même bleu que les étiquettes de niveau. */
 const COULEUR_NIVEAU = "#1a5fd6";
+/** Repères de niveau : calme attendu après le dernier mouvement avant de changer le côté ou le repli de la pile. */
+const DELAI_PILE_NIVEAUX_MS = 200;
 /** (F17, lot 5) Objets du projet sur la carte de l'ombre sur les voisins : l'ocre des courses solaires de mars. */
 const COULEUR_PROJET_ANALYSE = "#b54708";
 /** Faces hors enveloppe (cas 4, étape 7c), toujours avec une hachure. */
@@ -138,6 +141,10 @@ export interface RappelsVuePlanche {
   outilCamera(): OutilCamera | null;
   /** Réglages de navigation courants (D-157). */
   navigation(): ReglagesNavigation;
+  /** Largeurs couvertes par les panneaux à gauche et à droite de la vue (px) : les repères de niveau les évitent. */
+  margesLibres?(): { readonly gauche: number; readonly droite: number };
+  /** « N niveaux » : texte du bouton, et son nom complet une fois la pile fermée ou ouverte. */
+  texteNiveaux?(n: number, haut: string, bas: string, ouvert: boolean): { readonly texte: string; readonly nom: string };
   /** Premier pointeur tactile rencontré (affichage de la barre de modificateurs). */
   tactile?(): void;
   /** Fin d'un outil de caméra temporaire (Zoom fenêtre, Positionner la caméra) : l'interface choisit l'outil suivant. */
@@ -250,6 +257,14 @@ interface Etiquette {
   /** Étiquette liée à un composant : jugée avant chaque rendu ; cachée, elle s'efface avec son trait de rappel. Choisie, elle reste derrière une face. */
   readonly jugement?: { readonly point: Vec3; readonly boite: { readonly min: Vec3; readonly max: Vec3 } | null; readonly trait: THREE.Object3D | null; readonly choisie: boolean };
   cachee?: boolean;
+}
+
+/** Repère d'un niveau : son étiquette, sa taille (mesurée une fois) et les quatre coins de son plan. */
+interface EtiquetteNiveau {
+  readonly el: HTMLDivElement;
+  readonly nom: string;
+  readonly texte: string;
+  readonly coins: readonly Vec3[];
 }
 
 /** Étages éclatés : réglage affiché et groupe pris (`null` = aucun). */
@@ -592,6 +607,16 @@ export class VuePlanche {
   private localChoisi: string | null = null;
   /** Faces de la racine affichées (celles que couvre un calepinage comprises) : les sols dont l'étiquette peut paraître. */
   private solsAffiches: ReadonlySet<string> = new Set();
+  /** Repères de niveau, du plus haut au plus bas, et leur pile (`reperes-niveaux.ts`). */
+  private etiquettesNiveaux: EtiquetteNiveau[] = [];
+  private readonly taillesNiveaux = new Map<string, { readonly l: number; readonly h: number }>();
+  private pileNiveaux: PileReperes | null = null;
+  private zoneNiveaux: { readonly gauche: number; readonly droite: number } = { gauche: 0, droite: 0 };
+  /** Caméra au moment où « N niveaux » a été ouvert ; `null` = pile fermée. Bouger la vue la referme. */
+  private niveauxOuverts: THREE.Matrix4 | null = null;
+  private minuterieNiveaux = 0;
+  private readonly traitsNiveaux: SVGSVGElement;
+  private readonly boutonNiveaux: HTMLButtonElement;
   private etiquettesApercu: Etiquette[] = [];
   /** Pastilles annelées (SketchUp web) : point de départ du tracé et sommet de référence de l'inférence. */
   private pastilles: { el: HTMLDivElement; point: Vec3 }[] = [];
@@ -678,6 +703,21 @@ export class VuePlanche {
     this.contourSvg.append(this.contourLigne, this.contourDepart);
     this.etiquettesDom = document.createElement("div");
     this.etiquettesDom.className = "planche-etiquettes";
+    this.traitsNiveaux = document.createElementNS(SVG, "svg");
+    this.traitsNiveaux.setAttribute("class", "planche-niveaux-traits");
+    this.traitsNiveaux.append(document.createElementNS(SVG, "path"), document.createElementNS(SVG, "path"));
+    this.etiquettesDom.append(this.traitsNiveaux);
+    this.boutonNiveaux = document.createElement("button");
+    this.boutonNiveaux.type = "button";
+    this.boutonNiveaux.className = "planche-etiquette planche-niveaux-pile";
+    this.boutonNiveaux.hidden = true;
+    this.boutonNiveaux.addEventListener("click", () => this.ouvrirNiveaux(this.niveauxOuverts === null));
+    this.boutonNiveaux.addEventListener("keydown", (e) => {
+      // Hors de la surcouche, muette pour un lecteur d'écran : le clavier du bouton ne commande pas la Planche.
+      if (e.key === "Escape" && this.niveauxOuverts) this.ouvrirNiveaux(false);
+      else if (e.key !== "Enter" && e.key !== " ") return;
+      e.stopPropagation();
+    });
     // Chantier Axes (AX-3) : triade d'orientation, étiquetée (X, Y, Z), sans capter le pointeur ; hors de l'image exportée
     // sauf sur option.
     this.triadeSvg = document.createElementNS(SVG, "svg");
@@ -695,7 +735,7 @@ export class VuePlanche {
     this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
     this.moteur = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
-    hote.append(this.canvas, this.surcouche);
+    hote.append(this.canvas, this.surcouche, this.boutonNiveaux);
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
     this.scene.background = new THREE.Color(COULEUR_FOND);
@@ -1318,6 +1358,7 @@ export class VuePlanche {
     this.textureImageVariation = null;
     window.clearTimeout(this.minuterieResolution);
     window.clearTimeout(this.minuterieOccultation);
+    window.clearTimeout(this.minuterieNiveaux);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -2656,6 +2697,9 @@ export class VuePlanche {
     this.etiquettesFixes = [];
     for (const e of this.etiquettesLocaux) e.el.remove();
     this.etiquettesLocaux = [];
+    for (const e of this.etiquettesNiveaux) e.el.remove();
+    const niveauxAvant = this.etiquettesNiveaux;
+    this.etiquettesNiveaux = [];
     const a = modele.annotations;
     if (!a) return;
     const sel = new Set(selection);
@@ -2788,8 +2832,19 @@ export class VuePlanche {
       const e = empriseNiveaux(modele);
       for (const n of niveaux) {
         const z = n.altitude;
-        this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [{ x: e.min.x, y: e.min.y, z }, { x: e.max.x, y: e.min.y, z }, { x: e.max.x, y: e.max.y, z }, { x: e.min.x, y: e.max.y, z }, { x: e.min.x, y: e.min.y, z }], 7));
-        etiquette(`${n.nom}  ${texteAltitude(n.altitude)}`, { x: e.min.x, y: e.min.y, z }, "planche-etiquette-niveau");
+        const coins = [{ x: e.min.x, y: e.min.y, z }, { x: e.max.x, y: e.min.y, z }, { x: e.max.x, y: e.max.y, z }, { x: e.min.x, y: e.max.y, z }];
+        this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
+        const el = document.createElement("div");
+        el.className = "planche-etiquette planche-etiquette-niveau";
+        const texte = `${n.nom}  ${texteAltitude(n.altitude)}`;
+        el.textContent = texte;
+        this.etiquettesDom.append(el);
+        this.etiquettesNiveaux.push({ el, nom: n.nom, texte, coins });
+      }
+      // Autres niveaux (autre Planche, niveau ajouté) : la pile est choisie à neuf dès la prochaine image.
+      if (niveauxAvant.length !== niveaux.length || niveauxAvant.some((x, i) => x.texte !== this.etiquettesNiveaux[i]!.texte)) {
+        this.pileNiveaux = null;
+        this.niveauxOuverts = null;
       }
     }
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
@@ -2807,6 +2862,8 @@ export class VuePlanche {
       this.etiquettesDom.append(el);
       this.etiquettesLocaux.push({ el, point: { ...l.centre, z: l.centre.z + 0.01 }, local: l.local.id, face: l.local.face, niveau: l.niveau?.id ?? null, surface: l.surface, entier, court: l.local.numero, groupe });
     }
+    // Au-dessus des libellés de locaux : vue de loin, un libellé couvrirait la pile.
+    this.etiquettesDom.append(...this.etiquettesNiveaux.map((e) => e.el));
     // Fonds calés (cas 4, lot C4, étape 1) : image à plat à son altitude, sous le dessin ; points de calage en lettres.
     const fonds = Object.values(a.fonds ?? {});
     for (const id of [...this.texturesFonds.keys()]) if (!fonds.some((f) => f.id === id)) { this.texturesFonds.get(id)!.texture.dispose(); this.texturesFonds.delete(id); }
@@ -3220,7 +3277,99 @@ export class VuePlanche {
       Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
     this.placerEtiquettesLocaux();
+    this.placerNiveaux();
     this.ecouteurRendu?.();
+  }
+
+  /** Coins à l'écran des niveaux qui se voient : ni derrière la caméra, ni hors de la vue, ni entièrement coupés. */
+  private niveauxVisibles(): { readonly e: EtiquetteNiveau; readonly repere: RepereNiveau }[] {
+    for (const e of this.etiquettesNiveaux) if (!this.taillesNiveaux.has(e.texte)) this.taillesNiveaux.set(e.texte, { l: e.el.offsetWidth, h: e.el.offsetHeight });
+    const garde = this.gardeCoupe();
+    return this.etiquettesNiveaux.flatMap((e) => {
+      if (!e.coins.some(garde)) return [];
+      const taille = this.taillesNiveaux.get(e.texte)!;
+      const coins = e.coins.map((c) => this.versEcran(c));
+      const vu = [coins[0], coins[this.pileNiveaux?.coin ?? 0]].some((c) => c && c.x > -taille.l && c.x < this.largeur && c.y > 0 && c.y < this.hauteur + taille.h);
+      return vu ? [{ e, repere: { coins, ...taille } }] : [];
+    });
+  }
+
+  private zoneReperes(): ZoneReperes {
+    return { largeur: this.largeur, hauteur: this.hauteur, gauche: this.zoneNiveaux.gauche + 8, droite: this.zoneNiveaux.droite + 8 };
+  }
+
+  /** Repères de niveau : écartés quand ils se gênent. À chaque image la pile suit ; son côté et son repli attendent la fin du geste. */
+  private placerNiveaux(): void {
+    window.clearTimeout(this.minuterieNiveaux);
+    if (this.etiquettesNiveaux.length === 0) {
+      this.traitsNiveaux.style.display = "none";
+      this.boutonNiveaux.hidden = true;
+      return;
+    }
+    if (this.niveauxOuverts && !this.niveauxOuverts.equals(this.camera.matrixWorld)) this.niveauxOuverts = null;
+    if (!this.pileNiveaux) this.choisirPileNiveaux();
+    this.dessinerNiveaux();
+    this.planifierPileNiveaux();
+  }
+
+  private planifierPileNiveaux(): void {
+    this.minuterieNiveaux = window.setTimeout(() => {
+      if (this.estManipulee()) return this.planifierPileNiveaux();
+      const avant = this.pileNiveaux;
+      this.choisirPileNiveaux();
+      const apres = this.pileNiveaux!;
+      if (!avant || avant.cote !== apres.cote || avant.coin !== apres.coin || avant.inverse !== apres.inverse || avant.replie !== apres.replie) this.dessinerNiveaux();
+      this.etiquettesDom.dataset["planchePileNiveaux"] = `${apres.cote}${apres.replie ? " replie" : ""}`;
+    }, DELAI_PILE_NIVEAUX_MS);
+    delete this.etiquettesDom.dataset["planchePileNiveaux"];
+  }
+
+  private choisirPileNiveaux(): void {
+    this.zoneNiveaux = this.rappels.margesLibres?.() ?? this.zoneNiveaux;
+    this.pileNiveaux = choisirPile(this.niveauxVisibles().map((v) => v.repere), this.zoneReperes(), this.pileNiveaux);
+  }
+
+  private ouvrirNiveaux(ouvert: boolean): void {
+    this.niveauxOuverts = ouvert ? this.camera.matrixWorld.clone() : null;
+    this.dessinerNiveaux();
+  }
+
+  private dessinerNiveaux(): void {
+    const vus = this.niveauxVisibles();
+    const pile = this.pileNiveaux!;
+    const ouvert = this.niveauxOuverts !== null;
+    const bouton = this.boutonNiveaux;
+    const repliable = pile.replie && vus.length >= REPLI_MIN;
+    if (repliable) {
+      const { texte, nom } = this.rappels.texteNiveaux?.(vus.length - 2, vus[0]!.e.nom, vus.at(-1)!.e.nom, ouvert) ?? { texte: String(vus.length - 2), nom: "" };
+      if (bouton.textContent !== texte) bouton.textContent = texte;
+      if (bouton.getAttribute("aria-label") !== nom) bouton.setAttribute("aria-label", nom);
+      bouton.setAttribute("aria-expanded", String(ouvert));
+    }
+    bouton.hidden = !repliable;
+    if (repliable && !this.taillesNiveaux.has(bouton.textContent!)) this.taillesNiveaux.set(bouton.textContent!, { l: bouton.offsetWidth, h: bouton.offsetHeight });
+    const { places, force } = placerReperes(vus.map((v) => v.repere), pile, this.zoneReperes(), this.taillesNiveaux.get(bouton.textContent ?? "") ?? { l: 0, h: 0 }, ouvert);
+    const montres = new Set<HTMLElement>();
+    const poser = (el: HTMLElement, x: number, y: number) => {
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      montres.add(el);
+    };
+    let [lignes, points] = ["", ""];
+    for (const { rang, x, y, trait } of places) {
+      poser(rang === null ? bouton : vus[rang]!.e.el, x, y);
+      if (!trait) continue;
+      lignes += `M${trait.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("L")}`;
+      const c = trait.at(-1)!;
+      points += `M${(c.x - 3).toFixed(1)} ${c.y.toFixed(1)}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`;
+    }
+    for (const { el } of this.etiquettesNiveaux) el.style.display = montres.has(el) ? "block" : "none";
+    // Pile ouverte : le bouton attend sous le dernier repère, visible seulement au clavier, pour la refermer.
+    const dernier = places.at(-1);
+    if (repliable && ouvert && dernier) poser(bouton, dernier.x, dernier.y + (this.taillesNiveaux.get(bouton.textContent!)?.h ?? 0) + 3);
+    this.traitsNiveaux.style.display = lignes ? "" : "none";
+    this.traitsNiveaux.style.opacity = String(force);
+    this.traitsNiveaux.children[0]!.setAttribute("d", lignes);
+    this.traitsNiveaux.children[1]!.setAttribute("d", points);
   }
 
   /** Local choisi au panneau Locaux ; `null` : aucun. */
@@ -3304,6 +3453,11 @@ export class VuePlanche {
    */
   private placerEtiquettesLocaux(): void {
     if (!this.etiquettesLocaux.length) return;
+    // Un étage est pris : ses poignées occupent la place des libellés, qui reviennent quand on le lâche.
+    if (this.eclate?.pris) {
+      for (const e of this.etiquettesLocaux) e.el.style.display = "none";
+      return;
+    }
     // Premier rangement encore à faire : rien n'est jugé visible, aucune étiquette ne traverse une toiture un instant.
     const jugeable = this.occultationsCalculees > 0;
     const selection = new Set(this.cleSelection ? this.cleSelection.split("|") : []);
@@ -3816,12 +3970,18 @@ export class VuePlanche {
     });
   }
 
+  /** Place occupée par la triade (px, zone de la vue) ; `null` si elle est masquée. */
+  boiteTriade(): { x: number; y: number; taille: number } | null {
+    const s = this.triadeSvg;
+    return this.triade.prefs.visible ? { x: parseFloat(s.style.left) || 0, y: parseFloat(s.style.top) || 0, taille: Number(s.getAttribute("width")) } : null;
+  }
+
   private majTriade(): void {
     const { prefs, libelle } = this.triade;
     const svg = this.triadeSvg;
     svg.style.display = prefs.visible ? "" : "none";
     if (!prefs.visible) return;
-    const ancree = this.ancreTriade && prefs.coin === "haut-droite" ? placerTriadeAncree(this.ancreTriade, this.largeur) : null;
+    const ancree = prefs.coin !== "haut-droite" ? null : this.ancreTriade ? placerTriadeAncree(this.ancreTriade, this.largeur) : this.largeur <= 760 ? placerTriadeSansColonne(this.largeur) : null;
     const p = ancree ?? placerTriade(prefs.coin, this.largeur, this.hauteur, RESERVES_TRIADE);
     // Même dessin (viewBox inchangée), simplement réduit quand la triade est ancrée près du bord.
     svg.setAttribute("width", String(ancree?.taille ?? TAILLE_TRIADE));
@@ -4426,6 +4586,7 @@ export class VuePlanche {
     this.tactile = e.pointerType === "touch";
     if (e.pointerType === "touch") this.rappels.tactile?.();
     this.hote.focus({ preventScroll: true });
+    if (this.niveauxOuverts) this.ouvrirNiveaux(false);
     this.canvas.setPointerCapture?.(e.pointerId);
     this.pointeurs.set(e.pointerId, p);
     if (this.pointeurs.size === 2) {

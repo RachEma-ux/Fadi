@@ -12,6 +12,7 @@ import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { pool } from "../db/client.js";
 import { basculerAncienMoteur } from "../db/bascule.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { exampleNativeModel } from "../data/parcours.js";
 
 const app = createApp();
 const CONTRAT = "atelier-commands/3";
@@ -202,7 +203,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     expect(modele.body.revision).toBe(1);
     expect(modele.body.nativeId).toBe("p118-demo-v819");
     expect(Object.keys(modele.body.modele.niveaux)).toHaveLength(6);
-    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1754);
     expect(modele.body.modele.site.parcelle.crs).toBe("EPSG:26191");
     const rdc = await client.get(`/projects/${pid}/atelier/model/niveaux/rdc`);
     expect(rdc.status).toBe(200);
@@ -213,6 +214,29 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     const problemes = (await client.get(`/projects/${pid}/atelier/problemes`)).body;
     expect(problemes.problemes.length).toBe(37);
   });
+
+  it("un projet déjà importé ne suit pas le corpus de l'exemple : le modèle est copié à l'import (Façade P.118)", async () => {
+    const client = await registerAndLogin("p118-copie@example.com");
+    const pid = (await client.post("/examples/p118-exemple-complet/import")).body.id as string;
+    const avant = (await client.get(`/projects/${pid}/atelier/model`)).body;
+    // Le jeu natif en mémoire est altéré (un mur de façade déplacé de 1 m) : le projet importé n'en voit rien.
+    const natif = exampleNativeModel("p118-exemple-complet")!;
+    const niveaux = (natif.domains["floorDesign"] as { levels: Record<string, { walls: { id: string; a: [number, number] }[] }> }).levels;
+    const mur = niveaux["rdc"]!.walls.find((w) => w.id === "EX118-rdc-EXT-0")!;
+    const a = mur.a;
+    mur.a = [a[0] + 1, a[1]];
+    try {
+      const apres = (await client.get(`/projects/${pid}/atelier/model`)).body;
+      expect(apres.revision).toBe(avant.revision);
+      expect(apres.modele).toEqual(avant.modele);
+      // Un nouvel import, lui, lit le jeu courant : la copie est bien faite à l'import, pas à la lecture.
+      const pid2 = (await client.post("/examples/p118-exemple-complet/import")).body.id as string;
+      const neuf = (await client.get(`/projects/${pid2}/atelier/model`)).body.modele;
+      expect(neuf).not.toEqual(avant.modele);
+    } finally {
+      mur.a = a;
+    }
+  }, 30_000);
 
   it("périme les documents produits avant une commande validée (T07) et ne réécrit que le différentiel", async () => {
     const client = await registerAndLogin("fresh@example.com");
@@ -282,7 +306,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     const r = await basculerAncienMoteur(pool);
     expect(r).toEqual({ convertis: 1, supprimees: true });
     const model = (await client.get(`/projects/${pid}/atelier/model`)).body;
-    expect(Object.keys(model.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(model.modele.objets)).toHaveLength(1754);
     expect(model.revision).toBe(3);
     const journal = (await client.get(`/projects/${pid}/atelier/journal?apres=0`)).body.entrees;
     expect(journal[0].label).toBe("Reprise du dessin de l'ancien Atelier (bascule)");

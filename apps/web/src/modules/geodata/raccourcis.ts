@@ -10,6 +10,8 @@ import { LIBELLE_EMPLACEMENTS } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./panneaux/SitePrive";
 import { LIBELLE_CHAMPS, RACCOURCI_CHAMPS } from "./panneaux/Champs";
 import { LIBELLE_EXPORT_DIAGRAMME, RACCOURCI_EXPORT_DIAGRAMME } from "./panneaux/ExportDiagramme";
+import fichier3D from "@tabler/icons/outline/file-3d.svg";
+import { MESSAGES_EXPORT_GLB as texteGlb } from "./panneaux/diagramme/messages";
 
 export type CommandeClavier =
   | "imprimer-fiche" | "mini-carte" | "imprimer" | "recherche" | "libelles" | "synthese" | "regrouper" | "lien"
@@ -124,4 +126,26 @@ export function commandeDeTouche(e: { altKey: boolean; key: string; code: string
   if (x.commande === "descendre") return c.descentePossible ? x.commande : null;
   if (x.commande === "exporter-diagramme") return c.diagrammeOuvert ? x.commande : null;
   return x.commande;
+}
+
+/** Menu du diagramme. Les touches successives sont actives uniquement dans ce dialogue et hors saisie. */
+export const MENU_DIAGRAMME = {
+  ouverture: { raccourci: "Control+Shift+Space", libelle: texteGlb.menu },
+  echanges: { touche: "I", raccourci: "Shift+I", libelle: texteGlb.echanges },
+  glb: { touche: "G", libelle: texteGlb.commande, pictogramme: fichier3D },
+} as const;
+
+export type EtapeMenuDiagramme = "ferme" | "familles" | "echanges";
+type ToucheMenu = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey" | "repeat" | "isComposing">;
+
+export function actionMenuDiagramme(e: ToucheMenu, etape: EtapeMenuDiagramme, saisie: boolean) {
+  if (e.repeat || e.isComposing || e.altKey || e.metaKey) return null;
+  if (e.key === "Escape" && etape !== "ferme") return "ferme";
+  if (saisie) return null;
+  if ((e.code === "Space" || e.key === " ") && e.ctrlKey && e.shiftKey) return "familles";
+  if (e.ctrlKey) return null;
+  const k = cle(e);
+  if (etape !== "ferme" && e.shiftKey && k === MENU_DIAGRAMME.echanges.touche) return "echanges";
+  if (etape === "echanges" && !e.shiftKey && k === MENU_DIAGRAMME.glb.touche) return "exporter-glb";
+  return null;
 }

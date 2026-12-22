@@ -148,13 +148,18 @@ export function RubriqueContexteOsm(p: {
   );
 }
 
-/** Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, mailles. */
-export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
-  const visible = p.voirie || p.bati;
+/**
+ * Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, zones.
+ * T12-3 r1 (maquette v2) : aussi le bornage du jeu de contexte en préparation et ses zones non lues ; l'attribution
+ * OpenStreetMap n'y figure que si une couche OSM est affichée ou retenue dans le jeu, et seulement celle de la fiche de
+ * source rendue par une lecture (GEO-OSM P3-1 : aucune valeur de repli dans le code). Visa du 22.12.2026 : la légende et
+ * son attribution restent lisibles en entier, à gauche des barres d'outils de la carte, même déplacées.
+ */
+export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; bornage?: { zonesNonLues: boolean; osm: boolean } | null;
+  attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
+  const visible = p.voirie || p.bati || !!p.bornage;
   const boite = useRef<HTMLElement | null>(null);
   const [droite, setDroite] = useState<number | null>(null);
-  // Visa du 22.12.2026 : la légende et son attribution restent lisibles en entier, à gauche des barres d'outils de la
-  // carte, même déplacées (position relue à chaque déplacement et à chaque redimensionnement).
   useLayoutEffect(() => {
     const carte = boite.current?.parentElement;
     if (!visible || !carte) return;
@@ -169,7 +174,7 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boo
   }, [visible]);
   if (!visible) return null;
   return (
-    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label="Légende du contexte OpenStreetMap" data-gd-legende-osm>
+    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label={p.voirie || p.bati ? "Légende du contexte OpenStreetMap" : "Légende du bornage"} data-gd-legende-osm>
       <strong>Légende</strong>
       <ul>
         {p.voirie && <>
@@ -180,8 +185,10 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boo
         </>}
         {p.bati && <li data-gd-legende-bati><span className="gd-aplat-osm" aria-hidden="true" />Bâti voisin</li>}
         {p.nonEvaluees && <li data-gd-legende-maille><span className="gd-hachure-osm" aria-hidden="true" />Zone non évaluée</li>}
+        {p.bornage && <li data-gd-legende-bornage><span className="gd-trait-osm gd-trait-bornage" aria-hidden="true" />Bornage du jeu</li>}
+        {p.bornage?.zonesNonLues && <li data-gd-legende-zone-non-lue><span className="gd-hachure-osm" aria-hidden="true" />Zone non lue · Non évalué</li>}
       </ul>
-      <AttributionOsm attribution={p.attribution} liens={p.liens} />
+      {(p.voirie || p.bati || p.bornage?.osm) && <AttributionOsm attribution={p.attribution} liens={p.liens} />}
     </section>
   );
 }

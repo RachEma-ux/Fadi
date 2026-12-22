@@ -1,15 +1,17 @@
 /**
- * GDE-L05 : export d'une révision enregistrée du diagramme (SVG multicouche, PDF, DXF), jamais de l'écran.
+ * GDE-L05 et L11 : export d'une révision enregistrée du diagramme (SVG, PDF, DXF, GLB).
  *
  * Le verdict vient du serveur : chaque choix de format ou de portée redemande un verdict ; pendant son calcul, Télécharger
  * reste inactif. Un refus liste chaque calque bloquant avec son motif, rien n'est omis en silence. La remise relit les droits
  * (409 relancer si la révision ou une source a changé, 410 expiré). Le fond cartographique n'est jamais inclus, et le fichier le dit.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import iconeGlb from "@tabler/icons/outline/file-3d.svg";
 import type { FormatExportDiagramme } from "@parcours/geodata-model";
-import { apiExportsDiagramme, ErreurGeoData, type ExportDiagrammeRecu } from "../client";
+import { apiExportsDiagramme, ErreurGeoData, type ExportDiagrammeGlbRecu, type ExportDiagrammeRecu } from "../client";
 import { telecharger } from "../export-png";
 import { IconeTabler } from "./IconeTabler";
+import { MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
 
 /** Raccourci de la commande (table unique `raccourcis.ts`, actif seulement diagramme ouvert). */
 export const RACCOURCI_EXPORT_DIAGRAMME = "Alt+N";
@@ -24,20 +26,23 @@ const MENTION = "Le fichier porte la mention « fond non inclus ».";
 
 const EXPIRE = "Export expiré : relancez l'export.";
 
+type Recu = ExportDiagrammeRecu | ExportDiagrammeGlbRecu;
 type Etat =
   | { etape: "verdict" }
-  | { etape: "recu"; recu: ExportDiagrammeRecu }
+  | { etape: "recu"; recu: Recu }
   | { etape: "perime"; message: string }
   | { etape: "indisponible"; message: string }
   | { etape: "erreur"; message: string };
 
-export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
+export function ExportDiagramme({ reference, calques, fermer, actualiser, espacementGlb }: {
   reference: { id: string; revision: number };
   /** Calques visibles de la révision, dans l'ordre d'affichage. */
   calques: readonly { coucheId: string; titre: string }[];
   fermer(): void;
   /** « Actualiser le diagramme » : ouvre les révisions, l'utilisateur décide. */
   actualiser(): void;
+  /** Pose relue en axonométrie. Zéro correspond à la présentation rassemblée. */
+  espacementGlb?: number | undefined;
 }) {
   const titre = useId();
   const [format, choisirFormat] = useState<FormatExportDiagramme>("svg");
@@ -45,7 +50,8 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
   const [calque, choisirCalque] = useState(calques[0]?.coucheId ?? "");
   const [etat, changer] = useState<Etat>({ etape: "verdict" });
   const [verification, relancer] = useState(0);
-  const courant = useRef<ExportDiagrammeRecu | null>(null);
+  const courant = useRef<Recu | null>(null);
+  const demandeGlb = useRef<{ cle: string; recu: Promise<ExportDiagrammeGlbRecu> } | null>(null);
   const [remise, signaler] = useState("");
   const [envoi, attendre] = useState(false);
   const entete = useRef<HTMLHeadingElement>(null);
@@ -57,8 +63,18 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
     changer({ etape: "verdict" });
     attendre(false);
     signaler("");
-    if (portee === "calque" && !cible) return;
-    apiExportsDiagramme.demander(reference.id, reference.revision, format, cible).then(
+    if (espacementGlb === undefined && portee === "calque" && !cible) return;
+    let demande: Promise<Recu>;
+    if (espacementGlb === undefined) {
+      demandeGlb.current = null;
+      demande = apiExportsDiagramme.demander(reference.id, reference.revision, format, cible);
+    } else {
+      const cle = JSON.stringify([reference.id, reference.revision, espacementGlb, verification]);
+      if (demandeGlb.current?.cle !== cle)
+        demandeGlb.current = { cle, recu: apiExportsDiagramme.demanderGlb(reference.id, reference.revision, espacementGlb) };
+      demande = demandeGlb.current.recu;
+    }
+    demande.then(
       (recu) => { if (actif) changer({ etape: "recu", recu }); },
       (e: unknown) => {
         if (!actif) return;
@@ -67,7 +83,7 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
       },
     );
     return () => { actif = false; courant.current = null; };
-  }, [reference.id, reference.revision, format, portee, cible, verification]);
+  }, [reference.id, reference.revision, format, portee, cible, verification, espacementGlb]);
 
   const recu = etat.etape === "recu" ? etat.recu : undefined;
   const autorise = recu?.etat === "autorise" && !!recu.fichier && !!recu.nomFichier;
@@ -119,39 +135,51 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
     }
   }
   const choisi = FORMATS.find((f) => f.format === format)!;
-  return <section className="gd-export-diagramme" aria-labelledby={titre} data-gd-export-diagramme>
-    <h3 id={titre} ref={entete} tabIndex={-1}><IconeTabler nom="file-export" /> Exporter le diagramme</h3>
-    <fieldset>
-      <legend>Format</legend>
-      <div className="gd-export-choix">
-        {FORMATS.map((f) => <label key={f.format} data-gd-export-format={f.format}>
-          <input type="radio" name={titre + "format"} checked={format === f.format} onChange={() => choisirFormat(f.format)} />
-          <IconeTabler nom={f.icone} /> {f.libelle}
-        </label>)}
-      </div>
-      <small>{`${choisi.aide} ${MENTION}`}</small>
-    </fieldset>
-    <fieldset>
-      <legend>Portée</legend>
-      <div className="gd-export-choix">
-        <label data-gd-export-portee="diagramme">
-          <input type="radio" name={titre + "portee"} checked={portee === "diagramme"} onChange={() => choisirPortee("diagramme")} />
-          <IconeTabler nom="stack-front" /> Tout le diagramme
-        </label>
-        <label data-gd-export-portee="calque">
-          <input type="radio" name={titre + "portee"} checked={portee === "calque"} disabled={!calques.length} onChange={() => choisirPortee("calque")} />
-          <IconeTabler nom="square-rounded" /> Un calque seul
-        </label>
-      </div>
-      {portee === "calque" && <label>Calque
-        <select value={calque} onChange={(e) => choisirCalque(e.target.value)} data-gd-export-calque>
-          {calques.map((k) => <option key={k.coucheId} value={k.coucheId} translate="no">{k.titre}</option>)}
-        </select>
-      </label>}
-      {!calques.length && <small>Aucun calque visible : seule la zone peut être exportée.</small>}
-    </fieldset>
+  const glb = espacementGlb !== undefined;
+  return <section className="gd-export-diagramme" aria-labelledby={titre} data-gd-export-diagramme={glb ? "glb" : true}>
+    <h3 id={titre} ref={entete} tabIndex={-1}>
+      {glb ? <img src={iconeGlb} alt="" width="18" height="18" /> : <IconeTabler nom="file-export" />}
+      {glb ? texteGlb.commande : LIBELLE_EXPORT_DIAGRAMME}
+    </h3>
+    {glb ? <dl data-gd-pose-glb>
+      <dt>{texteGlb.revision}</dt><dd>{reference.revision}</dd>
+      <dt>{texteGlb.presentation}</dt><dd>{espacementGlb > 0 ? texteGlb.eclate : texteGlb.axonometrie}</dd>
+      {espacementGlb > 0 && <><dt>{texteGlb.espacement}</dt>
+        <dd>{espacementGlb.toLocaleString(document.documentElement.lang)}</dd></>}
+    </dl> : <>
+      <fieldset>
+        <legend>Format</legend>
+        <div className="gd-export-choix">
+          {FORMATS.map((f) => <label key={f.format} data-gd-export-format={f.format}>
+            <input type="radio" name={titre + "format"} checked={format === f.format} onChange={() => choisirFormat(f.format)} />
+            <IconeTabler nom={f.icone} /> {f.libelle}
+          </label>)}
+        </div>
+        <small>{`${choisi.aide} ${MENTION}`}</small>
+      </fieldset>
+      <fieldset>
+        <legend>Portée</legend>
+        <div className="gd-export-choix">
+          <label data-gd-export-portee="diagramme">
+            <input type="radio" name={titre + "portee"} checked={portee === "diagramme"} onChange={() => choisirPortee("diagramme")} />
+            <IconeTabler nom="stack-front" /> Tout le diagramme
+          </label>
+          <label data-gd-export-portee="calque">
+            <input type="radio" name={titre + "portee"} checked={portee === "calque"} disabled={!calques.length} onChange={() => choisirPortee("calque")} />
+            <IconeTabler nom="square-rounded" /> Un calque seul
+          </label>
+        </div>
+        {portee === "calque" && <label>Calque
+          <select value={calque} onChange={(e) => choisirCalque(e.target.value)} data-gd-export-calque>
+            {calques.map((k) => <option key={k.coucheId} value={k.coucheId} translate="no">{k.titre}</option>)}
+          </select>
+        </label>}
+        {!calques.length && <small>Aucun calque visible : seule la zone peut être exportée.</small>}
+      </fieldset>
+    </>}
     <div className="gd-export-verdict" data-gd-export-verdict={etat.etape === "recu" ? etat.recu.etat : etat.etape} aria-live="polite">
-      {etat.etape === "verdict" && <p role="status"><IconeTabler nom="loader-2" /> Vérification des droits par le serveur</p>}
+      {etat.etape === "verdict" && <p role="status"><IconeTabler nom="loader-2" />
+        {glb ? texteGlb.verifier : "Vérification des droits par le serveur"}</p>}
       {etat.etape === "indisponible" && <div role="alert">
         <p>{etat.message}</p>
         <button type="button" onClick={actualiser}><IconeTabler nom="bookmarks" /> Actualiser le diagramme</button>
@@ -162,8 +190,13 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
       </div>}
       {etat.etape === "erreur" && <p role="alert">{etat.message}</p>}
       {recu?.etat === "autorise" && <div className="gd-export-ok">
-        <strong><IconeTabler nom="circle-check" /> Export autorisé par le serveur</strong> <span>Révision</span> {recu.revision}
-        <ul>{recu.sources.map((s) => <li key={s.coucheId} translate="no">{s.titre} / {s.licence} / {s.attribution}</li>)}</ul>
+        {glb ? <strong>{texteGlb.attributions}</strong> : <>
+          <strong><IconeTabler nom="circle-check" /> Export autorisé par le serveur</strong> <span>Révision</span> {recu.revision}
+        </>}
+        <ul>{recu.sources.map((s) => <li key={s.coucheId} translate="no">
+          {glb ? <><strong>{s.titre}</strong><span>{s.attribution}</span><small>{s.licence}</small></>
+            : <>{s.titre} / {s.licence} / {s.attribution}</>}
+        </li>)}</ul>
         <small>Le serveur revérifie les droits au moment du téléchargement. Délai :{" "}
           <time dateTime={recu.expireLe}>{new Date(recu.expireLe).toLocaleDateString(document.documentElement.lang)}</time></small>
       </div>}
@@ -176,8 +209,8 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
     </div>
     <div className="gd-diagramme-actions">
       <button type="button" disabled={!autorise || envoi} onClick={() => void telechargerFichier()} data-gd-export-telecharger>
-        <IconeTabler nom="file-download" /> {`Télécharger le ${format.toUpperCase()}`}</button>
-      <button type="button" onClick={fermer}><IconeTabler nom="x" /> Fermer</button>
+        <IconeTabler nom="file-download" /> {glb ? texteGlb.telecharger : `Télécharger le ${format.toUpperCase()}`}</button>
+      <button type="button" onClick={fermer}><IconeTabler nom="x" /> {texteGlb.ferme}</button>
     </div>
   </section>;
 }

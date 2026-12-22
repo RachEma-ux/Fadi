@@ -192,12 +192,14 @@ async function passage(largeur, langue) {
       const affiche = page.locator("#display-name");
       await affiche.waitFor();
       r = await retenir(page, "**/auth/me", "PATCH");
+      const envoyerNom = page.locator(".settings-name-form button[type=submit]");
       await affiche.fill("Essai");
+      // Entrée ne soumet pas un formulaire dont le bouton est encore désactivé : attendre que l'écran ait pris la saisie.
+      await devient(() => envoyerNom.isEnabled(), true);
       await affiche.press("Enter");
       await r.attendre(1);
       await affiche.fill("Essai suite");
       r.rendre();
-      const envoyerNom = page.locator(".settings-name-form button[type=submit]");
       check(`${nom} · Paramètres : le nom tapé pendant l'envoi reste`, await devient(async () => (await envoyerNom.isEnabled()) && (await affiche.inputValue()), "Essai suite"));
       await affiche.press("Enter");
       await r.attendre(2);

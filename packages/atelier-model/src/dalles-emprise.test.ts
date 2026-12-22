@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
 import { ecartsDallesEmprise, ecartsMursEmprise, TOLERANCE_RIVE_EMPRISE } from "./dalles-emprise.js";
-import { aire, type Vec } from "./geometrie.js";
+import { aire, pointDansPolygone, facesMur, type Vec } from "./geometrie.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
-import { modeleVide, type ModeleAtelier } from "./modele.js";
+import { modeleVide, type ModeleAtelier, type Occurrence } from "./modele.js";
 import { m, pt } from "./unites.js";
 import { collisions } from "./versions.js";
 
@@ -113,18 +113,94 @@ describe("Réserve DALLES-P118 : écart mur de façade / emprise", () => {
       .toEqual([{ murId: "w", niveauId: "n", etat: "non-evalue", motif: "emprise-absente" }]);
   });
 
-  it("témoin P.118 (réserve documentée) : les 24 murs de façade débordent de 0,010 m de l'emprise de 671,908 m², les dalles la suivent", () => {
+  it("témoin P.118 : la réserve est levée par la reprise de la source (Façade P.118), les 24 murs de façade suivent l'emprise", () => {
     const jeu = JSON.parse(readFileSync(new URL("../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
     const etat = importerModeleNatif(jeu).modele;
     const r = ecartsMursEmprise(etat);
-    // Réserve : la source (P118-baies-et-murs.json, 21.12.2026) rentre ces murs de 0,010 m ; le corpus 160c8566 ne l'a pas
-    // fait (dalles seules). Le lot « Façade P.118 » appliquera la révision ; ce témoin changera alors en conformes.
+    // La source (P118-baies-et-murs.json, 21.12.2026) rentre ces murs de 0,010 m ; le corpus versé (p118-native-model.json) l'applique.
     expect(r).toHaveLength(24);
     expect(new Set(r.map((e) => e.murId.replace(/^EX118-[a-z0-9]+-/, "")))).toEqual(new Set(["EXT-0", "EXT-1", "EXT-2", "EXT-3"]));
     for (const e of r) {
-      expect.soft(e.etat, e.murId).toBe("ecart");
-      if (e.etat !== "non-evalue") expect.soft(e.debord, e.murId).toBeCloseTo(0.01, 3);
+      expect.soft(e.etat, e.murId).toBe("conforme");
+      if (e.etat !== "non-evalue") expect.soft(e.debord, e.murId).toBeLessThan(1e-6);
     }
     expect(ecartsDallesEmprise(etat).every((e) => e.etat === "conforme")).toBe(true);
+  });
+});
+
+const mursExacts = (...ms: { id: string; a: Vec; b: Vec; e: number; renflement?: number }[]) =>
+  appliquerLot(modeleVide(), {
+    requestId: "murs", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "murs",
+    commands: [
+      { type: "niveau.creer", params: { id: "n", nom: "Rez", elevation: 0, hauteur: 3 } },
+      ...ms.map((w): Commande => ({ type: "mur.tracer", params: { id: w.id, niveauId: "n", a: pt(w.a.x, w.a.y), b: pt(w.b.x, w.b.y), epaisseur: m(w.e), hauteur: m(3), exterieur: true, ...(w.renflement ? { renflement: w.renflement } : {}) } })),
+    ],
+  }).etat;
+const v = (x: number, y: number): Vec => ({ x, y });
+
+describe("Façade P.118 : écart mur / emprise exact (emprise concave comprise)", () => {
+  const emprise = [v(0, 0), v(20, 0), v(20, 10), v(0, 10)];
+
+  it("parement sur la rive : conforme ; parement sorti d'un centimètre : signalé ; mur rentré : conforme", () => {
+    const etat = avecEmprise(mursExacts(
+      { id: "cale", a: v(0, 0.15), b: v(20, 0.15), e: 0.3 },
+      { id: "sorti", a: v(0.15, 0.14), b: v(19.85, 0.14), e: 0.3 },
+      { id: "rentre", a: v(2, 1), b: v(18, 1), e: 0.3 },
+    ), emprise);
+    const r = Object.fromEntries(ecartsMursEmprise(etat).map((e) => [e.murId, e]));
+    expect(r["cale"]).toMatchObject({ etat: "conforme" });
+    expect(r["cale"]!.etat !== "non-evalue" && r["cale"]!.debord).toBeLessThan(1e-9);
+    expect(r["sorti"]).toMatchObject({ etat: "ecart" });
+    expect(r["sorti"]!.etat !== "non-evalue" && r["sorti"]!.debord).toBeCloseTo(0.01, 9);
+    expect(r["rentre"]).toMatchObject({ etat: "conforme", debord: 0 });
+  });
+
+  it("emprise en L : un mur qui coupe l'angle rentrant, ses quatre sommets dans l'emprise, est signalé", () => {
+    const L = [v(0, 0), v(10, 0), v(10, 4), v(4, 4), v(4, 10), v(0, 10)];
+    const etat = avecEmprise(mursExacts({ id: "biais", a: v(3, 6), b: v(6, 3), e: 0.2 }), L);
+    const w = etat.objets["biais"] as Occurrence<"mur">;
+    const f = facesMur(w.params.a, w.params.b, 0.2, w.params.alignement);
+    // Un contrôle sommet par sommet ne verrait rien : les quatre coins du corps sont dans l'emprise.
+    expect([...f.gauche, ...f.droite].every((p) => pointDansPolygone(p, L))).toBe(true);
+    const [r] = ecartsMursEmprise(etat);
+    expect(r).toMatchObject({ murId: "biais", etat: "ecart" });
+    // Point du parement le plus éloigné de l'angle rentrant (4, 4) : sur la bissectrice, à 0,5 + 0,1/√2 m de chaque arête.
+    expect(r!.etat !== "non-evalue" && r!.debord).toBeCloseTo(0.5 + 0.1 / Math.SQRT2, 9);
+  });
+
+  it("sans emprise, ou pour un mur courbe : « non évalué », avec le motif", () => {
+    const etat = mursExacts({ id: "droit", a: v(0, 0), b: v(4, 0), e: 0.2 }, { id: "courbe", a: v(0, 2), b: v(4, 2), e: 0.2, renflement: 0.3 });
+    expect(ecartsMursEmprise(avecEmprise(etat, null))).toEqual([
+      { murId: "courbe", niveauId: "n", etat: "non-evalue", motif: "emprise-absente" },
+      { murId: "droit", niveauId: "n", etat: "non-evalue", motif: "emprise-absente" },
+    ]);
+    expect(ecartsMursEmprise(avecEmprise(etat, emprise))[0]).toEqual({ murId: "courbe", niveauId: "n", etat: "non-evalue", motif: "mur-courbe" });
+  });
+
+  it("témoin P.118 : aucun mur ne sort de l'emprise ; les 24 murs de façade sortis de 0,010 m (état d'avant) sont signalés", () => {
+    const jeu = JSON.parse(readFileSync(new URL("../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
+    const etat = importerModeleNatif(jeu).modele;
+    const r = ecartsMursEmprise(etat);
+    expect(r).toHaveLength(24);
+    expect(r.filter((e) => e.etat !== "conforme")).toEqual([]);
+    const ext = r.filter((e) => /-EXT-\d$/.test(e.murId));
+    expect(ext).toHaveLength(24);
+    for (const e of ext) expect(e.etat !== "non-evalue" && e.debord).toBeLessThan(1e-6);
+
+    // État d'avant la reprise : chaque mur de façade 0,010 m plus loin vers l'extérieur (parement hors de l'emprise).
+    const c = etat.site.emprise!.sommets.reduce((s, p, _, t) => ({ x: s.x + p.x / t.length, y: s.y + p.y / t.length }), v(0, 0));
+    const objets = { ...etat.objets };
+    for (const e of ext) {
+      const w = objets[e.murId] as Occurrence<"mur">;
+      const d = v(w.params.b.x - w.params.a.x, w.params.b.y - w.params.a.y);
+      const l = Math.hypot(d.x, d.y);
+      let n = v(-d.y / l, d.x / l);
+      const mid = v((w.params.a.x + w.params.b.x) / 2, (w.params.a.y + w.params.b.y) / 2);
+      if (n.x * (mid.x - c.x) + n.y * (mid.y - c.y) < 0) n = v(-n.x, -n.y);
+      const dep = (p: typeof w.params.a) => ({ ...p, x: p.x + 0.01 * n.x, y: p.y + 0.01 * n.y });
+      objets[e.murId] = { ...w, params: { ...w.params, a: dep(w.params.a), b: dep(w.params.b) } } as never;
+    }
+    const avant = ecartsMursEmprise({ ...etat, objets }).filter((e) => /-EXT-\d$/.test(e.murId));
+    expect(avant.every((e) => e.etat === "ecart" && Math.abs(e.debord - 0.01) < 1e-6)).toBe(true);
   });
 });

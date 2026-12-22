@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   RevisionEtudeSchema,
+  type IntentionComparaison,
   selectionDuContexteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { MESSAGES_PERSISTANCE as M } from "./messages";
-import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import type { EnregistrementEtude } from "./CriteresEtPoids";
+import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
+import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import type { SaisieCriteres } from "./saisie-criteres";
+import { ScenariosSite } from "./ScenariosSite";
+import { lancerMesures, type MesureDemandee, type MesureRefusee } from "./variantes-client";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -18,15 +24,20 @@ interface Version {
 
 export interface VersionLiee extends Version {
   sources: RevisionEtude[];
+  historique?: true;
 }
 
 interface EntreeListe extends Version {
   nom: string;
 }
 
-interface EtudeReprise extends VersionLiee {
+interface EtudeReprise extends Omit<VersionLiee, "historique"> {
   configuration: BrouillonEtude;
   contexteIndisponible?: boolean;
+}
+
+interface RevisionExportable extends EtudeReprise {
+  comparaison?: ComparaisonServeur;
 }
 
 interface EtudeOuverte extends EtudeReprise {
@@ -76,13 +87,16 @@ function cheminEtude(id: string): string {
   return API_ETUDES + "/" + encodeURIComponent(id);
 }
 
-export async function lireRevisionExportable(cible: Version, signal: AbortSignal): Promise<EtudeReprise> {
+export async function lireRevisionExportable(cible: Version, signal: AbortSignal): Promise<RevisionExportable> {
   const chemin = cheminEtude(cible.id) + "/versions/" + cible.revision + "/export";
-  const revision = lireEtude(await apiRequest<unknown>(chemin, { cache: "no-store", signal }));
+  const valeur = await apiRequest<unknown>(chemin, { cache: "no-store", signal });
+  if (!objet(valeur)) throw new Error(M.etudeIndisponible);
+  const revision = lireEtude(valeur);
   if (revision.id !== cible.id || revision.revision !== cible.revision || revision.contexteIndisponible) {
     throw new Error(M.etudeIndisponible);
   }
-  return revision;
+  const comparaison = lireComparaisonServeur(valeur.comparaison);
+  return comparaison === undefined ? revision : { ...revision, comparaison };
 }
 
 function lireListe(valeur: unknown): EntreeListe[] {
@@ -105,18 +119,34 @@ function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
 
+/** Critères modifiés dans Comparer, à enregistrer avec l'étude. */
+export interface CriteresAEnregistrer {
+  saisie: SaisieCriteres;
+  /** `undefined` : un critère est à corriger, rien ne s'enregistre. */
+  intention: IntentionComparaison | null | undefined;
+}
+
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible,
-  lier, restaurer, confirmerContexte, visible,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, mesures, signalerRefus,
+  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible,
 }: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
   selectionContexte: SelectionContexteStudio05 | null;
   contexteModifie: boolean;
   contexteIndisponible: boolean;
+  /** `null` : critères inchangés, le serveur reprend ceux de la révision précédente. */
+  criteres: CriteresAEnregistrer | null;
+  /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
+  mesures: readonly MesureDemandee[];
+  signalerRefus: (refus: MesureRefusee[]) => void;
   lier: (version: VersionLiee) => void;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
+  confirmerCriteres: (enregistree: SaisieCriteres) => void;
+  signaler: (etat: EnregistrementEtude) => void;
+  /** « Enregistrer » de l'onglet Comparer : la même action que celle du panneau. */
+  commande: RefObject<(() => void) | null>;
   visible: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -134,7 +164,8 @@ export function PersistanceEtude({
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
   const demande = useRef<DemandeEcriture | null>(null);
-  const empreinteBrouillon = signature({ configuration, sources, selectionContexte, contexteIndisponible });
+  const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
+  const empreinteBrouillon = criteres ? empreinteEtude + signature([criteres.saisie.lignes, criteres.saisie.variantes]) : empreinteEtude;
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -205,7 +236,10 @@ export function PersistanceEtude({
       : null;
     restaurer(reprise, lecture.sources, contexteIndisponible);
     setEtude(lecture);
-    lier({ id: lecture.id, revision: lecture.revision, sources: lecture.sources });
+    lier({
+      id: lecture.id, revision: lecture.revision, sources: lecture.sources,
+      ...(lecture.historique ? { historique: true } : {}),
+    });
     setApercu(null);
     setInstantane(signature({
       configuration: configurationTravailEtude(reprise), sources: lecture.sources,
@@ -247,7 +281,7 @@ export function PersistanceEtude({
     });
   }
 
-  function enregistrer(copie: boolean) {
+  function enregistrer(copie: boolean, depuisComparer = false) {
     if (!copie && (conflit || etude?.historique)) return;
     if (!siteCouvert(configuration.referenceSite, sources)) {
       setMessage(M.referenceSiteAQualifier);
@@ -257,18 +291,39 @@ export function PersistanceEtude({
       setMessage(M.referenceIndisponible);
       return;
     }
+    if (criteres && criteres.intention === undefined) {
+      setMessage(MComparaison.criteres.corrigerDansComparer);
+      return;
+    }
     const cible = copie ? null : etude;
+    const origine = copie && !criteres ? etude : null;
     const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
     const contenu = {
-      configuration: { ...precedente, ...configuration },
+      configuration: configurationAEnregistrer(precedente, configuration),
       sources,
       selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
+      ...(criteres ? { comparaison: criteres.intention } : {}),
     };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });
-    const avant = empreinteBrouillon;
+    const avant = empreinteEtude;
+    // Une mesure porte sur la zone d'étude enregistrée : une zone modifiée attend d'abord sa révision.
+    const aLancer = cible && !contexteModifie && (criteres || depuisComparer) ? mesures : [];
     void executer("ecriture", async signal => {
+      // Une copie garde les critères de l'étude dupliquée. Le serveur ne les reprend de lui-même que pour une révision.
+      const lue = origine ? await lireComparaisonRevision(origine, signal) : null;
+      if (signal.aborted) return;
+      if (lue?.etat === "occultee") {
+        setMessage(MComparaison.criteres.copieSansDroit);
+        return;
+      }
+      if (cible && aLancer.length) {
+        const refus = await lancerMesures(cible, aLancer, signal);
+        if (signal.aborted) return;
+        signalerRefus(refus);
+      }
+      const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
       const id = precedente?.signature === cle ? precedente.id : crypto.randomUUID();
       demande.current = { id, signature: cle };
@@ -278,7 +333,7 @@ export function PersistanceEtude({
         signal,
         body: JSON.stringify(cible
           ? { ...contenu, requestId: id, expectedRevision: cible.revision }
-          : { ...contenu, creationId: id }),
+          : { ...contenu, ...comparaisonCopiee, creationId: id }),
       });
       if (signal.aborted) return;
       const version = lireVersion(reponse);
@@ -289,6 +344,7 @@ export function PersistanceEtude({
       setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
       lier({ ...version, sources: contenu.sources });
       confirmerContexte(selectionContexte);
+      if (criteres) confirmerCriteres(criteres.saisie);
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);
@@ -314,6 +370,15 @@ export function PersistanceEtude({
       }
     });
   }
+
+  const historique = etude?.historique === true;
+  useLayoutEffect(() => {
+    commande.current = () => enregistrer(false, true);
+    return () => { commande.current = null; };
+  });
+  useEffect(() => {
+    signaler({ message, occupe, bloque: conflit || historique });
+  }, [signaler, message, occupe, conflit, historique]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);
@@ -411,6 +476,10 @@ export function PersistanceEtude({
             {!apercu && (conflit || etude?.historique) && <button type="button" onClick={() => enregistrer(true)}>{M.dupliquer}</button>}
             <p role="status">{statut}</p>
           </div>
+          {etude && !etude.historique && (
+            <ScenariosSite key={etude.id + "/" + etude.revision} etude={{ id: etude.id, revision: etude.revision }}
+              enregistree={!conflit && instantane === empreinteBrouillon} />
+          )}
         </fieldset>
       </details>
     </section>

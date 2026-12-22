@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { adresseDiagrammeGeoData, etatNavigationDiagramme } from "@parcours/domain-model";
 import type {
   ElementPortfolio, EtatFamillesPortfolio, FamillePortfolio, LectureVersionPortfolio, PropositionPortfolio,
   ValidationsPortfolio, VersionPortfolio, VuePortfolio,
@@ -77,12 +78,40 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
       {element.conclusions?.length ? (
         <ul translate="no">{element.conclusions.map((texte, i) => <li key={i}>{texte}</li>)}</ul>
       ) : null}
+      {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (
         <Link className="portfolio-lien-source" to={element.chemin}>
           <span>{M.voirSource}</span><Icon name="arrow-right" />
         </Link>
       )}
     </li>
+  );
+}
+
+const remplir = (gabarit: string, ...valeurs: (string | number)[]) =>
+  gabarit.replace(/\{(\d+)\}/g, (_m, i: string) => String(valeurs[Number(i)] ?? ""));
+
+/**
+ * GDE-L12c : diagrammes cités par une publication Studio 05, section pliée par défaut, sans image. GDE-L12d : chaque
+ * ligne ouvre le diagramme dans GeoData par son adresse directe (identifiants seulement), relu avec les droits du lecteur.
+ */
+function DiagrammesCites({ diagrammes }: { diagrammes: NonNullable<ElementPortfolio["diagrammes"]> }) {
+  const n = diagrammes.length;
+  return (
+    <details className="portfolio-diagrammes" data-portfolio-diagrammes={n}>
+      <summary>
+        <Icon name="map" /><strong>{M.diagrammes}</strong>
+        <span>{remplir(n > 1 ? M.diagrammesPlusieurs : M.diagrammesUn, n)}</span>
+      </summary>
+      <ul>{diagrammes.map((d, i) => <li key={i}>
+        <span>{remplir(M.diagramme, d.revision, d.zoneRevision)}</span>
+        {d.id && d.zoneId ? <Link className="portfolio-lien-diagramme" state={etatNavigationDiagramme("portfolio")}
+          to={adresseDiagrammeGeoData({ id: d.id, revision: d.revision, zone: { id: d.zoneId, revision: d.zoneRevision } }, "portfolio")}>
+          <Icon name="external-link" /><span>{M.ouvrirDiagramme}</span>
+        </Link> : null}
+      </li>)}</ul>
+      <p><small>{M.diagrammesLecture}</small></p>
+    </details>
   );
 }
 

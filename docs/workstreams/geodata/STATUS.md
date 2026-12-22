@@ -10,6 +10,20 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
+  `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
+  modèle 0, vitest web 2 817 ; recettes `planche-contexte-jeu`, 12 recettes Planche C3 / contexte, `studio06-cadrer`,
+  `studio-quantites`, `geodata-source-retenues` vertes (essai sur base locale). **Non joué ici** : suites DB-3 (CI).
+
+- **T12-2, jeux de contexte et gabarits côté serveur (22 décembre 2026)** — migration 0127 (`geodata_gabarits_contexte`,
+  `geodata_jeux_contexte`, `geodata_jeux_contexte_couches`, contraintes nommées, identifiants UUIDv7, jeu supprimé avec son espace ; à la suppression d'un site privé, un déclencheur efface en base le centre des jeux d'origine « site », qui restent avec leurs couches) ; routes
+  `GET /couches/:id/objets-emprise/compte` (compte arrêté à la limite plus un, filtre par propriété exposée, couche
+  OpenStreetMap comptée depuis le cache sans fournisseur, maille non lue « non évaluée »), `/contexte/gabarits`
+  (écriture réservée à la capacité `gerer-gabarits-contexte`) et `/contexte/jeux` (409 sur révision ; chaque couche
+  contrôlée par la même lecture que `objets-emprise`, refus = même 404 ; site privé noté, centre rendu au seul
+  propriétaire). Choix provisoires : [T12-DECISION-CHOIX](T12-DECISION-CHOIX.md). **Vérifié localement** : tsc API 0,
+  tests sans base 9/9 (`jeux-contexte.test.ts`). **Non joué ici** : contraintes, cascades et 409 en base jetable (DB-3, CI).
+
 - **GEO-OSM, voirie et bâti OpenStreetMap lus à l'emprise (22 décembre 2026)** — mailles fixes de 0,01°, bloc anonymisé
   de 3 × 3 mailles, cache en base (migration 0126 : `geodata_osm_mailles`, `geodata_osm_requetes`), route
   `GET /osm/:couche/mailles`, couches servies à `objets-emprise` (409 nommant chaque maille non évaluée). Fournisseur réglé

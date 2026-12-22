@@ -8,9 +8,11 @@
  *    synchronisation : le serveur refuse d'écraser une Planche du même identifiant, c'est un conflit, rien n'est perdu) ;
  *  - la Planche donne avec chaque dessin les opérations d'extension qu'il contient et que le serveur n'a pas encore
  *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
+ *  - un dessin vide jamais modifié, pas encore connu du serveur, n'écrit rien par-dessus celui du compte : la version du
+ *    serveur est prise d'office (`reprendreVierge`), sans envoi ni dialogue ;
  *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
  */
-import type { Modele, OperationDeclaree, OperationRefusee } from "@parcours/sandbox-planche-model";
+import { texteCanonique, type Modele, type OperationDeclaree, type OperationRefusee } from "@parcours/sandbox-planche-model";
 import type { IssueEnvoi, PlancheServeur } from "./planches-client";
 
 export type EtatServeur =
@@ -22,6 +24,13 @@ export type EtatServeur =
   | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
   | { readonly genre: "limite" };
 
+/** Issue de la reprise d'une Planche vierge : `absente` du serveur, dessinée entre-temps (`modifiee`) ou serveur injoignable. */
+export type IssueReprise =
+  | { readonly genre: "reprise"; readonly nom: string; readonly modele: Modele; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
+  | { readonly genre: "absente" }
+  | { readonly genre: "modifiee" }
+  | { readonly genre: "hors-ligne" };
+
 export interface DependancesSynchro {
   readonly envoyer: (id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]) => Promise<IssueEnvoi>;
   readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
@@ -29,6 +38,10 @@ export interface DependancesSynchro {
   readonly annoncer: (id: string, etat: EtatServeur) => void;
   /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
   readonly envoye?: (id: string, nom: string, modele: Modele) => void;
+  /** Dessin vide jamais modifié : rien à garder. */
+  readonly vierge?: (id: string, modele: Modele) => boolean;
+  /** Lit la Planche du compte et la pose ici à la place de la Planche vierge ; n'écrit rien sur le serveur. */
+  readonly reprendreVierge?: (id: string) => Promise<IssueReprise>;
 }
 
 interface Demande {
@@ -46,6 +59,9 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   const oubliees = new Set<string>();
   const enAttente = new Map<string, Demande>();
   const derniers = new Map<string, Demande>();
+  /** Dessins repris du compte, tels quels : leur premier enregistrement local ne renvoie rien au serveur. */
+  const repris = new Map<string, { readonly texte: string; readonly etat: EtatServeur }>();
+  const texteDe = (nom: string, modele: Modele) => texteCanonique([nom, modele]);
   let file = Promise.resolve();
   const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
 
@@ -55,7 +71,36 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
+    const deja = repris.get(id);
+    repris.delete(id);
+    if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) return d.annoncer(id, deja.etat);
     d.annoncer(id, { genre: "envoi" });
+    if (base === 0 && d.reprendreVierge && d.vierge?.(id, demande.modele)) {
+      const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
+      if (r.genre === "reprise") {
+        v[id] = r.version;
+        // Un second envoi du même dessin vide a pu arriver pendant la lecture : il ne doit jamais partir sur cette version.
+        const suivante = enAttente.get(id);
+        if (suivante && d.vierge(id, suivante.modele)) enAttente.delete(id);
+        derniers.delete(id);
+        await d.ecrireVersions(v).catch(() => undefined);
+        const etat: EtatServeur = { genre: "enregistre", version: r.version, modifieLe: r.modifieLe, ...(r.incarnation ? { incarnation: r.incarnation } : {}) };
+        repris.set(id, { texte: texteDe(r.nom, r.modele), etat });
+        d.annoncer(id, etat);
+        if (enAttente.has(id)) await envoyerUne(id);
+        return;
+      }
+      if (r.genre === "hors-ligne") {
+        if (!enAttente.has(id)) enAttente.set(id, demande);
+        return d.annoncer(id, { genre: "attente" });
+      }
+      // Dessinée pendant la lecture : son propre enregistrement suit et part normalement ; le dessin vide n'est pas envoyé.
+      if (r.genre === "modifiee") {
+        if (enAttente.has(id)) await envoyerUne(id);
+        else d.annoncer(id, { genre: "inconnu" });
+        return;
+      }
+    }
     const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
     switch (issue.genre) {
       case "enregistre":
@@ -149,12 +194,16 @@ export function creerSynchroServeur(d: DependancesSynchro) {
      * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la
      * remplace) ; `adopter` : la version du serveur devient la version connue (la Planche vient de la reprendre) ;
      * `oublier` : la Planche n'a plus de lien au serveur (sa copie partira comme une nouvelle Planche).
+     * Avec `repris` (nom, dessin et état de la version adoptée), ce dessin rechargé ici n'est jamais renvoyé tel quel :
+     * sans geste, son premier enregistrement local annonce la version adoptée au lieu de repartir sur le serveur (où une
+     * écriture d'ailleurs, arrivée entre-temps, le ferait tomber en conflit sans raison).
      */
-    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number } | { readonly genre: "oublier" }) {
+    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number; readonly repris?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur } } | { readonly genre: "oublier" }) {
       const v = await lesVersions();
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
+      if (choix.genre === "adopter" && choix.repris) repris.set(id, { texte: texteDe(choix.repris.nom, choix.repris.modele), etat: choix.repris.etat });
       await d.ecrireVersions(v).catch(() => undefined);
       if (choix.genre === "garderLaMienne") {
         const dernier = derniers.get(id);

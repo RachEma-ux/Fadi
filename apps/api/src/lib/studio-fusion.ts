@@ -69,7 +69,7 @@ const sansDocument = ({ document: _d, ...reste }: StudioApercuFusion): StudioApe
  * source ; fusion → aussi la révision source fusionnée ; annulation → révision rendue (la fusion annulée sort de
  * l'histoire suivie). Une copie indépendante n'a pas de parent : ses identités sont nouvelles.
  */
-async function grapheEtude(q: Querier, studyId: string): Promise<{ noeuds: StudioNoeudRevision[]; variantes: Map<string, string> }> {
+export async function grapheEtude(q: Querier, studyId: string): Promise<{ noeuds: StudioNoeudRevision[]; variantes: Map<string, string> }> {
   const variantes = await q.select({ id: studioVariants.id, derivedFromRevisionId: studioVariants.derivedFromRevisionId, derivationMode: studioVariants.derivationMode })
     .from(studioVariants).where(eq(studioVariants.studyId, studyId));
   const parVariante = new Map(variantes.map((v) => [v.id, v]));
@@ -141,7 +141,7 @@ export async function apercuFusionStudio(scope: StudioScope, actorId: string, in
   };
 }
 
-const empreinteCorps = (o: unknown): string => {
+export const empreinteCorps = (o: unknown): string => {
   const canon = (v: unknown): string => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object"
     ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v) ?? "null");
   return createHash("sha256").update(canon(o)).digest("hex");

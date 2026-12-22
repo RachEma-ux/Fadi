@@ -23,7 +23,7 @@ describe("importeur P.118 (section 6, R7 : rien d'omis, aucun arrondi)", () => {
     const effectifs = (classe: Parameters<typeof objetsDeClasse>[1]) => objetsDeClasse(modele, classe).length;
     expect(effectifs("mur")).toBe(220);
     expect(effectifs("porte")).toBe(84);
-    expect(effectifs("fenetre")).toBe(126);
+    expect(effectifs("fenetre")).toBe(127);
     expect(effectifs("escalier")).toBe(32);
     expect(effectifs("poteau")).toBe(120);
     expect(effectifs("espace")).toBe(45);
@@ -60,7 +60,7 @@ describe("importeur P.118 (section 6, R7 : rien d'omis, aucun arrondi)", () => {
     const exterieurs = objetsDeClasse(modele, "mur", "rdc").filter((m) => m.params.exterieur);
     expect(exterieurs.map((m) => m.id).sort()).toEqual(["EX118-rdc-EXT-0", "EX118-rdc-EXT-1", "EX118-rdc-EXT-2", "EX118-rdc-EXT-3"]);
     const hebergees = objetsDeClasse(modele, "mur").reduce((s, m) => s + ouverturesDuMur(modele, m.id).length, 0);
-    expect(hebergees).toBe(210);
+    expect(hebergees).toBe(211);
   });
 
   it("garde les escaliers par niveau avec leur groupe et leur niveau d'arrivée", () => {

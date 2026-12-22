@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { allerEnPlan } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -35,7 +36,7 @@ const ref = (await api("post", "/examples/p118-exemple-complet/import")).body.id
 const pid = (await api("post", `/projects/${ref}/copies`, { name: "P2-1 noyau exact" })).body.id;
 const modele = async () => (await api("get", `/projects/${pid}/atelier/model`)).body;
 const exacts = async () => Object.values((await modele()).modele.objets).filter((o) => o.classe === "solide-exact");
-const enregistre = () => page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 30000 });
+const enregistre = () => attendreRevisionSuivante(page);
 // Conversion modèle → écran déduite de la boîte du profil (x ∈ [1 ; 1,2], y ∈ [0 ; 1]) : les clics visent des points du
 // modèle où un seul objet est présent (le mur d'essai traverse le profil, l'axe et le tube).
 let versEcran = null;
@@ -46,7 +47,7 @@ const cadreModele = async (x0, y0, x1, y1) => { const a = versEcran(x0, y0), b =
 
 await page.goto(`${BASE}/projets/${pid}?module=atelier`);
 await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
-await page.waitForFunction(() => /^Enregistré · r\d+/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+await attendreOuvert(page);
 check("ouverture : aucun .wasm chargé (le noyau exact n'est jamais sur le chemin d'ouverture)", requetesWasm.length === 0, requetesWasm.join(" ; "));
 
 // Niveau d'essai, rectangle (profil), ligne (axe) et mur par l'API de commandes (les gestes de tracé sont couverts par les recettes du lot 3a).

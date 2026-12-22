@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -37,7 +38,7 @@ const pid = (await api("post", `/projects/${ref}/copies`, { name: "lot 7 Planche
 const ouvrirPlanche = async (p = page) => {
   await p.goto(`${BASE}/projets/${pid}?module=atelier`);
   await p.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
-  await p.waitForFunction(() => /^Enregistré · r\d+/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+  await attendreOuvert(p);
   const bouton = p.locator("[data-mode-planche]"); await bouton.scrollIntoViewIfNeeded(); await bouton.click();
   await p.waitForSelector("[data-planche-vue] canvas", { timeout: 30000 });
   await p.waitForFunction(() => !!window.fadiPlanche);
@@ -49,7 +50,7 @@ await ouvrirPlanche();
 const etat = (p = page) => p.evaluate(() => { const P = window.fadiPlanche; const m = P.modele(); return { faces: Object.keys(m.racine.faces).length, pas: P.pas(), outil: P.outil() }; });
 const serveur = async () => { const m = (await api("get", `/projects/${pid}/atelier/model`)).body; const planches = Object.values(m.modele.definitions).filter((d) => d.classe === "planche"); return { revision: m.revision, planches: planches.map((d) => ({ id: d.id, nom: d.params.nom, niveauId: d.params.niveauId, faces: Object.keys(d.params.modele.racine.faces).length, empreinte: d.params.empreinte })) }; };
 const journal = async () => (await api("get", `/projects/${pid}/atelier/journal`)).body.entrees.map((e) => e.label);
-const enregistre = (p = page) => p.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 20000 });
+const enregistre = (p = page) => attendreRevisionSuivante(p, { timeout: 20_000 });
 const boite = async (p = page) => p.locator("[data-planche-vue] canvas").boundingBox();
 const ecran = async (q, p = page) => { const b = await boite(p); const e = await p.evaluate((x) => window.fadiPlanche.versEcran(x), q); return { x: b.x + e.x, y: b.y + e.y }; };
 const cliquer = async (q, p = page) => { const e = await ecran(q, p); await p.mouse.move(e.x, e.y, { steps: 3 }); await p.mouse.click(e.x, e.y); await p.waitForTimeout(40); };

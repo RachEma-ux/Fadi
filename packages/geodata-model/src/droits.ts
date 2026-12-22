@@ -53,7 +53,7 @@ export const ROLES_GEODATA = ["gestionnaire-donnees", "responsable-publication",
 export type RoleGeoData = (typeof ROLES_GEODATA)[number];
 export const estRoleGeoData = (x: unknown): x is RoleGeoData => typeof x === "string" && (ROLES_GEODATA as readonly string[]).includes(x);
 
-export const CAPACITES = ["consulter", "composer", "importer", "exporter", "preparer-version", "publier-version", "gerer-roles", "organiser-catalogue", "preparer-acquisition", "autoriser-acquisition", "regler-fournisseurs"] as const;
+export const CAPACITES = ["consulter", "composer", "importer", "exporter", "preparer-version", "publier-version", "gerer-roles", "organiser-catalogue", "preparer-acquisition", "autoriser-acquisition", "regler-fournisseurs", "gerer-gabarits-contexte"] as const;
 export type Capacite = (typeof CAPACITES)[number];
 
 /**
@@ -75,5 +75,7 @@ export function capacitesDe(roles: readonly RoleGeoData[]): ReadonlySet<Capacite
   if (roles.includes("gestionnaire-donnees") || roles.includes("administrateur")) c.add("organiser-catalogue");
   if (roles.includes("responsable-publication")) c.add("publier-version");
   if (roles.includes("administrateur")) c.add("gerer-roles");
+  // Gabarits de jeu de contexte (T12, choix 4) : administrateur GeoData seul.
+  if (roles.includes("administrateur")) c.add("gerer-gabarits-contexte");
   return c;
 }

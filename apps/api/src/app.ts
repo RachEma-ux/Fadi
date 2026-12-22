@@ -21,8 +21,10 @@ import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { planchesStudioRouter } from "./routes/planches-studio.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
+import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
+import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
 import { studio06DecisionsRouter, studio06TransmissionsRouter } from "./routes/analyse-economique-transmissions.js";
@@ -48,7 +50,7 @@ import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio\/api|studio05\/api|studio06\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons|fournisseurs-carte)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio\/api|studio05\/api|studio06\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -114,9 +116,9 @@ export function createApp() {
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: authLimit, standardHeaders: true, legacyHeaders: false });
   app.use("/auth", authLimiter, authRouter);
   // Administration de la plateforme (comptes seulement, D-2) : 404 tant que FADI_ADMIN_ENABLED n'est pas `true`.
-  // Seuls `/admin/users*`, `/admin/invitations*` et `/admin/trash` (corbeille, UM-27) et `/admin/audit` (journal, phase 3 bis) et `/admin/surveillance` (R.5-03) et `/admin/addons` (catalogue des extensions) sont l'API ; `/admin/utilisateurs`
+  // Seuls `/admin/users*`, `/admin/invitations*` et `/admin/trash` (corbeille, UM-27) et `/admin/audit` (journal, phase 3 bis) et `/admin/surveillance` (R.5-03) et `/admin/addons` (catalogue des extensions) et `/admin/fournisseurs-carte` (T11-2) sont l'API ; `/admin/utilisateurs`
   // est la page du client (repli SPA).
-  app.use("/admin", (req, res, next) => (/^\/(users|invitations|trash|audit|surveillance|addons)(\/|$)/.test(req.path) ? authLimiter(req, res, () => adminRouter(req, res, next)) : next()));
+  app.use("/admin", (req, res, next) => (/^\/(users|invitations|trash|audit|surveillance|addons|fournisseurs-carte)(\/|$)/.test(req.path) ? authLimiter(req, res, () => adminRouter(req, res, next)) : next()));
 
   // `API_RATE_LIMIT` ne sert, comme `AUTH_RATE_LIMIT`, qu'à desserrer la limite pour la suite de tests (une seule instance, des dizaines de scénarios) ; production : 300 requêtes / minute.
   const apiLimit = Number(process.env["API_RATE_LIMIT"] ?? 300);
@@ -164,11 +166,15 @@ export function createApp() {
   // GeoData (9ᵉ module, ADR-GEODATA-02) : API sous `/geodata/api` ; la page `/geodata` reste celle du client. Les tuiles
   // ont leur propre limite (une carte en demande des dizaines par déplacement).
   const tuilesLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_TILE_RATE_LIMIT"] ?? 3000), standardHeaders: true, legacyHeaders: false });
-  app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : apiLimiter)(req, res, next), geodataRouter);
+  // T11-3 : relais des tuiles de fond (fournisseurs administrés), borné à part (`GEODATA_RELAIS_RATE_LIMIT`).
+  const relaisLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_RELAIS_RATE_LIMIT"] ?? 1200), standardHeaders: true, legacyHeaders: false });
+  app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05PublicationsRouter);
+  app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
+  app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
   // ECO-L08b : publications figées des études économiques (migration 0113).
   app.use("/studio06/api/etudes", apiLimiter, studio06PublicationsRouter);
@@ -212,6 +218,15 @@ export function createApp() {
     // (EX-087 : taille d'entrée contrôlée ; rien n'a été lu ni écrit).
     if ((err as { type?: string } | null)?.type === "entity.too.large") {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
+      return;
+    }
+    // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,
+    // par exemple) : ni le message, ni la pile, ni l'erreur brute ne sont journalisés ou transmis à la surveillance
+    // (revue de A sur T11, P2).
+    if ((err as { type?: string } | null)?.type === "entity.parse.failed") {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "warn", code: "entity.parse.failed" }));
+      res.status(400).json({ error: "invalid_json", message: "Le corps de la requête n'est pas un JSON valide." });
       return;
     }
     // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.

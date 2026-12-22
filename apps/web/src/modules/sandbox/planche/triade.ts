@@ -81,6 +81,12 @@ export function placerTriadeAncree(ancre: { x: number; bas: number }, largeur: n
   return { x: Math.max(0, x), y: Math.max(MARGE_TRIADE, y), taille };
 }
 
+/** Téléphone, colonne de droite retirée (un étage est pris) : la triade réduite va dans le coin haut droit, qu'elle libère. */
+export function placerTriadeSansColonne(largeur: number): { x: number; y: number; taille: number } {
+  const taille = 60;
+  return { x: Math.max(0, largeur - taille - 6), y: MARGE_TRIADE, taille };
+}
+
 /** Origine (coin haut gauche) de la surcouche dans une zone de largeur × hauteur, selon le coin et des réserves (px). */
 export function placerTriade(coin: CoinTriade, largeur: number, hauteur: number, reserves: { haut: number; bas: number; gauche: number; droite: number }): { x: number; y: number } {
   const x = coin.endsWith("gauche") ? reserves.gauche + MARGE_TRIADE : largeur - reserves.droite - MARGE_TRIADE - TAILLE_TRIADE;

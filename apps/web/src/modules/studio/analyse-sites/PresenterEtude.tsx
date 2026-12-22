@@ -1,8 +1,9 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { modes, vues } from "./choix";
+import { modes } from "./choix";
 import { MESSAGES_GDE as G, MESSAGES_PRESENTER as M } from "./messages";
 import { adresseAnalyse } from "./navigation";
+import { Preferences, VuesRepresentation, type DiagrammeVues } from "./PresenterVues";
 import "./presenter-etude.css";
 
 const onglets = ["modes", "vues", "colorgram", "recit"] as const;
@@ -13,6 +14,8 @@ interface PresenterEtudeProps {
   vue: string;
   colorgram: ReactNode;
   recit: ReactNode;
+  /** Diagramme GeoData publié de Présenter › Vues (GDE-L12b). */
+  diagramme: DiagrammeVues;
 }
 
 function CatalogueRepresentation({ choix, mode, vue }: {
@@ -39,22 +42,19 @@ function CatalogueRepresentation({ choix, mode, vue }: {
           <p>{G.legendeNonQualifiee}</p>
           <Link to={adresseAnalyse("analyser")}>{M.choisirAnalyse}</Link>
         </div>
-        <dl className="as-presenter-preferences">
-          <dt>{M.modeSouhaite}</dt><dd>{mode}</dd>
-          <dt>{M.vueSouhaitee}</dt><dd>{vue}</dd>
-        </dl>
+        <Preferences mode={mode} vue={vue} />
       </section>
     </div>
   );
 }
 
-export function PresenterEtude({ mode, vue, colorgram, recit }: PresenterEtudeProps) {
+export function PresenterEtude({ mode, vue, colorgram, recit, diagramme }: PresenterEtudeProps) {
   const prefixe = useId();
   const boutons = useRef<Array<HTMLButtonElement | null>>([]);
   const [actif, choisir] = useState<OngletPresentation>("modes");
   const panneaux = {
     modes: <CatalogueRepresentation choix={modes} mode={mode} vue={vue} />,
-    vues: <CatalogueRepresentation choix={vues} mode={mode} vue={vue} />,
+    vues: <VuesRepresentation mode={mode} vue={vue} diagramme={diagramme} />,
     colorgram,
     recit,
   };

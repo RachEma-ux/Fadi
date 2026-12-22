@@ -12,11 +12,12 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView } from "../../lib/api";
 import { adoptStep } from "../../lib/mutations";
-import { collectCenterElevation, collectElevationPoints, maptilerKey, mercator, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
+import { accesMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, operationLieeSession, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
 const fmt = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+export const IDENTITE_NON_VERIFIEE = "Identité du compte non vérifiée auprès du serveur : rien n’est demandé à MapTiler ni enregistré. Réessayez.";
 const toLonLat = (c: { lon: number; lat: number }): LonLat => [c.lon, c.lat];
 
 /** « Connexion MapTiler » : la clé déjà configurée dans Parcelle est réutilisée ; une nouvelle clé reste en session sauf choix explicite. */
@@ -158,15 +159,23 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation absente : renseignez le repère ou importez une parcelle géoréférencée.");
       return;
     }
-    const key = maptilerKey();
-    if (!key) {
-      setStatus("Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée.");
+    const session = generationCleMaptiler();
+    const acces = await accesMaptiler("fond");
+    if (acces.statut !== "prete") {
+      setStatus(acces.statut === "sans-cle" ? "Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée."
+        : acces.statut === "session-changee" ? "Fond abandonné : la session a changé pendant la demande." : IDENTITE_NON_VERIFIEE);
       return;
     }
+    const key = acces.cle;
     setBusy(true);
     setStatus("Demande du fond satellite pour le site courant…");
     try {
       const m = await satelliteMosaic(center, points, key);
+      // Contre-revue de A (P2) : un fond demandé sous l'ancien compte n'est jamais montré après son oubli.
+      if (session !== generationCleMaptiler()) {
+        setStatus("Fond abandonné : la session a changé pendant la demande.");
+        return;
+      }
       setMosaic(m);
       setStatus(`${m.tiles.length} tuile(s) demandée(s). Une observation datée reste à consigner ; aucune conclusion automatique sur le contexte.`);
     } catch (err) {
@@ -181,17 +190,22 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation à fournir.");
       return;
     }
-    const key = maptilerKey();
-    if (!key) {
-      setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
-      return;
-    }
-    setBusy(true);
+    // Revue de A (P2) : la clé, la collecte et son enregistrement restent liés à la session de départ ; contre-revue
+    // (P2) : un changement de compte, dans cet onglet ou un autre, annule la requête en vol et rien n'est enregistré.
     const count = 1 + Math.min(points?.length ?? 0, 49);
-    setStatus(`Collecte indicative : ${count} positions (comptées dans votre quota MapTiler)…`);
+    setBusy(true);
     try {
-      const received = await collectElevationPoints(center, points, key);
-      save.mutate(received);
+      const r = await operationLieeSession(
+        "altimetrie",
+        (key, signal) => {
+          setStatus(`Collecte indicative : ${count} positions (comptées dans votre quota MapTiler)…`);
+          return collectElevationPoints(center, points, key, signal);
+        },
+        (received) => save.mutate(received),
+      );
+      if (r.statut === "sans-cle") setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
+      else if (r.statut === "session-changee") setStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
+      else if (r.statut === "identite-non-verifiee") setStatus(IDENTITE_NON_VERIFIEE);
     } catch (err) {
       setStatus(`Collecte non réalisée : ${err instanceof Error ? err.message : String(err)}. Les valeurs précédentes restent inchangées.`);
     } finally {
@@ -245,16 +259,22 @@ export function CenterElevationButton({
   const access = useProjectAccess(projectId);
   async function run() {
     if (!center) return;
-    const key = maptilerKey();
-    if (!key) {
-      onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
-      return;
-    }
+    // Revue de A (P2) : la clé, la collecte et son enregistrement restent liés à la session de départ ; contre-revue
+    // (P2) : un changement de compte, dans cet onglet ou un autre, annule la requête en vol et rien n'est enregistré.
     setBusy(true);
-    onStatus("Collecte du centre uniquement (1 position)…");
     try {
-      const point = await collectCenterElevation(center, key);
-      onSaved(await api.putCenterElevation(projectId, point));
+      const r = await operationLieeSession(
+        "altimetrie",
+        (key, signal) => {
+          onStatus("Collecte du centre uniquement (1 position)…");
+          return collectCenterElevation(center, key, signal);
+        },
+        (point) => api.putCenterElevation(projectId, point),
+      );
+      if (r.statut === "fait") onSaved(r.resultat);
+      else if (r.statut === "sans-cle") onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
+      else if (r.statut === "identite-non-verifiee") onStatus(IDENTITE_NON_VERIFIEE);
+      else onStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
     } catch (err) {
       onStatus(`Collecte non réalisée : ${err instanceof ApiError && err.serverMessage ? err.serverMessage : err instanceof Error ? err.message : String(err)}. Les hypothèses restent visibles.`);
     } finally {

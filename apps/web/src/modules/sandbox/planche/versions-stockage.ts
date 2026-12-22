@@ -5,7 +5,7 @@
  * F19, jalons sur le compte : un contenu absent de ce navigateur (Planche ouverte depuis un autre appareil) est relu du
  * serveur, contrôlé par la même empreinte, puis rangé ici.
  */
-import { lireContenuJalon, lireRegistreVersions, registreVide, serialiserRegistreVersions, type Jalon, type Modele, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { lireContenuJalon, lireRegistreVersions, poserJalon, registreVide, serialiserRegistreVersions, type Jalon, type Modele, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { localStore } from "../../../lib/local-store";
 import { lireJalonServeur } from "./planches-client";
 
@@ -40,6 +40,20 @@ export async function chargerJalon(planche: string, j: Jalon): Promise<Modele | 
 /** Contenu figé d'un jalon tel que rangé ici (texte), pour l'envoyer au serveur ; `null` s'il manque. */
 export async function contenuJalonIci(planche: string, jalon: string): Promise<string | null> {
   return localStore.getValueChecked(cleJalon(planche, jalon));
+}
+
+/**
+ * Met un dessin de côté avant qu'une autre version ne le remplace : jalon de la Planche, relu avant de répondre. Le même
+ * dessin déjà gardé n'est pas rangé deux fois. Lève une erreur si le jalon n'a pas pu être écrit : rien ne doit alors être remplacé.
+ */
+export async function mettreDeCote(planche: string, m: Modele, o: { readonly nom: string; readonly date: string; readonly id: string }): Promise<RegistreVersions> {
+  const r = await chargerRegistre(planche);
+  const pose = poserJalon(r, m, o);
+  for (const j of r.jalons) if (j.empreinte === pose.jalon.empreinte && lireContenuJalon(j, await contenuJalonIci(planche, j.id))) return r;
+  await enregistrerContenuJalon(planche, pose.jalon.id, pose.contenu);
+  if (!lireContenuJalon(pose.jalon, await contenuJalonIci(planche, pose.jalon.id))) throw new Error("jalon illisible");
+  await enregistrerRegistre(planche, pose.registre);
+  return pose.registre;
 }
 
 /** Retire le registre et les jalons d'une Planche supprimée. */

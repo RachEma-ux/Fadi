@@ -314,12 +314,15 @@
   inset: 0;
   z-index: 30;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 1rem;
   background: rgba(20, 30, 28, 0.18);
 }
 .sandbox-planche .planche-serveur-dialogue {
   width: min(35rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 1.4rem 1.5rem;
   color: var(--atelier-encre);
@@ -331,8 +334,22 @@
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
 }
+.sandbox-planche .planche-serveur-dialogue h2:focus {
+  outline: none;
+}
 .sandbox-planche .planche-serveur-dialogue p {
   margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-serveur-versions {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+}
+.sandbox-planche .planche-serveur-versions dt {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-serveur-versions dd {
+  margin: 0;
 }
 .sandbox-planche .planche-serveur-choix {
   display: flex;
@@ -341,9 +358,35 @@
   margin-top: 0.8rem;
 }
 .sandbox-planche .planche-serveur-choix button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  align-items: flex-start;
   min-height: 44px;
   padding: 0.55rem 0.9rem;
   text-align: left;
+}
+.sandbox-planche .planche-serveur-choix button span {
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-serveur-fond {
+    padding: 0.5rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue {
+    padding: 0.8rem 0.9rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue h2 {
+    margin-bottom: 0.3rem;
+    font-size: 1.05rem;
+  }
+  .sandbox-planche .planche-serveur-versions {
+    gap: 0.25rem;
+    margin: 0.4rem 0;
+  }
+  .sandbox-planche .planche-serveur-choix {
+    margin-top: 0.5rem;
+  }
 }
 .sandbox-planche .planche-recherche-carte {
   justify-self: start;
@@ -581,6 +624,11 @@
   background: #fff;
   touch-action: manipulation;
   user-select: none;
+  /* Le voile bleu du navigateur ferait croire la touche encore enfoncée ; seul l'appui en cours la teinte. */
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-modificateurs button:active {
+  background: color-mix(in srgb, var(--atelier-encre) 8%, #fff);
 }
 .sandbox-planche .planche-modificateurs button[aria-pressed="true"] {
   background: #1a5fd6;
@@ -858,10 +906,6 @@
     align-items: center;
     gap: 4px;
   }
-  .sandbox-planche .planche-saisie .canevas-bas select {
-    min-height: 44px;
-    max-width: 6rem;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien {
     min-width: 44px;
     min-height: 44px;
@@ -922,6 +966,22 @@
   }
   .sandbox-planche .planche-saisie {
     gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .canevas-bas {
+    flex: none;
+    gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .planche-choix-icone {
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    border: 1px solid var(--atelier-ligne, #dce5df);
+    border-radius: 6px;
+  }
+  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
+     dépasse en bas) : la rangée ne s'élargit pas. */
+  .sandbox-planche .planche-saisie .planche-choix-icone > label {
+    inset: -7px -2px -3px;
   }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
@@ -3579,6 +3639,44 @@
   color: #b54708;
 }
 
+/* Langue et périphérique en icônes, sur ordinateur et sur téléphone. */
+.sandbox-planche .planche-choix-icone {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--atelier-encre);
+}
+@media (hover: hover) {
+  .sandbox-planche .planche-choix-icone:hover {
+    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
+  }
+}
+.sandbox-planche .planche-choix-icone:focus-within {
+  outline: 2px solid var(--atelier-accent);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-choix-icone > svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+/* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
+.sandbox-planche .planche-choix-icone > label {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-choix-icone select {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 /* Pied de page façon SketchUp (ordinateur, page et fenêtre détachée) : UNE bande pleine largeur collée au bord bas,
    sans carte ni ombre — à gauche aide, langue (globe) et périphérique (souris) en icônes, puis la consigne, qui garde la
    priorité de place ; le contexte des repères tient sur une ligne et se raccourcit le premier ; « Mesures » et son champ à
@@ -3637,41 +3735,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-  }
-  .sandbox-planche .planche-choix-icone {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 4px;
-    color: var(--atelier-encre);
-  }
-  .sandbox-planche .planche-choix-icone:hover {
-    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
-  }
-  .sandbox-planche .planche-choix-icone:focus-within {
-    outline: 2px solid var(--atelier-accent);
-    outline-offset: 1px;
-  }
-  .sandbox-planche .planche-choix-icone > svg {
-    width: 20px;
-    height: 20px;
-    pointer-events: none;
-  }
-  /* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
-  .sandbox-planche .planche-choix-icone > label {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-  }
-  .sandbox-planche .planche-choix-icone select {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    opacity: 0;
-    cursor: pointer;
   }
   .sandbox-planche .planche-bas .planche-etat {
     flex: 1 1 auto;
@@ -4795,11 +4858,56 @@
   width: 100%;
   min-width: 0;
 }
-.sandbox-planche .planche-etiquette.planche-etiquette-niveau {
-  transform: translate(0, -100%);
+.sandbox-planche .planche-etiquette.planche-etiquette-niveau,
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  left: 0;
+  top: 0;
+  transform: none;
   color: #ffffff;
   background: #1a5fd6;
   font-weight: 700;
+}
+/* « N niveaux » : la pile repliée, vue de très loin. Le seul repère qui prend un clic ; les autres laissent choisir dessous. */
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  min-height: 0;
+  color: #1a5fd6;
+  background: #ffffff;
+  border: 1px solid #1a5fd6;
+  border-radius: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-niveaux-pile.planche-etiquette[hidden] {
+  display: none;
+}
+.sandbox-planche .planche-niveaux-pile[aria-expanded="true"]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .sandbox-planche .planche-niveaux-pile::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+.sandbox-planche .planche-niveaux-traits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #1a5fd6;
+  stroke-width: 1.5;
+}
+.sandbox-planche .planche-niveaux-traits path:last-child {
+  fill: #1a5fd6;
+  stroke: none;
 }
 .sandbox-planche .planche-niveaux .planche-debit-barre button.est-principal:not(:disabled) {
   color: #ffffff;
