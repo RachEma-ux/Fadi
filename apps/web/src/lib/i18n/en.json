@@ -22082,5 +22082,6 @@
 "Le téléchargement n'a pas abouti.": "The download did not complete.",
 "Taille du fichier : {0} Ko": "File size: {0} KB",
 "Taille du fichier : {0} Mo": "File size: {0} MB",
-"Zone à choisir": "Zone to choose"
+"Zone à choisir": "Zone to choose",
+"Ce fichier contient la position de la zone.": "This file contains the location of the zone."
 }

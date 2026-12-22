@@ -97,6 +97,7 @@ export function ExportRelief({ jeu, equidistances, zones, zoneActiveId }: {
           <dt>{l.libelle}</dt><dd translate={l.libre ? "no" : undefined}>{l.valeur}</dd></div>)}
       </dl>
       <p className="gd-discret">Le fichier couvre le rectangle qui entoure la zone, pas son contour exact. Il reste disponible 24 heures, pour vous seul.</p>
+      <p data-gd-export-relief-position=""><IconeTabler nom="map-pin" /> <span>Ce fichier contient la position de la zone.</span></p>
       {motif && <p className="gd-alerte" data-gd-export-relief-motif="">{motif}</p>}
       <button type="button" disabled={!!motif || envoi} aria-busy={envoi} onClick={() => void demander()} data-gd-export-relief-demander="">
         <IconeTabler nom="file-export" /> {envoi ? "Envoi de la demande" : "Demander le fichier"}</button>

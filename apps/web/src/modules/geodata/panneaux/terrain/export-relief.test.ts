@@ -69,6 +69,7 @@ describe("B6 · exporter le relief", () => {
     expect(rendre("z1")).toMatch(/^<details(?![^>]*\sopen)/);
     expect(rendre("z1")).toMatch(/<button type="button" aria-busy="false" data-gd-export-relief-demander="">/);
     expect(rendre(null)).toMatch(/Choisissez une zone\..*<button type="button" disabled=""/);
+    expect(rendre("z1")).toMatch(/Ce fichier contient la position de la zone\..*data-gd-export-relief-demander/);
     expect(rendre(null, [])).toContain("Aucune zone enregistrée");
     const html = rendre("z1");
     for (const m of html.matchAll(/<(?:dt|p|span|dd|legend)[^>]*>([^<]*[a-zà-ÿ]{3}[^<]*)</g)) {
