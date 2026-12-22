@@ -8,11 +8,15 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 interface Sections {
   ouvertes: ReadonlySet<string>;
   basculer: (cle: string, ouverte: boolean) => void;
+  /** Sections dont le dernier enregistrement a été refusé : leur résumé dit « Bloquant ». */
+  refus: ReadonlySet<string>;
 }
+
+const AUCUNE: ReadonlySet<string> = new Set();
 
 const SectionsEtude = createContext<Sections | null>(null);
 
-export function useSectionsEtude(initiales: readonly string[] = []) {
+export function useSectionsEtude(initiales: readonly string[] = [], refus: ReadonlySet<string> = AUCUNE) {
   const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set(initiales));
   const basculer = useCallback((cle: string, ouverte: boolean) => {
     setOuvertes((c) => {
@@ -24,7 +28,7 @@ export function useSectionsEtude(initiales: readonly string[] = []) {
   }, []);
   /** Remet toutes les sections pliées, sauf `cles` ouvertes (nouvelle étude, étude ouverte). */
   const reinitialiser = useCallback((cles: readonly string[] = []) => setOuvertes(new Set(cles)), []);
-  const valeur = useMemo<Sections>(() => ({ ouvertes, basculer }), [ouvertes, basculer]);
+  const valeur = useMemo<Sections>(() => ({ ouvertes, basculer, refus }), [ouvertes, basculer, refus]);
   return { valeur, basculer, reinitialiser };
 }
 
@@ -36,7 +40,12 @@ export function FournisseurSections({ valeur, children }: { valeur: Sections; ch
  * Propriétés de SectionPliee pour la section `cle` : ouverture tenue par la page. Hors page (essais d'un composant
  * seul), la section garde son ouverture d'elle-même, pliée par défaut.
  */
-export function useSection(cle: string): { ouverte: boolean; surBascule?: (ouverte: boolean) => void } {
+export function useSection(cle: string): { cle: string; ouverte: boolean; surBascule?: (ouverte: boolean) => void } {
   const s = useContext(SectionsEtude);
-  return useMemo(() => (s ? { ouverte: s.ouvertes.has(cle), surBascule: (o: boolean) => s.basculer(cle, o) } : { ouverte: false }), [s, cle]);
+  return useMemo(() => (s ? { cle, ouverte: s.ouvertes.has(cle), surBascule: (o: boolean) => s.basculer(cle, o) } : { cle, ouverte: false }), [s, cle]);
+}
+
+/** Vrai si le dernier enregistrement a été refusé à cause de la section `cle` (style bloquant jusqu'au suivant). */
+export function useRefus(cle: string): boolean {
+  return useContext(SectionsEtude)?.refus.has(cle) ?? false;
 }

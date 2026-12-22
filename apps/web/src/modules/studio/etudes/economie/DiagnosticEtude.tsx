@@ -6,7 +6,7 @@ import {
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { compter, resumeDiagnostic } from "./resumes-sections";
-import { useSection } from "./sections-etude";
+import { useRefus, useSection } from "./sections-etude";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
@@ -98,7 +98,8 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
   const sectionTerritoires = useSection("donnees-territoires");
   const sectionIndicateurs = useSection("donnees-indicateurs");
   const sectionAgregations = useSection("donnees-agregations");
-  const rDiagnostic = resumeDiagnostic(d, bloquant, LANGUE);
+  const refuse = useRefus("donnees-diagnostic");
+  const rDiagnostic = resumeDiagnostic(d, bloquant || refuse, LANGUE);
   const TS = TEXTES_SECTIONS_STUDIO06[LANGUE];
   // Revue D #881 : agrégations évaluées sans les observations dont la source est devenue indisponible.
   const analyse = requalifierDiagnostic(d, useIndisponibles());

@@ -11,7 +11,7 @@ import "./section-pliee.css";
  * `ton="erreur"` : la section bloque l'enregistrement ; le résumé le dit en mots (« Bloquant : … »), la couleur
  * ne fait que le souligner.
  */
-export function SectionPliee({ titre, resume, ouverte = false, ton, surBascule, resumeHorsTraduction = false, children }: {
+export function SectionPliee({ titre, resume, ouverte = false, ton, surBascule, resumeHorsTraduction = false, cle, children }: {
   titre: ReactNode;
   resume: string;
   /** Seulement pour une section que la personne vient d'ajouter ou d'enregistrer, ou à remplir en premier. */
@@ -20,10 +20,12 @@ export function SectionPliee({ titre, resume, ouverte = false, ton, surBascule, 
   surBascule?: (ouverte: boolean) => void;
   /** Résumé déjà dans la langue de l'interface (nombres, dates, données de la personne) : hors traduction. */
   resumeHorsTraduction?: boolean;
+  /** Clé de la section dans sa page (`data-section`), pour l'ouvrir et la pointer après un refus. */
+  cle?: string;
   children: ReactNode;
 }) {
   return (
-    <details className="as-section-pliee" open={ouverte} data-ton={ton}
+    <details className="as-section-pliee" open={ouverte} data-ton={ton} data-section={cle}
       onToggle={surBascule && ((e) => { if (e.currentTarget.open !== ouverte) surBascule(e.currentTarget.open); })}>
       <summary>
         <Icon name="chevron-right" size={16} />

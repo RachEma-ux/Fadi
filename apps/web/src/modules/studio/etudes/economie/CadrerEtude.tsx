@@ -8,7 +8,8 @@ import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { gabarit as gabaritValeurs } from "./gabarit";
 import { resumeConventions, resumeEtude, resumeEtudes, resumeRevisions } from "./resumes-sections";
-import { useSection } from "./sections-etude";
+import { useRefus, useSection } from "./sections-etude";
+import { CHAMPS_ERREUR, champDuCadre, type ChampErreur } from "./champ-erreur";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetAffiche, projetsRattachables, revisionDuRattachement, saisieDeDocument,
@@ -81,7 +82,8 @@ export function issueRelue(avant: number, reprise: number, relue: { revision: nu
 export interface EtudeOuverte { id: string; revision: number; revisions: RevisionListe[]; projet: ProjetRattache | null }
 
 type Liste = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
-type Avis = { ton: "info" | "erreur"; texte: string } | null;
+/** `champ` : champ ou section en cause d'un enregistrement refusé, que la page ouvre et pointe. */
+type Avis = { ton: "info" | "erreur"; texte: string; champ?: ChampErreur } | null;
 
 /** ECO-L08d : liste des projets rattachables, lue seulement à la demande (aucun projet lu à l'ouverture de Studio 06). */
 type ChoixProjets = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur" } | { etat: "liste"; projets: ProjetRattachable[] };
@@ -172,12 +174,8 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
   );
 }
 
-const AUCUN_REFUS: ReadonlySet<string> = new Set();
-
-export function FormulaireCadre({ saisie, modifier, rattachement, refus = AUCUN_REFUS }: {
+export function FormulaireCadre({ saisie, modifier, rattachement }: {
   saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; rattachement: Rattachement;
-  /** Sections dont l'enregistrement vient d'être refusé : leur manque devient « Bloquant ». */
-  refus?: ReadonlySet<string>;
 }) {
   const champ = <K extends keyof SaisieCadre>(cle: K) => (valeur: SaisieCadre[K]) => modifier({ ...saisie, [cle]: valeur });
   const manquantes = conventionsNonDeclarees(saisie, LANGUE);
@@ -186,7 +184,8 @@ export function FormulaireCadre({ saisie, modifier, rattachement, refus = AUCUN_
   const idQuestion = useId();
   const sectionEtude = useSection("cadrer-etude");
   const sectionConventions = useSection("cadrer-conventions");
-  const rEtude = resumeEtude(saisie, refus.has("cadrer-etude"), LANGUE);
+  // Après un enregistrement refusé pour la question ou le périmètre, leur manque devient « Bloquant ».
+  const rEtude = resumeEtude(saisie, useRefus("cadrer-etude"), LANGUE);
   const rConventions = resumeConventions(saisie, LANGUE);
   return (
     <>
@@ -412,12 +411,12 @@ export function useEtudeEconomique() {
   const enregistrer = useCallback(async () => {
     const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic,
       ouverte?.projet ? { type: "projet", projectId: ouverte.projet.id } : { type: "autonome" });
-    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
-    if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
-    if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
-    if (postesLiesMetre(doc.etude.scenarios).length > 0) { setAvis({ ton: "erreur", texte: MP.refusMetre }); return; }
+    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(saisie, LANGUE) }); return; }
+    if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree, champ: CHAMPS_ERREUR.sources }); return; }
+    if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: CHAMPS_ERREUR.sensibilite }); return; }
+    if (postesLiesMetre(doc.etude.scenarios).length > 0) { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: CHAMPS_ERREUR.postes }); return; }
     if (doc.etude.diagnostic && controlerDiagnostic(doc.etude.diagnostic, doc.etude.scenarios.map((x) => x.id), doc.etude.sources.map((x) => x.id)).length > 0) {
-      setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent });
+      setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent, champ: CHAMPS_ERREUR.diagnostic });
       return;
     }
     controleur.current?.abort();
@@ -444,12 +443,12 @@ export function useEtudeEconomique() {
       if (c.signal.aborted) return;
       if (e instanceof ApiError && e.status === 422 && e.code === "source_reference_unavailable") {
         setSources((courantes) => appliquerRefus(courantes, e.body));
-        setAvis({ ton: "erreur", texte: MD.refusEnregistrement });
+        setAvis({ ton: "erreur", texte: MD.refusEnregistrement, champ: CHAMPS_ERREUR.sources });
         return;
       }
-      if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
+      if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") { setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: CHAMPS_ERREUR.sensibilite }); return; }
       if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return; }
-      if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre }); return; }
+      if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: CHAMPS_ERREUR.postes }); return; }
       setAvis({ ton: "erreur", texte: e instanceof ApiError && e.status === 409 ? M.conflit : e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echec });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
