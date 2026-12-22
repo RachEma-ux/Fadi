@@ -1,4 +1,12 @@
 {
+"Publication Analyse de sites de projets (HTML autonome)": "Project site analysis publication (standalone HTML)",
+"Révision publiée figée, texte échappé, sans script ni ressource externe ; ce n’est pas une remise.": "Frozen published revision, escaped text, no script or external resource; this is not a submission.",
+"HTML autonome d’une révision publiée (sans script ni ressource externe)": "Standalone HTML of a published revision (no script or external resource)",
+"Copie sur l’appareil d’une révision publiée de l’étude Studio 05 : cadre, sources citées avec leurs empreintes, récit et limites": "On-device copy of a published revision of the Studio 05 study: framing, cited sources with their fingerprints, story and limits",
+"Copie de lecture seulement : ce n’est pas une remise (la mention le dit), Studio ne relit pas ce fichier ; texte échappé, aucun script, aucune ressource externe.": "Read-only copy: this is not a submission (the notice says so), Studio does not read this file back; escaped text, no script, no external resource.",
+"Tests du client Livrer (export HTML échappé, sans ressource externe).": "Deliver client tests (escaped HTML export, no external resource).",
+"Révision publiée Studio 05": "Published Studio 05 revision",
+"Cadre, projet rattaché, empreinte, sources (identifiant, empreinte), récit (titre, légende) et limites, tels que publiés.": "Framing, linked project, fingerprint, sources (identifier, fingerprint), story (title, caption) and limits, as published.",
   "Interdire l’assistant intégré pour ce projet": "Block the integrated assistant for this project",
   "Cette restriction bloque les transferts même si le service est configuré.": "This restriction blocks transfers even when the service is configured.",
   "Le réglage du projet n’a pas pu être chargé ou enregistré.": "The project setting could not be loaded or saved.",
