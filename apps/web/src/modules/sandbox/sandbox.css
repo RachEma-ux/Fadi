@@ -295,18 +295,6 @@
   padding: 0 0.6rem;
   font: inherit;
 }
-/* Alerte qui reste jusqu'à la reprise : au téléphone, au-dessus du bouton Agents, entre les deux colonnes d'outils, pour ne
-   pas couvrir la barre d'actions pendant ce temps. */
-@media (max-width: 760px) {
-  .sandbox-planche .planche-infos-non-lues {
-    top: auto;
-    bottom: 7.5rem;
-    left: 4.4rem;
-    right: 4rem;
-    max-width: none;
-    transform: none;
-  }
-}
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
 /* Avis durables : une bande de la mise en page, qui ne recouvre rien, même dépliée. Ordinateur : entre le bandeau et la vue
    (ligne « avis », de hauteur nulle sans avis). Téléphone : en tête du pied, au-dessus duquel panneaux et colonnes
@@ -322,6 +310,9 @@
   border-width: 0 0 1px;
   border-radius: 0;
   box-shadow: none;
+}
+.sandbox-planche .planche-avis > .planche-infos-non-lues {
+  justify-content: center;
 }
 .sandbox-planche .planche-serveur-refus {
   flex-direction: column;

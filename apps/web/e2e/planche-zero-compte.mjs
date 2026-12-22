@@ -200,7 +200,32 @@ try {
     check(`Ouverture depuis le compte, lecture en échec : l'alerte se lit en entier à ${l} px`, !!vu && vu.dedans && vu.entier && vu.libre, JSON.stringify(vu));
     await B.screenshot({ path: `${OUT}/b-informations-non-lues-${l}.png` });
   }
+  // Le dessin refusé pour sa taille en même temps : les deux avis se suivent dans la bande, sans se recouvrir ni rien recouvrir.
   await B.setViewportSize({ width: 1440, height: 900 });
+  await B.route(`**/sandbox/planches/${autre.id}`, (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 413, contentType: "application/json", body: "{}" }) : route.continue()));
+  await rectangle(B, 0.35, 0.6);
+  const refus = B.locator("[data-planche-serveur-refus]");
+  await refus.waitFor({ timeout: 15000 }).catch(() => undefined);
+  for (const [l, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
+    await B.setViewportSize({ width: l, height: h });
+    await B.waitForTimeout(700);
+    const vu = await B.locator(".planche-avis").evaluate((e) => {
+      e.scrollIntoView({ block: "nearest" });
+      const avis = [...e.children].map((x) => x.getBoundingClientRect());
+      const bande = e.getBoundingClientRect();
+      const croise = (b) => b.width > 0 && b.height > 0 && b.left < bande.right - 1 && b.right > bande.left + 1 && b.top < bande.bottom - 1 && b.bottom > bande.top + 1;
+      const recouverts = [...document.querySelectorAll(".planche-panneau, .planche-outils, .planche-colonne, .planche-bas, .planche-saisie, .planche-bouton-agents")].filter((x) => croise(x.getBoundingClientRect())).map((x) => x.className);
+      const libres = [...e.children].every((x, i) => [0.1, 0.5, 0.9].every((k) => x.contains(document.elementFromPoint(avis[i].left + avis[i].width * k, avis[i].top + avis[i].height / 2))));
+      return { nombre: avis.length, suivis: avis.length === 2 && avis[1].top >= avis[0].bottom - 1, libres, recouverts, hauteur: Math.round(bande.height), vue: Math.round(document.querySelector("[data-planche-vue]").getBoundingClientRect().height) };
+    }).catch(() => null);
+    check(`Refus du dessin et informations non lues ensemble, à ${l} px : les deux se lisent, rien n'est recouvert`, !!vu && vu.suivis && vu.libres && vu.recouverts.length === 0, JSON.stringify(vu));
+    await B.screenshot({ path: `${OUT}/b-deux-avis-${l}.png` });
+  }
+  await B.setViewportSize({ width: 1440, height: 900 });
+  await B.unroute(`**/sandbox/planches/${autre.id}`);
+  await rectangle(B, 0.65, 0.65);
+  await refus.waitFor({ state: "detached", timeout: 20000 }).catch(() => undefined);
+  check("Dessin accepté : son avis part, celui des informations non lues reste", (await refus.count()) === 0 && (await alerte.count()) === 1);
   const infosAutre = async () => (await lire(`/sandbox/planches/${autre.id}/versions`))?.infos;
   // Annuler ne peut pas remettre « vide » : aucune valeur ne se pose avant la lecture, dans aucun des trois champs.
   await panneau(B, "niveaux");

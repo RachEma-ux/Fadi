@@ -19352,9 +19352,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [colonneRepliee, detache]);
 
   // Avis qui durent : dans la mise en page, jamais par-dessus un panneau (sous le bandeau, ou en tête du pied au téléphone).
-  const avisDurables = etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && (
+  const infosNonLues = plancheDe(indexPlanches).nonLues === true;
+  const avisDurables = etatSauvegarde !== "erreur" && (etatServeur.genre === "refus" || infosNonLues) && (
     <div className="planche-avis" data-planche-avis>
-      <BandeauRefusServeur refus={etatServeur} />
+      {etatServeur.genre === "refus" && <BandeauRefusServeur refus={etatServeur} />}
+      {infosNonLues && (
+        <p className="planche-sauvegarde-erreur planche-infos-non-lues" role="alert" data-planche-infos-non-lues>
+          <span>{t("planche.sb.infos-non-lues", { nom: nomCourant })}</span>
+        </p>
+      )}
     </div>
   );
   // La Planche est rendue dans sa porte (portail) : dans la page, la porte est posée dans `emplacement` ; détachée,
@@ -19713,11 +19719,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {t(`planche.sauvegarde.${etatSauvegarde}`)}
       </p>
       {!etroit && avisDurables}
-      {etatSauvegarde !== "erreur" && etatServeur.genre !== "refus" && plancheDe(indexPlanches).nonLues && (
-        <p className="planche-sauvegarde-erreur planche-infos-non-lues" role="alert" data-planche-infos-non-lues>
-          <span>{t("planche.sb.infos-non-lues", { nom: nomCourant })}</span>
-        </p>
-      )}
       {/* Le serveur peut répondre avant la relecture du dessin de la Planche ouverte : le choix attend qu'il soit affiché, sinon
           « votre version » serait le dessin de la Planche quittée. */}
       {etatServeur.genre === "conflit" && etatServeur.serveur && relue?.id === indexPlanches.courante && (
