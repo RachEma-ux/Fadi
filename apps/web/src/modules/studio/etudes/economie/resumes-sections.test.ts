@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { nouvelleSaisieCadre } from "./cadre-etude";
 import { TEXTES_SECTIONS_STUDIO06 } from "./messages";
-import { conventionInvalide, enumerer, resumeConventions, resumeEtude, resumeEtudes, resumeRevisions } from "./resumes-sections";
+import {
+  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeSources,
+} from "./resumes-sections";
 
 const saisie = { ...nouvelleSaisieCadre(), question: "Comparer deux variantes", perimetre: "Hors foncier" };
 const conventions = { ...saisie, devise: "XTS", dateReference: "20.12.2026", taxes: "hors-taxes" as const, montants: "courants" as const };
@@ -34,6 +36,22 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeRevisions(2, "21.12.2026", "fr").texte).toBe("2 révisions · dernière le 21.12.2026");
     expect(resumeRevisions(1, "21.12.2026", "en").texte).toBe("1 revision · on 21.12.2026");
     expect(enumerer(["a", "b", "c"], "fr")).toBe("a, b et c");
+  });
+
+  it("Données : source indisponible bloquante, droits refusés, rubriques, diagnostic, données retenues", () => {
+    const source = (disponible: boolean, droits: Record<string, string> | null) => ({ disponible, droits });
+    expect(resumeSources([source(true, { consultation: "autorise", export: "refuse" })], "fr")).toEqual({ texte: "Export refusé · 1 source retenue", bloquant: false });
+    expect(resumeSources([source(false, null), source(true, { calcul: "refuse", export: "refuse" })], "fr"))
+      .toEqual({ texte: "Bloquant : 1 source indisponible · Refusés : calcul, export · 2 sources retenues", bloquant: true });
+    expect(resumeSources([], "en")).toEqual({ texte: "No source selected", bloquant: false });
+    expect(resumeRubriques([{ declaree: null }, { declaree: "2 indicateurs" }, { declaree: null }, { declaree: null }], "fr").texte).toBe("Non évaluées : 3 sur 4");
+    const vide = { territoires: [], indicateurs: [], agregations: [] };
+    expect(resumeDiagnostic(vide, false, "fr")).toEqual({ texte: "Aucun territoire ni indicateur", bloquant: false });
+    expect(resumeDiagnostic({ ...vide, territoires: [1], indicateurs: [1, 2], agregations: [1] }, true, "fr"))
+      .toEqual({ texte: "Bloquant : diagnostic incohérent · 1 territoire · 2 indicateurs · 1 agrégation", bloquant: true });
+    expect(resumeRetenues("prete", 1, 1, "fr").texte).toBe("1 donnée retenue · 1 dans l’étude");
+    expect(resumeRetenues("prete", 2, 0, "en").texte).toBe("2 data items selected");
+    expect(resumeRetenues("chargement", 0, 0, "fr").texte).toBe("Lecture…");
   });
 
   it("textes français et anglais aux mêmes clés", () => {

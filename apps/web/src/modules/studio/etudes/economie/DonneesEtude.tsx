@@ -10,6 +10,10 @@ import {
   droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument, type DonneeRetenueVue, type SourceVue,
 } from "./donnees-etude";
 import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
+import { LANGUE } from "../../../../lib/i18n";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeRetenues, resumeRubriques, resumeSources } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 
 type Retenues = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; donnees: DonneeRetenueVue[] };
 
@@ -108,12 +112,16 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
   }, [actif, retenues.etat]);
 
   const indisponibles = sources.filter((s) => !s.disponible);
+  const sectionSources = useSection("donnees-sources");
+  const sectionRubriques = useSection("donnees-rubriques");
+  const sectionRetenues = useSection("donnees-retenues");
+  const rSources = resumeSources(sources, LANGUE);
   const utilisees = new Set(sources.map((s) => s.id));
   return (
     <div className="studio-economie-grille" data-studio-economie-donnees>
       <div>
-        <section className="studio-economie-bloc" data-studio-etude-sources>
-          <h2>{M.sources}</h2>
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-sources>
+          <SectionPliee titre={M.sources} resume={rSources.texte} ton={rSources.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionSources}>
           {indisponibles.map((s) => (
             <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-source-indisponible={s.id}>
               {M.indisponible.replace("{0}", () => motifSource(s))}
@@ -121,17 +129,21 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
           ))}
           {sources.length === 0 ? <p>{M.aucune}</p>
             : <TableSources sources={sources} occupe={occupe} retirer={(id) => modifier((c) => c.filter((s) => s.id !== id))} />}
+          </SectionPliee>
         </section>
-        <section className="studio-economie-bloc" data-studio-etude-rubriques>
-          <h2>{M.rubriques}</h2>
-          <p>{M.rubriquesInfo}</p>
-          <ListeRubriques diagnostic={diagnostic} />
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-rubriques>
+          <SectionPliee titre={M.rubriques} resume={resumeRubriques(rubriquesEtude(diagnostic), LANGUE).texte} resumeHorsTraduction {...sectionRubriques}>
+            <p>{M.rubriquesInfo}</p>
+            <ListeRubriques diagnostic={diagnostic} />
+          </SectionPliee>
         </section>
         <DiagnosticEtude diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
       </div>
       <aside className="studio-economie-colonne">
-        <section className="studio-economie-bloc" data-studio-donnees-retenues>
-          <h2>{M.retenues}</h2>
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-donnees-retenues>
+          <SectionPliee titre={M.retenues} resumeHorsTraduction {...sectionRetenues}
+            resume={resumeRetenues(retenues.etat, retenues.etat === "prete" ? retenues.donnees.length : 0,
+              retenues.etat === "prete" ? retenues.donnees.filter((d) => { const x = sourceDeDonnee(d); return x !== null && utilisees.has(x.id); }).length : 0, LANGUE).texte}>
           <p>{M.retenuesInfo}</p>
           {retenues.etat === "chargement" ? <p>{M.retenuesChargement}</p>
             : retenues.etat === "erreur" ? <p role="alert">{M.retenuesErreur}</p>
@@ -162,6 +174,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
           <a className="studio-economie-lien" href={cheminOnglet("source")} data-studio-lien-geodata>
             <IconeAnalyse nom="database" taille={18} />{M.ouvrirGeoData}
           </a>
+          </SectionPliee>
         </section>
       </aside>
     </div>

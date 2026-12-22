@@ -72,3 +72,48 @@ export function resumeRevisions(n: number, jour: string, langue: Langue): Resume
   const T = TEXTES_SECTIONS_STUDIO06[langue];
   return resume(n === 1 ? gabarit(T.revisions.une, jour) : gabarit(T.revisions.n, n, jour));
 }
+
+type Compte = { readonly zero: string; readonly une: string; readonly n: string };
+/** « Aucun … », « 1 … », « n … ». */
+export const compter = (c: Compte, n: number) => (n === 0 ? c.zero : n === 1 ? c.une : gabarit(c.n, n));
+/** Premier mot en capitale : « export » → « Export ». */
+const capitale = (t: string) => t.charAt(0).toLocaleUpperCase() + t.slice(1);
+
+/** Sources de l'étude : indisponibles (bloquant), droits refusés, puis le nombre de sources. */
+export function resumeSources(sources: readonly { disponible: boolean; droits: Readonly<Partial<Record<string, string>>> | null }[], langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  const indisponibles = sources.filter((s) => !s.disponible).length;
+  const refuses = (Object.keys(T.usages) as (keyof typeof T.usages)[]).filter((u) => sources.some((s) => s.droits?.[u] === "refuse")).map((u) => T.usages[u]);
+  return resume(joindre([
+    indisponibles > 0 && gabarit(T.bloquant, compter({ zero: "", ...T.sourcesIndisponibles }, indisponibles)),
+    refuses.length === 1 ? gabarit(T.refuse.un, capitale(refuses[0]!)) : refuses.length > 1 && gabarit(T.refuse.n, refuses.join(T.liste)),
+    compter(T.sources, sources.length),
+  ], langue), indisponibles > 0);
+}
+
+/** Rubriques : combien restent non évaluées. */
+export function resumeRubriques(rubriques: readonly { declaree: string | null }[], langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  const n = rubriques.filter((r) => r.declaree === null).length;
+  return resume(n === 0 ? gabarit(T.rubriquesDeclarees, rubriques.length) : gabarit(T.rubriquesNonEvaluees, n, rubriques.length));
+}
+
+/** Diagnostic territorial : incohérent (bloquant), sinon ce qui est déclaré. */
+export function resumeDiagnostic(d: { territoires: readonly unknown[]; indicateurs: readonly unknown[]; agregations: readonly unknown[] }, incoherent: boolean, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  const vide = d.territoires.length === 0 && d.indicateurs.length === 0;
+  return resume(joindre([
+    incoherent && gabarit(T.bloquant, T.diagnosticIncoherent),
+    vide ? T.diagnosticVide : compter(T.territoires, d.territoires.length),
+    !vide && compter(T.indicateurs, d.indicateurs.length),
+    !vide && d.agregations.length > 0 && compter(T.agregations, d.agregations.length),
+  ], langue), incoherent);
+}
+
+/** Données retenues dans GeoData : nombre, et combien sont déjà sources de l'étude. */
+export function resumeRetenues(etat: "chargement" | "erreur" | "prete", n: number, dansEtude: number, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (etat === "chargement") return resume(T.lecture);
+  if (etat === "erreur") return resume(T.lectureImpossible);
+  return resume(joindre([compter(T.retenues, n), dansEtude > 0 && gabarit(T.dansEtude, dansEtude)], langue));
+}

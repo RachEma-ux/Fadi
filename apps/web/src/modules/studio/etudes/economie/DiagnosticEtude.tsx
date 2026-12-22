@@ -3,7 +3,10 @@ import {
   evaluerAgregation, METHODES_AGREGATION, NATURES_INDICATEUR, ROLES_TERRITOIRE, type DiagnosticTerritorial, type MethodeAgregation,
   type NatureIndicateur, type RoleTerritoire, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { compter, resumeDiagnostic } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
@@ -11,7 +14,7 @@ import {
 } from "./diagnostic";
 import { ChampValeur, Etiquette, ETATS_VALEUR, MotifValeur } from "./EstimationEtude";
 import { MESSAGES_ESTIMATION as ME } from "./messages";
-import { MESSAGES_DIAGNOSTIC as M } from "./messages";
+import { MESSAGES_DIAGNOSTIC as M, TEXTES_SECTIONS_STUDIO06 } from "./messages";
 import { requalifierDiagnostic, sourceIndisponible, useIndisponibles } from "./requalification";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
@@ -81,14 +84,22 @@ type Edition = { type: "territoire"; s: SaisieTerritoire } | { type: "indicateur
  * Onglet Données, ECO-L05 : territoires, indicateurs et agrégations déclarés. Les agrégations sont évaluées par le
  * contrat ; une agrégation refusée reste affichée « Non évaluée » avec son motif (ECO-A10, ECO-A11).
  */
-export function DiagnosticEtude({ diagnostic, modifier, sources }: {
+export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = false }: {
   diagnostic: DiagnosticTerritorial;
+  /** L'enregistrement vient d'être refusé pour un diagnostic incohérent. */
+  bloquant?: boolean;
   modifier: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
   sources: readonly SourceEconomique[];
 }) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
   const d = diagnostic;
+  const sectionDiagnostic = useSection("donnees-diagnostic");
+  const sectionTerritoires = useSection("donnees-territoires");
+  const sectionIndicateurs = useSection("donnees-indicateurs");
+  const sectionAgregations = useSection("donnees-agregations");
+  const rDiagnostic = resumeDiagnostic(d, bloquant, LANGUE);
+  const TS = TEXTES_SECTIONS_STUDIO06[LANGUE];
   // Revue D #881 : agrégations évaluées sans les observations dont la source est devenue indisponible.
   const analyse = requalifierDiagnostic(d, useIndisponibles());
   const nomTerritoire = new Map(d.territoires.map((t) => [t.id, t.nom]));
@@ -124,12 +135,13 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
   };
 
   return (
-    <section className="studio-economie-bloc" data-studio-diagnostic>
-      <h2>{M.titre}</h2>
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-diagnostic>
+      <SectionPliee titre={M.titre} resume={rDiagnostic.texte} ton={rDiagnostic.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionDiagnostic}>
       <p>{M.intro}</p>
       {motif && !edition && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-diagnostic-motif>{motif}</p>}
 
-      <h3>{M.territoires}</h3>
+      <div className="studio-economie-sous-section">
+      <SectionPliee titre={M.territoires} resume={compter(TS.territoires, d.territoires.length)} resumeHorsTraduction {...sectionTerritoires}>
       {d.territoires.length === 0 ? <p>{M.aucunTerritoire}</p> : (
         <Tableau etiquette={M.territoires} colonnes={[M.territoire, M.role, M.decoupage, M.inclusDans]} lignes={d.territoires.map((t) => [
           <strong translate="no" data-studio-territoire={t.id}>{t.nom}</strong>, ROLES[t.role], <span translate="no">{t.decoupage}</span>,
@@ -158,7 +170,11 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
         </div>
       )}
 
-      <h3>{M.indicateurs}</h3>
+      </SectionPliee>
+      </div>
+
+      <div className="studio-economie-sous-section">
+      <SectionPliee titre={M.indicateurs} resume={compter(TS.indicateurs, d.indicateurs.length)} resumeHorsTraduction {...sectionIndicateurs}>
       {d.indicateurs.length === 0 ? <p>{M.aucunIndicateur}</p> : (
         <Tableau etiquette={M.indicateurs} colonnes={[M.indicateur, M.territoire, M.periode, M.nature, M.valeur, M.statut, M.denominateur]}
           lignes={d.indicateurs.map((i) => [
@@ -205,7 +221,11 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
         </div>
       )}
 
-      <h3>{M.agregations}</h3>
+      </SectionPliee>
+      </div>
+
+      <div className="studio-economie-sous-section">
+      <SectionPliee titre={M.agregations} resume={compter(TS.agregations, d.agregations.length)} resumeHorsTraduction {...sectionAgregations}>
       {d.agregations.length === 0 ? <p>{M.aucuneAgregation}</p> : (
         <>
           {d.agregations.map((a) => {
@@ -259,6 +279,9 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
           </button>
         </div>
       )}
+      </SectionPliee>
+      </div>
+      </SectionPliee>
     </section>
   );
 }
