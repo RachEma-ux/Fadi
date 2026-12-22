@@ -178,6 +178,7 @@ export * from "./objets-lourds.js";
 export * from "./controle-batiment.js";
 export * from "./balises-l4.js";
 export * from "./versions-l7.js";
+export * from "./contenu-dessin.js";
 export * from "./reservations-session.js";
 export * from "./versions-compte.js";
 export * from "./modelisation-l8.js";

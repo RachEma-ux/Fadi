@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { modeleVide, type Modele, type OperationDeclaree } from "@parcours/sandbox-planche-model";
-import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
+import { dessinVierge, modeleVide, type Modele, type OperationDeclaree } from "@parcours/sandbox-planche-model";
+import { creerSynchroServeur, type EtatServeur, type IssueReprise } from "./synchro-serveur";
 import type { IssueEnvoi } from "./planches-client";
 
-function banc(reponses: IssueEnvoi[]) {
+function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>) {
   const envois: { id: string; base: number; ops: readonly OperationDeclaree[] }[] = [];
   const annonces: [string, EtatServeur][] = [];
   let versions: Record<string, number> = {};
@@ -15,6 +15,7 @@ function banc(reponses: IssueEnvoi[]) {
     lireVersions: async () => versions,
     ecrireVersions: async (v) => { versions = { ...v }; },
     annoncer: (id, e) => annonces.push([id, e]),
+    ...(reprise ? { vierge: (_id, x) => dessinVierge(x), reprendreVierge: reprise } : {}),
   });
   return { s, envois, annonces, versions: () => versions };
 }
@@ -51,6 +52,46 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     await b.s.resoudre("p", { genre: "garderLaMienne", version: 5 });
     expect(b.envois.map((e) => e.base)).toEqual([0, 5]);
     expect(b.versions()).toEqual({ p: 6 });
+  });
+
+  it("Planche vide jamais modifiée : la version du compte est prise, aucun envoi, même si le dessin vide est redemandé", async () => {
+    const duCompte: Modele = { ...m, prochainId: 9 };
+    let lire = () => undefined as void;
+    const b = banc([], () => new Promise((ok) => { lire = () => ok({ genre: "reprise", nom: "Relevé", modele: duCompte, version: 3, modifieLe: "t3" }); }));
+    const premier = b.s.enregistre("brouillon", "Brouillon Sandbox", m);
+    await new Promise((ok) => setTimeout(ok));
+    const second = b.s.enregistre("brouillon", "Brouillon Sandbox", m);
+    lire();
+    await Promise.all([premier, second]);
+    expect(b.envois).toEqual([]);
+    expect(b.versions()).toEqual({ brouillon: 3 });
+    expect(b.annonces.at(-1)).toEqual(["brouillon", { genre: "enregistre", version: 3, modifieLe: "t3" }]);
+    // Le dessin repris, réécrit tel quel à l'ouverture, ne part pas ; le premier changement part sur sa version.
+    await b.s.enregistre("brouillon", "Relevé", duCompte);
+    expect(b.envois).toEqual([]);
+    await b.s.enregistre("brouillon", "Relevé", { ...duCompte, prochainId: 10 });
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+  });
+
+  it("Planche vide : absente du compte, elle part comme avant ; serveur injoignable, elle attend sans rien envoyer", async () => {
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }], async () => ({ genre: "absente" }));
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois.map((e) => e.base)).toEqual([0]);
+    const c = banc([], async () => ({ genre: "hors-ligne" }));
+    await c.s.enregistre("p", "P", m);
+    expect(c.envois).toEqual([]);
+    expect(c.annonces.at(-1)).toEqual(["p", { genre: "attente" }]);
+  });
+
+  it("dessinée pendant la lecture, ou vidée après un dessin : jamais prise d'office, l'envoi part sur la version 0", async () => {
+    const dessine: Modele = { ...m, prochainId: 4 };
+    const serveur = { id: "p", nom: "P", version: 2, modifieLe: "t2" };
+    const b = banc([{ genre: "conflit", serveur }], async () => ({ genre: "modifiee" }));
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toEqual([]);
+    await b.s.enregistre("p", "P", dessine);
+    expect(b.envois.map((e) => e.base)).toEqual([0]);
+    expect(b.annonces.at(-1)?.[1].genre).toBe("conflit");
   });
 
   it("adoption d'un résultat du serveur (contre-revue #767) : poser et avancer la version en une transition", async () => {
