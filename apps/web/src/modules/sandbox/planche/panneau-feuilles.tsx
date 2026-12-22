@@ -517,7 +517,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" ? (
+          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" || w.nature === "plan-surfaces" ? (
             <label className="est-choisie">
               <input type="radio" name="planche-nature-vue" value={w.nature} checked disabled data-planche-nature-choix={w.nature} />
               {t(`planche.feuilles.nature.${w.nature}`)}

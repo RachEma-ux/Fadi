@@ -37,6 +37,7 @@ import { type CoteDessinee, LIBELLES_HAUTEUR_TN, type LibellesHauteurTN, chaineN
 import { type AnnotationsVue, LIBELLES_D4B, annotationsDeVue, estEscaliersInverses } from "./annotations-vues.js";
 import { LIBELLES_D4C, type LibellesD4c, type NotePosee, type SurfaceFenetre, type SymbolePose, estFleches, estNotesPosees, estPointsCoordonnes, estSurfacesFenetre, estSymbolesPoses, estTableauPoints, legendeNotes, lignesPoints, numeroPointSuivant, pointDeBaseDe, taillePapierSymbole, traitsSymbole } from "./reperage-feuille.js";
 import { symbolesGabarit } from "./balises-l4.js";
+import { type LibellesPlanSurfaces, type PlanSurfaces, LIBELLES_PLAN_SURFACES, estPlanSurfacesVue, planSurfaces, primitivesPlanSurfaces, projeterPlanSurfaces } from "./plan-surfaces.js";
 import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, projeterProfil, projeterToiture, verifierProfil, verifierToiture } from "./vues-profils-toiture.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
 import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
@@ -207,14 +208,14 @@ function cotesD4aValides(w: Record<string, unknown>): boolean {
   return true;
 }
 /** (C2, D3a, D3b) Nature et ses réglages : chaque nature porte les siens, et seulement les siens. */
-const REGLAGE_NATURE: Readonly<Record<NatureVue, "etage" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "facade">> = { "plan-etage": "etage", coupe: "coupeVue", detail: "detail", axonometrie: "axo", perspective: "perspective", profil: "profil", toiture: "toiture", facade: "facade" };
-const VALIDE_REGLAGE = { etage: estPlanEtageVue, coupeVue: estCoupeVue, detail: estDetailVue, axo: estAxoVue, perspective: estPerspectiveVue, profil: estProfilVue, toiture: estToitureVue, facade: estFacadePlacee } as const;
+const REGLAGE_NATURE: Readonly<Record<NatureVue, "etage" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "facade" | "planSurfaces">> = { "plan-etage": "etage", coupe: "coupeVue", detail: "detail", axonometrie: "axo", perspective: "perspective", profil: "profil", toiture: "toiture", facade: "facade", "plan-surfaces": "planSurfaces" };
+const VALIDE_REGLAGE = { etage: estPlanEtageVue, coupeVue: estCoupeVue, detail: estDetailVue, axo: estAxoVue, perspective: estPerspectiveVue, profil: estProfilVue, toiture: estToitureVue, facade: estFacadePlacee, planSurfaces: estPlanSurfacesVue } as const;
 function natureValide(w: Record<string, unknown>): boolean {
   const n = w["nature"];
   if (n !== undefined && !NATURES_VUE.includes(n as NatureVue)) return false;
   if (w["detailOmis"] !== undefined && !estDetailOmis(w["detailOmis"])) return false;
   const attendu = n === undefined ? null : REGLAGE_NATURE[n as NatureVue];
-  for (const k of ["etage", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "facade"] as const) {
+  for (const k of ["etage", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "facade", "planSurfaces"] as const) {
     if (k === attendu) {
       if (!VALIDE_REGLAGE[k](w[k])) return false;
     } else if (w[k] !== undefined) return false;
@@ -484,7 +485,7 @@ export function extraireDetail(m: Modele, feuille: Id, source: string, cadre: De
 }
 
 /** (C2, D3a, D3b) Modification d'une fenêtre : `undefined` retire la nature, ses réglages ou le seuil de détail. */
-export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "cotesModele" | "cotesFeuille" | "chainesNiveaux" | "hauteurTN" | "reperesCoupe" | "etiquettesBaies" | "escaliersPlan" | "escaliersInverses" | "filesTrame" | "pointsCoordonnes" | "carroyage" | "notes" | "surfaces">> & { readonly pointsCoordonnes?: FenetreVue["pointsCoordonnes"] | undefined; readonly carroyage?: FenetreVue["carroyage"] | undefined; readonly notes?: FenetreVue["notes"] | undefined; readonly surfaces?: FenetreVue["surfaces"] | undefined; readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined; readonly axo?: FenetreVue["axo"] | undefined; readonly perspective?: FenetreVue["perspective"] | undefined; readonly profil?: FenetreVue["profil"] | undefined; readonly toiture?: FenetreVue["toiture"] | undefined; readonly cotesModele?: FenetreVue["cotesModele"] | undefined; readonly cotesFeuille?: FenetreVue["cotesFeuille"] | undefined; readonly chainesNiveaux?: FenetreVue["chainesNiveaux"] | undefined; readonly hauteurTN?: FenetreVue["hauteurTN"] | undefined; readonly reperesCoupe?: FenetreVue["reperesCoupe"] | undefined; readonly etiquettesBaies?: FenetreVue["etiquettesBaies"] | undefined; readonly escaliersPlan?: FenetreVue["escaliersPlan"] | undefined; readonly escaliersInverses?: FenetreVue["escaliersInverses"] | undefined; readonly filesTrame?: FenetreVue["filesTrame"] | undefined };
+export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "planSurfaces" | "cotesModele" | "cotesFeuille" | "chainesNiveaux" | "hauteurTN" | "reperesCoupe" | "etiquettesBaies" | "escaliersPlan" | "escaliersInverses" | "filesTrame" | "pointsCoordonnes" | "carroyage" | "notes" | "surfaces">> & { readonly pointsCoordonnes?: FenetreVue["pointsCoordonnes"] | undefined; readonly carroyage?: FenetreVue["carroyage"] | undefined; readonly notes?: FenetreVue["notes"] | undefined; readonly surfaces?: FenetreVue["surfaces"] | undefined; readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined; readonly axo?: FenetreVue["axo"] | undefined; readonly perspective?: FenetreVue["perspective"] | undefined; readonly profil?: FenetreVue["profil"] | undefined; readonly toiture?: FenetreVue["toiture"] | undefined; readonly planSurfaces?: FenetreVue["planSurfaces"] | undefined; readonly cotesModele?: FenetreVue["cotesModele"] | undefined; readonly cotesFeuille?: FenetreVue["cotesFeuille"] | undefined; readonly chainesNiveaux?: FenetreVue["chainesNiveaux"] | undefined; readonly hauteurTN?: FenetreVue["hauteurTN"] | undefined; readonly reperesCoupe?: FenetreVue["reperesCoupe"] | undefined; readonly etiquettesBaies?: FenetreVue["etiquettesBaies"] | undefined; readonly escaliersPlan?: FenetreVue["escaliersPlan"] | undefined; readonly escaliersInverses?: FenetreVue["escaliersInverses"] | undefined; readonly filesTrame?: FenetreVue["filesTrame"] | undefined };
 export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: ModificationFenetre): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
@@ -498,7 +499,7 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Modi
     delete (suivante as { hauteurTN?: unknown }).hauteurTN;
   }
   // (C2, D3a) Revenir à la scène retire les réglages du plan d'étage ; une clé valant `undefined` n'est pas gardée.
-  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "cotesModele", "cotesFeuille", "chainesNiveaux", "hauteurTN", "reperesCoupe", "etiquettesBaies", "escaliersPlan", "escaliersInverses", "filesTrame", "pointsCoordonnes", "carroyage", "notes", "surfaces"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
+  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "planSurfaces", "cotesModele", "cotesFeuille", "chainesNiveaux", "hauteurTN", "reperesCoupe", "etiquettesBaies", "escaliersPlan", "escaliersInverses", "filesTrame", "pointsCoordonnes", "carroyage", "notes", "surfaces"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
   // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
@@ -688,6 +689,8 @@ export interface LibellesFeuille {
   readonly indice: string;
   readonly echelles: string;
   readonly vueDessus: string;
+  /** (Cas 4, C3.4) Libellés du plan des surfaces ; absent = français. */
+  readonly planSurfaces?: Partial<LibellesPlanSurfaces>;
   readonly facadesPlacees?: Partial<Record<import("./facades-communes.js").FacadeId, string>>;
   /** (C2, D1a) Titre d'échelle généré sous chaque vue ; `{e}` devient « 1:100 ». Absent = « {e} ». */
   readonly echelle?: string;
@@ -778,7 +781,7 @@ export interface CoteProjetee {
  * Une cote est reprise si elle n'est pas retirée par le plan de coupe et ne se réduit pas à un point dans la vue ; ses
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
-export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly sourcesDxf?: boolean; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
+export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly sourcesDxf?: boolean; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue; /** (Cas 4, C3.4) Zones et légende du plan des surfaces. */ readonly surfaces?: PlanSurfaces } {
   if(w.atelierBois){
     const a=projectionAtelierBois(m,w.atelierBois,w.echelle,o.separateur);
     return a ? {scene:undefined,plan:a.plan,cotes:a.cotes} : {scene:undefined,plan:{traits:[],poches:[],cadre:null},cotes:[]};
@@ -809,6 +812,11 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
   if (w.nature === "toiture" && w.toiture) {
     const r = projeterToiture(m, w.toiture);
     return { scene: undefined, plan: r.plan, cotes: [], habillage: r.habillage };
+  }
+  // (Cas 4, C3.4) Plan des surfaces : contours des locaux du niveau, zones et légende relues du dessin.
+  if (w.nature === "plan-surfaces" && w.planSurfaces) {
+    const surfaces = planSurfaces(m, w.planSurfaces);
+    return { scene: undefined, plan: projeterPlanSurfaces(surfaces), cotes: [], ...(surfaces ? { surfaces } : {}) };
   }
   if (w.nature === "perspective" && w.perspective) return { scene: m.annotations?.scenes?.[w.perspective.scene], plan: projeterCoupePerspective(m, w.perspective), cotes: [] };
   const etage = w.nature === "plan-etage" && w.etage ? w.etage : null;
@@ -983,6 +991,7 @@ export function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreV
   if (w.nature === "plan-etage" && w.etage) return verifierPlanEtage(m, w.etage) !== null;
   if (w.nature === "coupe" && w.coupeVue) return verifierCoupe(m, w.coupeVue) !== null;
   if (w.nature === "perspective" && w.perspective) return verifierPerspective(m, w.perspective) !== null;
+  if (w.nature === "plan-surfaces" && w.planSurfaces) return planSurfaces(m, w.planSurfaces) === null;
   if (w.nature === "axonometrie" || w.nature === "profil" || w.nature === "toiture" || w.elevation) return false;
   return (w.scene !== null && !m.annotations?.scenes?.[w.scene]) ||
     (w.coupe !== null && w.coupe !== "aucune" && !m.annotations?.plansDeCoupe?.[w.coupe]);
@@ -1063,6 +1072,10 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     const X = (q: P2): P2 => ({ x: w.x + (q.x - c.min.x) * k, y: w.y + (c.max.y - q.y) * k });
     // (C2, D3c) Coupe perspective : la tranche est en aplat (noir ou gris), jamais hachurée.
     const aplat = w.nature === "perspective" ? w.perspective?.aplat : undefined;
+    // (Cas 4, C3.4) Plan des surfaces : hachures sous les contours, étiquettes et légende par-dessus.
+    const ls = { ...LIBELLES_PLAN_SURFACES, ...(l.planSurfaces ?? {}) };
+    const surfaces = brut.surfaces && p.cadre ? primitivesPlanSurfaces(brut.surfaces, { X, x: w.x, bas: w.y + (c.max.y - c.min.y) * k, taille: textes.cotes, sep, libelles: ls, largeurTexte }) : null;
+    if (surfaces) prims.push(...surfaces.poches);
     for (const po of p.poches) {
       const motif = po.materiau && !aplat ? materiaux[po.materiau]?.motif : undefined;
       prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(aplat === "noir" ? { noir: true } : {}), ...(po.statut ? { statut: po.statut } : {}), ...(po.balise ? { balise: po.balise } : {}) });
@@ -1087,6 +1100,11 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     let lw = (c.max.x - c.min.x) * k;
     const hauteurDessin = (c.max.y - c.min.y) * k;
     let hw = hauteurDessin;
+    if (surfaces) {
+      prims.push(...surfaces.habillage);
+      lw = Math.max(lw, surfaces.largeur);
+      for (const q of surfaces.habillage) if (q.genre === "cadre") hw = Math.max(hw, q.y + q.hauteur - w.y + 1);
+    }
     // (C2, D3d) Habillage de la vue (repères, flèches, arêtes nommées, descentes) et tableau du profil sous le dessin.
     const ld3 = { ...LIBELLES_D3D, ...(l.profils ?? {}) };
     const hab = brut.habillage;
@@ -1254,7 +1272,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     const persp = w.nature === "perspective" && w.perspective ? w.perspective : undefined;
     const fiche = w.ficheObjet;
     const libellesFiche = { ...LIBELLES_FICHE_OBJET, ...l.ficheObjet };
-    const titre = w.atelierBois ? TITRES_ATELIER_BOIS[w.atelierBois.vue] : w.nature === "facade" && w.facade ? titreFacadePlacee(w.facade, l.facadesPlacees) : fiche ? (fiche.genre === "coupe" ? `${libellesFiche.coupe} · ${m.annotations?.plansDeCoupe[fiche.plan]?.nom ?? ""}` : libellesFiche[fiche.genre]) : w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
+    const titre = w.atelierBois ? TITRES_ATELIER_BOIS[w.atelierBois.vue] : w.nature === "facade" && w.facade ? titreFacadePlacee(w.facade, l.facadesPlacees) : fiche ? (fiche.genre === "coupe" ? `${libellesFiche.coupe} · ${m.annotations?.plansDeCoupe[fiche.plan]?.nom ?? ""}` : libellesFiche[fiche.genre]) : w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : w.planSurfaces ? ls.titre.replace("{niveau}", w.planSurfaces.niveau === null ? ls.sansNiveau : (m.annotations?.niveaux?.[w.planSurfaces.niveau]?.nom ?? "")) : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
     // (C2, D3b, D7-F11-232) Gabarit de la coupe de rue : chaque ligne avec sa source, sinon « non évaluée » et en tirets.
     {
       for (const g of gabaritCoupe) {

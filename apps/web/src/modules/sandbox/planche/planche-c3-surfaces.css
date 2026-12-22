@@ -7,3 +7,7 @@
 .c3-urbanisme summary { padding:12px 0; font-weight:bold; }
 .c3-urbanisme fieldset { margin:12px 0; min-width:0; border:1px solid var(--atelier-ligne); }
 .c3-urbanisme form { display:grid; gap:8px; margin:14px 0; min-width:0; }
+.c3-surfaces section > .c3-plan-choix { display:grid; grid-template-columns:2fr 1fr; border-bottom:0; }
+.c3-surfaces .c3-vignette { display:block; width:36px; height:20px; }
+.c3-surfaces .c3-plan-table { table-layout:auto; overflow-wrap:break-word; }
+.c3-surfaces .c3-non-evalue { color:var(--danger, maroon); }

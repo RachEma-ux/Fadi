@@ -1,10 +1,12 @@
 import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
-import { useMemo, useState } from "react";
-import { lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
+import { Fragment, useMemo, useState } from "react";
+import { ECHELLES_SERIE, composerFeuille, hachuresTropDenses, lireNombreSaisi, motifCategories, numeroFeuilleSuivant, pdfFeuilles, planSurfaces, poserPlanSurfaces,
+  releverSurfaces, relirePdf, saisirSurface, svgFeuille, tableauLocaux, type LibellesFeuille, type Modele } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
+import { chargerPolicesPdf } from "./polices-pdf";
 import "./planche-c3-surfaces.css";
 
 type Bilan = NonNullable<ReturnType<typeof releverSurfaces>>;
@@ -12,9 +14,9 @@ const onglets = ["Contrôle", "Règles", "Plan", "Attestation"];
 export const commandesSurfaces = ["confronter-surfaces", "surfaces-regles", "plan-surfaces", "attestation-surfaces"] as const;
 const afficher = (n: number | null) => n === null ? "Non évaluée" : n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
 const proteger = (s: string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-function exporter(nom: string, contenu: string, type = "text/html") {
+function exporter(nom: string, contenu: string | Uint8Array, type = "text/html") {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([contenu],{type}));
+  a.href = URL.createObjectURL(new Blob([contenu as BlobPart],{type}));
   a.download = nom;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -27,41 +29,102 @@ function documentSurfaces(titre: string, lignes: string[], suite: string) {
 const detail = (p: Bilan["parts"][number]) =>
   [p.categorie,p.numero,p.nom,afficher(p.surface)+" m²",afficher(p.pourcentage)+" %",afficher(p.retenue)+" m²",p.source].join(" · ");
 
-function PlanSurfaces({parts,niveaux}:{parts:Bilan["parts"]; niveaux:Map<string,string>}) {
-  const [niveau,choisir] = useState("");
-  const lignes = parts.filter(p=>(p.niveau ?? "")===niveau);
-  const categories = [...new Set(lignes.map(p=>p.categorie))];
-  const points = lignes.flatMap(p=>p.contour?.exterieur ?? []);
-  const xs = points.map(v=>v.x), ys = points.map(v=>-v.y);
-  const x = Math.min(...xs), y = Math.min(...ys);
-  const largeur = Math.max(...xs)-x, hauteur = Math.max(...ys)-y;
-  const pas = Math.max(largeur,hauteur)/40;
-  const nom = niveaux.get(niveau) ?? "Sans niveau";
-  // Chaque catégorie est dessinée séparément afin de conserver les superpositions.
-  const dessins = categories.map((categorie,i)=>{
-    const groupe = lignes.filter(p=>p.categorie===categorie);
-    const chemins = groupe.map(p=>{
-      if (!p.contour) return "";
-      const d = [p.contour.exterieur,...p.contour.trous].map(b=>"M"+b.map(v=>v.x+" "+(-v.y)).join("L")+"Z").join("");
-      return '<path d="'+d+'" fill-rule="evenodd" stroke="currentColor" stroke-width="'+pas/7+'" fill="url(#metre'+i+')"><title>'+proteger(detail(p))+'</title></path>';
-    }).join("");
-    const svg = chemins && '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[x-pas,y-pas,largeur+2*pas,hauteur+2*pas].join(" ")+'"><defs><pattern id="metre'+i+'" patternUnits="userSpaceOnUse" width="'+pas+'" height="'+pas+'" patternTransform="rotate('+(30+i*137.5)+')"><path d="M0 0V'+pas+'" stroke="currentColor" stroke-width="'+pas/3+'"/></pattern></defs>'+chemins+'</svg>';
-    return {categorie,groupe,svg};
-  });
-  const contenu = dessins.map(d=>'<h2>'+proteger(d.categorie)+'</h2>'+d.svg+d.groupe.map(p=>'<p>'+proteger(detail(p))+'</p>').join("")).join("");
+/** Vignette d'une hachure du plan, telle qu'elle sera imprimée. */
+function Vignette({rang}:{rang:number|null}) {
+  const motif = rang===null ? null : motifCategories([rang]);
+  return <svg viewBox="0 0 18 10" className="c3-vignette" aria-hidden="true">
+    {motif?.familles.map((f,i)=>{
+      const periode = f.tirets.reduce((a,b)=>a+b,0) || 10;
+      return <Fragment key={i}>
+        <defs><pattern id={`c3-vignette-${rang}`} patternUnits="userSpaceOnUse" width={periode} height={f.dy} patternTransform={`rotate(${-f.angle})`}>
+          <line x2={periode} stroke="currentColor" strokeWidth=".5" strokeDasharray={f.tirets.join(" ")}/></pattern></defs>
+        <rect width="18" height="10" fill={`url(#c3-vignette-${rang})`}/>
+      </Fragment>;
+    })}
+    <rect x=".25" y=".25" width="17.5" height="9.5" fill="none" stroke="currentColor" strokeWidth=".5"/>
+  </svg>;
+}
+
+const metresCarres = (n:number|null)=>n===null ? t("planche.c3.plan.non-evaluee")
+  : `${n.toLocaleString(LOCALE,{minimumFractionDigits:2,maximumFractionDigits:2})} m²`;
+
+function PlanSurfaces({modele,niveaux,lecture,appliquer,libelles,projet,ouvrirFeuille}:{modele:Modele;niveaux:Map<string,string>;lecture:boolean;
+  appliquer:(m:Modele)=>void;libelles:LibellesFeuille;projet:string;ouvrirFeuille?:((id:string)=>void)|undefined}) {
+  const sansNiveau = tableauLocaux(modele).lignes.some(l=>!l.niveau);
+  const [choix,choisir] = useState<string|null>(null);
+  const niveau = choix!==null && (choix==="" || niveaux.has(choix)) ? choix : niveaux.keys().next().value ?? "";
+  const [echelle,mettre] = useState(100);
+  const [cible,viser] = useState("");
+  const [posee,noter] = useState<{feuille:string;numero:string}|null>(null);
+  const [refusPdf,refuser] = useState(false);
+  const plan = useMemo(()=>planSurfaces(modele,{niveau:niveau || null}),[modele,niveau]);
+  const feuilles = Object.values(modele.annotations?.feuilles ?? {});
+  const feuille = feuilles.some(f=>f.id===cible) ? cible : "";
+  const numero = numeroFeuilleSuivant(modele);
+  const nouvelle = {numero,nom:t("planche.c3.plan.nom-feuille",{niveau:niveaux.get(niveau) ?? t("planche.c3.plan.sans-niveau")}).slice(0,80),projet};
+  // L'aperçu et les exports sont la feuille elle-même : ce qui est montré est ce qui sera posé.
+  const apercu = useMemo(()=>{
+    const r = poserPlanSurfaces(modele,{niveau:niveau || null,echelle,feuille:nouvelle},libelles);
+    return r.ok ? {ok:true as const,page:composerFeuille(r.modele,r.modele.annotations!.feuilles![r.feuille]!,libelles)} : r;
+  },[modele,niveau,echelle,projet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pose = useMemo(()=>feuille ? poserPlanSurfaces(modele,{niveau:niveau || null,echelle,feuille},libelles) : null,
+    [modele,niveau,echelle,feuille]); // eslint-disable-line react-hooks/exhaustive-deps
+  const image = useMemo(()=>{
+    if (!apercu.ok) return null;
+    const [w] = apercu.page.fenetres;
+    const boite = [w!.x-3,w!.y-3,Math.max(w!.largeur,60)+6,w!.hauteur+18];
+    return svgFeuille(apercu.page).replace(/ width="[^"]*" height="[^"]*" viewBox="[^"]*"/,` viewBox="${boite.join(" ")}"`);
+  },[apercu]);
+  const refus = !apercu.ok ? apercu.erreur : pose && !pose.ok ? pose.erreur : null;
+  const nomFichier = `plan-surfaces-${(niveaux.get(niveau) ?? "sans-niveau").normalize("NFD").replace(/[^\w-]+/g,"-")}-1-${echelle}`;
+  function poser() {
+    if (lecture) return;
+    const r = pose ?? poserPlanSurfaces(modele,{niveau:niveau || null,echelle,feuille:nouvelle},libelles);
+    if (!r.ok) return;
+    appliquer(r.modele);
+    noter({feuille:r.feuille,numero:r.modele.annotations!.feuilles![r.feuille]!.numero});
+  }
+  async function pdf() {
+    if (!apercu.ok) return;
+    const polices = await chargerPolicesPdf();
+    const octets = hachuresTropDenses([apercu.page]) ? null : pdfFeuilles([apercu.page],nomFichier,polices ? {polices} : {});
+    const relu = octets && relirePdf(octets);
+    refuser(relu?.echelles.length!==1);
+    if (octets && relu?.echelles.length===1) exporter(nomFichier+".pdf",octets,"application/pdf");
+  }
   return <>
-    <label>Niveau<select value={niveau} onChange={e=>choisir(e.target.value)}>
-      <option value="">Sans niveau</option>
-      {[...niveaux].map(([id,nom])=><option key={id} value={id}>{nom}</option>)}
+    <p>{t("planche.c3.plan.aide")}</p>
+    <div className="c3-plan-choix">
+      <label>{t("planche.c3.plan.niveau")}<select value={niveau} onChange={e=>choisir(e.target.value)} data-c3-plan-niveau>
+        {(sansNiveau || !niveaux.size) && <option value="">{t("planche.c3.plan.sans-niveau")}</option>}
+        {[...niveaux].map(([id,nom])=><option key={id} value={id} translate="no">{nom}</option>)}
+      </select></label>
+      <label>{t("planche.c3.plan.echelle")}<select value={echelle} onChange={e=>mettre(Number(e.target.value))} data-c3-plan-echelle>
+        {ECHELLES_SERIE.map(e=><option key={e} value={e} translate="no">1:{e}</option>)}
+      </select></label>
+    </div>
+    {image && <img alt={t("planche.c3.plan.apercu")} data-c3-plan-apercu src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(image)}/>}
+    {plan && plan.legende.length>0 && <table className="c3-plan-table" data-c3-plan-table>
+      <thead><tr>{(["categorie","hachure","surface","locaux"] as const).map(c=><th key={c} scope="col">{t(`planche.c3.plan.${c}`)}</th>)}</tr></thead>
+      <tbody>{plan.legende.map(l=><tr key={l.rang ?? "sans"}>
+        <td>{l.categorie===null ? t("planche.c3.plan.sans-regle") : <span translate="no">{l.categorie}</span>}</td>
+        <td><Vignette rang={l.surface===null?null:l.rang}/></td>
+        <td className={l.surface===null?"c3-non-evalue":undefined}>{metresCarres(l.surface)}</td>
+        <td translate="no">{l.locaux.map(x=>x.numero+(x.pourcentage===100?"":` (${x.pourcentage.toLocaleString(LOCALE)} %)`)).join(", ")}</td>
+      </tr>)}</tbody>
+    </table>}
+    {plan && plan.zones.length>0 && <p role={plan.concorde?undefined:"alert"} data-c3-plan-concorde={plan.concorde}>{t(plan.concorde?"planche.c3.plan.concorde":"planche.c3.plan.ecart")}</p>}
+    {refus && <p role="alert" data-c3-plan-refus={refus}>{t(`planche.c3.plan.refus.${refus}`)}</p>}
+    <label>{t("planche.c3.plan.feuille")}<select value={feuille} disabled={lecture} onChange={e=>viser(e.target.value)} data-c3-plan-feuille>
+      <option value="">{t("planche.c3.plan.nouvelle",{numero})}</option>
+      {feuilles.map(f=><option key={f.id} value={f.id} translate="no">{f.numero} · {f.nom}</option>)}
     </select></label>
-    <h3>Hachures par catégorie</h3>
-    {!lignes.length && <p>Aucune part à ce niveau</p>}
-    {dessins.map(d=><article key={d.categorie}>
-      <strong translate="no">{d.categorie}</strong>
-      {d.svg && <img alt="Plan des surfaces" src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(d.svg)}/>}
-      {d.groupe.map(p=><p key={p.cle} translate="no">{detail(p)}</p>)}
-    </article>)}
-    <button disabled={!points.length} onClick={()=>exporter("surfaces.html",documentSurfaces("Plan des surfaces",[nom],contenu))}>Exporter le plan des surfaces</button>
+    <button className="est-principal" data-c3-plan-poser disabled={lecture || !!refus} onClick={poser}>{t("planche.c3.plan.poser")}</button>
+    {posee && <p role="status" data-c3-plan-posee>{t("planche.c3.plan.posee",{numero:posee.numero})}</p>}
+    {posee && ouvrirFeuille && <button data-c3-plan-ouvrir onClick={()=>ouvrirFeuille(posee.feuille)}>{t("planche.c3.plan.ouvrir")}</button>}
+    <button data-c3-plan-svg disabled={!apercu.ok} onClick={()=>apercu.ok && exporter(nomFichier+".svg",`<?xml version="1.0" encoding="UTF-8"?>\n${svgFeuille(apercu.page,{calques:true})}`,"image/svg+xml")}>{t("planche.c3.plan.svg")}</button>
+    <button data-c3-plan-pdf disabled={!apercu.ok} onClick={()=>void pdf()}>{t("planche.c3.plan.pdf")}</button>
+    {refusPdf && <p role="alert">{t("planche.c3.plan.refus.pdf")}</p>}
   </>;
 }
 
@@ -86,7 +149,7 @@ function Attestation({bilan}:{bilan:Bilan}) {
   </>;
 }
 
-export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{plancheId?:string;onglet:number;ouvrir:(i:number)=>void;modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void}) {
+export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId,libelles,projet="",ouvrirFeuille}:{plancheId?:string;libelles:LibellesFeuille;projet?:string;ouvrirFeuille?:(id:string)=>void;onglet:number;ouvrir:(i:number)=>void;modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void}) {
 
   const [categorie,classer] = useState("");
   const [local,choisir] = useState("");
@@ -146,7 +209,7 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{p
         {existante?"Remplacer la règle":"Enregistrer la règle"}</button>
       {bilan.parts.map(p=><article key={p.cle}><span translate="no">{detail(p)}</span>{retirer(p.cle)}</article>)}
     </>}
-    {onglet===2 && <PlanSurfaces parts={bilan.parts} niveaux={niveaux}/>}
+    {onglet===2 && <PlanSurfaces modele={modele} niveaux={niveaux} lecture={lecture} appliquer={appliquer} libelles={libelles} projet={projet} ouvrirFeuille={ouvrirFeuille}/>}
     {onglet===3 && <Attestation bilan={bilan}/>}
     </section>
     {plancheId && onglet===1 && <UrbanismeC3 key={plancheId} plancheId={plancheId} modele={modele} lecture={lecture} appliquer={appliquer}/>}
