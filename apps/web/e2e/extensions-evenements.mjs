@@ -150,9 +150,20 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   // Minuterie : sonne une fois, après la commande ; son tracé fait son propre pas ; l'extension n'est pas prévenue d'elle-même.
   await fermerAvis(page);
   const avantRappel = await etat(page);
+  // L'état est relevé dans la page, au moment où chaque avis paraît : la minuterie sonne 400 ms plus tard, un relevé
+  // fait depuis la recette pourrait arriver après elle.
+  await page.evaluate(() => {
+    const releves = (window.relevesAvis = []);
+    const relever = () => {
+      const textes = [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].map((n) => n.textContent);
+      if (textes.length > releves.length) releves.push({ texte: textes.at(-1), aretes: Object.keys(window.fadiPlanche.modele().racine.aretes).length, ms: Math.round(performance.now()) });
+    };
+    new MutationObserver(relever).observe(document.body, { childList: true, subtree: true });
+  });
   await lancer(page, B, "rappel");
   await attendreAvis(page, 1);
-  check("« Armer un rappel » : la commande rend la main tout de suite", (await textesAvis(page)).at(-1) === "Rappel armé." && (await etat(page)).aretes === avantRappel.aretes);
+  const premierAvis = await page.evaluate(() => window.relevesAvis[0]);
+  check("« Armer un rappel » : la commande rend la main tout de suite", premierAvis?.texte === "Rappel armé." && premierAvis.aretes === avantRappel.aretes, `« ${premierAvis?.texte} », arêtes ${avantRappel.aretes} → ${premierAvis?.aretes}`);
   await attendreAvis(page, 2);
   e = await etat(page);
   check("la minuterie sonne après la commande : avis, ligne tracée, un pas à elle", (await textesAvis(page)).at(-1) === "Rappel : une ligne a été tracée." && e.aretes === avantRappel.aretes + 1 && e.pas === avantRappel.pas + 1, `arêtes ${avantRappel.aretes} → ${e.aretes}, pas ${avantRappel.pas} → ${e.pas}`);
