@@ -244,23 +244,29 @@ const texteChant = (l: LignePanneau, c: CotePanneau) => {
  */
 export function csvDebitPanneaux(m: Modele, lignes: readonly LignePanneau[]): string {
   const mats = m.annotations?.materiaux ?? {};
-  const entete = ["Repère", "Désignation", "Matière", "Épaisseur (mm)", "Longueur de débit (mm)", "Largeur de débit (mm)", "Quantité", "Fil", "Chant L1", "Chant L2", "Chant l1", "Chant l2"];
-  const corps = lignesExportables(lignes).map((l) =>
-    [
-      l.reperes.join(", "),
-      l.designation,
-      l.materiau ? (mats[l.materiau]?.nom ?? l.materiau) : "",
-      mm1(l.epaisseur),
-      mm1(l.debit.longueur),
-      mm1(l.debit.largeur),
-      String(l.nombre),
-      l.filVerrouille ? l.fil : "libre",
-      ...COTES_PANNEAU.map((c) => texteChant(l, c)),
-    ]
-      .map(cellule)
-      .join(";"),
-  );
-  return "\ufeff" + [entete.join(";"), ...corps].join("\r\n") + "\r\n";
+  const corps = cellulesDebitPanneaux(lignes, (id) => mats[id]?.nom ?? id).map((l) => l.map(cellule).join(";"));
+  return "\ufeff" + [ENTETES_DEBIT_PANNEAUX.join(";"), ...corps].join("\r\n") + "\r\n";
+}
+
+/** En-têtes du gabarit de découpe (CSV et débit imprimable, Skrine). */
+export const ENTETES_DEBIT_PANNEAUX: readonly string[] = ["Repère", "Désignation", "Matière", "Épaisseur (mm)", "Longueur de débit (mm)", "Largeur de débit (mm)", "Quantité", "Fil", "Chant L1", "Chant L2", "Chant l1", "Chant l2"];
+
+/**
+ * Cellules du gabarit de découpe, une ligne par ligne exportable : source unique du CSV et du débit imprimable (Skrine),
+ * qui portent donc les mêmes lignes et les mêmes nombres. `nomMatiere` : nom affiché d'une matière (son id à défaut).
+ */
+export function cellulesDebitPanneaux(lignes: readonly LignePanneau[], nomMatiere: (id: Id) => string): string[][] {
+  return lignesExportables(lignes).map((l) => [
+    l.reperes.join(", "),
+    l.designation,
+    l.materiau ? nomMatiere(l.materiau) : "",
+    mm1(l.epaisseur),
+    mm1(l.debit.longueur),
+    mm1(l.debit.largeur),
+    String(l.nombre),
+    l.filVerrouille ? l.fil : "libre",
+    ...COTES_PANNEAU.map((c) => texteChant(l, c)),
+  ]);
 }
 
 /** Lignes du CSV de découpe : celles dont les cotes sont évaluées (aucune mise à l'échelle). */

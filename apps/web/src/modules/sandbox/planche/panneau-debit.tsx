@@ -10,13 +10,28 @@
  * ouvert. Aucun prix, aucune chute ni surcote.
  */
 import { useEffect, useState } from "react";
-import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, COTES_PANNEAU, mmAuDixieme } from "@parcours/sandbox-planche-model";
+import { type ColonneDebit, type ColonnePanneau, type CotePanneau, type Id, type LigneDebit, type LignePanneau, type MotifMasse, type SourceSection, type TotalChant, type TotalMatiere, type TableauExport, COTES_PANNEAU, cellulesDebitPanneaux, ENTETES_DEBIT_PANNEAUX, mmAuDixieme } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
-import { type CleMessage, t } from "../messages";
+import { type CleMessage, LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DEBIT, type Disponibilite, type IdCommandeDebit } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import type { ReglagesDebit } from "./reglages-debit";
+import { imprimerTableau, type OuvrirFenetre } from "./imprimer-tableau";
+
+const PICTO_IMPRIMER = { source: "tabler", nom: "printer", teinte: "objets" } as const;
+
+/**
+ * Skrine : débit imprimable des panneaux. Mêmes cellules que le CSV de découpe (cellulesDebitPanneaux, lignes mises à
+ * l'échelle écartées), même rendu HTML que les nomenclatures (tableauHtml) ; seule s'ajoute la quantité totale.
+ */
+export function tableauDebitImprimable(donnees: Pick<DonneesDebitPanneaux, "lignes" | "nomMatiere">): TableauExport | null {
+  const lignes = cellulesDebitPanneaux(donnees.lignes, donnees.nomMatiere);
+  if (lignes.length === 0) return null;
+  const quantite = ENTETES_DEBIT_PANNEAUX.indexOf("Quantité");
+  const total = ENTETES_DEBIT_PANNEAUX.map((_, i) => (i === 0 ? "Total" : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
+  return { titre: t("planche.debit.imprimer.titre"), langue: LANGUE_INTERFACE === "en" ? "en" : "fr", entetes: ENTETES_DEBIT_PANNEAUX, lignes, total };
+}
 
 /** Source lisible et traduite : les noms, éditions, pages et lignes sont des données ; seuls les mots sont traduits. */
 function texteSource(s: SourceSection): string {
@@ -106,6 +121,7 @@ export function PanneauDebit({
   disponibilite,
   lecture,
   note,
+  ouvrirImpression,
 }: {
   lignes: readonly LigneDebit[];
   panneaux: DonneesDebitPanneaux;
@@ -116,7 +132,11 @@ export function PanneauDebit({
   disponibilite: (id: IdCommandeDebit) => Disponibilite;
   lecture: boolean;
   note: string | null;
+  /** Ouverture de la fenêtre d'impression (essais) ; par défaut, celle du navigateur. */
+  ouvrirImpression?: OuvrirFenetre;
 }) {
+  const [impressionBloquee, setImpressionBloquee] = useState(false);
+  const imprimable = reglages.onglet === "panneaux" ? tableauDebitImprimable(panneaux) : null;
   const champ = (cle: keyof ReglagesDebit, libelle: string, attrs: Record<string, string> = {}) => (
     <label className="planche-debit-champ">
       <span>{libelle}</span>
@@ -145,7 +165,13 @@ export function PanneauDebit({
             </button>
           );
         })}
+        {reglages.onglet === "panneaux" && (
+          <button type="button" disabled={!imprimable} title={t("planche.debit.imprimer")} aria-label={t("planche.debit.imprimer")} onClick={() => imprimable && setImpressionBloquee(!imprimerTableau(imprimable, ouvrirImpression))} data-planche-debit-imprimer>
+            <Pictogramme picto={PICTO_IMPRIMER} /> {t("planche.debit.court.imprimer")}
+          </button>
+        )}
       </div>
+      {impressionBloquee && <p className="inspecteur-aide" role="alert" data-planche-debit-impression-bloquee>{t("planche.debit.imprimer.bloquee")}</p>}
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
           <span>{t("planche.debit.portee")}</span>
