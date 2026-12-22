@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MoteurExact } from "@parcours/geometry-exact";
 import { retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
 import { lireAPart } from "./atelier-lectures.js";
-import { avecPlaceDeLecture, DEMANDES_MAX, LECTURES_SIMULTANEES } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, DEMANDES_MAX, LECTURES_SIMULTANEES, verifierMemoires } from "./lecture-a-part.js";
 
 const octets = (t: string) => new TextEncoder().encode(t);
 const IFC = octets(`ISO-10303-21;
@@ -89,6 +89,15 @@ describe("lectures de l'Atelier à part", () => {
     expect(await avecPlaceDeLecture("b", (tour) => tour(async () => "lue"))).toBe("lue");
     poser();
     await premiere;
+  });
+
+  it("lecteurs trop lourds ensemble : le plus lourd s'arrête, les autres continuent", () => {
+    const juger = (...mo: number[]) => {
+      const arretes: number[] = [];
+      verifierMemoires(mo.map((x) => ({ mo: x, borneMo: 100, trop: () => arretes.push(x) })), 150);
+      return arretes;
+    };
+    expect([juger(100, 50), juger(90, 80, 20), juger(90, 80, 75), juger(120), juger(120, 40)]).toEqual([[], [90], [90, 80], [120], [120]]);
   });
 
   it("une lecture lourde garde son tour jusqu'à la fin de sa pose, puis la suivante passe", async () => {

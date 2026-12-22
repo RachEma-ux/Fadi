@@ -12,7 +12,7 @@ import { etapesDeballer, type SuiteReponse } from "./listes-a-part.js";
 import { parEtapes } from "./rendre-la-main.js";
 
 export const DELAI_LECTURE_A_PART_MS = 15_000;
-/** Mémoire d'une lecture (Mo) : objets JavaScript, mémoire d'un moteur de calcul (IFC, STEP), puis tout le processus. */
+/** Mémoire d'une lecture (Mo) : objets JavaScript, mémoire d'un moteur de calcul (IFC, STEP), puis tout le processus, et tous les lecteurs ensemble. */
 export const MEMOIRE_LECTURE_MO = { objets: 512, moteur: 768, processus: 1536 } as const;
 
 /** `interrompue` : arrêtée au délai ou à la limite de mémoire ; `indisponible` : la lecture n'a pas pu se faire. */
@@ -69,10 +69,29 @@ export function demarrerLecteur(o: { readonly developpement: URL; readonly produ
   return lecteur;
 }
 
-/** Appelle `trop` si la mémoire du processus passe la borne ; rend de quoi cesser. */
+const surveilles = new Map<ChildProcess, { readonly borneMo: number; readonly trop: () => void }>();
+let ronde: NodeJS.Timeout | undefined;
+
+/** Arrête les lecteurs qui passent leur borne, puis les plus lourds tant que tous ensemble dépassent `ensembleMo`. */
+export function verifierMemoires(mesures: readonly { readonly mo: number; readonly borneMo: number; readonly trop: () => void }[], ensembleMo: number): void {
+  let total = mesures.reduce((n, m) => n + m.mo, 0);
+  for (const m of [...mesures].sort((a, b) => b.mo - a.mo)) {
+    if (m.mo <= m.borneMo && total <= ensembleMo) continue;
+    total -= m.mo;
+    m.trop();
+  }
+}
+
+/** Appelle `trop` si le processus passe sa borne, ou s'il est le plus lourd de lecteurs trop lourds ensemble ; rend de quoi cesser. */
 export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: () => void): () => void {
-  const minuterie = setInterval(() => { if ((memoireDe(lecteur.pid!) ?? 0) > borneMo) trop(); }, 200);
-  return () => clearInterval(minuterie);
+  surveilles.set(lecteur, { borneMo, trop });
+  ronde ??= setInterval(() => verifierMemoires([...surveilles].map(([l, s]) => ({ ...s, mo: memoireDe(l.pid!) ?? 0 })), MEMOIRE_LECTURE_MO.processus), 200);
+  return () => {
+    surveilles.delete(lecteur);
+    if (surveilles.size) return;
+    clearInterval(ronde);
+    ronde = undefined;
+  };
 }
 
 /** Lance un processus de lecture, attend sa réponse et l'arrête toujours. Ne lève jamais. */
