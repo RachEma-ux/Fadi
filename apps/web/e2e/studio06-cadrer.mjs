@@ -17,7 +17,7 @@ const L = {
     question: "Question étudiée", perimetre: "Périmètre de l’étude", devise: "Devise (code à trois lettres)", date: "Date de référence",
     taxes: "Traitement des taxes", montants: "Montants", aucune: "Aucune étude enregistrée pour ce compte.", ouvrir: "Ouvrir",
     motifCadre: "Renseignez la question et le périmètre pour enregistrer l’étude.", complet: "Toutes les conventions requises sont déclarées.",
-    manquantes: "Conventions non déclarées :", conflit: "Une révision plus récente existe. Rouvrez l’étude avant de l’enregistrer.",
+    manquantes: "Conventions non déclarées :", conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.", reprendre: "Reprendre sa version",
     revisionN: (n) => `Révision ${n}`, dateSaisie: "20.12.2026", formatDate: "JJ.MM.AAAA",
     donnees: "Données", aucuneSource: "Aucune source retenue pour cette étude.", nonEvaluee: "Non évaluée", utiliser: "Utiliser dans l’étude",
     dejaUtilisee: "Déjà utilisée", retirer: "Retirer", retiree: "Non consultable : version retirée", lienGeo: "Retenir des données dans GeoData",
@@ -45,7 +45,7 @@ const L = {
     question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
     taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",
     motifCadre: "Enter the question and the scope to save the study.", complet: "All required conventions are declared.",
-    manquantes: "Undeclared conventions:", conflit: "A newer revision exists. Reopen the study before saving it.",
+    manquantes: "Undeclared conventions:", conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.", reprendre: "Take that version",
     revisionN: (n) => `Revision ${n}`, dateSaisie: "20/12/2026", formatDate: "DD/MM/YYYY",
     donnees: "Data", aucuneSource: "No source selected for this study.", nonEvaluee: "Not evaluated", utiliser: "Use in study",
     dejaUtilisee: "Already used", retirer: "Remove", retiree: "Not viewable: version withdrawn", lienGeo: "Select data in GeoData",
@@ -202,6 +202,11 @@ async function verifier(page, appels, etat, langue) {
   etat.conflit = true;
   await page.getByRole("button", { name: T.revision, exact: true }).click();
   await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
+  assert.equal(etat.etudes[0].versions.length, 2);
+  // Aucun enregistrement avant le choix : on reprend la version du serveur (rien n'est écrit).
+  assert.equal(await page.getByRole("button", { name: T.revision, exact: true }).isDisabled(), true);
+  await page.locator("[data-studio-etude-conflit]").getByRole("button", { name: T.reprendre, exact: true }).click();
+  await page.locator("[data-studio-etude-conflit]").waitFor({ state: "detached" });
   assert.equal(etat.etudes[0].versions.length, 2);
 
   etat.conflit = false;

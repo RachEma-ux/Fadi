@@ -3,7 +3,7 @@ import type { DiagnosticTerritorial } from "@parcours/domain-model";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
-import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
+import { ColonneEtudes, ConflitEnregistrement, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
 import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
 import { DonneesEtude, ListeRubriques, rubriquesEtude } from "./DonneesEtude";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
@@ -107,7 +107,7 @@ export default function PageAnalyseEconomique() {
         </span>
       </header>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={etude.occupe} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.conflit !== null} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
           <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
         </button>
         <button type="button" onClick={() => { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }} data-studio-etude-nouvelle>
@@ -119,6 +119,7 @@ export default function PageAnalyseEconomique() {
           {etude.avis.texte}
         </p>
       )}
+      {etude.conflit && <ConflitEnregistrement conflit={etude.conflit} reprendre={etude.reprendreAutre} remplacer={etude.remplacer} />}
       <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation}
         actions={etude.consultation.etat === "ouverte" && etude.ouverte && (
           <RepartirDeRevision key={etude.consultation.lue.revision} revision={etude.consultation.lue.revision} actuelle={etude.ouverte.revision}
@@ -134,6 +135,8 @@ export default function PageAnalyseEconomique() {
       </div>
       <FournisseurSections valeur={sections.valeur}>
       <SourcesIndisponibles.Provider value={indisponibles}>
+      {/* Reprise d'une révision en cours : tous les champs de l'étude sont bloqués jusqu'à la fin (relecture, P1). */}
+      <fieldset className="studio-economie-verrou" disabled={etude.reprise} data-studio-etude-reprise={etude.reprise ? "en-cours" : undefined}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
@@ -162,6 +165,7 @@ export default function PageAnalyseEconomique() {
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
         {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} />}
       </div>
+      </fieldset>
       </SourcesIndisponibles.Provider>
       </FournisseurSections>
     </section>

@@ -273,3 +273,15 @@
 /* Rattachement : icône centrée sur le mot, à côté de lui (« Rattacher à un projet », « Rester autonome »). */
 .studio-shell [data-studio-rattachement-proposer],
 .studio-shell [data-studio-rattachement-rester] { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Reprise d'une révision : le bloc des onglets devient un fieldset désactivé, sans cadre ni marge propres. */
+.studio-shell .studio-economie-verrou { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* Avis d'avertissement : changements faits pendant l'enregistrement, pas encore enregistrés (ni réussite, ni erreur). */
+.studio-economie-message[data-ton="avertissement"] { border-color: #e0c36a; background: #fff8e0; }
+
+/* Conflit d'enregistrement : ce que porte la révision enregistrée entre-temps, et le choix. */
+.studio-economie-conflit { border: 1px solid #e6bc87; background: #fff3e5; border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; }
+.studio-economie-conflit h2 { font-size: 1rem; margin: 0 0 6px; }
+.studio-economie-conflit p { margin: 0 0 6px; }
+.studio-economie-conflit .studio-economie-actions { margin: 10px 0 0; flex-wrap: wrap; }

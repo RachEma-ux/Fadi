@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetsRattachables, revisionDuRattachement, saisieDeDocument, type SaisieCadre,
 } from "./cadre-etude";
-import { ColonneEtudes, FormulaireCadre, type Rattachement } from "./CadrerEtude";
+import { ColonneEtudes, ConflitEnregistrement, FormulaireCadre, type Rattachement } from "./CadrerEtude";
 import PageAnalyseEconomique from "./AnalyseEconomique";
 
 const autonome: Rattachement = { choix: { etat: "ferme" }, enregistre: null, refus: false, proposer: () => undefined, rester: () => undefined };
@@ -116,5 +116,24 @@ describe("ECO-L01 : onglet Cadrer", () => {
     expect(html).toMatch(/aria-selected="true"[^>]*data-studio-economie-onglet="cadrer"/);
     expect(html).toMatch(/id="studio-economie-panneau-analyser"[^>]*hidden=""/);
     expect(html).toContain("Enregistrer l’étude");
+  });
+});
+
+describe("Saisie gardée · conflit d'enregistrement", () => {
+  const rendre = (parties: ("saisie" | "sources" | "scenarios" | "sensibilites" | "diagnostic")[], enregistreLe: string | null = "2026-12-22T11:45:00Z") =>
+    renderToStaticMarkup(createElement(ConflitEnregistrement, { conflit: { revision: 7, enregistreLe, parties }, reprendre: vi.fn(), remplacer: vi.fn() }));
+  it("dit la révision, l'heure suisse, l'origine et les sections touchées, puis les deux choix", () => {
+    const html = rendre(["saisie", "sources"]);
+    expect(html).toContain("Conflit d’enregistrement");
+    expect(html).toContain("Révision 7, enregistrée le 22.12.2026 à 12 h 45 par vous, depuis un autre onglet ou un autre appareil.");
+    expect(html).toContain("Sections modifiées : cadre de l’étude, sources");
+    expect(html).toContain("Reprendre sa version");
+    expect(html).toContain("Remplacer par la mienne");
+    expect(html).toMatch(/translate="no" data-studio-conflit-detail/);
+  });
+  it("sans date relue ni section différente, ne l'invente pas", () => {
+    const html = rendre([], null);
+    expect(html).toContain("Révision 7, enregistrée par vous, depuis un autre onglet ou un autre appareil.");
+    expect(html).toContain("Aucune section ne diffère de votre lecture.");
   });
 });

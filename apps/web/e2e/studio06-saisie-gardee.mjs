@@ -1,6 +1,7 @@
 // Recette Studio 06 · saisie gardée pendant l'enregistrement, sur l'interface construite, avec un serveur d'études
-// simulé qui retient sa réponse : ce qui est tapé pendant l'envoi (cadre, sources, postes, reprise d'une révision)
-// reste à l'écran, l'avis dit que ces changements ne sont pas encore enregistrés, et l'enregistrement suivant les envoie.
+// simulé qui retient sa réponse : ce qui est tapé pendant l'envoi (cadre, sources, postes) reste à l'écran, l'avis dit
+// que ces changements ne sont pas encore enregistrés, et l'enregistrement suivant les envoie. Un nouvel essai rejoue la
+// même demande ; la reprise d'une révision bloque l'édition ; un conflit attend le choix de la personne.
 // Le mécanisme partagé lui-même est éprouvé par apps/web/src/lib/saisie-gardee.test.ts et use-saisie-gardee.test.ts.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -19,7 +20,14 @@ const L = {
     consulter: (n) => `Consulter la révision ${n}`, repartir: "Repartir de cette révision", confirmer: "Confirmer",
     enregistre: "Étude enregistrée.",
     changements: "Étude enregistrée. Des changements faits pendant l’enregistrement ne sont pas encore enregistrés.",
-    reprise: (n, r) => `Révision ${n} créée à partir de la révision ${r}. Des changements faits pendant la reprise ne sont pas encore enregistrés.`,
+    reprise: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`,
+    repriseEnCours: "Reprise en cours… La saisie est bloquée jusqu’à la fin de la reprise.",
+    conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.",
+    conflitTitre: "Conflit d’enregistrement", reprendre: "Reprendre sa version", remplacer: "Remplacer par la mienne",
+    conflitDetail: (n) => `Révision ${n}, enregistrée le 22.12.2026 à 12 h 45 par vous, depuis un autre onglet ou un autre appareil.`,
+    conflitParties: "Sections modifiées : cadre de l’étude, sources",
+    conflitCadre: "Sections modifiées : cadre de l’étude",
+    versionReprise: "Version enregistrée entre-temps reprise ; vos changements non enregistrés sont abandonnés.",
     echec: "Enregistrement impossible. Votre saisie est gardée.",
     rattacher: "Rattacher à un projet",
   },
@@ -30,7 +38,14 @@ const L = {
     consulter: (n) => `View revision ${n}`, repartir: "Start again from this revision", confirmer: "Confirm",
     enregistre: "Study saved.",
     changements: "Study saved. Changes made while saving are not saved yet.",
-    reprise: (n, r) => `Revision ${n} created from revision ${r}. Changes made while starting again are not saved yet.`,
+    reprise: (n, r) => `Revision ${n} created from revision ${r}.`,
+    repriseEnCours: "Starting again… Editing is blocked until it is done.",
+    conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.",
+    conflitTitre: "Save conflict", reprendre: "Take that version", remplacer: "Replace with mine",
+    conflitDetail: (n) => `Revision ${n}, saved on 22.12.2026 12:45 by you, from another tab or device.`,
+    conflitParties: "Changed sections: study framework, sources",
+    conflitCadre: "Changed sections: study framework",
+    versionReprise: "Version saved in the meantime taken; your unsaved changes are discarded.",
     echec: "Saving not possible. Your input is kept.",
     rattacher: "Attach to a project",
   },
@@ -108,8 +123,13 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/studio06/api/etudes/1" && methode === "PUT") {
       const corps = requete.postDataJSON();
       if (etat.echouer) { etat.echouer = false; return json({ error: "internal" }, 500); }
+      // Même demande rejouée (réponse perdue) : la révision déjà créée, sans en créer une autre, comme le serveur réel.
+      const deja = etat.demandes.get(corps.requestId);
+      if (deja) return json({ id: "1", revision: deja });
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       v.push({ etude: { ...corps.etude, responsable: "compte-recette-saisie" }, le: "2026-12-22T11:00:00Z" });
+      etat.demandes.set(corps.requestId, v.length);
+      if (etat.perdre) { etat.perdre = false; return route.abort("connectionreset"); }
       return json({ id: "1", revision: v.length });
     }
     const rep = /^\/studio06\/api\/etudes\/1\/versions\/(\d+)\/repartir$/.exec(pathname);
@@ -170,6 +190,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   await perimetre.fill("Hors foncier, avec exploitation et entretien");
   liberer(etat);
   await avis.filter({ hasText: T.changements }).waitFor();
+  assert.equal(await avis.getAttribute("data-ton"), "avertissement", "Pas encore enregistrés : avertissement, ni réussite ni erreur.");
   assert.equal(await perimetre.inputValue(), "Hors foncier, avec exploitation et entretien", "La saisie faite pendant l'envoi reste.");
   assert.equal(ecritures().at(-1).corps.etude.perimetre, "Hors foncier, avec exploitation", "L'envoi part avec la saisie du clic.");
   assert.equal(etat.versions.length, 2);
@@ -233,9 +254,26 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(await perimetre.inputValue(), "Hors foncier, essai refusé");
   await enregistrer.click();
   await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  const [refuse, rejoue] = ecritures().slice(-2);
+  assert.equal(rejoue.corps.requestId, refuse.corps.requestId, "Nouvel essai du même contenu : même identifiant.");
+
+  // Réponse perdue après l'écriture : le nouvel essai rejoue la même demande ; une seule révision, aucun conflit.
+  await perimetre.fill("Hors foncier, réponse perdue");
+  const avantPerte = etat.versions.length;
+  etat.perdre = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: T.echec }).waitFor();
+  assert.equal(etat.versions.length, avantPerte + 1, "L'écriture a eu lieu ; seule la réponse est perdue.");
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  const [perdue, rejouee] = ecritures().slice(-2);
+  assert.equal(rejouee.corps.requestId, perdue.corps.requestId, "La demande sans réponse est rejouée telle quelle.");
+  assert.equal(etat.versions.length, avantPerte + 1, "Une seule révision pour la demande rejouée.");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0, "Aucun conflit avec sa propre écriture.");
   const tete = etat.versions.length;
 
-  // Reprise d'une révision : ce qui est tapé pendant la reprise reste, et l'avis le dit.
+  // Reprise d'une révision : l'édition est bloquée pendant la reprise ; l'éditeur reprend tout le contenu de la révision 1
+  // (cadre, sources, postes), et l'enregistrement suivant envoie ce contenu, pas l'ancien.
   await page.getByRole("button", { name: T.consulter(1), exact: true }).click();
   const un = page.locator('[data-studio-revision-consultee="1"][data-etat="ouverte"]');
   await un.waitFor();
@@ -243,16 +281,68 @@ async function verifier(page, appels, etat, langue, largeur) {
   await un.getByRole("button", { name: T.repartir, exact: true }).click();
   await un.locator("[data-studio-revision-confirmation]").getByRole("button", { name: T.confirmer, exact: true }).click();
   await attendreRetenue(etat);
-  await perimetre.fill("Hors foncier, repris puis complété");
+  await avis.filter({ hasText: T.repriseEnCours }).waitFor();
+  assert.equal(await page.locator('fieldset[data-studio-etude-reprise="en-cours"]').count(), 1);
+  assert.equal(await perimetre.isDisabled(), true, "Aucune frappe pendant la reprise.");
+  assert.equal(await enregistrer.isDisabled(), true);
+  await capturer(page, `saisie-reprise-en-cours-${langue}-${largeur}`);
   liberer(etat);
-  await avis.filter({ hasText: T.reprise(tete + 1, 1) }).waitFor();
-  assert.equal(await perimetre.inputValue(), "Hors foncier, repris puis complété", "La saisie faite pendant la reprise reste.");
+  await avis.filter({ hasText: new RegExp(`^${T.reprise(tete + 1, 1).replace(/[.()]/g, "\\$&")}$`) }).waitFor();
+  assert.equal(await perimetre.isDisabled(), false);
+  assert.equal(await perimetre.inputValue(), "Hors foncier", "Le cadre de la révision 1.");
   assert.equal(etat.versions.length, tete + 1);
-  assert.equal(etat.versions.at(-1).etude.perimetre, "Hors foncier", "La révision créée reprend la révision 1.");
+  await page.getByRole("tab", { name: T.donnees, exact: true }).click();
+  await donnees.locator('[data-studio-etude-source="v-a"]').waitFor();
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  assert.equal(await analyser.locator('[data-studio-poste="p2"]').count(), 0, "Les postes de la révision 1.");
   await capturer(page, `saisie-reprise-${langue}-${largeur}`);
   await enregistrer.click();
   await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
-  assert.equal(ecritures().at(-1).corps.etude.perimetre, "Hors foncier, repris puis complété");
+  const repris = ecritures().at(-1).corps.etude;
+  assert.equal(repris.perimetre, "Hors foncier");
+  assert.deepEqual(repris.sources, [{ id: "v-a", revision: "e-a", titre: "Source de recette A" }]);
+  assert.deepEqual(repris.scenarios[0].postes.map((x) => x.id), ["p1"]);
+
+  // Conflit : un autre onglet enregistre entre-temps. Rien n'est enregistré avant le choix ; l'écran dit quelle révision,
+  // quand, et quelles sections diffèrent. « Remplacer par la mienne » écrit sur cette révision.
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  const ailleurs = (perimetreAilleurs, sources) => etat.versions.push({ etude: { ...structuredClone(etat.versions.at(-1).etude), perimetre: perimetreAilleurs, sources }, le: "2026-12-22T11:45:00Z" });
+  ailleurs("Modifié dans un autre onglet", []);
+  const autre = etat.versions.length;
+  await perimetre.fill("Ma version du périmètre");
+  await enregistrer.click();
+  await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
+  const panneauConflit = page.locator(`[data-studio-etude-conflit="${autre}"]`);
+  await panneauConflit.waitFor();
+  assert.equal((await panneauConflit.locator("h2").innerText()).trim(), T.conflitTitre);
+  assert.equal((await panneauConflit.locator("[data-studio-conflit-detail]").innerText()).trim(), T.conflitDetail(autre));
+  assert.equal((await panneauConflit.locator("[data-studio-conflit-parties]").innerText()).trim(), T.conflitParties);
+  assert.equal(await enregistrer.isDisabled(), true, "Aucun enregistrement avant le choix.");
+  assert.equal(await perimetre.inputValue(), "Ma version du périmètre", "La saisie reste visible.");
+  const ecritsAvantChoix = ecritures().length;
+  await capturer(page, `saisie-conflit-${langue}-${largeur}`);
+  await panneauConflit.getByRole("button", { name: T.remplacer, exact: true }).click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.equal(ecritures().length, ecritsAvantChoix + 1);
+  assert.equal(ecritures().at(-1).corps.expectedRevision, autre, "Écrit sur la révision montrée.");
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Ma version du périmètre");
+  assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0);
+
+  // Second conflit : « Reprendre sa version » remplace la saisie par la révision enregistrée ailleurs, sans rien écrire.
+  ailleurs("Encore modifié ailleurs", etat.versions.at(-1).etude.sources);
+  const autre2 = etat.versions.length;
+  await perimetre.fill("Ma seconde version");
+  await enregistrer.click();
+  const conflit2 = page.locator(`[data-studio-etude-conflit="${autre2}"]`);
+  await conflit2.waitFor();
+  assert.equal((await conflit2.locator("[data-studio-conflit-parties]").innerText()).trim(), T.conflitCadre);
+  const ecritsAvantReprise = ecritures().length;
+  await conflit2.getByRole("button", { name: T.reprendre, exact: true }).click();
+  await avis.filter({ hasText: T.versionReprise }).waitFor();
+  assert.equal(await perimetre.inputValue(), "Encore modifié ailleurs");
+  assert.equal(ecritures().length, ecritsAvantReprise, "Reprendre sa version n'écrit rien.");
+  assert.equal(etat.versions.length, autre2);
+  assert.equal(await enregistrer.isDisabled(), false);
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -270,7 +360,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { retenir: false, liberer: null, echouer: false, versions: [{ etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" }] };
+      const etat = { retenir: false, liberer: null, echouer: false, perdre: false, demandes: new Map(), versions: [{ etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" }] };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue, largeur);
     } catch (cause) {
@@ -280,7 +370,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, reprise, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }
