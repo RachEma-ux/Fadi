@@ -84,7 +84,16 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     expect(cree.status).toBe(201);
     expect(cree.headers["cache-control"]).toBe("private, no-store");
     expect((await a.post(etudes).send(creation)).body).toEqual(cree.body);
-    expect((await a.post(etudes).send({ ...creation, etude: etude("Autre") })).status).toBe(409);
+    // Même création, saisie changée (réponse perdue) : le conflit rend l'étude déjà créée et sa révision, jamais une seconde étude.
+    const changee = await a.post(etudes).send({ ...creation, etude: etude("Autre") });
+    expect(changee.status).toBe(409);
+    expect(changee.body).toMatchObject({ error: "revision_conflict", id: cree.body.id, revision: 1 });
+    expect((await a.get(etudes)).body.etudes).toHaveLength(1);
+    // Un autre compte qui envoie le même identifiant de création n'apprend rien de l'étude du premier.
+    const ailleurs = await b.post(etudes).send({ ...creation, etude: etude("Autre") });
+    expect(ailleurs.status).toBe(201);
+    expect(ailleurs.body.id).not.toBe(cree.body.id);
+    await b.post(etudes + "/" + ailleurs.body.id + "/archive").send({ expectedRevision: 1 });
 
     const chemin = etudes + "/" + cree.body.id;
     const req = { requestId: randomUUID(), expectedRevision: 1, etude: etude("Révisée") };
@@ -94,6 +103,7 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
 
     const change = await a.put(chemin).send(req);
     expect(change.body).toEqual({ id: cree.body.id, revision: 2 });
+    expect((await a.post(etudes).send({ ...creation, etude: etude("Encore autre") })).body).toMatchObject({ id: cree.body.id, revision: 2 });
     expect((await a.put(chemin).send(req)).body).toEqual(change.body);
     expect((await a.put(chemin).send({ ...req, etude: etude("Différente") })).status).toBe(409);
     expect((await a.put(chemin).send({ ...req, requestId: randomUUID() })).status).toBe(409);

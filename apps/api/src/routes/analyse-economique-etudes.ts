@@ -229,17 +229,22 @@ studio06Router.post("/", async (req, res) => {
       await ecrireSources(ex, nouvelle.id, 1, lu.etude);
       return { statut: 201 as const, id: nouvelle.id, revision: 1 };
     }
-    // Rejeu de la même création : même réponse si le document est identique.
-    const [rejeu] = await requete<{ id: string; revision: number; identique: boolean }>(`
-      SELECT e.id, v.revision, v.document = $3::jsonb AS identique
+    // Rejeu de la même création : même réponse si le document est identique. Sinon (saisie changée après une réponse
+    // perdue), le conflit rend l'étude déjà créée et sa révision actuelle, pour qu'aucune seconde étude ne naisse ; la
+    // recherche est faite dans les études du compte seul : un autre compte n'apprend rien.
+    const [rejeu] = await requete<{ id: string; revision: number; tete: number; identique: boolean }>(`
+      SELECT e.id, v.revision, e.revision AS tete, v.document = $3::jsonb AS identique
         FROM studio06_etudes e JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.requete_id = $2
        WHERE e.utilisateur_id = $1 AND e.creation_id = $2 AND NOT e.archivee`,
     [utilisateur, creationId, document], ex);
-    return rejeu?.identique ? { statut: 200 as const, id: rejeu.id, revision: rejeu.revision } : { statut: 409 as const };
+    if (rejeu?.identique) return { statut: 200 as const, id: rejeu.id, revision: rejeu.revision };
+    return rejeu ? { statut: 409 as const, etude: { id: rejeu.id, revision: rejeu.tete } } : { statut: 409 as const, etude: null };
   });
   if (resultat.statut === "projet") return refuserProjet(res);
   if (resultat.statut === 422) return refuserSources(res, resultat);
-  if (resultat.statut === 409) return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.");
+  if (resultat.statut === 409) {
+    return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.", resultat.etude ?? undefined);
+  }
   res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision });
 });
 
