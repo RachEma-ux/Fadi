@@ -2535,7 +2535,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
   const appliquer = useCallback(
-    (tr: Transition<unknown>, operation: string) => {
+    (tr: Transition<unknown>, operation: string | NomOperation) => {
       if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable), { sourceGeste: "local" });
       if (tr.selection) setSelection(tr.selection);
       setMessage(null);
@@ -15725,7 +15725,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserSchema=(schema:SchemaParametrique)=>{
     const r=resultatSchema;
     if(readOnly||dans||!r||r.schema!==schema||r.base!==histRef.current.present.modele||r.selection!==JSON.stringify(selectionRef.current))return false;
-    appliquer({etat:null,modele:r.produit,selection:[]},t("planche.schemas.operation"));
+    appliquer({etat:null,modele:r.produit,selection:[]},nomOperation("planche.schemas.operation"));
     return true;
   };
   // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
@@ -16623,7 +16623,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const reduireCopieTexture = (empreinte: string, image: string, pixels: { readonly largeurPx: number; readonly hauteurPx: number }) => {
     const r = reduireTexture(histRef.current.present.modele, empreinte, image, pixels);
     if (!r.ok) return setMessage(t(`planche.textures-modele.reduire-refus.${r.motif}`));
-    appliquer({ etat: null, modele: r.modele }, t("planche.textures-modele.op.reduire"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.textures-modele.op.reduire"));
     setMessage(t("planche.textures-modele.reduite", { nom: nomTexture(empreinte), px: String(Math.max(pixels.largeurPx, pixels.hauteurPx)), poids: poidsTexture(octetsDataUri(image)) }));
   };
   const revenirOriginal = async (empreinte: string) => {
@@ -16644,7 +16644,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     const r = revenirOriginalTexture(histRef.current.present.modele, empreinte, image ?? "");
     if (!r.ok) return setMessage(t(`planche.textures-modele.original-refus.${r.motif}`));
-    appliquer({ etat: null, modele: r.modele }, t("planche.textures-modele.op.original"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.textures-modele.op.original"));
     setMessage(t("planche.textures-modele.original-ok", { nom: nomTexture(empreinte) }));
   };
   // F12, lot 2 (validation #93) : onglet Bibliothèque (lu en base à chaque ouverture, copie gardée hors ligne) et palettes.
@@ -16736,7 +16736,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modeleColoris(source, nom, reglages, peindre);
     if (!r.ok) return t(`planche.coloris.erreur.${r.erreur}`);
     setApercuColoris(null);
-    appliquer({ etat: null, modele: r.modele }, t("planche.coloris.op"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.coloris.op"));
     const nomSource = histRef.current.present.modele.annotations?.materiaux[source]?.nom ?? source;
     setMessage(t(peindre ? "planche.coloris.applique" : "planche.coloris.cree", { nom: nom.trim(), source: nomSource }));
     setMateriau(r.id);
@@ -16746,7 +16746,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modeleParametrique(p, image, nom, peindre, IMAGES_TEXTURES_MAX_PLANCHE);
     if (!r.ok) return t(`planche.parametrique.erreur.${r.erreur}`);
     const refaite = !!matParamEdition;
-    appliquer({ etat: null, modele: r.modele }, t(refaite ? "planche.parametrique.op.modifier" : "planche.parametrique.op.creer"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation(refaite ? "planche.parametrique.op.modifier" : "planche.parametrique.op.creer"));
     setMessage(t(refaite ? "planche.parametrique.modifiee" : peindre ? "planche.parametrique.appliquee" : "planche.parametrique.creee", { nom: nom.trim() }));
     setMateriau(r.id);
     if (refaite) {
@@ -17355,7 +17355,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(resultat.motif);
       return;
     }
-    appliquer({ etat: null, modele: resultat.modele }, t("planche.origine.operation"));
+    appliquer({ etat: null, modele: resultat.modele }, nomOperation("planche.origine.operation"));
     setMessage(t("planche.origine.fait", { touchees: String(resultat.apercus.reduce((n, a) => n + a.touchees, 0)) }));
     setOrigineOuverte(false);
   };
@@ -17405,7 +17405,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const muterReperes = (r: { ok: true; modele: typeof hist.present.modele; id: string } | { ok: false; erreur: string }, operation: CleMessage): string | null => {
     if (!r.ok) return r.erreur;
     if (readOnly) return null;
-    appliquer({ etat: null, modele: r.modele }, t(operation));
+    appliquer({ etat: null, modele: r.modele }, nomOperation(operation));
     return null;
   };
   const activerRepereEnregistre = (id: string) => {
@@ -18970,7 +18970,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onAjouterBibliotheque={(x, peindre) => {
                 const poser = (image?: string) => {
                   const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x, image);
-                  if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
+                  if (!r.deja) appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.ajouter"));
                   setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
                   if (peindre) {
                     setMateriau(r.id);
@@ -19001,12 +19001,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }}
               onRetirerTexture={(id) => {
                 const m = retirerTextureMatiere(histRef.current.present.modele, id);
-                if (m) appliquer({ etat: null, modele: m }, t("planche.textures.op.retirer"));
+                if (m) appliquer({ etat: null, modele: m }, nomOperation("planche.textures.op.retirer"));
               }}
               nuanciers={matNuanciers}
               onCreerDepuisTeinte={(x, peindre) => {
                 const r = creerMatiereDepuisTeinte(histRef.current.present.modele, x);
-                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.nuanciers.op.creer"));
+                if (!r.deja) appliquer({ etat: null, modele: r.modele }, nomOperation("planche.nuanciers.op.creer"));
                 const nom = histRef.current.present.modele.annotations?.materiaux[r.id]?.nom ?? x.nom;
                 setMessage(t(r.deja ? "planche.nuanciers.deja" : "planche.nuanciers.creee", { nom }));
                 if (peindre) {
@@ -19017,19 +19017,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onAssocier={(id, x, prendre) => {
                 const m = associerReference(histRef.current.present.modele, id, x, prendre);
                 if (!m) return;
-                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.associer"));
+                appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.associer"));
                 setMessage(t(prendre ? "planche.nuanciers.associee-teinte" : "planche.nuanciers.associee", { code: x.code }));
               }}
               onRetirerReference={(id) => {
                 const m = retirerReference(histRef.current.present.modele, id);
-                if (m) appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.retirer"));
+                if (m) appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.retirer"));
               }}
               teintesOuvert={matTeintes}
               onTeintes={setMatTeintes}
               onRemplacerTeintes={(lignes) => {
                 const m = remplacerParTeintes(histRef.current.present.modele, lignes);
                 if (!m) return;
-                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.remplacer"));
+                appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.remplacer"));
                 setMessage(t("planche.nuanciers.remplacees", { n: String(lignes.filter((l) => !l.exacte).length) }));
               }}
               onExporterTeintes={(csv, nuancier) => {
@@ -19075,7 +19075,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     if (q?.ok) m = q.modele;
                   }
                   if (indexRef.current.courante !== planche || histRef.current.present.modele !== avant) return;
-                  appliquer({ etat: null, modele: m }, t("planche.matieres.op.palette"));
+                  appliquer({ etat: null, modele: m }, nomOperation("planche.matieres.op.palette"));
                   setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
                 })();
               }}
@@ -19095,13 +19095,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onModifier={(id, champs) => {
                 const r = modifierMatiere(histRef.current.present.modele, id, champs);
                 if (!r.ok) return r.erreur;
-                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.modifier"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.modifier"));
                 return null;
               }}
               onSupprimer={(id, report) => {
                 const r = supprimerMatiere(histRef.current.present.modele, id, report);
                 if (!r.ok) return r.erreur;
-                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.supprimer"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.supprimer"));
                 if (materiauRef.current === id) setMateriau(report);
                 return null;
               }}
@@ -19110,7 +19110,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const r = remplacerMatiere(histRef.current.present.modele, de, vers, portee);
                 if (!r.ok) return r.erreur;
                 apercuMatDepartRef.current = null;
-                appliquer({ etat: null, modele: r.modele, ...(depart ? { selection: depart } : {}) }, t("planche.matieres.op.remplacer"));
+                appliquer({ etat: null, modele: r.modele, ...(depart ? { selection: depart } : {}) }, nomOperation("planche.matieres.op.remplacer"));
                 const nom = (x: string | null) => (x === null ? t("planche.materiau.defaut") : r.modele.annotations?.materiaux[x]?.nom ?? x);
                 setMessage(t("planche.matieres.remplacee", { de: nom(de), vers: nom(vers), n: String(r.bilan.rectos + r.bilan.versos + r.bilan.objets) }));
                 return null;
@@ -19125,7 +19125,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   a.materiaux[k] = { id: k, nom, couleur };
                   return k;
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.materiau.nouveau"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.materiau.nouveau"));
                 setMateriau(r.extra);
               }}
             />
@@ -19164,7 +19164,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const r = modifierAnnotations(histRef.current.present.modele, (a) => {
                   a.balises[id] = { ...b, visible };
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.balise.visible"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.balise.visible"));
               }}
               onCreer={(nom, couleur) => {
                 const r = modifierAnnotations(histRef.current.present.modele, (a, id) => {
@@ -19172,7 +19172,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   a.balises[k] = { id: k, nom, couleur, visible: true };
                   return k;
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.balise.nouvelle"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.balise.nouvelle"));
                 setBalise(r.extra);
               }}
             />
@@ -20529,7 +20529,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 selection={selectionRef.current} chemin={cheminRef.current} lecture={readOnly || sessionUi !== null}
                 onModele={(base, apres) => {
                   if (readOnly || sessionUi !== null || histRef.current.present.modele !== base) return false;
-                  appliquer({ etat: null, modele: apres }, t("planche.metre-classe.operation"));
+                  appliquer({ etat: null, modele: apres }, nomOperation("planche.metre-classe.operation"));
                   return true;
                 }}
                 onVue={marquerMetreClasse} onMetres={() => setPanneau("metres")} telecharger={telechargerFichier} />
@@ -21439,17 +21439,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {planSelectionne && (
         <div ref={coupeRef} onKeyDown={naviguerCoupe} className="planche-coupe-barre" role="toolbar" aria-label={t("planche.coupe.selectionne")} data-planche-coupe>
           <span>{t("planche.coupe.selectionne")}</span>
-          <button type="button" onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { inverse: !planSelectionne.inverse }), t("planche.coupe.inverser"))} data-planche-coupe-inverser>
+          <button type="button" onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { inverse: !planSelectionne.inverse }), nomOperation("planche.coupe.inverser"))} data-planche-coupe-inverser>
             {t("planche.coupe.inverser")}
           </button>
-          <button type="button" aria-pressed={planSelectionne.actif} onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { actif: !planSelectionne.actif }), t("planche.coupe.active"))} data-planche-coupe-active>
+          <button type="button" aria-pressed={planSelectionne.actif} onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { actif: !planSelectionne.actif }), nomOperation("planche.coupe.active"))} data-planche-coupe-active>
             {t("planche.coupe.active")}
           </button>
           <button
             type="button"
             onClick={() => {
               const r = effacerEntites(histRef.current.present.modele, [planSelectionne.id]);
-              appliquer({ etat: null, modele: r.modele, selection: [] }, t("planche.coupe.effacer"));
+              appliquer({ etat: null, modele: r.modele, selection: [] }, nomOperation("planche.coupe.effacer"));
             }}
             data-planche-coupe-effacer
           >

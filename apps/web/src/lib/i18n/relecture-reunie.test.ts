@@ -111,6 +111,12 @@ describe("relecture de l'anglais réuni : sources", () => {
     const demarrer = readFileSync(new URL("./demarrer.ts", import.meta.url), "utf8");
     expect(demarrer).toMatch(/window\.confirm = .*t\.traduire\(m, zone\(\)\)/);
   });
+  it("la page des extensions et son administration (catalogue de la Planche) portent la zone, une fois par page", () => {
+    const page = readFileSync(new URL("../../routes/addons/ExtensionsPage.tsx", import.meta.url), "utf8");
+    expect(page).toContain("const ZONE = { [ZONE_CATALOGUE_ANGLAIS]: \"\" };");
+    expect(page.match(/<main className="admin-page extensions-page[^"]*" data-extensions-page \{\.\.\.ZONE\}>/g)).toHaveLength(2);
+    expect(page.match(/<main /g)).toHaveLength(2);
+  });
   it("P2-1 : les textes qui portent un nom saisi sont en translate=\"no\"", () => {
     expect(lire("variantes-planche.tsx")).toContain('aria-label={v.nom} translate="no"');
     expect(lire("panneaux-objets.tsx")).toContain('<option key={x.id} value={x.id} translate="no">{t("planche.types-murs.option"');

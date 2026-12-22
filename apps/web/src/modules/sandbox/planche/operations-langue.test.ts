@@ -12,9 +12,9 @@ function clesOperations(): Set<CleMessage> {
   argumentsOperations.length = 0;
   for (const f of readdirSync(dossier).filter((x) => /\.tsx?$/.test(x) && !x.includes(".test."))) {
     const s = readFileSync(new URL(f, dossier), "utf8");
-    for (const m of s.matchAll(/\b(operer|enregistrer|enregistrerZero)\(/g)) {
-      // Argument du nom : le premier de `operer`, le troisième d'`enregistrer`.
-      const rang = m[1] === "operer" ? 0 : 2;
+    for (const m of s.matchAll(/\b(operer|enregistrer|enregistrerZero|appliquer)\(/g)) {
+      // Argument du nom : le premier de `operer`, le deuxième d'`appliquer`, le troisième d'`enregistrer`.
+      const rang = m[1] === "operer" ? 0 : m[1] === "appliquer" ? 1 : 2;
       let prof = 0, arg = 0, debut = m.index + m[0].length, texte = "";
       for (let i = debut; i < s.length; i++) {
         const c = s[i]!;
@@ -52,7 +52,8 @@ describe("noms d'opération : enregistrés en français, affichés dans la langu
       else if (afficherOperation(fr, "en") !== en) fautes.push(`${cle} : réaffiché « ${afficherOperation(fr, "en")} » au lieu de « ${en} »`);
     }
     expect(fautes).toEqual([]);
-    expect(variantes).toBeLessThanOrEqual(6);
+    // Noms passés par `appliquer` compris (relecture de l'anglais réuni, point b : admis).
+    expect(variantes).toBeLessThanOrEqual(8);
   });
   it("un nom pris par sa clé s'enregistre sous le français de cette clé, même quand deux clés partagent l'anglais", () => {
     const fautes: string[] = [];
