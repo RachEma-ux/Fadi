@@ -173,6 +173,7 @@ export * from "./versions-l7.js";
 export * from "./reservations-session.js";
 export * from "./versions-compte.js";
 export * from "./modelisation-l8.js";
+export * from "./etages-eclates.js";
 export * from "./composants-l8.js";
 export * from "./xml-mini.js";
 export * from "./formats-3d.js";

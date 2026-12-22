@@ -197,6 +197,9 @@
   // provenance est gardée : un nombre de contremarches déduit d'elle reste une valeur d'exemple (revue de A, 3e lecture).
   var PROVENANCE_EXEMPLE = DECLARATIONS_EXEMPLE.concat(["hauteur"]);
   var exemplesNonTouches = {};
+  // Champs saisis ou réglés dans ce document : la provenance relue ensuite ne peut plus les remarquer comme exemple,
+  // même si l'état qui la porte arrive après la saisie (Worker lent, clics rapprochés).
+  var saisis = {};
   var provenanceRelue = false;
   var appliquerExemple = function () {
     Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
@@ -219,7 +222,7 @@
   var relireProvenance = function (e) {
     if (provenanceRelue || !e || !Array.isArray(e.exemples)) return;
     provenanceRelue = true;
-    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
+    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0 && !saisis[id]) exemplesNonTouches[id] = true; });
   };
   /** Dimensions de pose encore tirées de l'exemple (aucune saisie ni réglage). */
   var dimensionsExemplePose = function (valeurs) {
@@ -275,6 +278,7 @@
         if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
         // Revue de A (P6) : un réglage du curseur est une adoption explicite des valeurs qu'il écrit.
         if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}
+        if(s[0]==="largeur")saisis.largeur=true;else{saisis.giron=true;if(s[0]==="nombre"||s[0]==="hauteur")saisis[s[0]]=true;}
         synchroniserRegulateurs();
         clearTimeout(minuterie);requete++;
         minuterie=setTimeout(function(){appeler("etat");},60);
@@ -679,6 +683,7 @@
           i.appendChild(op);
         });
         i.addEventListener("change", function () {
+          saisis[c.id] = true;
           delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           recalculerNombre();
@@ -689,6 +694,7 @@
         i.type = "text";
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
+          saisis[c.id] = true;
           delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           if (onglet === "generer") el("simulation").setAttribute("aria-busy", "true");
