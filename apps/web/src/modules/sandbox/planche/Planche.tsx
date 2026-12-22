@@ -7732,6 +7732,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPanneau("locaux");
     rafraichir();
   };
+  // Étiquette du local choisi au tableau : gardée dans la vue même si une toiture ou un mur le cache.
+  useEffect(() => vueRef.current?.poserLocalChoisi(panneau === "locaux" ? localChoisiEtat : null), [panneau, localChoisiEtat]);
   // Vue : sols des locaux zonés teintés à la couleur de leur zone ; parois verticales du local choisi (tirets : proposée).
   useEffect(() => {
     const v = vueRef.current;

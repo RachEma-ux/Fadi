@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -244,6 +244,22 @@ interface Etiquette {
   readonly point?: Vec3;
   readonly ecran?: Point2;
 }
+
+/** Étiquette d'un local : affichée seulement si son sol est affiché et visible (22 décembre 2026) ; texte court = numéro. */
+interface EtiquetteLocal extends Etiquette {
+  readonly point: Vec3;
+  readonly local: string;
+  readonly face: string;
+  readonly niveau: string | null;
+  readonly surface: number;
+  readonly entier: string;
+  readonly court: string;
+}
+
+/** Revêtement posé sur le sol d'un local (m) : il ne cache pas l'étiquette de ce sol. */
+const REVETEMENT_DE_SOL_MAX = 0.1;
+/** Vue au repos avant de ranger ce qui cache les étiquettes (ms). */
+const DELAI_OCCULTATION_MS = 150;
 
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
 export const HAUTEUR_OEIL_DEFAUT = 1.68;
@@ -506,6 +522,21 @@ export class VuePlanche {
   private triade: { prefs: PreferencesTriade; libelle: string } = { prefs: TRIADE_DEFAUT, libelle: "" };
   private ancreTriade: { x: number; bas: number } | null = null;
   private etiquettesFixes: Etiquette[] = [];
+  private etiquettesLocaux: EtiquetteLocal[] = [];
+  /** Tailles à l'écran des textes d'étiquettes de locaux (px), mesurées une fois par texte. */
+  private readonly taillesLocaux = new Map<string, { l: number; h: number }>();
+  /**
+   * Triangles opaques dessinés, rangés pour juger les étiquettes. Après un changement du modèle ou des options, ils sont
+   * périmés : le jugement garde les anciens, et le rangement attend la fin du geste et une vue au repos.
+   */
+  private occultation: Occultation = creerOccultation([]);
+  private occultationPerimee = true;
+  private minuterieOccultation = 0;
+  private occultationsCalculees = 0;
+  /** Local choisi au panneau Locaux : son étiquette reste, même derrière une face. */
+  private localChoisi: string | null = null;
+  /** Faces de la racine affichées (celles que couvre un calepinage comprises) : les sols dont l'étiquette peut paraître. */
+  private solsAffiches: ReadonlySet<string> = new Set();
   private etiquettesApercu: Etiquette[] = [];
   /** Pastilles annelées (SketchUp web) : point de départ du tracé et sommet de référence de l'inférence. */
   private pastilles: { el: HTMLDivElement; point: Vec3 }[] = [];
@@ -1197,6 +1228,7 @@ export class VuePlanche {
     this.textureImageVariation?.texture.dispose();
     this.textureImageVariation = null;
     window.clearTimeout(this.minuterieResolution);
+    window.clearTimeout(this.minuterieOccultation);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -1384,6 +1416,8 @@ export class VuePlanche {
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     this.inventaireVisible = null;
+    this.occultationPerimee = true;
+    this.solsAffiches = new Set([...this.geometrie.faces.filter((f) => !f.cheminOccurrence?.length).map((f) => f.id), ...(this.geometrie.couvertes ?? [])]);
     this.majSurlignageNomenclature();
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
@@ -2291,6 +2325,8 @@ export class VuePlanche {
     vider(this.groupeAnnotations);
     for (const e of this.etiquettesFixes) e.el.remove();
     this.etiquettesFixes = [];
+    for (const e of this.etiquettesLocaux) e.el.remove();
+    this.etiquettesLocaux = [];
     const a = modele.annotations;
     if (!a) return;
     const sel = new Set(selection);
@@ -2401,7 +2437,14 @@ export class VuePlanche {
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
     for (const l of tableauLocaux(modele).lignes) {
       if (l.centre === null || l.surface === null) continue;
-      etiquette(`${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`, { ...l.centre, z: l.centre.z + 0.01 }, "planche-etiquette-local");
+const el = document.createElement("div");
+      el.className = "planche-etiquette planche-etiquette-local";
+      el.style.display = "none";
+      el.dataset["plancheEtiquetteLocal"] = l.local.id;
+      const entier = `${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`;
+      el.textContent = entier;
+      this.etiquettesDom.append(el);
+      this.etiquettesLocaux.push({ el, point: { ...l.centre, z: l.centre.z + 0.01 }, local: l.local.id, face: l.local.face, niveau: l.niveau?.id ?? null, surface: l.surface, entier, court: l.local.numero });
     }
     // Fonds calés (cas 4, lot C4, étape 1) : image à plat à son altitude, sous le dessin ; points de calage en lettres.
     const fonds = Object.values(a.fonds ?? {});
@@ -2813,6 +2856,80 @@ export class VuePlanche {
       }
       Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
+    this.placerEtiquettesLocaux();
+  }
+
+  /** Local choisi au panneau Locaux ; `null` : aucun. */
+  poserLocalChoisi(id: string | null): void {
+    if (this.localChoisi === id) return;
+    this.localChoisi = id;
+    this.rendre();
+  }
+
+  /**
+   * Range ce qui cache dans l'image : les faces dessinées, sauf en rayons X, en filaire, et les matières plus claires que
+   * denses (vitrage). Jamais pendant un geste : chaque rendu repousse le calcul, un geste en cours aussi.
+   */
+  private planifierOccultation(): void {
+    window.clearTimeout(this.minuterieOccultation);
+    if (!this.occultationPerimee || !this.etiquettesLocaux.length) return;
+    this.minuterieOccultation = window.setTimeout(() => {
+      if (this.geste) return this.planifierOccultation();
+      const caches = this.options.modeFace === "filaire" || this.options.rayonsX ? [] : [this.facesRecto, ...this.facesTexturees, ...this.groupeModele.children.filter((x): x is THREE.Mesh => x instanceof THREE.Mesh && matiereCache((x.userData["opacite"] as number | undefined) ?? 0))];
+      this.occultation = creerOccultation(caches.flatMap((m) => (m ? [m.geometry.getAttribute("position").array] : [])));
+      this.occultationPerimee = false;
+      this.etiquettesDom.dataset["plancheOccultations"] = String(++this.occultationsCalculees);
+      this.rendre();
+    }, DELAI_OCCULTATION_MS);
+  }
+
+  /**
+   * Étiquettes des locaux : seulement si le sol du local est affiché (ni masqué, ni hors de l'étage ou de l'isolement, ni
+   * coupé) et si son centre se voit depuis la caméra, ou si le local est choisi (panneau Locaux, sol sélectionné) ; celles qui se chevauchent passent au numéro seul, puis s'effacent.
+   */
+  private placerEtiquettesLocaux(): void {
+    if (!this.etiquettesLocaux.length) return;
+    // Premier rangement encore à faire : rien n'est jugé visible, aucune étiquette ne traverse une toiture un instant.
+    const jugeable = this.occultationsCalculees > 0;
+    const selection = new Set(this.cleSelection ? this.cleSelection.split("|") : []);
+    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
+    const plans = this.moteur.clippingPlanes;
+    const garde = (p: Vec3): boolean => plans.every((c) => c.distanceToPoint(v3(p)) >= 0);
+    const vues: { e: EtiquetteLocal; p: Point2; choisie: boolean }[] = [];
+    for (const e of this.etiquettesLocaux) {
+      const p = this.solsAffiches.has(e.face) && !(etage && e.niveau && e.niveau !== etage) && garde(e.point) ? this.versEcran(e.point) : null;
+      const dansVue = p && p.x >= -200 && p.y >= -200 && p.x <= this.largeur + 200 && p.y <= this.hauteur + 200;
+      const sol = e.point.z;
+      const choisie = e.local === this.localChoisi || selection.has(e.face);
+      if (dansVue && (choisie || (jugeable && !this.occultation.masque(this.rayon(p).origine, e.point, (q) => garde(q) && !(q.z >= sol && q.z <= sol + REVETEMENT_DE_SOL_MAX))))) vues.push({ e, p, choisie });
+      else e.el.style.display = "none";
+    }
+    this.mesurerEtiquettesLocaux(vues.map((v) => v.e));
+    const formes = rangerEtiquettes(vues.map(({ e, p, choisie }) => ({ ...p, priorite: choisie ? Infinity : e.surface, entier: this.taillesLocaux.get(e.entier)!, court: this.taillesLocaux.get(e.court)! })));
+    for (const [i, { e, p }] of vues.entries()) {
+      const forme = formes[i]!;
+      if (forme === "aucune") {
+        e.el.style.display = "none";
+        continue;
+      }
+      const texte = forme === "entier" ? e.entier : e.court;
+      if (e.el.textContent !== texte) e.el.textContent = texte;
+      Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
+    }
+  }
+
+  /** Mesure les textes jamais mesurés, en une seule mise en page. */
+  private mesurerEtiquettesLocaux(etiquettes: readonly EtiquetteLocal[]): void {
+    const essais = [...new Set(etiquettes.flatMap((e) => [e.entier, e.court]))].filter((x) => !this.taillesLocaux.has(x)).map((texte) => {
+      const el = document.createElement("div");
+      el.className = "planche-etiquette planche-etiquette-local";
+      el.style.visibility = "hidden";
+      el.textContent = texte;
+      this.etiquettesDom.append(el);
+      return { texte, el };
+    });
+    for (const { texte, el } of essais) this.taillesLocaux.set(texte, { l: el.offsetWidth, h: el.offsetHeight });
+    for (const { el } of essais) el.remove();
   }
 
   /** Emprise (monde) de la géométrie visible, ou null si la Planche est vide. */
@@ -3123,6 +3240,7 @@ export class VuePlanche {
       this.recalerCotes();
       this.placerEchelle();
       this.planifierResolution();
+      this.planifierOccultation();
     });
   }
 
