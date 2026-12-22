@@ -15,7 +15,7 @@ import { CarteCoucheJeu } from "./MiseADisposition";
 const NB = "\u202f";
 const rien = () => undefined;
 const voirie = { coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", titre: "Voirie OpenStreetMap à l'emprise", geometrie: "ligne" as const,
-  attribution: "© contributeurs OpenStreetMap (ODbL)", proprietes: ["highway"] };
+  attribution: "© contributeurs OpenStreetMap (ODbL)", proprietes: ["highway"], versionLibelle: "Lue à l'emprise (base OpenStreetMap de chaque maille)" };
 const couche: CoucheJeu = { coucheId: voirie.coucheId, versionId: voirie.versionId, plafond: 5000, filtre: null };
 const gabarit: GabaritContexte = { id: "g", nom: "Voirie et bâti", description: "", etat: "actif", revision: 1, coteDefautM: 1000, coteMaxM: 2000,
   couches: [{ propriete: "highway", geometrie: "ligne", plafond: 4000 }] };
@@ -37,6 +37,9 @@ describe("T12-3 r1 · carte d'une couche", () => {
     const html = rendre({ etat: etatCoucheJeu({ plafond: 5000 }, { etat: "compte", nombre: 6412, auDela: false }) });
     expect(html).toContain(`<dt>Plafond du gabarit</dt><dd>4${NB}000</dd>`);
     expect(html).toContain("<dt>Droits</dt><dd>consultation et export autorisés</dd>");
+    // Visa du 22.12.2026 : le libellé de version de la fiche, jamais l'identifiant de version.
+    expect(html).toContain(`<dt>Version</dt><dd translate="no">Lue à l&#x27;emprise (base OpenStreetMap de chaque maille)</dd>`);
+    expect(html).not.toContain(voirie.versionId);
     expect(html).toContain("<dt>Attribution</dt>");
     const details = html.slice(html.indexOf("<details>"), html.indexOf("</details>"));
     expect(details).toContain("data-gd-jeu-depassement");
@@ -45,9 +48,11 @@ describe("T12-3 r1 · carte d'une couche", () => {
   it("une couche retenue qui n'est plus candidate reste visible, avec son motif, et cochée pour pouvoir la décocher", () => {
     const html = rendre({ candidate: null, coucheId: "ancienne-couche" });
     expect(html).toContain('data-gd-jeu-etat="hors-catalogue"');
-    expect(html).toContain("ancienne-couche");
     expect(html).toContain("Plus proposée : non importée");
-    expect(html).toMatch(/<input type="checkbox" aria-label="Retenir la couche « ancienne-couche »" checked=""/);
+    // Visa du 22.12.2026 : jamais d'identifiant brut à l'écran ; le jeu n'enregistre pas de nom de couche.
+    expect(html).toContain("Couche retirée du catalogue");
+    expect(html.replace(/data-gd-jeu-couche="[^"]*"/, "")).not.toContain("ancienne-couche");
+    expect(html).toMatch(/<input type="checkbox" aria-label="Retenir la couche « Couche retirée du catalogue »" checked=""/);
   });
   it("plafond retenu invalide : signalé, le plafond enregistré est dit", () => {
     const html = rendre({ plafondTexte: "abc" });

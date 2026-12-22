@@ -197,7 +197,7 @@ export function texteAttribution(e: EtatJeu): string | null {
 
 /** Provenance d'une couche importée, en une ligne : nombre d'objets, source, licence, libellé de version. */
 export function provenance(c: CoucheImportee): string {
-  return [`${c.titre ?? c.coucheId} · ${pluriel(c.objets.length, "1 objet importé", "{0} objets importés")}`,
+  return [`${titreCouche(c)} · ${pluriel(c.objets.length, "1 objet importé", "{0} objets importés")}`,
     `source de la version : ${c.source ?? "non renseignée"}`, `licence de la version : ${c.licence ?? "non renseignée"}`, ...(c.libelle ? [c.libelle] : [])].join(" · ");
 }
 
@@ -238,7 +238,7 @@ export function etatRetenu(r: ContexteGeoDataStudio05, e: EtatJeu | null): EtatR
   if (e.revision !== r.revision) return { cas: "revision", actuelle: e.revision };
   const lignes = r.couches.flatMap((c) => {
     const k = e.couches.find((x) => x.coucheId === c.coucheId && x.versionId === c.versionId);
-    if (!k) return [`${c.coucheId} · retirée du jeu`];
+    if (!k) return ["Couche retirée du jeu"];
     return k.etat.etat === "prete" ? [] : [ligneCouche(k)];
   });
   return lignes.length ? { cas: "couches", lignes } : { cas: "a-jour" };

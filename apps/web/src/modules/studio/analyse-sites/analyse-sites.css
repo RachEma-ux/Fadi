@@ -384,8 +384,33 @@
   vertical-align: -3px;
   margin-right: 6px;
 }
-.as-contexte-jeu summary {
-  cursor: pointer;
+.analyse-sites .as-contexte-jeu {
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* Retenus dans l'étude (visa du 22.12.2026) : nom sur toute la largeur, état dessous, boutons sur une ligne qui passe à
+   la suivante si besoin. */
+.as-contexte-retenus {
+  list-style: none;
+  padding: 0;
+}
+.as-contexte-retenu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 12px 0;
+}
+.as-contextes-geodata .as-primary:disabled {
+  border-color: var(--line);
+  color: inherit;
+}
+.as-contexte-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
 }
 .as-contexte-couches {
   list-style: none;

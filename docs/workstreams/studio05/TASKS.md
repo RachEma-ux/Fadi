@@ -6,6 +6,12 @@ Mis à jour : 2026-12-08 (UTC).
 
 Comparer les régions stables à la maquette et compléter les contrôles des lots suivants.
 
+Backlog (visa T12 du coordinateur, 22.12.2026) :
+- le bandeau de l'étude affiche « Brouillon de session · r1 » après la réouverture d'une étude enregistrée (comportement
+  de la persistance de l'étude, hors de T12) ;
+- garder le nom d'une couche avec le jeu de contexte, pour l'afficher quand elle sort du catalogue (aujourd'hui
+  « Couche retirée du catalogue ») : champ de plus dans le jeu, lot GeoData séparé.
+
 ## En cours
 
 Revue de la première paire L00 et L01 sous #788.

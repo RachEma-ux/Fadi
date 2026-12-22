@@ -153,7 +153,8 @@ const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() 
  * qualifiée, droits `consultation` et `export` autorisés (les objets sortent de GeoData), propriétés exposées lues.
  * Rien n'est supposé : une entrée incomplète n'est pas candidate.
  */
-export function coucheCandidate(entree: unknown): (CoucheCandidate & { readonly proprietes: readonly string[] }) | null {
+/** Candidate du catalogue, avec les propriétés exposées et le libellé de sa version (fiche ; `null` s'il manque). */
+export function coucheCandidate(entree: unknown): (CoucheCandidate & { readonly proprietes: readonly string[]; readonly versionLibelle: string | null }) | null {
   const r = objet(entree), v = objet(r["version"]), droits = objet(v["droits"]);
   const id = texte(r["id"]), versionId = texte(v["id"]);
   const geometrie = r["typeGeometrie"];
@@ -162,7 +163,7 @@ export function coucheCandidate(entree: unknown): (CoucheCandidate & { readonly 
   if (objet(v["qualification"])["etat"] !== "qualifiee") return null;
   if (droits["consultation"] !== "autorise" || droits["export"] !== "autorise") return null;
   const proprietes = Array.isArray(r["proprietesExposees"]) ? r["proprietesExposees"].filter((p): p is string => typeof p === "string") : [];
-  return { coucheId: id, versionId, titre: texte(r["titre"]) ?? id, geometrie: geometrie as GeometrieContexte, attribution: texte(v["attribution"]), proprietes };
+  return { coucheId: id, versionId, titre: texte(r["titre"]) ?? id, geometrie: geometrie as GeometrieContexte, attribution: texte(v["attribution"]), proprietes, versionLibelle: texte(v["libelle"]) };
 }
 
 // ——— Jeux ———

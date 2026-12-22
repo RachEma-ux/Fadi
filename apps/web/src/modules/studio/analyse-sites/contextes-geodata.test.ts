@@ -91,13 +91,13 @@ const carte = (p: Partial<Parameters<typeof CarteJeu>[0]> = {}) => renderToStati
 describe("T12-5 · carte de jeu", () => {
   it("pliée par défaut, résumé d'une ligne, aucun compte demandé", () => {
     const h = carte();
-    expect(h).toMatch(/<details>/);
+    expect(h).toMatch(/<details class="as-section-pliee">/);
     expect(h).toContain("4 couches");
     expect(h).not.toContain("Importer");
   });
   it("ouverte : une ligne par couche avec son icône, import des seules prêtes, attribution OSM", () => {
     const h = carte({ ouvert: true, etat: { etat: "prete", valeur: etat } });
-    expect(h).toMatch(/<details open="">/);
+    expect(h).toMatch(/<details class="as-section-pliee" open="">/);
     expect([...h.matchAll(/data-etat="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["prete", "prete", "depassement", "non-evaluee"]);
     expect([...h.matchAll(/data-tabler-icon="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["check", "check", "alert-triangle", "circle-dashed", "file-import", "refresh"]);
     expect(h).toContain("Importer les 2 couches prêtes");
@@ -133,8 +133,8 @@ describe("T12-5 · textes de l'écran traduits en anglais (traduire.ts sur en.js
       ops.texteRefusImport("etat-change", ["voirie-p118"], etat), ops.texteRefusImport("etat-change", ["a", "b"], etat), ops.texteRefusImport("revision_conflict", [], null),
       "Bâti cadastral · 1 objet importé · source de la version : Cadastre · licence de la version : non renseignée",
       "Bâti cadastral · 12 objets importés · source de la version : non renseignée · licence de la version : CC BY 4.0", IMPORT_DE_SESSION,
-      "Contextes GeoData", "Jeux de contexte préparés dans GeoData (onglet Cartes). Seules les couches prêtes sont importées, avec leur provenance.",
-      "Jeux de contexte illisibles.", "Aucun jeu de contexte : préparez-en un dans GeoData, onglet Cartes, rubrique « Mettre à disposition ».",
+      "Contextes GeoData", "Jeux de contexte préparés dans GeoData, Cartes thématiques, Données, Mettre à disposition. Seules les couches prêtes sont importées, avec leur provenance.",
+      "Jeux de contexte illisibles.", "Aucun jeu de contexte : préparez-en un dans GeoData, Cartes thématiques, Données, Mettre à disposition.", "Couche retirée du jeu", "Couche retirée du catalogue",
       "Recompte des couches…", "État du jeu illisible.", "Recompter", "Réessayer", "Couches importées", ops.titreImport("2026-12-22T06:00:00Z", 3),
       "Import en cours : le serveur recompte chaque couche…", "Import terminé : 2 couches, 1 596 objets, avec leur provenance.",
       "Import terminé : 1 couche, 1 objet, avec leur provenance.", "Ce jeu n'existe plus dans GeoData : rien n'a été importé.",
@@ -173,7 +173,7 @@ describe("T12-5b · jeux retenus par l'étude", () => {
     expect(ops.texteRetenu(ref, { cas: "revision", actuelle: 5 })).toBe("Le jeu a changé dans GeoData (révision 3 retenue le 22.12.2026, maintenant 5) : relisez-le à la révision actuelle.");
     const plusPrete = ops.etatRetenu({ ...ref, couches: [...ref.couches, { coucheId: "voirie-p118", versionId: "v2", objets: 10 }] }, etat);
     expect(plusPrete).toEqual({ cas: "couches", lignes: [ops.ligneCouche(etat.couches[2]!)] });
-    expect(ops.etatRetenu({ ...ref, couches: [{ coucheId: "x", versionId: "v", objets: 1 }] }, etat)).toEqual({ cas: "couches", lignes: ["x · retirée du jeu"] });
+    expect(ops.etatRetenu({ ...ref, couches: [{ coucheId: "x", versionId: "v", objets: 1 }] }, etat)).toEqual({ cas: "couches", lignes: ["Couche retirée du jeu"] });
     expect(ops.etatRetenu(ref, etat)).toEqual({ cas: "a-jour" });
     expect(ops.texteRetenu(ref, { cas: "a-jour" })).toBe("À jour : révision 3 retenue le 22.12.2026, 2 couches.");
   });
@@ -220,7 +220,7 @@ describe("T12-5b · textes traduits en anglais", () => {
     const textes = [
       "Jeu de contexte non accessible", ops.texteRetenu(ref, { cas: "inaccessible" }), ops.texteRetenu(ref, { cas: "revision", actuelle: 5 }),
       ops.texteRetenu(ref, { cas: "couches", lignes: [] }), ops.texteRetenu(ref, { cas: "a-jour" }), ops.texteRetenu({ ...ref, couches: [ref.couches[0]!] }, { cas: "a-jour" }),
-      "x · retirée du jeu", "Relire les objets", "Passer à la révision actuelle", "Retirer de l'étude", "Retenus dans l'étude", "Objets relus",
+      "Couche retirée du jeu", "Relire les objets", "Passer à la révision actuelle", "Retirer de l'étude", "Retenus dans l'étude", "Objets relus",
       "Relecture du jeu dans GeoData…", "Relecture du jeu impossible pour le moment.",
       "Aucune couche retenue n'est prête à la révision actuelle : rien n'a été importé.",
       "Import terminé : 2 couches, 12 objets, avec leur provenance. Référence non retenue : l'étude garde 10 jeux au plus.",

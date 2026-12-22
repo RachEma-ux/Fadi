@@ -52,7 +52,9 @@ export function CarteCoucheJeu(p: {
   readonly onGeste: (g: GesteDepassement) => void; readonly onLireZones: () => void;
 }) {
   const { candidate: k, couche: c, etat: e } = p;
-  const titre = k?.titre ?? p.coucheId;
+  // Le jeu n'enregistre que les identifiants de ses couches : une couche qui n'est plus au catalogue n'a plus de nom lisible,
+  // jamais d'identifiant brut à l'écran (visa du 22.12.2026).
+  const titre = k?.titre ?? "Couche retirée du catalogue";
   const r = resumeCouche(e);
   const classe = e?.etat === "depassement" ? " gd-jeu-depasse" : c && (!e || e.etat === "non-evaluee") ? " gd-jeu-ne" : "";
   const plafondG = k ? plafondDuGabarit(p.gabarit, k) : null;
@@ -102,7 +104,7 @@ export function CarteCoucheJeu(p: {
             {plafondInvalide && <p className="gd-alerte" role="alert">{`Plafond retenu invalide : un nombre entier de 1 à ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}. Le plafond enregistré reste ${nombreFr(c.plafond)}.`}</p>}
             {(p.filtreOuvert || c.filtre) && <FiltreCouche couche={c} proprietes={k.proprietes} onFiltre={p.onFiltre} />}
             <dl className="gd-jeu-chiffres">
-              <dt>Version</dt><dd translate="no">{c.versionId}</dd>
+              <dt>Version</dt>{k.versionLibelle ? <dd translate="no">{k.versionLibelle}</dd> : <dd>non renseignée</dd>}
               <dt>Droits</dt><dd>consultation et export autorisés</dd>
               {k.attribution && <><dt>Attribution</dt><dd>{k.attribution}</dd></>}
             </dl>

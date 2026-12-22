@@ -37,8 +37,8 @@ describe("T12-3 r1 · au-delà de la limite du serveur, le plafond est traduit (
   it("« Disponibles : plus de 5 000 · plafond 5 000 » sort sans mot français", () => {
     const t = new Traducteur(en as Record<string, string>);
     const r = ops.resumeCouche(etatCoucheJeu({ plafond: 5000 }, { etat: "compte", nombre: 6000, auDela: true }));
-    expect(t.traduire(r.chiffres)).toBe(`Available: more than 5 000 · cap 5 000`);
-    expect(t.traduire(`${r.chiffres} · ${r.etat}`)).toBe(`Available: more than 5 000 · cap 5 000 · Over the cap`);
+    expect(t.traduire(r.chiffres)).toBe("Available: more than 5,000 · cap 5,000");
+    expect(t.traduire(`${r.chiffres} · ${r.etat}`)).toBe("Available: more than 5,000 · cap 5,000 · Over the cap");
   });
 });
 
