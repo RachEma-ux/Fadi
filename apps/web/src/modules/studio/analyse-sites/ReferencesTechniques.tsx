@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Icon } from "../../../components/Icon";
 
 /**
  * Section pliée « Références techniques » (visa du coordinateur, 22.12.2026) : identifiants, révisions et empreintes
@@ -13,7 +14,7 @@ export function ReferencesTechniques({ titre, libelle, lignes, impression = fals
   if (lignes.length === 0) return null;
   return (
     <details ref={ref} className="as-references-techniques" open={impression || undefined} {...attributs}>
-      <summary>{titre}</summary>
+      <summary><Icon name="chevron-right" size={16} />{titre}</summary>
       <ul aria-label={libelle}>{lignes.map((l) => <li key={l.cle}><code translate="no">{l.texte}</code></li>)}</ul>
     </details>
   );

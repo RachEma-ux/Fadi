@@ -38,6 +38,11 @@
 .analyse-sites header a:last-child {
   margin-left: auto;
 }
+/* Visa du 22.12.2026 (17 h 12) : « Studio 05 » ne se coupe jamais ; le nom de l'étude prend la place qui reste. */
+.analyse-sites header > span {
+  flex: none;
+  white-space: nowrap;
+}
 .analyse-sites .as-brand {
   font-size: 29px;
   font-weight: 800;

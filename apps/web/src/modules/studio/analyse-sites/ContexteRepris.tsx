@@ -1,6 +1,7 @@
 import type { ContexteSiteStudio05 } from "@parcours/domain-model";
 import { NOM_NON_IMPRIME } from "../../../lib/i18n/nom-saisi";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
+import { Icon } from "../../../components/Icon";
 import { useOuvertALImpression } from "./ReferencesTechniques";
 
 const titres = {
@@ -54,8 +55,8 @@ export function ContexteRepris({ contexte, noms, impression = false }: {
           })}
         </ul>
       )}
-      <details ref={references} open={impression || undefined} data-contexte-references>
-        <summary>{M.referencesTechniques}</summary>
+      <details ref={references} className="as-references-techniques" open={impression || undefined} data-contexte-references>
+        <summary><Icon name="chevron-right" size={16} />{M.referencesTechniques}</summary>
         <ul>
           <li><span>{M.site}</span> <code translate="no">{contexte.site.id} / {contexte.site.revision}</code></li>
           {contexte.perimetres.map(perimetre => (

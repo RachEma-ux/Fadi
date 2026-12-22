@@ -68,3 +68,44 @@
 .analyse-sites .as-references-techniques code {
   overflow-wrap: anywhere;
 }
+
+/* Visa du 22.12.2026 (17 h 12) : « Références techniques » prend la flèche commune des sections pliées. */
+.analyse-sites .as-references-techniques > summary {
+  display: flex;
+  /* Relecture du 22.12.2026 (P3) : cible tactile de 44 px, comme les autres sections. */
+  min-height: 44px;
+  align-items: center;
+  gap: .4rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-references-techniques > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-references-techniques > summary > svg {
+  flex: none;
+  color: var(--acc);
+}
+
+.analyse-sites .as-references-techniques[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+/* Même visa : une carte qui ne tient qu'une section pliée n'ajoute pas son propre cadre (un seul cadre). */
+.analyse-sites :is(article, aside):has(> .as-section-pliee:only-child),
+.as-presenter .as-presenter-carte:has(> .as-section-pliee:only-child) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* Relecture du 22.12.2026 (P3) : la conclusion est un texte saisi, seul résumé coupé, à deux lignes au plus. */
+.analyse-sites [data-livrer-section="conclusion"] > summary > .as-section-ligne {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}

@@ -53,7 +53,7 @@ describe("ContexteRepris — zone d'étude estimée", () => {
     } }));
     expect(html).not.toContain("Site de recette");
     expect(html.split("<details")[0]!.match(/<span>Nom non imprimé<\/span>/g)).toHaveLength(2);
-    expect(html).toContain('<details open="" data-contexte-references="true">');
+    expect(html).toContain('<details class="as-references-techniques" open="" data-contexte-references="true">');
     expect(html).toContain("site_abc / 1");
     expect(html).toContain("gdzone_def / 2");
   });
