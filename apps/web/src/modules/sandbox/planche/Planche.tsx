@@ -21298,7 +21298,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onPrecision={poserPrecision}
                 onReglages={poserReglages}
                 onAppliquerStyle={appliquerStyleCotes}
-                unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
+                unites={(texte, suite) => <SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} precision={texte}>{suite}</SectionUnites>}
                 parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
                 rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} qualite={qualiteReference} />}
                 textures={<SectionTexturesModele modele={hist.present.modele} lecture={readOnly} onReduire={reduireCopieTexture} onRevenir={(e) => void revenirOriginal(e)} onSelectionnerMatieres={selectionnerMatieresTexture} />}
