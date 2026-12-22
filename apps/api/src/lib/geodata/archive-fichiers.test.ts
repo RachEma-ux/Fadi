@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { PoolClient } from "pg";
@@ -71,14 +74,15 @@ describe("archive en base des fichiers de données livrés (D-GD-29)", () => {
   });
 
   /** Connexion simulée : journal des instructions ; `echec` fait échouer la première instruction qui le contient. */
-  const simulee = (echec?: string) => {
+  const simulee = (echec?: string, archives: { chemin: string; empreinte: string; retire: boolean }[] = [], contenuConforme = true) => {
     const sql: string[] = [];
     let liberee = false;
     const client = {
       query: async (texte: string) => {
         sql.push(texte.trim().split(/\s+/).slice(0, 3).join(" "));
         if (echec && texte.includes(echec)) throw new Error("coupure simulée");
-        return { rows: [], rowCount: 0 };
+        if (texte.startsWith("SELECT encode(sha256(contenu)")) return { rows: [{ conforme: contenuConforme }] };
+        return { rows: texte.startsWith("SELECT chemin, empreinte") ? archives : [], rowCount: 0 };
       },
       release: () => { liberee = true; },
     } as unknown as PoolClient;
@@ -102,5 +106,85 @@ describe("archive en base des fichiers de données livrés (D-GD-29)", () => {
     expect(s.sql.at(-1)).toBe("ROLLBACK");
     expect(s.sql).not.toContain("COMMIT");
     expect(s.liberee()).toBe(true);
+  });
+
+  const sha = (contenu: string) => createHash("sha256").update(contenu).digest("hex");
+  const lot = (nettoyer: (f: () => void) => void) => {
+    const dossier = mkdtempSync(join(tmpdir(), "geodata-archive-"));
+    nettoyer(() => rmSync(dossier, { recursive: true, force: true }));
+    return {
+      dossier,
+      ecrire(chemin: string, contenu: string) {
+        const fichier = join(dossier, chemin);
+        mkdirSync(dirname(fichier), { recursive: true });
+        writeFileSync(fichier, contenu);
+      },
+    };
+  };
+
+  it("vérifie une donnée adressée par son empreinte dès le premier archivage", async ({ onTestFinished }) => {
+    const l = lot(onTestFinished);
+    const chemin = `donnees/voirie-${sha("original")}-reponse.json`;
+    l.ecrire(chemin, "original");
+    const bon = simulee();
+    await expect(archiverFichiers(bon.source, l.dossier)).resolves.toMatchObject({ ajoutes: 1 });
+    expect(bon.sql).toContain("INSERT INTO geodata_fichiers");
+
+    l.ecrire(chemin, "octets différents");
+    const mauvais = simulee();
+    await expect(archiverFichiers(mauvais.source, l.dossier)).rejects.toThrow("empreinte différente de celle du chemin");
+    expect(mauvais.sql).not.toContain("INSERT INTO geodata_fichiers");
+    expect(mauvais.sql.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("refuse le remplacement d'une archive adressée, y compris après retrait", async ({ onTestFinished }) => {
+    const l = lot(onTestFinished);
+    const empreinte = sha("original");
+    const chemin = `donnees/voirie-${empreinte}-reponse.json`;
+    l.ecrire(chemin, "octets différents");
+    const s = simulee(undefined, [{ chemin, empreinte, retire: true }]);
+    await expect(archiverFichiers(s.source, l.dossier)).rejects.toThrow("remplacement refusé");
+    expect(s.sql).not.toContain("INSERT INTO geodata_fichiers");
+    expect(s.sql.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("refuse de déclarer inchangée une archive active dont les octets divergent", async ({ onTestFinished }) => {
+    const l = lot(onTestFinished);
+    const empreinte = sha("original");
+    const chemin = `donnees/voirie-${empreinte}-reponse.json`;
+    l.ecrire(chemin, "original");
+    const s = simulee(undefined, [{ chemin, empreinte, retire: false }], false);
+    await expect(archiverFichiers(s.source, l.dossier)).rejects.toThrow("les octets archivés divergent");
+    expect(s.sql).not.toContain("INSERT INTO geodata_fichiers");
+    expect(s.sql.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("protège un original déclaré même à chemin non adressé", async ({ onTestFinished }) => {
+    const l = lot(onTestFinished);
+    const chemin = "donnees/livre-origine.json";
+    const ecrireFiche = (contenu: string) => l.ecrire("fiche.json", JSON.stringify({
+      cle: "fiche", version: { annexes: { extrait: { origine: { fichier: chemin, empreinte: sha(contenu) } } } },
+    }));
+    ecrireFiche("original");
+    l.ecrire(chemin, "nouveau contenu");
+    await expect(archiverFichiers(simulee().source, l.dossier)).rejects.toThrow("empreinte différente de celle déclarée dans la fiche");
+
+    ecrireFiche("nouveau contenu");
+    const s = simulee(undefined, [{ chemin, empreinte: sha("original"), retire: false }]);
+    await expect(archiverFichiers(s.source, l.dossier)).rejects.toThrow("remplacement refusé");
+    expect(s.sql).not.toContain("INSERT INTO geodata_fichiers");
+    expect(s.sql.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("conserve les mises à jour des chemins mutables et n'écrase pas une archive identique", async ({ onTestFinished }) => {
+    const l = lot(onTestFinished);
+    const empreinte = sha("contenu initial");
+    const adresses = [`donnees/voirie-${empreinte}-reponse.json`, "registre/fournisseurs.json", "donnees/derive.geojson", "fiche.json"];
+    l.ecrire(adresses[0]!, "contenu initial");
+    for (const adresse of adresses.slice(1)) l.ecrire(adresse, "{}");
+    const s = simulee(undefined, adresses.map((chemin) => ({ chemin, empreinte, retire: false })));
+    await expect(archiverFichiers(s.source, l.dossier)).resolves.toMatchObject({ modifies: 3, inchanges: 1 });
+    expect(s.sql.filter((instruction) => instruction === "INSERT INTO geodata_fichiers")).toHaveLength(3);
+    expect(s.sql.at(-1)).toBe("COMMIT");
   });
 });
