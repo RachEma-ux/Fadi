@@ -29,6 +29,11 @@ export interface DependancesSynchro {
   readonly annoncer: (id: string, etat: EtatServeur) => void;
   /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
   readonly envoye?: (id: string, nom: string, modele: Modele) => void;
+  /**
+   * Version et date du serveur si le dessin `modele` nommé `nom` est exactement celui qu'il a déjà (empreinte du dernier
+   * envoi accepté ou du dernier dessin repris de lui), sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
+   */
+  readonly dejaSurServeur?: (id: string, nom: string, modele: Modele) => Promise<{ readonly version: number; readonly modifieLe: string | null } | null>;
 }
 
 interface Demande {
@@ -46,6 +51,8 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   const oubliees = new Set<string>();
   const enAttente = new Map<string, Demande>();
   const derniers = new Map<string, Demande>();
+  /** Planches dont le premier envoi de la page a déjà été comparé au dessin du serveur. */
+  const verifiees = new Set<string>();
   let file = Promise.resolve();
   const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
 
@@ -55,6 +62,20 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
+    // Le serveur a déjà ce dessin, à la version connue ici, sans opération à déclarer : rien ne part (3,3 Mo évités
+    // à l'ouverture de P.118 bis). Un dessin plus récent arrivé pendant la vérification part, lui.
+    // Vérifié au premier envoi de la Planche dans cette page seulement (l'empreinte relit tout le dessin) : les gestes
+    // suivants changent le dessin, il part.
+    if (base > 0 && !demande.operations.length && d.dejaSurServeur && !verifiees.has(id)) {
+      verifiees.add(id);
+      const s = await d.dejaSurServeur(id, demande.nom, demande.modele).catch(() => null);
+      if (s && s.version === base) {
+        // Sans date connue de l'envoi, l'état affiché reste celui d'avant : aucune date n'est inventée.
+        if (enAttente.has(id)) await envoyerUne(id);
+        else if (s.modifieLe !== null) d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe });
+        return;
+      }
+    }
     d.annoncer(id, { genre: "envoi" });
     const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
     switch (issue.genre) {

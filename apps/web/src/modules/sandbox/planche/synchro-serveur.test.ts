@@ -3,7 +3,7 @@ import { modeleVide, type Modele, type OperationDeclaree } from "@parcours/sandb
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import type { IssueEnvoi } from "./planches-client";
 
-function banc(reponses: IssueEnvoi[]) {
+function banc(reponses: IssueEnvoi[], dejaSurServeur?: (id: string, nom: string, m: Modele) => Promise<{ version: number; modifieLe: string } | null>) {
   const envois: { id: string; base: number; ops: readonly OperationDeclaree[] }[] = [];
   const annonces: [string, EtatServeur][] = [];
   let versions: Record<string, number> = {};
@@ -15,6 +15,7 @@ function banc(reponses: IssueEnvoi[]) {
     lireVersions: async () => versions,
     ecrireVersions: async (v) => { versions = { ...v }; },
     annoncer: (id, e) => annonces.push([id, e]),
+    ...(dejaSurServeur ? { dejaSurServeur } : {}),
   });
   return { s, envois, annonces, versions: () => versions };
 }
@@ -116,5 +117,41 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(versions).toEqual({});
     await s.reprendre();
     expect(envois).toEqual(["p"]);
+  });
+
+  it("ouverture : le dessin que le serveur a déjà (même empreinte, même version) ne repart pas ; une copie locale différente part", async () => {
+    const autre = { ...m, prochainId: m.prochainId + 1 };
+    const connus = new Map<Modele, { version: number; modifieLe: string }>([[m, { version: 3, modifieLe: "t3" }]]);
+    const b = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }], async (_id, _nom, x) => connus.get(x) ?? null);
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toHaveLength(0);
+    expect(b.annonces.at(-1)).toEqual(["p", { genre: "enregistre", version: 3, modifieLe: "t3" }]);
+    // Le geste suivant part, sans nouvelle comparaison.
+    await b.s.enregistre("p", "P", autre);
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+    expect(b.versions()).toEqual({ p: 4 });
+  });
+
+  it("ouverture : même empreinte mais version connue différente, ou opérations à déclarer : le dessin part", async () => {
+    const b = banc([{ genre: "enregistre", version: 6, modifieLe: "t6" }, { genre: "enregistre", version: 7, modifieLe: "t7" }], async () => ({ version: 5, modifieLe: "t5" }));
+    await b.s.resoudre("p", { genre: "adopter", version: 4 });
+    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m, [{ extension: "escalier", nom: "Escalier" }]);
+    expect(b.envois.map((e) => [e.base, e.ops.length])).toEqual([[4, 0], [6, 1]]);
+  });
+
+  it("ouverture avec une copie locale non envoyée : elle part, sur la version connue", async () => {
+    const autre = { ...m, prochainId: m.prochainId + 1 };
+    const b = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }], async (_id, _nom, x) => (x === m ? { version: 3, modifieLe: "t3" } : null));
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", autre);
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+  });
+
+  it("jamais envoyée (version 0) : part toujours, même si une empreinte est connue", async () => {
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }], async () => ({ version: 0, modifieLe: "t0" }));
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois.map((e) => e.base)).toEqual([0]);
   });
 });

@@ -2008,6 +2008,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
         versionsCompteRef.current?.signaler(id);
       },
+      // Ouverture : le dessin repris tel que le serveur l'a déjà (empreinte et version connues ici) ne repart pas.
+      dejaSurServeur: async (id, nom, modele) => {
+        await empreinteEnCoursRef.current.get(id);
+        const suivi = await lireSuivi();
+        const version = suivi.versions[id] ?? 0;
+        const connue = suivi.empreintes?.[id];
+        return version > 0 && connue !== undefined && connue === (await empreinteDessin(modele, nom)) ? { version, modifieLe: suivi.envois[id] ?? null } : null;
+      },
     });
     synchroRef.current = s;
     return s;
