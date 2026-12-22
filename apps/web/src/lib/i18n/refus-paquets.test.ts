@@ -20,11 +20,11 @@ export function textesErreurs(source: string): string[] {
     const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\bfail\(|\berreur\(res, |\brefus\(\d|\bdetail: ["`]|\bmessage: ["`]/);
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-      // `${test ? "a" : "b"}` compte pour sa première branche ; `${nom} invalide.` et `Image source : …` sont contrôlés en phrases entières.
-      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$/.test(m[2] ?? "")) continue;
+      // `${test ? "a" : "b"}` compte pour sa première branche ; les phrases composées (`${nom} invalide.`, `Image source : …`, nombres accordés) sont contrôlées en entier plus bas.
+      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$|\$\{(?:accord|ARITE|quoi)\b|^\$\{nom\} de 1 000 000 m|^(?:mur|contrainte) \$\{[^}]*\} : \$\{[^}]*\}$/.test(m[2] ?? "")) continue;
       const lit = (m[1] ?? m[2])!.replace(/\$\{[^{}"?]*(?:"[^"]*")?[^{}"?]*\? "([^"]*)" : "[^"]*"\}/g, "$1").replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
       // Reste d'un gabarit imbriqué : du code, pas un texte. La phrase entière est contrôlée plus bas.
-      if (/^\)\.|^\}|\$\{|^ : \(/.test(lit)) continue;
+      if (/^\)\.|^\}|\$\{|^ : \(|^ : ""/.test(lit)) continue;
       if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit);
     }
   }
@@ -44,6 +44,24 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["atelier-model/src/studio/batiment/composants.ts", 4],
     ["atelier-model/src/studio/blocs/blocs.ts", 4],
     ["atelier-model/src/studio/objets-3d/subdivisions.ts", 4],
+    ["atelier-model/src/studio/architecture/validation.ts", 3],
+    ["atelier-model/src/studio/architecture/structure.ts", 3],
+    ["atelier-model/src/studio/composition/document.ts", 3],
+    ["atelier-model/src/studio/contraintes/contraintes.ts", 3],
+    ["atelier-model/src/studio/objets-3d/exacts.ts", 3],
+    ["atelier-model/src/studio/objets-3d/solides.ts", 3],
+    ["atelier-model/src/studio/objets/polyligne.ts", 3],
+    ["atelier-model/src/studio/objets/cote-angulaire.ts", 3],
+    ["atelier-model/src/studio/objets/cote.ts", 3],
+    ["atelier-model/src/studio/commandes/architecture.ts", 3],
+    ["atelier-model/src/studio/commandes/batiment.ts", 3],
+    ["atelier-model/src/studio/commandes/blocs.ts", 3],
+    ["atelier-model/src/studio/commandes/volume-libre.ts", 3],
+    ["atelier-model/src/studio/commandes/contraintes.ts", 3],
+    ["atelier-model/src/studio/commandes/graphismes.ts", 3],
+    ["atelier-model/src/studio/commandes/modification.ts", 3],
+    ["atelier-model/src/studio/commandes/division.ts", 3],
+    ["atelier-model/src/studio/commandes/scenes.ts", 3],
     ["../apps/api/src/lib/geodata/prix/pipeline.ts", 20],
     ["../apps/api/src/lib/geodata/terrain/distant.ts", 15],
     ["../apps/api/src/lib/geodata/geopackage.ts", 5],
@@ -97,6 +115,11 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["walls[0].height : hauteur strictement positive attendue", "walls[0].height: enter a height greater than 0"],
     ["walls[0].axis : angle trop aigu au sommet 2 de l’axe : l’onglet dépasserait 4 fois l’épaisseur (limite d’onglet technique, celle du SVG) ; scindez le mur", "walls[0].axis: angle too sharp at vertex 2 of the axis: the mitre would exceed 4 times the thickness (technical mitre limit, the same as SVG); split the wall"],
     ["contraintes : sur-contrainte : c1 est redondante ou contradictoire avec c2, c3 (aucun degré de liberté propre)", "constraints: over-constrained: c1 is redundant or contradicts c2, c3 (no degree of freedom of its own); remove one of them"],
+    ["walls[0].height : hauteur de 1 000 000 m au plus", "walls[0].height : enter a height of 1 000 000 m at most"],
+    ["contraintes[0].cibles : 1 ou 2 cibles attendues pour « distance »", "contraintes[0].cibles : choose 1 or 2 targets for “distance”"],
+    ["le mur m1 porte 1 ouverture (o1) : supprimez-la d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)", "wall m1 carries 1 opening (o1): delete it first, or use “Delete the wall and its openings” (explicit cascade)"],
+    ["le composant c1 a encore 2 occurrences (a, b) : supprimez-les d’abord, ou choisissez-les avec lui", "component c1 still has 2 instances (a, b): delete them first, or select them with the component"],
+    ["commands[0] : apparence introuvable : a1", "commands[0]: appearance not found: a1"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
   });
