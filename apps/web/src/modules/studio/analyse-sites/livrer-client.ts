@@ -280,7 +280,7 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
     items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(vide)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;margin:.3rem 0 .6rem}dd{margin:0}</style>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;margin:.3rem 0 .6rem}dd{margin:0}@media(max-width:540px){dl{grid-template-columns:1fr}dd{margin-bottom:.4rem}}</style>
 </head><body>
 <p><small>STUDIO 05 · ${e(M.publicationRevision)} ${r.etudeRevision} · ${e(M.figee)}</small></p>
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>

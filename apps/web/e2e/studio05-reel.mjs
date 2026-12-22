@@ -182,6 +182,12 @@ try {
   const references = publication.locator("[data-livrer-references-mesures]");
   assert.equal(await references.evaluate((d) => d.open), false, "références techniques pliées");
   assert.match(await references.locator("ul").textContent(), /gdver_/);
+  // Au téléphone, une valeur courte tient sur une ligne.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lignes = await mesure.locator("dd").first().evaluate((d) => d.clientHeight / parseFloat(getComputedStyle(d).lineHeight));
+  assert.ok(lignes < 1.5, `valeur publiée coupée à 390 px : ${lignes} lignes`);
+  await capture("5-publication-390");
+  await page.setViewportSize({ width: 1280, height: 900 });
   const visible = await publication.innerText();
   assert.doesNotMatch(visible, /gdver_|[0-9a-f]{64}|EPSG/, "aucun identifiant ni empreinte hors des références techniques");
   const [fichier] = await Promise.all([page.waitForEvent("download"), module.getByRole("button", { name: "Exporter en HTML", exact: true }).click()]);
