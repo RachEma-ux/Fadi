@@ -6,6 +6,7 @@ import {
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 
@@ -18,15 +19,20 @@ interface Version {
 
 export interface VersionLiee extends Version {
   sources: RevisionEtude[];
+  historique?: true;
 }
 
 interface EntreeListe extends Version {
   nom: string;
 }
 
-interface EtudeReprise extends VersionLiee {
+interface EtudeReprise extends Omit<VersionLiee, "historique"> {
   configuration: BrouillonEtude;
   contexteIndisponible?: boolean;
+}
+
+interface RevisionExportable extends EtudeReprise {
+  comparaison?: ComparaisonServeur;
 }
 
 interface EtudeOuverte extends EtudeReprise {
@@ -76,13 +82,16 @@ function cheminEtude(id: string): string {
   return API_ETUDES + "/" + encodeURIComponent(id);
 }
 
-export async function lireRevisionExportable(cible: Version, signal: AbortSignal): Promise<EtudeReprise> {
+export async function lireRevisionExportable(cible: Version, signal: AbortSignal): Promise<RevisionExportable> {
   const chemin = cheminEtude(cible.id) + "/versions/" + cible.revision + "/export";
-  const revision = lireEtude(await apiRequest<unknown>(chemin, { cache: "no-store", signal }));
+  const valeur = await apiRequest<unknown>(chemin, { cache: "no-store", signal });
+  if (!objet(valeur)) throw new Error(M.etudeIndisponible);
+  const revision = lireEtude(valeur);
   if (revision.id !== cible.id || revision.revision !== cible.revision || revision.contexteIndisponible) {
     throw new Error(M.etudeIndisponible);
   }
-  return revision;
+  const comparaison = lireComparaisonServeur(valeur.comparaison);
+  return comparaison === undefined ? revision : { ...revision, comparaison };
 }
 
 function lireListe(valeur: unknown): EntreeListe[] {
@@ -205,7 +214,10 @@ export function PersistanceEtude({
       : null;
     restaurer(reprise, lecture.sources, contexteIndisponible);
     setEtude(lecture);
-    lier({ id: lecture.id, revision: lecture.revision, sources: lecture.sources });
+    lier({
+      id: lecture.id, revision: lecture.revision, sources: lecture.sources,
+      ...(lecture.historique ? { historique: true } : {}),
+    });
     setApercu(null);
     setInstantane(signature({
       configuration: configurationTravailEtude(reprise), sources: lecture.sources,

@@ -47,3 +47,7 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
   Aucune migration. Test DB-3 dans `geodata.test.ts`, à confirmer en CI.
 - Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
   (0119 prise par ASP-L15a).
+
+## ASP-L12 (22.12.2026)
+
+Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).
