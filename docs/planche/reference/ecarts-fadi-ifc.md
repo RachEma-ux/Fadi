@@ -59,6 +59,10 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   géométries (CSG, B-rep courbes, profils courbes…) ne sont pas lues : comptées par classe, jamais ignorées en silence.
   Les faces polygonales sont triangulées en éventail (correct pour une face convexe).
 - Les ouvertures (IfcOpeningElement) ne sont pas posées comme objets.
+- Unité de longueur : celle du projet (mètre et ses préfixes, pied, pouce ou toute unité convertie). Un fichier qui n'en
+  donne pas, ou en donne une illisible, n'est jamais lu en mètres d'office : l'écran le dit et demande l'unité, dans
+  l'import général, l'import structuré et les références. Rien n'est importé avant le choix ; le rapport d'échange garde
+  l'unité choisie. Les locaux d'un tel fichier restent refusés, avec leur motif.
 - Les locaux (IfcSpace) deviennent des locaux de la Planche, avec leur contour au sol et leur provenance. Le fichier dit
   avant l'import combien seront créés, et pourquoi un local est refusé ; des sommets confondus à la précision du fichier
   sont réunis. Un local suit son sol déplacé ou tourné ; si la forme change, sa surface est « non évaluée ».

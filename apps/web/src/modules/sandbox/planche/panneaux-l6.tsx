@@ -92,6 +92,7 @@ export function PanneauImportEchange({
           {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), classes: [...new Set(rapport.nonLues.map((n) => n.classe))].join(", "), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
         </p>
       )}
+      {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t("planche.echange.unite-choisie", { metres: rapport.uniteChoisie.toLocaleString("fr-FR", { maximumFractionDigits: 6 }) })}</p>}
       <VidesNonPerces liste={rapport.vides ?? []} />
       {arbre.length > 0 && (
         <>

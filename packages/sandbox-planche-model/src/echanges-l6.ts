@@ -19,6 +19,7 @@ import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, ty
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
+import { exigerUniteIfc } from "./echanges-import.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
 import { scellerImportIfc } from "./preuve-ouvrage.js";
@@ -66,6 +67,8 @@ export interface RapportEchange {
   readonly vides?: readonly DecoupeNonFaiteIfc[];
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
+  /** Mètres par unité du fichier, choisis à l'import parce que le fichier ne les donne pas. */
+  readonly uniteChoisie?: number;
   readonly repere?: string;
   /** (Cas 2, lot 7, n° 109, n° 40) Fiche du projet et révision reprises dans le rapport d'export. */
   readonly projet?: readonly (readonly [string, string])[];
@@ -114,6 +117,7 @@ export function texteRapport(r: RapportEchange): string {
     `Fichier : ${r.fichier}`,
     `Date : ${r.date}`,
     ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
+    ...(r.uniteChoisie !== undefined ? [`Unité choisie, non lue dans le fichier : 1 unité du fichier = ${String(r.uniteChoisie).replace(".", ",")} m`] : []),
     ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),
     ...(r.projet?.length ? ["", "Projet :", ...r.projet.map(([l, v]) => `  ${l} : ${v}`)] : []),
@@ -222,6 +226,7 @@ const aire = (t: readonly [Vec3, Vec3, Vec3]) => len(cross(sub(t[1], t[0]), sub(
 
 /** Insère les objets lus, un groupe chacun, rangés fichier → étage → classe. */
 export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: string): ResultatImportIfc {
+  exigerUniteIfc(lu);
   let courant = m;
   const poses: { id: Id; o: ObjetIfc }[] = [];
   let exacts = 0;
@@ -307,6 +312,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       ligne("non-lues", null, null, null, nonLues.length),
     ],
     nonLues,
+    ...(lu.uniteChoisie ? { uniteChoisie: lu.echelle } : {}),
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };

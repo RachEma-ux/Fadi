@@ -4,11 +4,12 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../messages";
+import { UNITES_FABRICANT } from "./panneau-fabricant";
 import { SectionPliable } from "./section-pliable";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./commandes-objets";
@@ -303,7 +304,29 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
   );
 }
 
+/**
+ * Un IFC qui ne donne pas son unité de longueur : l'écran le dit et la demande. Aucune n'est proposée d'avance, et rien
+ * n'est importé avant le choix.
+ */
+export function DemandeUniteIfc({ nom, motif, choisie, onChoisir }: { nom: string; motif: UniteNonLueIfc; choisie: number | null; onChoisir: (metres: number) => void }) {
+  return (
+    <div className="planche-ifc-unite" data-planche-ifc-unite={choisie ?? ""}>
+      <p className={choisie === null ? "planche-message" : "inspecteur-aide"} role={choisie === null ? "alert" : undefined}>
+        <span translate="no">{nom}</span>{t(motif === "absente" ? "planche.ifc.unite.absente" : "planche.ifc.unite.illisible")} {t(choisie === null ? "planche.ifc.unite.demander" : "planche.ifc.unite.choisie")}
+      </p>
+      <label className="planche-fonds-longueur">
+        <span>{t("planche.fabricant.unite")}</span>
+        <select value={choisie === null ? "" : String(choisie)} onKeyDown={arreter} onChange={(e) => onChoisir(Number(e.target.value))} data-planche-ifc-unite-choix>
+          {choisie === null && <option value="" disabled>{t("planche.fabricant.fbx.choisir-unite")}</option>}
+          {UNITES_FABRICANT.map((u) => <option key={u.id} value={String(u.metres)}>{t(`planche.fabricant.unite.${u.id}` as CleMessage)}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 export function PanneauImportIfc({
+  unite = null,
   lu,
   choix,
   onChoix,
@@ -314,6 +337,8 @@ export function PanneauImportIfc({
   erreur,
   note,
 }: {
+  /** Demande d'unité, quand le fichier ne donne pas la sienne. */
+  unite?: ReactNode;
   lu: ResumeImportIfc | null;
   choix: { readonly niveaux: boolean; readonly trame: boolean; readonly georef: boolean };
   onChoix: (c: { readonly niveaux: boolean; readonly trame: boolean; readonly georef: boolean }) => void;
@@ -330,12 +355,13 @@ export function PanneauImportIfc({
   ];
   return (
     <div className="planche-controle planche-fonds planche-ifc planche-ifc-import" data-planche-import-ifc={lu ? lu.objets : ""}>
-      <p className="inspecteur-aide" data-planche-import-ifc-lu>{lu ? t("planche.ifc.import.lu", { nom: lu.nom, schema: lu.schema, objets: compteIfc("objets", lu.objets) }) : t("planche.ifc.import.aucun")}</p>
+      {(lu || !unite) && <p className="inspecteur-aide" data-planche-import-ifc-lu>{lu ? t("planche.ifc.import.lu", { nom: lu.nom, schema: lu.schema, objets: compteIfc("objets", lu.objets) }) : t("planche.ifc.import.aucun")}</p>}
       <div className="planche-debit-barre">
         <button type="button" onClick={onChoisirFichier} data-planche-import-ifc-choisir>
           {t("planche.ifc.import.choisir")}
         </button>
       </div>
+      {unite}
       {lu && (
         <>
           <div className="planche-ifc-coches">

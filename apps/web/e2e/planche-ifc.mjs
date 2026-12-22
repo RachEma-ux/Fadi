@@ -404,6 +404,36 @@ await imp.locator("[data-planche-commande='importer-ifc']").click();
 await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-note]")?.textContent ?? "").includes("déjà importés"));
 check("le même fichier importé deux fois ne double aucun local", (await compteLocaux()) === 2);
 
+// --- Fichier sans unité de longueur : demandée dans les trois imports, rien n'est supposé -----------------------------------
+const SANS_UNITE = IFC.replace("#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#1=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);");
+writeFileSync(`${OUT}/sans-unite.ifc`, SANS_UNITE);
+const demande = page.locator("[data-planche-ifc-unite]"), choixUnite = demande.locator("select");
+const nombreObjets = async () => Object.keys((await modele()).racine.occurrences).length;
+const avantUnite = await nombreObjets();
+await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/sans-unite.ifc`);
+await demande.waitFor();
+check("import structuré : l'unité manquante est dite et demandée, sans valeur proposée ; Importer reste grisé", ((await demande.textContent()) ?? "").includes("ne donne pas l’unité de ses longueurs") && (await choixUnite.inputValue()) === "" && (await imp.locator("[data-planche-commande='importer-ifc']").isDisabled()) && (await nombreObjets()) === avantUnite);
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/unite-demandee.png` });
+await choixUnite.selectOption("0.001");
+await page.waitForFunction(() => document.querySelector("[data-planche-import-ifc]")?.getAttribute("data-planche-import-ifc") === "2");
+check("unité choisie : le fichier est relu en millimètres (Etage 1 à 3,00 m) et le choix reste écrit", ((await imp.locator("[data-planche-import-ifc-etages]").textContent()) ?? "").replace(/\u00a0/g, " ").includes("Etage 1 : 3,00 m") && ((await demande.textContent()) ?? "").includes("Vous l’avez choisie"));
+await choixUnite.selectOption("0.01");
+await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-etages]")?.textContent ?? "").includes("30,00"));
+check("l'unité se change avant d'importer (centimètres : Etage 1 à 30,00 m)", (await nombreObjets()) === avantUnite && !(await imp.locator("[data-planche-commande='importer-ifc']").isDisabled()));
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/unite-choisie.png` });
+await page.locator("[data-planche-reference-fichier]").setInputFiles(`${OUT}/sans-unite.ifc`);
+await page.waitForFunction(() => window.fadiPlanche.panneau() === "references" && document.querySelector("[data-planche-ifc-unite]"));
+check("référence : même demande, aucune référence chargée avant le choix", Object.keys((await modele()).annotations?.references ?? {}).length === 0 && (await choixUnite.inputValue()) === "");
+await page.locator("[data-planche-menu-ouvrir]").click();
+await page.locator('[data-planche-menu-item="importer"]').click();
+const [choixGeneral] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="ifc"]').click()]);
+await choixGeneral.setFiles(`${OUT}/sans-unite.ifc`);
+await page.waitForFunction(() => window.fadiPlanche.panneau() === "echange-import" && document.querySelector("[data-planche-ifc-unite]"));
+check("import général : même demande, rien n'est posé avant le choix", (await nombreObjets()) === avantUnite && (await choixUnite.inputValue()) === "");
+await choixUnite.selectOption("0.001");
+await page.locator("[data-planche-echange-unite-choisie]").waitFor();
+check("import général : posé à l'unité choisie, et le rapport le dit", (await nombreObjets()) > avantUnite && (await demande.count()) === 0 && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie, non lue dans le fichier : 1 unité du fichier = 0,001 m"));
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BilanLocauxIfc } from "@parcours/sandbox-planche-model";
-import { compteIfc, motifRefusLocal, nomClasseIfc, PanneauImportIfc, type ResumeImportIfc } from "./panneau-ifc";
+import { DemandeUniteIfc, compteIfc, motifRefusLocal, nomClasseIfc, PanneauImportIfc, type ResumeImportIfc } from "./panneau-ifc";
 
 const rien = () => undefined;
 const lu: ResumeImportIfc = {
@@ -58,5 +58,16 @@ describe("Import IFC : ce qui est lu se comprend", () => {
     expect(compteIfc("objets", 0)).toBe("0 objet");
     expect(motifRefusLocal("inconnu")).toBe("son contour n'est pas lu dans le fichier : surface non évaluée");
     expect(nomClasseIfc("IfcAutre")).toBe("IfcAutre");
+  });
+
+  it("un fichier sans unité : elle est demandée, sans valeur proposée ; une fois choisie, l'écran le garde écrit", () => {
+    const demande = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="absente" choisie={null} onChoisir={rien} />);
+    expect(texte(demande)).toContain("recu.ifc ne donne pas l’unité de ses longueurs. Choisissez-la : rien n’est importé avant.");
+    expect(demande).toContain('role="alert"');
+    expect(demande).toMatch(/<option value="" disabled="" selected="">Choisir l’unité…/);
+    expect(texte(demande)).toMatch(/mètre centimètre millimètre pouce pied/);
+    const choisie = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="illisible" choisie={0.3048} onChoisir={rien} />);
+    expect(texte(choisie)).toContain("recu.ifc donne une unité de longueur illisible. Vous l’avez choisie.");
+    expect(choisie).toMatch(/value="0.3048" selected="">pied/);
   });
 });

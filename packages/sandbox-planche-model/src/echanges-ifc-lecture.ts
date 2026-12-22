@@ -15,7 +15,7 @@ import { appliquer, composer, inverserMatrice, type Matrice4 } from "./geometrie
 import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
-import { ErreurImport } from "./echanges-import.js";
+import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
@@ -178,8 +178,12 @@ export interface LectureIfc {
   readonly ouverturesPercees: number;
   /** (LOD-V) Vides non percés, objet par objet et motif par motif. */
   readonly decoupesNonFaites: readonly DecoupeNonFaiteIfc[];
-  /** Mètres par unité de longueur du fichier. */
+  /** Mètres par unité de longueur du fichier ; sans valeur tant que `uniteNonLue` est présent. */
   readonly echelle: number;
+  /** Le fichier ne donne pas son unité de longueur et aucune n'a été choisie : rien ne se pose. */
+  readonly uniteNonLue?: UniteNonLueIfc;
+  /** L'unité vient de l'utilisateur, pas du fichier. */
+  readonly uniteChoisie?: true;
 }
 
 /** Classes courantes, pour écrire la classe comme la norme (IFCWALLSTANDARDCASE → IfcWallStandardCase). */
@@ -555,8 +559,8 @@ function transformation(L: Lecteur, t: EntiteStep | undefined): Matrice4 {
   return [x.x * k1, y.x * k2, z.x * k3, o.x, x.y * k1, y.y * k2, z.y * k3, o.y, x.z * k1, y.z * k2, z.z * k3, o.z, 0, 0, 0, 1];
 }
 
-/** Mètres par unité de longueur déclarée ; refus d'une unité qui n'est pas une longueur connue. */
-function echelleIfc(e: Map<number, EntiteStep>): number {
+/** Mètres par unité de longueur déclarée, `null` si le fichier n'en déclare aucune ; refus d'une unité qui n'est pas une longueur connue. */
+function echelleIfc(e: Map<number, EntiteStep>): number | null {
   const L = new Lecteur(e);
   const facteurSi = (u: EntiteStep): number => {
     const prefixe = (u.args[2] as EnumStep | null)?.enum ?? "";
@@ -573,7 +577,10 @@ function echelleIfc(e: Map<number, EntiteStep>): number {
       if (u) candidates.push(u);
     }
   }
-  if (candidates.length === 0) candidates.push(...e.values());
+  if (candidates.length === 0) {
+    const carte = new Set([...e.values()].filter((x) => x.type === "IFCPROJECTEDCRS").map((x) => L.get(x.args[6])));
+    candidates.push(...[...e.values()].filter((x) => !carte.has(x)));
+  }
   for (const u of candidates) {
     if ((u.args[1] as EnumStep | null)?.enum !== "LENGTHUNIT") continue;
     if (u.type === "IFCSIUNIT") return facteurSi(u);
@@ -586,7 +593,7 @@ function echelleIfc(e: Map<number, EntiteStep>): number {
       return n * facteurSi(base);
     }
   }
-  return 1;
+  return null;
 }
 
 /** (F16, lot 2) Genre d'unité et puissance du mètre de chaque mesure lue. */
@@ -645,11 +652,13 @@ function texteValeur(v: ValeurStep | undefined): string | null {
 }
 
 /** Lecture complète d'un fichier IFC (texte) ; `booleens` : moteur qui perce les ouvertures (LOD-V), annoncées sans lui. */
-export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc } = {}): LectureIfc {
+export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc; readonly metresParUnite?: number } = {}): LectureIfc {
   const bornes = o.bornes ?? new BornesLectureIfc();
   const e = lireEntitesStep(texte);
   const L = new Lecteur(e);
-  L.echelle = echelleIfc(e);
+  // L'unité choisie sert quand le fichier ne dit pas la sienne, ou la dit de façon illisible.
+  const lue = o.metresParUnite ?? echelleIfc(e);
+  L.echelle = lue ?? 1;
   // Étages : contenance spatiale, puis agrégation (une volée hérite de l'étage de son escalier).
   const etageDe = new Map<number, number>();
   const parent = new Map<number, number>();
@@ -810,5 +819,5 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle };
+  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}) };
 }

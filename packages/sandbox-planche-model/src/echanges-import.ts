@@ -24,8 +24,11 @@ export interface LectureMaillages {
   readonly echelleFichier: number | null;
 }
 
+/** Pourquoi l'unité de longueur d'un IFC manque : aucune n'est déclarée, ou celle qui l'est ne se lit pas. */
+export type UniteNonLueIfc = "absente" | "illisible";
+
 export class ErreurImport extends Error {
-  constructor(public readonly code: "vide" | "illisible" | "unite" | "trop-gros", message: string) {
+  constructor(public readonly code: "vide" | "illisible" | "unite" | "unite-absente" | "trop-gros", message: string) {
     super(message);
   }
 }
@@ -112,22 +115,44 @@ export function lireStl(donnees: string | Uint8Array): MaillageLu[] {
 
 const FACTEURS_IFC: Readonly<Record<string, number>> = { "$": 1, ".MILLI.": 0.001, ".CENTI.": 0.01, ".DECI.": 0.1, ".KILO.": 1000 };
 
-export function lireIfc(texte: string): LectureMaillages {
+/**
+ * Une pose exige une unité lue ou choisie : sans elle, les longueurs d'un IFC n'ont pas de valeur en mètres et rien
+ * n'est posé.
+ */
+export function exigerUniteIfc(l: { readonly uniteNonLue?: UniteNonLueIfc }): void {
+  if (l.uniteNonLue) throw new ErreurImport("unite-absente", l.uniteNonLue === "absente" ? "Ce fichier IFC ne déclare pas d'unité de longueur." : "L'unité de longueur de ce fichier IFC est illisible.");
+}
+
+/** `metresParUnite` : unité choisie par l'utilisateur ; elle remplace celle que le fichier ne donne pas. */
+export function lireIfc(texte: string, metresParUnite?: number): LectureMaillages {
   const dansDonnees = texte.slice(Math.max(0, texte.indexOf("DATA;")));
   const entites = new Map<number, { type: string; args: string }>();
   const re = /#(\d+)\s*=\s*([A-Z0-9_]+)\s*\(([\s\S]*?)\)\s*;(?=\s*(?:#|ENDSEC))/g;
   let r: RegExpExecArray | null;
   while ((r = re.exec(dansDonnees)) !== null) entites.set(Number(r[1]), { type: (r[2] as string).toUpperCase(), args: r[3] as string });
-  let echelle = 1;
-  let uniteLue = false;
-  for (const { type, args } of entites.values()) {
-    if (type !== "IFCSIUNIT") continue;
+  const facteurSi = (args: string): number => {
     const p = args.split(",").map((x) => x.trim());
-    if (p[1] !== ".LENGTHUNIT.") continue;
     const f = FACTEURS_IFC[p[2] as string];
     if (f === undefined || p[3] !== ".METRE.") throw new ErreurImport("unite", `Unité de longueur IFC non prise en charge : ${p.slice(2, 4).join(" ")}`);
-    echelle = f;
-    uniteLue = true;
+    return f;
+  };
+  // L'unité du projet (IfcUnitAssignment) prime ; à défaut, une unité de longueur déclarée hors du repère cartographique.
+  const refs = (args: string | undefined) => [...(args ?? "").matchAll(/#(\d+)/g)].map((x) => Number(x[1]));
+  const affectees = [...entites.values()].filter((x) => x.type === "IFCUNITASSIGNMENT").flatMap((x) => refs(x.args));
+  const carte = new Set([...entites.values()].filter((x) => x.type === "IFCPROJECTEDCRS").map((x) => refs(x.args).at(-1)));
+  let echelleFichier: number | null = metresParUnite ?? null;
+  for (const id of metresParUnite !== undefined ? [] : affectees.length ? affectees : [...entites.keys()].filter((x) => !carte.has(x))) {
+    const u = entites.get(id);
+    if (!u || !/^\s*[^,]*,\s*\.LENGTHUNIT\./.test(u.args)) continue;
+    if (u.type === "IFCSIUNIT") echelleFichier = facteurSi(u.args);
+    if (u.type === "IFCCONVERSIONBASEDUNIT") {
+      const mesure = entites.get(refs(u.args).at(-1) ?? -1);
+      const base = entites.get(refs(mesure?.args).at(-1) ?? -1);
+      const valeur = Number(/^\s*(?:[A-Z]+\s*\(\s*)?([-+0-9.Ee]+)/.exec(mesure?.args ?? "")?.[1]);
+      if (!(valeur > 0) || base?.type !== "IFCSIUNIT") throw new ErreurImport("unite", "Unité de longueur IFC convertie illisible.");
+      echelleFichier = valeur * facteurSi(base.args);
+    }
+    if (echelleFichier !== null) break;
   }
   const maillages: MaillageLu[] = [];
   for (const { type, args } of entites.values()) {
@@ -141,13 +166,13 @@ export function lireIfc(texte: string): LectureMaillages {
     if (indices.length === 0 || indices.some((i) => i < 0 || i >= positions.length / 3)) throw new ErreurImport("illisible", "Indices de triangles IFC hors de la liste de points.");
     maillages.push({ nom: `Import IFC ${maillages.length + 1}`, positions, triangles: indices });
   }
-  return { maillages, echelleFichier: uniteLue ? echelle : 1 };
+  return { maillages, echelleFichier };
 }
 
 /** Lecture selon le format : texte ou octets (STL binaire). */
-export function lireMaillages(format: FormatImport, donnees: string | Uint8Array): LectureMaillages {
+export function lireMaillages(format: FormatImport, donnees: string | Uint8Array, metresParUnite?: number): LectureMaillages {
   const texte = (): string => (typeof donnees === "string" ? donnees : new TextDecoder().decode(donnees));
-  const lu: LectureMaillages = format === "obj" ? { maillages: lireObj(texte()), echelleFichier: null } : format === "stl" ? { maillages: lireStl(donnees), echelleFichier: null } : lireIfc(texte());
+  const lu: LectureMaillages = format === "obj" ? { maillages: lireObj(texte()), echelleFichier: null } : format === "stl" ? { maillages: lireStl(donnees), echelleFichier: null } : lireIfc(texte(), metresParUnite);
   if (lu.maillages.length === 0) throw new ErreurImport("vide", format === "ifc" ? "Aucun IfcTriangulatedFaceSet lisible dans ce fichier IFC." : "Aucun triangle dans ce fichier.");
   return lu;
 }

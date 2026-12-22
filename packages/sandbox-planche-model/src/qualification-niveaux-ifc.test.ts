@@ -410,6 +410,8 @@ DATA;
 #11=IFCSLAB('${voisin}',$,'Pan',$,$,#3,#8,$,.ROOF.);
 #12=IFCRELAGGREGATES('${lien}',$,$,$,#9,(#11,#10));
 #13=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contenance")}',$,$,$,(#9),#4);
+#14=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#15=IFCUNITASSIGNMENT((#14));
 ENDSEC;
 END-ISO-10303-21;`;
   const { modele, contenu } = reimporter(source, schema);

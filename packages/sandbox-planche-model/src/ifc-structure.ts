@@ -28,7 +28,7 @@ import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
 import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, videsNonPercesDe, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
-import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
+import { construireImport, exigerUniteIfc, poserImport, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche } from "./representation.js";
 import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccordVertical, systemeVerticalPlanche } from "./altitude-zero.js";
@@ -131,8 +131,12 @@ export interface ObjetIfcStructure {
 
 export interface LectureIfcStructure extends ToituresLues {
   readonly schema: string | null;
-  /** Mètres par unité de longueur du fichier. */
+  /** Mètres par unité de longueur du fichier ; sans valeur tant que `uniteNonLue` est présent. */
   readonly echelle: number;
+  /** Le fichier ne donne pas son unité de longueur et aucune n'a été choisie : rien ne se pose. */
+  readonly uniteNonLue?: UniteNonLueIfc;
+  /** L'unité vient de l'utilisateur, pas du fichier. */
+  readonly uniteChoisie?: true;
   readonly etages: readonly EtageIfcStructure[];
   /** Étages à l'altitude non évaluée, avec leur motif ; absent = aucun. */
   readonly etagesNonEvalues?: readonly EtageNonEvalueIfc[];
@@ -206,7 +210,7 @@ export function texteIfcDe(donnees: string | Uint8Array): string {
 const FACTEURS: Readonly<Record<string, number>> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
 
 /** `booleens` : moteur qui perce les ouvertures ; sans lui, chaque ouverture est annoncée non percée. */
-export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc } = {}): LectureIfcStructure {
+export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc; readonly metresParUnite?: number } = {}): LectureIfcStructure {
   const bornes = o.bornes ?? new BornesLectureIfc();
   const contenu = texteIfcDe(donnees);
   const f = lireStep(contenu);
@@ -235,32 +239,32 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   };
 
   // Unité de longueur du projet : celle de IfcProject.UnitsInContext (les unités propres à un repère cartographique,
-  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier ;
-  // mètre par défaut. SI (préfixe) ou unité convertie (pied, pouce).
+  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier.
+  // Sans unité lisible, rien n'est supposé : l'unité est à choisir (`metresParUnite`). SI (préfixe) ou unité convertie (pied, pouce).
   const facteurUnite = (u: EntiteIfcStep): number | null => {
     if (u.type === "IFCSIUNIT") {
-      if (enumDe(u.args[1]) !== "LENGTHUNIT") return null;
+      if (enumDe(u.args[1]) !== "LENGTHUNIT" || enumDe(u.args[3]) !== "METRE") return null;
       const pre = enumDe(u.args[2]);
-      return pre ? (FACTEURS[pre] ?? 1) : 1;
+      return pre ? (FACTEURS[pre] ?? null) : 1;
     }
     if (u.type === "IFCCONVERSIONBASEDUNIT") {
       if (enumDe(u.args[1]) !== "LENGTHUNIT") return null;
       const mesure = get(refDe(u.args[3]));
       const v = nombreDe(mesure?.args[0]);
       const base = get(refDe(mesure?.args[1]));
-      const pre = base ? enumDe(base.args[2]) : null;
-      return v !== null ? v * (pre ? (FACTEURS[pre] ?? 1) : 1) : null;
+      const metres = base ? facteurUnite(base) : null;
+      return v !== null && v > 0 && metres !== null ? v * metres : null;
     }
     return null;
   };
-  let echelle = 1;
+  let lue: number | null = o.metresParUnite ?? null;
   const affectation = get(refDe(parType("IFCPROJECT")[0]?.args[8]));
   const unitesProjet = affectation?.type === "IFCUNITASSIGNMENT" ? refsDe(affectation.args[0]).map((r) => get(r)).filter((u): u is EntiteIfcStep => !!u) : null;
-  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")];
-  for (const u of candidates) {
-    const k = facteurUnite(u);
-    if (k !== null) echelle = k;
-  }
+  const carteSeule = new Set(parType("IFCPROJECTEDCRS").map((c) => refDe(c.args[6])));
+  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")].filter((u) => !carteSeule.has(u.id));
+  if (o.metresParUnite === undefined) for (const u of candidates) lue = facteurUnite(u) ?? lue;
+  const uniteNonLue: UniteNonLueIfc | null = lue !== null ? null : candidates.some((u) => enumDe(u.args[1]) === "LENGTHUNIT") ? "illisible" : "absente";
+  const echelle = lue ?? 1;
 
   const point = (id: number | null): number[] => {
     const p = get(id);
@@ -769,7 +773,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -813,6 +817,7 @@ export function maillagesDeLecture(l: LectureIfcStructure): MaillageLu[] {
 }
 
 export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: ChoixImportIfc, fichier: string, niveauImporte?: (globalId: string, id: Id) => void): ResultatImportIfcStructure {
+  exigerUniteIfc(l);
   // Un contenu par objet, gardé avec son objet (les objets sans triangle utile ne sont pas posés).
   const paires: { objet: ObjetIfcStructure; contenu: ContenuImporte }[] = [];
   let ignores = 0;
