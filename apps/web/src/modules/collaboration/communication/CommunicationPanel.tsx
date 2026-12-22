@@ -18,6 +18,7 @@ import { useProjectAccess } from "../../../lib/access";
 import { useAuth } from "../../../lib/auth-context";
 import { cleBrouillon, ecrireBrouillon, lireBrouillon } from "../../../lib/com-brouillons";
 import { LOCALE } from "../../../lib/i18n";
+import { SectionPliable } from "../../../components/SectionPliable";
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { cheminVarianteStudio } from "../../studio/routes-studio";
 import { declenche, propsRaccourci, type CommandeCollaboration } from "../commandes-collaboration";
@@ -682,11 +683,9 @@ function DialogueAction({ projectId, message, membres, onFin }: { projectId: str
 
 /** Pli « Conversations » d'une étape du Parcours : panneau contextuel (concept, « Contextual panel »). */
 export function StepConversations({ projectId, stepNumber }: { projectId: string; stepNumber: number }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details className="fold-card step-conversations" data-step-conversations={stepNumber} open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Conversations de l’étape</summary>
-      <div className="fold-card-body">{open && <CommunicationPanel projectId={projectId} contexte={{ type: "etape", ref: String(stepNumber) }} />}</div>
-    </details>
+    <SectionPliable nom="conversations" classe="step-conversations" titre="Conversations de l’étape" resume="Ouvrir pour les lire" montage="ouverture">
+      <div className="fold-card-body"><CommunicationPanel projectId={projectId} contexte={{ type: "etape", ref: String(stepNumber) }} /></div>
+    </SectionPliable>
   );
 }

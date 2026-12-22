@@ -16,8 +16,9 @@ import { fmtLib, programmePartiel, type BuildingScenario, type LibrarySpace } fr
 import { api, type ProgrammeCaseView, type ProgrammeView as ProgrammeViewData } from "../../lib/api";
 import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
-import { LOCALE } from "../../lib/i18n";
-import { exigerValeurLue } from "../../lib/saisie-gardee";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { SectionPliable } from "../../components/SectionPliable";
+import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
 import { textePartiel, texteSaisi } from "../../lib/non-evalue";
 
 const fmt = fmtLib;
@@ -62,34 +63,51 @@ export function ProgrammeTransmission({ projectId, view }: { projectId: string; 
 /** Le pli des étapes ≥ 04 (`exampleBlock` de building-library-app) : le programme lié quand il existe, sinon l'entrée de la bibliothèque. */
 export function LibraryFold({ projectId }: { projectId: string }) {
   const query = useQuery({ queryKey: ["programme", projectId], queryFn: () => api.getProgramme(projectId) });
-  const [open, setOpen] = useState(false);
+  const resume = useResumeBibliotheque();
   if (query.data && appliedCase(query.data)) return <ProgrammeTransmission projectId={projectId} view={query.data} />;
   return (
-    <details className="fold-card library-fold" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Bibliothèque d’exemples par type de bâtiment</summary>
+    <SectionPliable nom="bibliotheque" classe="library-fold" titre="Bibliothèque d’exemples par type de bâtiment" resume={resume}>
       <div className="fold-card-body">
         <p>21 cas, 16 rubriques par cas et 3 variantes. Programme, Répartition et Harmony reliés ; géométrie conservée.</p>
         <Link className="bl-button" to={`/bibliotheque/batiments?projet=${encodeURIComponent(projectId)}`}>
           Ouvrir la bibliothèque
         </Link>
       </div>
-    </details>
+    </SectionPliable>
   );
+}
+
+/**
+ * Résumé des plis de la bibliothèque : « N cas · N variantes », comptés dans l'index que le serveur sert (jamais
+ * recopiés) ; « par cas » quand chaque cas porte le même nombre de variantes. Rien tant que l'index n'est pas lu.
+ */
+export function resumeBibliotheque(cases: readonly { scenarioCount: number }[]): string {
+  const n = (x: number) => x.toLocaleString(NOMBRES);
+  const cas = `${n(cases.length)} cas`;
+  if (cases.length === 0) return cas;
+  const parCas = cases[0]!.scenarioCount;
+  if (cases.every((c) => c.scenarioCount === parCas)) return `${cas} · ${n(parCas)} ${parCas > 1 ? "variantes" : "variante"} par cas`;
+  const total = cases.reduce((t, c) => t + c.scenarioCount, 0);
+  return `${cas} · ${n(total)} ${total > 1 ? "variantes" : "variante"}`;
+}
+
+function useResumeBibliotheque(): string | null {
+  const library = useQuery({ queryKey: ["building-library"], queryFn: api.getBuildingLibrary, staleTime: Infinity });
+  return library.data ? resumeBibliotheque(library.data.cases) : null;
 }
 
 /** Le pli des étapes 01–03 (h7-app) : la phrase de site du profil Harmonie et le renvoi vers la bibliothèque. */
 export function SiteQualitiesFold({ projectId, siteText }: { projectId: string; siteText: string }) {
-  const [open, setOpen] = useState(false);
+  const resume = useResumeBibliotheque();
   return (
-    <details className="fold-card library-fold" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Exemples · qualités du site par type de bâtiment</summary>
+    <SectionPliable nom="bibliotheque" classe="library-fold" titre="Exemples · qualités du site par type de bâtiment" resume={resume}>
       <div className="fold-card-body">
         <p>{siteText}</p>
         <Link className="bl-button" to={`/bibliotheque/batiments?projet=${encodeURIComponent(projectId)}`}>
           Explorer la bibliothèque
         </Link>
       </div>
-    </details>
+    </SectionPliable>
   );
 }
 

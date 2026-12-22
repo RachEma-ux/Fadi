@@ -10,7 +10,8 @@ import { useRef, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useProjectAccess } from "../../lib/access";
 import { api, ApiError, type StepFile } from "../../lib/api";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { SectionPliable } from "../../components/SectionPliable";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -26,7 +27,6 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
   const files = useQuery({ queryKey: ["step-files", projectId, stepNumber], queryFn: () => api.listStepFiles(projectId, stepNumber) });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["step-files", projectId, stepNumber] });
 
@@ -62,8 +62,9 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
   const rows = files.data ?? [];
   const access = useProjectAccess(projectId);
   return (
-    <details className="fold-card step-sources" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>Sources de l’étape</summary>
+    <SectionPliable nom="sources" classe="step-sources" titre="Sources de l’étape" alerte={error !== null}
+      resume={error !== null ? `Erreur · ${error}` : files.isPending ? null : files.isError ? "Sources indisponibles pour le moment."
+        : rows.length === 0 ? "Aucune source importée" : `${rows.length.toLocaleString(NOMBRES)} ${rows.length > 1 ? "sources importées" : "source importée"}`}>
       <div className="fold-card-body">
         <section className="sources-card" aria-label="Sources de l’étape">
           <div className="sources-head">
@@ -146,7 +147,7 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
           </div>
         </section>
       </div>
-    </details>
+    </SectionPliable>
   );
 }
 

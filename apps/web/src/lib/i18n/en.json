@@ -21253,5 +21253,18 @@
 "Surface de référence non renseignée": "Reference area not filled in",
 "Surface de référence :": "Reference area:",
 "{0} relation": "{0} relation",
-"{0} relations": "{0} relations"
+"{0} relations": "{0} relations",
+"Ouvrir pour les lire": "Open to read them",
+"{0} commentaire": "{0} comment",
+"{0} commentaires": "{0} comments",
+"Commentaires indisponibles pour le moment.": "Comments unavailable for now.",
+"Aucune source importée": "No source imported",
+"{0} source importée": "{0} source imported",
+"{0} sources importées": "{0} sources imported",
+"{0} cas": "{0} cases",
+"{0} variante par cas": "{0} variant per case",
+"{0} variantes par cas": "{0} variants per case",
+"{0} variante": "{0} variant",
+"{0} variantes": "{0} variants",
+"1 cas": "1 case"
 }
