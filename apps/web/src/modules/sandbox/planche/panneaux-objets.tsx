@@ -1,4 +1,5 @@
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
+import { ChampDecimal } from "../../../lib/saisie-decimale";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
  * Lot 5 — interface des objets (cahier-planche §5.6, §5.8, §6) : menu contextuel de Sélection, boîte « Créer un
@@ -2000,11 +2001,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       </label>
       <label>
         {t("planche.infomodele.accrochage-longueur")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageLongueur ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageLongueur: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-longueur />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageLongueur ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageLongueur: v })} data-planche-accrochage-longueur />
       </label>
       <label>
         {t("planche.infomodele.accrochage-angle")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
