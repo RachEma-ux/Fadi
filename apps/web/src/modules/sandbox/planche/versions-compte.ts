@@ -1,12 +1,12 @@
 /**
  * F19, jalons sur le compte (suite du lot 1, 30.11.2026) : jalons, registre et informations d'une Planche suivent son
- * dessin sur le serveur, pour la retrouver entière sur un autre appareil. Rien de visible : la copie du navigateur reste
- * la première écrite ; l'envoi suit (après chaque enregistrement du dessin et chaque changement du registre ou des
- * informations), sans bloquer ni rien signaler s'il échoue (hors ligne, compte absent, Planche pas encore sur le serveur :
- * le prochain enregistrement du dessin le reprend).
+ * dessin sur le serveur, pour la retrouver entière sur un autre appareil. La copie du navigateur reste la première
+ * écrite ; l'envoi suit (après chaque enregistrement du dessin et chaque changement du registre ou des informations),
+ * sans bloquer. Un jalon qui n'est pas sur le compte se dit dans « Versions et jalons » (`sorts`) ; l'envoi est repris à
+ * l'ouverture de la Planche et à son prochain enregistrement.
  */
 import { fusionnerRegistres, memesRegistres, type InfosPlancheCompte, type RegistreVersions } from "@parcours/sandbox-planche-model";
-import { envoyerJalonServeur, envoyerVersionsServeur, lireVersionsServeur } from "./planches-client";
+import { envoyerJalonServeur, envoyerVersionsServeur, lireVersionsServeur, type SortJalon } from "./planches-client";
 import type { InfoPlanche } from "./registre-planches";
 import { chargerRegistre, contenuJalonIci, enregistrerRegistre } from "./versions-stockage";
 
@@ -25,10 +25,17 @@ export function creerSuiviVersionsCompte(o: {
   readonly info: (id: string) => InfoPlanche | undefined;
   /** Le registre d'ici a changé (réunion avec celui du serveur). */
   readonly registreChange: (id: string, r: RegistreVersions) => void;
+  /** Où en est le contenu de chaque jalon de la Planche `id`, après chaque échange avec le serveur. */
+  readonly sorts?: (id: string, sorts: ReadonlyMap<string, SortJalon>) => void;
   readonly delai?: number;
 }): SuiviVersionsCompte {
   const attentes = new Map<string, ReturnType<typeof setTimeout>>();
   const enCours = new Map<string, Promise<void>>();
+  const sortsDe = new Map<string, ReadonlyMap<string, SortJalon>>();
+  const dire = (id: string, sorts: ReadonlyMap<string, SortJalon>) => {
+    sortsDe.set(id, sorts);
+    o.sorts?.(id, sorts);
+  };
   const reunirIci = async (id: string, serveur: RegistreVersions): Promise<RegistreVersions> => {
     const ici = await chargerRegistre(id);
     const reuni = fusionnerRegistres(ici, serveur);
@@ -41,17 +48,22 @@ export function creerSuiviVersionsCompte(o: {
   const pousser = async (id: string) => {
     const info = o.info(id);
     if (!info) return;
-    const rep = await envoyerVersionsServeur(id, infosCompteDe(info), await chargerRegistre(id));
-    if (!rep) return;
+    const ici = await chargerRegistre(id);
+    const rep = await envoyerVersionsServeur(id, infosCompteDe(info), ici);
+    if (!rep) {
+      dire(id, new Map(ici.jalons.map((j) => [j.id, sortsDe.get(id)?.get(j.id) ?? "attente"])));
+      return;
+    }
     const reuni = await reunirIci(id, rep.registre);
     const ranges = new Set(rep.jalons);
+    const sorts = new Map<string, SortJalon>();
     for (const j of reuni.jalons) {
-      if (ranges.has(j.id)) continue;
-      const contenu = await contenuJalonIci(id, j.id);
-      if (contenu) await envoyerJalonServeur(id, j.id, contenu);
+      const contenu = ranges.has(j.id) ? null : await contenuJalonIci(id, j.id);
+      sorts.set(j.id, ranges.has(j.id) ? "range" : contenu ? await envoyerJalonServeur(id, j.id, contenu) : "ailleurs");
     }
+    dire(id, sorts);
   };
-  return {
+  const suivi: SuiviVersionsCompte = {
     signaler(id) {
       const t = attentes.get(id);
       if (t) clearTimeout(t);
@@ -68,7 +80,12 @@ export function creerSuiviVersionsCompte(o: {
     async tirer(id) {
       const s = await lireVersionsServeur(id).catch(() => null);
       if (!s) return null;
-      return { infos: s.infos, registre: await reunirIci(id, s.registre) };
+      const registre = await reunirIci(id, s.registre);
+      // Un jalon posé ici et jamais arrivé sur le compte repart dès l'ouverture, sans attendre un changement du dessin.
+      if (registre.jalons.some((j) => !s.jalons.includes(j.id))) suivi.signaler(id);
+      else dire(id, new Map(registre.jalons.map((j) => [j.id, "range"])));
+      return { infos: s.infos, registre };
     },
   };
+  return suivi;
 }

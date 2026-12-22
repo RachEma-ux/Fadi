@@ -13,6 +13,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import type { SortJalon } from "./planches-client";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const commande = (id: IdCommandeVersion) => COMMANDES_VERSION.find((c) => c.id === id)!;
@@ -57,12 +58,22 @@ export interface VarianteAffichee {
   readonly creeA: string;
 }
 
+const MOTIF_SORT: Readonly<Record<Exclude<SortJalon, "range">, CleMessage>> = {
+  taille: "planche.version.jalon-sort.taille",
+  refus: "planche.version.jalon-sort.refus",
+  attente: "planche.version.jalon-sort.attente",
+  ailleurs: "planche.version.jalon-sort.ailleurs",
+};
+const SortDuJalon = ({ sort }: { sort: SortJalon | undefined }) =>
+  sort && sort !== "range" ? <small className="planche-versions-sort" data-planche-versions-sort={sort}>{t(MOTIF_SORT[sort])}</small> : null;
+
 export function PanneauVersions({
   revision,
   statuts,
   onRevision,
   lecture,
   jalons,
+  sorts = null,
   choisi,
   onChoisir,
   onPoserJalon,
@@ -79,6 +90,8 @@ export function PanneauVersions({
   onRevision: (r: Revision) => void;
   lecture: boolean;
   jalons: readonly Jalon[];
+  /** Contenu de chaque jalon sur le compte ; `null` : pas encore su. Seul ce qui n'y est pas se dit. */
+  sorts?: ReadonlyMap<string, SortJalon> | null;
   choisi: string | null;
   onChoisir: (id: string) => void;
   /** Pose d'un jalon : son nom se tape ensuite dans Mesures (réglage interactif, aucun champ ajouté au panneau). */
@@ -132,6 +145,7 @@ export function PanneauVersions({
               <span>
                 <b>{j.nom}</b>
                 <small>{dateCourte(j.date)} · {t("planche.version.empreinte", { empreinte: empreinteCourte(j.empreinte) })}</small>
+                <SortDuJalon sort={sorts?.get(j.id)} />
               </span>
               <span>{j.statut || t("planche.version.non-renseigne")}</span>
               <b className="planche-versions-indice">{j.indice || "—"}</b>

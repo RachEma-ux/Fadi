@@ -71,6 +71,7 @@ describe("points coordonnés (212)", () => {
     const t = lignesPoints(p.modele, feuille(p.modele, f), "projete", ".")!;
     expect(t.entete).toEqual(["N°", "E", "N", "H"]);
     expect(t.lignes[0]).toEqual(["P1", "2600020.000", "1200010.000", "non évaluée"]);
+    expect(csvPoints(p.modele, feuille(p.modele, f), "projete", ".", undefined, { altitude: 42.84, systemeVertical: "EGM2008", statut: "estimee" })).toContain(";42.840");
     const csv = csvPoints(p.modele, feuille(p.modele, f), "projete", ".")!;
     expect(csv.split("\n")[0]).toBe("# Système EPSG:2056, origine E 2600000.000 N 1200000.000");
     expect(csv.split("\n")[1]).toBe("N°;E;N;H");

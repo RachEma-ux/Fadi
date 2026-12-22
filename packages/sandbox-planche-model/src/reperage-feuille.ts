@@ -6,6 +6,7 @@
  * (« système non déclaré ») ; sans descriptif, une note vaut « article non lié » ; aucun symbole ni motif fourni par Fadi.
  * Pur : ni DOM ni React.
  */
+import { altitudeLue, type ZeroProjet } from "./altitude-zero.js";
 import type { Feuille, FenetreVue } from "./annotations.js";
 import type { AnnotationsVue } from "./annotations-vues.js";
 import type { Id, Modele } from "./geometrie-libre.js";
@@ -167,12 +168,6 @@ export function pointDeBaseDe(m: Modele): PointDeBase | null {
   return m.annotations?.reglages?.pointDeBase ?? null;
 }
 
-/** Altitude de référence (±0,00) déclarée à l'Emplacement, ou null (H non évaluée). */
-function referenceAltitude(m: Modele): number | null {
-  const a = m.annotations?.reglages?.emplacement?.altitude;
-  return typeof a === "number" && Number.isFinite(a) ? a : null;
-}
-
 const fixe = (v: number, sep: "." | ","): string => v.toFixed(3).replace(".", sep);
 
 /** Ne jamais substituer l'ancienne position à un sommet lié devenu introuvable. */
@@ -184,11 +179,11 @@ export function positionPointCoordonne(m: Modele, pt: PointCoordonne): Vec3 | nu
  * Lignes du tableau des points (numéro, X, Y, Z) dans le système demandé : local (coordonnées du dessin) ou projeté
  * (E, N du point de base, H depuis l'altitude de référence, sinon « non évaluée »). Projeté sans point de base : null.
  */
-export function lignesPoints(m: Modele, f: Feuille, systeme: "local" | "projete", sep: "." | ",", l: LibellesD4c = LIBELLES_D4C): { readonly entete: readonly [string, string, string, string]; readonly origine: string; readonly lignes: readonly (readonly [string, string, string, string])[] } | null {
+export function lignesPoints(m: Modele, f: Feuille, systeme: "local" | "projete", sep: "." | ",", l: LibellesD4c = LIBELLES_D4C, zero?: ZeroProjet): { readonly entete: readonly [string, string, string, string]; readonly origine: string; readonly lignes: readonly (readonly [string, string, string, string])[] } | null {
   const pb = pointDeBaseDe(m);
   if (systeme === "projete" && !pb) return null;
   const points = f.fenetres.flatMap((w) => w.pointsCoordonnes ?? []).sort((a, b) => a.numero - b.numero);
-  const ref = referenceAltitude(m);
+  const ref = altitudeLue(zero, m.annotations?.reglages?.emplacement?.altitude)?.altitude ?? null;
   const lignes = points.map((pt) => {
     const p = positionPointCoordonne(m, pt);
     if (!p) return [`P${pt.numero}`, l.nonEvaluee, l.nonEvaluee, l.nonEvaluee] as const;
@@ -201,8 +196,8 @@ export function lignesPoints(m: Modele, f: Feuille, systeme: "local" | "projete"
 }
 
 /** CSV des points (séparateur « ; »), avec le système et l'origine en tête ; null si projeté sans point de base. */
-export function csvPoints(m: Modele, f: Feuille, systeme: "local" | "projete", sep: "." | ",", l: LibellesD4c = LIBELLES_D4C): string | null {
-  const t = lignesPoints(m, f, systeme, sep, l);
+export function csvPoints(m: Modele, f: Feuille, systeme: "local" | "projete", sep: "." | ",", l: LibellesD4c = LIBELLES_D4C, zero?: ZeroProjet): string | null {
+  const t = lignesPoints(m, f, systeme, sep, l, zero);
   if (!t) return null;
   const echap = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return [`# ${t.origine}`, t.entete.join(";"), ...t.lignes.map((x) => x.map(echap).join(";"))].join("\n") + "\n";

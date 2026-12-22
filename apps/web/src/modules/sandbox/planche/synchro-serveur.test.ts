@@ -119,6 +119,19 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(d.versions()).toEqual({ p: 3 });
   });
 
+  it("dessin trop lourd : taille et limite annoncées, version gardée ; le dessin allégé part sur la même version", async () => {
+    const b = banc([{ genre: "enregistre", version: 3, modifieLe: "t" }, { genre: "trop-lourd", octets: 9_730_000, limite: 8_388_608 }, { genre: "enregistre", version: 4, modifieLe: "u" }]);
+    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m);
+    expect(b.annonces.at(-1)?.[1]).toEqual({ genre: "refus", champ: null, operation: null, poids: { octets: 9_730_000, limite: 8_388_608 } });
+    await b.s.reprendre();
+    expect(b.envois).toHaveLength(2);
+    expect(b.versions()).toEqual({ p: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois.at(-1)?.base).toBe(3);
+    expect(b.annonces.at(-1)?.[1].genre).toBe("enregistre");
+  });
+
   it("refus d'une opération : arrêté jusqu'au prochain dessin ; l'opération annulée n'est plus déclarée", async () => {
     const op = { extension: "x", nom: "Escalier" };
     const b = banc([{ genre: "refus", champ: null, operation: { ...op, motif: "extension-non-installee" } }, { genre: "enregistre", version: 1, modifieLe: "t" }]);

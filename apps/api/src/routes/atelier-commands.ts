@@ -13,13 +13,13 @@
  * - `POST /import-ifc` (lot 6) : fichier IFC brut lu par web-ifc, produits importés en représentations (classe et
  *   GlobalId d'origine), en lots de 500 commandes dans une seule transaction (tout ou rien) ; réponse : rapport.
  */
-import { Router, json, raw, type Request, type Response } from "express";
+import { Router, json, type Request, type RequestHandler, type Response } from "express";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import {
-  appliquerLot,
+  etapesLot,
   collisions,
-  commandesImportIfc,
+  etapesImportIfc,
   etatARevision,
   CONTRAT_COMMANDES, exporterIfc, planches as planchesDe, CONTRATS_ACCEPTES,
   ErreurCommande,
@@ -36,11 +36,15 @@ import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { lireIfc } from "../lib/atelier-ifc.js";
-import { ErreurNuage, lireNuage, MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
-import { moteurExact, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
+import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
+import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
+import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
+import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
+import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
+import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
 import { journalDepuis } from "../lib/atelier-versions.js";
 
@@ -279,7 +283,7 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
     }
   }
   try {
-    const r = appliquerLot(etat, enveloppe);
+    const r = await parEtapes(etapesLot(etat, enveloppe));
     res.json({ ok: true, revision: project.modelRevision, effets: r.effets, parCommande: r.parCommande, problemes: r.effets.problemes, referencesAReparer: r.effets.referencesAReparer });
   } catch (err) {
     if (err instanceof ErreurCommande) {
@@ -296,6 +300,44 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
 
 const LIMITE_IFC = 64 * 1024 * 1024;
 const LOTS_IMPORT_MAX = 60;
+/** Au-delà (Mo, `lectures-poids.ts`), une lecture garde son tour jusqu'à la fin de sa pose : une seule de ce poids en mémoire. */
+const LECTURE_LOURDE_MO = 40;
+const LIMITE_STEP = 64 * 1024 * 1024;
+
+/** Un import en cours : le projet admis, le fichier reçu, et la lecture à son tour. */
+interface ImportRecu {
+  readonly project: AccessibleProject;
+  readonly octets: Buffer;
+  readonly signal: AbortSignal;
+  readonly tour: TourDeLecture;
+}
+/**
+ * Import d'un fichier lu à part. Dans l'ordre : les droits, une place (une par compte, sinon 429 et la demande est à
+ * refaire), la taille annoncée, le fichier, la lecture à son tour. Rien ne se pose si le client est parti ou si ses
+ * droits ont changé pendant la lecture (`toujoursAdmis`).
+ */
+const importLu = (limite: number, traiter: (req: Request, res: Response, recu: ImportRecu) => Promise<void>): RequestHandler => async (req, res) => {
+  const project = await projectOr404(req, res, "modify");
+  if (!project) return;
+  const signal = signalDepart(res);
+  const fait = await avecPlaceDeLecture(req.user!.id, async (tour, compter) => {
+    const octets = await recevoirFichier(req, res, limite, { compter });
+    if (octets && !signal.aborted) await traiter(req, res, { project, octets, signal, tour });
+    return true;
+  });
+  if (fait) return;
+  req.resume();
+  res.setHeader("Retry-After", "5");
+  res.status(429).json({ erreur: "lecture-occupee", message: LECTURES_OCCUPEES });
+};
+/** Avant la pose, après une lecture qui a pu durer : le client attend encore et garde ses droits. */
+const toujoursAdmis = async (req: Request, res: Response, { signal }: ImportRecu): Promise<boolean> => !signal.aborted && (await projectOr404(req, res, "modify")) !== null && !signal.aborted;
+/** Refus d'une lecture, avec sa phrase. */
+const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string }) => {
+  if (res.headersSent || res.destroyed) return; // le client est parti
+  if (r.statut === 400) invalide(res, r.message, "fichier");
+  else res.status(r.statut).json({ erreur: r.statut === 413 ? "fichier-trop-lourd" : "lecture-indisponible", message: r.message });
+};
 
 /**
  * Nuage de points (P2-7, DA-22-08, 09) : fichier LAS / XYZ / PTS brut lu par le serveur (`lireNuage`, décimé à
@@ -304,10 +346,8 @@ const LOTS_IMPORT_MAX = 60;
  * refus nommés. En-têtes : `X-File-Name`, `X-Nuage-Niveau` (identifiant du niveau), `X-Nuage-Nom`, `X-Nuage-Coupe` (z de
  * la tranche, facultatif), `X-Nuage-Points` (plafond de l'échantillon, facultatif).
  */
-atelierCommandsRouter.post("/nuages", raw({ type: () => true, limit: LIMITE_IFC }), async (req, res) => {
-  const project = await projectOr404(req, res, "modify");
-  if (!project) return;
-  const octets = Buffer.isBuffer(req.body) ? (req.body as Buffer) : Buffer.alloc(0);
+atelierCommandsRouter.post("/nuages", importLu(LIMITE_IFC, async (req, res, recu) => {
+  const { project, octets, signal, tour } = recu;
   let source = "releve.las";
   try { source = decodeURIComponent(req.get("X-File-Name") ?? "releve.las").replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 120) || "releve.las"; } catch { source = "releve.las"; }
   if (!octets.length) { invalide(res, "Fichier de nuage vide.", "fichier"); return; }
@@ -323,13 +363,10 @@ atelierCommandsRouter.post("/nuages", raw({ type: () => true, limit: LIMITE_IFC 
   const niveauId = (req.get("X-Nuage-Niveau") ?? "").slice(0, 80);
   if (!niveauId) { invalide(res, "Niveau requis (en-tête X-Nuage-Niveau).", "niveauId"); return; }
   const plafond = Math.max(100, Math.min(MAX_POINTS_ECHANTILLON, Number(req.get("X-Nuage-Points") ?? MAX_POINTS_ECHANTILLON) || MAX_POINTS_ECHANTILLON));
-  let lecture;
-  try {
-    lecture = lireNuage(source, new Uint8Array(octets.buffer, octets.byteOffset, octets.byteLength), plafond);
-  } catch (err) {
-    invalide(res, err instanceof ErreurNuage ? err.message : `Nuage illisible : ${err instanceof Error ? err.message : String(err)}`, "fichier");
-    return;
-  }
+  const lu = await tour(() => lireAPart<"nuage">(octets, { genre: "nuage", nom: source, plafond }, { signal }));
+  if (lu.statut !== 200) return lectureRefusee(res, lu);
+  if (!(await toujoursAdmis(req, res, recu))) return;
+  const lecture = lu.lecture;
   const coupeBrut = req.get("X-Nuage-Coupe");
   const coupeZ = coupeBrut !== undefined && coupeBrut !== "" && Number.isFinite(Number(coupeBrut)) ? Number(coupeBrut) : null;
   let nom = source.replace(/\.[^.]+$/, "");
@@ -347,12 +384,10 @@ atelierCommandsRouter.post("/nuages", raw({ type: () => true, limit: LIMITE_IFC 
     if (err instanceof EchecLot) { res.status(err.resultat.status).json(err.resultat.reponse); return; }
     throw err;
   }
-});
+}));
 
-atelierCommandsRouter.post("/import-ifc", raw({ type: () => true, limit: LIMITE_IFC }), async (req, res) => {
-  const project = await projectOr404(req, res, "modify");
-  if (!project) return;
-  const octets = Buffer.isBuffer(req.body) ? (req.body as Buffer) : Buffer.alloc(0);
+atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, recu) => {
+  const { project, octets, signal, tour } = recu;
   const brut = req.get("X-File-Name") ?? "import.ifc";
   let source = "import.ifc";
   try {
@@ -364,17 +399,14 @@ atelierCommandsRouter.post("/import-ifc", raw({ type: () => true, limit: LIMITE_
     invalide(res, "Fichier IFC attendu (STEP ISO-10303-21, texte).", "fichier");
     return;
   }
-  let lecture;
-  try {
-    lecture = await lireIfc(new Uint8Array(octets.buffer, octets.byteOffset, octets.byteLength));
-  } catch (err) {
-    invalide(res, `Fichier IFC illisible : ${err instanceof Error ? err.message : String(err)}`, "fichier");
-    return;
-  }
+  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc" }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
+  if (lu.statut !== 200) return lectureRefusee(res, lu);
+  if (!(await toujoursAdmis(req, res, recu))) return;
+  const lecture = lu.lecture;
   try {
     const sortie = await sousVerrouProjet(project.id, "import-ifc", 0, async (tx) => {
       const charge = (await chargerModele(tx, project.id)) ?? (await creerModeleVide(tx, project.id, `fadi-${project.id}`));
-      const { lots, rapport } = commandesImportIfc(charge.etat, lecture, { source });
+      const { lots, rapport } = await parEtapes(etapesImportIfc(charge.etat, lecture, { source }));
       if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
       let derniere: ResultatValidation | null = null;
       for (const l of lots) derniere = await appliquerCommandesInternes(tx, project.id, req.user!.id, l.commands, l.label);
@@ -389,7 +421,7 @@ atelierCommandsRouter.post("/import-ifc", raw({ type: () => true, limit: LIMITE_
     }
     throw err;
   }
-});
+}));
 
 // ---------------------------------------------------------------------------
 // Solides exacts (P2-1, D-177) : STEP AP242 par le noyau exact du serveur
@@ -415,13 +447,9 @@ atelierCommandsRouter.get("/solides-exacts/:objetId/export.step", async (req, re
   res.send(step);
 });
 
-const LIMITE_STEP = 64 * 1024 * 1024;
-
 /** Import d'un fichier STEP : un solide exact (opération `import-step`) sur le niveau demandé, calculé par le serveur. */
-atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE_STEP }), async (req, res) => {
-  const project = await projectOr404(req, res, "modify");
-  if (!project) return;
-  const octets = Buffer.isBuffer(req.body) ? (req.body as Buffer) : Buffer.alloc(0);
+atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res, recu) => {
+  const { project, octets, signal, tour } = recu;
   const niveauId = typeof req.query["niveauId"] === "string" ? (req.query["niveauId"] as string) : null;
   let source = "import.step";
   try {
@@ -441,15 +469,15 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
   try {
     // Un `solide-exact` par solide du fichier (assemblage ou corps disjoints) : chaque commande désigne son rang ; un
     // fichier sans solide est refusé nommément.
-    const M = await moteurExact();
-    const nombre = surveillanceStudio.mesurer("exact", "import-step", () => M.compterSolidesStep(step));
-    if (!nombre) {
-      invalide(res, "Le fichier STEP ne contient aucun solide.", "fichier");
-      return;
-    }
+    const lu = await tour(() => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
+    if (lu.statut !== 200) return lectureRefusee(res, lu);
+    if (!(await toujoursAdmis(req, res, recu))) return;
+    const nombre = lu.lecture.length;
     const nom = source.replace(/\.(step|stp)$/i, "");
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
-      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: { type: "import-step", step, solide: i } } } }));
+      // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
+      const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, lu.lecture[i]!); return e; };
+      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
       const r = await appliquerCommandesInternes(tx, project.id, req.user!.id, commandes, `Import STEP ${source}`);
       return { revision: r.revision, reponse: r.reponse };
     }, (e) => e instanceof EchecLot);
@@ -462,7 +490,7 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
     }
     throw err;
   }
-});
+}));
 
 /** Dernière entrée annulable : la plus récente parmi les commandes et rétablissements non encore annulés. */
 async function cibleAnnulation(projectId: string, journalId?: string) {

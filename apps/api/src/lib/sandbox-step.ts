@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { Worker } from "node:worker_threads";
+import { executerAPart } from "./lecture-a-part.js";
 
 export type RefusLectureStep = "step_fichier" | "step_unite" | "step_limite" | "step_solides" | "step_indisponible";
 
@@ -30,45 +29,15 @@ export function formatEnteteStep(octets: Buffer): "step" | "ifc" | null {
   return null;
 }
 
-const DELAI_LECTURE_STEP_MS = 15_000;
-
-/** Le lecteur OCCT peut être arrêté sans interrompre le traitement des autres requêtes HTTP. */
+/** Le lecteur OCCT est arrêté à son délai sans interrompre le traitement des autres requêtes HTTP. */
 export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Promise<ResultatLectureStep> {
   if (signal.aborted) return { ok: false, code: "step_indisponible" };
   if (formatEnteteStep(octets) !== "step") return { ok: false, code: "step_fichier" };
-  const source = new URL("./sandbox-step.worker-dev.mjs", import.meta.url);
-  const cible = existsSync(source) ? source : new URL("./sandbox-step.worker.js", import.meta.url);
-  const donnees = Uint8Array.from(octets);
-  return new Promise((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(cible, {
-        workerData: donnees,
-        transferList: [donnees.buffer],
-        execArgv: [],
-        stdout: true,
-        stderr: true,
-      });
-    } catch {
-      resolve({ ok: false, code: "step_indisponible" });
-      return;
-    }
-    worker.stdout.resume();
-    worker.stderr.resume();
-    let termine = false;
-    const finir = (resultat: ResultatLectureStep) => {
-      if (termine) return;
-      termine = true;
-      clearTimeout(minuterie);
-      signal.removeEventListener("abort", annuler);
-      void worker.terminate().then(() => resolve(resultat), () => resolve({ ok: false, code: "step_indisponible" }));
-    };
-    const annuler = () => finir({ ok: false, code: "step_indisponible" });
-    const minuterie = setTimeout(() => finir({ ok: false, code: "step_limite" }), DELAI_LECTURE_STEP_MS);
-    worker.once("message", finir);
-    worker.once("error", annuler);
-    worker.once("exit", annuler);
-    signal.addEventListener("abort", annuler, { once: true });
-    if (signal.aborted) annuler();
+  const issue = await executerAPart<ResultatLectureStep>({
+    developpement: new URL("./sandbox-step.worker-dev.mjs", import.meta.url),
+    production: new URL("./sandbox-step.worker.js", import.meta.url),
+    octets,
+    signal,
   });
+  return issue.etat === "lue" ? issue.reponse : { ok: false, code: issue.etat === "interrompue" ? "step_limite" : "step_indisponible" };
 }

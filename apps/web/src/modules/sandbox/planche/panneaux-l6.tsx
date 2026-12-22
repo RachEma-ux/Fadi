@@ -31,6 +31,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { VidesNonPerces } from "./panneau-ifc";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const v = (x: number | null) => (x === null ? "" : String(x));
@@ -91,6 +92,7 @@ export function PanneauImportEchange({
           {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), classes: [...new Set(rapport.nonLues.map((n) => n.classe))].join(", "), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
         </p>
       )}
+      <VidesNonPerces liste={rapport.vides ?? []} />
       {arbre.length > 0 && (
         <>
           <h4>{t("planche.echange.rangement")}</h4>
