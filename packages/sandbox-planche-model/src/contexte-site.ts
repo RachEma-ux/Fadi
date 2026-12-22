@@ -47,6 +47,17 @@ export interface ObjetContexteLu {
   readonly proprietes?: Readonly<Record<string, string | number | boolean>>;
 }
 
+/**
+ * Référence de la fiche de connecteur d'une source lue à la demande (règle GeoData du 22.12.2026) : clé, empreintes de la
+ * fiche en vigueur à la lecture des zones servies, mention à afficher (« contenu …, non vérifié »). Gardée telle quelle
+ * sur le groupe posé : si la fiche change ensuite, l'import garde l'ancienne empreinte.
+ */
+export interface ReferenceFicheConnecteur {
+  readonly cle: string;
+  readonly empreintes: readonly string[];
+  readonly mention: string;
+}
+
 /** Réponse relue de la lecture GeoData des objets d'une emprise. */
 export interface ContexteLu {
   readonly coucheId: string;
@@ -56,6 +67,8 @@ export interface ContexteLu {
   readonly libelle: string | null;
   readonly licence: string | null;
   readonly attribution: string | null;
+  /** Source lue à la demande : référence de sa fiche de connecteur (absente pour une version importée). */
+  readonly ficheConnecteur?: ReferenceFicheConnecteur;
   readonly emprise: EmpriseWgs84;
   readonly objets: readonly ObjetContexteLu[];
 }
@@ -69,6 +82,7 @@ export interface InfoContexteSite {
   readonly libelle: string | null;
   readonly licence: string | null;
   readonly attribution: string | null;
+  readonly ficheConnecteur?: ReferenceFicheConnecteur;
   readonly emprise: EmpriseWgs84;
   /** Côté du rectangle demandé autour de l'Emplacement, en m. */
   readonly cote: number;
@@ -109,6 +123,7 @@ export interface BatiLu {
   readonly libelle: string | null;
   readonly licence: string | null;
   readonly attribution: string | null;
+  readonly ficheConnecteur?: ReferenceFicheConnecteur;
   /** Emprises posées (objets surfaciques lus). */
   readonly emprises: number;
   /** Objets lus qui ne sont pas des polygones : comptés, jamais posés. */
@@ -298,10 +313,10 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
   modele = ajouterSegments(g.modele, segments, { dans: g.occurrence, sansFaces: true }).modele;
   const info: InfoContexteSite = {
     coucheId: lu.coucheId, versionId: lu.versionId, titre: lu.titre, source: lu.source, libelle: lu.libelle, licence: lu.licence,
-    attribution: lu.attribution, emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
+    attribution: lu.attribution, ...(lu.ficheConnecteur ? { ficheConnecteur: lu.ficheConnecteur } : {}), emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
     bati: bati && b ? {
       etat: "evalue", coucheId: bati.coucheId, versionId: bati.versionId, titre: bati.titre, source: bati.source, libelle: bati.libelle,
-      licence: bati.licence, attribution: bati.attribution, emprises: b.batiments.length, ignores: b.ignores,
+      licence: bati.licence, attribution: bati.attribution, ...(bati.ficheConnecteur ? { ficheConnecteur: bati.ficheConnecteur } : {}), emprises: b.batiments.length, ignores: b.ignores,
       hauteursEvaluees: b.batiments.filter((x) => x.hauteur.etat === "evaluee").length, batiments: b.batiments,
     } : { etat: "non-evalue", motif: "non-lu" },
   };

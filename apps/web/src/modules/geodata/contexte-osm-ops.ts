@@ -40,6 +40,26 @@ export function resumeOsm(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number): st
   return `${lues.length} maille(s) lue(s) sur ${l.mailles.length}, dont ${cache} en cache ; ${objets} objet(s).`;
 }
 
+/** Base OpenStreetMap des mailles lues, en une phrase (« du X » ou « du X au Y »), sinon `null`. */
+export function baseOsm(l: LectureOsmRecue | null): string | null {
+  const bases = [...new Set((l?.mailles ?? []).filter((m) => m.etat === "lue").map((m) => m.baseOsm).filter((b): b is string => !!b))].sort();
+  if (!bases.length) return null;
+  return bases.length === 1 ? `Base OpenStreetMap du ${bases[0]}.` : `Base OpenStreetMap du ${bases[0]} au ${bases[bases.length - 1]}.`;
+}
+
+/**
+ * Mention de la fiche de source et base OpenStreetMap des mailles lues (règle du 22.12.2026 : la fiche qualifie la
+ * source, pas les objets). Rien lu ou fiche non valide : `null`.
+ */
+export function mentionOsm(l: LectureOsmRecue | null): { readonly mention: string; readonly base: string } | null {
+  const base = baseOsm(l);
+  if (!l || l.fiche.etat !== "valide" || !l.fiche.mention || !base) return null;
+  return { mention: l.fiche.mention, base };
+}
+
+/** Couche inactive faute de fiche de source valide couvrant l'usage : motif, sinon `null`. */
+export const ficheInactive = (l: LectureOsmRecue | null): string | null => (l && l.fiche.etat !== "valide" ? l.fiche.motif ?? "Fiche de source non valide." : null);
+
 /** Détail plié : base OSM, dates, mailles, budget. Aucune valeur absente n'est inventée. */
 export function detailOsm(l: LectureOsmRecue | null): string[] {
   if (!l) return ["Aucune lecture."];
@@ -51,6 +71,7 @@ export function detailOsm(l: LectureOsmRecue | null): string[] {
     `Bloc de 3 × 3 mailles (0,03°, environ 3,3 km) : ouest ${l.bloc[0]}, sud ${l.bloc[1]}, est ${l.bloc[2]}, nord ${l.bloc[3]}.`,
     bases.length ? `Base OpenStreetMap : ${bases[0]}${bases.length > 1 ? ` à ${bases[bases.length - 1]}` : ""}.` : "Base OpenStreetMap : non évaluée.",
     dates.length ? `Lue le ${dates[0]}${dates.length > 1 ? ` au ${dates[dates.length - 1]}` : ""}.` : "Date de lecture : non évaluée.",
+    l.fiche.etat === "valide" && l.fiche.cle && l.fiche.empreinte ? `Fiche de source : ${l.fiche.cle} (empreinte ${l.fiche.empreinte.slice(0, 12)}).` : l.fiche.motif ? `Fiche de source : ${l.fiche.motif}.` : "Fiche de source non valide.",
     `Objets écartés (géométrie illisible ou anneau ouvert, jamais réparés) : ${ecartes}.`,
     ...(lues.some((m) => m.perimee) ? ["Mailles périmées servies : leur relecture a échoué."] : []),
     l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Budget du jour : ${l.budget.faites} requête(s) sur ${l.budget.parJour}.`,

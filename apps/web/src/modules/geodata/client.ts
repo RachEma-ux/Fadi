@@ -628,7 +628,9 @@ export interface MailleOsmRecue {
 export interface LectureOsmRecue {
   couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
   sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
-  attribution: string; liens: { copyright: string; correction: string };
+  /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
+  fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
+  attribution: string | null; liens: { copyright: string; correction: string } | null;
   objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
 }
 export const apiOsm = {

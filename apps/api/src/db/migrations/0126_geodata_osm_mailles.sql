@@ -1,8 +1,10 @@
 -- GEO-OSM : cache des mailles OpenStreetMap lues à l'emprise (voirie et bâti voisin) et journal des requêtes vers le
 -- fournisseur Overpass réglé. Une maille est une case fixe de 0,01° (« i_j ») ; elle est lue entière ou « non évaluée »
 -- avec son motif, jamais vide par défaut. Les objets d'une maille lue sont gardés tels que la source les écrit (GeoJSON,
--- propriétés déclarées). Le journal compte les requêtes du jour pour le budget ; aucune donnée de compte ni de site n'y
--- est écrite. Tables neuves : aucun verrou sur une table existante.
+-- propriétés déclarées), avec l'empreinte de la fiche de connecteur en vigueur à la lecture (docs/geodata/sources/
+-- connecteurs/) : une fiche modifiée ne change pas la référence des mailles déjà lues. Le journal compte les requêtes du
+-- jour pour le budget et garde l'empreinte de la fiche de chaque requête ; aucune donnée de compte ni de site n'y est
+-- écrite. Tables neuves : aucun verrou sur une table existante.
 --
 -- Conservation (purge horaire `geodata_osm_retention_job`, `lib/geodata/osm-retention.ts`, par lots de 5 000) :
 --  - journal : 30 jours (D-BD-11, durée des données techniques). Le budget ne lit que le jour courant ; 30 jours gardent
@@ -21,14 +23,16 @@ CREATE TABLE geodata_osm_mailles (
   nb_objets integer NOT NULL DEFAULT 0,
   ecartes integer NOT NULL DEFAULT 0,
   objets jsonb NOT NULL DEFAULT '[]'::jsonb,
+  fiche_empreinte text,
   CONSTRAINT geodata_osm_mailles_pkey PRIMARY KEY (couche, maille),
   CONSTRAINT geodata_osm_mailles_couche_ck CHECK (couche IN ('voirie', 'bati')),
   CONSTRAINT geodata_osm_mailles_maille_ck CHECK (maille ~ '^-?[0-9]{1,5}_-?[0-9]{1,4}$'),
   CONSTRAINT geodata_osm_mailles_etat_ck CHECK (etat IN ('lue', 'non-evaluee')),
   CONSTRAINT geodata_osm_mailles_nb_objets_ck CHECK (nb_objets >= 0),
   CONSTRAINT geodata_osm_mailles_ecartes_ck CHECK (ecartes >= 0),
+  CONSTRAINT geodata_osm_mailles_fiche_empreinte_ck CHECK (fiche_empreinte IS NULL OR fiche_empreinte ~ '^[0-9a-f]{64}$'),
   CONSTRAINT geodata_osm_mailles_motif_ck CHECK (
-    (etat = 'lue' AND lue_le IS NOT NULL) OR (etat = 'non-evaluee' AND motif IS NOT NULL))
+    (etat = 'lue' AND lue_le IS NOT NULL AND fiche_empreinte IS NOT NULL) OR (etat = 'non-evaluee' AND motif IS NOT NULL))
 );
 CREATE INDEX geodata_osm_mailles_tentee_le_idx ON geodata_osm_mailles (tentee_le);
 
@@ -37,8 +41,10 @@ CREATE TABLE geodata_osm_requetes (
   faite_le timestamptz NOT NULL DEFAULT now(),
   couche text NOT NULL,
   statut integer,
+  fiche_empreinte text NOT NULL,
   CONSTRAINT geodata_osm_requetes_pkey PRIMARY KEY (id),
-  CONSTRAINT geodata_osm_requetes_couche_ck CHECK (couche IN ('voirie', 'bati'))
+  CONSTRAINT geodata_osm_requetes_couche_ck CHECK (couche IN ('voirie', 'bati')),
+  CONSTRAINT geodata_osm_requetes_fiche_empreinte_ck CHECK (fiche_empreinte ~ '^[0-9a-f]{64}$')
 );
 CREATE INDEX geodata_osm_requetes_faite_le_idx ON geodata_osm_requetes (faite_le);
 
@@ -53,3 +59,11 @@ END;
 $$;
 CREATE TRIGGER geodata_osm_requetes_no_update BEFORE UPDATE OR DELETE ON geodata_osm_requetes
   FOR EACH ROW EXECUTE FUNCTION geodata_osm_requetes_immuable();
+
+-- Fiches de connecteur à la demande (`connecteurs/*.json` du dossier des sources, règle du 22.12.2026) : archivées telles
+-- quelles comme tout fichier livré (D-GD-29), sous le rôle `connecteur`. Les rôles existants (jusqu'à `champ`, 0033) sont
+-- repris ; NOT VALID comme les migrations précédentes du rôle (aucun parcours de la table).
+ALTER TABLE geodata_fichiers
+  DROP CONSTRAINT IF EXISTS geodata_fichiers_role_check,
+  ADD CONSTRAINT geodata_fichiers_role_check
+  CHECK (role IN ('fiche', 'donnees', 'correspondance', 'extrait', 'declaration', 'reference', 'decoupage', 'prix', 'import-prix', 'registre', 'colorgram', 'champ', 'connecteur')) NOT VALID;

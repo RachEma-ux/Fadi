@@ -62,3 +62,4 @@ export * from "./export-diagramme.js";
 export * from "./annotations-plan.js";
 export * from "./timeline-diagramme.js";
 export * from "./osm-emprise.js";
+export * from "./fiche-connecteur.js";

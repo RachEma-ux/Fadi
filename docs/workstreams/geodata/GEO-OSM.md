@@ -18,7 +18,14 @@ Lot GEO-OSM (22.12.2026). Plan, maquette et retouches visés par le coordinateur
 - **Rien d'inventé, rien de tronqué** : une maille sans fournisseur, en panne, au quota, à plus de 5 000 objets ou à
   réponse trop lourde (10 Mo) est « non évaluée » avec son motif, grisée et hachurée sur la carte ; jamais une maille vide.
 - **Route** `GET /geodata/api/osm/:couche/mailles?bbox=…&mode=vue|bloc`.
-- **Planche (F09.9)** : les deux couches sont annoncées au catalogue, qualifiées (licence ODbL établie), avec `highway` ou
+- **Qualification (règle du 22.12.2026, coordinateur sous délégation de Roch)** : la fiche de connecteur
+  `docs/geodata/sources/connecteurs/osm-contexte-emprise.json`, relue en PR, qualifie la **source** (producteur, licence,
+  attribution, droits par usage, conditions lues le 2026-12-22, hôte autorisé), jamais l'exactitude ni l'exhaustivité des
+  objets : mention « Contenu OpenStreetMap, non vérifié » avec la base OSM de chaque maille. Sans fiche valide, ou si
+  consultation et stockage (lecture) ou consultation et export (catalogue, Planche) n'y sont pas `autorise`, la couche est
+  inactive avec le motif. Empreinte SHA-256 de la fiche journalisée à chaque requête et gardée sur chaque maille lue, puis
+  sur le contexte posé dans la Planche. Règle générale : `docs/geodata/CONNECTEURS-A-LA-DEMANDE.md`.
+- **Planche (F09.9)** : les deux couches sont annoncées au catalogue, qualifiées par la fiche de connecteur, avec `highway` ou
   `building` exposés, et une emprise égale aux mailles déjà lues. `objets-emprise` les sert depuis le cache. Si une maille
   de l'emprise n'est pas lue (ou plus valide), la réponse est **409** et nomme chaque maille à lire avec son motif, jamais
   une liste partielle. Test de bout en bout : `apps/web/src/lib/contrats-projet/contexte-osm-planche.test.ts`.
@@ -71,5 +78,6 @@ ils sont retirés de l'image exportée (export PNG, impression), qui ne contient
   navigateur) : elles se font à l'intégration.
 - Les tests qui demandent la base (stockage PostgreSQL) ne tournent qu'en CI ; la logique est testée avec un stockage en
   mémoire et un transport simulé, sans appel réseau réel.
-- Les deux couches sont déclarées par le connecteur (`COUCHES_OSM_EMPRISE`) et non par une fiche importée : leurs objets ne
-  sont pas une version publiée immuable, mais le cache des mailles, daté par maille (base OpenStreetMap de chaque maille).
+- Les deux couches sont déclarées par le connecteur (`COUCHES_OSM_EMPRISE`) et qualifiées par une fiche de connecteur, non
+  par une fiche importée : leurs objets ne sont pas une version publiée immuable, mais le cache des mailles, daté par
+  maille (base OpenStreetMap de chaque maille) et rattaché à l'empreinte de la fiche en vigueur à sa lecture.

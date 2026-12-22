@@ -9,10 +9,15 @@ describe("GEO-OSM · migration 0126 et purge", () => {
   it("conventions : identité, contraintes nommées en _ck, aucun bigserial, journal en ajout seul", () => {
     expect(MIGRATION).not.toMatch(/bigserial/i);
     expect(MIGRATION).toMatch(/id bigint GENERATED ALWAYS AS IDENTITY/);
-    // Tout CHECK est nommé et suffixé _ck.
-    const checks = [...MIGRATION.matchAll(/^\s*(CONSTRAINT (\w+) )?CHECK/gm)];
-    expect(checks.length).toBeGreaterThan(0);
-    for (const c of checks) expect(c[2], c[0]).toMatch(/_ck$/);
+    // Tout CHECK est nommé et suffixé _ck ; seule exception, la contrainte existante des rôles de geodata_fichiers,
+    // redéfinie sous son nom d'origine (0023, 0028, 0033) pour ajouter le rôle « connecteur ».
+    const sql = MIGRATION.replace(/--.*$/gm, "");
+    const checks = [...sql.matchAll(/\bCHECK\b/g)].length;
+    const nommes = [...sql.matchAll(/CONSTRAINT (\w+)\s+CHECK\b/g)].map((c) => c[1]!);
+    expect(checks).toBeGreaterThan(0);
+    expect(nommes).toHaveLength(checks);
+    for (const n of nommes) if (n !== "geodata_fichiers_role_check") expect(n).toMatch(/_ck$/);
+    expect(sql).toMatch(/'champ', 'connecteur'\)\) NOT VALID;/);
     expect(MIGRATION).toMatch(/CREATE TRIGGER geodata_osm_requetes_no_update BEFORE UPDATE OR DELETE ON geodata_osm_requetes/);
     expect(MIGRATION).toMatch(/OLD\.faite_le < now\(\) - interval '30 days'/);
   });

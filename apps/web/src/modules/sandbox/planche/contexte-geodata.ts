@@ -9,7 +9,7 @@
  *   bâtie, commune ou parcelle, n'est pas proposée) ;
  * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
  */
-import type { ContexteLu, EmpriseWgs84, ObjetContexteLu } from "@parcours/sandbox-planche-model";
+import type { ContexteLu, EmpriseWgs84, ObjetContexteLu, ReferenceFicheConnecteur } from "@parcours/sandbox-planche-model";
 import { appel } from "./terrain-geodata";
 
 export const ADRESSE_GEODATA = "/geodata/api";
@@ -95,6 +95,14 @@ export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ read
   return { couches, bati, ecartees, complete: debut === null };
 }
 
+/** Référence de fiche de connecteur relue : clé, empreintes SHA-256 et mention, sinon absente. */
+export function lireFicheConnecteur(v: unknown): ReferenceFicheConnecteur | null {
+  const f = objet(v);
+  const cle = texte(f["cle"]), mention = texte(f["mention"]);
+  const empreintes = Array.isArray(f["empreintes"]) ? f["empreintes"].filter((e): e is string => typeof e === "string" && /^[0-9a-f]{64}$/.test(e)) : [];
+  return cle && mention && empreintes.length > 0 ? { cle, empreintes, mention } : null;
+}
+
 /** Réponse relue : seuls les champs attendus sont gardés. Pur, testé. */
 export function lireContexte(v: unknown, emprise: EmpriseWgs84): ContexteLu {
   const r = objet(v);
@@ -105,8 +113,9 @@ export function lireContexte(v: unknown, emprise: EmpriseWgs84): ContexteLu {
     const proprietes = p ? Object.fromEntries(Object.entries(p).filter(([, x]) => typeof x === "string" || typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x))) as [string, string | number | boolean][]) : null;
     return [{ code: q["code"], nom: texte(q["nom"]), geometrie: q["geometrie"] ?? null, ...(proprietes ? { proprietes } : {}) }];
   });
+  const fiche = lireFicheConnecteur(r["ficheConnecteur"]);
   return { coucheId: String(r["coucheId"] ?? ""), versionId: String(r["versionId"] ?? ""), titre: texte(r["titre"]), source: texte(r["source"]), libelle: texte(r["libelle"]),
-    licence: texte(r["licence"]), attribution: texte(r["attribution"]), emprise, objets };
+    licence: texte(r["licence"]), attribution: texte(r["attribution"]), ...(fiche ? { ficheConnecteur: fiche } : {}), emprise, objets };
 }
 
 /** Objets exacts de la couche dans l'emprise. */

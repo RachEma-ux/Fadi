@@ -9,14 +9,25 @@
  * erreur 5xx suspend les requêtes pendant `RECUL_MS`. User-Agent : le nom de l'application, et l'adresse publique du
  * service si elle est réglée (`OSM_OVERPASS_CONTACT`) ; aucune donnée personnelle.
  *
+ * Fiche de connecteur (règle du 22.12.2026) : sans fiche valide qui autorise consultation et stockage, aucune requête
+ * ne part et chaque maille non lue est « non évaluée » avec le motif ; l'empreinte de la fiche est journalisée à chaque
+ * requête et gardée sur chaque maille lue.
+ *
  * Cache : une maille lue sert 30 jours sans nouvelle requête ; une maille servie depuis le cache ne sort pas. Une relecture
  * qui échoue garde la maille lue (et le dit) ; une maille jamais lue devient « non évaluée » avec le motif.
  *
  * Le stockage et le transport sont injectés (tests sans base ni réseau) ; `stockagePg` (`osm-emprise-pg.ts`) est celui de l'API.
  */
 import {
-  decisionLectureOsm, lireReponseOverpass, mailleValide, MOTIFS_OSM, requeteOverpass, type CoucheOsm, type LectureMaille, type ObjetOsm,
+  decisionLectureOsm, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM, requeteOverpass, USAGES_OSM_LECTURE,
+  type CoucheOsm, type LectureFicheConnecteur, type LectureMaille, type ObjetOsm,
 } from "@parcours/geodata-model";
+import { lireFicheConnecteur } from "./fiche-connecteur.js";
+
+/** Clé de la fiche de connecteur qui qualifie la source (`docs/geodata/sources/connecteurs/osm-contexte-emprise.json`). */
+export const CLE_FICHE_OSM = "osm-contexte-emprise";
+/** Fiche de connecteur OSM, relue à chaque appel (une fiche modifiée vaut dès l'appel suivant). */
+export const ficheOsm = (dossier?: string | null): LectureFicheConnecteur => (dossier === undefined ? lireFicheConnecteur(CLE_FICHE_OSM) : lireFicheConnecteur(CLE_FICHE_OSM, dossier));
 
 export const AGENT_OSM = "Fadi-GeoData/1.0 (contexte OpenStreetMap a l'emprise)";
 export const CONNEXIONS_MAX_OSM = 2;
@@ -57,6 +68,8 @@ export interface MailleStockee {
   readonly baseOsm: string | null;
   readonly lueLe: string | null;
   readonly tenteeLe: string;
+  /** Empreinte de la fiche de connecteur en vigueur à la lecture (maille lue), sinon `null`. */
+  readonly ficheEmpreinte: string | null;
   readonly nbObjets: number;
   readonly ecartes: number;
   readonly objets: readonly ObjetOsm[];
@@ -64,11 +77,11 @@ export interface MailleStockee {
 
 export interface StockageOsm {
   lire(couche: CoucheOsm, mailles: readonly string[]): Promise<MailleStockee[]>;
-  ecrireLue(couche: CoucheOsm, maille: string, l: Extract<LectureMaille, { etat: "lue" }>, maintenant: Date): Promise<void>;
+  ecrireLue(couche: CoucheOsm, maille: string, l: Extract<LectureMaille, { etat: "lue" }>, maintenant: Date, ficheEmpreinte: string): Promise<void>;
   /** Maille non évaluée : n'écrase jamais une maille déjà lue (seule sa date de tentative change). */
   ecrireNonEvaluee(couche: CoucheOsm, maille: string, motif: string, maintenant: Date): Promise<void>;
   requetesDepuis(depuis: Date): Promise<number>;
-  noterRequete(couche: CoucheOsm, statut: number | null, maintenant: Date): Promise<void>;
+  noterRequete(couche: CoucheOsm, statut: number | null, maintenant: Date, ficheEmpreinte: string): Promise<void>;
 }
 
 export type TransportOsm = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<Response>;
@@ -115,6 +128,8 @@ const versEtat = (m: MailleStockee, cache: boolean, perimee = false, motif: stri
 export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string[], o: {
   readonly mode: "vue" | "bloc";
   readonly sitePriveActif: boolean;
+  /** Fiche de connecteur lue pour cet appel. */
+  readonly fiche: LectureFicheConnecteur;
   readonly stockage: StockageOsm;
   readonly fournisseur: FournisseurOsm | null;
   readonly transport?: TransportOsm;
@@ -128,7 +143,10 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
   if (aLire.length > 0) {
     // La décision porte sur l'appel entier (le bloc demandé), pas sur les seules mailles manquantes.
     const d = decisionLectureOsm(o.sitePriveActif, o.mode, mailles);
-    if (!d.autorisee) for (const m of aLire) motifs.set(m, d.motif);
+    const motifFiche = motifFicheConnecteur(o.fiche, USAGES_OSM_LECTURE);
+    const empreinte = o.fiche.etat === "valide" && motifFiche === null ? o.fiche.empreinte : null;
+    if (empreinte === null) for (const m of aLire) motifs.set(m, motifFiche ?? MOTIFS_OSM.nonLue);
+    else if (!d.autorisee) for (const m of aLire) motifs.set(m, d.motif);
     else if (!o.fournisseur) for (const m of aLire) motifs.set(m, MOTIFS_OSM.fournisseurAbsent);
     else {
       const transport = o.transport ?? ((url, init) => fetch(url, init));
@@ -151,8 +169,8 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         } catch {
           lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
         } finally { rendre(); }
-        await o.stockage.noterRequete(couche, statut, maintenant());
-        if (lecture.etat === "lue") await o.stockage.ecrireLue(couche, m, lecture, maintenant());
+        await o.stockage.noterRequete(couche, statut, maintenant(), empreinte);
+        if (lecture.etat === "lue") await o.stockage.ecrireLue(couche, m, lecture, maintenant(), empreinte);
         else { await o.stockage.ecrireNonEvaluee(couche, m, lecture.motif, maintenant()); motifs.set(m, lecture.motif); }
       }
     }

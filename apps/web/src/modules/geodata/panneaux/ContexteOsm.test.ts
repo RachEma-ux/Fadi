@@ -17,6 +17,7 @@ const MAILLES = ["-732_3369", "-731_3369", "-730_3369", "-732_3370", "-731_3370"
 const lecture = (mailles: MailleOsmRecue[], x: Partial<LectureOsmRecue> = {}): LectureOsmRecue => ({
   couche: "voirie", coucheId: "osm-emprise-voirie", bloc: [-7.32, 33.69, -7.29, 33.72], mailles, sitePriveActif: false, fournisseurConfigure: true,
   budget: { faites: 12, parJour: 50 }, attribution: "© contributeurs OpenStreetMap (ODbL)",
+  fiche: { etat: "valide", cle: "osm-contexte-emprise", empreinte: "a".repeat(64), mention: "Contenu OpenStreetMap, non vérifié", motif: null },
   liens: { copyright: "https://www.openstreetmap.org/copyright", correction: "https://www.openstreetmap.org/fixthemap" },
   objets: { type: "FeatureCollection", features: [{ type: "Feature", id: "w1", geometry: null, properties: { highway: "primary", classe: "principale" } }] }, ...x,
 });
@@ -82,5 +83,30 @@ describe("GEO-OSM, légende", () => {
     for (const t of ["Voie principale", "Voie secondaire", "Desserte", "Classe non évaluée", "Bâti voisin", "Maille non évaluée"]) expect(html).toContain(t);
     expect(html).toContain('data-gd-legende-voirie="non-evaluee"');
     expect(renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false }))).toBe("");
+  });
+});
+
+describe("GEO-OSM, fiche de source (règle du 22.12.2026)", () => {
+  it("fiche valide : mention « non vérifié » et base OpenStreetMap des mailles lues, référence de la fiche au détail", () => {
+    const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
+    expect(html).toContain("data-gd-osm-mention");
+    expect(html).toContain("Contenu OpenStreetMap, non vérifié");
+    expect(html).toContain("Base OpenStreetMap du 2026-12-22T03:00:00Z.");
+    expect(html).toContain(`Fiche de source : osm-contexte-emprise (empreinte ${"a".repeat(12)}).`);
+    expect(html).not.toContain("data-gd-osm-fiche-inactive");
+  });
+
+  it("fiche absente, invalide ou usage non couvert : couche inactive avec le motif, aucune mention ni attribution de fiche", () => {
+    for (const [etatFiche, motif] of [["absente", "Fiche de source absente : connecteurs/osm-contexte-emprise.json introuvable"],
+      ["invalide", "Fiche de source invalide : hôte refusé : 127.0.0.1"], ["usage-non-couvert", "Usage non couvert par la fiche de source : stockage"]] as const) {
+      const l = lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif, baseOsm: null, lueLe: null })), {
+        fiche: { etat: etatFiche, cle: null, empreinte: null, mention: null, motif }, attribution: null, liens: null,
+        objets: { type: "FeatureCollection", features: [] },
+      });
+      const html = rendre({ couche: "voirie", etat: etat({ lecture: l }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
+      expect(html).toContain(`Couche inactive : ${motif}`);
+      expect(html).not.toContain("data-gd-osm-mention");
+      expect(html).toContain(`Non évaluée : ${motif} (9 maille(s)`);
+    }
   });
 });

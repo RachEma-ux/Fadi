@@ -14,6 +14,8 @@
  * « non évaluée » avec son motif, jamais une maille vide ; rien n'est tronqué. Une voie sans classe connue reste
  * « classe non évaluée », jamais rangée en desserte.
  */
+import type { Usage } from "./droits.js";
+import { motifFicheConnecteur, type LectureFicheConnecteur } from "./fiche-connecteur.js";
 
 /** Pas de la grille des mailles, en degrés. */
 export const PAS_MAILLE_OSM = 0.01;
@@ -320,34 +322,38 @@ export function decisionLectureOsm(sitePriveActif: boolean, mode: "vue" | "bloc"
 
 // ——— Entrée de catalogue ———
 
-const DROITS_ODBL = Object.freeze({
-  consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "autorise", partage: "autorise",
-  telechargement: "autorise", export: "autorise",
-});
+/** Usages qu'exige l'annonce d'une couche à l'emprise au catalogue et sa lecture par la Planche (objets-emprise). */
+export const USAGES_OSM_EMPRISE: readonly Usage[] = Object.freeze(["consultation", "export"]);
+/** Usages qu'exige une requête au fournisseur : afficher la maille et la garder en cache. */
+export const USAGES_OSM_LECTURE: readonly Usage[] = Object.freeze(["consultation", "stockage"]);
 
 /**
- * Entrée de catalogue d'une couche lue à l'emprise, au format des couches consultables (`GET /catalogue`) : qualifiée
- * (source OpenStreetMap, licence ODbL établie), propriétés exposées `highway` ou `building`, emprise = rectangle des
- * mailles déjà lues. Aucune maille lue : `null` (rien n'est annoncé sans donnée). Les objets ne sont pas dans les
- * tables des versions : ils sont servis depuis le cache des mailles.
+ * Entrée de catalogue d'une couche lue à l'emprise, au format des couches consultables (`GET /catalogue`). Producteur,
+ * licence, attribution et droits viennent de la **fiche de connecteur** relue (`docs/geodata/sources/connecteurs/`,
+ * règle du 22.12.2026) : rien n'est déclaré dans le code. Fiche absente, invalide, ou usage `consultation` / `export`
+ * non autorisé : `null` (couche inactive). Aucune maille lue : `null` (rien n'est annoncé sans donnée). La qualification
+ * porte sur la source, jamais sur l'exactitude des objets (mention de la fiche). Les objets sont servis depuis le cache.
  */
-export function entreeCatalogueOsm(couche: CoucheOsm, maillesLues: readonly string[]): Record<string, unknown> | null {
+export function entreeCatalogueOsm(couche: CoucheOsm, maillesLues: readonly string[], lecture: LectureFicheConnecteur): Record<string, unknown> | null {
+  if (lecture.etat !== "valide" || motifFicheConnecteur(lecture, USAGES_OSM_EMPRISE)) return null;
+  const { fiche, empreinte } = lecture;
   const decl = COUCHES_OSM_EMPRISE[couche];
   const e = empriseDesMailles(maillesLues);
   if (!e) return null;
   const [o, s, est, n] = e;
   return {
     id: decl.id, titre: decl.titre, typeGeometrie: decl.typeGeometrie, niveau: null, raster: null, nombreObjets: null, indicateurs: [],
-    description: "Lue à l'emprise par mailles de 0,01°, depuis le fournisseur Overpass réglé. Données collaboratives, exhaustivité non garantie.",
+    description: `Lue à l'emprise par mailles de 0,01° (base OpenStreetMap de chaque maille). ${fiche.mention}.`,
     proprietesExposees: [...decl.proprietesExposees], styleDefaut: { mode: "simple", couleur: couche === "voirie" ? "#577079" : "#8aa3a8" },
     emprise: { type: "Polygon", coordinates: [[[o, s], [est, s], [est, n], [o, n], [o, s]]] }, niveauAdministratif: null, familles: [], osmEmprise: couche,
     version: {
-      id: decl.versionId, libelle: "Lue à l'emprise (base OpenStreetMap de chaque maille)", empreinte: null, urlSource: LIEN_COPYRIGHT_OSM,
-      recupereLe: null, periode: null, licence: "Open Data Commons Open Database License 1.0 (ODbL)", attribution: ATTRIBUTION_OSM,
-      droits: DROITS_ODBL, crsSource: "EPSG:4326", precision: "Géométries des contributeurs OSM reprises telles quelles ; coordonnées arrondies à 10⁻⁷ degré",
+      id: decl.versionId, libelle: "Lue à l'emprise (base OpenStreetMap de chaque maille)", empreinte: null, urlSource: fiche.liens.copyright,
+      recupereLe: null, periode: null, licence: fiche.licence, attribution: fiche.attribution,
+      droits: fiche.droits, crsSource: "EPSG:4326", precision: "Géométries reprises telles quelles ; coordonnées arrondies à 10⁻⁷ degré",
       transformations: [], controles: {}, synthetique: false, etat: "publiee", publieeLe: null, motifRetrait: null, privee: false,
-      qualification: { etat: "qualifiee", motif: null, decision: null },
-      source: { id: decl.id, titre: decl.titre, producteur: "Contributeurs OpenStreetMap", theme: "contexte", couverture: "Mailles lues à l'emprise", description: "" },
+      qualification: { etat: "qualifiee", motif: `Source qualifiée par la fiche de connecteur ${fiche.cle} (${empreinte.slice(0, 12)}) ; ${fiche.mention}.`, decision: "Règle des connecteurs à la demande du 22.12.2026" },
+      ficheConnecteur: { cle: fiche.cle, empreinte, mention: fiche.mention },
+      source: { id: decl.id, titre: decl.titre, producteur: fiche.producteur, theme: "contexte", couverture: "Mailles lues à l'emprise", description: fiche.portee },
     },
   };
 }
@@ -361,6 +367,8 @@ export interface MailleLueOsm {
   readonly motif: string | null;
   readonly lueLe: string | null;
   readonly baseOsm: string | null;
+  /** Empreinte de la fiche de connecteur en vigueur à la lecture de la maille. */
+  readonly ficheEmpreinte?: string | null;
   readonly objets: readonly ObjetOsm[];
 }
 
@@ -374,9 +382,12 @@ export type ReponseObjetsOsm =
  * Même forme que la réponse des couches publiées (provenance, objets avec propriétés exposées).
  */
 export function reponseObjetsEmpriseOsm(couche: CoucheOsm, version: string, emprise: EmpriseOsm, stock: readonly MailleLueOsm[], max: number,
-  maintenant: Date): ReponseObjetsOsm {
+  maintenant: Date, lecture: LectureFicheConnecteur): ReponseObjetsOsm {
   const decl = COUCHES_OSM_EMPRISE[couche];
   if (version !== decl.versionId) return { statut: 404, code: "not_found", message: "Couche introuvable.", extra: {} };
+  // Fiche absente, invalide ou usage non couvert : couche inactive, même réponse qu'une couche inconnue (aucun objet servi).
+  if (lecture.etat !== "valide" || motifFicheConnecteur(lecture, USAGES_OSM_EMPRISE)) return { statut: 404, code: "not_found", message: "Couche introuvable.", extra: {} };
+  const { fiche } = lecture;
   const mailles = maillesDeEmprise(emprise, 16);
   if (!mailles) return { statut: 400, code: "invalid_input", message: "Emprise trop large pour les mailles OpenStreetMap.", extra: { champs: ["bbox"] } };
   const lues = stock.filter((m) => mailles.includes(m.maille) && m.etat === "lue" && mailleValide(m.lueLe, maintenant));
@@ -394,9 +405,12 @@ export function reponseObjetsEmpriseOsm(couche: CoucheOsm, version: string, empr
   return {
     statut: 200,
     corps: {
-      coucheId: decl.id, versionId: decl.versionId, titre: decl.titre, source: decl.titre, producteur: "Contributeurs OpenStreetMap",
+      coucheId: decl.id, versionId: decl.versionId, titre: decl.titre, source: decl.titre, producteur: fiche.producteur,
       libelle: bases.length ? `Base OpenStreetMap du ${bases[0]}${bases.length > 1 ? ` au ${bases[bases.length - 1]}` : ""}` : "Base OpenStreetMap non indiquée",
-      licence: "Open Data Commons Open Database License 1.0 (ODbL)", attribution: ATTRIBUTION_OSM, emprise,
+      licence: fiche.licence, attribution: fiche.attribution, emprise,
+      // Référence de la fiche en vigueur à la lecture de chaque maille servie : un import garde ces empreintes, même si la
+      // fiche change ensuite.
+      ficheConnecteur: { cle: fiche.cle, empreintes: [...new Set(lues.map((l) => l.ficheEmpreinte).filter((x): x is string => typeof x === "string"))].sort(), mention: fiche.mention },
       objets: objets.map((o) => ({ code: o.code, nom: typeof o.proprietes["name"] === "string" ? o.proprietes["name"] : null, geometrie: o.geometrie, proprietes: o.proprietes })),
     },
   };

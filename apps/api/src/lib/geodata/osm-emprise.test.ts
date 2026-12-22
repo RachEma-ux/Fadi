@@ -2,27 +2,41 @@
  * GEO-OSM · lecture par mailles auprès du fournisseur Overpass : stockage en mémoire et transport simulé (aucune base,
  * aucun appel réseau réel). Réponses Overpass synthétiques, identifiées comme telles.
  */
-import { beforeEach, describe, expect, it } from "vitest";
-import { blocAnonymise, MOTIFS_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureMaille } from "@parcours/geodata-model";
-import { AGENT_OSM, agentOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm } from "./osm-emprise.js";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  blocAnonymise, entreeCatalogueOsm, MOTIFS_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureFicheConnecteur, type LectureMaille,
+} from "@parcours/geodata-model";
+import { lireFicheConnecteur } from "./fiche-connecteur.js";
+import {
+  AGENT_OSM, agentOsm, CLE_FICHE_OSM, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
+} from "./osm-emprise.js";
 
-function stockageMemoire(): StockageOsm & { mailles: Map<string, MailleStockee>; requetes: Date[] } {
+/** Dossier des fiches livrées (dépôt) : la fiche OSM relue en PR. */
+const SOURCES = fileURLToPath(new URL("../../../../../docs/geodata/sources/", import.meta.url));
+const FICHE = lireFicheConnecteur(CLE_FICHE_OSM, SOURCES);
+
+function stockageMemoire(): StockageOsm & { mailles: Map<string, MailleStockee>; requetes: Date[]; empreintes: string[] } {
   const mailles = new Map<string, MailleStockee>();
   const requetes: Date[] = [];
+  const empreintes: string[] = [];
   const cle = (c: CoucheOsm, m: string) => `${c}/${m}`;
   return {
-    mailles, requetes,
+    mailles, requetes, empreintes,
     async lire(c, ms) { return ms.flatMap((m) => { const s = mailles.get(cle(c, m)); return s ? [s] : []; }); },
-    async ecrireLue(c, m, l: Extract<LectureMaille, { etat: "lue" }>, t) {
-      mailles.set(cle(c, m), { maille: m, etat: "lue", motif: null, baseOsm: l.baseOsm, lueLe: t.toISOString(), tenteeLe: t.toISOString(), nbObjets: l.objets.length, ecartes: l.ecartes, objets: l.objets });
+    async ecrireLue(c, m, l: Extract<LectureMaille, { etat: "lue" }>, t, ficheEmpreinte) {
+      mailles.set(cle(c, m), { maille: m, etat: "lue", motif: null, baseOsm: l.baseOsm, lueLe: t.toISOString(), tenteeLe: t.toISOString(), ficheEmpreinte, nbObjets: l.objets.length, ecartes: l.ecartes, objets: l.objets });
     },
     async ecrireNonEvaluee(c, m, motif, t) {
       const s = mailles.get(cle(c, m));
       mailles.set(cle(c, m), s?.etat === "lue" ? { ...s, tenteeLe: t.toISOString() }
-        : { maille: m, etat: "non-evaluee", motif, baseOsm: null, lueLe: null, tenteeLe: t.toISOString(), nbObjets: 0, ecartes: 0, objets: [] });
+        : { maille: m, etat: "non-evaluee", motif, baseOsm: null, lueLe: null, tenteeLe: t.toISOString(), ficheEmpreinte: null, nbObjets: 0, ecartes: 0, objets: [] });
     },
     async requetesDepuis(d) { return requetes.filter((t) => t >= d).length; },
-    async noterRequete(_c, _s, t) { requetes.push(t); },
+    async noterRequete(_c, _s, t, ficheEmpreinte) { requetes.push(t); empreintes.push(ficheEmpreinte); },
   };
 }
 
@@ -72,7 +86,7 @@ describe("GEO-OSM, lecture des mailles", () => {
   it("sans fournisseur : chaque maille est non évaluée, aucune requête", async () => {
     const st = stockageMemoire();
     const tr = transportSynthetique();
-    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: null, transport: tr, maintenant: () => T });
+    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: null, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(0);
     expect(r.etats.every((e) => e.etat === "non-evaluee" && e.motif === MOTIFS_OSM.fournisseurAbsent)).toBe(true);
     expect(r.lues).toHaveLength(0);
@@ -81,12 +95,12 @@ describe("GEO-OSM, lecture des mailles", () => {
   it("lit chaque maille une fois, une requête par maille avec sa seule emprise, puis sert le cache sans requête", async () => {
     const st = stockageMemoire();
     const tr = transportSynthetique();
-    const r1 = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const r1 = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(9);
     expect(tr.appels[0]!.headers["User-Agent"]).toBe(AGENT_OSM);
     expect(tr.appels[0]!.url).toBe(FOURNISSEUR.url);
     expect(r1.etats.every((e) => e.etat === "lue" && !e.cache && e.nbObjets === 1)).toBe(true);
-    const r2 = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const r2 = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(9);
     expect(r2.etats.every((e) => e.etat === "lue" && e.cache)).toBe(true);
   });
@@ -94,7 +108,7 @@ describe("GEO-OSM, lecture des mailles", () => {
   it("au quota du jour, les mailles restantes sont non évaluées avec le motif", async () => {
     const st = stockageMemoire();
     const tr = transportSynthetique();
-    const r = await lireMaillesOsm("bati", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 4 }, transport: tr, maintenant: () => T });
+    const r = await lireMaillesOsm("bati", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 4 }, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(4);
     expect(r.etats.filter((e) => e.motif === MOTIFS_OSM.budget)).toHaveLength(5);
   });
@@ -102,7 +116,7 @@ describe("GEO-OSM, lecture des mailles", () => {
   it("un 429 suspend les requêtes suivantes (recul), sans maille vide", async () => {
     const st = stockageMemoire();
     const tr = transportSynthetique(429);
-    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(1);
     expect(r.etats.every((e) => e.etat === "non-evaluee")).toBe(true);
     expect(r.etats.slice(1).every((e) => e.motif === MOTIFS_OSM.recul)).toBe(true);
@@ -110,30 +124,30 @@ describe("GEO-OSM, lecture des mailles", () => {
 
   it("une panne rend la maille non évaluée ; une relecture qui échoue garde la maille lue périmée et le dit", async () => {
     const st = stockageMemoire();
-    await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
+    await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
     reinitialiserOsm();
     const plusTard = new Date(T.getTime() + 31 * 86_400_000);
     const panne = (async () => { throw new Error("réseau"); }) as TransportOsm;
-    const r = await lireMaillesOsm("voirie", BLOC.slice(0, 1), { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: panne, maintenant: () => plusTard });
+    const r = await lireMaillesOsm("voirie", BLOC.slice(0, 1), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: panne, maintenant: () => plusTard });
     expect(r.etats[0]).toMatchObject({ etat: "lue", perimee: true, motif: MOTIFS_OSM.indisponible });
   });
 
   it("site privé actif : rien n'est lu à la vue, seul le cache est servi", async () => {
     const st = stockageMemoire();
     const tr = transportSynthetique();
-    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: true, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const r = await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: true, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(0);
     expect(r.etats.every((e) => e.motif === MOTIFS_OSM.sitePrive)).toBe(true);
   });
 
   it("site privé actif et geste explicite : seul le bloc anonymisé entier sort, maille par maille, les mailles en cache ne sortent pas", async () => {
     const st = stockageMemoire();
-    await lireMaillesOsm("voirie", BLOC.slice(0, 2), { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
+    await lireMaillesOsm("voirie", BLOC.slice(0, 2), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
     const tr = transportSynthetique();
-    const partiel = await lireMaillesOsm("voirie", BLOC.slice(0, 5), { mode: "bloc", sitePriveActif: true, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const partiel = await lireMaillesOsm("voirie", BLOC.slice(0, 5), { mode: "bloc", sitePriveActif: true, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(0);
     expect(partiel.etats.slice(2).every((e) => e.motif === MOTIFS_OSM.sitePrive)).toBe(true);
-    const r = await lireMaillesOsm("voirie", BLOC, { mode: "bloc", sitePriveActif: true, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    const r = await lireMaillesOsm("voirie", BLOC, { mode: "bloc", sitePriveActif: true, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(7);
     // Chaque requête ne porte que l'emprise d'une maille du bloc : aucune géométrie ni identifiant de site.
     for (const a of tr.appels) expect(a.body).toMatch(/^data=\[out:json\]\[timeout:60\]\[maxsize:\d+\]\[bbox:[-\d.]+,[-\d.]+,[-\d.]+,[-\d.]+\];way/);
@@ -146,22 +160,115 @@ describe("GEO-OSM, route objets-emprise de la Planche", () => {
   it("refuse avec les mailles à lire tant qu'une maille de l'emprise manque, puis rend les objets avec highway", async () => {
     const st = stockageMemoire();
     const emprise = [-7.325328, 33.703494, -7.313990, 33.712969] as const;
-    const avant = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, await st.lire("voirie", BLOC), 5000, T);
+    const avant = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, await st.lire("voirie", BLOC), 5000, T, FICHE);
     expect(avant).toMatchObject({ statut: 409, code: "osm-non-evalue" });
     if (avant.statut !== 409) throw new Error();
     expect(avant.message).toContain("-733_3370");
-    await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
+    await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
     const autre = blocAnonymise([-7.335, 33.70, -7.334, 33.701]).mailles;
-    await lireMaillesOsm("voirie", autre, { mode: "vue", sitePriveActif: false, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
+    await lireMaillesOsm("voirie", autre, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
     const tout = [...await st.lire("voirie", BLOC), ...await st.lire("voirie", autre)];
-    const apres = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, tout, 5000, T);
+    const apres = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, tout, 5000, T, FICHE);
     expect(apres.statut).toBe(200);
     if (apres.statut !== 200) throw new Error();
     const objets = apres.corps["objets"] as { proprietes: Record<string, unknown> }[];
     expect(objets.length).toBeGreaterThan(0);
     expect(objets.every((o) => o.proprietes["highway"] === "primary" && o.proprietes["classe"] === "principale")).toBe(true);
     expect(apres.corps["attribution"]).toBe("© contributeurs OpenStreetMap (ODbL)");
-    expect(reponseObjetsEmpriseOsm("voirie", "autre-version", emprise, tout, 5000, T).statut).toBe(404);
-    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, tout, 0, T).statut).toBe(413);
+    expect(reponseObjetsEmpriseOsm("voirie", "autre-version", emprise, tout, 5000, T, FICHE).statut).toBe(404);
+    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, tout, 0, T, FICHE).statut).toBe(413);
+  });
+});
+
+// ——— Fiche de connecteur (règle du 22.12.2026) : témoins absente, invalide, usage non couvert, fiche modifiée ———
+
+describe("GEO-OSM, fiche de connecteur", () => {
+  const dossiers: string[] = [];
+  beforeEach(() => reinitialiserOsm());
+  afterEach(() => { for (const d of dossiers.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  const brute = () => JSON.parse(readFileSync(join(SOURCES, "connecteurs", `${CLE_FICHE_OSM}.json`), "utf8")) as Record<string, unknown>;
+  /** Dossier temporaire avec une fiche (objet ou texte) ; `null` : aucune fiche. */
+  const dossierAvec = (fiche: Record<string, unknown> | string | null): string => {
+    const d = mkdtempSync(join(tmpdir(), "fiche-osm-"));
+    dossiers.push(d);
+    mkdirSync(join(d, "connecteurs"));
+    if (fiche !== null) writeFileSync(join(d, "connecteurs", `${CLE_FICHE_OSM}.json`), typeof fiche === "string" ? fiche : JSON.stringify(fiche, null, 2));
+    return d;
+  };
+  const lire = (fiche: LectureFicheConnecteur, st = stockageMemoire(), tr = transportSynthetique()) =>
+    lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+
+  it("la fiche livrée est valide, et ne déclare autorisé aucun usage incertain", () => {
+    expect(FICHE.etat).toBe("valide");
+    if (FICHE.etat !== "valide") throw new Error();
+    expect(FICHE.empreinte).toMatch(/^[0-9a-f]{64}$/);
+    expect(FICHE.fiche.droits).toMatchObject({ consultation: "autorise", stockage: "autorise", export: "autorise", partage: "inconnu", telechargement: "inconnu", tuiles: "inconnu" });
+    expect(FICHE.fiche.hotes).toEqual(["overpass.private.coffee"]);
+    expect(FICHE.fiche.mention).toBe("Contenu OpenStreetMap, non vérifié");
+    expect(ficheOsm(SOURCES)).toEqual(FICHE);
+  });
+
+  it("fiche absente : aucune requête, maille non évaluée avec le motif, couche absente du catalogue, aucun objet servi", async () => {
+    const absente = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec(null));
+    expect(absente.etat).toBe("absente");
+    const tr = transportSynthetique();
+    const r = await lire(absente, stockageMemoire(), tr);
+    expect(tr.appels).toHaveLength(0);
+    expect(r.etats.every((e) => e.etat === "non-evaluee" && /^Fiche de source absente/.test(e.motif ?? ""))).toBe(true);
+    expect(entreeCatalogueOsm("voirie", BLOC, absente)).toBeNull();
+    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [-7.3253, 33.7035, -7.3140, 33.7130], [], 5000, T, absente).statut).toBe(404);
+  });
+
+  it("fiche invalide (JSON illisible, hôte en adresse IP, droit manquant, clé différente) : même refus, motif nommé", async () => {
+    const ip = { ...brute(), hotes: ["127.0.0.1"] };
+    const sansDroit = brute(); delete (sansDroit["droits"] as Record<string, unknown>)["export"];
+    const autreCle = { ...brute(), cle: "autre-connecteur" };
+    for (const [fiche, motif] of [["{ pas du JSON", /JSON illisible/], [ip, /hôte refusé : 127\.0\.0\.1/], [sansDroit, /droit « export »/], [autreCle, /clé autre-connecteur/]] as const) {
+      const l = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec(fiche as Record<string, unknown> | string));
+      expect(l.etat).toBe("invalide");
+      const tr = transportSynthetique();
+      const r = await lire(l, stockageMemoire(), tr);
+      expect(tr.appels).toHaveLength(0);
+      expect(r.etats[0]?.motif).toMatch(/^Fiche de source invalide/);
+      expect(r.etats[0]?.motif).toMatch(motif);
+      expect(entreeCatalogueOsm("voirie", BLOC, l)).toBeNull();
+    }
+  });
+
+  it("usage non couvert : stockage incertain = aucune requête ; export incertain = couche inactive au catalogue et pour la Planche", async () => {
+    const f = brute();
+    const stockageIncertain = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec({ ...f, droits: { ...(f["droits"] as object), stockage: "inconnu" } }));
+    expect(stockageIncertain.etat).toBe("valide");
+    const tr = transportSynthetique();
+    const r = await lire(stockageIncertain, stockageMemoire(), tr);
+    expect(tr.appels).toHaveLength(0);
+    expect(r.etats[0]?.motif).toBe("Usage non couvert par la fiche de source : stockage");
+
+    const st = stockageMemoire();
+    await lire(FICHE, st);
+    const exportIncertain = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec({ ...f, droits: { ...(f["droits"] as object), export: "inconnu" } }));
+    expect(entreeCatalogueOsm("voirie", BLOC, FICHE)).not.toBeNull();
+    expect(entreeCatalogueOsm("voirie", BLOC, exportIncertain)).toBeNull();
+    const emprise = [-7.3253, 33.7035, -7.3140, 33.7130] as const;
+    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, await st.lire("voirie", BLOC), 5000, T, exportIncertain).statut).toBe(404);
+  });
+
+  it("fiche modifiée : nouvelle empreinte pour les lectures suivantes, les mailles déjà lues et le journal gardent l'ancienne", async () => {
+    const st = stockageMemoire();
+    const premiere = BLOC.slice(0, 4);
+    await lireMaillesOsm("voirie", premiere, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
+    const modifiee = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec({ ...brute(), titre: "Contexte OpenStreetMap lu à l'emprise (fiche relue)" }));
+    if (FICHE.etat !== "valide" || modifiee.etat !== "valide") throw new Error("fiches valides attendues");
+    expect(modifiee.empreinte).not.toBe(FICHE.empreinte);
+    await lire(modifiee, st);
+    const lues = await st.lire("voirie", BLOC);
+    expect(lues.filter((m) => premiere.includes(m.maille)).every((m) => m.ficheEmpreinte === FICHE.empreinte)).toBe(true);
+    expect(lues.filter((m) => !premiere.includes(m.maille)).every((m) => m.ficheEmpreinte === modifiee.empreinte)).toBe(true);
+    expect(st.empreintes).toEqual([...premiere.map(() => FICHE.empreinte), ...BLOC.slice(4).map(() => modifiee.empreinte)]);
+    // La réponse à la Planche cite les deux empreintes en vigueur à la lecture des mailles servies.
+    const [o, sud, e, n] = blocAnonymise([-7.3253, 33.7035, -7.3140, 33.7130]).emprise;
+    const r = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [o + 1e-4, sud + 1e-4, e - 1e-4, n - 1e-4], lues, 5000, T, modifiee);
+    if (r.statut !== 200) throw new Error(String(r.statut));
+    expect((r.corps["ficheConnecteur"] as { empreintes: string[] }).empreintes).toEqual([FICHE.empreinte, modifiee.empreinte].sort());
   });
 });

@@ -6,17 +6,18 @@
  */
 import { useState } from "react";
 import { COUCHES_OSM, COUCHES_OSM_EMPRISE, LIEN_COPYRIGHT_OSM, LIEN_CORRECTION_OSM, type CoucheOsm } from "@parcours/geodata-model";
-import { detailOsm, nonEvaluees, resumeOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { detailOsm, ficheInactive, mentionOsm, nonEvaluees, resumeOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
 
 const ICONES: Record<CoucheOsm, "road" | "building"> = { voirie: "road", bati: "building" };
 
-export function AttributionOsm() {
+/** Attribution : celle de la fiche de source quand une lecture l'a rendue, sinon celle d'OpenStreetMap (affichage). */
+export function AttributionOsm(p: { attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
   return (
     <p className="gd-discret gd-attribution-osm" data-gd-attribution-osm>
-      <a href={LIEN_COPYRIGHT_OSM} target="_blank" rel="noreferrer">© contributeurs OpenStreetMap (ODbL)</a>
+      <a href={p.liens?.copyright ?? LIEN_COPYRIGHT_OSM} target="_blank" rel="noreferrer">{p.attribution ?? "© contributeurs OpenStreetMap (ODbL)"}</a>
       {", "}
-      <a href={LIEN_CORRECTION_OSM} target="_blank" rel="noreferrer">signaler une erreur</a>
+      <a href={p.liens?.correction ?? LIEN_CORRECTION_OSM} target="_blank" rel="noreferrer">signaler une erreur</a>
     </p>
   );
 }
@@ -32,6 +33,8 @@ export function CarteCoucheOsm(p: {
   // Site privé actif : rien n'est lu à la vue ; seule une maille manquante appelle le geste explicite.
   const manque = !p.etat.lecture || p.etat.lecture.mailles.some((m) => m.etat !== "lue");
   const geste = p.sitePriveActif && p.etat.active && zoomOk && manque;
+  const mention = mentionOsm(p.etat.lecture);
+  const inactive = ficheInactive(p.etat.lecture);
   return (
     <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche}>
       <div className="gd-ligne-titre">
@@ -39,8 +42,10 @@ export function CarteCoucheOsm(p: {
         <strong>{decl.titre}</strong>
         {p.etat.active && <span className="gd-badge">Sur la carte</span>}
       </div>
-      <AttributionOsm />
+      <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
       <p className="gd-discret" role="status" data-gd-osm-resume>{resumeOsm(p.couche, p.etat, p.zoom)}</p>
+      {mention && <p className="gd-discret" data-gd-osm-mention><span>{mention.mention}</span> <span>{mention.base}</span></p>}
+      {inactive && <p className="gd-alerte" data-gd-osm-fiche-inactive><IconeTabler nom="alert-triangle" /> {`Couche inactive : ${inactive}`}</p>}
       {p.sitePriveActif && p.etat.active && (
         <div className="gd-alerte" data-gd-osm-site-prive>
           <p><IconeTabler nom="shield-lock" /> <strong>Site privé actif : rien n'est lu à la vue.</strong></p>

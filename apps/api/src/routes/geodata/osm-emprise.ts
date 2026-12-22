@@ -8,18 +8,21 @@
  * (lue, en cache, non évaluée et son motif), les objets des mailles lues (GeoJSON, propriétés déclarées), l'attribution et
  * le budget du jour. Aucune donnée de compte ni de site n'est transmise au fournisseur.
  *
- * Ces deux couches sont aussi annoncées au catalogue (`entreesCatalogueOsm`), qualifiées (ODbL), pour que la route
- * `objets-emprise` de la Planche (F09.9) les lise depuis le cache (`objetsEmpriseOsm`).
+ * Qualification (règle du 22.12.2026) : la fiche de connecteur `osm-contexte-emprise` (relue en PR) qualifie la source ;
+ * elle est lue à chaque appel. Sans fiche valide couvrant l'usage, aucune requête ne part, la couche n'est pas annoncée
+ * au catalogue et `objets-emprise` ne sert rien. Avec elle, les deux couches sont annoncées au catalogue
+ * (`entreesCatalogueOsm`) pour que la route `objets-emprise` de la Planche (F09.9) les lise depuis le cache
+ * (`objetsEmpriseOsm`), avec la référence de l'empreinte de la fiche de chaque maille.
  */
 import { Router, type Response } from "express";
 import { z } from "zod";
 import {
-  ATTRIBUTION_OSM, blocAnonymise, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm, LIEN_COPYRIGHT_OSM, LIEN_CORRECTION_OSM,
+  blocAnonymise, motifFicheConnecteur, USAGES_OSM_LECTURE, type LectureFicheConnecteur, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm,
   maillesDeEmprise, objetsDansEmprise, reponseObjetsEmpriseOsm, type CoucheOsm, type EmpriseOsm,
 } from "@parcours/geodata-model";
 import { erreur } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
-import { fournisseurOsm, lireMaillesOsm, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
+import { ficheOsm, fournisseurOsm, lireMaillesOsm, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
 import { maillesLues, stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 
 export const osmEmpriseRouter = Router();
@@ -35,27 +38,39 @@ osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   const vue = d.success ? empriseValide(d.data.bbox) : null;
   if (!couche || !d.success || !vue) return erreur(res, 400, "invalid_input", "Couche (voirie ou bati) et emprise (ouest,sud,est,nord en WGS 84) attendues.", { champs: ["couche", "bbox"] });
   const bloc = blocAnonymise(vue);
+  const fiche = ficheOsm();
   let fournisseur;
   try { fournisseur = fournisseurOsm(); } catch { fournisseur = null; }
-  const { etats, lues } = await lireMaillesOsm(couche, bloc.mailles, { mode: d.data.mode, sitePriveActif: sitePriveActifCourant(), stockage: stockagePg, fournisseur });
+  const { etats, lues } = await lireMaillesOsm(couche, bloc.mailles, { mode: d.data.mode, sitePriveActif: sitePriveActifCourant(), fiche, stockage: stockagePg, fournisseur });
   const objets = objetsDansEmprise(lues, bloc.emprise);
   const faites = await stockagePg.requetesDepuis(DEBUT_JOUR(new Date()));
   res.json({
     couche, coucheId: COUCHES_OSM_EMPRISE[couche].id, bloc: bloc.emprise, mailles: etats,
     sitePriveActif: sitePriveActifCourant(), fournisseurConfigure: fournisseur !== null,
     budget: { faites, parJour: fournisseur?.budgetJour ?? null },
-    attribution: ATTRIBUTION_OSM, liens: { copyright: LIEN_COPYRIGHT_OSM, correction: LIEN_CORRECTION_OSM },
+    fiche: etatFiche(fiche),
+    attribution: fiche.etat === "valide" ? fiche.fiche.attribution : null,
+    liens: fiche.etat === "valide" ? { copyright: fiche.fiche.liens.copyright, correction: fiche.fiche.liens.correction } : null,
     objets: { type: "FeatureCollection", features: objets.map((o) => ({ type: "Feature", id: o.code, geometry: o.geometrie, properties: { code: o.code, ...o.proprietes } })) },
   });
 });
 
+/** État de la fiche de connecteur rendu à l'interface : référence et mention si valide, motif sinon. */
+export function etatFiche(f: LectureFicheConnecteur): Record<string, unknown> {
+  const motif = motifFicheConnecteur(f, USAGES_OSM_LECTURE);
+  return f.etat === "valide"
+    ? { etat: motif ? "usage-non-couvert" : "valide", cle: f.fiche.cle, empreinte: f.empreinte, mention: f.fiche.mention, motif }
+    : { etat: f.etat, cle: null, empreinte: null, mention: null, motif };
+}
+
 // ——— Catalogue et route objets-emprise de la Planche ———
 
 /** Entrées de catalogue des deux couches lues à l'emprise (mailles déjà lues ; aucune : pas d'entrée). */
-export async function entreesCatalogueOsm(lire: (c: CoucheOsm) => Promise<string[]> = maillesLues): Promise<Record<string, unknown>[]> {
+export async function entreesCatalogueOsm(lire: (c: CoucheOsm) => Promise<string[]> = maillesLues,
+  fiche: LectureFicheConnecteur = ficheOsm()): Promise<Record<string, unknown>[]> {
   const r: Record<string, unknown>[] = [];
   for (const c of COUCHES_OSM) {
-    const e = entreeCatalogueOsm(c, await lire(c));
+    const e = entreeCatalogueOsm(c, await lire(c), fiche);
     if (e) r.push(e);
   }
   return r;
@@ -66,9 +81,9 @@ export async function entreesCatalogueOsm(lire: (c: CoucheOsm) => Promise<string
  * et la réponse sont celles du modèle (`reponseObjetsEmpriseOsm`) ; 409 nomme les mailles à lire, jamais de liste partielle.
  */
 export async function objetsEmpriseOsm(res: Response, couche: CoucheOsm, version: string, emprise: EmpriseOsm, max: number,
-  stockage: StockageOsm = stockagePg, maintenant = new Date()): Promise<void> {
+  stockage: StockageOsm = stockagePg, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<void> {
   const mailles = maillesDeEmprise(emprise, 16) ?? [];
-  const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant);
+  const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant, fiche);
   if (r.statut !== 200) return erreur(res, r.statut, r.code, r.message, r.extra);
   res.json(r.corps);
 }

@@ -23,7 +23,7 @@ import { DOSSIER_PROVISOIRES } from "./provisoires.js";
 
 export type Executeur = Pick<PoolClient, "query">;
 
-export const ROLES_FICHIER = ["fiche", "donnees", "correspondance", "extrait", "declaration", "reference", "decoupage", "prix", "import-prix", "registre", "colorgram", "champ"] as const;
+export const ROLES_FICHIER = ["fiche", "donnees", "correspondance", "extrait", "declaration", "reference", "decoupage", "prix", "import-prix", "registre", "colorgram", "champ", "connecteur"] as const;
 export type RoleFichier = (typeof ROLES_FICHIER)[number];
 
 export interface FichierLivre {
@@ -119,6 +119,7 @@ export function inventaireFichiers(dossier: string, options: { provisoires?: boo
       : chemin.startsWith("prix/") ? "prix"
       : chemin.startsWith("colorgram/") ? "colorgram"
       : chemin.startsWith("champs/") ? "champ"
+      : chemin.startsWith("connecteurs/") ? "connecteur"
       : chemin.startsWith("registre/") ? "registre"
       : chemin === "donnees/retraits-sources.json" ? "declaration"
       : sourceDe.has(chemin) ? "donnees" : "extrait";

@@ -332,6 +332,10 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     <div>Version<span translate={provenance?.libelle ? "no" : undefined}>{provenance?.libelle ?? "Non évaluée"}</span></div>
     <div>Licence<span data-c3-licence translate={provenance?.licence ? "no" : undefined}>{provenance?.licence ?? "Non évaluée"}</span></div>
     <div>Attribution<span data-c3-attribution translate={provenance?.attribution ? "no" : undefined}>{provenance?.attribution ?? "Non évaluée"}</span></div>
+    {lu?.ficheConnecteur && <>
+      <div>Contenu de la source<span data-c3-fiche-mention>{lu.ficheConnecteur.mention}</span></div>
+      <div>Fiche de source<span data-c3-fiche={lu.ficheConnecteur.empreintes.join(" ")} translate="no">{`${lu.ficheConnecteur.cle} · ${lu.ficheConnecteur.empreintes.map((x) => x.slice(0, 12)).join(", ")}`}</span></div>
+    </>}
     {liste && liste.bati.length > 0 && <label>Couche bâtie
       <select data-c3-couche-bati value={coucheB?.coucheId ?? ""} disabled={lecture} onChange={(x) => { setChoixBati(x.target.value); effacer(); }}>
         <option value="">Sans bâti</option>
@@ -340,6 +344,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     {coucheB && <>
       <div>Licence du bâti<span data-c3-bati-licence translate={coucheB.licence ? "no" : undefined}>{coucheB.licence ?? "Non évaluée"}</span></div>
       <div>Attribution du bâti<span data-c3-bati-attribution translate={coucheB.attribution ? "no" : undefined}>{coucheB.attribution ?? "Non évaluée"}</span></div>
+      {luBati?.ficheConnecteur && <div>Fiche de source du bâti<span data-c3-bati-fiche={luBati.ficheConnecteur.empreintes.join(" ")} translate="no">{`${luBati.ficheConnecteur.cle} · ${luBati.ficheConnecteur.empreintes.map((x) => x.slice(0, 12)).join(", ")}`}</span></div>}
     </>}
     <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? `${bati.batiments.length} emprise(s), ${bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`
       : liste && liste.bati.length === 0 ? "Non évalué (aucune couche bâtie qualifiée dans l’emprise)" : "Non évalué (non lu par cette commande)"}</span></div>
