@@ -11,7 +11,7 @@ import type { CopieRefusee, PresentationLue } from "@parcours/sandbox-planche-mo
 export type ContenuALire =
   | { readonly genre: "planche"; readonly nom: string; readonly modele: string }
   /** Lien de consultation ; `accordee`, `depot` : voir `copieDeConsultation`. */
-  | { readonly genre: "consultation"; readonly nom: string; readonly modele: string; readonly accordee: boolean; readonly depot: boolean }
+  | { readonly genre: "consultation"; readonly nom: string; readonly modele: string; readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }
   | { readonly genre: "presentation"; readonly publication: PresentationLue };
 export interface Demande { readonly contenu: ContenuALire; readonly avecCopie: boolean }
 /** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. */

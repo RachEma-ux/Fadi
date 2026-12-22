@@ -9,7 +9,7 @@
  *                            derniers liens révoqués ou échus ;
  *   POST /                 { nom, modele, echeance: "AAAA-MM-JJ" | null, mesure: booléen } → 201 { lien } — copie figée
  *                            du dessin réduite à ce que l'auteur a coché (`copieDeConsultation`), jeton aléatoire ;
- *                            position cochée sans droit d'export → 403 export-requis ; dessin qui dit une position que
+ *                            position cochée sans droit d'export → 403 export-requis { motif } ; dessin qui dit une position que
  *                            Fadi ne sait pas retirer → 422 position { motif, objets } ;
  *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
@@ -29,9 +29,11 @@
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
 import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { EN_DEGRES, projetsAuSite, projetsOuverts } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
@@ -71,21 +73,57 @@ function jourValide(v: string): boolean {
   return d.toISOString().slice(0, 10) === v;
 }
 
-/** Droit de montrer la position : la Planche est à ce compte, et il a le droit d'export sur chaque projet où il l'a rattachée. */
-async function positionAccordee(compte: string, planche: string | undefined): Promise<boolean> {
-  if (!planche) return false;
-  const r = await pool.query(
-    `SELECT 1 FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2 AND NOT EXISTS (
-       SELECT 1 FROM projets_contenus c JOIN projects p ON p.id = c.projet_id
-         LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $1
-        WHERE c.auteur_id = $1 AND c.genre = 'planche' AND c.cible = $2 AND c.detache_le IS NULL
-          AND p.owner_id <> $1 AND NOT coalesce(a.role = 'editeur' OR a.can_export, false))`, [compte, planche]);
-  return r.rowCount === 1;
+const REFUS_POSITION = {
+  planche: "Position non incluse : enregistrez d’abord cette Planche avec son emplacement.",
+  projet: "Position non incluse : rattachez d’abord cette Planche à un projet dont vous avez le droit d’export.",
+  export: "Position non incluse : il manque le droit d’export sur un projet lié à cette Planche.",
+} as const;
+type Accord = { readonly projets: readonly string[] } | { readonly refus: "planche" | "projet" | "export" };
+/**
+ * Droit de montrer la position d'un dessin. Sa Planche est à ce compte et porte ce même emplacement (`planche`) ; elle est
+ * rattachée à un projet, ou située sur le site d'un projet que ce compte peut exporter (`projet`) ; et il a le droit d'export
+ * sur chacun des projets en cause, ceux qui l'ont détachée compris (`export`).
+ */
+async function accordDePosition(compte: string, planche: string | undefined, dessin: Modele): Promise<Accord> {
+  const { emplacement, pointDeBase } = dessin.annotations?.reglages ?? {};
+  if (!planche || !(emplacement ?? pointDeBase)) return { refus: "planche" };
+  const r = await pool.query<{ emplacement: unknown; point: unknown; projets: string[]; presents: number }>(
+    `SELECT s.modele -> 'annotations' -> 'reglages' -> 'emplacement' AS emplacement, s.modele -> 'annotations' -> 'reglages' -> 'pointDeBase' AS point,
+            ARRAY(SELECT c.projet_id FROM projets_contenus c WHERE c.auteur_id = $1 AND c.genre = 'planche' AND c.cible = $2) AS projets,
+            (SELECT count(*)::int FROM projets_contenus c WHERE c.auteur_id = $1 AND c.genre = 'planche' AND c.cible = $2 AND c.detache_le IS NULL) AS presents
+       FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2`, [compte, planche]);
+  const l = r.rows[0];
+  if (!l || !isDeepStrictEqual([l.emplacement ?? null, l.point ?? null], JSON.parse(JSON.stringify([emplacement ?? null, pointDeBase ?? null])))) return { refus: "planche" };
+  const auSite = await projetsAuSite(compte, [
+    ...(emplacement ? [{ crs: EN_DEGRES, point: [emplacement.longitude, emplacement.latitude] as const }] : []),
+    ...(pointDeBase ? [{ crs: pointDeBase.systeme, point: [pointDeBase.e, pointDeBase.n] as const }] : []),
+  ]);
+  if (!l.presents && !auSite.length) return { refus: "projet" };
+  const projets = [...new Set([...l.projets, ...auSite])];
+  return (await tousOuverts(compte, projets)) ? { projets } : { refus: "export" };
+}
+const tousOuverts = async (compte: string, projets: readonly string[]): Promise<boolean> => {
+  const ouverts = await projetsOuverts(compte, projets);
+  return projets.every((p) => ouverts.has(p));
+};
+
+interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
+/**
+ * Le droit est relu à chaque ouverture, sur les projets relevés à la création et sur ceux d'aujourd'hui : détacher la Planche,
+ * ou la rattacher ailleurs, ne le rend pas. Un lien qui n'a pas ce relevé ne montre pas la position.
+ */
+async function positionServie(l: LigneLien): Promise<boolean> {
+  const dossier = lireDossierConsultation(l.modele as Modele);
+  if (dossier?.position !== true || !dossier.planche || !dossier.projets?.length) return false;
+  const r = await pool.query<{ projets: string[] }>(
+    `SELECT ARRAY(SELECT c.projet_id FROM projets_contenus c WHERE c.auteur_id = $1 AND c.genre = 'planche' AND c.cible = $2) AS projets
+       FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2`, [l.proprietaire_id, dossier.planche]);
+  return !!r.rows[0] && tousOuverts(l.proprietaire_id, [...new Set([...dossier.projets, ...r.rows[0].projets])]);
 }
 
 /** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */
-const composer = (cle: string, nom: string, modele: string, accordee: boolean, depot: boolean): Promise<Issue | null> =>
-  lireIsole(cle, async () => ({ genre: "consultation", nom, modele, accordee, depot }), true);
+const composer = (cle: string, nom: string, modele: string, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }): Promise<Issue | null> =>
+  lireIsole(cle, async () => ({ genre: "consultation", nom, modele, ...droit }), true);
 
 export const sandboxConsultationsRouter = Router();
 sandboxConsultationsRouter.use(requireAuth);
@@ -117,11 +155,11 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const dessin = lireModelePlanche(b["modele"]);
   if (!dessin) return invalide("modele", "Dessin illisible.");
   const dossier = lireDossierConsultation(dessin), position = dossier?.position === true;
-  if (position && !(await positionAccordee(req.user!.id, dossier.planche)))
-    return void res.status(403).json({ error: "export-requis", message: "Inclure la position demande une Planche enregistrée et le droit d’export sur les projets où elle est rattachée." });
+  const accord = position ? await accordDePosition(req.user!.id, dossier.planche, dessin) : { projets: [] };
+  if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, message: REFUS_POSITION[accord.refus] });
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
-  const issue = await composer(req.user!.id, nom, JSON.stringify(dessin), position, true);
+  const issue = await composer(req.user!.id, nom, JSON.stringify(dessin), { accordee: position, depot: true, projets: accord.projets });
   if (issue?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
   const lue = issue.reponse;
   if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
@@ -150,8 +188,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown; proprietaire_id: string }>(
-    `SELECT proprietaire_id, nom, cree_le, mesure, modele FROM sandbox_consultations
+  const r = await pool.query<LigneLien & { cree_le: Date; mesure: boolean }>(
+    `SELECT jeton, proprietaire_id, nom, cree_le, mesure, modele FROM sandbox_consultations
       WHERE jeton = $1 AND ${ACTIF}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
@@ -159,11 +197,11 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const l = r.rows[0];
   if (!l) return indisponible();
   // Refaite à chaque lecture : un lien antérieur suit la règle du jour, et le droit d'export est relu.
-  const dossier = lireDossierConsultation(l.modele as Modele);
-  const accordee = dossier?.position === true && (await positionAccordee(l.proprietaire_id, dossier.planche));
-  const issue = await composer(`lien:${jeton}`, l.nom, JSON.stringify(l.modele), accordee, false);
+  const accordee = await positionServie(l);
+  const issue = await composer(`lien:${jeton}`, l.nom, JSON.stringify(l.modele), { accordee, depot: false });
   if (issue?.etat === "indisponible") return void res.status(503).json({ error: "occupe", message: "Réessayez dans un instant." });
   if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
+  retenirTextures(jeton, accordee, issue.reponse.copie);
   res.setHeader("X-Robots-Tag", "noindex");
   res.type("json").send(`${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }).slice(0, -1)},"modele":${issue.reponse.copie}}`);
 });
@@ -175,8 +213,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
  */
 async function textureDuLien(jeton: string, empreinte: string): Promise<boolean> {
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || !EMPREINTE_TEXTURE.test(empreinte)) return false;
-  const r = await pool.query(
-    `SELECT 1 FROM sandbox_consultations
+  const r = await pool.query<LigneLien>(
+    `SELECT jeton, proprietaire_id, nom, modele FROM sandbox_consultations
       WHERE jeton = $1
         AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
         -- même condition que ACTIF, écrite en clair (garde BD-2.5 : aucune nouvelle interpolation SQL)
@@ -185,7 +223,30 @@ async function textureDuLien(jeton: string, empreinte: string): Promise<boolean>
         AND EXISTS (SELECT 1 FROM jsonb_each(modele->'annotations'->'materiaux') m WHERE m.value->'texture'->>'empreinte' = $2)`,
     [jeton, empreinte],
   );
-  return r.rowCount === 1;
+  return !!r.rows[0] && (await texturesServies(r.rows[0])).has(empreinte);
+}
+
+/** Textures de la copie servie, gardées le temps qu'une page les demande : le dessin rangé peut en porter d'autres. */
+const servies = new Map<string, Promise<ReadonlySet<string>>>();
+const SERVIES_MAX = 200;
+const cleServie = (jeton: string, accordee: boolean) => `${jeton}:${accordee}`;
+function garderTextures(cle: string, lues: Promise<ReadonlySet<string>>): Promise<ReadonlySet<string>> {
+  if (servies.size >= SERVIES_MAX) servies.delete(servies.keys().next().value!);
+  servies.set(cle, lues);
+  return lues;
+}
+const empreintesDe = (copie: string): ReadonlySet<string> =>
+  new Set(Object.values((JSON.parse(copie) as Modele).annotations?.materiaux ?? {}).flatMap((m) => (m.texture ? [m.texture.empreinte] : [])));
+const retenirTextures = (jeton: string, accordee: boolean, copie: string): void => {
+  if (!servies.has(cleServie(jeton, accordee))) void garderTextures(cleServie(jeton, accordee), Promise.resolve(empreintesDe(copie)));
+};
+async function texturesServies(l: LigneLien): Promise<ReadonlySet<string>> {
+  const accordee = await positionServie(l), cle = cleServie(l.jeton, accordee);
+  return servies.get(cle) ?? garderTextures(cle, composer(`lien:${l.jeton}`, l.nom, JSON.stringify(l.modele), { accordee, depot: false }).then((i) => {
+    if (i?.etat === "lu" && i.reponse.ok) return empreintesDe(i.reponse.copie);
+    servies.delete(cle);
+    return new Set<string>();
+  }));
 }
 
 /** Le fichier sans ses métadonnées (un appareil photo y écrit la position) ; un format qui ne sait pas être nettoyé n'est pas servi. */
@@ -215,8 +276,9 @@ consultationPubliqueRouter.get("/:jeton/textures/:empreinte", async (req, res) =
   const t = await lireTextureRangee(empreinte);
   if (!t) return textureIndisponible(res);
   res.setHeader("X-Robots-Tag", "noindex");
-  // Le nom du fichier déposé peut dire un lieu : il reste chez son auteur.
-  res.json({ texture: { ...t, nom: "Texture" } });
+  // Le nom du fichier déposé peut dire un lieu, et sa taille ou sa date le faire reconnaître : ils restent chez son auteur.
+  const { empreinte: id, type, pixels, derives } = t;
+  res.json({ texture: { empreinte: id, nom: "Texture", type, taille: null, pixels, deposeLe: null, derives } });
 });
 
 consultationPubliqueRouter.get("/:jeton/textures/:empreinte/original", async (req, res) => {

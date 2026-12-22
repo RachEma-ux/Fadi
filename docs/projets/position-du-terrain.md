@@ -33,8 +33,11 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
   est ouvert. Le propriétaire le lit au moment du retrait. Export rendu : les écrans ouverts relisent tout.
 
 - **Lien de consultation d'une Planche** : ouvert sans compte, il n'envoie que le dessin et les rubriques cochées par son auteur. La
-  position n'y est que si l'auteur a coché « Inclure la position du site », avec le droit d'export sur les projets où la
-  Planche est rattachée ; ce droit est relu à chaque ouverture. Un lien antérieur suit la même règle.
+  position n'y est que si l'auteur a coché « Inclure la position du site », et si la Planche, enregistrée avec
+  cet emplacement, est rattachée à un projet ou située sur le site d'un projet, avec le droit d'export sur chacun. Le lien
+  garde la liste de ces projets : le droit y est relu à chaque ouverture, même si la Planche est ensuite détachée ou
+  rattachée ailleurs. Un lien antérieur n'a pas cette liste et ne montre pas la position. Limite : un compte qui connaît une position peut toujours
+  la saisir lui-même dans une Planche d'un projet à lui.
 
 ## Ce que porte chaque fichier
 

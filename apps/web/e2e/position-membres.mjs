@@ -413,7 +413,27 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   await sql.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', $4)", [`pc_${T}`, projet, lecteur.id, CLE]);
   const avecPosition = dossier({ rubriques: [], position: true, planche: CLE });
   const refus = await creer(lecteur, avecPosition);
-  check("lecteur sans export : la position ne peut pas être incluse", refus.status === 403 && refus.body?.error === "export-requis", [refus.status, refus.texte]);
+  check("lecteur sans export : la position ne peut pas être incluse", refus.status === 403 && refus.body?.motif === "export", [refus.status, refus.texte]);
+  // Le même, avec un projet à lui : le lien suit les projets relevés à sa création, où que la Planche soit rattachée ensuite.
+  const retirer = (id) => sql.query("DELETE FROM projets_contenus WHERE id = $1", [id]);
+  await retirer(`pc_${T}`);
+  const seule = await creer(lecteur, avecPosition);
+  check("Planche rattachée à aucun projet : la position ne peut pas être incluse", seule.status === 403 && seule.body?.motif === "projet", [seule.status, seule.texte]);
+  const autre = await creer(lecteur, dossier({ rubriques: [], position: true, planche: `${CLE}-autre` }));
+  check("dossier qui nomme une autre Planche : refusé", autre.status === 403 && autre.body?.motif === "planche", [autre.status, autre.texte]);
+  const export_ = (oui) => proprio.appel("PATCH", `/projects/${projet}/members/${lecteur.id}`, { canExport: oui });
+  await sql.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', $4)", [`pc2_${T}`, projet, lecteur.id, CLE]);
+  ok(await export_(true), "export accordé");
+  const suivi = ok(await creer(lecteur, avecPosition), "lien avec position").lien.jeton;
+  const ouvert = await lire(suivi);
+  ok(await export_(false), "export retiré");
+  const retire = await lire(suivi);
+  await retirer(`pc2_${T}`);
+  const detachee = await lire(suivi);
+  check("export accordé puis retiré, puis Planche détachée : la position part du lien et n'y revient pas",
+    portees(ouvert.texte).length > 0 && [retire, detachee].every((x) => x.status === 200 && portees(x.texte).length === 0), [portees(ouvert.texte), portees(retire.texte), portees(detachee.texte)]);
+  const court = await creer(proprio, modele, `Site ${LAT.toFixed(2)} / ${LON.toFixed(2)}`);
+  check("emplacement écrit court dans le nom du lien : refusé", court.status === 422 && court.body?.motif === "texte-coordonnees", [court.status, court.texte]);
   const ecrit = await creer(proprio, modele, `Borne X ${E} Y ${N}`);
   check("coordonnées écrites : lien refusé à son auteur, sans répéter la valeur", ecrit.status === 422 && ecrit.body?.motif === "texte-coordonnees" && portees(ecrit.texte).length === 0, [ecrit.status, ecrit.texte]);
 
@@ -438,7 +458,7 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   await position.check();
   await page.screenshot({ path: `${OUT}/lien-panneau.png` });
   const j2 = await parEcran(), l2 = await lire(j2);
-  check("créé à l'écran, position cochée : elle est servie, et sa Planche d'origine jamais", l2.status === 200 && portees(l2.texte).length > 0 && !l2.texte.includes(CLE), [l2.status, portees(l2.texte)]);
+  check("créé à l'écran, position cochée, Planche sur le site du projet : elle est servie, et sa Planche d'origine jamais", l2.status === 200 && portees(l2.texte).length > 0 && !l2.texte.includes(CLE), [l2.status, portees(l2.texte)]);
   await ctx.close();
   const telephone = await visiteur.newPage(), erreurs = [];
   telephone.on("pageerror", (x) => erreurs.push(x.message));

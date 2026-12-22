@@ -116,6 +116,36 @@ describe("ce qu'un lien de consultation envoie", () => {
     expect(copieDeConsultation({ racine: 3 }, "Maison", { accordee: false })).toEqual({ ok: false, motif: "illisible" });
   });
 
+  it("un nom qui répète, écrit court, l'emplacement du dessin refuse la copie ; une mesure reste", () => {
+    const avec = (nom: string, m = M) => copieDeConsultation(m, nom, { accordee: false });
+    for (const nom of ["Site 2.35, 1.23", "1,23/2,35", "2.346 ; 1.234", "1.2 degrés nord, 2.3 est"]) expect(avec(nom), nom).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+    for (const nom of ["Dalle 5.35, 1.23", "Lot 2.35"]) expect(avec(nom).ok, nom).toBe(true);
+    // Sans emplacement : un point à l'ouest ou au sud se reconnaît à son seul signe, deux niveaux ou deux mesures restent.
+    const nu = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(5, 0, 0), v3(0, 4, 0)).modele;
+    for (const nom of ["Site -20.12, 30.76", "-20.12/30.76", "30.760 ; -20.120", "30,76 / −20,12"]) expect(avec(nom, nu), nom).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+    for (const nom of ["Niveaux -3.20 / 4.50", "+12.50 / -6.40", "Coupe 12.50, 30.76", "Pente -12.50 / 30.76 m"]) expect(avec(nom, nu).ok, nom).toBe(true);
+    const calque = modifierAnnotations(M, (a) => { a.balises["b-n"] = { id: "b-n", nom: "Site 2.35, 1.23", couleur: "#333333", visible: true }; return null; }).modele;
+    expect(avec("Maison", calque)).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+  });
+
+  it("surfaces : seuls les niveaux qui situent un local cité sont envoyés", () => {
+    const n = ajouterNiveau(M, { nom: "NIVEAU-NON-CITE", altitude: 9, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const c = servie(figerDossierConsultation(n.modele, { revision: "r", rubriques: ["surfaces"] })!);
+    expect(Object.values(c.annotations?.niveaux ?? {}).map((x) => x.nom)).toEqual(["NIVEAU-TEMOIN"]);
+  });
+
+  it("les projets relevés par le serveur restent dans la copie rangée, jamais dans la copie servie", () => {
+    const depot = copieDeConsultation(lien([], true), "Maison", { accordee: true, depot: true, projets: ["proj-1"] });
+    if (!depot.ok) throw Error(depot.motif);
+    expect(lireDossierConsultation(depot.modele)?.projets).toEqual(["proj-1"]);
+    expect(JSON.stringify(servie(depot.modele, true))).not.toContain("proj-1");
+    // Un relevé écrit par le navigateur ne compte pas : le serveur pose le sien.
+    const forge = figerDossierConsultation(M, { revision: "r", rubriques: [], position: true, planche: "pm1", projets: ["forge"] })!;
+    const range = copieDeConsultation(forge, "Maison", { accordee: true, depot: true, projets: [] });
+    expect(range.ok && lireDossierConsultation(range.modele)?.projets).toEqual([]);
+  });
+
   it("la copie montrée aux membres n'a pas non plus les ombres capturées", () => {
     const c = copieSansPosition(M);
     expect(c.ok && OMBRES.filter(contient(c.modele))).toEqual([]);

@@ -6,13 +6,13 @@
  * L'étude d'ombres suit la position : le tracé d'une ombre à une date et une heure dites se calcule depuis elle.
  */
 import type { Local, Niveau } from "./annotations.js";
-import { copieSansPosition, texteSitue, type CopieSansPosition } from "./copie-sans-position.js";
+import { copieSansPosition, texteDuSite, type CopieSansPosition } from "./copie-sans-position.js";
 import { lireModelePlanche } from "./delta.js";
 import { changerDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
 import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./enveloppe.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
-import { lireSurfaces } from "./planche-c3-surfaces.js";
+import { lireSurfaces, releverSurfaces } from "./planche-c3-surfaces.js";
 import { lireUrbanisme, type RegleUrba, type VarianteUrba } from "./planche-c3-urbanisme.js";
 
 type Ajouts = { readonly locaux?: Record<Id, Local>; readonly niveaux?: Record<Id, Niveau>; readonly enveloppe?: ReglagesEnveloppe };
@@ -29,8 +29,9 @@ function surfacesDe(m: Modele, faces: Readonly<Record<Id, unknown>>): Rubrique {
   const locaux: Record<Id, Local> = {};
   for (const { id, numero, nom, usage, face } of Object.values(m.annotations?.locaux ?? {}))
     if (cites.has(id) && Object.hasOwn(faces, face)) locaux[id] = { id, numero, nom, face, ...(usage === undefined ? {} : { usage }) };
+  const situants = new Set((releverSurfaces(m)?.parts ?? []).map((p) => p.niveau));
   const niveaux: Record<Id, Niveau> = {};
-  for (const { id, nom, altitude, hauteur } of Object.values(m.annotations?.niveaux ?? {})) niveaux[id] = { id, nom, altitude, hauteur };
+  for (const { id, nom, altitude, hauteur } of Object.values(m.annotations?.niveaux ?? {})) if (situants.has(id)) niveaux[id] = { id, nom, altitude, hauteur };
   return {
     annotations: { locaux, ...(Object.keys(locaux).length ? { niveaux } : {}) },
     donnees: entrees.map(({ cle, valeur: v }) => ({ cle, valeur: v.genre === "part"
@@ -66,9 +67,9 @@ const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof
 
 /**
  * Copie envoyée par un lien, ou le motif du refus. `accordee` : le serveur a contrôlé que l'auteur peut montrer la position.
- * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture. Refaite sur elle-même, elle ne change pas.
+ * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture (`projets` : ceux dont il dépend). Refaite sur elle-même, elle ne change pas.
  */
-export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false }: { readonly accordee: boolean; readonly depot?: boolean }): CopieSansPosition {
+export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[] }): CopieSansPosition {
   const m = lireModelePlanche(brut);
   if (!m) return { ok: false, motif: "illisible" };
   const dossier = lireDossierConsultation(m);
@@ -77,12 +78,13 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
   const nu = copieSansPosition(m, nom, { position, ombres: rubriques.includes("ombres"), texturesServies: true });
   if (!nu.ok) return nu;
   let copie = nu.modele;
+  const situant = texteDuSite(m);
   const ajouts: readonly (readonly [string, Rubrique])[] = [
     ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
     ...(rubriques.includes("capacite") ? [["planche-c3-urbanisme", capaciteDe(m, nu.modele)] as const] : []),
   ];
   for (const [extension, { annotations, donnees }] of ajouts) {
-    const situe = position ? undefined : textesDe([annotations, donnees]).find(texteSitue);
+    const situe = position ? undefined : textesDe([annotations, donnees]).find(situant);
     if (situe !== undefined) return { ok: false, motif: "texte-coordonnees" };
     copie = { ...copie, annotations: { ...copie.annotations!, ...annotations } };
     for (const { cle, valeur } of donnees) {
@@ -93,7 +95,7 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
     }
   }
   if (dossier) {
-    const envoye: DossierConsultation = { revision: dossier.revision, rubriques, ...(position ? { position } : {}), ...(position && depot && dossier.planche ? { planche: dossier.planche } : {}) };
+    const envoye: DossierConsultation = { revision: dossier.revision, rubriques, ...(position ? { position } : {}), ...(position && depot && dossier.planche ? { planche: dossier.planche, projets: projets ?? dossier.projets ?? [] } : {}) };
     const fige = figerDossierConsultation(copie, envoye);
     if (!fige) return { ok: false, motif: "illisible" };
     copie = fige;

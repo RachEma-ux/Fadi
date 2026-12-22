@@ -39,6 +39,8 @@ export interface DossierConsultation {
   readonly position?: true;
   /** Planche d'où vient la position, pour contrôler ce droit ; gardée par le serveur, jamais servie. */
   readonly planche?: string;
+  /** Projets dont ce droit dépend, relevés par le serveur à la création ; jamais servis, jamais pris du navigateur. */
+  readonly projets?: readonly string[];
 }
 export interface AvisSurfaces {
   readonly signataire:string;
@@ -59,6 +61,7 @@ function dossierValide(v:unknown):v is DossierConsultation {
   const d = v as DossierConsultation;
   return identifiant(d.revision) && Array.isArray(d.rubriques) && (d.rubriques.length>0 || d.position===true) &&
     (d.position===undefined || d.position===true) && (d.planche===undefined || (typeof d.planche==="string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.planche))) &&
+    (d.projets===undefined || (Array.isArray(d.projets) && d.projets.length<=1000 && d.projets.every(p=>typeof p==="string" && p.length<=100))) &&
     d.rubriques.every(r=>["surfaces","capacite","ombres"].includes(r)) && new Set(d.rubriques).size===d.rubriques.length;
 }
 export function lireDossierConsultation(m:Modele) {

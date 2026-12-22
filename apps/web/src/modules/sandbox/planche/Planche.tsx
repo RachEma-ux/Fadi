@@ -9442,7 +9442,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const code = e instanceof ErreurConsultation ? e.code : "";
     if (e instanceof ErreurConsultation && code === "position") return e.motif === "texte-coordonnees"
       ? t("planche.consultation.erreur.coordonnees", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" }) : t(e.motif === "image-illisible" ? "planche.consultation.erreur.image" : "planche.consultation.erreur.projetee");
-    if (code === "export-requis" || code === "occupe") return t(code === "occupe" ? "planche.consultation.erreur.occupe" : "planche.consultation.erreur.export");
+    if (code === "occupe") return t("planche.consultation.erreur.occupe");
+    if (e instanceof ErreurConsultation && code === "export-requis") return t(e.motif === "projet" ? "planche.consultation.erreur.export-projet" : e.motif === "planche" ? "planche.consultation.erreur.export-planche" : "planche.consultation.erreur.export");
     return t(code === "unauthorized" || (e instanceof ErreurConsultation && e.statut === 401) ? "planche.consultation.erreur.compte" : code === "reseau" ? "planche.consultation.erreur.reseau" : e instanceof ErreurConsultation && e.statut === 413 ? "planche.consultation.erreur.taille" : code === "limite" ? "planche.consultation.erreur.limite" : "planche.consultation.erreur.serveur");
   };
   useEffect(() => {

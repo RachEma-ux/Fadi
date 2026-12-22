@@ -97,18 +97,36 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(await lire(sans)).toEqual([]);
     await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(fige([], true)), sans]);
     expect(await lire(sans)).toEqual([]);
-    // Position : une Planche du compte, enregistrée.
-    expect((await creer(fige([], true)).expect(403)).body.error).toBe("export-requis");
+    // Position : une Planche du compte, enregistrée avec ce même emplacement et rattachée à un projet qu'il peut exporter.
+    const refus = async (modele: Modele) => { const r = await creer(modele); return { statut: r.status, motif: r.body.motif as string }; };
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "planche" });
     await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele: situe, versionBase: 0, operations: [] });
+    await a.put("/sandbox/planches/p2").send({ nom: "Autre", modele: dessin(), versionBase: 0, operations: [] });
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "projet" });
+    const autre = figerDossierConsultation(situe, { revision: "r1", rubriques: [], position: true, planche: "p2" })!;
+    expect(await refus(autre)).toEqual({ statut: 403, motif: "planche" });
+    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
+    const moi = await id("consult-rubriques@example.com"), lui = await id("consult-proprietaire@example.com");
+    const sien = (await a.post("/projects").send({ code: "P.901", name: "Sien" })).body.id as string, projet = (await b.post("/projects").send({ code: "P.902", name: "Fictif" })).body.id as string;
+    const rattacher = (cle: string, p: string) => pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', 'p1')", [cle, p, moi]);
+    await rattacher("pc-sien", sien);
     const jeton = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
     expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
-    // Rattachée au projet d'un autre, où ce compte est lecteur sans export : ni création, ni lecture.
-    const projet = (await b.post("/projects").send({ name: "Fictif" })).body.id as string;
-    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
-    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-consult', $1, $2, 'planche', 'p1')", [projet, await id("consult-rubriques@example.com")]);
-    expect((await creer(fige([], true))).status).toBe(403);
+    // Rattachée aussi au projet d'un autre, sans export : ni création, ni lecture, même une fois détachée par lui.
+    await rattacher("pc-consult", projet);
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "export" });
     expect(await lire(jeton)).toEqual([]);
-    await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [await id("consult-rubriques@example.com"), projet]);
+    await pool.query("UPDATE projets_contenus SET detache_le = now() WHERE id = 'pc-consult'");
+    expect(await lire(jeton)).toEqual([]);
+    // Droit rendu, lien créé, puis droit retiré et Planche détachée par son auteur : le lien ne montre plus la position.
+    const proprietaire = (u: string) => pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [u, projet]);
+    await proprietaire(moi);
+    const second = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
+    expect(await lire(second)).toEqual(["TEMOIN-LIEU"]);
+    await proprietaire(lui);
+    await a.delete(`/projects/${projet}/contenus/pc-consult`);
+    await pool.query("DELETE FROM projets_contenus WHERE id = 'pc-consult'");
+    expect(await lire(second)).toEqual([]);
     expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
     // Coordonnées écrites : refus à l'auteur, avec l'objet en cause et sans ses nombres.
     const ecrit = await a.post("/sandbox/consultations").send({ nom: "X = 111111,11 Y = 222222,22", modele: dessin(), mesure: true, echeance: null });

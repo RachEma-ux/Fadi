@@ -40,7 +40,7 @@ export function ChoisirDossier({choix,changer}:PartageDossier) {
     </label>)}
     <label className="c3-case"><input type="checkbox" checked={choix.position} data-planche-consultation-position onChange={e=>changer({...choix,position:e.target.checked,
       rubriques:e.target.checked?choix.rubriques:choix.rubriques.filter(r=>r!=="ombres")})}/><span>Inclure la position du site</span></label>
-    <p>Montre à toute personne qui a le lien l’emplacement et le nord du projet, le terrain, la parcelle et les coordonnées écrites. L’étude d’ombres en dépend. Demande le droit d’export.</p>
+    <p>Montre à toute personne qui a le lien l’emplacement et le nord du projet, le terrain, la parcelle et les coordonnées écrites. L’étude d’ombres en dépend. Demande le droit d’export sur chaque projet de la Planche ; ce droit est relu à chaque ouverture du lien.</p>
     <label>Nom de la copie<input value={choix.nom} onChange={e=>changer({...choix,nom:e.target.value})}/></label>
   </section>;
 }

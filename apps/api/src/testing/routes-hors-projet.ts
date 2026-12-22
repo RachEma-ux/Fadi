@@ -26,19 +26,28 @@ export interface RouteHorsProjet {
 /** Colonnes d'un projet qui le nomment. En SQL, elles se lisent sous ces seuls noms, que la garde reconnaît. */
 const ALIAS: Readonly<Record<string, string>> = { code: "projet_code", name: "projet_nom" };
 const IDENTITE = /^identites?DeProjets?$/;
+/** Morceau de requête dont le texte ne se lit pas dans le code. */
+const INCONNU = "\u25a1";
+/** Requête sur une seule forme : sans guillemets ni commentaires, un blanc entre les mots, rien autour des points. */
+const requeteNette = (brut: string): string => brut.replace(/\\?"/g, "").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ").replace(/\\[nrt]/g, " ").replace(/\s+/g, " ").replace(/ ?\. ?/g, ".");
 /** Lectures SQL de la ligne, du code ou du nom d'un projet, hors de leurs noms convenus. */
 export function identitesSql(brut: string): string[] {
-  const sql = brut.replace(/\\?"/g, "");
-  const alias = [...sql.matchAll(/(?:\b(?:FROM|JOIN)|,)\s+(?:ONLY\s+)?(?:public\.)?projects\b(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|JOIN|LEFT|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS)\b)(\w+))?/gi)].map((m) => m[1] ?? "projects");
-  if (!alias.length) return [];
-  const nus = [...sql.matchAll(/(?<!\.)\b(\w+)\.(code|name|\*)(?![\w(])(\s+AS\s+(\w+))?/gi)]
-    .filter((m) => alias.includes(m[1]!) && (m[2] === "*" || m[4] !== ALIAS[m[2]!.toLowerCase()])).map((m) => m[0]);
+  const sql = requeteNette(brut), TABLE = String.raw`(?:ONLY )?(?:\(? ?)?(?:public\.)?projects`;
+  const nus = [...sql.matchAll(/\bTABLE (?:ONLY )?(?:public\.)?projects\b/gi)].map((m) => m[0]);
+  // Une table ou une colonne calculée : la requête ne dit plus ce qu'elle lit.
+  if (/\b(?:SELECT|UPDATE|DELETE|WITH)\b/i.test(sql)) nus.push(...[...sql.matchAll(new RegExp(String.raw`(?:\b(?:FROM|JOIN|TABLE)) (?:ONLY )?(?:public\.)?\w*${INCONNU}\w*`, "gi"))].map((m) => `${m[0]} (table calculée)`));
+  const poses = [...sql.matchAll(new RegExp(String.raw`(?:\b(?:FROM|JOIN)|,) ?${TABLE}\b\)?(?: (?:AS )?(?!(?:ON|WHERE|JOIN|LEFT|RIGHT|FULL|NATURAL|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS|RETURNING|UNION|HAVING|TABLESAMPLE)\b)(\w+)( ?\()?)?`, "gi"))];
+  if (!poses.length) return nus;
+  nus.push(...poses.filter((m) => m[2]).map((m) => `${m[1]} (colonnes renommées)`));
+  const alias = [...new Set(poses.map((m) => m[1] ?? "projects"))], cites = new Set(alias.map((x) => x.toLowerCase()));
+  nus.push(...[...sql.matchAll(new RegExp(String.raw`(?<!\.)\b(\w+)\)?\.(code|name|\*|\w*${INCONNU}\w*)(?![\w(])( AS (\w+))?`, "gi"))]
+    .filter((m) => cites.has(m[1]!.toLowerCase()) && (m[4] === undefined || m[4] !== ALIAS[m[2]!.toLowerCase()])).map((m) => m[0]));
   // La ligne entière, sans nommer ses colonnes : `row_to_json(p)`, `(p).code`, `SELECT p FROM projects p`.
-  const lignes = [...new Set(alias)].flatMap((a) => [...sql.matchAll(new RegExp(`(?<![.\\w'$])${a}\\b(?!\\s*\\.|\\w)`, "g"))]
-    .filter((m) => !/(?:\b(?:FROM|JOIN|INTO|UPDATE)|,)\s+(?:ONLY\s+)?(?:public\.)?(?:projects\s+(?:AS\s+)?)?$/i.test(sql.slice(0, m.index))).map(() => `${a} (ligne entière)`));
+  nus.push(...alias.flatMap((a) => [...sql.matchAll(new RegExp(String.raw`(?<![.\w'$])${a}\b(?!\.|\w)`, "gi"))]
+    .filter((m) => !new RegExp(String.raw`(?:\b(?:FROM|JOIN|INTO|UPDATE)|,) ?(?:ONLY )?(?:\(? ?)?(?:public\.)?(?:projects\)? (?:AS )?)?$`, "i").test(sql.slice(0, m.index))).map(() => `${a} (ligne entière)`)));
   // Sans préfixe, la colonne ne dit pas de quelle table elle vient : à écrire avec son alias.
-  const liste = /\bSELECT\s+([\s\S]*?)\bFROM\s+(?:public\.)?projects\b/i.exec(sql)?.[1] ?? "";
-  return [...nus, ...lignes, ...[...liste.matchAll(/(?<![.\w])(?:code|name|\*)(?![\w.(])/gi)].map((m) => `${m[0]} (sans alias)`)];
+  const liste = new RegExp(String.raw`\bSELECT (.*?)\bFROM ${TABLE}\b`, "i").exec(sql)?.[1] ?? "";
+  return [...nus, ...[...liste.matchAll(new RegExp(String.raw`(?<![.\w])(?:code|name|\*|${INCONNU})(?![\w.(])`, "gi"))].map((m) => `${m[0]} (sans alias)`)];
 }
 
 /** `gardes` : préfixes dont une garde relit déjà toutes les réponses. `remplacer` : texte d'un fichier, pour essayer la garde. */
@@ -99,6 +108,23 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
     return noms;
   };
 
+  const somme = (n: ts.Node | undefined): n is ts.BinaryExpression => !!n && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken;
+  /** Texte d'une requête, ses morceaux mis bout à bout : constantes suivies, choix écrits à la suite ; le reste est `INCONNU`. */
+  const texteSql = (n: ts.Node, profondeur = 0): string => {
+    if (profondeur > 12) return INCONNU;
+    const lire = (m: ts.Node) => texteSql(m, profondeur + 1);
+    if (ts.isStringLiteralLike(n)) return n.text;
+    if (ts.isTemplateExpression(n)) return n.head.text + n.templateSpans.map((s) => lire(s.expression) + s.literal.text).join("");
+    if (somme(n)) return lire(n.left) + lire(n.right);
+    if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n)) return lire(n.expression);
+    if (ts.isConditionalExpression(n)) return `${lire(n.whenTrue)} ${lire(n.whenFalse)}`;
+    if (ts.isIdentifier(n)) {
+      const d = symbole(n)?.valueDeclaration;
+      if (d && ts.isVariableDeclaration(d) && d.initializer && ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) return lire(d.initializer);
+    }
+    return INCONNU;
+  };
+
   /** Lectures nues dans la route et tout ce qu'elle appelle. */
   const identitesNues = (n: ts.Node, vus: Set<ts.Node>): string[] => {
     const nus: string[] = [], noter = (m: ts.Node, quoi: string) => nus.push(`${m.getSourceFile().fileName.split("/src/")[1]} : ${quoi}`);
@@ -127,7 +153,7 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
       if (ts.isTypeNode(m) || /\/src\/(?:db\/schema|lib\/owned-project)\.ts$/.test(m.getSourceFile().fileName)) return;
       if (sortEntiere(m) && !relue(m)) noter(m, `${m.getText().slice(0, 60)} (ligne entière)`);
       if (ts.isElementAccessExpression(m) && ts.isStringLiteralLike(m.argumentExpression) && Object.values(ALIAS).includes(m.argumentExpression.text) && !relue(m)) noter(m, m.getText());
-      if (ts.isStringLiteralLike(m) || ts.isTemplateExpression(m)) for (const x of identitesSql(m.getText())) noter(m, x);
+      if ((ts.isStringLiteralLike(m) || ts.isTemplateExpression(m) || somme(m)) && !somme(m.parent)) for (const x of identitesSql(texteSql(m))) noter(m, x);
       if ((ts.isPropertyAccessExpression(m) || ts.isElementAccessExpression(m)) && projetEntier(types.getTypeAtLocation(m.expression)) && !relue(m)) {
         const cle = ts.isPropertyAccessExpression(m) ? m.name.text : ts.isStringLiteralLike(m.argumentExpression) ? m.argumentExpression.text : null;
         if (cle !== null && cle in ALIAS && !(ts.isIdentifier(m.expression) && m.expression.text === "projects")) noter(m, m.getText());

@@ -13,7 +13,7 @@
 import type { NextFunction, Request, Response } from "express";
 import type { QueryResultRow } from "pg";
 import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS, type RapportEconomique, type RapportSite } from "@parcours/domain-model";
-import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
+import { coupleEcritPresDe, imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
@@ -72,14 +72,8 @@ const enDegresProches = (x: number, y: number, connues: readonly Origine[]): boo
   && [[x, y], [y, x]].some(([a, b]) => Math.abs(a! - o[0]) < GEOGRAPHIQUE && Math.abs(b! - o[1]) < GEOGRAPHIQUE));
 /** Nombre à six ou sept chiffres, seul ou par milliers, ou nombre à quatre décimales au moins. Un prix ou une surface n'en est pas. */
 const NOMBRE_ECRIT = /(?<![\w.,-])[-−+]?(\d{1,3}(?:[ '’\u00a0\u202f]\d{3}){1,2}|\d{1,3}(?=[.,]\d{4})|\d{5,7})([.,]\d+)?(?![\w-])(?!\s*(?:m[²³23]|ha\b|kg\b|DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|%))/gi;
-/** Deux nombres à virgule qui se suivent, chacun à deux décimales au moins : un couple en degrés, s'il tombe sur le terrain. */
-const COUPLE_ECRIT = /(?<![\w.,])(?=[-−+]?(\d{1,3}[.,]\d{2,})\s*°?\s*(?:[NSEOW]\b)?\s*(?:[,;/|]|et\b|and\b)?\s*\p{L}{0,9}\.?\s*[:=]?\s*[-−+]?(\d{1,3}[.,]\d{2,})(?![\d]))/giu;
-function coupleDuTerrain(t: string, connues: readonly Origine[]): boolean {
-  const axes = connues.filter(enDegres).map(([a, b]): Origine => [Math.abs(a), Math.abs(b)]);
-  return axes.length > 0 && [...t.matchAll(COUPLE_ECRIT)].some((m) => enDegresProches(Number(m[1]!.replace(",", ".")), Number(m[2]!.replace(",", ".")), axes));
-}
 function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
-  if (coupleDuTerrain(t, connues)) return true;
+  if (coupleEcritPresDe(t, connues.filter(enDegres))) return true;
   if (!connues.length || !/\d{3}/.test(t)) return false;
   return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
     const n = Number(m[1]!.replace(/\D/g, "") + (m[2] ?? "").replace(",", "."));
@@ -227,6 +221,18 @@ interface Borne { x: unknown; y: unknown; crs?: unknown }
 interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[]; geographique: { latitude?: unknown; longitude?: unknown } | null }
 const enNombre = (v: unknown): number => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(",", ".")));
 
+interface PointDuProjet { readonly crs: unknown; readonly point: Origine }
+/** Origine et bornes d'un projet, dans leur système. */
+const pointsDe = (l: Lecture): PointDuProjet[] => [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
+    const x = enNombre(q?.x), y = enNombre(q?.y);
+    return q && Number.isFinite(x) && Number.isFinite(y) ? [{ crs: q.crs, point: [x, y] as Origine }] : [];
+  });
+/** Les mêmes en degrés, avec le point déclaré à l'étape 01. */
+async function degresDuProjet(l: Lecture, points: readonly PointDuProjet[]): Promise<Origine[]> {
+  const declare: Origine = [enNombre(l.geographique?.longitude), enNombre(l.geographique?.latitude)];
+  return [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
+}
+
 /** Droit du compte et repères du projet ; `null` : projet inconnu, la route répond. */
 async function lire(projet: string, compte: string): Promise<{ voit: boolean; origines: Origine[] } | null> {
   const r = await pool.query<Lecture>(
@@ -239,19 +245,41 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
       WHERE p.id = $1`, [projet, compte]);
   const l = r.rows[0];
   if (!l) return null;
-  const points = [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
-    const x = enNombre(q?.x), y = enNombre(q?.y);
-    return q && Number.isFinite(x) && Number.isFinite(y) ? [{ crs: q.crs, point: [x, y] as Origine }] : [];
-  });
-  const origines = points.map((q) => q.point);
+  const points = pointsDe(l), projetees = points.map((q) => q.point);
   // Qui voit la position reçoit la réponse d'origine : rien d'autre à chercher pour lui.
-  if (l.voit) return { voit: true, origines };
-  // Les mêmes, en degrés, à la suite, avec le point déclaré à l'étape 01 : une carte ou un nom peut les porter.
-  const declare: Origine = [enNombre(l.geographique?.longitude), enNombre(l.geographique?.latitude)];
-  const degres = [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
-  if (points.length && !degres.length) degres.push(DEGRES_INCONNUS);
-  return { voit: l.voit, origines: [...origines, ...degres] };
+  if (l.voit) return { voit: true, origines: projetees };
+  // Les degrés à la suite : une carte ou un nom peut les porter.
+  const degres = await degresDuProjet(l, points);
+  if (projetees.length && !degres.length) degres.push(DEGRES_INCONNUS);
+  return { voit: false, origines: [...projetees, ...degres] };
 }
+
+/** Projets dont ce compte voit la position, parmi `cites`. */
+export const projetsOuverts = (compte: string, cites: readonly string[]): Promise<ReadonlySet<string>> => ouvertsA(compte, new Set(cites));
+
+/** Au-delà de cette distance (m), deux points projetés ne désignent pas le même site. */
+const MEME_SITE = 2_000;
+/** Projets dont ce compte voit la position et dont le site est à l'un de ces points. Un projet qu'il ne voit pas n'est jamais comparé. */
+export async function projetsAuSite(compte: string, points: readonly { readonly crs: unknown; readonly point: Origine }[]): Promise<string[]> {
+  if (!points.length) return [];
+  const r = await pool.query<Lecture & { id: string }>(
+    `SELECT p.id, true AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs, p.site_observations -> 'geographic' AS geographique,
+            ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
+       FROM projects p
+       LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $1
+       LEFT JOIN atelier_site s ON s.project_id = p.id
+      WHERE p.owner_id = $1 OR a.role = 'editeur' OR a.can_export`, [compte]);
+  const degres = [...points.filter((q) => q.crs === EN_DEGRES).map((q) => q.point), ...await degresDe(points.filter((q) => q.crs !== EN_DEGRES))];
+  const projetes = points.filter((q) => q.crs !== EN_DEGRES).map((q) => q.point);
+  const proches: string[] = [];
+  for (const l of r.rows) {
+    const site = pointsDe(l), enDegresDuSite = await degresDuProjet(l, site);
+    if (degres.some(([x, y]) => enDegresProches(x, y, enDegresDuSite)) || projetes.some(([x, y]) => site.some(({ point: [a, b] }) => Math.hypot(x - a, y - b) < MEME_SITE))) proches.push(l.id);
+  }
+  return proches;
+}
+/** Système d'un point donné en longitude et latitude. */
+export const EN_DEGRES = "degrés";
 
 /** Repères du projet tels que la garde les emploie : une même réponse, relue ici, rend la même copie. */
 export const originesDuProjet = async (projet: string, compte: string): Promise<readonly Origine[]> => (await lire(projet, compte))?.origines ?? [];
@@ -403,10 +431,13 @@ function copieEnTexte(v: string): boolean {
   try { return typeof JSON.parse(v) === "object"; } catch { return false; }
 }
 
-/** `connues` : origines du projet, où un couple de degrés écrit court se reconnaît. */
-const sansTexteSitue = <T>(v: T, connues: readonly Origine[]): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null, POSITION_MASQUEE, connues))
-  : Array.isArray(v) ? v.map((x) => sansTexteSitue(x, connues))
-    : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x, connues)])) : v) as T;
+/** Nombre qui dit un lieu par son seul nom. */
+const AXE = /^(?:lat|lon|lng|long|latitude|longitude|easting|northing)$/i;
+/** `connues` : origines du projet, où un couple de degrés écrit court, ou un nombre seul, se reconnaît. */
+const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null, POSITION_MASQUEE, connues))
+  : estNombre(v) ? (AXE.test(cle) || (!QUANTITES.test(cle) && demiCoordonnee(v, connues)) || degresEcrits(v, decimalesDe(v), connues) ? null : v)
+    : Array.isArray(v) ? (v.length < 4 && v.length > 1 && v.every(estNombre) && enDegresProches(v[0], v[1], connues) ? null : v.map((x) => sansTexteSitue(x, connues, cle)))
+      : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x, connues, k)])) : v) as T;
 
 /** Champs d'une publication servis à côté de son rapport : des références seulement. Tout autre champ est retiré. */
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
