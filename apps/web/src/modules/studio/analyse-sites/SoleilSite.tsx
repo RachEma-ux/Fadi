@@ -185,6 +185,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
             <figcaption>{M.legendeDiagramme}</figcaption>
           </figure>
         ) : <p role="status">{motifNonEvalue}</p>}
+        {journee && !position && <p role="status" className="as-soleil-sans-point">{M.instantNonEvalue}</p>}
         {position && position.hauteur <= 0 && <p>{M.sousHorizon}</p>}
         {heure && (
           <dl className="as-soleil-resume">
