@@ -41,6 +41,14 @@ rapport de cette publication porte déjà les cartes du récit citant un diagram
 - DB-3 `analyse-sites-publications.test.ts` : diagramme publié réel cité par une publication ; zone changée, couche
   d'une source suspendue, version de la couche retirée, à la proposition, à l'approbation, au K5 et au Portfolio.
 
+## Zone du diagramme et zone de l'étude (22.12.2026)
+
+- À la publication, un diagramme cité dont la zone n'est pas la zone d'étude retenue est refusé (422
+  `recit_reference_unavailable`, motif `zone_divergente` : « Ce diagramme couvre une autre zone que l’étude. »). Seul
+  l'identifiant est comparé, pas la révision. Contrôle fait après la relecture, puis dans la transaction.
+- Sans zone d'étude retenue (aucune, ou contour estimé du site), rien n'est comparé.
+- `studio05-recit-relecture.test.ts` (sans base), `livrer-client.test.ts`, et DB-3 `analyse-sites-publications.test.ts`.
+
 ## Reste (backlog GDE)
 
 - Adresse directe vers un diagramme dans GeoData (« Ouvrir dans GeoData » mène à /geodata).

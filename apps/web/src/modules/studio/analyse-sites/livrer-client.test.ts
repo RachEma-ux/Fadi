@@ -3,9 +3,9 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
+  messageRefus, projetAffiche, projetsModifiables, remiseCourante, texteCarteRefusee, titreAffiche,
 } from "./livrer-client";
-import { MESSAGES_RECIT } from "./messages-recit";
+import { MESSAGES_RECIT, MOTIFS_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
 
 const E = "a".repeat(64);
@@ -93,7 +93,20 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(messageRefus("transmission_pending")).toBe(MESSAGES_LIVRER.refusRemiseVivante);
     expect(messageRefus("inconnu")).toBe(MESSAGES_LIVRER.refusGenerique);
     expect(cartesRefusees({ cartes: [{ carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" }, { carte: 3 }] }))
-      .toEqual([{ carte: "c2", motif: "resultat_non_enregistre" }]);
+      .toEqual([{ carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" }]);
+  });
+
+  it("dit en clair qu'un diagramme couvre une autre zone que l'étude ; un motif sans message garde son code", () => {
+    const refus = (genre: string, motif: string) => texteCarteRefusee(cartesRefusees({ cartes: [{ carte: "c1", genre, motif }] })[0]!);
+    expect(refus("diagramme", "zone_divergente")).toBe("Ce diagramme couvre une autre zone que l’étude.");
+    expect((dico as Record<string, string>)["Ce diagramme couvre une autre zone que l’étude."]).toBe("This diagram covers a different area from the study.");
+    expect(refus("situation", "zone_divergente")).toBe(MOTIFS_RECIT.zone_divergente);
+    expect(refus("resultat", "zone_divergente")).toBe(MOTIFS_RECIT.zone_divergente);
+    expect(refus("diagramme", "actualisation_requise")).toBe(MOTIFS_RECIT.actualisation_requise);
+    expect(refus("diagramme", "non_publie")).toBe(MOTIFS_RECIT.non_publie);
+    expect(refus("resultat", "resultat_non_enregistre")).toBeNull();
+    expect(refus("resultat", "preuve_alteree")).toBeNull();
+    expect(refus("diagramme", "toString")).toBeNull();
   });
 
   it("exporte un HTML autonome, échappé, sans ressource externe, avec la mention « ce n’est pas une remise »", () => {

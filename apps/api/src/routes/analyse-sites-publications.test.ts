@@ -599,6 +599,21 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const pa = await projet(a.client, "P.156");
     const recit = [{ format: "studio05-recit/2", id: "c-diagramme", titre: "Plan", legende: "Texte de l'auteur.",
       mode: "Territorial / SIG", vue: "Plan 2D", reference: { genre: "diagramme", diagramme: reference } }];
+    // Une étude dont la zone retenue n'est pas celle du diagramme : refus, avec la carte et son motif.
+    const site = await a.client.post("/sites/api/sites").send({ fiche: { nom: "Site P.156" }, parcelle: {
+      vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]], crs: "EPSG:26191", units: "m", officialArea: 180 } });
+    const autreZone = await a.client.post("/geodata/api/zones").send({ nature: "zone", nom: "Autre zone", provenance: "dessin",
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.01, 2], [1.01, 2.01], [1, 2.01], [1, 2]]] } });
+    expect([site.status, autreZone.status]).toEqual([201, 201]);
+    const ailleurs = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Étude d'une autre zone"), recit }, sources: [],
+      selectionContexte: { site: { id: site.body.id, revision: String(site.body.revision) },
+        zones: [{ role: "zone-etude", zone: { id: autreZone.body.id, revision: String(autreZone.body.revision) } }] } });
+    expect(ailleurs.status).toBe(201);
+    expect((await a.client.put(`${etudes}/${ailleurs.body.id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const horsZone = await a.client.post(`${etudes}/${ailleurs.body.id}/publications`).send(demande(1));
+    expect([horsZone.status, horsZone.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    expect(horsZone.body.cartes).toEqual([{ carte: "c-diagramme", genre: "diagramme", motif: "zone_divergente" }]);
+    // Sans zone d'étude retenue, rien n'est comparé : la publication est acceptée.
     const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Étude P.156"), recit }, sources: [] });
     expect(cree.status).toBe(201);
     const id = String(cree.body.id);

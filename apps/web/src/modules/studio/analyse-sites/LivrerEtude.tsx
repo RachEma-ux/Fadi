@@ -11,8 +11,8 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
-  type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  messageRefus, projetAffiche, projetsModifiables, remiseCourante, texteCarteRefusee, titreAffiche,
+  type CarteRefusee, type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { MESSAGES_LIVRER as M } from "./messages";
 import "./livrer-etude.css";
@@ -63,7 +63,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [enCours, setEnCours] = useState(false);
   const [statut, setStatut] = useState("");
   type Zone = "projet" | "publier" | "publications" | "destinataires";
-  const [refus, setRefus] = useState<{ zone: Zone; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
+  const [refus, setRefus] = useState<{ zone: Zone; message: string; cartes: CarteRefusee[] } | null>(null);
   const [statutZone, setStatutZone] = useState<Zone>("publier");
   const [vue, setVue] = useState<PublicationLue | null>(null);
   const [impression, setImpression] = useState(false);
@@ -174,7 +174,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         <div role="alert" className="as-refus">
           <p>{refus.message}</p>
           {refus.cartes.length > 0 && (
-            <ul>{refus.cartes.map((c) => <li key={c.carte}>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></li>)}</ul>
+            <ul>{refus.cartes.map((c) => <li key={c.carte}>{M.carteRefusee} <code>{c.carte}</code> · {texteCarteRefusee(c) ?? <code>{c.motif}</code>}</li>)}</ul>
           )}
         </div>
       )}

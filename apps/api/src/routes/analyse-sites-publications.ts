@@ -54,14 +54,14 @@ import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
-  type RevisionEtude,
+  type RevisionEtude, type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
-import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
+import { confirmerRecit05, diagrammesCitesLisibles, refusAvecZoneEtude, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
@@ -219,12 +219,16 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
      WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, utilisateur, saisie.revision]);
   if (pre && pre.projet_id !== null) {
     let cartes: CarteRecit[] | null = null;
+    let retenue: SelectionContexteStudio05 | null = null;
     try {
-      cartes = recitCitable(lireConfigurationStockee(pre.configuration).configuration);
+      const { configuration } = lireConfigurationStockee(pre.configuration);
+      retenue = selectionDeConfiguration(configuration);
+      cartes = recitCitable(configuration);
     } catch {
       // Configuration illisible : refusée dans la transaction, avec son propre code.
     }
-    const indisponibles = cartes ? await relireRecit05(utilisateur, id, cartes) : [];
+    // Un diagramme cité doit aussi porter sur la zone d'étude retenue par cette révision.
+    const indisponibles = cartes ? refusAvecZoneEtude(await relireRecit05(utilisateur, id, cartes), cartes, retenue) : [];
     if (indisponibles.length > 0) {
       return erreur(res, 422, "recit_reference_unavailable", MESSAGES_PUBLICATION.recit_reference_unavailable, { cartes: indisponibles });
     }
@@ -261,7 +265,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     }
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
     const cartes = recitCitable(configuration);
-    const changees = await confirmerRecit05(ex, utilisateur, id, cartes);
+    const changees = refusAvecZoneEtude(await confirmerRecit05(ex, utilisateur, id, cartes), cartes, selection);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources },

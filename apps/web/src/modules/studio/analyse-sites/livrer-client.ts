@@ -6,7 +6,7 @@
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
 import { MESSAGES_LIVRER as M } from "./messages";
-import { MESSAGES_RECIT } from "./messages-recit";
+import { MESSAGES_RECIT, MOTIFS_RECIT, type MotifRecit } from "./messages-recit";
 
 export interface Rattachement {
   /** Projet nommé seulement si le compte le lit encore ; une étude peut être rattachée à un projet masqué. */
@@ -167,10 +167,23 @@ export function messageRefus(code: string): string {
   return messages[code] ?? M.refusGenerique;
 }
 
+export interface CarteRefusee { readonly carte: string; readonly genre: string; readonly motif: string }
+
 /** Motifs des cartes du récit qui ne se relisent pas (422 recit_reference_unavailable). */
-export function cartesRefusees(corps: unknown): { carte: string; motif: string }[] {
+export function cartesRefusees(corps: unknown): CarteRefusee[] {
   const liste = objet(corps) && Array.isArray(corps.cartes) ? corps.cartes : [];
-  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif) ? [{ carte: c.carte, motif: c.motif }] : []);
+  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif)
+    ? [{ carte: c.carte, genre: texte(c.genre) ? c.genre : "", motif: c.motif }] : []);
+}
+
+/**
+ * Motif en clair d'une carte refusée ; `null` si aucun message ne lui convient (l'écran garde alors le code). Les
+ * messages du récit parlent du diagramme : pour un autre genre, seule la zone changée est dite.
+ */
+export function texteCarteRefusee({ genre, motif }: CarteRefusee): string | null {
+  if (genre !== "diagramme") return motif === "zone_divergente" ? MOTIFS_RECIT.zone_divergente : null;
+  if (motif === "zone_divergente") return M.diagrammeAutreZone;
+  return Object.hasOwn(MOTIFS_RECIT, motif) ? MOTIFS_RECIT[motif as MotifRecit] : null;
 }
 
 const ECHAPPEMENTS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
