@@ -21,6 +21,7 @@ import { db } from "../db/client.js";
 import { projects, stepFiles } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projectOr404, type ProjectNeed } from "../lib/owned-project.js";
+import { lockProject } from "../lib/step-rows.js";
 import { parcoursStepDefinition } from "../data/parcours.js";
 import { envoyerFichier, rangerFichier } from "../lib/stockage-objet/index.js";
 
@@ -92,6 +93,7 @@ stepFilesRouter.post("/", raw({ type: () => true, limit: STEP_FILE_LIMIT }), asy
   const range = await rangerFichier("step_files", content, type);
   const row = { id: randomUUID(), projectId: scope.projectId, stepNumber: scope.stepNumber, name, type, size: content.length, content: range.content, objetCle: range.objetCle, empreinte: range.sha256, addedAt: new Date() };
   await db.transaction(async (tx) => {
+    await lockProject(tx, scope.projectId);
     await tx.insert(stepFiles).values(row);
     await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, scope.projectId));
   });

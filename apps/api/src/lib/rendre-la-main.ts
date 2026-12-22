@@ -41,6 +41,12 @@ export const verrouOccupe = (err: unknown): boolean => {
   return e?.code === "55P03" || e?.cause?.code === "55P03";
 };
 
+/** Aucune connexion à la base ne s'est libérée à temps (`connectionTimeoutMillis`) : pg ne donne pas de code, seulement ce texte. */
+export const connexionsEpuisees = (err: unknown): boolean => {
+  const e = err as { message?: unknown; cause?: { message?: unknown } } | null;
+  return [e?.message, e?.cause?.message].includes("timeout exceeded when trying to connect");
+};
+
 const enCours = new Map<string, Promise<void>>();
 
 /** Un travail à la fois par clé, dans l'ordre des demandes ; un échec laisse passer le suivant. */
