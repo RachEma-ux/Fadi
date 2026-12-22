@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   PLACEMENT_DEFAUT, analyserBoite, apercuAssemblageBois, assemblagesBois, assemblerBois, contexte, copier, csvAssemblagesBois, csvDebit, csvDebitPanneaux, listeAssemblagesBois, listeDebit, listeDebitPanneaux, tourillonsAPrevoir, couperParProfil, deplacer, deplacerSommets, effacerEntites, estSolide, exporterIfc,
   maillageDuSolide, modeleVide, modifierAssemblageBois, partsAssemblages, percerPanneauBois, poserPanneau, poserPiece, retirerAssemblageBois,
-  suivreSuppressionBois, transformer, verrouillerOccurrences, volume, type AdaptateurBooleens, type Id, type Modele, type ParametresAssemblageBois, type SectionProfil, type TypeAssemblageBois,
+  suivreSuppressionBois, transformer, verrouillerOccurrences, volume, rendreUnique, MOTIFS_ASSEMBLAGE_BOIS, type AdaptateurBooleens, type Id, type Modele, type ParametresAssemblageBois, type SectionProfil, type TypeAssemblageBois,
 } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 
@@ -351,5 +351,143 @@ describe("Débit des assemblages (F08.10)", () => {
     expect(exporterIfc(q.modele, "Essai", new Date(0)).contenu).not.toMatch(boutTenon);
     expect(exporterIfc(deux, "Essai", new Date(0)).contenu).toMatch(boutTenon);
     expect(V(deux, t)).toBeCloseTo(0.6 * 0.04 * 0.06 + 2 * 0.012 * 0.048 * 0.04, mm3);
+  });
+});
+
+describe("Relecture du 22.12.2026 : pièces toujours solides, copies séparées, bornes (F08.10)", () => {
+  /** Accepté : les deux pièces sont des solides, ne se pénètrent pas, se modifient, puis retrouvent leur matière. */
+  const suivi = (m: Modele, a: Id, b: Id, type: TypeAssemblageBois, p: ParametresAssemblageBois, q: ParametresAssemblageBois) => {
+    const r = poser(m, a, b, type, p);
+    expect(estSolide(r.modele, a) && estSolide(r.modele, b)).toBe(true);
+    expect(commun(r.modele, a, b)).toBeLessThan(1e-8);
+    const modifie = ok(modifierAssemblageBois(r.modele, r.id, q, moteur));
+    const sans = ok(retirerAssemblageBois(modifie.modele, r.id, moteur)).modele;
+    expect(V(sans, a)).toBeCloseTo(V(m, a), 12);
+    expect(V(sans, b)).toBeCloseTo(V(m, b), 12);
+    return r;
+  };
+  const refuse = (m: Modele, a: Id, b: Id, type: TypeAssemblageBois, p: ParametresAssemblageBois) => {
+    const r = assemblerBois(m, a, b, type, p, moteur);
+    return r.ok ? "ok" : { motif: r.motif, mm: r.mesure === undefined ? null : Math.round(r.mesure * 1e7) / 1e4 };
+  };
+
+  it("P1 : tenon à un seul épaulement, ou sans épaulement, accepté, solide, modifiable et retirable", () => {
+    const { m, t, p } = cadre();
+    // Section 40 × 60 : un épaulement en largeur (décalage au ras), puis aucun en épaisseur, puis aucun du tout.
+    const un = suivi(m, t, p, "tenon", { ...TENON, decalage: 0.006 }, { ...TENON, decalage: 0.006, longueur: 0.03 });
+    expect(V(un.modele, t) - V(m, t)).toBeCloseTo(0.012 * 0.048 * 0.04, mm3);
+    suivi(m, t, p, "tenon", { ...TENON, epaisseur: 0.04 }, TENON);
+    const plein = { ...TENON, epaisseur: 0.04, largeur: 0.06, longueur: 0.02 };
+    const nu = suivi(m, t, p, "tenon", plein, { ...plein, longueur: 0.03 });
+    expect(V(nu.modele, t)).toBeCloseTo(0.04 * 0.06 * 0.62, mm3);
+  });
+
+  it("P1 : tout usinage accepté laisse deux solides ; sinon refus nommé avec le bois restant", () => {
+    const { m, t, p } = cadre();
+    expect(refuse(m, t, p, "tenon", { ...TENON, largeur: 0.0599 })).toEqual({ motif: "mince", mm: 0.05 });
+    // Mortaise au ras du côté du montant : il ne resterait aucun bois.
+    expect(refuse(m, t, p, "tenon", { ...TENON, epaisseur: 0.04, jeu: 0.01 })).toEqual({ motif: "mince", mm: 0 });
+    const a18 = angle(0.02, 0.018);
+    expect(refuse(a18.m, a18.p2, a18.p1, "tourillons", { ...TOUR, diametre: 0.018 })).toEqual({ motif: "mince", mm: 0 });
+    expect(refuse(a18.m, a18.p2, a18.p1, "tourillons", { ...TOUR, diametre: 0.0179 })).toEqual({ motif: "mince", mm: 0.05 });
+    suivi(a18.m, a18.p2, a18.p1, "tourillons", { ...TOUR, diametre: 0.017 }, TOUR);
+    // Queues : pied de queue, bois entre deux logements, bois au bord.
+    const t10 = Math.tan((10 * Math.PI) / 180);
+    expect(refuse(a18.m, a18.p2, a18.p1, "aronde", { ...QUEUES, largeur: 0.04 * t10 + 0.0001 })).toEqual({ motif: "mince", mm: 0.1 });
+    expect(refuse(a18.m, a18.p2, a18.p1, "aronde", { ...QUEUES, jeu: 0, largeur: 0.0999 })).toEqual({ motif: "mince", mm: 0.05 });
+    expect(refuse(a18.m, a18.p2, a18.p1, "tenon", { epaisseur: 0.018, largeur: 0.1, longueur: 0.0189, decalage: 0, jeu: 0, fond: 0.00105 })).toEqual({ motif: "mince", mm: 0 });
+    // Balayage : jamais d'assemblage accepté qui ne se relise pas.
+    for (const e of [0.0002, 0.0005, 0.001, 0.002]) for (const l of [0.06 - 2 * e - 0.0004, 0.06 - 4 * e - 0.0004]) {
+      const r = assemblerBois(m, t, p, "tenon", { ...TENON, largeur: l }, moteur);
+      if (r.ok) ok(retirerAssemblageBois(r.modele, r.id, moteur));
+      else expect(["mince", "solide"]).toContain(r.motif);
+    }
+    expect(MOTIFS_ASSEMBLAGE_BOIS.mince).toContain("{mesure}");
+  });
+
+  it("P1 : balayage de cotes limites, sur les quatre types et en pose tournée : accepté veut dire solide et retirable", () => {
+    const c = Math.cos(0.3), q = Math.sin(0.3);
+    const tourne = (m: Modele, ids: Id[]) => transformer(m, ids, [c, -q, 0, 1.234, q, c, 0, 5.678, 0, 0, 1, 0.9, 0, 0, 0, 1]).modele;
+    const k = cadre(), x = croix(), n = angle();
+    const bases = [[k.m, k.t, k.p], [x.m, x.a, x.b], [n.m, n.p2, n.p1]] as const;
+    const fines = [0, 0.00005, 0.00011, 0.0002, 0.001];
+    let acceptes = 0;
+    const essayer = (i: 0 | 1 | 2, type: TypeAssemblageBois, p: ParametresAssemblageBois) => {
+      for (const m of [bases[i][0], tourne(bases[i][0], [bases[i][1], bases[i][2]])]) {
+        const [, a, b] = bases[i];
+        const r = assemblerBois(m, a, b, type, p, moteur);
+        if (!r.ok) { expect(r.motif, JSON.stringify(p)).not.toMatch(/geometrie|section/); continue; }
+        acceptes++;
+        expect(commun(r.modele, a, b), JSON.stringify(p)).toBeLessThan(2e-8);
+        const sans = ok(retirerAssemblageBois(r.modele, r.id, moteur)).modele;
+        expect(V(sans, a)).toBeCloseTo(V(m, a), 9);
+      }
+    };
+    for (const e of fines) {
+      for (const l of [0.02, 0.06]) for (const jeu of [0, 0.0002]) essayer(0, "tenon", { epaisseur: 0.04 - 2 * e, largeur: l - 2 * e, longueur: 0.03, decalage: 0, jeu, fond: 0 });
+      essayer(0, "tenon", { ...TENON, longueur: 0.059 - e, fond: 0.001 });
+      essayer(0, "tourillons", { nombre: 1, diametre: 0.04 - 2 * e, longueur: 0.05, profondeur: 0.025, entraxe: null, fond: 0 });
+      essayer(1, "mi-bois", { profondeur: 0.02 + e, jeu: e });
+      essayer(1, "mi-bois", { profondeur: 0.04 - e, jeu: 0 });
+      essayer(2, "tourillons", { ...TOUR, diametre: 0.018 - 2 * e });
+      essayer(2, "tourillons", { ...TOUR, entraxe: 0.008 + e });
+      essayer(2, "aronde", { ...QUEUES, largeur: 0.1 - 0.0003 - 2 * e });
+      essayer(2, "aronde", { ...QUEUES, largeur: 0.04 * Math.tan((10 * Math.PI) / 180) + e });
+    }
+    expect(acceptes).toBeGreaterThan(40);
+  }, 30_000);
+
+  it("P2-1 : une copie rendue unique a son propre assemblage : modifier ou retirer l'un ne change pas l'autre", () => {
+    const { m, t, p } = cadre();
+    const r = poser(m, t, p, "tenon", TENON);
+    const c = copier(r.modele, [t, p], v3(0, 3, 0));
+    const [t2, p2] = [t, p].map((o) => Object.values(c.modele.racine.occurrences).find((x) => x.id !== o && x.definition === c.modele.racine.occurrences[o]!.definition)!.id) as [Id, Id];
+    const u = rendreUnique(rendreUnique(c.modele, t2).modele, p2).modele;
+    const l = assemblagesBois(u);
+    expect(l.map((x) => [x.nombre, x.seules, x.deplace])).toEqual([[1, 0, false], [1, 0, false]]);
+    expect(new Set(l.map((x) => x.id)).size).toBe(2);
+    expect(l[0]!.id).toBe(r.id);
+    const court = ok(modifierAssemblageBois(u, l[0]!.id, { ...TENON, longueur: 0.02 }, moteur)).modele;
+    expect(V(court, t2)).toBe(V(u, t2));
+    expect(V(court, p2)).toBe(V(u, p2));
+    expect(V(court, t)).toBeLessThan(V(u, t));
+    const autre = ok(modifierAssemblageBois(court, l[1]!.id, { ...TENON, longueur: 0.03 }, moteur)).modele;
+    expect(V(autre, t)).toBe(V(court, t));
+    expect(assemblagesBois(autre).map((x) => x.parametres["longueur"])).toEqual([0.02, 0.03]);
+    const sans = ok(retirerAssemblageBois(autre, l[1]!.id, moteur)).modele;
+    expect(assemblagesBois(sans)).toHaveLength(1);
+    expect(V(sans, t)).toBe(V(court, t));
+    // Supprimer une pièce de la copie ne touche que la copie.
+    const suite = suivreSuppressionBois(u, effacerEntites(u, [t2]).modele, moteur);
+    expect(suite.retires).toHaveLength(1);
+    expect(V(suite.modele, p2)).toBeCloseTo(V(m, p), 12);
+    expect(V(suite.modele, p)).toBe(V(u, p));
+    // Une seule des deux pièces unique : le montant reste partagé, les deux paires changent ensemble et restent ajustées.
+    const demi = rendreUnique(c.modele, t2).modele;
+    const [seul] = assemblagesBois(demi);
+    const d = ok(modifierAssemblageBois(demi, seul!.id, { ...TENON, longueur: 0.02 }, moteur)).modele;
+    expect(V(d, t2)).toBeCloseTo(V(d, t), 12);
+  });
+
+  it("P2-2 : un tenon posé sur un tenon existant est refusé ; les pièces ne se pénètrent jamais", () => {
+    const { m, t, p } = cadre();
+    // La traverse porte déjà un tenon ; une pièce posée contre ce même bout le contiendrait.
+    const un = poser(m, t, p, "tenon", TENON).modele;
+    const x = poserPiece(un, { a: v3(0.03, 0, 0.45), b: v3(-0.5, 0, 0.45) }, rect(0.06, 0.06), PLACEMENT_DEFAUT, OPT);
+    for (const [a, b] of [[x.occurrence, t], [t, x.occurrence]] as const)
+      for (const q of [{ ...TENON, largeur: 0.03 }, { ...TENON, epaisseur: 0.006, largeur: 0.02 }, { ...TENON, largeur: 0.03, longueur: 0.02 }])
+        expect(refuse(x.modele, a, b, "tenon", q)).toMatchObject({ motif: "chevauche" });
+  });
+
+  it("P3 : le jeu du mi-bois reste borné par la pièce logée et par la pièce entaillée", () => {
+    const { m, a, b } = croix();
+    expect(refuse(m, a, b, "mi-bois", { ...MI, jeu: 0.06 })).toEqual({ motif: "jeu", mm: 60 });
+    // Croisement à 10 mm du bout : le jeu ne peut pas emporter le bois qui reste.
+    const bout = deplacer(m, [b], v3(0.46, 0, 0)).modele;
+    suivi(bout, a, b, "mi-bois", MI, { ...MI, profondeur: 0.015 });
+    expect(refuse(bout, a, b, "mi-bois", { ...MI, jeu: 0.01 })).toEqual({ motif: "mince", mm: 0 });
+    expect(refuse(bout, a, b, "mi-bois", { ...MI, jeu: 0.02 })).toEqual({ motif: "mince", mm: 0 });
+    // Croisement au ras du bout : entaille ouverte, sans bois à garder de ce côté.
+    suivi(deplacer(m, [b], v3(0.47, 0, 0)).modele, a, b, "mi-bois", MI, { ...MI, profondeur: 0.015 });
   });
 });

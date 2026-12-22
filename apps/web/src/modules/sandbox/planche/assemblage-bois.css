@@ -11,8 +11,8 @@
   max-height: calc(100% - var(--bandeau-h, 0px) - var(--pied-h, 2.5rem) - 1rem);
   box-sizing: border-box;
   color: var(--ink);
-  background: var(--flottant-fond, #fff);
-  border: 1px solid var(--atelier-ligne, #dce5df);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
   border-radius: 8px;
   box-shadow: var(--flottant-ombre);
   pointer-events: auto;
@@ -65,14 +65,14 @@
   font-size: 0.8rem;
   line-height: 1.15;
   text-align: left;
-  background: #fff;
-  border: 1px solid var(--atelier-ligne, #dce5df);
+  background: var(--surface);
+  border: 1px solid var(--atelier-ligne);
   border-radius: 6px;
 }
 .sandbox-planche .planche-assemblage-types button[aria-pressed="true"] {
-  color: #fff;
-  background: #1b4d42;
-  border-color: #1b4d42;
+  color: var(--surface);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .sandbox-planche .planche-assemblage-types svg {
   flex: none;
@@ -81,6 +81,18 @@
   display: block;
   height: 8rem;
   margin: 0 auto 0.25rem;
+}
+/* Bois de principe, tiré des couleurs du thème : dessus, côté et bout de chaque pièce, creux et traits. */
+.sandbox-planche .planche-assemblage-schema {
+  --bois: var(--atelier-accent);
+  --a0: color-mix(in srgb, var(--bois) 35%, var(--surface));
+  --a1: color-mix(in srgb, var(--bois) 60%, var(--surface));
+  --a2: color-mix(in srgb, var(--bois) 80%, var(--surface));
+  --b0: color-mix(in srgb, var(--bois) 70%, var(--surface));
+  --b1: color-mix(in srgb, var(--bois) 85%, var(--ink));
+  --b2: color-mix(in srgb, var(--bois) 70%, var(--ink));
+  --creux: color-mix(in srgb, var(--bois) 20%, var(--ink));
+  --trait: color-mix(in srgb, var(--bois) 35%, var(--ink));
 }
 .sandbox-planche .planche-assemblage-champ {
   display: flex;
@@ -104,7 +116,7 @@
   box-sizing: border-box;
   font: inherit;
   text-align: right;
-  border: 1px solid var(--atelier-ligne-forte, #b7c9c0);
+  border: 1px solid color-mix(in srgb, var(--atelier-ligne) 60%, var(--atelier-doux));
   border-radius: 6px;
 }
 .sandbox-planche .planche-assemblage-saisie i {
@@ -116,7 +128,7 @@
   flex: none;
   padding: 0.4rem 0.6rem;
   background: inherit;
-  border-top: 1px solid var(--atelier-ligne, #dce5df);
+  border-top: 1px solid var(--atelier-ligne);
   border-radius: 0 0 8px 8px;
 }
 .sandbox-planche .planche-assemblage > footer p {
@@ -125,10 +137,10 @@
 .sandbox-planche .planche-assemblage-confirmer {
   width: 100%;
   min-height: 44px;
-  color: #fff;
+  color: var(--surface);
   font-weight: 600;
-  background: #1b4d42;
-  border: 1px solid #1b4d42;
+  background: var(--ink);
+  border: 1px solid var(--ink);
   border-radius: 6px;
 }
 .sandbox-planche .planche-assemblage-confirmer:disabled {

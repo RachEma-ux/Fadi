@@ -1,5 +1,6 @@
 /** F08.10 : saisie, panneau et onglet du débit. Valeurs absentes « à saisir », sections pliées, décimales par langue. */
-import { type LigneAssemblageBois, modeleVide } from "@parcours/sandbox-planche-model";
+import { type LigneAssemblageBois, modeleVide, texteRefusAssemblage } from "@parcours/sandbox-planche-model";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { OngletAssemblages } from "./onglet-assemblages";
@@ -36,6 +37,17 @@ describe("Assemblage bois, écran (F08.10)", () => {
     expect(html).toMatch(/disabled=""[^>]*data-assemblage-confirmer/);
     expect([...html.matchAll(/value="([^"]*)"/g)].every((x) => x[1] === "")).toBe(true);
     expect(html).toContain("Non évalué");
+  });
+
+  it("infobulle du titre : le nom, puis le raccourci ; aucune couleur écrite en dur", () => {
+    const html = renderToStaticMarkup(<PanneauAssemblageBois saisie={saisieAssemblageVide()} onSaisie={rien} lecture={{ chemin: [], calcul: null } as unknown as Parameters<typeof PanneauAssemblageBois>[0]["lecture"]}
+      modele={modeleVide()} erreur={null} moteur="pret" fige={false} onInverser={rien} onConfirmer={rien} onFermer={rien} />);
+    expect(html).toMatch(/<b title="Assemblage bois \([^)]+, 9\)">/);
+    for (const f of ["assemblage-bois.css", "schema-assemblage-bois.tsx"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|:\s*(white|black)\b/i);
+  });
+
+  it("refus par une cote : la mesure est dans le message", () => {
+    expect(texteRefusAssemblage({ ok: false, motif: "mince", mesure: 0.00005 })).toBe("Il ne resterait que 0,05 mm de bois à côté de l'usinage : gardez-en plus de 0,1 mm.");
   });
 
   it("débit : A1 plié lui aussi, résistance non évaluée, alerte si une pièce a bougé", () => {

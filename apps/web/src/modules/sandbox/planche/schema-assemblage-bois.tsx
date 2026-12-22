@@ -1,15 +1,17 @@
-/** F08.10 : schémas écartés et icônes des quatre assemblages bois. Dessin de principe, sans aucune cote. */
+/** F08.10 : schémas écartés et icônes des quatre assemblages bois. Dessin de principe, sans aucune cote ; couleurs du thème
+ *  (`assemblage-bois.css`). */
 import type { ReactNode } from "react";
 import type { TypeAssemblageBois } from "@parcours/sandbox-planche-model";
 
 type P3 = readonly [number, number, number];
 type P2 = readonly [number, number];
-const TEINTES = { a: ["#efdcb8", "#d9bd8a", "#c9a96f"], b: ["#dcc19a", "#b9925c", "#a88350"] } as const;
-const CREUX = "#3b2c17";
+const TEINTES = { a: ["var(--a0)", "var(--a1)", "var(--a2)"], b: ["var(--b0)", "var(--b1)", "var(--b2)"] } as const;
+const CREUX = "var(--creux)";
+const TRAIT = "var(--trait)";
 const COS = Math.cos(Math.PI / 6);
 /** Isométrie : x vers la droite et le bas, y vers la droite et le haut, z vers le haut. */
 const iso = (p: P3): string => `${((p[0] + p[1]) * COS).toFixed(1)},${((p[0] - p[1]) / 2 - p[2]).toFixed(1)}`;
-const face = (pts: readonly P3[], fond: string, cle: string): ReactNode => <polygon key={cle} points={pts.map(iso).join(" ")} fill={fond} stroke="#4a3a22" strokeWidth={0.8} strokeLinejoin="round" />;
+const face = (pts: readonly P3[], fond: string, cle: string): ReactNode => <polygon key={cle} points={pts.map(iso).join(" ")} fill={fond} stroke={TRAIT} strokeWidth={0.8} strokeLinejoin="round" />;
 
 /** Prisme vertical (contour direct), faces visibles seulement, de l'arrière vers l'avant. */
 function prisme(contour: readonly P2[], z0: number, z1: number, piece: "a" | "b", cle: string): ReactNode {
@@ -53,8 +55,8 @@ const SCHEMAS: Readonly<Record<TypeAssemblageBois, { readonly cadre: string; rea
     {boite(0, 24, 0, 100, -60, 60, "b", "cote")}
     {[75, 50, 25].map((y) => face(rond(24, y, 5.5), CREUX, `t${y}`))}
     {[75, 50, 25].map((y) => <g key={y}>
-      <polygon points={[...rond(56, y, 5).slice(9, 22), ...rond(88, y, 5).slice(9, 22).reverse()].map(iso).join(" ")} fill="#d9bd8a" stroke="#4a3a22" strokeWidth={0.7} />
-      {face(rond(88, y, 5), "#e9cf9f", "bout")}
+      <polygon points={[...rond(56, y, 5).slice(9, 22), ...rond(88, y, 5).slice(9, 22).reverse()].map(iso).join(" ")} fill="var(--a1)" stroke={TRAIT} strokeWidth={0.7} />
+      {face(rond(88, y, 5), "var(--a0)", "bout")}
     </g>)}
     {boite(88, 180, 0, 100, -12, 12, "a", "tablette")}
   </> },

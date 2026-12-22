@@ -1,6 +1,6 @@
 /** F08.10 : outil Assemblage bois — deux pièces, un aperçu, une confirmation en un seul pas. */
 import type { ParametresAssemblageBois, TypeAssemblageBois, UsinageBois } from "../assemblages-bois-calcul.js";
-import { type ApercuAssemblageBois, MOTIFS_ASSEMBLAGE_BOIS, apercuAssemblageBois, assemblagesBois, assemblerBois, modifierAssemblageBois } from "../assemblages-bois.js";
+import { type ApercuAssemblageBois, MOTIFS_ASSEMBLAGE_BOIS, apercuAssemblageBois, assemblagesBois, assemblerBois, modifierAssemblageBois, texteRefusAssemblage } from "../assemblages-bois.js";
 import { type Id, IDENTITE, type Matrice4, type Modele, appliquer, contexte, matriceChemin } from "../geometrie-libre.js";
 import { type Vec3, add } from "../vecteur.js";
 import { APERCU_VIDE, vue } from "./commun-formes.js";
@@ -63,7 +63,7 @@ function confirmer(e: EtatAssemblageBois, ctx: ContexteOutil): Transition<EtatAs
   const r = p.edition ? modifierAssemblageBois(ctx.modele, p.edition, p.cotes, ctx.booleens) : assemblerBois(ctx.modele, l.a, l.b, p.type, p.cotes, ctx.booleens, l.chemin.at(-1));
   return r.ok
     ? { etat: initial(), modele: r.modele, operation: p.edition ? "Modifier l'assemblage" : "Assembler deux pièces", ...(l.chemin.at(-1) === ctx.dans ? { selection: [l.a, l.b] } : {}) }
-    : { etat: { ...e, erreur: MOTIFS_ASSEMBLAGE_BOIS[r.motif] } };
+    : { etat: { ...e, erreur: texteRefusAssemblage(r) } };
 }
 
 /** Arêtes d'un usinage, dans le monde. */
@@ -103,7 +103,7 @@ export const MACHINE_ASSEMBLAGE_BOIS: MachineOutil<EtatAssemblageBois> = {
     const M = l.chemin.length ? matriceChemin(ctx.modele, l.chemin) ?? IDENTITE : IDENTITE;
     const k = l.calcul;
     // Une cote pas encore saisie n'est pas une erreur ; un refus du calcul se lit tout de suite.
-    const erreur = e.erreur ?? (k && !k.ok && k.motif !== "valeurs" ? MOTIFS_ASSEMBLAGE_BOIS[k.motif] : null);
+    const erreur = e.erreur ?? (k && !k.ok && k.motif !== "valeurs" ? texteRefusAssemblage(k) : null);
     return vue(CONSIGNES_ASSEMBLAGE_BOIS[!l.a ? 0 : !l.b ? 1 : 2], null, null, k?.ok ? { faces: [], lignes: [...k.a, ...k.b].flatMap((u) => aretes(u, M)) } : APERCU_VIDE, ctx, erreur);
   },
 };

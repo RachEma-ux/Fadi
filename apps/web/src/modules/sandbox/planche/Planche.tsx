@@ -921,7 +921,7 @@ import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeB
 import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
 import { BarreCharpenteBois, charpenteVide, lireCharpente } from "./barre-charpente-bois";
 import type { PanneauAssemblageBois as TypePanneauAssemblageBois } from "./panneau-assemblage-bois";
-import { aDesAssemblagesBois, csvAssemblagesBois, lectureAssemblageBois, listeAssemblagesBois, MOTIFS_ASSEMBLAGE_BOIS, retirerAssemblageBois, suivreSuppressionBois, type EtatAssemblageBois, type LigneAssemblageBois, type ParametresOutilAssemblageBois } from "@parcours/sandbox-planche-model";
+import { aDesAssemblagesBois, csvAssemblagesBois, lectureAssemblageBois, listeAssemblagesBois, texteRefusAssemblage, retirerAssemblageBois, suivreSuppressionBois, type EtatAssemblageBois, type LigneAssemblageBois, type ParametresOutilAssemblageBois } from "@parcours/sandbox-planche-model";
 import { lireSaisieAssemblage, saisieAssemblageVide, saisieDepuisAssemblage } from "./saisie-assemblage-bois";
 import { BarrePercagesBois, libellePercagesBois, lirePercagesBois, videPercagesBois } from "./barre-percages-bois";
 import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
@@ -5741,7 +5741,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     onRetirer: (l: LigneAssemblageBois) => void moteurBooleens().then((b) => {
       if (b) operer(nomOperation("planche.assemblageBois.operation.retirer"), (m) => {
         const r = retirerAssemblageBois(m, l.id, b);
-        return r.ok ? { modele: r.modele } : { modele: m, message: MOTIFS_ASSEMBLAGE_BOIS[r.motif] };
+        return r.ok ? { modele: r.modele } : { modele: m, message: texteRefusAssemblage(r) };
       });
     }),
   };

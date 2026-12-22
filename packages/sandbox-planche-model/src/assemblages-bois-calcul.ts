@@ -58,7 +58,7 @@ export interface BoiteBois {
 export type MotifAssemblageBois =
   | "moteur" | "selection" | "meme-piece" | "verrouille" | "echelle" | "recoupee" | "section" | "geometrie" | "valeurs" | "contact"
   | "croisement" | "emboites" | "paire" | "hors-piece" | "tenon" | "fond" | "profondeur" | "chevauche" | "inconnu"
-  | "entraxe" | "partage" | "panneaux" | "coin" | "largeurs" | "queues";
+  | "entraxe" | "partage" | "panneaux" | "coin" | "largeurs" | "queues" | "mince" | "solide" | "jeu";
 
 /** Matière au-delà de l'arasement : axe de la pièce (longueur 0, largeur 1), bout concerné et valeur (m). */
 export interface AjoutDebitBois {
@@ -79,15 +79,27 @@ export interface CalculAssemblageBois {
   /** Épaisseur lue de la seconde pièce sous le contact ; profondeur de son entaille (mi-bois). */
   readonly epaisseurB?: number;
   readonly profondeurB?: number;
+  /** Plus petite épaisseur de bois laissée à côté d'un usinage (m). */
+  readonly restant: number;
 }
-export type RefusAssemblageBois = { readonly ok: false; readonly motif: MotifAssemblageBois };
-const refus = (motif: MotifAssemblageBois): RefusAssemblageBois => ({ ok: false, motif });
+/** `mesure` : la longueur en cause (m), quand le motif en cite une. */
+export type RefusAssemblageBois = { readonly ok: false; readonly motif: MotifAssemblageBois; readonly mesure?: number };
+const refus = (motif: MotifAssemblageBois, mesure?: number): RefusAssemblageBois => ({ ok: false, motif, ...(mesure === undefined ? {} : { mesure }) });
 
 /** Tolérance de contact et d'alignement : un centième de millimètre. */
 export const TOL_CONTACT = 1e-5;
 /** Dépassement d'un outil hors de la pièce, pour une coupe franche ; recouvrement d'un tenon dans sa pièce. */
 const HORS = 1e-3;
 const RECOUVRE = 1e-4;
+/** Au ras : deux faces du même plan, au dixième de micromètre. */
+const AU_RAS = 1e-7;
+/** Bois le plus fin que la géométrie garde : à un dixième de millimètre ou moins, la pièce ne serait plus un solide. */
+export const BOIS_MINIMAL = 1e-4;
+/** Plus petite épaisseur laissée ; refus si elle est trop fine, avec sa mesure. */
+function restantOuRefus(epaisseurs: readonly number[]): number | RefusAssemblageBois {
+  const e = Math.min(...epaisseurs);
+  return e <= BOIS_MINIMAL + 1e-9 ? refus("mince", Math.max(0, e)) : e;
+}
 
 /** Une cote saisie, avec son signe ; un nombre est entier, un angle reste entre 0 et 90°. */
 export function champValide(c: ChampAssemblageBois, v: number | null | undefined): v is number {
@@ -145,6 +157,11 @@ function contactBout(A: BoiteBois, B: BoiteBois): Contact | null {
   return null;
 }
 
+/** Bois laissé dans une facette autour de points : à gauche, à droite, en bas, en haut. */
+const marges = (f: Facette, pts: readonly Vec3[]): number[] => ([[f.u, f.lu], [f.v, f.lv]] as const).flatMap(([d, l]) => {
+  const x = pts.map((p) => dot(sub(p, f.centre), d));
+  return [l / 2 + Math.min(...x), l / 2 - Math.max(...x)];
+});
 /** Tous les points sont dans la facette (projetés dans son plan). */
 const dansFacette = (f: Facette, pts: readonly Vec3[]): boolean =>
   pts.every((p) => Math.abs(dot(sub(p, f.centre), f.u)) <= f.lu / 2 + 1e-9 && Math.abs(dot(sub(p, f.centre), f.v)) <= f.lv / 2 + 1e-9);
@@ -164,8 +181,11 @@ function tenon(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>):
   const tB = B.cotes[fb.axe];
   const debouchant = L >= tB - 1e-7;
   if (!debouchant && L + fond >= tB - 1e-7) return refus("fond");
+  // Un tenon peut être au ras d'une face de sa pièce (un seul épaulement, ou aucun) ; la mortaise garde du bois autour.
+  const restant = restantOuRefus([...marges(fa, section).filter((x) => x > AU_RAS), ...marges(fb, mortaise), ...(debouchant ? [] : [tB - L - fond])]);
+  if (typeof restant !== "number") return restant;
   return {
-    ok: true, debouchant, epaisseurB: tB,
+    ok: true, debouchant, epaisseurB: tB, restant,
     a: [prisme("+", section, fa.n, -RECOUVRE, L)],
     b: [prisme("-", mortaise, fa.n, -HORS, debouchant ? tB + HORS : L + fond)],
     ajout: ajoutBout(A, fa, L),
@@ -177,6 +197,21 @@ function etendue(b: BoiteBois, d: Vec3): [number, number] {
   const c = dot(b.centre, d);
   const r = b.axes.reduce((s, a, i) => s + (Math.abs(dot(a, d)) * (b.cotes[i] as number)) / 2, 0);
   return [c - r, c + r];
+}
+
+/** Partie d'un polygone convexe comprise dans une facette, dans son plan. */
+function couper(pts: readonly Vec3[], f: Facette): Vec3[] {
+  let r = [...pts];
+  for (const [d, l] of [[f.u, f.lu], [f.v, f.lv]] as const) for (const s of [1, -1]) {
+    const h = (p: Vec3): number => l / 2 - s * dot(sub(p, f.centre), d);
+    r = r.flatMap((p, i) => {
+      const q = r[(i + 1) % r.length]!;
+      const [hp, hq] = [h(p), h(q)];
+      const croise = (hp > 0 && hq < 0) || (hp < 0 && hq > 0) ? [add(p, scale(sub(q, p), hp / (hp - hq)))] : [];
+      return [...(hp >= 0 ? [p] : []), ...croise];
+    });
+  }
+  return r;
 }
 
 function miBois(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>): CalculAssemblageBois | RefusAssemblageBois {
@@ -205,8 +240,18 @@ function miBois(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>)
   const { profondeur, jeu: j } = p as { profondeur: number; jeu: number };
   const c = a0 + profondeur;
   if (c >= Math.min(a1, b1) - 1e-7) return refus("profondeur");
+  // Le jeu reste plus petit que la pièce logée ; il n'emporte pas le bois laissé au bout d'une entaille.
+  const limite = Math.min(eA.f.lv, eB.f.lv);
+  if (j >= limite - AU_RAS) return refus("jeu", limite);
+  const cotes = ([[eA.f, B, iB], [eB.f, A, iA]] as const).flatMap(([f, autre, axe]) => {
+    const sans = marges(f, couper(empreinte(autre, axe, 0).pts, f));
+    const avec = marges(f, couper(empreinte(autre, axe, j).pts, f));
+    return avec.filter((_, k) => sans[k]! > AU_RAS);
+  });
+  const restant = restantOuRefus([a1 - c, c - b0, ...cotes]);
+  if (typeof restant !== "number") return restant;
   return {
-    ok: true, profondeurB: b1 - c,
+    ok: true, profondeurB: b1 - c, restant,
     a: [prisme("-", empreinte(B, iB, j).pts, d, a0 - HORS, c)],
     b: [prisme("-", empreinte(A, iA, j).pts, d, c, b1 + HORS)],
   };
@@ -224,13 +269,15 @@ function tourillons(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, numbe
   if (pA >= A.cotes[fa.axe] - 1e-7 || pB >= B.cotes[fb.axe] - 1e-7) return refus("fond");
   const centres = Array.from({ length: n }, (_, i) => add(fa.centre, scale(fa.u, (i - (n - 1) / 2) * pas)));
   if (!centres.every((c) => [fa, fb].every((f) => dansFacette(f, coins(c, fa.u, fa.v, diametre / 2, diametre / 2))))) return refus("hors-piece");
+  const restant = restantOuRefus([A.cotes[fa.axe] - pA, B.cotes[fb.axe] - pB, ...(n > 1 ? [pas - diametre] : []), ...centres.flatMap((c) => [fa, fb].flatMap((f) => marges(f, coins(c, fa.u, fa.v, diametre / 2, diametre / 2))))]);
+  if (typeof restant !== "number") return restant;
   // Même finesse que les perçages de quincaillerie : 48 côtés.
   const rond = (c: Vec3): Vec3[] => Array.from({ length: 48 }, (_, i) => {
     const t = (i * Math.PI) / 24;
     return add(c, add(scale(fa.u, (Math.cos(t) * diametre) / 2), scale(fa.v, (Math.sin(t) * diametre) / 2)));
   });
   return {
-    ok: true, epaisseurB: B.cotes[fb.axe], profondeurB: pB,
+    ok: true, epaisseurB: B.cotes[fb.axe], profondeurB: pB, restant,
     a: centres.map((c) => prisme("-", rond(c), fa.n, HORS, -pA)),
     b: centres.map((c) => prisme("-", rond(c), fa.n, -HORS, pB)),
   };
@@ -259,6 +306,9 @@ function aronde(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>)
   const pas = (w1 - w0) / n;
   if (l - 2 * tB * t <= 1e-6 || l + 2 * plus >= pas - 1e-6) return refus("queues");
   if (b1 - b0 <= a1 - a0 + j + 1e-6) return refus("hors-piece");
+  // Pied des queues, bois au bord (la moitié de celui entre deux logements), bois sous les logements.
+  const restant = restantOuRefus([l - 2 * tB * t, (pas - l) / 2 - plus, b1 - b0 - (a1 - a0) - j]);
+  if (typeof restant !== "number") return restant;
   const origine = add(fa.centre, scale(e, (haut ? a0 : a1) - dot(fa.centre, e)));
   const sens = scale(e, haut ? 1 : -1);
   const queue = (i: number, marge: number, de: number, a: number): Vec3[] => {
@@ -269,7 +319,7 @@ function aronde(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>)
   const rangs = Array.from({ length: n }, (_, i) => i);
   const eA = a1 - a0;
   return {
-    ok: true, epaisseurB: tB,
+    ok: true, epaisseurB: tB, restant,
     a: rangs.map((i) => ({ op: "+", contour: queue(i, 0, -RECOUVRE, tB), vecteur: scale(sens, eA) })),
     b: rangs.map((i) => ({ op: "-", contour: queue(i, plus, -HORS, tB + HORS).map((q) => add(q, scale(sens, -j))), vecteur: scale(sens, eA + j + HORS) })),
     ajout: ajoutBout(A, fa, tB),

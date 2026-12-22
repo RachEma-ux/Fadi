@@ -22,8 +22,8 @@ mkdirSync(OUT, { recursive: true });
 const modele = JSON.parse(readFileSync(new URL("./donnees/planche-assemblages-bois.json", import.meta.url), "utf8"));
 const graine = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: "2026-12-22T00:00:00.000Z", modele });
 const TEXTES = {
-  fr: { jeu: "0,2 mm par face", resistance: "Non évalué", cotes: "12 × 48 × 40 mm", debit: "640 mm au lieu de 600 mm", retire: /Assemblage A1 retiré/ },
-  en: { jeu: "0.2 mm per face", resistance: "Not evaluated", cotes: "12 × 48 × 40 mm", debit: "640 mm instead of 600 mm", retire: /Joint A1 removed/ },
+  fr: { titre: "Assemblage bois", mince: "Il ne resterait que 0,05 mm de bois à côté de l'usinage", jeu: "0,2 mm par face", resistance: "Non évalué", cotes: "12 × 48 × 40 mm", debit: "640 mm au lieu de 600 mm", retire: /Assemblage A1 retiré/ },
+  en: { titre: "Wood joint", mince: "Only 0.05 mm of wood would remain beside the machining", jeu: "0.2 mm per face", resistance: "Not evaluated", cotes: "12 × 48 × 40 mm", debit: "640 mm instead of 600 mm", retire: /Joint A1 removed/ },
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
@@ -106,8 +106,9 @@ async function parcours(langue, largeur) {
       return { lignes: new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size, infobulle: b.title, entete: b.parentElement.innerText };
     });
     assert.equal(titre.lignes, 1, `${nom} : titre sur une seule ligne`);
-    assert.match(titre.infobulle, /9$/, `${nom} : raccourci dans l'infobulle`);
-    assert.ok(!titre.entete.includes(titre.infobulle), `${nom} : raccourci absent de l'en-tête`);
+    const infobulle = /^(.+) \((.+, 9)\)$/.exec(titre.infobulle);
+    assert.equal(infobulle?.[1], T.titre, `${nom} : nom de l'outil, puis raccourci, dans l'infobulle « ${titre.infobulle} »`);
+    assert.ok(!titre.entete.includes(infobulle[2]), `${nom} : raccourci absent de l'en-tête`);
     await capture("1-ouverture");
 
     // Traverse puis montant ; valeurs saisies à la virgule dans les deux langues.
@@ -133,6 +134,14 @@ async function parcours(langue, largeur) {
     await capture("2-saisie-fin");
     await panneau.locator("[data-assemblage-corps]").evaluate((e) => { e.scrollTop = 0; });
     await capture("2-saisie-haut");
+    // Trop peu de bois à côté du tenon : refusé avant de confirmer, avec la mesure.
+    await remplir({ largeur: "59,9" });
+    await page.waitForFunction((x) => document.querySelector("[data-assemblage-controles]")?.textContent.includes(x), T.mince);
+    assert.ok(await confirmer.isDisabled(), `${nom} : Confirmer inactif`);
+    await panneau.locator('[data-section-pliable="controles"] > summary').scrollIntoViewIfNeeded();
+    await capture("2-refus-mesure");
+    await remplir({ largeur: "48" });
+    await page.waitForFunction(() => !document.querySelector("[data-assemblage-confirmer]").disabled);
     const avant = await pas();
     await confirmer.click();
     await attendreAssembles(2);

@@ -10,7 +10,7 @@ import {
   type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, appliquer, composer, contexte, creerGroupeDepuisFaces, facesDeBase,
   inverserMatrice, nombreInstances, nombreOccurrences, poserContenuAssemble, rendreUnique,
 } from "./geometrie-libre.js";
-import { type AjoutDebitBois, type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, calculerAssemblageBois, champsRequis, partsAssemblages } from "./assemblages-bois-calcul.js";
+import { type AjoutDebitBois, type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, TOL_CONTACT, calculerAssemblageBois, champsRequis, partsAssemblages } from "./assemblages-bois-calcul.js";
 import { type Maillage, facesDuMaillage, maillageDuSolide, volumeDuMaillage } from "./maillage.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
 import { analyserBoite } from "./panneaux-bois.js";
@@ -45,9 +45,16 @@ export const MOTIFS_ASSEMBLAGE_BOIS: Readonly<Record<MotifAssemblageBois, string
   coin: "Mettez les deux panneaux en angle : le bout de l'un contre la face de l'autre, au ras de son extrémité.",
   largeurs: "Les deux panneaux doivent avoir la même largeur et être alignés.",
   queues: "Les queues ne tiennent pas dans la largeur. Réduisez leur nombre, leur largeur, l'angle ou le jeu.",
+  mince: "Il ne resterait que {mesure} mm de bois à côté de l'usinage : gardez-en plus de 0,1 mm.",
+  solide: "Cet usinage ne laisse pas deux pièces pleines : le bois le plus fin ferait {mesure} mm. Changez les cotes ou le jeu.",
+  jeu: "Le jeu doit rester plus petit que la pièce logée : moins de {mesure} mm.",
 };
 
-const refus = (motif: MotifAssemblageBois): RefusAssemblageBois => ({ ok: false, motif });
+/** Refus en clair, avec sa mesure en millimètres (au centième, virgule décimale comme les autres messages du modèle). */
+export const texteRefusAssemblage = (r: RefusAssemblageBois): string =>
+  MOTIFS_ASSEMBLAGE_BOIS[r.motif].replace("{mesure}", String(Math.round((r.mesure ?? 0) * 1e5) / 100).replace(".", ","));
+
+const refus = (motif: MotifAssemblageBois, mesure?: number): RefusAssemblageBois => ({ ok: false, motif, ...(mesure === undefined ? {} : { mesure }) });
 /** Écart de volume admis entre deux calculs de la même matière (m³) : dix millimètres cubes. */
 const TOL_VOLUME = 1e-8;
 
@@ -136,24 +143,38 @@ function lire(m: Modele, def: Id, moteur: AdaptateurBooleens): Piece | RefusAsse
   const b = brute(m, d);
   if ("ok" in b) return b;
   const actuel = usiner(b.perce, parts.flatMap((p) => p.usinages), moteur);
+  return memeSolide(d, actuel, moteur) ? { ...b, parts, actuel } : refus("geometrie");
+}
+
+/** La pièce dessinée est un solide, et sa matière est celle attendue. */
+function memeSolide(d: Definition, attendu: Maillage, moteur: AdaptateurBooleens): boolean {
   let dessin: Maillage;
   try {
     dessin = maillageDuSolide(seule(d), "x", null);
   } catch {
-    return refus("geometrie");
+    return false;
   }
-  if (vol(moteur.difference(dessin, actuel)) + vol(moteur.difference(actuel, dessin)) > TOL_VOLUME) return refus("geometrie");
-  return { ...b, parts, actuel };
+  return vol(moteur.difference(dessin, attendu)) + vol(moteur.difference(attendu, dessin)) <= TOL_VOLUME;
 }
 
-/** Écrit la pièce avec ses nouveaux assemblages : géométrie recalculée et données, ensemble. */
-function ecrire(m: Modele, def: Id, piece: Piece, parts: readonly PartAssemblageBois[], moteur: AdaptateurBooleens): Modele | RefusAssemblageBois {
+interface Ecriture {
+  readonly ok: true;
+  readonly modele: Modele;
+  /** Matière de la pièce écrite, en repère local. */
+  readonly solide: Maillage;
+}
+/**
+ * Écrit la pièce avec ses nouveaux assemblages : géométrie recalculée et données, ensemble. Rien n'est accepté sans preuve
+ * que la pièce écrite est un solide qui se relit : sinon ni Modifier ni Retirer ne marcheraient ensuite. `restant` : le bois
+ * le plus fin laissé par l'usinage, cité par le refus.
+ */
+function ecrire(m: Modele, def: Id, piece: Piece, parts: readonly PartAssemblageBois[], moteur: AdaptateurBooleens, restant = 0): Ecriture | RefusAssemblageBois {
   const autres = piece.parts.filter((p) => !parts.some((q) => q.id === p.id));
   const gardees = parts.filter((p) => piece.parts.includes(p));
   const nouvelles = parts.filter((p) => !gardees.includes(p));
   const avant = autres.length || nouvelles.length < parts.length ? usiner(piece.perce, gardees.flatMap((p) => p.usinages), moteur) : piece.perce;
-  // Un nouvel usinage ne doit rencontrer ni perçage, ni mortaise, ni tenon déjà là.
-  for (const u of nouvelles.flatMap((p) => p.usinages)) if (u.op === "-") {
+  // Un nouvel usinage ne doit rencontrer ni perçage, ni mortaise, ni tenon déjà là ; un nouveau tenon non plus.
+  for (const u of nouvelles.flatMap((p) => p.usinages)) {
     const outil = maillageUsinage(u);
     if (Math.abs(vol(moteur.intersection(avant, outil)) - vol(moteur.intersection(piece.brut, outil))) > TOL_VOLUME) return refus("chevauche");
   }
@@ -161,8 +182,19 @@ function ecrire(m: Modele, def: Id, piece: Piece, parts: readonly PartAssemblage
   if (vol(reste) < TOL_VOLUME) return refus("profondeur");
   const { [CLE_ASSEMBLAGES_BOIS]: _avant, ...donnees } = m.definitions[def]!.donnees ?? {};
   void _avant;
-  return poserContenuAssemble(m, def, facesDuMaillage(reste).faces, m.definitions[def]!.piece ? parts.length : 0,
+  // Faces réunies par plan : un tenon au ras prolonge la face de sa pièce, sans arête à moitié partagée.
+  const { facesParTriangle: _faces, ...parPlan } = reste;
+  void _faces;
+  const modele = poserContenuAssemble(m, def, facesDuMaillage(parPlan).faces, m.definitions[def]!.piece ? parts.length : 0,
     parts.length ? { ...donnees, [CLE_ASSEMBLAGES_BOIS]: { format: FORMAT_ASSEMBLAGES_BOIS, assemblages: parts } } : donnees).modele;
+  return memeSolide(modele.definitions[def]!, reste, moteur) ? { ok: true, modele, solide: reste } : refus("solide", restant);
+}
+
+/** Les deux pièces posées l'une par rapport à l'autre se pénètrent (au-delà de la tolérance de contact). */
+function sePenetrent(a: Maillage, b: Maillage, rel: Matrice4, A: BoiteBois, moteur: AdaptateurBooleens): boolean {
+  const pose: Maillage = { ...b, positions: Array.from({ length: b.positions.length / 3 }, (_, i) => appliquer(rel, v3(b.positions[3 * i]!, b.positions[3 * i + 1]!, b.positions[3 * i + 2]!))).flatMap((p) => [p.x, p.y, p.z]) };
+  const [petit, moyen] = [...A.cotes].sort((x, y) => x - y) as [number, number];
+  return vol(moteur.intersection(a, pose)) > TOL_VOLUME + TOL_CONTACT * petit * moyen;
 }
 
 // ————————————————————————————————————————————————————————————— Deux pièces
@@ -212,16 +244,16 @@ export function apercuAssemblageBois(m: Modele, a: Id, b: Id, type: TypeAssembla
 export type ResultatAssemblageBois = { readonly ok: true; readonly modele: Modele; readonly id: Id } | RefusAssemblageBois;
 
 /** Les deux parts à enregistrer, chacune dans le repère de sa pièce ; `rel` : pose de la seconde dans la première. */
-function parts(id: Id, type: TypeAssemblageBois, p: ParametresAssemblageBois, A: BoiteBois, B: BoiteBois, rel: Matrice4): readonly [PartAssemblageBois, PartAssemblageBois] | RefusAssemblageBois {
+function parts(id: Id, type: TypeAssemblageBois, p: ParametresAssemblageBois, A: BoiteBois, B: BoiteBois, rel: Matrice4): { readonly ok: true; readonly deux: readonly [PartAssemblageBois, PartAssemblageBois]; readonly restant: number } | RefusAssemblageBois {
   const inv = inverserMatrice(rel);
   if (!inv) return refus("echelle");
   const k = calculerAssemblageBois(type, A, deplacerBoite(rel, B), p);
   if (!k.ok) return k;
   const parametres = Object.fromEntries(champsRequis(type, p).map((c) => [c.cle, p[c.cle] as number]));
-  return [
+  return { ok: true, restant: k.restant, deux: [
     { id, type, role: "a", parametres, relatif: rel, usinages: k.a, ...(k.ajout ? { ajout: k.ajout } : {}) },
     { id, type, role: "b", parametres, relatif: inv, usinages: k.b.map((u) => deplacerUsinage(inv, u)) },
-  ];
+  ] };
 }
 
 /** Assemble deux pièces du même contexte en un pas. Une pièce partagée est d'abord rendue unique. */
@@ -241,13 +273,16 @@ export function assemblerBois(m: Modele, a: Id, b: Id, type: TypeAssemblageBois,
   const inv = inverserMatrice(oa.transformation);
   if (!inv) return refus("echelle");
   const id = `ab${x.prochainId}`;
-  const deux = parts(id, type, p, pa.boite, pb.boite, composer(inv, ob.transformation));
-  if ("ok" in deux) return deux;
+  const rel = composer(inv, ob.transformation);
+  const k = parts(id, type, p, pa.boite, pb.boite, rel);
+  if (!k.ok) return k;
   x = { ...x, prochainId: x.prochainId + 1 };
-  const y = ecrire(x, oa.definition, pa, [...pa.parts, deux[0]], moteur);
-  if ("ok" in y) return y;
-  const z = ecrire(y, ob.definition, pb, [...pb.parts, deux[1]], moteur);
-  return "ok" in z ? z : { ok: true, modele: z, id };
+  const y = ecrire(x, oa.definition, pa, [...pa.parts, k.deux[0]], moteur, k.restant);
+  if (!y.ok) return y;
+  const z = ecrire(y.modele, ob.definition, pb, [...pb.parts, k.deux[1]], moteur, k.restant);
+  if (!z.ok) return z;
+  // Un tenon ou une queue déjà là peut entrer dans l'autre pièce : l'assemblage est refusé.
+  return sePenetrent(y.solide, z.solide, rel, pa.boite, moteur) ? refus("chevauche") : { ok: true, modele: z.modele, id };
 }
 
 function contexteDefinition(m: Modele, occ: Id): Id {
@@ -255,10 +290,13 @@ function contexteDefinition(m: Modele, occ: Id): Id {
   return "";
 }
 
-/** Définitions qui portent l'assemblage, et leur part. */
+/** Définitions de cet assemblage-là, et leur part : une copie rendue unique a le sien, ses pièces n'y sont pas. */
 function porteurs(m: Modele, id: Id): { readonly def: Id; readonly part: PartAssemblageBois }[] {
-  return Object.values(m.definitions).flatMap((d) => (partsAssemblages(d) ?? []).filter((p) => p.id === id).map((part) => ({ def: d.id, part })));
+  const x = assemblagesBois(m).find((a) => a.id === id);
+  return x ? [...x.a, ...x.b].map((def) => ({ def, part: partsAssemblages(m.definitions[def])!.find((p) => p.id === idEnregistre(id))! })) : [];
 }
+/** Identifiant écrit dans les pièces : une copie séparée garde celui de l'original, suivi de sa première pièce. */
+const idEnregistre = (id: Id): Id => id.split("~")[0]!;
 const occurrencesDe = (m: Modele, def: Id): Occurrence[] => [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences).filter((o) => o.definition === def));
 
 /** Change les cotes d'un assemblage : ses deux pièces, et toutes leurs copies, sont recalculées en un pas. */
@@ -275,15 +313,19 @@ export function modifierAssemblageBois(m: Modele, id: Id, p: ParametresAssemblag
     if ("ok" in piece) return piece;
     lues.set(def, piece);
   }
-  const deux = parts(id, a.part.type, p, lues.get(a.def)!.boite, lues.get(b.def)!.boite, a.part.relatif);
-  if ("ok" in deux) return deux;
+  const [A, B] = [lues.get(a.def)!.boite, lues.get(b.def)!.boite];
+  const k = parts(a.part.id, a.part.type, p, A, B, a.part.relatif);
+  if (!k.ok) return k;
+  const solides = new Map<Id, Maillage>();
   let x = m;
   for (const { def, part } of l) {
     const piece = lues.get(def)!;
-    const y = ecrire(x, def, piece, piece.parts.map((q) => (q.id === id ? (part.role === "a" ? deux[0] : deux[1]) : q)), moteur);
-    if ("ok" in y) return y;
-    x = y;
+    const y = ecrire(x, def, piece, piece.parts.map((q) => (q.id === part.id ? k.deux[part.role === "a" ? 0 : 1] : q)), moteur, k.restant);
+    if (!y.ok) return y;
+    solides.set(def, y.solide);
+    x = y.modele;
   }
+  if (sePenetrent(solides.get(a.def)!, solides.get(b.def)!, a.part.relatif, A, moteur)) return refus("chevauche");
   return { ok: true, modele: x, id };
 }
 
@@ -293,13 +335,13 @@ export function retirerAssemblageBois(m: Modele, id: Id, moteur: AdaptateurBoole
   if (!l.length) return refus("inconnu");
   if (!moteur) return refus("moteur");
   let x = m;
-  for (const { def } of l) {
+  for (const { def, part } of l) {
     if (occurrencesDe(m, def).some((o) => o.verrouille)) return refus("verrouille");
     const piece = lire(x, def, moteur);
     if ("ok" in piece) return piece;
-    const y = ecrire(x, def, piece, piece.parts.filter((q) => q.id !== id), moteur);
-    if ("ok" in y) return y;
-    x = y;
+    const y = ecrire(x, def, piece, piece.parts.filter((q) => q.id !== part.id), moteur);
+    if (!y.ok) return y;
+    x = y.modele;
   }
   return { ok: true, modele: x, id };
 }
@@ -324,47 +366,61 @@ export interface AssemblageBois {
   readonly paires: readonly (readonly [Id, Id])[];
 }
 
-/** Assemblages présents dans le dessin, dans l'ordre de création. */
+/**
+ * Assemblages présents dans le dessin, dans l'ordre de création. Des pièces copiées partagent leur assemblage tant qu'une
+ * pièce commune les relie ; une copie dont les deux pièces sont devenues uniques forme un assemblage à part (identifiant
+ * suivi de « ~ » et de sa première pièce).
+ */
 export function assemblagesBois(m: Modele): AssemblageBois[] {
   const parId = new Map<Id, { def: Id; part: PartAssemblageBois }[]>();
-  for (const d of Object.values(m.definitions)) for (const part of partsAssemblages(d) ?? []) {
-    const l = parId.get(part.id);
-    if (l) l.push({ def: d.id, part });
-    else parId.set(part.id, [{ def: d.id, part }]);
+  for (const d of Object.values(m.definitions)) {
+    const l = partsAssemblages(d) ?? [];
+    if (l.length && nombreInstances(m, d.id) > 0) for (const part of l) parId.set(part.id, [...(parId.get(part.id) ?? []), { def: d.id, part }]);
   }
   const sortie: AssemblageBois[] = [];
   for (const [id, l] of parId) {
-    const defs = (role: "a" | "b"): Id[] => l.filter((x) => x.part.role === role && nombreInstances(m, x.def) > 0).map((x) => x.def);
-    const [a, b] = [defs("a"), defs("b")];
-    const compte = (ids: readonly Id[]): number => ids.reduce((s, d) => s + nombreInstances(m, d), 0);
-    const [na, nb] = [compte(a), compte(b)];
-    if (na + nb === 0) continue;
-    const premier = l.find((x) => x.part.role === "a") ?? l[0]!;
-    const rel = premier.part.role === "a" ? premier.part.relatif : inverserMatrice(premier.part.relatif) ?? IDENTITE;
-    const paires: (readonly [Id, Id])[] = [];
-    let enPlace = true;
+    const role = new Map(l.map((x) => [x.def, x.part]));
+    const paires: { readonly a: Occurrence; readonly b: Occurrence; readonly enPlace: boolean }[] = [];
     for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
       const occ = Object.values(c.occurrences);
-      const libres = occ.filter((o) => b.includes(o.definition));
+      const libres = occ.filter((o) => role.get(o.definition)?.role === "b");
       const seulesA: Occurrence[] = [];
-      for (const o of occ.filter((x) => a.includes(x.definition))) {
-        const vise = composer(o.transformation, rel);
+      for (const o of occ) {
+        const part = role.get(o.definition);
+        if (part?.role !== "a") continue;
+        const vise = composer(o.transformation, part.relatif);
         const i = libres.findIndex((x) => x.transformation.every((v, k) => Math.abs(v - (vise[k] ?? 0)) <= 1e-5));
         if (i < 0) seulesA.push(o);
-        else paires.push([o.id, libres.splice(i, 1)[0]!.id]);
+        else paires.push({ a: o, b: libres.splice(i, 1)[0]!, enPlace: true });
       }
       // Restent des pièces des deux rôles, mais hors de leur position d'assemblage.
-      for (const o of seulesA) {
-        const autre = libres.shift();
-        if (!autre) break;
-        enPlace = false;
-        paires.push([o.id, autre.id]);
+      for (const a of seulesA) {
+        const b = libres.shift();
+        if (!b) break;
+        paires.push({ a, b, enPlace: false });
       }
     }
-    const { type, parametres, ajout } = premier.part;
-    sortie.push({ id, type, parametres, ...(ajout ? { ajout } : {}), a, b, nombre: Math.min(na, nb), seules: Math.abs(na - nb), deplace: !enPlace, paires });
+    // Pièces reliées par au moins une paire : un même assemblage.
+    const groupe = new Map(l.map((x) => [x.def, x.def]));
+    const tete = (d: Id): Id => { let r = d; while (groupe.get(r) !== r) r = groupe.get(r)!; return r; };
+    for (const { a, b } of paires) groupe.set(tete(b.definition), tete(a.definition));
+    const groupes = new Map<Id, typeof l>();
+    for (const x of l) groupes.set(tete(x.def), [...(groupes.get(tete(x.def)) ?? []), x]);
+    [...groupes.values()].forEach((g, rang) => {
+      const defs = (r: "a" | "b"): Id[] => g.filter((x) => x.part.role === r).map((x) => x.def);
+      const [a, b] = [defs("a"), defs("b")];
+      const compte = (ids: readonly Id[]): number => ids.reduce((s, d) => s + nombreInstances(m, d), 0);
+      const [na, nb] = [compte(a), compte(b)];
+      const siennes = paires.filter((x) => a.includes(x.a.definition));
+      const { type, parametres, ajout } = (g.find((x) => x.part.role === "a") ?? g[0]!).part;
+      sortie.push({
+        id: rang ? `${id}~${g[0]!.def}` : id, type, parametres, ...(ajout ? { ajout } : {}), a, b, nombre: Math.min(na, nb), seules: Math.abs(na - nb),
+        deplace: siennes.some((x) => !x.enPlace), paires: siennes.map((x) => [x.a.id, x.b.id] as const),
+      });
+    });
   }
-  return sortie.sort((x, y) => Number(x.id.slice(2)) - Number(y.id.slice(2)));
+  const numero = (id: Id): number => Number(idEnregistre(id).slice(2));
+  return sortie.sort((x, y) => numero(x.id) - numero(y.id));
 }
 
 export interface SuiteSuppressionBois {
@@ -379,21 +435,23 @@ export interface SuiteSuppressionBois {
  * retrouve sa matière. Un assemblage déjà orphelin avant la suppression n'est pas touché.
  */
 export function suivreSuppressionBois(avant: Modele, apres: Modele, moteur: AdaptateurBooleens | undefined): SuiteSuppressionBois {
-  const complets = new Set(assemblagesBois(avant).filter((x) => x.a.length && x.b.length).map((x) => x.id));
+  // Repérés par leurs pièces : l'identifiant d'une copie séparée peut changer quand l'original disparaît.
+  const complets = new Map(assemblagesBois(avant).filter((x) => x.a.length && x.b.length).flatMap((x) => [...x.a, ...x.b].map((d) => [`${idEnregistre(x.id)}|${d}`, x.id] as const)));
   const retires: Id[] = [];
   const gardes: Id[] = [];
   let modele = apres;
   for (const x of assemblagesBois(apres)) {
-    if (!complets.has(x.id) || (x.a.length && x.b.length)) continue;
+    const nom = [...x.a, ...x.b].map((d) => complets.get(`${idEnregistre(x.id)}|${d}`)).find((n) => n !== undefined);
+    if (nom === undefined || (x.a.length && x.b.length)) continue;
     let y: Modele | null = modele;
     for (const def of [...x.a, ...x.b]) {
       const piece: Piece | RefusAssemblageBois = moteur && y && !occurrencesDe(y, def).some((o) => o.verrouille) ? lire(y, def, moteur) : refus("moteur");
       if ("ok" in piece || !y || !moteur) { y = null; break; }
-      const z = ecrire(y, def, piece, piece.parts.filter((q) => q.id !== x.id), moteur);
-      y = "ok" in z ? null : z;
+      const z = ecrire(y, def, piece, piece.parts.filter((q) => q.id !== idEnregistre(x.id)), moteur);
+      y = z.ok ? z.modele : null;
     }
-    if (y) (modele = y, retires.push(x.id));
-    else gardes.push(x.id);
+    if (y) (modele = y, retires.push(nom));
+    else gardes.push(nom);
   }
   return { modele, retires, gardes };
 }

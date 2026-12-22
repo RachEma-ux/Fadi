@@ -1,6 +1,6 @@
 /** F08.10 : panneau de l'outil Assemblage bois. Sections pliées par défaut, résumé d'une ligne, bouton toujours visible. */
 import {
-  CHAMPS_ASSEMBLAGE_BOIS, MOTIFS_ASSEMBLAGE_BOIS, TYPES_ASSEMBLAGE_BOIS, ajoutDebitBois, assemblagesBois, champValide, champsRequis, contexte, coteDebit, entreeOutil, longueurPiece,
+  CHAMPS_ASSEMBLAGE_BOIS, texteRefusAssemblage, TYPES_ASSEMBLAGE_BOIS, ajoutDebitBois, assemblagesBois, champValide, champsRequis, contexte, coteDebit, entreeOutil, longueurPiece,
   type ChampAssemblageBois, type Id, type Modele, type ParametresAssemblageBois, type TypeAssemblageBois, type lectureAssemblageBois,
 } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
@@ -46,6 +46,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
   const p = lireSaisieAssemblage(saisie).cotes;
   const k = lecture.calcul;
   const outil = entreeOutil("assemblage-bois");
+  const titre = t(saisie.edition ? "planche.assemblageBois.titre.edition" : "planche.assemblageBois.titre");
   const dans = lecture.chemin.at(-1);
   const occ = (id: Id | undefined) => (id === undefined ? undefined : contexte(modele, dans).occurrences[id]);
   const def = (id: Id | undefined) => modele.definitions[occ(id)?.definition ?? ""];
@@ -55,7 +56,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
   };
   const [A, B] = [nom(lecture.a), nom(lecture.b)];
   const complet = (section: "cotes" | "jeu"): boolean => champsRequis(type, p).every((c) => c.section !== section || champValide(c, p[c.cle]));
-  const refus = erreur ?? (k && !k.ok && k.motif !== "valeurs" ? MOTIFS_ASSEMBLAGE_BOIS[k.motif] : null);
+  const refus = erreur ?? (k && !k.ok && k.motif !== "valeurs" ? texteRefusAssemblage(k) : null);
   const pret = k?.ok === true && moteur === "pret" && !fige;
   const aSaisir = <span>{t("planche.assemblageBois.a-saisir")}</span>;
 
@@ -91,7 +92,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
   return (
     <aside className="planche-assemblage" aria-label={t("planche.assemblageBois.titre")} data-planche-assemblage-bois data-type={type} data-attente={!A || !B || undefined}>
       <header>
-        <b title={outil.raccourci ? afficherRaccourci(outil.raccourci) : undefined}><Pictogramme picto={outil.pictogramme} /><span>{t(saisie.edition ? "planche.assemblageBois.titre.edition" : "planche.assemblageBois.titre")}</span></b>
+        <b title={outil.raccourci ? `${titre} (${afficherRaccourci(outil.raccourci)})` : titre}><Pictogramme picto={outil.pictogramme} /><span>{titre}</span></b>
         <button type="button" onClick={onFermer} aria-label={t("planche.assemblageBois.fermer")} title={t("planche.assemblageBois.fermer")} data-assemblage-fermer><IconeSandbox nom="fermer" /></button>
       </header>
       <div className="planche-assemblage-corps" data-assemblage-corps>
