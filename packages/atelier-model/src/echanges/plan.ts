@@ -171,7 +171,7 @@ export function csvQuantites(etat: ModeleAtelier): string {
     const manquants = blocsDistincts((q.blocsNonEvalues ?? []).filter((b) => b.niveauId === n.niveauId));
     const partiel = manquants ? ` · compte partiel, ${manquants} ${manquants > 1 ? "blocs non évalués" : "bloc non évalué"}` : "";
     for (const p of n.pieces) lignes.push([n.nom, n.elevation, "pièce", p.id, p.code, p.nom, p.aireCalculee, p.aireDeclaree, p.ecartSignale ? "oui" : "non"].map(cell).join(";"));
-    lignes.push([n.nom, n.elevation, "niveau", n.niveauId, null, `${n.murs.nombre} murs · ${n.ouvertures.portes} portes · ${n.ouvertures.fenetres} fenêtres · ${n.poteaux} poteaux · ${n.escaliers} escaliers${partiel}`, n.airePieces, null, null].map(cell).join(";"));
+    lignes.push([n.nom, n.elevation, "niveau", n.niveauId, null, `${n.murs.nombre} murs · ${n.ouvertures.portes} portes · ${n.ouvertures.fenetres} fenêtres · ${n.poteaux} poteaux · ${n.escaliers} escaliers${n.escaliersNonComptes ? ` (${n.escaliersNonComptes} en référence de plan, non comptés)` : ""}${partiel}`, n.airePieces, null, null].map(cell).join(";"));
   }
   for (const b of q.blocsNonEvalues ?? []) {
     const n = b.niveauId ? etat.niveaux[b.niveauId] : undefined;

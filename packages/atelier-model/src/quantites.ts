@@ -6,6 +6,7 @@
  */
 import { aire, aireNette, distance, intersectionSegments, longueurAxeMur, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
 import { modeleAMetrer, type BlocNonEvalue } from "./quantites-blocs.js";
+import { escalierEnVolume } from "./escaliers-volume.js";
 import type { ModeleAtelier } from "./modele.js";
 import { niveauxOrdonnes, objetsDeClasse } from "./modele.js";
 import { espacesTraversant, etendueEspace, niveauxTraverses, type EspaceTraversant } from "./espaces-volume.js";
@@ -38,6 +39,8 @@ export interface QuantitesNiveau {
   toitures: { nombre: number; aire: number };
   poteaux: number;
   escaliers: number;
+  /** Escaliers sans volume (référence de plan) : absents de la 3D, donc hors de `escaliers` (X-054) ; clé absente sans aucun. */
+  escaliersNonComptes?: number;
   solides: number;
   /** Solides exacts (P2-1) : nombre et volume annoncé par le noyau (m³, arrondi). */
   solidesExacts: { nombre: number; volume: number };
@@ -203,6 +206,8 @@ export function quantites(source: ModeleAtelier): Quantites {
     }
     const dalles = objetsDeClasse(etat, "dalle", n.id);
     const toitures = objetsDeClasse(etat, "toiture", n.id);
+    const escaliers = objetsDeClasse(etat, "escalier", n.id);
+    const construits = escaliers.filter(escalierEnVolume).length;
     return {
       niveauId: n.id,
       nom: n.nom,
@@ -237,7 +242,8 @@ export function quantites(source: ModeleAtelier): Quantites {
       },
       toitures: { nombre: toitures.length, aire: arrondi(toitures.reduce((s, t) => s + aireNette(t.params.contour, t.params.trous), 0)) },
       poteaux: objetsDeClasse(etat, "poteau", n.id).length,
-      escaliers: objetsDeClasse(etat, "escalier", n.id).length,
+      escaliers: construits,
+      ...(construits < escaliers.length ? { escaliersNonComptes: escaliers.length - construits } : {}),
       solides: objetsDeClasse(etat, "solide", n.id).length,
       solidesExacts: (() => { const se = objetsDeClasse(etat, "solide-exact", n.id); return { nombre: se.length, volume: arrondi(se.reduce((s, o) => s + o.params.volume, 0)) }; })(),
       ...espacesDuNiveau(etat, n.id),
