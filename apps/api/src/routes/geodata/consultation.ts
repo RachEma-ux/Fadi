@@ -11,6 +11,7 @@ import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
 import { entreesCatalogueOsm } from "./osm-emprise.js";
+import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const consultationRouter = Router();
 
@@ -47,7 +48,7 @@ const DERNIERE_VERSION = (alias: string, parametreEspace: string) =>
 export function lireVersion(r: Record<string, unknown>) {
   return {
     id: r["version_id"], libelle: r["libelle"], empreinte: r["empreinte"], urlSource: r["url_source"], recupereLe: r["recupere_le"], periode: r["periode"],
-    licence: r["licence"], attribution: r["attribution"], droits: lireDroits(r["droits"]), crsSource: r["crs_source"], precision: r["precision_donnees"],
+    licence: r["licence"], attribution: attributionAvecMentions(r["attribution"]), droits: lireDroits(r["droits"]), crsSource: r["crs_source"], precision: r["precision_donnees"],
     transformations: r["transformations"], controles: r["controles"], synthetique: r["synthetique"], etat: r["etat"], publieeLe: r["publiee_le"],
     motifRetrait: r["motif_retrait"], privee: r["privee"],
     qualification: lireQualification(r["qualification"], r["qualification_motif"], r["qualification_decision"]),

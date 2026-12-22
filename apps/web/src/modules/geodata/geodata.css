@@ -82,8 +82,12 @@
 .geodata-page .gd-outils{border:1px solid var(--gd-ligne);border-radius:8px;padding:6px 8px;margin:0 0 8px}
 .geodata-page .gd-mesure{background:#fff;border:1px solid var(--gd-accent);border-radius:6px;padding:6px 8px}
 .geodata-page .gd-analyse{border:1px solid var(--gd-ligne);border-radius:8px;padding:8px;margin:8px 0}
-.geodata-page .maplibregl-ctrl-attrib{font-size:11px;max-width:70%}
+/* Crédits des données : lisibles en entier, à gauche de la barre d'outils de droite. */
+.geodata-page .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib{font-size:11px;max-width:min(70%,calc(100% - 154px));margin-right:58px}
 @media(max-width:700px){
+  /* Téléphone : au-dessus de la barre du bas, en petit corps. */
+  .geodata-page .maplibregl-ctrl-bottom-right{bottom:var(--gd-barre-bas)}
+  .geodata-page .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib{font-size:9px;line-height:1.35}
   .geodata-page .gd-barre{padding:6px}
   .geodata-page .gd-enregistrement{margin-left:0}
   .geodata-page .gd-menu{margin-left:auto}

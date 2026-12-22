@@ -20,6 +20,7 @@ import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { idDeDemande } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
 import { calculerTriangulations, CalculTriangulationRequis, lireGeometriesQualifiees, type IssueCalque, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
+import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const diagrammesRouter = Router();
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -80,7 +81,7 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
         vertical: { etat: "sans objet" }, repereLocal: { etat: "sans objet" } },
     };
     return { coucheId: k.coucheId, versionId: k.versionId, source, droits, qualification:r.qualification,
-      licence: r.licence as string, attribution: r.attribution as string };
+      licence: r.licence as string, attribution: attributionAvecMentions(r.attribution as string) };
   });
 }
 

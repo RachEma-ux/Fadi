@@ -11,6 +11,7 @@ import { lireDroits, verifierUsage, type DroitsVersion, type Usage } from "@parc
 import type { SourceEconomique } from "@parcours/domain-model";
 import { espacePersonnel, requete, VERSION_CONSULTABLE, type Executeur } from "./geodata/acces.js";
 import { lireRetenues, type EtatRetenue, type MotifRetenue } from "./geodata/source-retenues.js";
+import { attributionAvecMentions } from "./geodata/mentions-licence.js";
 
 /** Motif, en code, pour lequel une source n'est pas disponible ; l'interface en donne le libellé. */
 export type MotifSourceEtude = "introuvable" | "version_retiree" | "empreinte_differente" | "consultation_refusee" | "usage_refuse";
@@ -67,7 +68,7 @@ export async function lireSourcesEtude(
     const droits = lireDroits(l["droits"]);
     const lue = {
       ...vide, titre: texte(l["titre"]) ?? source.titre ?? null, fournisseur: texte(l["producteur"]), version: texte(l["libelle"]),
-      periode: texte(l["periode"]), licence: texte(l["licence"]), attribution: texte(l["attribution"]), droits,
+      periode: texte(l["periode"]), licence: texte(l["licence"]), attribution: attributionAvecMentions(texte(l["attribution"])), droits,
     };
     if (String(l["empreinte"]) !== source.revision) return { ...lue, disponible: false, motif: "empreinte_differente", usage: null };
     if (l["etat"] !== "publiee") return { ...lue, disponible: false, motif: "version_retiree", usage: null };
@@ -105,7 +106,7 @@ export async function donneesRetenues(utilisateur: string, ex?: Executeur): Prom
     const lue = versionId === null ? undefined : lues.get(versionId);
     return {
       cle: r.cle, titre: r.titre, fournisseur: r.fournisseur, version: r.version, periode: r.periode,
-      licence: lue ? texte(lue.licence) : null, attribution: lue ? texte(lue.attribution) : null, droits: r.droits,
+      licence: lue ? texte(lue.licence) : null, attribution: lue ? attributionAvecMentions(texte(lue.attribution)) : null, droits: r.droits,
       etat: r.etat, motif: r.motif,
       source: versionId !== null && lue !== undefined ? { id: versionId, revision: lue.empreinte } : null,
     };

@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
 import { texteCote, valeurCote } from "./cotes.js";
+import { exporterGltf } from "./echanges-gltf.js";
+import { ajouterFenetre, composerFeuille, creerFeuille, type LibellesFeuille } from "./feuilles.js";
+import { decomposerGlb, preparerScenePresentation } from "./scene-presentation.js";
 import {
   PLAFOND_POINTS_TERRAIN_SITE,
   altitudeTerrainSite,
   construireTerrainSite,
   controlerReferences,
   depuisDessin,
+  mentionsTerrainSite,
   planTerrainSite,
+  replierMention,
   poserGrilleCotesTerrain,
   poserTerrainSite,
   terrainSiteDe,
@@ -180,5 +185,53 @@ describe("terrain du site : écarts de la recette F09 sur données réelles (4 d
     const tx = texteCote(g.modele, centre, 2, ",");
     expect(tx.texte).toMatch(/EGM2008$/);
     expect(tx.texte).not.toMatch(/NGF/);
+  });
+});
+
+describe("crédits du relief hors de la Planche (F7R-004)", () => {
+  const MENTION = "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.";
+  const avecRelief = (attribution?: string) => {
+    const t = construireTerrainSite(EMPL, profils(40, 20, 5), 410);
+    if (!t.ok) throw new Error("terrain refusé");
+    const info = { produit: "MNT" as const, largeur: 40, profondeur: 20, pas: 5, zero: 410, referenceVerticale: "NGF-IGN69", sources: [{ ...SOURCE, ...(attribution ? { attribution } : {}) }, { ...SOURCE, versionId: "v2", ...(attribution ? { attribution } : {}) }], points: t.points, lacunes: t.lacunes, triangles: t.faces.length, charge: "2026-12-22T20:00:00Z" };
+    return poserTerrainSite(modeleVide(), t.faces, info, "Terrain").modele;
+  };
+  const texteFeuille = (m: ReturnType<typeof avecRelief>) => {
+    const f = creerFeuille(m, { numero: "A1", nom: "Site" });
+    if (!f.ok) throw new Error(f.erreur);
+    const v = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 200, coupe: null, x: 40, y: 30 });
+    if (!v.ok) throw new Error(v.erreur);
+    const c = composerFeuille(v.modele, v.modele.annotations!.feuilles![f.id]!, L);
+    return { texte: c.primitives.flatMap((p) => (p.genre === "texte" ? [p.texte] : [])).join(" "), c };
+  };
+  const L = { projet: "Projet", phase: "Phase", titre: "Titre", echelles: "Échelles", date: "Date", numero: "N°", vueDessus: "Vue de dessus" } as LibellesFeuille;
+
+  it("rend chaque crédit une fois, et rien sans relief, sans crédit ou relief masqué", () => {
+    const m = avecRelief(MENTION);
+    expect(mentionsTerrainSite(m)).toEqual([MENTION]);
+    expect(mentionsTerrainSite(modeleVide())).toEqual([]);
+    expect(mentionsTerrainSite(avecRelief())).toEqual([]);
+    const o = terrainSiteDe(m)!.occurrence;
+    const masque = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o]: { ...m.racine.occurrences[o]!, masquee: true } } } };
+    expect(mentionsTerrainSite(masque)).toEqual([]);
+  });
+
+  it("replie sans rien couper", () => {
+    const l = replierMention(MENTION, 60);
+    expect(l.every((x) => x.length <= 60)).toBe(true);
+    expect(l.join(" ")).toBe(MENTION);
+  });
+
+  it("écrit le crédit sur la feuille, dans le glTF et dans les deux versions de la présentation", () => {
+    const m = avecRelief(MENTION);
+    const { texte, c } = texteFeuille(m);
+    expect(texte).toContain(MENTION);
+    for (const p of c.primitives) if (p.genre === "texte" && MENTION.includes(p.texte)) expect(p.y).toBeLessThan(c.hauteur - 10);
+    expect(texteFeuille(avecRelief()).texte).not.toContain("Copernicus");
+    const credit = (o: Uint8Array) => (decomposerGlb(o).json as { asset: { copyright?: string } }).asset.copyright;
+    expect(credit(exporterGltf(m).octets)).toBe(MENTION);
+    expect(credit(exporterGltf(avecRelief()).octets)).toBeUndefined();
+    const p = preparerScenePresentation(m);
+    for (const v of [p.complete, p.allegee]) expect((v.json as { asset: { copyright?: string } }).asset.copyright).toBe(MENTION);
   });
 });

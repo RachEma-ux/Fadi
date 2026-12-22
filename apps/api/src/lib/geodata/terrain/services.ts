@@ -24,6 +24,7 @@ import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
 } from "./fond-mondial.js";
+import { attributionAvecMentions } from "../mentions-licence.js";
 
 export type Executeur = Pick<PoolClient, "query">;
 export class ServiceRefuse extends Error {
@@ -98,7 +99,7 @@ function versSource(l: LigneSource): SourceTerrain {
   const pasM = l.entete.geographique ? (() => { const e = espacementMetrique(l.lat, l.entete.pas[0], l.entete.pas[1]); return Math.max(e.pasX, e.pasY); })() : l.entete.pas[0];
   const g = l.rapport?.global ?? null;
   return {
-    id: l.id, cle: l.cle, titre: d.titre, produit: l.produit, niveau: l.niveau, etat: l.etat, etiquette: l.etiquette, attribution: d.attribution, licence: d.licence,
+    id: l.id, cle: l.cle, titre: d.titre, produit: l.produit, niveau: l.niveau, etat: l.etat, etiquette: l.etiquette, attribution: attributionAvecMentions(d.attribution), licence: d.licence,
     droits: d.droits, srid: l.srid_natif, geographique: l.entete.geographique, pas: pasM, pasDeclare: d.pasNatif, referenceVerticale: l.reference_verticale,
     precisionDeclaree: d.precisionDeclaree, precisionMesuree: g?.rmsez ?? null,
     qualite: { etat: l.etat_qualite ?? "non-evaluee", rmsez: g?.rmsez ?? null, p95: g?.p95 ?? null, n: g?.n ?? 0 },

@@ -29,6 +29,7 @@ import { categoriesDeCouche } from "./consultation.js";
 import {
   charger, chargerAvecContexte, FeuilleIndisponible, MESSAGE_PREUVE_ALTEREE, PreuveInvalide, Refus, transactionDiagramme, type Portee,
 } from "./diagrammes.js";
+import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const exportsDiagrammeRouter = Router();
 
@@ -133,7 +134,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
     const d = verifierUsage(lireDroits(r.droits), "export");
     if (!d.ok) refus.push({ coucheId: k.coucheId, titre: r.titre, motif: d.motif });
   }
-  const attributions = [...new Set(rows.map((r) => String(r.attribution)))];
+  const attributions = [...new Set(rows.map((r) => attributionAvecMentions(String(r.attribution))))];
   if (refus.length) return { etat: "refuse", refus, attributions };
   if (requete.format === "glb") {
     if (!lectureGlb) return { etat: "indisponible" };
@@ -203,7 +204,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
     }
     calques.push({
       coucheId: k.coucheId, versionId: k.versionId, titre: r.titre, opacite: k.opacite, legende: entrees,
-      attribution: r.attribution, licence: r.licence,
+      attribution: attributionAvecMentions(r.attribution as string), licence: r.licence,
       objets: objets.filter((o) => o.g).map((o) => ({ code: String(o.code), geometrie: JSON.parse(o.g as string) as GeometrieExport, couleur: couleur(String(o.code)) })),
     });
   }

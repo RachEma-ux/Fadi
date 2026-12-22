@@ -681,6 +681,13 @@ await pt.locator("[data-gd-terrain-bouton]").click();
 await pt.locator("[data-gd-terrain-resume-jeu]").waitFor();
 await pt.waitForTimeout(1500);
 await pt.screenshot({ path: join(OUT, "06-telephone-terrain.png") });
+// Le crédit de licence se lit en entier : ni sous la barre d'outils de droite, ni sous la barre du bas.
+const creditLibre = await pt.evaluate(() => {
+  const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+  const c = r(".maplibregl-ctrl-attrib"), outils = r(".gd-barre-outils"), bas = r(".gd-barre-bas");
+  return !!c && !!outils && !!bas && c.right <= outils.left && c.bottom <= bas.top;
+});
+check("téléphone : crédit du relief hors des barres", creditLibre);
 check("téléphone : un geste (bouton Terrain) affiche l'altitude du fond mondial et sa légende adaptée à la vue", appels.some((a) => /\/tuiles\/ter-test-mondial\/altitude\//.test(a)) && /vue courante/.test((await pt.locator("[data-gd-terrain-portee]").textContent()) ?? ""));
 await pt.locator("[data-gd-terrain-outil='altitude']").tap();
 // Panneau ouvert en bas de l'écran : on touche la carte juste au-dessus de lui.
