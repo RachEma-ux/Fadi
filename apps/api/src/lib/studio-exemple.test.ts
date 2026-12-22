@@ -22,7 +22,7 @@ import { db } from "../db/client.js";
 import { projects, studioRevisions, studioStudies, studioVariants, type StudioExampleInstall } from "../db/schema.js";
 import { banc, initialiserProjet } from "../testing/studio-base-simulee.js";
 import { createStudioStudy, createStudioVariant, readStudioContext, StudioRequestError, submitStudioCommands } from "./studio-commands.js";
-import { conversionExempleP118, etatExempleStudio, installerExempleStudio, STUDIO_EXEMPLE_P118 } from "./studio-exemple.js";
+import { conversionExempleP118, empreinteConversionP118, etatExempleStudio, installerExempleStudio, STUDIO_EXEMPLE_P118 } from "./studio-exemple.js";
 import { setStudioStudyArchived } from "./studio-variantes.js";
 
 const refus = async (p: Promise<unknown>): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -48,6 +48,14 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
   it("préfixe versionné : exemple, version du convertisseur et empreinte de la conversion", () => {
     expect(prefixe).toBe(`${STUDIO_EXEMPLE_P118.requete}.v${version}.${empreinte}`);
     expect(empreinte).toMatch(/^[0-9a-f]{12}$/);
+    expect(empreinteConversionP118(conversion)).toBe(empreinte);
+  });
+
+  it("l'empreinte couvre les niveaux refusés : un refus de plus change l'empreinte (P3)", () => {
+    const refuse = { niveauId: "fantome", nom: "fantome", rapport: { convertis: [], absents: [], refus: [{ famille: "niveau", id: "fantome", raison: "niveau annoncé sans plan ; niveau refusé en entier" }], conventions: [] } };
+    expect(empreinteConversionP118({ ...conversion, niveauxRefuses: [...conversion.niveauxRefuses, refuse] })).not.toBe(empreinte);
+    const autreMotif = { ...refuse, rapport: { ...refuse.rapport, refus: [{ ...refuse.rapport.refus[0]!, raison: "autre motif" }] } };
+    expect(empreinteConversionP118({ ...conversion, niveauxRefuses: [refuse] })).not.toBe(empreinteConversionP118({ ...conversion, niveauxRefuses: [autreMotif] }));
     expect(prefixe.length).toBeLessThan(80);
   });
 

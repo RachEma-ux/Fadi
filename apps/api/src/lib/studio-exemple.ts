@@ -51,6 +51,18 @@ export function estProjetExempleP118(sourceExampleId: string | null | undefined)
 
 /** Conversion des plans de l'exemple et sa signature (commandes et poteaux de source). */
 export interface ConversionSignee { conversion: ConversionExempleP118; version: number; empreinte: string; prefixe: string }
+/**
+ * Empreinte du résultat entier de la conversion : niveaux convertis (commandes, poteaux de source) ET niveaux refusés
+ * (identité et rapport de leurs motifs) ; un refus qui change donne une autre empreinte, donc d'autres identifiants.
+ */
+export function empreinteConversionP118(conversion: Pick<ConversionExempleP118, "niveaux" | "niveauxRefuses">): string {
+  const contenu = {
+    niveaux: conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes, n.poteauxSource]),
+    niveauxRefuses: conversion.niveauxRefuses.map((n) => [n.niveauId, n.nom, n.rapport]),
+  };
+  return createHash("sha256").update(JSON.stringify(contenu)).digest("hex").slice(0, 12);
+}
+
 let memo: ConversionSignee | null = null;
 /** Conversion pure et déterministe, calculée une fois par processus. */
 export function conversionExempleP118(): ConversionSignee {
@@ -58,8 +70,7 @@ export function conversionExempleP118(): ConversionSignee {
     const modele = exampleNativeModel(STUDIO_EXEMPLE_P118.exampleId);
     if (!modele) throw new Error("exemple P.118 sans modèle natif");
     const conversion = convertirExempleP118({ levels: modele.domains["levels"], floorDesign: modele.domains["floorDesign"] });
-    const contenu = conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes, n.poteauxSource]);
-    const empreinte = createHash("sha256").update(JSON.stringify(contenu)).digest("hex").slice(0, 12);
+    const empreinte = empreinteConversionP118(conversion);
     memo = { conversion, version: conversion.version, empreinte, prefixe: `${STUDIO_EXEMPLE_P118.requete}.v${conversion.version}.${empreinte}` };
   }
   return memo;
