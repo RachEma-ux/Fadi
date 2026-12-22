@@ -6,12 +6,14 @@
  *   débit chants déduits, fil verrouillé ; totaux par matière (format « non évalué », puis saisi en un pas) et chants ;
  * - clic sur une ligne = exactement ses pièces ; Renuméroter agit sur l'onglet ouvert ;
  * - Exporter le CSV (Alt+Maj+X) : `debit-panneaux.csv`, gabarit générique, point décimal ;
+ * - Imprimer : mêmes lignes que le CSV, virgule décimale, un seul total à la fin ; fenêtre bloquée annoncée ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-debit-panneaux node apps/web/e2e/planche-debit-panneaux.mjs
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { bloquerImpression, imprimer, releverImpressions } from "./lib-impression.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { deplierInfo } from "./lib-info-entite.mjs";
@@ -181,6 +183,22 @@ check(
   lignesCsv.join(" | "),
 );
 await page.screenshot({ path: `${OUT}/2-export.png` });
+
+// --- Impression de l'onglet ouvert ---------------------------------------------------------------------------------------------------
+await releverImpressions(page);
+const boutonImprimer = debit.locator("[data-planche-debit-imprimer]");
+const feuille = await imprimer(page, boutonImprimer);
+const attenduesImprimees = lignesCsv.slice(1).map((l) => l.split(";").map((c) => c.replace(/^(\d+)\.(\d+)$/, "$1,$2")));
+check("Imprimer : panneaux en français, mêmes lignes que le CSV avec la virgule décimale", feuille?.langue === "fr" && feuille.entetes.length === 12
+  && feuille.lignes.length === 2 && feuille.lignes.every((l, i) => l.every((c, j) => j === 7 ? c.length > 0 : c === attenduesImprimees[i][j])), JSON.stringify({ feuille, attenduesImprimees }));
+check("Imprimer : total général de 3 pièces, jamais répété en bas de page", feuille?.total?.[6] === "3" && feuille.affichagePied === "table-row-group",
+  JSON.stringify({ total: feuille?.total, pied: feuille?.affichagePied }));
+await bloquerImpression(page, true);
+await boutonImprimer.click();
+await debit.locator("[data-planche-debit-impression-bloquee]").waitFor();
+await bloquerImpression(page, false);
+await imprimer(page, boutonImprimer);
+check("fenêtre bloquée annoncée, avis retiré à l'impression suivante", (await debit.locator("[data-planche-debit-impression-bloquee]").count()) === 0);
 
 // --- Onglet Profilés inchangé ---------------------------------------------------------------------------------------------------------
 await debit.locator("[data-planche-debit-onglet='profiles']").click();
