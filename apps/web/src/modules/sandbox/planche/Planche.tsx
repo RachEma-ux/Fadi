@@ -9441,14 +9441,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       .catch((e) => { if (!annule && generation===generationLien.current) { setErreurLien(messageErreurLien(e)); setLiensCharges(true); } });
     return () => { annule = true; };
   }, [panneau,indexPlanches.courante]); // eslint-disable-line react-hooks/exhaustive-deps
-  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation) => disponibiliteConsultation(id, { lien: lienChoisi !== null, actif: lienChoisi !== null && lienActif(lienChoisi, dateDuJour()), occupe: envoiLien });
-  const executerConsultation = (id: IdCommandeConsultation) => {
+  // `jeton` : lien de la ligne dont vient l'action ; sinon le lien choisi (raccourci).
+  const lienVise = (jeton?: string) => (jeton === undefined ? lienChoisi : liensConsultation.find((l) => l.jeton === jeton) ?? null);
+  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation, jeton?: string) => {
+    const l = lienVise(jeton);
+    return disponibiliteConsultation(id, { lien: l !== null, actif: l !== null && lienActif(l, dateDuJour()), occupe: envoiLien });
+  };
+  const executerConsultation = (id: IdCommandeConsultation, jeton?: string) => {
+    const vise = lienVise(jeton);
     const generation=generationLien.current;
     const actuel=()=>generation===generationLien.current && indexRef.current.courante===indexPlanches.courante;
     if (!actuel()) return;
     if (id === "partager-lien") return setPanneau("consultations");
-    if (!disponibiliteCommandeConsultation(id).disponible) return;
+    if (!disponibiliteCommandeConsultation(id, jeton).disponible) return;
     setPanneau("consultations");
+    if (jeton !== undefined) setLienChoisi(jeton);
     if (id === "creer-lien") {
       const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
@@ -9474,17 +9481,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         })
         .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
         .finally(() => {if(actuel())setEnvoiLien(false);});
-    } else if (id === "copier-lien" && lienChoisi) {
-      const adresse = adresseLien(lienChoisi.jeton, window.location.origin);
+    } else if (id === "copier-lien" && vise) {
+      const adresse = adresseLien(vise.jeton, window.location.origin);
       if (!navigator.clipboard) setNoteLien(adresse);
       else void navigator.clipboard.writeText(adresse).then(
         () => {if(actuel())setNoteLien(t("planche.consultation.note.copie", { adresse }));},
         () => {if(actuel())setNoteLien(adresse);},
       );
-    } else if (id === "revoquer-lien" && lienChoisi) {
+    } else if (id === "revoquer-lien" && vise) {
       setEnvoiLien(true);
       setErreurLien(null);
-      void revoquerLien(lienChoisi.jeton)
+      void revoquerLien(vise.jeton)
         .then((l) => {
           if (!actuel()) return;
           setLiensConsultation((x) => x.map((y) => (y.jeton === l.jeton ? l : y)));
@@ -14357,7 +14364,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     "images-scenes": planImagesScenes.ok?t("planche.f14.3.images",{n:String(planImagesScenes.lignes.length)}):t(`planche.f14.3.refus.${planImagesScenes.motif}`),
     ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
     dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
-    pdf: feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
+    pdf: feuillesListe.length === 1 ? t("planche.lot.detail.page") : feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
   };
   const registreLot = (registre.lots ?? []).map((l) => {
     const d = dateSuisse(new Date(l.date));

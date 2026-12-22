@@ -6,8 +6,8 @@
  * listées au propriétaire pour une réattribution explicite (`aReattribuer`) — rien n'est réattribué d'office, l'auteur
  * historique n'est jamais réécrit.
  *
- * Les paquets diffusés au membre se referment par la même occasion (`fermerDiffusions`) : seul un nouveau geste de
- * diffusion les rouvre, jamais un retour dans le projet ni une réactivation.
+ * Les paquets diffusés au membre se referment par la même occasion (`fermerDiffusions`) : après une fin, une
+ * suspension ou un rôle retiré, seul un nouveau geste de diffusion les rouvre.
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -40,7 +40,7 @@ export async function libererReservations(tx: Tx, projectId: string, userId: str
 /**
  * Referme les diffusions de paquets (cas 4, C5) encore actives au nom de ce compte, dans un projet ou dans tous
  * (`projectId` nul : suspension du compte). Appelée dans la transaction de toute fin ou suspension de participation :
- * retrait ou départ, changement de statut, retrait du partage, rapprochement de deux fiches. Renvoie leur nombre.
+ * retrait ou départ, changement de statut, retrait du partage, rôle retiré qui portait l'accès. Renvoie leur nombre.
  */
 export async function fermerDiffusions(tx: Tx, projectId: string | null, userId: string, actorId: string | null): Promise<number> {
   const r = await tx.execute(sql`UPDATE sandbox_diffusions_c5 d SET revoque_le = clock_timestamp(), revoque_par = ${actorId ?? userId}

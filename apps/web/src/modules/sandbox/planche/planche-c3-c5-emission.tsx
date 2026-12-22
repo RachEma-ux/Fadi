@@ -4,6 +4,9 @@ import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from 
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
 import { CompositionPaquet } from "./composition-paquet";
+import { ReferencesTechniques, distinguer } from "./references-techniques";
+import { SectionPliable } from "./section-pliable";
+import { t } from "../messages";
 import { Signature } from "./signatures-emission";
 import "./planche-c3-consultation.css";
 import { chargerJalon } from "./versions-stockage";
@@ -64,6 +67,9 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
   const enCours=useRef(false);
   const piece=liste?.pieces.find(x=>x.id===id);
   const suivante=piece&&etapeSuivante(piece);
+  const aSigner=!!piece&&!!suivante&&!!liste?.droits[suivante];
+  const noms=distinguer((liste?.pieces??[]).map(p=>[p.nom,p.indice].filter(Boolean).join(" · ")));
+  const nomJalon=piece&&piece.planche===planche?jalons.find(j=>j.id===piece.jalon)?.nom:undefined;
   const motifPublication=useId();
   const sansVerification=liste!==null&&!liste.droits.verifier;
   const [repere,choisirRepere]=useState("");
@@ -131,7 +137,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[demande]);
   return <section data-emission-jalon className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
-    <h3>Préparer depuis un jalon</h3>
+    <SectionPliable nom="preparer-jalon" titre="Préparer depuis un jalon" resultat={jalons.length>0||undefined}
+      resume={jalon?<span translate="no">{jalon.nom}{jalon.indice&&` (${jalon.indice})`}</span>:"Aucun jalon choisi"}>
     <label>Jalon du dessin<select data-jalon-source disabled={occupe} value={source} onChange={e=>{
       choisir(e.target.value);preparer(null);signaler("");selectionner("");
     }}>
@@ -139,8 +146,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       {jalons.map(j=><option key={j.id} value={j.id} translate="no">{j.nom} ({j.indice||j.id})</option>)}
     </select></label>
     <p>Le lot reprend le dessin figé à ce jalon. Les modifications ultérieures restent dans le dessin ouvert.</p>
-    <dl><dt>Indice du jalon</dt><dd>{jalon?.indice?<span translate="no">{jalon.indice}</span>:"Non évalué"}</dd>
-      <dt>Empreinte du contenu</dt><dd>{jalon?<span translate="no">{jalon.empreinte}</span>:attente}</dd></dl>
+    <dl><dt>Indice du jalon</dt><dd>{jalon?.indice?<span translate="no">{jalon.indice}</span>:"Non évalué"}</dd></dl>
     <p>Fichiers du jeu</p><p translate="no">{options.sorties.map(s=>s.toUpperCase()).join(", ")}</p>
     {ifc&&<><label>Repère IFC du jalon<select data-repere-jalon value={repere} disabled={occupe||!jalon} onChange={e=>choisirRepere(e.target.value)}>
       <option value="">Choisir un repère</option><option value="local">Repère local</option><option value="geo">Géoréférencé</option>
@@ -148,17 +154,19 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
     {options.sorties.includes("png")&&<div role="status"><strong>Vue nécessaire pour le PNG</strong><p>{motifs.vue}</p></div>}
     <button type="button" data-preparer-jalon data-planche-commande="preparer-jalon" {...raccourciDe("preparer-jalon")} disabled={!preparable}
       onClick={()=>void agir(construire)}>{picto("preparer-jalon")}Préparer l'archive</button>
-    <details><summary>Contrôle du manifeste</summary>
+    <SectionPliable nom="controle-manifeste" titre="Contrôle du manifeste" resume="Nom et empreinte de chaque fichier">
       <p>Chaque fichier doit correspondre à son nom et à son empreinte SHA-256. Une archive de plus de 5 Mio ne peut pas être publiée. Si une pièce manque ou diffère, la préparation du jeu entier s'arrête.</p>
-      {depot&&<><p>Empreinte du manifeste</p><p translate="no">{depot.demande.manifeste}</p>
-        <p>Empreinte de l'archive</p><p translate="no">{depot.demande.sha256}</p></>}
-    </details>
+    </SectionPliable>
     {!depot?<p>Choisissez un jalon et les formats à inclure. La préparation ne publie aucun fichier.</p>:<>
       <p translate="no">{depot.nom}</p>
       <button type="button" onClick={()=>telecharger(depot.blob,depot.nom)}><IconeSandbox nom="menuExporter"/>Télécharger le jeu préparé</button>
       {!depot.demande.indice.trim()&&<p>Un indice est nécessaire pour partager le jalon.</p>}
     </>}
-    <h3>Publier le jalon</h3>
+    {jalon&&<ReferencesTechniques lignes={[[t("planche.c5.empreinte.contenu"),jalon.empreinte],...(depot?[
+      [t("planche.c5.empreinte.manifeste"),depot.demande.manifeste],[t("planche.c5.empreinte.archive"),depot.demande.sha256]] as const:[])]}/>}
+    </SectionPliable>
+    <SectionPliable nom="publier-jalon" titre="Publier le jalon" resultat={depot?.demande.sha256??(jalons.length?undefined:true)}
+      resume={piece?<span translate="no">{noms[liste!.pieces.indexOf(piece)]}</span>:"Aucune pièce choisie"}>
     {!projet&&<div role="status"><IconeSandbox nom="verrou"/><strong>Émission non évaluée</strong>
       <p>Sans projet sélectionné, les droits de vérification, d'approbation et de publication ne peuvent pas être confirmés. La publication reste bloquée.</p></div>}
     <label>Projet<select data-projet-emission value={projet} disabled={occupe} onChange={e=>{
@@ -173,18 +181,22 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
         onClick={()=>void agir(partager)}>{picto("partager-jalon")}Partager le jeu avec le projet</button>
       <label>Pièce à publier<select data-piece-emission disabled={occupe||!liste} value={id} onChange={e=>{selectionner(e.target.value);signaler("");}}>
         <option value="">Choisir une pièce partagée</option>
-        {liste?.pieces.map(x=><option key={x.id} value={x.id} translate="no">{x.nom} ({x.indice}, {x.sha256.slice(0,12)})</option>)}
+        {liste?.pieces.map((x,i)=><option key={x.id} value={x.id} translate="no">{noms[i]}</option>)}
       </select></label>
     </>}
-    <dl>{([["Jalon",piece?.jalon],["Indice",piece?.indice],["Empreinte de l'archive",piece?.sha256],["Empreinte du manifeste",piece?.manifeste]] as const)
-      .map(([label,v])=><div key={label}><dt>{label}</dt><dd>{v?<span translate="no">{v}</span>:"Non évalué"+(label.startsWith("Empreinte")?"e":"")}</dd></div>)}</dl>
+    <dl><div><dt>Jalon</dt><dd>{!piece?"Non évalué":nomJalon?<span translate="no">{nomJalon}</span>:"Nom non disponible"}</dd></div>
+      <div><dt>Indice</dt><dd>{piece?.indice?<span translate="no">{piece.indice}</span>:"Non évalué"}</dd></div></dl>
+    {piece&&<ReferencesTechniques lignes={[[t("planche.c5.empreinte.archive"),piece.sha256],[t("planche.c5.empreinte.manifeste"),piece.manifeste],
+      [t("planche.c5.jalon"),piece.jalon]]}/>}
     {piece&&<button type="button" disabled={occupe||!liste?.droits.exporter} onClick={()=>void agir(async()=>{
       const blob=await apiEmissionC5.archive(projet,piece);
       if(actif.current)telecharger(blob,piece.nom);
     })}><IconeSandbox nom="menuExporter"/>Télécharger la pièce figée</button>}
     {piece&&(liste?.droits.approuver||liste?.droits.publier)&&<CompositionPaquet piece={piece.id} exporter={liste.droits.exporter} occupe={occupe}
       lire={rendre=>void agir(async()=>{const f=await apiEmissionC5.contenu(projet,piece);if(actif.current)rendre(f);})}/>}
-    <h4>Décisions sur cette pièce</h4>
+    <SectionPliable nom="decisions-piece" titre="Décisions sur cette pièce" resultat={aSigner?piece!.id+suivante:undefined}
+      resume={!piece?"Aucune pièce choisie":aSigner?"À signer":piece.decisions.some(d=>!d.accord)?"Pièce refusée":
+        ordre.every(e=>piece.valides?.[e]&&piece.decisions.some(d=>d.etape===e))?"Publication confirmée":"Signatures en attente"}>
     <dl>{ordre.map(etape=>{
       const d=piece?.decisions.find(x=>x.etape===etape);
       const statut=etape==="verifier"&&sansVerification ? attente
@@ -193,6 +205,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée</span>}{!d.accord&&statut&&" · "}{statut&&<span>{statut}</span>} · <Signature d={d}/></>:attente}</dd></div>;
     })}</dl>
     <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
+    </SectionPliable>
     {sansVerification&&<p id={motifPublication} role="status">{motifs.verification}</p>}
     {liste&&((suivante&&suivante!=="verifier"&&!liste.droits[suivante])||(!piece&&!liste.droits.deposer))&&<p role="status">Émission non évaluée. Le droit requis sur ce projet manque ou est suspendu.</p>}
     {piece?.decisions.some(d=>!d.accord)&&<p>Cette pièce a été refusée. La publication reste bloquée.</p>}
@@ -204,7 +217,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       {suivante==="publier"&&liste?.droits.publier?picto("publier-jalon"):<IconeSandbox nom="verrou"/>}Publier le jalon</button>
     <p>La vérification et l'approbation doivent viser le même jalon et le même manifeste.</p>
     <p>Vérifier, approuver et publier sont trois gestes distincts. Un paquet modifié est une nouvelle pièce, à vérifier de nouveau.</p>
-    <details><summary>Pourquoi le visa de feuille ne suffit pas</summary><p>Le visa porte sur le PDF d'une feuille. Il ne valide ni l'ensemble des fichiers du lot ni les droits de publication du projet.</p></details>
+    <SectionPliable nom="visa-feuille" titre="Pourquoi le visa de feuille ne suffit pas" resume="Portée du visa"><p>Le visa porte sur le PDF d'une feuille. Il ne valide ni l'ensemble des fichiers du lot ni les droits de publication du projet.</p></SectionPliable>
+    </SectionPliable>
     {erreur&&<p role="alert">{erreur}</p>}
   </section>;
 }

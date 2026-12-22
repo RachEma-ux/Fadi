@@ -13,8 +13,8 @@ export interface ListeC5 {
   droits:Record<EtapeC5|"exporter"|"deposer",boolean>;
   pieces:PieceC5[];
 }
-/** `nom` ou `contenu` absent : le texte porte une position, il ne se montre pas sans le droit d'export. */
-export interface FichierPaquetC5 {nom:string|null;contenu:string|null;taille:number;sha256:string}
+/** `nom` ou `contenu` absent : le texte peut porter une position, il ne se montre pas sans le droit d'export. */
+export interface FichierPaquetC5 {nom:string|null;type:string;contenu:string|null;taille:number;sha256:string}
 export type DepotC5=JeuJalonC5 & Pick<PieceC5,"planche"|"jalon"|"empreinte"|"indice"|"sha256"|"manifeste">;
 async function lire(projet:string,cible:Parameters<typeof requeteEmission>[1],corps?:unknown,archive?:Blob){
   const r=await requeteEmission(projet,cible,{...(archive?{

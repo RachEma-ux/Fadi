@@ -6,6 +6,8 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE, lireContenuJalon, lireRegistreCompte, lireZip, preparerEmissionC5,
   LIMITE_ARCHIVE_C5, tailleArchiveC5Valide, SORTIES_LOT, texteSitue } from "@parcours/sandbox-planche-model";
+import { NOM_MASQUE, nomSansPosition } from "./position-projet.js";
+import { nomSitue } from "./position-proprietes.js";
 import { lockAccessRows } from "./access-locks.js";
 import { lockProject, type Tx } from "./step-rows.js";
 import * as schemaDb from "../db/schema.js";
@@ -42,13 +44,26 @@ function verifierOctets(p:Piece & {archive:Buffer}){
   const manifeste=lireZip(p.archive)?.find(f=>f.nom==="manifeste.txt");
   if(!manifeste||sha(manifeste.donnees)!==p.manifeste||sha(p.archive)!==p.sha256)throw new Refus(409,"empreinte");
 }
+/**
+ * Un nom saisi peut-il dire où est le terrain ? Au moindre doute, oui : la règle commune de la position, puis tout nombre
+ * à virgule, de quatre chiffres ou plus, ou répété. Les traits d'un nom de fichier valent des blancs.
+ */
+export function nomDouteux(nom:string){
+  const lisible=nom.replace(/[-_]+/g," ").trim();
+  return [nom,lisible].some(t=>nomSansPosition(t)!==t||nomSitue(t)||texteSitue(t))||
+    /\bparcelle|\d\s*[.,]\s*\d|\d{4}|\d{2,}\D+\d{2,}/i.test(lisible);
+}
+/** Nom d'archive montré sans droit d'export : sa date, écrite par le serveur, n'est pas un doute. */
+const nomArchiveMontre=(nom:string)=>nomDouteux(nom.replace(/(?:-\d{4}-\d{2}-\d{2})?\.zip$/i,""))?NOM_MASQUE:nom;
 /** Fichiers du paquet, sans les rapports ni le manifeste : ce que chacun contient, sa taille, son empreinte. */
-export function compositionPaquet(archive:Buffer){
+export function compositionPaquet(archive:Buffer,exporter:boolean){
   const entrees=lireZip(archive)??[];
   return entrees.filter(f=>f.nom!=="manifeste.txt"&&!f.nom.startsWith("rapports/")).map(f=>{
     const rapport=entrees.find(r=>r.nom===`rapports/${f.nom}.txt`);
     const contenu=rapport&&/^Contenu : (.+)$/m.exec(new TextDecoder().decode(rapport.donnees))?.[1];
-    return {nom:texteSitue(f.nom)?null:f.nom,contenu:contenu&&!texteSitue(contenu)?contenu:null,taille:f.donnees.length,sha256:sha(f.donnees)};
+    const [,base=f.nom,type=""]=/^(.*)\.([a-z]{2,4})$/i.exec(f.nom)??[];
+    const montrer=(t:string)=>exporter||!nomDouteux(t);
+    return {nom:montrer(base)?f.nom:null,type:type.toUpperCase(),contenu:contenu&&montrer(contenu)?contenu:null,taille:f.donnees.length,sha256:sha(f.donnees)};
   });
 }
 async function soumettre(c:PoolClient,projet:string,user:string,body:unknown){
@@ -118,7 +133,7 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
     const liste=await c.query<Piece>(`SELECT ${colonnes} FROM sandbox_emissions e WHERE projet_id=$1
       ORDER BY partage_le DESC`,[projet]);
     const pieces=[];
-    for(const p of liste.rows)pieces.push({...p,valides:await validite(db,projet,p,false)});
+    for(const p of liste.rows)pieces.push({...p,nom:droits.exporter?p.nom:nomArchiveMontre(p.nom),valides:await validite(db,projet,p,false)});
     return {droits,pieces};
   }
   if(action==="partage"){
@@ -139,10 +154,10 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
   }
   if(action==="contenu"){
     // Qui signe lit la composition du paquet avant de signer, sans droit d'export : ni l'archive ni ses fichiers ne
-    // sortent, et un nom qui porte une position est tu.
+    // sortent, et un nom qui peut porter une position est remplacé par un nom neutre.
     if(!droits.approuver&&!droits.publier)throw new Refus(403,"droits");
     verifierOctets(p);
-    return {manifeste:p.manifeste,sha256:p.sha256,fichiers:compositionPaquet(p.archive)};
+    return {manifeste:p.manifeste,sha256:p.sha256,fichiers:compositionPaquet(p.archive,droits.exporter)};
   }
   if(action==="archive"){
     if(!droits.exporter)throw new Refus(403,"droits");

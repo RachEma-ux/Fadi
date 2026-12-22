@@ -136,7 +136,7 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const composition=(await signataire.get(piece+"/contenu").expect(200)).body;
     expect(composition).toMatchObject(preuves);
     expect(composition.fichiers).toHaveLength(2);
-    for(const f of composition.fichiers)expect(f).toEqual({nom:expect.any(String),contenu:expect.any(String),taille:expect.any(Number),sha256:expect.stringMatching(/^[0-9a-f]{64}$/)});
+    for(const f of composition.fichiers)expect(f).toEqual({nom:expect.any(String),type:expect.stringMatching(/^(PDF|DXF)$/),contenu:expect.any(String),taille:expect.any(Number),sha256:expect.stringMatching(/^[0-9a-f]{64}$/)});
     await expect(executer(auteur,{action:"diffuser",comptes:[...comptes,"absent"]})).rejects.toThrow("droits");
     await expect(executer(auteur,{action:"verifier",comptes})).resolves.toHaveProperty("comptes.length",2);
     const envois=await Promise.allSettled(comptes.map(()=>executer(auteur,{action:"diffuser",comptes})));
@@ -182,21 +182,34 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const id=(await pool.query("SELECT pp.id FROM project_participations pp JOIN people pe ON pe.id=pp.person_id WHERE pp.project_id=$1 AND pe.user_id=$2 AND pp.status<>'terminee'",[projet,membre])).rows[0].id;
     expect((await a.post(`/projects/${projet}/participants/${id}/status`).send({change})).status).toBe(200);
   };
+  const attribuer=async({a,projet,membre}:Banc,role:string)=>{
+    const id=(await pool.query("SELECT pp.id FROM project_participations pp JOIN people pe ON pe.id=pp.person_id WHERE pp.project_id=$1 AND pe.user_id=$2 AND pp.status<>'terminee'",[projet,membre])).rows[0].id;
+    const pose=await a.post(`/projects/${projet}/participants/${id}/roles`).send({role,scopeType:"projet"});
+    expect(pose.status).toBe(201);
+    return {retirer:()=>a.delete(`/projects/${projet}/participants/${id}/roles/${pose.body.id}`).expect(200),participation:id as string};
+  };
   const FINS:readonly [string,boolean,(x:Banc)=>Promise<unknown>][]=[
     ["retrait du membre",true,({a,projet,membre})=>a.delete(`/projects/${projet}/members/${membre}`).expect(204)],
     ["départ du membre",true,({b,projet,membre})=>b.delete(`/projects/${projet}/members/${membre}`).expect(204)],
     ["fin par statut",true,x=>statut(x,"terminer")],
     ["retrait du partage",true,({projet,membre})=>retirerPartageEnBase(projet,membre)],
-    ["fiche rapprochée du compte",false,async({projet,auteur,membre})=>{
+    ["invitation de plus acceptée par un membre actif",false,async({projet,auteur,membre})=>{
       await pool.query("INSERT INTO people(id,display_name) VALUES ('per_fiche','Fiche')");
       await pool.query("INSERT INTO project_participations(id,project_id,person_id,status) VALUES ('ppa_fiche',$1,'per_fiche','contact')",[projet]);
       const invitation={projectId:projet,participationId:"ppa_fiche",projectRole:"editeur",proposedRoles:null,invitedBy:auteur,accessExpiresAt:null};
       await db.transaction(tx=>activateProjectParticipation(tx,invitation as unknown as Parameters<typeof activateProjectParticipation>[1],membre,null));
     }],
+    ["rôle retiré puis rendu",false,async x=>{
+      const {retirer,participation}=await attribuer(x,"concepteur");
+      await pool.query("DELETE FROM project_role_assignments WHERE participation_id=$1 AND origin='acces'",[participation]);
+      await retirer();await attribuer(x,"concepteur");
+    }],
+    ["rôle de plus retiré à un membre actif",false,async x=>{await (await attribuer(x,"relecteur")).retirer();}],
     ["suspension puis réactivation",false,async x=>{await statut(x,"suspendre");await statut(x,"reactiver");}],
     ["suspension du compte",false,({auteur,membre})=>db.transaction(tx=>fermerDiffusions(tx,null,membre,auteur))],
   ];
-  it.each(FINS)("C5 referme la diffusion : %s",async(_nom,inviter,finir)=>{
+  const GARDEES=["invitation de plus acceptée par un membre actif","rôle de plus retiré à un membre actif"];
+  it.each(FINS)("C5, accès aux paquets : %s",async(_nom,inviter,finir)=>{
     const a=await compte("c5-fin-a@example.com"),b=await compte("c5-fin-b@example.com");
     const id=async(client:typeof a)=>(await client.get("/auth/me").expect(200)).body.id as string;
     const auteur=await id(a),membre=await id(b);
@@ -215,7 +228,8 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await finir({a,b,projet:projets[0]!,auteur,membre});
     if(inviter)expect((await partager(a,projets[0]!,"c5-fin-b@example.com","editeur")).status).toBe(201);
     // L'autre projet n'est touché que par la suspension du compte entier.
-    expect(await actives()).toEqual(_nom==="suspension du compte"?[]:[emissions[1]]);
+    const attendues=GARDEES.includes(_nom)?[...emissions].sort():_nom==="suspension du compte"?[]:[emissions[1]];
+    expect(await actives()).toEqual(attendues);
   });
 
   it("exige un compte", async () => {

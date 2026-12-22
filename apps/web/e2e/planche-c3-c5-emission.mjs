@@ -70,7 +70,7 @@ try{
         return route.fulfill({json:{id:"piece"}});
       }
       if(path===projet+"/piece/contenu")return route.fulfill({json:{sha256:piece.sha256,manifeste:piece.manifeste,fichiers:[
-        {nom:"Essai-plan.pdf",contenu:"1 feuilles",taille:820000,sha256:"c".repeat(64)},{nom:null,contenu:null,taille:1400,sha256:"d".repeat(64)}]}});
+        {nom:"Essai-plan.pdf",type:"PDF",contenu:"1 feuille",taille:820000,sha256:"c".repeat(64)},{nom:null,type:"DXF",contenu:null,taille:1400,sha256:"d".repeat(64)}]}});
       if(path===projet+"/piece/archive")return route.fulfill({contentType:"application/zip",body:substitution?Buffer.from("autre"):archive});
       appels.push([req.method(),path]);
       if(path==="/sandbox/planches/p/jalons/j1")return route.fulfill({json:{contenu}});
@@ -102,12 +102,22 @@ try{
     assert(await page.evaluate(()=>window.temoin.avant===window.temoin.actuel()&&window.sortie.texte.includes(window.temoin.empreinte)));
     assert.deepEqual(appels,[["GET","/sandbox/planches/p/jalons/j2"],["GET","/sandbox/planches/p/jalons/j1"]]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    // Aucune empreinte à l'écran hors des références techniques, pliées ; un bouton les copie ensemble.
+    const visibles=async()=>/[0-9a-f]{12}/.test(await page.locator("main").innerText());
+    assert(!await visibles());
+    const references=page.locator('[data-section-pliable="references-techniques"]').first();
+    await references.locator("summary").click();
+    await references.getByText(r.sha256).waitFor();
+    await references.locator("[data-copier-references]").click();
+    await references.getByRole("status").waitFor();
+    await references.locator("summary").click();
     const publier=page.locator("[data-publier-jalon]");
     assert(await publier.isDisabled());
     await page.locator("[data-projet-emission]").selectOption("projet");
     await page.locator("[data-partager-jalon]").click();
     const commande=(fr,en)=>page.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
     await page.getByRole("status").filter({hasText:langue==="fr"?/réservée au propriétaire du projet et à ses approbateurs/:/reserved for the project owner and/}).waitFor();
+    assert.equal(await page.locator('[data-section-pliable="decisions-piece"]').getAttribute("open"),null);
     const verifier=commande("Confirmer la vérification","Confirm verification");
     await verifier.waitFor();
     assert(await verifier.isDisabled());
@@ -160,11 +170,12 @@ try{
     await page.locator("[data-composition-paquet]").click();
     const composition=page.locator("[data-composition-fichiers]");
     await composition.getByText("Essai-plan.pdf").waitFor();
-    await composition.getByText(langue==="fr"?/Nom masqué/:/Name hidden/).waitFor();
+    assert(!await visibles());
+    await composition.getByText(langue==="fr"?/Fichier 2 \(DXF\) · Nom non montré/:/File 2 \(DXF\) · Name not shown/).waitFor();
     if(process.env.CAPTURES)await page.screenshot({path:`${process.env.CAPTURES}/composition-${width}-${langue}.png`,fullPage:true});
     exporter=true;
     await commande("Actualiser les pièces","Refresh files").click();
-    assert.equal(await page.locator("[data-preparer-jalon]").getAttribute("aria-keyshortcuts"),"Control+Shift+Space Shift+I Y");
+    assert.equal(await page.locator("[data-preparer-jalon]").getAttribute("aria-keyshortcuts"),null);
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();

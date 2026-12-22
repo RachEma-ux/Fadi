@@ -68,6 +68,10 @@ try {
     await page.waitForFunction(()=>!!window.fadiPlanche);
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Alt+7");
+    // Le dossier est une section pliée ; on la déplie à chaque ouverture du panneau.
+    const section=page.locator('[data-section-pliable="consultation-dossier"]');
+    const deplier=async()=>{await section.waitFor();if(await section.getAttribute("open")===null)await section.locator("summary").first().click();};
+    await deplier();
     await page.locator("[data-planche-consultations] .c3-dossier").first().waitFor();
     // Deux dessins dans la même session, aucun lien réel créé.
     const racine=page.locator("[data-planche-consultations] .c3-dossier").first();
@@ -86,8 +90,9 @@ try {
     await nouveau("Dessin B");
     if(!await racine.isVisible()){
       await page.locator("[data-planche-vue]").focus();
-      await page.keyboard.press("Control+Alt+7");
+      if(!await section.isVisible())await page.keyboard.press("Control+Alt+7");
     }
+    await deplier();
     await racine.waitFor();
     const partageB=[await nom.inputValue(),await surfaces.isChecked()];
     const [requete]=await Promise.all([

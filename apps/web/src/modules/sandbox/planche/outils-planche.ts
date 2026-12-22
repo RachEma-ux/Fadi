@@ -140,10 +140,13 @@ export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE):
     .join(", ");
 }
 
-/** Raccourci d'un bouton : montré dans l'infobulle et dit aux aides techniques (`aria-keyshortcuts`). */
+/**
+ * Raccourci d'un bouton : montré dans l'infobulle et dit aux aides techniques. `aria-keyshortcuts` ne décrit qu'un accord,
+ * ses valeurs séparées par un blanc étant des choix : une suite de touches n'y est pas annoncée, l'infobulle la dit.
+ */
 export const attributsRaccourci = (raccourci: string | null | undefined) => raccourci ? {
   title: afficherRaccourci(raccourci),
-  "aria-keyshortcuts": raccourci.replace(/Maj/g, "Shift").replace(/Espace/g, "Space").replace(/Ctrl/g, "Control").replace(/, /g, " "),
+  ...(raccourci.includes(", ") ? {} : { "aria-keyshortcuts": raccourci.replace("Maj", "Shift").replace("Espace", "Space").replace("Ctrl", "Control") }),
 } : {};
 
 /** Titre d'un bouton d'outil : « Nom (raccourci) » (relevé, ou couche Fadi), suivi du motif d'indisponibilité. */
