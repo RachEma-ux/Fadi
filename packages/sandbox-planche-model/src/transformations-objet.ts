@@ -1,5 +1,5 @@
 import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
-import { cross, dot, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
+import { EPS, cross, dot, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
 
 export type RepereObjet = "modele" | "parent";
 export type ReinitialisationObjet = "echelle" | "inclinaison";
@@ -25,8 +25,27 @@ function decomposer(m: Matrice4) {
   return {x,y,z,sx,sy,sz,hxy,hxz,hyz};
 }
 
-function inversible(t: Matrice4): boolean {
-  return !!decomposer(t) && inverserMatrice(t)?.every(Number.isFinite) === true;
+// Le déterminant varie avec le volume de l’objet. Tester les directions unitaires
+// distingue des axes confondus d’une réduction régulière, sans modifier le noyau.
+function directions(t: Matrice4) {
+  if (!decomposer(t)) return null;
+  const a=col(t,0), b=col(t,1), c=col(t,2);
+  const x=1/len(a), y=1/len(b), z=1/len(c);
+  const unitaire=vecteurs(scale(a,x),scale(b,y),scale(c,z),origine(t));
+  const det=dot(cross(col(unitaire,0),col(unitaire,1)),col(unitaire,2));
+  return Number.isFinite(det)&&Math.abs(det)>=EPS ? {unitaire,x,y,z} : null;
+}
+
+function inverseObjet(t: Matrice4) {
+  const d=directions(t);
+  if(!d)return null;
+  const direct=inverserMatrice(t);
+  if(direct?.every(Number.isFinite))return direct;
+  const inverse=inverserMatrice(d.unitaire);
+  if(!inverse)return null;
+  const correction=vecteurs(v3(d.x,0,0),v3(0,d.y,0),v3(0,0,d.z),v3(0,0,0));
+  const r=composer(correction,inverse);
+  return r.every(Number.isFinite)?r:null;
 }
 
 // Le formulaire, les commandes et les mutations vérifient le même chemin au moment de l'action.
@@ -35,7 +54,7 @@ function refusOccurrence(m: Modele, o: Occurrence): Motif | null {
   if (o.balise !== undefined && !balise) return "absent";
   if (o.masquee || balise?.visible === false) return "masque";
   if (o.verrouille || balise?.verrouillee) return "verrouille";
-  return inversible(o.transformation) ? null : "singulier";
+  return directions(o.transformation) ? null : "singulier";
 }
 
 function lireContexte(m: Modele, id: Id, chemin: readonly Id[]) {
@@ -53,7 +72,7 @@ function lireContexte(m: Modele, id: Id, chemin: readonly Id[]) {
   motif ??= refusOccurrence(m, o);
   if (!motif && dans !== undefined && instancesEditees(m, dans) > 1) motif = "partage";
   const monde = composer(parent, o.transformation);
-  if (!motif && (!inversible(parent) || !inversible(monde))) motif = "singulier";
+  if (!motif && (!directions(parent) || !directions(monde))) motif = "singulier";
   return { o, parent, monde, dans, motif };
 }
 
@@ -83,9 +102,9 @@ function rotationDegres(x: Vec3,y: Vec3,z: Vec3): Vec3 {
 export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], repere: RepereObjet, position: Vec3): ResultatTransformationObjet {
   const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
   if (r.motif) return {ok:false, motif:r.motif};
-  const inverse = inverserMatrice(r.parent);
-  if (!inverse || ![position.x,position.y,position.z].every(Number.isFinite)) return {ok:false,motif:"singulier"};
-  const cible = repere === "modele" ? appliquer(inverse,position) : position;
+  const inverse = repere === "modele" ? inverseObjet(r.parent) : null;
+  if ((repere === "modele" && !inverse) || ![position.x,position.y,position.z].every(Number.isFinite)) return {ok:false,motif:"singulier"};
+  const cible = inverse ? appliquer(inverse,position) : position;
   const delta = sub(cible,origine(r.o.transformation));
   if (len(delta)<eps)return {ok:false,motif:"inchange"};
   try { return {ok:true,modele:deplacer(m,[id],delta,r.dans===undefined?{}:{dans:r.dans}).modele}; }
@@ -95,8 +114,8 @@ export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], rep
 export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readonly Id[],genre: ReinitialisationObjet): ResultatTransformationObjet {
   const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
   if (r.motif) return {ok:false, motif:r.motif};
-  const ancien=r.o.transformation, d=decomposer(ancien), inverse=inverserMatrice(ancien);
-  if(!d||!inverse||!inverserMatrice(r.parent))return {ok:false,motif:"singulier"};
+  const ancien=r.o.transformation, d=decomposer(ancien), inverse=inverseObjet(ancien);
+  if(!d||!inverse)return {ok:false,motif:"singulier"};
   const {x,y,z,sx,sy,sz,hxy,hxz,hyz}=d;
   const ajout=(a: Vec3,b: Vec3)=>v3(a.x+b.x,a.y+b.y,a.z+b.z);
   if (genre==="inclinaison" ? [hxy,hxz,hyz].every(v=>Math.abs(v)<eps) : [sx,sy,Math.abs(sz)].every(v=>Math.abs(v-1)<eps)) return {ok:false,motif:"inchange"};
