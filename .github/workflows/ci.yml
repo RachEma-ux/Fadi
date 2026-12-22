@@ -590,8 +590,40 @@ jobs:
   # Atelier). Ne bougent pas : les recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque,
   # textures, coloris, repères, exigences), ni parcours, geodata, complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
+  # Construction partagée (22 décembre 2026, analyses/ci/raccourcir-ci-pr.md § 3) : `npm run build` tournait dans chacune
+  # des dix tranches (2,2 à 3,1 min chacune). Il tourne une fois ici ; les tranches reprennent apps/web/dist et
+  # apps/api/dist par artefact. Même condition que les tranches. Construction rouge = tranches sautées = `e2e` rouge.
+  construction:
+    name: construction partagée (web et API)
+    if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Construction pour les tranches e2e
+        uses: actions/upload-artifact@v4
+        with:
+          # Nom fixe et écrasable : une relance des tranches seules reprend la construction du premier essai.
+          name: construction
+          overwrite: true
+          path: |
+            apps/web/dist
+            apps/api/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   e2e-shard:
     name: e2e (${{ matrix.shard }})
+    needs: construction
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
     if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
@@ -740,9 +772,14 @@ jobs:
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
           docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
-      - run: npm run build
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
+      # Construction reprise du job `construction` (même commit, même passage) : apps/web/dist et apps/api/dist.
+      - name: Construction partagée
+        uses: actions/download-artifact@v4
+        with:
+          name: construction
+          path: apps
+      - name: Construction présente
+        run: test -f apps/api/dist/server.js && test -f apps/web/dist/index.html && test -f apps/web/dist/chargement.json
       # Clé de signature des archives propre à l'exécution (jamais écrite dans le dépôt, masquée dans les journaux) :
       # partagée par l'API et la seconde API de la recette de restauration Studio (même « serveur »).
       - name: Clé de signature des archives de l'exécution
