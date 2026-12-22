@@ -5,6 +5,14 @@
  */
 import { useEffect, useRef } from "react";
 import { RACCOURCIS } from "../raccourcis";
+import { RACCOURCIS_CARTE_OSM, type CommandeCarteOsm } from "./ContexteOsm";
+
+/** Touches propres à la carte d'une couche OpenStreetMap qui a le focus (lettre seule ; revue P3-7). */
+const LIBELLES_CARTE_OSM: Record<CommandeCarteOsm, string> = {
+  basculer: "Carte d'une couche OpenStreetMap : ajouter à la carte ou retirer de la carte",
+  "lire-bloc": "Carte d'une couche OpenStreetMap : lire par emprise anonymisée",
+  fiche: "Carte d'une couche OpenStreetMap : fiche de la couche",
+};
 
 const affiche = (t: string) => t.replace("ArrowUp", "↑").replace("ArrowDown", "↓");
 
@@ -27,6 +35,8 @@ export function AideRaccourcis({ onFermer }: { onFermer(): void }) {
         <thead><tr><th scope="col">Commande</th><th scope="col">Touche</th></tr></thead>
         <tbody>
           {RACCOURCIS.map((r) => <tr key={r.commande} data-gd-aide-ligne={r.commande}><td>{r.libelle}</td><td><kbd translate="no">{affiche(r.touche)}</kbd></td></tr>)}
+          {(Object.keys(RACCOURCIS_CARTE_OSM) as CommandeCarteOsm[]).map((c) =>
+            <tr key={`osm-${c}`} data-gd-aide-ligne={`osm-${c}`}><td>{LIBELLES_CARTE_OSM[c]}</td><td><kbd translate="no">{RACCOURCIS_CARTE_OSM[c]}</kbd></td></tr>)}
         </tbody>
       </table>
     </div>
