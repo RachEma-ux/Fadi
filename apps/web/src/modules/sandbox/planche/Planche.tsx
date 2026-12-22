@@ -1089,13 +1089,13 @@ import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
 import { creerIdentitePlancheEscaliers } from "./escaliers-droit-confirmation-hote";
-import { ACTION_FORME_NATIF, ACTION_EDITER_FORME_NATIF, poserOuModifierFormeNative } from "./escaliers-formes-natives";
+import { ACTION_FORME_NATIF, ACTION_EDITER_FORME_NATIF, poserOuModifierFormeNative, reeditionAppliquee } from "./escaliers-formes-natives";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
-import { lireEscalierNatifParOccurrence, percerTremieLiee, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
+import { lireEscalierNatifParOccurrence, appliquerTremiesEscalier, previsualiserTremiesEscalier, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
@@ -12195,11 +12195,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return true;
         } } : {}),
         // F07.4 P2 : même réédition native que « Modifier » du panneau, pour l’objet et la révision de la carte.
-        modifierFormeNative: async (c) => correspond(lire()) && (await appelerPanneauExtension(p, "escaliers", panneauExtensionOuvert.titre,
-          ACTION_EDITER_FORME_NATIF, { occurrence: c.occurrence, revision: c.revision })).ok,
+        // Revue de A (P4) : une fermeture des dialogues est une annulation (« Action annulée »), jamais « effectuée ».
+        modifierFormeNative: async (c) => correspond(lire()) && reeditionAppliquee(await appelerPanneauExtension(p, "escaliers", panneauExtensionOuvert.titre,
+          ACTION_EDITER_FORME_NATIF, { occurrence: c.occurrence, revision: c.revision })),
         demanderConfirmationPercement: async ({ dalle, contour }) => await dialoguer("Confirmer le percement de la trémie",
           `Percer la dalle d’arrivée (${dalle}).`, contour) && await preuveToujoursActive(),
-        percerTremieNativement: (c, p0) => operer(t("planche.escalier.percer.operation"), (m) => {
+        percerTremieNativement: (c, p0, plans) => operer(t("planche.escalier.percer.operation"), (m) => {
           if (m !== c.modele || !correspond(lire()) || readOnlyRef.current) return null;
           const objet = lireEscalierNatifParOccurrence(m, c.occurrence);
           // La proposition F07.4 vient du contrôleur natif ; identité du modèle vérifiée ci-dessus.
@@ -12208,8 +12209,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (valid.etat !== "a-confirmer" || valid.dalle !== p0.dalle || valid.escalier !== p0.escalier) return null;
           const d = m.annotations?.dalles?.[valid.dalle];
           if (!d) return null;
-          // La trémie est liée à l'escalier qui la demande (réédition, suppression) ; sans lien, rien n'est percé.
-          const r = percerTremieLiee(m, d.id, valid.contour, c.occurrence);
+          // Revue de A sur #890 (P2) : même préparation et application transactionnelles que la pose des trémies LOD-1
+          // (cotes et repères de la dalle protégés, trémie liée à l'escalier qui la demande) ; un refus ne perce rien.
+          const apercu = previsualiserTremiesEscalier(m, { occurrence: c.occurrence, cibles: [{ dalle: d.id, action: "percer", trace: "declare", contour: valid.contour }] }, plans);
+          if (!apercu.ok) return null;
+          const r = appliquerTremiesEscalier(m, apercu.apercu, true, plans);
           return r.ok ? { modele: r.modele, selection: [c.occurrence] } : null;
         }),
         enregistrerFichierConfirme: async ({ nom, contenu }) => {

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  ajouterNiveau, appliquerTremiesEscalier, modifierDalle, modifierSolFini, modeleVide, poserDalle, poserObjetEscalierV2, previsualiserTremiesEscalier, proposerTremieFormeEscalier, v3,
+  ajouterNiveau, appliquerTremiesEscalier, modifierDalle, modifierSolFini, modeleVide, percerTremieLiee, poserDalle, poserObjetEscalierV2, previsualiserTremiesEscalier, proposerTremieFormeEscalier, v3,
 } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 
@@ -22,7 +22,10 @@ it("F07.4 : union Manifold en L, aucune écriture au stade de l'aperçu, refus d
   expect(p.dalle).toBe(dalle.id);
   expect(p.contour.length).toBeGreaterThan(4);
   expect(m.modele.annotations?.dalles?.[dalle.id]?.tremies).toHaveLength(0);
-  const perce=ok(modifierDalle(m.modele,dalle.id,{tremies:[p.contour]})).modele;
+  // Revue de A sur #890 : une ouverture indépendante au même contour est signalée, pas « déjà percée ».
+  const independante=ok(modifierDalle(m.modele,dalle.id,{tremies:[p.contour]})).modele;
+  expect(proposerTremieFormeEscalier(independante,m.occurrence,plans)).toEqual({etat:"indisponible",raison:"ouverture-independante"});
+  const perce=ok(percerTremieLiee(m.modele,dalle.id,p.contour,m.occurrence)).modele;
   expect(proposerTremieFormeEscalier(perce,m.occurrence,plans)).toEqual({etat:"deja-percee",dalle:dalle.id});
   const seconde=ok(poserDalle(m.modele,pas,[],{epaisseur:.2,usage:"plancher",decalage:0},m0.annotations!.niveaux![r1.id]!));
   expect(proposerTremieFormeEscalier(seconde.modele,m.occurrence,plans)).toMatchObject({etat:"indisponible"});
@@ -49,7 +52,10 @@ it("F07.4 P3 : union Manifold des formes radiales ; l'hélicoïdal de plus d'un 
     expect(m.modele.annotations?.dalles?.[dalle.id]?.tremies).toHaveLength(0);
     if(q.etat!=="a-confirmer"){expect(q).toMatchObject({raison:"tremie-invalide"});continue;}
     expect(q.contour.length).toBeGreaterThan(8);
-    const perce=ok(modifierDalle(m.modele,dalle.id,{tremies:[q.contour]})).modele;
+    // Revue de A sur #890 : une ouverture indépendante au même contour est signalée, pas « déjà percée ».
+    const independante=ok(modifierDalle(m.modele,dalle.id,{tremies:[q.contour]})).modele;
+    expect(proposerTremieFormeEscalier(independante,m.occurrence,plans)).toEqual({etat:"indisponible",raison:"ouverture-independante"});
+    const perce=ok(percerTremieLiee(m.modele,dalle.id,q.contour,m.occurrence)).modele;
     expect(proposerTremieFormeEscalier(perce,m.occurrence,plans)).toEqual({etat:"deja-percee",dalle:dalle.id});
   }
 });

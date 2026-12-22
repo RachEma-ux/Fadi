@@ -189,9 +189,10 @@
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
   var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
-  // Rien d'inventé à la pose : l'exemple ne sert qu'à l'aperçu. Ses déclarations (matière, usage, fonction, exposition)
-  // et l'orientation restent « non renseignées » à la pose tant que l'utilisateur n'y a pas touché.
-  var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle"];
+  // Rien d'inventé à la pose : l'exemple ne sert qu'à l'aperçu. Ses déclarations (matière, usage, fonction, exposition),
+  // l'orientation et ses dimensions (nombre de marches, giron, largeur, épaisseur, hauteur cible ; revue de A sur #890,
+  // P6) restent « non renseignées » à la pose tant que l'utilisateur ne les a pas saisies ou retouchées.
+  var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle", "nombre", "giron", "largeur", "epaisseurMarche", "hauteurCible"];
   var exemplesNonTouches = {};
   var provenanceRelue = false;
   var appliquerExemple = function () {
@@ -219,7 +220,7 @@
   };
   var exempleInitialise = false;
   var regulateurs = null;
-  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
+  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0){n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;}};
   var synchroniserRegulateurs = function () {
     recalculerNombre();
     if (!regulateurs) return;
@@ -262,6 +263,8 @@
         recalculerNombre();
         if(s[0]==="largeur")W.value=String(v);
         if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
+        // Revue de A (P6) : un réglage du curseur est une adoption explicite des valeurs qu'il écrit.
+        if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}
         synchroniserRegulateurs();
         clearTimeout(minuterie);requete++;
         minuterie=setTimeout(function(){appeler("etat");},60);

@@ -13,7 +13,7 @@ function formulaire() {
   const fin = panneau.indexOf("  var exempleInitialise = false;");
   expect(debut).toBeGreaterThan(0);
   const champs: Record<string, { name: string; value: string; tagName: string; options?: { value: string; disabled: boolean }[] }> = {};
-  for (const [id, tag] of [["hauteur", "INPUT"], ["nombre", "INPUT"], ["giron", "INPUT"], ["largeur", "INPUT"], ["materiau", "SELECT"], ["exposition", "SELECT"], ["usage", "SELECT"], ["fonction", "SELECT"], ["implantationAngle", "INPUT"]] as const) {
+  for (const [id, tag] of [["hauteur", "INPUT"], ["nombre", "INPUT"], ["giron", "INPUT"], ["largeur", "INPUT"], ["epaisseurMarche", "INPUT"], ["hauteurCible", "INPUT"], ["materiau", "SELECT"], ["exposition", "SELECT"], ["usage", "SELECT"], ["fonction", "SELECT"], ["implantationAngle", "INPUT"]] as const) {
     champs[id] = { name: id, value: "", tagName: tag, ...(tag === "SELECT" ? { options: ["", "beton", "bois", "interieur", "exterieur-abrite", "enseignement", "principal"].map((value) => ({ value, disabled: false })) } : {}) };
   }
   const contexte = {
@@ -30,7 +30,13 @@ describe("Escaliers P6 — témoins", () => {
     f.appliquerExemple();
     expect(f.champs["materiau"]!.value).toBe("beton");
     const pose = f.valeursPose();
-    expect(pose).toMatchObject({ materiau: "", exposition: "", usage: "", fonction: "", implantationAngle: "", hauteur: "5.50", largeur: "1.50" });
+    // Revue de A sur #890 (P6) : les dimensions de l'exemple ne partent pas non plus à la pose.
+    expect(pose).toMatchObject({ materiau: "", exposition: "", usage: "", fonction: "", implantationAngle: "", nombre: "", giron: "", largeur: "", epaisseurMarche: "", hauteurCible: "" });
+    expect(f.champs["nombre"]!.value).toBe("32");
+    // Une dimension saisie est une saisie : elle part à la pose.
+    f.champs["giron"]!.value = "0,27";
+    delete f.touches["giron"];
+    expect(f.valeursPose()).toMatchObject({ giron: "0,27", nombre: "", largeur: "" });
     // Une matière choisie par l'utilisateur est une saisie : elle part à la pose.
     f.champs["materiau"]!.value = "bois";
     delete f.touches["materiau"];
@@ -63,20 +69,33 @@ describe("Escaliers P6 — témoins", () => {
     expect(panneau).toContain("relireProvenance(e);");
   });
 
-  it("2. la notice IFC dit ce qui existe : IfcStair unique pour le droit, JSON seul pour la carte V2", () => {
-    for (const [m, ancien, attendus] of [
-      [CATALOGUE.fr, "export de l'escalier dans sa carte", ["IfcStair unique", "JSON", "{nombre}"]],
-      [CATALOGUE.en, "stair export in its card", ["single IfcStair", "JSON", "{nombre}"]],
+  it("1 ter. réouverture : les marques des dimensions de l'exemple sont relues, nombre, giron, largeur et épaisseur restent vides à la pose", () => {
+    const f = formulaire();
+    for (const [id, v] of [["nombre", "32"], ["giron", "0.28625"], ["largeur", "1.50"], ["epaisseurMarche", "0.04"]] as const) f.champs[id]!.value = v;
+    f.relireProvenance({ onglet: "generer", exemples: ["nombre", "giron", "largeur", "epaisseurMarche"] });
+    expect(f.valeursPose()).toMatchObject({ nombre: "", giron: "", largeur: "", epaisseurMarche: "" });
+    // Curseurs et calcul par hauteur cible : un réglage adopte explicitement ce qu'il écrit.
+    expect(panneau).toContain('if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}');
+    expect(panneau).toContain("if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;");
+  });
+
+  it("2. la notice IFC dit ce qui existe : volées écrites à l'export général, d'un seul tenant si la décomposition est refusée", () => {
+    for (const [m, ancien, attendus, decomposes] of [
+      [CATALOGUE.fr, "n'exporte que son JSON", ["non vérifiée", "d'un seul tenant", "{nombre}"], ["volées et paliers", "{escaliers}", "{nombre}"]],
+      [CATALOGUE.en, "only exports its JSON", ["not verified", "single piece", "{nombre}"], ["flights and landings", "{escaliers}", "{nombre}"]],
     ] as const) {
       const texte = (m as Record<string, string>)["planche.ifc.escaliers.decomposables"]!;
       expect(texte).not.toContain(ancien);
       for (const a of attendus) expect(texte).toContain(a);
+      for (const a of decomposes) expect((m as Record<string, string>)["planche.ifc.escaliers.decomposes"]).toContain(a);
     }
   });
 
-  it("3. le geste Percer lie la trémie à l'escalier (plus de modifierDalle sans lien)", () => {
+  it("3. le geste Percer passe par la préparation et l'application transactionnelles LOD-1 (revue de A sur #890)", () => {
     const geste = planche.slice(planche.indexOf("percerTremieNativement:"), planche.indexOf("enregistrerFichierConfirme:"));
-    expect(geste).toContain("percerTremieLiee(m, d.id, valid.contour, c.occurrence)");
+    expect(geste).toContain("previsualiserTremiesEscalier(m, { occurrence: c.occurrence, cibles: [{ dalle: d.id, action: \"percer\", trace: \"declare\", contour: valid.contour }] }, plans)");
+    expect(geste).toContain("appliquerTremiesEscalier(m, apercu.apercu, true, plans)");
+    expect(geste).not.toContain("percerTremieLiee(");
     expect(geste).not.toContain("modifierDalle(");
   });
 });

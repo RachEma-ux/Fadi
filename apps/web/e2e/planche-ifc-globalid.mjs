@@ -70,26 +70,28 @@ try {
       const brut = format === "ifc" ? octets : M.lireZip(await M.deplierZip(octets))[0].donnees;
       const lu = M.lireIfcStructure(brut);
       assert.equal(lu.schema, schema);
-      // Le panneau global exporte les occurrences. Ne pas le confondre avec l’export décomposé.
+      // Le panneau global exporte l'escalier droit d'un seul tenant, et le L déclaré avec ses volées et son palier,
+      // comme l'export dédié (revue de A sur #890).
       const [angle] = Object.values(document.modele.annotations.escaliersV2);
-      for (const id of [occurrence, angle.occurrence]) {
-        const objets = lu.objets.filter(o => o.globalId === guidIfc("objet|" + id));
-        assert.equal(objets.length, 1);
-        const [objet] = objets;
-        const boite = M.boiteOccurrence(document.modele, id);
-        for (const [i, axe] of ["x","y","z"].entries()) {
-          const valeurs = objet.positions.filter((_, k) => k % 3 === i);
-          assert.ok(Math.abs(Math.min(...valeurs) - boite.min[axe]) < 1e-6);
-          assert.ok(Math.abs(Math.max(...valeurs) - boite.max[axe]) < 1e-6);
-        }
-        // Le L déclaré garde sa classe IfcStair dans le fichier téléchargé ; ses volées ne sont écrites que par l'export dédié.
-        assert.equal(objet.classe, "IfcStair");
+      const objetsDroit = lu.objets.filter(o => o.globalId === guidIfc("objet|" + occurrence));
+      assert.equal(objetsDroit.length, 1);
+      const boite = M.boiteOccurrence(document.modele, occurrence);
+      for (const [i, axe] of ["x","y","z"].entries()) {
+        const valeurs = objetsDroit[0].positions.filter((_, k) => k % 3 === i);
+        assert.ok(Math.abs(Math.min(...valeurs) - boite.min[axe]) < 1e-6);
+        assert.ok(Math.abs(Math.max(...valeurs) - boite.max[axe]) < 1e-6);
       }
-      assert.equal(lu.objets.filter(o => o.classe === "IfcStairFlight").length, 0);
-      const noteEscaliers = langue === "fr"
-        ? "Escaliers natifs écrits en IfcStair d'un seul tenant, sans volées ni paliers : 1. Volées déclarées : 2 (escaliers concernés : 1). Elles ne sont pas décomposées en IFC : un escalier droit s'exporte en un IfcStair unique, et la carte d'un escalier V2 n'exporte que son JSON."
-        : "Native stairs written as a single IfcStair, without flights or landings: 1. Declared flights: 2 (stairs concerned: 1). They are not broken down in IFC: a straight stair is exported as a single IfcStair, and a V2 stair card only exports its JSON.";
-      assert.equal((await panneau.locator("[data-planche-ifc-escaliers-note]").textContent())?.trim(), noteEscaliers);
+      assert.equal(objetsDroit[0].classe, "IfcStair");
+      const texte = new TextDecoder().decode(brut);
+      assert.ok(texte.includes(`IFCSTAIR('${guidIfc("objet|" + angle.occurrence)}'`));
+      assert.equal(lu.objets.filter(o => o.globalId === guidIfc("objet|" + angle.occurrence) && o.classe !== "IfcStair").length, 0);
+      assert.equal(lu.objets.filter(o => o.classe === "IfcStairFlight").length, 2);
+      const noteDecomposes = langue === "fr"
+        ? "Escaliers natifs écrits avec leurs volées et paliers : 1 (2 volées)."
+        : "Native stairs written with their flights and landings: 1 (2 flights).";
+      assert.equal((await panneau.locator("[data-planche-ifc-escaliers-decomposes]").textContent())?.trim(), noteDecomposes);
+      // Aucun escalier natif V2 n'est plus écrit d'un seul tenant ici : la note « sans volées » n'apparaît pas.
+      assert.equal(await panneau.locator("[data-planche-ifc-escaliers-note]").count(), 0);
       const avant = fichiers.length;
       await page.evaluate(({ occurrence, globalId }) => {
         window.fadiPlanche.modele().racine.occurrences[occurrence].ifc = { classe: "IfcStair", globalId };

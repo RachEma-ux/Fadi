@@ -91,6 +91,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
       setPlansEtat(plans ? "ok" : "indisponible");
       if (plans) setActions(preparerActionsBimEscalier(cible, lireCible, {
         ...hote, proposerTremie: c => proposerTremieFormeEscalier(c.modele, c.occurrence, plans),
+        ...(hote.percerTremieNativement ? { percerTremieNativement: (c, p) => hote.percerTremieNativement!(c, p, plans) } : {}),
       }));
     });
     return () => { active = false; };
@@ -157,7 +158,11 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
         <p>{"Aperçu sur la dalle d’arrivée. Aucun percement appliqué."}</p>
         <Schema traits={[[...resultat.proposition.contour, resultat.proposition.contour[0]!].map((p) => [p.x, p.y])]} titre={"Contour proposé"} />
         {resultat.confirmable && <button type="button" disabled={occupee} data-escalier-bim-percer style={avecIcone} onClick={commencer(actions.confirmerTremie)}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />{"Demander le percement"}</button>}
-      </> : <p>{resultat.proposition.etat === "deja-percee" ? "Cette trémie existe déjà." : "Aucune trémie valide sur la dalle d’arrivée."}</p>}
+      </> : <p>{resultat.proposition.etat === "deja-percee" ? "Cette trémie existe déjà."
+        // Revue de A sur #890 : une ouverture indépendante n'est pas reprise ; un refus du percement est dit avec son motif.
+        : resultat.proposition.raison === "ouverture-independante" ? "Une ouverture indépendante occupe ce contour. Elle n’est pas liée à cet escalier : rien n’est percé."
+        : resultat.proposition.raison === "tremie-refusee" && resultat.proposition.motif ? <><span>{"Percement refusé :"}</span> <span data-escalier-bim-tremie-motif>{resultat.proposition.motif}</span></>
+        : "Aucune trémie valide sur la dalle d’arrivée."}</p>}
     </div>}
   </section>;
 }

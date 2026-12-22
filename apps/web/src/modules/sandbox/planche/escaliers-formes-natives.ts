@@ -15,6 +15,16 @@ type Forme = typeof formes[number];
  * Pose ou réédition d'une forme native depuis la carte Escaliers. Les textes sont écrits en français (D-163) : le
  * dialogue est traduit dans le DOM de la Planche, le refus renvoyé au panneau isolé l'est ici.
  */
+/**
+ * Revue de A sur #890 (P2, P4) : les deux dialogues de la réédition rendent `{ ok: true, resultat: { annule: true } }`
+ * à la fermeture. La carte ne doit pas l'afficher « Action effectuée » : seule une réponse non annulée est appliquée.
+ */
+export function reeditionAppliquee(r: ReponseActionPanneau): boolean {
+  if (!r.ok) return false;
+  const resultat = r.resultat;
+  return !(typeof resultat === "object" && resultat !== null && (resultat as { annule?: unknown }).annule === true);
+}
+
 export async function poserOuModifierFormeNative(o: ContextePose & { selection: () => readonly Id[] }, edition: boolean): Promise<ReponseActionPanneau> {
   return traduireReponseEscalierPourCarte(await poserOuModifierFormeNativeFr(o, edition), o.langue);
 }

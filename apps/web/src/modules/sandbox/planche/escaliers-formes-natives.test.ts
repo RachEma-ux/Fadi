@@ -3,7 +3,9 @@ import { expect, it } from "vitest";
 import { ajouterNiveau, effacerEntites, lireModelePlanche, modeleVide, modifierSolFini, poserObjetEscalierV2, v3, ajouterCourbeControlee,
   ouvrirObjetEscalierV2, type Modele, type PaquetExtension, type ParametresTypologieEscalierV2 } from "@parcours/sandbox-planche-model";
 import { empreinteEscaliersActifs, type ContextePose } from "./escaliers-droit-raccord-hote";
-import { ACTION_EDITER_FORME_NATIF, poserOuModifierFormeNative } from "./escaliers-formes-natives";
+import { ACTION_EDITER_FORME_NATIF, poserOuModifierFormeNative, reeditionAppliquee } from "./escaliers-formes-natives";
+import { preparerActionsBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
+import { capacitesLectureBimNatives } from "./escaliers-v2-bim-hote";
 
 const ok=<T extends {ok:boolean}>(r:T):Extract<T,{ok:true}>=>{if(!r.ok)throw Error(JSON.stringify(r));return r as Extract<T,{ok:true}>;};
 const p=JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json",import.meta.url),"utf8")) as PaquetExtension;
@@ -99,4 +101,42 @@ it.each(["courbe","helicoidal"] as const)("F07.4 P4 : « %s » rééditée deux 
     if(type==="courbe")expect(apres.parametres.type==="courbe"&&apres.parametres.trajetM).toEqual(p.type==="courbe"&&p.trajetM);
     expect(ouvrirObjetEscalierV2(modele,pose.occurrence)?.geometrie).toBe("intacte");
   }
+});
+
+// Revue de A sur #890 (P2, P4) : fermer l'un ou l'autre dialogue de la réédition est une annulation, jamais « effectuée ».
+it("F07.4 P4 : fermer le dialogue d'édition ou de confirmation annule la réédition, la carte ne la dit pas effectuée", async()=>{
+  const a=ok(ajouterNiveau(modeleVide(),{nom:"RDC",altitude:0,hauteur:3}));
+  const b=ok(ajouterNiveau(a.modele,{nom:"R+1",altitude:3,hauteur:3}));
+  const base=ok(modifierSolFini(ok(modifierSolFini(b.modele,a.id,0)).modele,b.id,0)).modele;
+  const p:ParametresTypologieEscalierV2={hauteurM:3,contremarches:16,gironM:.27,largeurM:.9,epaisseurM:.12,materiau:"beton",contexte:"interieur",
+    type:"helicoidal",sens:"droite",rayonInterieurM:.4,fouleeM:.45,degagementEntreToursM:2.1};
+  const pose=ok(poserObjetEscalierV2(base,p,{depart:a.id,arrivee:b.id,xM:1,yM:1,angleRad:0},2));
+  const modele=lireModelePlanche(JSON.parse(JSON.stringify(pose.modele)))!;
+  const canalOfficiel={},planche={},empreinte=(await empreinteEscaliersActifs(p0))!;
+  const reeditionAvec=async(fermer:"edition"|"confirmation"|null)=>{
+    let prises=0;
+    const dialoguer: ContextePose["dialoguer"]=async d=>{
+      const confirmation=d.champs.some(c=>c.id==="confirme");
+      if(fermer===(confirmation?"confirmation":"edition"))return null;
+      return (confirmation?{confirme:true}:{largeur:1}) as Record<string,number|boolean>;
+    };
+    const r=await poserOuModifierFormeNative({paquet:p0,canalOfficiel,langue:"fr",donnees:{occurrence:pose.occurrence,revision:1},
+      lire:()=>({planche,revision:1,canalActif:canalOfficiel,modele,lectureSeule:false,racine:true}),selection:()=>[pose.occurrence],
+      lirePreuve:async()=>empreinte,dialoguer,appliquerSiCourant:()=>{prises++;return true;}},true);
+    return {r,prises};
+  };
+  for(const fermer of ["edition","confirmation"] as const){
+    const {r,prises}=await reeditionAvec(fermer);
+    expect(r).toEqual({ok:true,resultat:{annule:true}});
+    expect(prises).toBe(0);
+    expect(reeditionAppliquee(r)).toBe(false);
+    // La carte hôte reçoit le même verdict : « Action annulée », pas « Action effectuée ».
+    const c={modele,occurrence:pose.occurrence,revision:1,planche:"P1",lecture:false,objetV2Identifie:true} satisfies CibleBimEscalier;
+    const carte=preparerActionsBimEscalier(c,()=>c,{...capacitesLectureBimNatives(c.modele,c.occurrence),modifierFormeNative:async()=>reeditionAppliquee(r)})!;
+    expect(await carte.modifierForme()).toMatchObject({etat:"refusee",raison:"non-confirmee"});
+  }
+  const {r,prises}=await reeditionAvec(null);
+  expect(reeditionAppliquee(r)).toBe(true);
+  expect(prises).toBe(1);
+  expect(reeditionAppliquee({ok:false,erreur:"x",detail:"y"})).toBe(false);
 });

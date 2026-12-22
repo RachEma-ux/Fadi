@@ -709,14 +709,37 @@ function escaliersV2Ecrits(m: Modele): Id[] {
   return Object.values(m.annotations?.escaliersV2 ?? {}).map((x) => x.occurrence).filter((id) => m.racine.occurrences[id] && !m.racine.occurrences[id]!.ifc);
 }
 
-function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number; voleesDeclarees: number } {
+/**
+ * Revue de A sur #890 (P2, IFC par typologie) : l'export général écrit un escalier natif V2 à volées déclarées avec la
+ * même décomposition que l'export dédié (IfcStair agrégeant volées et paliers). Sans déclaration, ou si la
+ * décomposition est refusée, il reste un IfcStair d'un seul tenant, et le motif est gardé.
+ */
+function decompositionsGenerales(m: Modele): Map<Id, DecompositionEscalier> {
+  const r = new Map<Id, DecompositionEscalier>();
+  for (const x of Object.values(m.annotations?.escaliersV2 ?? {})) {
+    if (!x.liaison || !m.racine.occurrences[x.occurrence] || m.racine.occurrences[x.occurrence]!.ifc) continue;
+    try {
+      const d = decomposerEscalier(m, x.occurrence);
+      if (d.ok) r.set(x.occurrence, d.escalier);
+    } catch { /* décomposition indisponible : IfcStair d'un seul tenant */ }
+  }
+  return r;
+}
+
+function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number; voleesDeclarees: number; escaliersDecomposes: number; voleesDecomposees: number } {
   // Volées déclarées par escalier (liaison native) : la notice compte des volées, pas des escaliers (un L en déclare 2).
   const volees = new Map(Object.values(m.annotations?.escaliersV2 ?? {}).filter((x) => x.liaison)
     .map((x) => [x.occurrence, x.liaison!.declaration.volees.length] as const));
-  const sans = escaliersV2Ecrits(m).filter((id) => ecrits.has(id));
+  const ecritsV2 = escaliersV2Ecrits(m).filter((id) => ecrits.has(id));
+  const decomposes = decompositionsGenerales(m);
+  const avec = ecritsV2.filter((id) => decomposes.has(id));
+  const sans = ecritsV2.filter((id) => !decomposes.has(id));
+  // `escaliersDecomposables` : déclarés mais dont la décomposition est refusée (écrits d'un seul tenant).
   const lies = sans.filter((id) => volees.has(id));
   return { escaliersSansVolees: sans.length, escaliersDecomposables: lies.length,
-    voleesDeclarees: lies.reduce((s, id) => s + volees.get(id)!, 0) };
+    voleesDeclarees: lies.reduce((s, id) => s + volees.get(id)!, 0),
+    escaliersDecomposes: avec.length,
+    voleesDecomposees: avec.reduce((s, id) => s + decomposes.get(id)!.parties.filter((p) => p.classe !== "IfcSlab").length, 0) };
 }
 
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
@@ -725,8 +748,8 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   for (const d of dallesDuModele(m)) archi.set(d.occurrence, "dalle");
   for (const t of toituresDuModele(m)) archi.set(t.occurrence, "toiture");
   for (const x of escaliersDuModele(m)) archi.set(x.occurrence, "escalier");
-  // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; leurs volées et paliers ne
-  // sont écrits que par l'export dédié (exporterEscalierIfcDecompose). L'export général le signale (escaliersSansVolees).
+  // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; à volées déclarées et
+  // décomposition vérifiée, ils y sont écrits avec leurs volées et paliers, sinon d'un seul tenant (escaliersSansVolees).
   for (const x of escaliersV2Ecrits(m)) archi.set(x, "escalier");
   const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
   return (id) => {
@@ -917,7 +940,7 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
-  return ecrireStructure(m,o);
+  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()]);
 }
 
 /** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
@@ -943,7 +966,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
     const dalles = Object.fromEntries(hotes.map(d => [d.id,d]));
     const source = { ...vide, definitions: m.definitions, racine: { ...vide.racine, occurrences },
       annotations: { ...annotationsDe(undefined), niveaux, dalles } };
-    const x = ecrireStructure(source,{ ...options, reference: null, georef: false },a);
+    const x = ecrireStructure(source,{ ...options, reference: null, georef: false },[a]);
     const lu = lireIfcStructure(x.contenu);
     const attendus = hotes.reduce((n,d) => n + d.tremies.length,0);
     const entites = [...lireStep(x.contenu).entites.values()];
@@ -960,7 +983,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
   }
 }
 
-function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: DecompositionEscalier): ExportIfcStructure {
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = []): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -1060,7 +1083,9 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
   let triangles = 0;
   let ramenees = 0;
   let renouveles = 0;
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
+  // Un escalier décomposé est écrit par ses parties : son maillage d'un seul tenant n'est pas repris.
+  const decomposes = new Map(escaliers.map((x) => [x.occurrence, x] as const));
+  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0 && !decomposes.has(x.id));
   // (F16, lot 1) Murs d'un type (cas 4, #584) : rattachés à leur IfcWallType ; un mur qui n'a plus les couches de son type
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
@@ -1092,10 +1117,10 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
     const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
     return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
   }
-  if (escalier) {
+  for (const escalier of escaliers) {
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     const parent = e(`IFCSTAIR('${escalier.globalId}',${hist},${chaineIfc(escalier.nom)},$,$,#${pl},$,$,.NOTDEFINED.)`);
-    classes.IfcStair = 1;
+    classes.IfcStair = (classes.IfcStair ?? 0) + 1;
     const enfants = escalier.parties.map(p => {
       const forme = formeDe(p.maillages);
       const enfant = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
@@ -1105,7 +1130,10 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
       return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$,${fin})`);
     });
     e(`IFCRELAGGREGATES('${guidIfc("parties|" + escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
-    contenus.set(etage.get(escalier.depart)!,[parent]);
+    const s = etage.get(escalier.depart) ?? batiment;
+    contenus.set(s, [...(contenus.get(s) ?? []), parent]);
+    // Propriétés de l'objet : seulement dans l'export général (l'export dédié écrit l'escalier isolé, sans sa définition).
+    if (m.racine.occurrences[escalier.occurrence]) produits.set(escalier.occurrence, parent);
   }
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
@@ -1293,7 +1321,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
     ? qualifierPoteauxIfc(m, contenu, poteaux, o.qualificationPoteaux, lireIfcStructure)
     : undefined;
   return {
-    contenu, nomFichier, etages: etage.size, objets: (escalier?.parties.length ?? 0) + maillages.length, locaux: locaux.length,
+    contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
@@ -1434,13 +1462,16 @@ export function classesAExporter(m: Modele): {
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
-  /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (seul l'export dédié les décompose). */
+  /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (aucune décomposition vérifiée). */
   readonly escaliersSansVolees: number;
-  /** Parmi eux, ceux dont les volées et paliers sont déclarés (liaison native) : seuls ceux-là ont une décomposition dans
-   * l'export dédié ; les autres (formes radiales notamment) y restent non évalués. */
+  /** Parmi eux, ceux dont les volées sont déclarées mais dont la décomposition est refusée (motif gardé à l'export dédié). */
   readonly escaliersDecomposables: number;
   /** Nombre de volées déclarées par ces escaliers (somme des volées de leurs liaisons natives). */
   readonly voleesDeclarees: number;
+  /** Escaliers natifs V2 écrits avec leurs volées et paliers, comme l'export dédié (revue de A sur #890). */
+  readonly escaliersDecomposes: number;
+  /** Volées écrites par ces escaliers. */
+  readonly voleesDecomposees: number;
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};

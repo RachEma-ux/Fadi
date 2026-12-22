@@ -5,6 +5,9 @@ import {
 } from "@parcours/sandbox-planche-model";
 
 import type { ProjectionEtudeEscalier } from "./escaliers-v2-bim-etude";
+import type { previsualiserTremiesEscalier } from "@parcours/sandbox-planche-model";
+
+type PlansTremie = NonNullable<Parameters<typeof previsualiserTremiesEscalier>[2]>;
 
 const IDS = ["modele-3d", "plans-coupes", "quantitatifs", "tremies", "ifc-json", "controles"] as const;
 /** F07.4 P2 : réédition offerte seulement aux formes natives courbe et hélicoïdale, après les six commandes. */
@@ -104,7 +107,7 @@ type ExportJson = { readonly ok: true; readonly contenu: string; readonly nom?: 
 type Tremie =
   | { readonly etat: "a-confirmer"; readonly dalle: Id; readonly escalier: Id; readonly contour: readonly Vec3[] }
   | { readonly etat: "deja-percee"; readonly dalle: Id }
-  | { readonly etat: "indisponible"; readonly raison: string };
+  | { readonly etat: "indisponible"; readonly raison: string; readonly motif?: string };
 type ProjetTremie = Extract<Tremie, { etat: "a-confirmer" }>;
 type FormatExport = "json" | "ifc";
 
@@ -117,7 +120,8 @@ export interface CapacitesBimEscalier {
   readonly proposerTremie?: (c: CibleBimEscalier) => Tremie;
   /** Ces deux capacités, si absentes, laissent la trémie à l’état de proposition. */
   readonly demanderConfirmationPercement?: (proposition: ProjetTremie) => Promise<boolean>;
-  readonly percerTremieNativement?: (c: CibleBimEscalier, p: ProjetTremie) => boolean;
+  /** `plans` : moteur plan de la carte, requis par la préparation transactionnelle des formes radiales. */
+  readonly percerTremieNativement?: (c: CibleBimEscalier, p: ProjetTremie, plans?: PlansTremie) => boolean;
   /** Doit appeler le validateur/émetteur JSON v2 ; pas de fichier arbitraire fourni par une extension. */
   readonly exporterJsonV2?: (c: CibleBimEscalier) => ExportJson;
   /** Relit le résultat avec le validateur JSON v2 du modèle. */

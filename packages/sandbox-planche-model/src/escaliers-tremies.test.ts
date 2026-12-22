@@ -181,6 +181,36 @@ describe("LOD-1 · Trémies confirmées", () => {
     expect(empreintePlanche(relu)).toBe(avant);
   });
 
+  // Revue de A sur #890 (P2, trémies) : la carte passe par la préparation transactionnelle. Une dalle portant une cote
+  // associée est refusée dès la proposition, avec le motif, au lieu de laisser la cote orpheline après le percement.
+  it("carte : la proposition refuse le percement d'une dalle à cote associée, motif gardé", () => {
+    const r1 = ok(ajouterNiveau(modeleVide(), { nom: "R+1", altitude: 2.9, hauteur: 3 }));
+    const r2 = ok(ajouterNiveau(r1.modele, { nom: "R+2", altitude: 5.9, hauteur: 3 }));
+    const b = ok(modifierSolFini(ok(modifierSolFini(r2.modele, r1.id, 0.03)).modele, r2.id, 0.03)).modele;
+    const dl = ok(poserDalle(b, [v3(-2, -3, 0), v3(8, -3, 0), v3(8, 3, 0), v3(-2, 3, 0)], [],
+      { epaisseur: 0.2, usage: "plancher", decalage: 0 }, b.annotations!.niveaux![r2.id]!));
+    const e = ok(poserEscalier(dl.modele, v3(0, 0, 0), v3(4.2, 0, 0), { depart: r1.id, arrivee: r2.id, largeur: 1, contremarches: 16, paillasse: 0.18 }));
+    const occurrence = e.modele.annotations!.escaliers![e.id]!.occurrence;
+    const prop = proposerTremieEscalierBim(e.modele, occurrence);
+    if (prop.etat !== "a-confirmer") throw Error(JSON.stringify(prop));
+    // Chemin de la carte sans cote : aperçu puis application transactionnels, trémie liée, puis « déjà percée ».
+    const { apercu } = ok(previsualiserTremiesEscalier(e.modele, { occurrence, cibles: [{ dalle: dl.id, action: "percer", trace: "declare", contour: prop.contour }] }));
+    const perce = ok(appliquerTremiesEscalier(e.modele, apercu, true)).modele;
+    expect(perce.annotations!.dalles![dl.id]!.escaliersTremies).toEqual([occurrence]);
+    expect(proposerTremieEscalierBim(perce, occurrence)).toEqual({ etat: "deja-percee", dalle: dl.id });
+    const d = e.modele.annotations!.dalles![dl.id]!;
+    const c = contexte(e.modele, d.occurrence);
+    const [x, y] = d.contour;
+    const sommet = (q: typeof x) => Object.values(c.sommets).find(s =>
+      s.position.x === q!.x && s.position.y === q!.y && s.position.z === q!.z)!.id;
+    const cote = { genre: "lineaire", id: "k1", a: x!, b: y!, position: v3(3, -4, 5.9),
+      chemin: [d.occurrence], sommets: [sommet(x), sommet(y)] } as const;
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(modifierAnnotations(e.modele, an => { an.cotes.k1 = cote; }).modele)))!;
+    expect(pointsCote(relu, cote).association).toBe("associee");
+    expect(proposerTremieEscalierBim(relu, occurrence)).toMatchObject({ etat: "indisponible", raison: "tremie-refusee",
+      motif: expect.stringContaining("cote associée") });
+  });
+
   it("protège la cote associée à la trémie voisine au lieu de perdre son chemin", () => {
     const { m, occurrence, a, b } = fixture();
     const d = dalle(m,a);

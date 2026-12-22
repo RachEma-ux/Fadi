@@ -1,11 +1,11 @@
 /** Contrat local Escaliers BIM / Planche. Aucune dépendance UI, aucune écriture sur la Planche ni règle réglementaire. */
 import { annotationsDe } from "./annotations.js";
-import { dalleIntacte, dallesDuModele, modifierDalle } from "./dalles.js";
+import { dalleIntacte, dallesDuModele, modifierDalle, type Dalle } from "./dalles.js";
 import { EXPOSITIONS_ESCALIER_DROIT, USAGES_ESCALIER_DROIT, type lireContexteEscalierDroit, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, tremiePercee } from "./escaliers.js";
 import { modeleVide, volume, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterIfcStructure, lireIfcStructure, relireIfcStructure, rubriqueBim, type ExportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import type { Vec3 } from "./vecteur.js";
-import { empreinteForme, memeContour } from "./escaliers-tremies.js";
+import { empreinteForme, memeContour, previsualiserTremiesEscalier } from "./escaliers-tremies.js";
 import { ouvrirObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { AdaptateurPlans } from "./outils/machine.js";
 
@@ -267,11 +267,27 @@ export function mesurerVolumeEscalierNatif(m: Modele, occurrence: Id): number | 
 
 type MotifNatif = "escalier-non-natif" | "geometrie-modifiee";
 export type PropositionTremieEscalierBim =
-  | { readonly etat: "indisponible"; readonly raison: MotifNatif | "dalle-absente" | "dalle-modifiee" | "tremie-invalide" }
+  | { readonly etat: "indisponible"; readonly raison: MotifNatif | "dalle-absente" | "dalle-modifiee" | "tremie-invalide" | "ouverture-independante" }
+  /** Revue de A sur #890 : le percement transactionnel (LOD-1) refuse ; son motif est gardé tel quel. */
+  | { readonly etat: "indisponible"; readonly raison: "tremie-refusee"; readonly motif: string }
   | { readonly etat: "deja-percee"; readonly dalle: Id }
   | { readonly etat: "a-confirmer"; readonly dalle: Id; readonly escalier: Id; readonly contour: readonly Vec3[] };
 
 /** Aperçu seul. Seul le geste « Percer » de la Planche peut décider d’appliquer une trémie. */
+/**
+ * Revue de A sur #890 (P2, trémies) : une trémie au même contour n'est « déjà percée » que si elle est liée à cet
+ * escalier ; une ouverture indépendante au même contour est signalée, jamais reprise. Le percement proposé est rejoué
+ * par la préparation transactionnelle LOD-1 (cotes et repères de la dalle protégés) : un refus est montré avec son motif.
+ */
+function verdictTremie(m: Modele, occurrence: Id, d: Dalle, contour: readonly Vec3[], escalier: Id, identique: (t: readonly Vec3[]) => boolean,
+  plans?: Pick<AdaptateurPlans, "union">): PropositionTremieEscalierBim {
+  const i = d.tremies.findIndex(identique);
+  if (i >= 0) return d.escaliersTremies?.[i] === occurrence ? { etat: "deja-percee", dalle: d.id } : { etat: "indisponible", raison: "ouverture-independante" };
+  const r = previsualiserTremiesEscalier(m, { occurrence, cibles: [{ dalle: d.id, action: "percer", trace: "declare", contour }] }, plans);
+  if (!r.ok) return { etat: "indisponible", raison: "tremie-refusee", motif: r.motif };
+  return { etat: "a-confirmer", dalle: d.id, escalier, contour };
+}
+
 export function proposerTremieEscalierBim(m: Modele, occurrence: Id): PropositionTremieEscalierBim {
   const e = escalierDeOccurrence(m, occurrence);
   if (!e) return { etat: "indisponible", raison: "escalier-non-natif" };
@@ -279,11 +295,14 @@ export function proposerTremieEscalierBim(m: Modele, occurrence: Id): Propositio
   const d = dalleDArrivee(m, e);
   if (!d) return { etat: "indisponible", raison: "dalle-absente" };
   if (!dalleIntacte(m, d)) return { etat: "indisponible", raison: "dalle-modifiee" };
-  if (tremiePercee(d, e)) return { etat: "deja-percee", dalle: d.id };
   const contour = empreinteEscalier(e, d.contour[0]!.z);
-  // Rejoue le validateur natif sur modèle immuable ; écarte le résultat plutôt que de le poser.
-  if (!modifierDalle(m, d.id, { tremies: [...d.tremies, contour] }).ok) return { etat: "indisponible", raison: "tremie-invalide" };
-  return { etat: "a-confirmer", dalle: d.id, escalier: e.id, contour };
+  const emp = empreinteEscalier(e, 0);
+  const identique = (t: readonly Vec3[]) => tremiePercee({ ...d, tremies: [t] }, e) && t.length === emp.length;
+  if (!d.tremies.some(identique)) {
+    // Rejoue le validateur natif sur modèle immuable ; écarte le résultat plutôt que de le poser.
+    if (!modifierDalle(m, d.id, { tremies: [...d.tremies, contour] }).ok) return { etat: "indisponible", raison: "tremie-invalide" };
+  }
+  return verdictTremie(m, occurrence, d, contour, e.id, identique);
 }
 
 /** Parcours F07.4 : union native des contours de marches attestés, jamais une boîte englobante. */
@@ -299,9 +318,9 @@ export function proposerTremieFormeEscalier(m: Modele, occurrence: Id, plans: Pi
   try{
     const contour = empreinteForme(lu.objet.parametres,cible.transformation,plans,d.contour[0]!.z);
     if (!contour) return {etat:"indisponible",raison:"tremie-invalide"};
-    if (d.tremies.some(t => memeContour(t,contour))) return {etat:"deja-percee",dalle:d.id};
-    if(!modifierDalle(m,d.id,{tremies:[...d.tremies,contour]}).ok)return {etat:"indisponible",raison:"tremie-invalide"};
-    return {etat:"a-confirmer",dalle:d.id,escalier:lu.objet.id,contour};
+    const identique = (t: readonly Vec3[]) => memeContour(t,contour);
+    if(!d.tremies.some(identique)&&!modifierDalle(m,d.id,{tremies:[...d.tremies,contour]}).ok)return {etat:"indisponible",raison:"tremie-invalide"};
+    return verdictTremie(m,occurrence,d,contour,lu.objet.id,identique,plans);
   }catch{return {etat:"indisponible",raison:"tremie-invalide"};}
 }
 

@@ -157,27 +157,37 @@ describe.each(["IFC2X3","IFC4"] as const)("Vides et identité %s", schema => {
 });
 
 describe.each(["IFC2X3","IFC4"] as const)("Export général d'un escalier natif V2 %s (G2 P2)", schema => {
-  it("garde IfcStair pour le L déclaré et signale l'absence de volées, que seul l'export dédié écrit", () => {
+  // Revue de A sur #890 (P2, IFC par typologie) : l'export général écrit le L déclaré avec ses volées, comme l'export dédié.
+  it("écrit le L déclaré avec ses 2 volées et son palier, autant que l'export dédié, sous le même GlobalId", () => {
     const { m, pose } = jeu();
     const a = ok(poserObjetEscalierV2(m,p,pose,2,undefined,declaration));
     const x = exporterIfcStructure(a.modele,{ ...options, schema, reference: null, georef: false });
     const lu = lireIfcStructure(x.contenu);
-    const objet = lu.objets.find(o => o.globalId === guidIfc("objet|" + a.occurrence));
-    expect(objet?.classe).toBe("IfcStair");
-    expect(lu.objets.filter(o => o.classe === "IfcStairFlight")).toHaveLength(0);
-    expect(classesAExporter(a.modele).escaliersSansVolees).toBe(1);
-    expect(classesAExporter(a.modele).classes.IfcStair).toBe(1);
+    const dedie = exporterEscalierIfcDecompose(a.modele,a.occurrence,{ ...options, schema });
+    if (!dedie.ok) throw Error(dedie.motif);
+    const luDedie = lireIfcStructure(dedie.export.contenu);
+    const volees = (l: typeof lu) => l.objets.filter(o => o.classe === "IfcStairFlight").map(o => o.globalId).sort();
+    expect(volees(lu)).toHaveLength(2);
+    expect(volees(lu)).toEqual(volees(luDedie));
+    expect(lu.objets.filter(o => o.classe === "IfcSlab").map(o => o.globalId)).toEqual(expect.arrayContaining(luDedie.objets.filter(o => o.classe === "IfcSlab").map(o => o.globalId)));
+    const entites = [...lireStep(x.contenu).entites.values()];
+    expect(entites.filter(e => e.type === "IFCSTAIR")).toHaveLength(1);
+    expect(x.contenu).toContain(`IFCSTAIR('${guidIfc("objet|" + a.occurrence)}'`);
+    expect(classesAExporter(a.modele)).toMatchObject({ escaliersSansVolees: 0, escaliersDecomposes: 1, voleesDecomposees: 2 });
     expect(classesAExporter(m).escaliersSansVolees).toBe(0);
   });
 
-  it("ne compte comme décomposables que les escaliers dont les volées sont déclarées (revue F2, P3 IFC)", () => {
+  it("sans volées déclarées : IfcStair d'un seul tenant, signalé ; décomposables = déclarés seulement (revue F2, P3 IFC)", () => {
     const { m, pose } = jeu();
     const declare = ok(poserObjetEscalierV2(m,p,pose,2,undefined,declaration));
-    expect(classesAExporter(declare.modele)).toMatchObject({ escaliersSansVolees: 1, escaliersDecomposables: 1, voleesDeclarees: 2 });
-    // P3 de B : la notice compte les volées déclarées (2 ici), pas les escaliers liés (1).
-    // Sans déclaration de volées, l'export dédié renvoie non-evaluee : le compteur ne promet pas sa décomposition.
+    expect(classesAExporter(declare.modele)).toMatchObject({ escaliersSansVolees: 0, escaliersDecomposables: 0, voleesDeclarees: 0, escaliersDecomposes: 1 });
+    // Sans déclaration de volées, l'export dédié renvoie non-evaluee : l'export général garde un IfcStair unique.
     const sansDeclaration = ok(poserObjetEscalierV2(m,p,pose,2));
-    expect(classesAExporter(sansDeclaration.modele)).toMatchObject({ escaliersSansVolees: 1, escaliersDecomposables: 0, voleesDeclarees: 0 });
+    expect(classesAExporter(sansDeclaration.modele)).toMatchObject({ escaliersSansVolees: 1, escaliersDecomposables: 0, voleesDeclarees: 0, escaliersDecomposes: 0 });
+    const x = exporterIfcStructure(sansDeclaration.modele,{ ...options, schema, reference: null, georef: false });
+    const lu = lireIfcStructure(x.contenu);
+    expect(lu.objets.find(o => o.globalId === guidIfc("objet|" + sansDeclaration.occurrence))?.classe).toBe("IfcStair");
+    expect(lu.objets.filter(o => o.classe === "IfcStairFlight")).toHaveLength(0);
     expect(exporterEscalierIfcDecompose(sansDeclaration.modele,sansDeclaration.occurrence,{ ...options, schema }).ok).toBe(false);
     expect(exporterEscalierIfcDecompose(declare.modele,declare.occurrence,{ ...options, schema }).ok).toBe(true);
   });

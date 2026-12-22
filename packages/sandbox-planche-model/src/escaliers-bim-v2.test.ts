@@ -1,3 +1,4 @@
+import { percerTremieLiee } from "./escaliers-tremies.js";
 import { describe, expect, it } from "vitest";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { lireContexteEscalierDroit, poserEscalier } from "./escaliers.js";
@@ -200,8 +201,12 @@ describe("Adaptations exclusivement natives", () => {
     expect(JSON.stringify(m)).toBe(avant);
     expect(m.annotations!.dalles![dalle!]!.tremies).toEqual([]);
     // Seul un appel explicite du client à la commande native peut poser le trou ; l’adaptateur n’envoie rien.
+    // Revue de A sur #890 : une ouverture indépendante au même contour n'est pas « déjà percée » pour cet escalier.
     const apres = ok(modifierDalle(m, dalle!, { tremies: [r.contour] })).modele;
-    expect(proposerTremieEscalierBim(apres, occurrence)).toStrictEqual({ etat: "deja-percee", dalle });
+    expect(proposerTremieEscalierBim(apres, occurrence)).toStrictEqual({ etat: "indisponible", raison: "ouverture-independante" });
+    // Liée à l'escalier (percement de la carte), elle l'est.
+    const liee = ok(percerTremieLiee(m, dalle!, r.contour, occurrence)).modele;
+    expect(proposerTremieEscalierBim(liee, occurrence)).toStrictEqual({ etat: "deja-percee", dalle });
     expect(proposerTremieEscalierBim(m, "fantome")).toMatchObject({ etat: "indisponible", raison: "escalier-non-natif" });
     const sans = modeleEscalier(false);
     expect(proposerTremieEscalierBim(sans.m, sans.occurrence)).toMatchObject({ etat: "indisponible", raison: "dalle-absente" });

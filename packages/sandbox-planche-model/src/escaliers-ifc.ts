@@ -14,6 +14,7 @@ interface Partie {
   readonly maillages: readonly Maillage[];
 }
 export interface DecompositionEscalier {
+  readonly occurrence: Id;
   readonly globalId: string;
   readonly nom: string;
   readonly depart: Id;
@@ -64,7 +65,7 @@ export function decomposerEscalier(m: Modele, occurrence: Id):
   }
   if (restants.size || new Set([globalId,...parties.map(p => p.globalId)]).size !== parties.length+1)
     return { ok: false, motif: "pièce non attribuée ou identité IFC ambiguë" };
-  return { ok: true, escalier: { globalId, nom, depart, arrivee, parties, limites } };
+  return { ok: true, escalier: { occurrence, globalId, nom, depart, arrivee, parties, limites } };
 }
 
 /** Contrôler la relation, les classes et chaque triangle en coordonnées monde après relecture. */

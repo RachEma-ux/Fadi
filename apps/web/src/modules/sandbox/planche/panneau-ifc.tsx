@@ -47,7 +47,7 @@ export function PanneauIfcStructure({
   onGeoref: (g: boolean) => void;
   /** Valeurs du géoréférencement, ou motif s'il est impossible. */
   georefTexte: { readonly possible: boolean; readonly texte: string };
-  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly classifications: { readonly tables: number; readonly objets: number }; readonly escaliersSansVolees?: number; readonly escaliersDecomposables?: number; readonly voleesDeclarees?: number };
+  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly classifications: { readonly tables: number; readonly objets: number }; readonly escaliersSansVolees?: number; readonly escaliersDecomposables?: number; readonly voleesDeclarees?: number; readonly escaliersDecomposes?: number; readonly voleesDecomposees?: number };
   constats: readonly ConstatIfc[] | null;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -100,8 +100,10 @@ export function PanneauIfcStructure({
         ))}
       </dl>
       {classes.typesMurs > 0 && <p className="inspecteur-aide" data-planche-ifc-types-note="">{t("planche.ifc.types.note")}</p>}
+      {/* Revue de A sur #890 : les escaliers à volées déclarées sont écrits avec leurs volées, comme l'export dédié. */}
+      {(classes.escaliersDecomposes ?? 0) > 0 && <p className="inspecteur-aide" data-planche-ifc-escaliers-decomposes="">{t("planche.ifc.escaliers.decomposes", { escaliers: String(classes.escaliersDecomposes), nombre: String(classes.voleesDecomposees ?? 0) })}</p>}
       {(classes.escaliersSansVolees ?? 0) > 0 && <p className="inspecteur-aide" data-planche-ifc-escaliers-note="">{t("planche.ifc.escaliers.note", { nombre: String(classes.escaliersSansVolees) })}
-        {/* La décomposition n'est promise que pour les escaliers dont les volées sont déclarées ; les autres sont dits non évalués. */}
+        {/* Déclarés mais décomposition refusée : dits non vérifiés ; sans déclaration : non évalués. */}
         {(classes.escaliersDecomposables ?? 0) > 0 && <> {t("planche.ifc.escaliers.decomposables", { nombre: String(classes.voleesDeclarees ?? 0), escaliers: String(classes.escaliersDecomposables) })}</>}
         {(classes.escaliersSansVolees ?? 0) > (classes.escaliersDecomposables ?? 0) && <> {t("planche.ifc.escaliers.non-evalues", { nombre: String((classes.escaliersSansVolees ?? 0) - (classes.escaliersDecomposables ?? 0)) })}</>}</p>}
       <label className="planche-ifc-georef">
