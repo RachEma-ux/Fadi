@@ -2,6 +2,7 @@
  * Unités du site de projet : menus Sites réels, imports et sauvegarde par l'API.
  * Le site historique est un site témoin dont seule la représentation à la lecture
  * est remplacée. La conservation de l'historique en base est vérifiée côté API.
+ * Compte de recette créé par le courriel (MAILPIT_URL ou API_LOG) : hors préproduction.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";

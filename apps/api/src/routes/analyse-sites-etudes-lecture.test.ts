@@ -86,6 +86,7 @@ function chargerRevisions(unite: string | undefined, creationId?: string) {
   transport.query.mockImplementation(async (commande: string, parametres: unknown[] = []) => {
     const sql = commande.replace(/\s+/g, " ").trim();
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.startsWith("SET LOCAL ")) return { rows: [] };
+    if (sql.startsWith("SELECT current_setting('transaction_read_only')")) return { rows: [{ lecture: "off" }] };
 
     if (creationId && sql.startsWith("INSERT INTO studio05_etudes (")) {
       expect(parametres).toEqual(["proprietaire", creationId]);
@@ -131,9 +132,9 @@ function chargerRevisions(unite: string | undefined, creationId?: string) {
         consultation: "autorise", stockage: "autorise", export: exportAutorise ? "autorise" : "refuse",
       } }] };
     }
-    if (sql.startsWith("SELECT revision FROM sites_projet") || sql.startsWith("SELECT id, nom, nature, lieu, revision")) {
+    if (/^SELECT revision, ST_Area\(zone::geography\) AS zone_aire_m2 FROM sites_projet/.test(sql) || sql.startsWith("SELECT id, nom, nature, lieu, revision")) {
       expect(parametres).toEqual([site.id, "proprietaire"]);
-      return { rows: [{ ...site, revision: 5, nom: "Site témoin", zone: null }] };
+      return { rows: [{ ...site, revision: 5, nom: "Site témoin", zone: null, zone_aire_m2: null }] };
     }
     if (sql.startsWith("SELECT donnees FROM sites_parcelles")) {
       expect(parametres).toEqual([site.id]);
@@ -306,6 +307,7 @@ it("rejoue les POST et PUT /1 historiques sans réécrire les révisions ni igno
   transport.query.mockImplementation(async (commande: string, parametres: unknown[] = []) => {
     const sql = commande.replace(/\s+/g, " ").trim();
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.startsWith("SET LOCAL ")) return { rows: [] };
+    if (sql.startsWith("SELECT current_setting('transaction_read_only')")) return { rows: [{ lecture: "off" }] };
     if (sql.startsWith("INSERT INTO studio05_etudes (")) {
       expect(parametres).toEqual(["proprietaire", creationId]);
       expect(sql).toContain("ON CONFLICT (utilisateur_id, creation_id) DO NOTHING");
@@ -336,15 +338,17 @@ it("rejoue les POST et PUT /1 historiques sans réécrire les révisions ni igno
       // Émule l'égalité JSONB sur la projection effectivement demandée par le SQL.
       const contexteIgnore = sql.includes("v.configuration - 'contexteSite'");
       if (contexteIgnore) {
-        expect(sql).toMatch(/\(CASE v\.configuration->>'schema' WHEN 'studio05-brouillon\/1' THEN v\.configuration - 'contexteSite' ELSE v\.configuration END\) = \$3::jsonb/);
+        expect(sql).toContain("WHEN v.configuration->>'schema' = 'studio05-brouillon/1' THEN v.configuration - 'contexteSite'");
+        expect(sql).toContain("ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END = $3::jsonb");
       }
-      expect(sql).toContain("= $4::jsonb AS identique");
+      expect(sql).toContain("= $4::jsonb AND CASE");
       const { contexteSite: _contexte, ...sansContexte } = archive.configuration;
       const comparee = contexteIgnore ? sansContexte : archive.configuration;
       const identique = isDeepStrictEqual(comparee, JSON.parse(corps))
         && isDeepStrictEqual(archive.sources, JSON.parse(sources));
       return { rows: [{ revision: archive.revision, identique }] };
     }
+    if (sql.startsWith("SELECT current_setting('transaction_read_only')")) return { rows: [{ lecture: "off" }] };
     if (sql.startsWith("SELECT v.id, v.empreinte, v.droits")) {
       expect(parametres.slice(0, 2)).toEqual([[source.id], "proprietaire"]);
       const droit = sourceAccessible ? "autorise" : "refuse";
