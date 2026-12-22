@@ -1,0 +1,132 @@
+/** Étages éclatés : chaque étage suit avec ses sols, ses locaux et ses cotes ; le modèle enregistré ne bouge pas. */
+import { describe, expect, it } from "vitest";
+import { GROUPE_TRAVERSANTS, type EtatEtagesEclates, analyserEtages, decalagesEtages, groupeDeLObjet, modeleEtagesEclates, placeDuGroupe } from "./etages-eclates.js";
+import { type Modele, ajouterRectangle, grouper, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { geometrieVisible } from "./inference.js";
+import { creerLocal, tableauLocaux } from "./locaux.js";
+import { ErreurL8, boiteMonde } from "./modelisation-l8.js";
+
+const v3 = (x: number, y: number, z: number) => ({ x, y, z });
+const ETAT: EtatEtagesEclates = { ecart: 3, deplacements: {}, traversants: "avec" };
+
+/** Boîte groupée à la racine, rattachée à un niveau (ou à aucun). */
+function boite(m0: Modele, x: number, z: number, h: number, niveau?: string): { m: Modele; id: string } {
+  const avant = new Set(Object.keys(m0.racine.faces));
+  const r = ajouterRectangle(m0, v3(x, 0, z), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const f = Object.keys(r.racine.faces).find((k) => !avant.has(k))!;
+  const p = pousserTirer(r, f, h).modele;
+  const deja = new Set(Object.keys(m0.racine.occurrences));
+  const g = grouper(p, Object.keys(p.racine.faces).filter((k) => !avant.has(k))).modele;
+  const id = Object.keys(g.racine.occurrences).find((k) => !deja.has(k))!;
+  const o = g.racine.occurrences[id]!;
+  return { m: niveau ? { ...g, racine: { ...g.racine, occurrences: { ...g.racine.occurrences, [id]: { ...o, niveau } } } } : g, id };
+}
+
+/** Trois étages de 3 m : un objet et un local par étage, un ouvrage sur R+1 et R+2, un objet sans niveau. */
+function immeuble() {
+  let m = modifierAnnotations(modeleVide(), (a) => {
+    a.niveaux["n0"] = { id: "n0", nom: "RDC", altitude: 0, hauteur: 3 };
+    a.niveaux["n1"] = { id: "n1", nom: "R+1", altitude: 3, hauteur: 3 };
+    a.niveaux["n2"] = { id: "n2", nom: "R+2", altitude: 6, hauteur: 3.4 };
+  }).modele;
+  const o: string[] = [];
+  for (const [i, n] of ["n0", "n1", "n2"].entries()) {
+    const b = boite(m, 0, 3 * i, 2, n);
+    m = b.m;
+    o.push(b.id);
+  }
+  const peau = boite(m, 5, 3, 6.4, "n1");
+  const libre = boite(peau.m, 8, 0, 1);
+  m = libre.m;
+  const locaux: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const avant = new Set(Object.keys(m.racine.faces));
+    m = ajouterRectangle(m, v3(0, 5, 3 * i), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const r = creerLocal(m, Object.keys(m.racine.faces).find((k) => !avant.has(k))!, { numero: `L${i}`, nom: "Pièce" });
+    if (!r.ok) throw new Error(r.erreur);
+    m = r.modele;
+    locaux.push(r.id);
+  }
+  return { m, o, peau: peau.id, libre: libre.id, locaux };
+}
+
+describe("étages éclatés", () => {
+  it("lit les étages, les ouvrages sur plusieurs étages et ce qui n'a pas d'étage", () => {
+    const { m, o, peau, libre, locaux } = immeuble();
+    const a = analyserEtages(m);
+    expect(a.etages.map((e) => [e.nom, e.objets])).toEqual([["RDC", 1], ["R+1", 2], ["R+2", 1]]);
+    expect([...a.traversants]).toEqual([peau]);
+    expect(a.objets.get(o[2]!)).toBe("n2");
+    expect(a.objets.has(libre)).toBe(false);
+    expect(a.sansEtage).toBe(1);
+    expect(locaux.map((l) => a.locaux.get(l))).toEqual(["n0", "n1", "n2"]);
+    expect(a.ecartInitial).toBe(3.4);
+  });
+
+  it("objets, sols et libellés d'un étage suivent ensemble ; le modèle reste identique octet pour octet", () => {
+    const { m, o, peau, libre } = immeuble();
+    const avant = JSON.stringify(m);
+    const a = analyserEtages(m);
+    const { modele } = modeleEtagesEclates(m, a, { ...ETAT, deplacements: { n1: v3(10, 2, 1) } });
+    expect(JSON.stringify(m)).toBe(avant);
+    expect(boiteMonde(modele, o[0]!)!.min).toEqual(boiteMonde(m, o[0]!)!.min);
+    expect(boiteMonde(modele, o[1]!)!.min).toMatchObject({ x: 10, y: 2, z: 7 });
+    expect(boiteMonde(modele, o[2]!)!.min.z).toBeCloseTo(12, 9);
+    // L'ouvrage sur deux étages suit son étage, entier.
+    expect(boiteMonde(modele, peau)!.min.z).toBeCloseTo(7, 9);
+    expect(boiteMonde(modele, libre)!.min).toEqual(boiteMonde(m, libre)!.min);
+    const [l0, l1, l2] = tableauLocaux(modele).lignes;
+    const [r0, r1, r2] = tableauLocaux(m).lignes;
+    expect(l0!.centre).toEqual(r0!.centre);
+    expect(l1!.centre!.x - r1!.centre!.x).toBeCloseTo(10, 9);
+    expect(l1!.centre!.z - r1!.centre!.z).toBeCloseTo(4, 9);
+    expect(l2!.centre!.z - r2!.centre!.z).toBeCloseTo(6, 9);
+    expect(l1!.surface).toBeCloseTo(r1!.surface!, 9);
+    // Le local retrouve son niveau : la règle des libellés par étage continue de s'appliquer.
+    expect([l0, l1, l2].map((l) => l!.niveau?.id)).toEqual(["n0", "n1", "n2"]);
+  });
+
+  it("rassemblé (écart nul, aucun déplacement) : la géométrie affichée est celle du modèle", () => {
+    const { m } = immeuble();
+    const g = geometrieVisible(modeleEtagesEclates(m, analyserEtages(m), { ...ETAT, ecart: 0 }).modele);
+    expect(g).toEqual(geometrieVisible(m));
+  });
+
+  it("ouvrages sur plusieurs étages mis à part : un groupe de plus, à côté du dessin", () => {
+    const { m, peau, o } = immeuble();
+    const a = analyserEtages(m);
+    const etat: EtatEtagesEclates = { ...ETAT, traversants: "a-part" };
+    expect(groupeDeLObjet(a, etat, peau)).toBe(GROUPE_TRAVERSANTS);
+    expect(groupeDeLObjet(a, etat, o[1]!)).toBe("n1");
+    expect(decalagesEtages(a, etat).get(GROUPE_TRAVERSANTS)).toEqual(v3(a.largeur + 3, 0, 0));
+    expect(placeDuGroupe(a, 3, "n2")).toEqual(v3(0, 0, 6));
+  });
+
+  it("une cote d'un étage le suit, une cote entre deux étages n'est pas montrée", () => {
+    const { m: m0 } = immeuble();
+    const m = modifierAnnotations(m0, (a) => {
+      a.cotes["c1"] = { id: "c1", genre: "lineaire", a: v3(0, 0, 3), b: v3(1, 0, 3), position: v3(0, -1, 3) };
+      a.cotes["c2"] = { id: "c2", genre: "lineaire", a: v3(0, 0, 0), b: v3(0, 0, 9), position: v3(-1, 0, 0) };
+      a.cotes["c3"] = { id: "c3", genre: "lineaire", a: v3(0, 0, 0), b: v3(0, 0, 3), position: v3(-1, 0, 0) };
+      a.cotes["c4"] = { id: "c4", genre: "niveau", point: v3(0, 0, 6), reference: "projet", position: v3(-1, 0, 6) };
+      a.cotes["c5"] = { id: "c5", genre: "lineaire", a: v3(0, 0, -5), b: v3(1, 0, -5), position: v3(0, -1, -5) };
+    }).modele;
+    const a = analyserEtages(m);
+    expect(Object.fromEntries(a.cotes)).toEqual({ c1: "n1", c2: "entre", c3: "n0", c4: "n2" });
+    const c = modeleEtagesEclates(m, a, ETAT).modele.annotations!.cotes;
+    expect(c["c1"]).toMatchObject({ a: v3(0, 0, 6), b: v3(1, 0, 6), position: v3(0, -1, 6) });
+    expect(c["c2"]).toBeUndefined();
+    expect(c["c3"]).toEqual(m.annotations!.cotes["c3"]);
+    expect(c["c4"]).toMatchObject({ point: v3(0, 0, 12) });
+    expect(c["c5"]).toEqual(m.annotations!.cotes["c5"]);
+  });
+
+  it("sans niveau : aucun étage, écart non proposé ; un écart négatif est refusé", () => {
+    const m = boite(modeleVide(), 0, 0, 2).m;
+    const a = analyserEtages(m);
+    expect(a.etages).toEqual([]);
+    expect(a.ecartInitial).toBeNull();
+    expect(a.sansEtage).toBe(1);
+    expect(() => decalagesEtages(a, { ...ETAT, ecart: -1 })).toThrow(ErreurL8);
+  });
+});

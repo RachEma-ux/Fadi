@@ -1,0 +1,224 @@
+/**
+ * Étages éclatés (22 décembre 2026) : une fois l'axonométrie éclatée, on prend un étage et on le déplace. Affichage
+ * seulement : le modèle, les cotes et les exports ne bougent pas, « Rassembler » remet tout. Souris à 1280 px, doigt à
+ * 390 px ; fichier .planche de synthèse, sans donnée de projet.
+ */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { tsImport } from "tsx/esm/api";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const out = process.env.OUT ?? "atelier-captures/planche-etages-eclates";
+const { ajouterNiveau, ajouterRectangle, creerLocal, modeleVide, modifierAnnotations, mursDuModele, poserMurs, rattacherAuNiveau } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
+const ok = (r) => { assert(r.ok, JSON.stringify(r)); return r; };
+const check = (nom, vrai, detail = "") => { console.log(`${vrai ? "OK" : "ÉCHEC"} ${nom}${vrai || !detail ? "" : ` — ${detail}`}`); assert(vrai, `${nom} ${detail}`); };
+
+/** Trois étages de 3 m : quatre murs et un local par étage, un mur haut de deux étages, une cote entre deux étages. */
+function immeuble() {
+  let m = modeleVide();
+  const niveaux = [];
+  for (const [i, nom] of ["RDC", "R+1", "R+2"].entries()) {
+    const r = ok(ajouterNiveau(m, { nom, altitude: 3 * i, hauteur: 3 }));
+    m = r.modele;
+    niveaux.push(r.id);
+  }
+  const murs = (z, hauteur, n, points) => {
+    const r = ok(poserMurs(m, [points.map(([x, y]) => ({ x, y, z }))], { epaisseur: 0.2, hauteur, reference: "axe" }));
+    const lie = rattacherAuNiveau(r.modele, mursDuModele(r.modele).filter((w) => r.ids.includes(w.id)).map((w) => w.occurrence), n);
+    assert(lie.modele);
+    m = lie.modele;
+  };
+  for (const [i, n] of niveaux.entries()) {
+    murs(3 * i, 2.8, n, [[0, 0], [10, 0], [10, 6], [0, 6], [0, 0]]);
+    const avant = new Set(Object.keys(m.racine.faces));
+    m = ajouterRectangle(m, { x: 1, y: 1, z: 3 * i }, { x: 4, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }).modele;
+    m = ok(creerLocal(m, Object.keys(m.racine.faces).find((k) => !avant.has(k)), { numero: `${i}01`, nom: "Pièce" })).modele;
+  }
+  murs(3, 5.8, niveaux[1], [[0, 7], [10, 7]]);
+  return modifierAnnotations(m, (a) => {
+    a.cotes["entre"] = { id: "entre", genre: "lineaire", a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 6 }, position: { x: -2, y: 0, z: 0 } };
+  }).modele;
+}
+const fichier = (modele) => {
+  const horodatage = new Date().toISOString();
+  const brouillon = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: horodatage, modele });
+  return { name: "etages.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "fadi-planche/1", nom: "Recette étages éclatés", exporteLe: horodatage, empreinte: createHash("sha256").update(brouillon).digest("hex"), modele: brouillon })) };
+};
+const modele = immeuble();
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const lire = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
+const libre = (l) => l.evaluate((e) => {
+  const r = e.getBoundingClientRect();
+  const dessus = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return r.width >= 40 && r.height >= 40 && r.left >= 0 && r.right <= innerWidth && (dessus === e || e.contains(dessus));
+});
+
+async function ouvrir(largeur, tactile) {
+  const c = await browser.newContext({ locale: "fr-CH", viewport: { width: largeur, height: tactile ? 844 : 900 }, hasTouch: tactile, isMobile: tactile, acceptDownloads: true });
+  const page = await c.newPage();
+  page.setDefaultTimeout(30000);
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(page, `etages-eclates-${largeur}-${Date.now()}@example.com`, "planche-etages-eclates-ci-123", base);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  await page.goto(`${base}/sandbox`);
+  await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  return { c, page, erreurs };
+}
+async function charger(page) {
+  await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(modele));
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.niveaux ?? {}).length === 3);
+  await page.waitForTimeout(500);
+  for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
+}
+const resume = (page) => page.locator("[data-etages-resume]").innerText();
+const valeurs = async (page) => ((await page.locator("[data-etage-valeurs]").getAttribute("data-etage-valeurs")) ?? "").split(";").map(Number);
+
+async function souris() {
+  const { c, page, erreurs } = await ouvrir(1280, false);
+  const l = "1280 px";
+  await page.locator("[data-planche-etages]").click();
+  check(`${l} : sans niveau d'étage, « non évalué » et rien n'est éclaté`, (await page.locator("[data-planche-etages-non-evalues]").getAttribute("data-planche-etages-non-evalues")) === "niveaux" && (await page.locator("[data-etage-pastille]").count()) === 0);
+  await page.locator("[data-etages-fermer]").click();
+  await charger(page);
+  const avant = await lire(page);
+  const menus = await page.locator("[data-planche-menus-bandeau] > .planche-bandeau-menu > button").allInnerTexts();
+  check(`${l} : « Vues » vient juste après « Caméra »`, menus.indexOf("Vues") === menus.indexOf("Caméra") + 1, menus.join(", "));
+  await page.locator("[data-planche-menu-bandeau=vues]").click();
+  const entrees = page.locator("[data-planche-menu-bandeau-liste=vues] [data-planche-menu-bandeau-entree]");
+  check(`${l} : « Vues » contient « Éclater l'axonométrie », seule`, (await entrees.count()) === 1 && /Éclater l'axonométrie/.test(await entrees.first().innerText()));
+  await entrees.first().click();
+  const pastilles = page.locator("[data-etage-pastille]");
+  await pastilles.first().waitFor();
+  await page.waitForTimeout(800);
+  const noms = await pastilles.locator("b").allInnerTexts();
+  check(`${l} : une pastille par étage, du haut vers le bas`, noms.join() === "R+2,R+1,RDC", noms.join());
+  check(`${l} : écart de départ = hauteur d'étage déclarée (3 m)`, Number(await page.locator("[data-etages-ecart]").getAttribute("data-etages-ecart")) === 3);
+  check(`${l} : les deux accès montrent la vue active`, (await page.locator("[data-planche-etages]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-planche-menu-bandeau=vues]").getAttribute("data-actif")) !== null);
+
+  await pastilles.nth(1).click();
+  const plat = page.locator("[data-etage-poignee=plat]");
+  const b = await plat.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 200, b.y + 40, { steps: 8 });
+  await page.mouse.up();
+  const v1 = await valeurs(page);
+  check(`${l} : l'étage pris suit la souris, à plat`, Math.hypot(v1[0], v1[1]) > 1 && v1[2] === 0, v1.join(";"));
+  check(`${l} : seule la valeur qui a bougé est écrite`, (await page.locator("[data-etage-valeurs] span").count()) === 1);
+  check(`${l} : le bandeau le dit, affichage seulement`, /^R\+1 déplacé, affichage seulement/.test(await resume(page)), await resume(page));
+  await page.screenshot({ path: `${out}/1-deplace-1280.png` });
+  check(`${l} : le modèle n'a pas changé d'un octet`, (await lire(page)) === avant);
+
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => !document.querySelector("[data-etage-valeurs]"));
+  check(`${l} : Ctrl+Z annule le déplacement de la vue, pas le modèle`, (await lire(page)) === avant);
+  await page.keyboard.press("Control+y");
+  await page.waitForSelector("[data-etage-valeurs]");
+  check(`${l} : Ctrl+Y le rétablit`, (await valeurs(page)).join() === v1.join());
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.type("12;3");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("[data-etage-valeurs]")?.getAttribute("data-etage-valeurs")?.endsWith(";3"));
+  const v2 = await valeurs(page);
+  check(`${l} : « 12;3 » tapé déplace l'étage de 12 m à plat et 3 m en hauteur`, Math.abs(Math.hypot(v2[0], v2[1]) - 12) < 0.02, v2.join(";"));
+
+  // Témoin : aucune commande qui modifie ou mesure ne prend une dimension dans la vue éclatée.
+  const refus = async (nom, geste) => {
+    await page.locator("[data-etage-pastille]").first().click();
+    await geste();
+    await page.waitForFunction(() => document.querySelector("[data-etages-resume]")?.getAttribute("data-etages-resume") === "refus");
+    check(`${l} : ${nom} refusé, avec la raison à côté de « Rassembler »`, /Rassemblez les étages/.test(await resume(page)) && (await page.locator("[data-etages-rassembler]").isVisible()) && (await page.evaluate(() => window.fadiPlanche.outil())) === "selection" && (await lire(page)) === avant);
+  };
+  for (const [nom, touche] of [["Ligne", "l"], ["Rectangle", "r"], ["Pousser/Tirer", "p"], ["Mètre", "t"], ["Gomme", "e"]]) {
+    await refus(nom, async () => { await page.locator("[data-planche-vue]").focus(); await page.keyboard.press(touche); });
+  }
+
+  await page.locator("[data-etages-deplier]").click();
+  check(`${l} : réglages repliés, un résumé par ligne`, (await page.locator("[data-etages-section=etages]").innerText()).includes("3, dont 1 déplacé") && (await page.locator("[data-etage-ligne]").count()) === 0);
+  check(`${l} : la cote entre deux étages est masquée et comptée`, (await page.locator("[data-etages-cotes]").innerText()).startsWith("1 cote entre deux étages, masquée"));
+  await page.locator("[data-etages-section=ouvrages]").click();
+  await page.locator("[data-etages-ouvrages=a-part]").click();
+  check(`${l} : le mur haut de deux étages se met à part`, (await pastilles.count()) === 4);
+  await page.locator("[data-etages-ouvrages=masques]").click();
+  check(`${l} : ou se masque`, (await pastilles.count()) === 3 && /masqués/.test(await page.locator("[data-etages-section=ouvrages]").innerText()));
+  await page.locator("[data-etages-deplier]").click();
+
+  const [image] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => { window.fadiPlanche.telechargerPng(); })]);
+  assert(image.suggestedFilename().endsWith(".png"));
+  await page.waitForFunction(() => document.querySelector("[data-etages-resume]")?.getAttribute("data-etages-resume") === "image");
+  check(`${l} : l'image exportée est annoncée éclatée`, /L'image montre la vue éclatée/.test(await resume(page)));
+
+  await page.locator("[data-etages-rassembler]").click();
+  await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
+  check(`${l} : « Rassembler » remet tout, le modèle affiché est le modèle`, (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) === avant && (await lire(page)) === avant);
+  await page.locator("[data-planche-etages]").click();
+  await pastilles.first().waitFor();
+  check(`${l} : « Étages » ouvre la même vue, sans déplacement gardé`, /3 étages, écart 3/.test(await resume(page)), await resume(page));
+  await page.locator("[data-planche-etages]").click();
+
+  await page.locator("[data-choix-langue]").first().selectOption("en");
+  await page.waitForFunction(() => document.querySelector("[data-planche-menu-bandeau=vues]")?.textContent?.includes("Views"));
+  await page.locator("[data-planche-etages]").click();
+  await pastilles.first().waitFor();
+  check(`${l} : en anglais`, /3 storeys, spacing 3/.test(await resume(page)) && /Reassemble/.test(await page.locator("[data-etages-rassembler]").innerText()), await resume(page));
+  check(`${l} : aucune erreur de page`, erreurs.length === 0, erreurs.join(" | "));
+  await c.close();
+}
+
+async function doigt() {
+  const { c, page, erreurs } = await ouvrir(390, true);
+  const l = "390 px";
+  await charger(page);
+  const avant = await lire(page);
+  const [vues, etages] = [page.locator("[data-planche-vues]"), page.locator("[data-planche-etages]")];
+  await etages.scrollIntoViewIfNeeded();
+  check(`${l} : « Vues » et « Étages » entiers et libres dans la colonne`, (await libre(vues)) && (await libre(etages)));
+  const icones = await page.locator(".planche-colonne svg[data-picto]").evaluateAll((x) => x.map((e) => e.getAttribute("data-picto")));
+  check(`${l} : aucune icône en double dans la colonne`, new Set(icones).size === icones.length, icones.join(" "));
+  await page.screenshot({ path: `${out}/2-colonne-390.png` });
+  await vues.tap();
+  await page.locator("[data-planche-vues-entree=eclater-axonometrie]").tap();
+  const pastilles = page.locator("[data-etage-pastille]");
+  await pastilles.first().waitFor();
+  await page.waitForTimeout(800);
+  for (let i = 0; i < 3; i++) check(`${l} : pastille ${i + 1} libre sous le doigt`, await libre(pastilles.nth(i)));
+  await etages.scrollIntoViewIfNeeded();
+  check(`${l} : vue éclatée, « Vues » et « Étages » restent à portée`, (await libre(vues)) && (await libre(etages)));
+  await pastilles.nth(1).tap();
+  const plat = page.locator("[data-etage-poignee=plat]");
+  await plat.waitFor();
+  await page.waitForTimeout(300);
+  check(`${l} : un étage pris, la colonne s'efface et les poignées sont libres`, !(await page.locator(".planche-colonne").isVisible()) && (await libre(plat)) && (await libre(page.locator("[data-etage-poignee=hauteur]"))));
+  const b = await plat.boundingBox();
+  const cdp = await c.newCDPSession(page);
+  const toucher = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await toucher("touchStart", x, y);
+  for (let i = 1; i <= 6; i++) await toucher("touchMove", x + 8 * i, y + 4 * i);
+  await toucher("touchEnd");
+  await page.waitForSelector("[data-etage-valeurs]");
+  const v = await valeurs(page);
+  check(`${l} : l'étage suit le doigt`, Math.hypot(v[0], v[1]) > 0.5 && v[2] === 0, v.join(";"));
+  check(`${l} : après le geste, les poignées restent libres`, (await libre(plat)) && (await libre(page.locator("[data-etage-poignee=hauteur]"))));
+  await page.screenshot({ path: `${out}/3-deplace-390.png` });
+  await page.locator("[data-etages-rassembler]").tap();
+  await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
+  check(`${l} : « Rassembler » remet tout, outils et colonne reviennent, modèle identique`, (await page.locator(".planche-outils").first().isVisible()) && (await page.locator(".planche-colonne").isVisible()) && (await lire(page)) === avant);
+  check(`${l} : aucune erreur de page`, erreurs.length === 0, erreurs.join(" | "));
+  await c.close();
+}
+
+try {
+  mkdirSync(out, { recursive: true });
+  await souris();
+  await doigt();
+} finally {
+  await browser.close();
+}

@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -156,6 +156,8 @@ export interface RappelsVuePlanche {
   etage?(): string | null;
   /** (Cas 4, lot C1, étape 1a) Coupe horizontale de l'étage choisi (réglage de la vue) ; elle prime sur les plans du modèle. */
   coupeEtage?(): PlanDeCoupe | null;
+  /** Étages éclatés : étage touché dans le dessin (`null` = à côté). */
+  prendreEtage?(groupe: string | null): void;
   /** Chemin complet du contexte ouvert (Objets O-2) : distingue les occurrences d'un même composant. */
   chemin?(): readonly string[];
   /** (Cas 2, lot 1) L'outil actif montre une loupe d'accrochage au doigt (Cotation, Texte). */
@@ -243,6 +245,32 @@ interface Etiquette {
   readonly el: HTMLDivElement;
   readonly point?: Vec3;
   readonly ecran?: Point2;
+  /** Étages éclatés : groupe que l'étiquette suit pendant un glisser. */
+  readonly groupe?: string | undefined;
+}
+
+/** Étages éclatés : réglage affiché et groupe pris (`null` = aucun). */
+export interface VueEtagesEclates {
+  readonly etat: EtatEtagesEclates;
+  readonly pris: string | null;
+}
+interface EnveloppeEtage { readonly contour: readonly Vec3[]; readonly min: number; readonly max: number }
+/** Directions de l'enveloppe en plan d'un étage : assez pour épouser un bâtiment tourné, sans relever chaque mur. */
+const DIRECTIONS_ENVELOPPE = Array.from({ length: 24 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 12), y: Math.sin((i * Math.PI) / 12) }));
+const COULEUR_ETAGE_PRIS = "#1a5fd6";
+/** Voile des ouvrages sur plusieurs étages : ils laissent voir les étages qu'ils couvrent. */
+const OPACITE_VOILE = 0.1;
+/**
+ * Groupe de chaque face et de chaque origine d'arête, posé le temps de construire une vue éclatée : les constructeurs de
+ * géométrie notent alors les plages de sommets de chaque groupe, pour qu'un étage se déplace sans rien recalculer.
+ */
+let groupesSuivis: Map<object, string | null> | null = null;
+interface PlageGroupe { readonly groupe: string | null; readonly debut: number; nombre: number }
+function noterPlage(plages: PlageGroupe[], cle: object, nombre: number): void {
+  const groupe = groupesSuivis?.get(cle) ?? null;
+  const d = plages[plages.length - 1];
+  if (d && d.groupe === groupe) d.nombre += nombre;
+  else plages.push({ groupe, debut: d ? d.debut + d.nombre : 0, nombre });
 }
 
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
@@ -292,15 +320,19 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
   const nor: number[] = [];
   const col: number[] = [];
   const c = new THREE.Color();
+  const plages: PlageGroupe[] = [];
   for (const f of faces) {
     if (couleurDe) c.set(couleurDe(f));
-    for (const p of trianglesFace(f)) {
+    const tri = trianglesFace(f);
+    if (groupesSuivis) noterPlage(plages, f, tri.length);
+    for (const p of tri) {
       pos.push(p.x, p.y, p.z);
       nor.push(f.normale.x, f.normale.y, f.normale.z);
       if (couleurDe) col.push(c.r, c.g, c.b);
     }
   }
   const g = new THREE.BufferGeometry();
+  if (plages.length) g.userData["plages"] = plages;
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   if (couleurDe) g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -316,8 +348,10 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
+  const plages: PlageGroupe[] = [];
   for (const f of faces) {
     const tri = trianglesFace(f);
+    if (groupesSuivis) noterPlage(plages, f, tri.length);
     // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
     const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
     for (const p of tri) {
@@ -330,6 +364,7 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  if (plages.length) g.userData["plages"] = plages;
   return g;
 }
 
@@ -355,9 +390,14 @@ function rectanglePlan(origine: Vec3, u: Vec3, w: Vec3, demiU: number, demiW: nu
 
 function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.BufferGeometry {
   const pos: number[] = [];
-  for (const [a, b] of segments) pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  const plages: PlageGroupe[] = [];
+  for (const [a, b] of segments) {
+    if (groupesSuivis) noterPlage(plages, a, 2);
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  if (plages.length) g.userData["plages"] = plages;
   return g;
 }
 
@@ -370,6 +410,14 @@ const COULEUR_DIFF_SUPPRIME = "#a1260d";
 /** (F06, lot 3) Surlignage du diagnostic de solide, une couleur par motif (maquette f06-lot3a). */
 const COULEURS_SOLIDE = { bords: "#c62828", proches: "#e67e00", multiples: "#7b1fa2", isolees: "#555555", retournees: "#1565c0" } as const;
 export type MotifSurlignageSolide = keyof typeof COULEURS_SOLIDE;
+
+/** Matière pâlie d'un étage qui n'est pas pris (étages éclatés) : même dessin, éclairci. */
+function palir(m: THREE.Material): THREE.Material {
+  const c = m.clone();
+  if (c instanceof THREE.MeshLambertMaterial) c.emissive.set("#ffffff"), (c.emissiveIntensity = 0.38);
+  else if (c instanceof THREE.LineBasicMaterial) c.color.lerp(new THREE.Color("#ffffff"), 0.55);
+  return c;
+}
 
 function vider(groupe: THREE.Group): void {
   for (const enfant of [...groupe.children]) {
@@ -511,7 +559,19 @@ export class VuePlanche {
   private pastilles: { el: HTMLDivElement; point: Vec3 }[] = [];
   /** Dernier type de pointeur : au doigt, l'accrochage est plus large. */
   private tactile = false;
+  /** Modèle affiché : le modèle reçu, ou son dérivé pendant des étages éclatés. */
   private modele: Modele | null = null;
+  /** Modèle reçu de la Planche, jamais modifié ni décalé : seule source des valeurs écrites. */
+  private modeleSource: Modele | null = null;
+  private eclate: VueEtagesEclates | null = null;
+  private analyseEclate: { readonly modele: Modele; readonly analyse: AnalyseEtages } | null = null;
+  /** Contour en plan (enveloppe convexe) et altitudes de chaque groupe affiché, sans les ouvrages en voile. */
+  private boitesEclate = new Map<string, EnveloppeEtage>();
+  private glisseEclate: ReadonlyMap<string, Vec3> = new Map();
+  private readonly groupeTraceEclate = new THREE.Group();
+  private geometrieComplete: GeometrieVisible | null = null;
+  private appuiEclate: Point2 | null = null;
+  private ecouteurRendu: (() => void) | null = null;
   private cleSelection = "";
   private readonly sol: THREE.Mesh;
   private readonly soleil: THREE.DirectionalLight;
@@ -617,6 +677,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
+    this.scene.add(this.groupeTraceEclate);
     this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau, this.groupeBoucleFaces, this.groupeJeuxVoisins, this.groupeNomenclature);
 
     this.camera.up.set(0, 0, 1);
@@ -706,7 +767,9 @@ export class VuePlanche {
   /** Capture une scène de la liste sans la rappeler dans l'historique ni changer la vue après la lecture GPU. */
   capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
     const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
-    const avant=this.modele;
+    // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
+    const avant=this.modeleSource, eclate=this.eclate;
+    this.eclate=null;
     try {
       this.appliquerScene(scene);
       this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
@@ -719,6 +782,7 @@ export class VuePlanche {
       // captureDefinition rend la toile lue immédiatement ; seul l'encodage du Blob est asynchrone.
       return this.captureDefinition(largeur,hauteur,transparent);
     } finally {
+      this.eclate=eclate;
       this.appliquerScene(camera);
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
@@ -736,6 +800,18 @@ export class VuePlanche {
     if (![axe.x, axe.y, axe.z, cadre.largeur, cadre.hauteur, cadre.centreX, cadre.centreY,
       boite.min.x, boite.min.y, boite.min.z, boite.max.x, boite.max.y, boite.max.z].every(Number.isFinite) ||
       Math.hypot(axe.x, axe.y) < 1e-9 || Math.abs(axe.z) > 1e-9 || cadre.largeur <= 0 || cadre.hauteur <= 0) return null;
+    // Façade d'une feuille : dessinée sur le modèle réel, jamais sur les étages éclatés de l'écran.
+    const eclate = this.eclate;
+    if (eclate && this.modeleSource) {
+      this.eclate = null;
+      this.majModele(this.modeleSource);
+      try {
+        return await this.capturerFacadeOrthographique(axe, cadre, boite);
+      } finally {
+        this.eclate = eclate;
+        this.majModele(this.modeleSource);
+      }
+    }
     const max = Math.min(this.moteur.capabilities.maxTextureSize, 1600);
     const pixelsParMetre = max / Math.max(cadre.largeur, cadre.hauteur);
     const largeur = Math.max(1, Math.round(cadre.largeur * pixelsParMetre));
@@ -1345,7 +1421,7 @@ export class VuePlanche {
     marges: { gauche: number; droite: number; haut: number; bas: number }): void {
     if (!this.metreClasse.size && !marques.length) return;
     this.metreClasse = new Map(marques.map(m => [JSON.stringify(m.chemin), m]));
-    if (this.modele) this.majModele(this.modele);
+    if (this.modeleSource) this.majModele(this.modeleSource);
     const actifs = JSON.stringify(marques.filter(m => m.actif).map(m => m.chemin));
     if (actifs !== this.metreClasseActifs && actifs !== "[]" && this.geometrie) {
       const boite = new THREE.Box3();
@@ -1374,8 +1450,14 @@ export class VuePlanche {
   }
 
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
-  majModele(modele: Modele): void {
+  majModele(recu: Modele): void {
     vider(this.groupeModele);
+    groupesSuivis = null;
+    this.modeleSource = recu;
+    const eclate = this.visiteActive ? null : this.eclate;
+    const analyse = eclate ? this.analyserEclate(recu) : null;
+    const modele = eclate && analyse ? modeleEtagesEclates(recu, analyse, eclate.etat).modele : recu;
+    this.glisseEclate = new Map();
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
     const dans = this.visiteActive ? undefined : this.rappels.dans?.();
@@ -1383,6 +1465,10 @@ export class VuePlanche {
     const o = this.options;
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    this.geometrieComplete = this.geometrie;
+    const voile = eclate?.etat.traversants === "avec" ? analyse?.traversants : undefined;
+    const enVoile = (x: { readonly cheminOccurrence?: readonly string[] }): boolean => voile !== undefined && x.cheminOccurrence !== undefined && voile.has(x.cheminOccurrence[0] ?? "");
+    if (eclate && analyse) this.grouperEclate(recu, analyse, eclate, enVoile);
     this.inventaireVisible = null;
     this.majSurlignageNomenclature();
     const materiaux = modele.annotations?.materiaux ?? {};
@@ -1396,6 +1482,7 @@ export class VuePlanche {
     const couleurDe = (f: FaceVisible): string => {
       const couleur = marque(f)?.couleur;
       if (couleur) return couleur;
+      if (enVoile(f)) return COULEUR_ETAGE_PRIS;
       if (o.modeFace === "monochrome" || o.modeFace === "lignes-cachees") return COULEUR_RECTO;
       if (o.couleurParBalise) return f.balise ? balises[f.balise]?.couleur ?? COULEUR_RECTO : COULEUR_RECTO;
       return f.materiau ? materiaux[f.materiau]?.couleur ?? COULEUR_MATERIAU_DEFAUT : COULEUR_RECTO;
@@ -1403,6 +1490,7 @@ export class VuePlanche {
     // (Protocole 1.6) Une matière translucide (`opacite` < 1, posée par une extension : gabarit, servitude) se rend à part,
     // sans écrire la profondeur ; en monochrome, par balise ou en rayons X, toutes les faces restent ensemble.
     const opaciteDe = (f: FaceVisible): number => {
+      if (enVoile(f)) return OPACITE_VOILE;
       if (marque(f)?.couleur || o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
       const a = materiaux[f.materiau]?.opacite;
       return typeof a === "number" && a > 0 && a < 1 ? a : 1;
@@ -1456,7 +1544,7 @@ export class VuePlanche {
     this.facesVerso = new THREE.Mesh(g.clone(), verso);
     this.facesRecto.castShadow = this.facesRecto.receiveShadow = o.ombres;
     this.facesVerso.receiveShadow = o.ombres;
-    const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut).map((a) => [a.a, a.b] as const);
+    const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut && !enVoile(a)).map((a) => [a.a, a.b] as const);
     // Statut des travaux : arêtes à la couleur de leur statut, celles à démolir en tirets ; toujours tracées, même sans « Arêtes ».
     const statuees = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && a.statut);
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
@@ -1555,6 +1643,14 @@ export class VuePlanche {
         this.groupeModele.add(l);
       }
     }
+    if (voile?.size) {
+      const l = new THREE.LineSegments(geometrieSegments(this.geometrie.aretes.filter((a) => !a.adoucie && enVoile(a)).map((a) => [a.a, a.b] as const)), new THREE.LineBasicMaterial({ color: COULEUR_ETAGE_PRIS, transparent: true, opacity: 0.55 }));
+      l.userData["voile"] = true;
+      this.groupeModele.add(l);
+    }
+    if (eclate) this.separerEclate(eclate.pris);
+    groupesSuivis = null;
+    this.tracerEtagePris();
     vider(this.groupeMetreClasse);
     if (this.metreClasse.size) {
       const lots = new Map<string, (readonly [Vec3, Vec3])[]>();
@@ -1579,6 +1675,201 @@ export class VuePlanche {
     this.majAnnotations(modele, this.cleSelection ? this.cleSelection.split("|") : []);
     this.majCoupe(modele);
     this.rendre();
+  }
+
+  // ————————————————————————————————————————————————————————————— Étages éclatés (affichage seulement)
+
+  /** Montre les étages éclatés (ou rassemble tout avec `null`) ; le modèle reçu n'est jamais modifié. */
+  poserEtagesEclates(vue: VueEtagesEclates | null): void {
+    this.eclate = vue;
+    if (this.modeleSource) this.majModele(this.modeleSource);
+  }
+
+  private analyserEclate(m: Modele): AnalyseEtages {
+    if (this.analyseEclate?.modele !== m) this.analyseEclate = { modele: m, analyse: analyserEtages(m) };
+    return this.analyseEclate.analyse;
+  }
+
+  /** Range faces et arêtes par groupe, sans les ouvrages masqués, et relève l'emprise de chaque groupe. */
+  private grouperEclate(m: Modele, a: AnalyseEtages, v: VueEtagesEclates, enVoile: (x: FaceVisible) => boolean): void {
+    const suivis = new Map<object, string | null>();
+    const groupeDe = (chemin: readonly string[] | undefined, sommet: string | undefined): string | null =>
+      chemin?.[0] !== undefined ? groupeDeLObjet(a, v.etat, chemin[0]) : ((sommet && a.sommets.get(sommet)) || null);
+    const vu = (x: { readonly cheminOccurrence?: readonly string[] }): boolean => v.etat.traversants !== "masques" || !a.traversants.has(x.cheminOccurrence?.[0] ?? "");
+    const parGroupe = <T extends { readonly cheminOccurrence?: readonly string[] }>(liste: readonly T[], cle: (x: T) => object, groupe: (x: T) => string | null): T[] => {
+      const lots = new Map<string | null, T[]>();
+      for (const x of liste) {
+        if (!vu(x)) continue;
+        const g = groupe(x);
+        suivis.set(cle(x), g);
+        const lot = lots.get(g);
+        if (lot) lot.push(x);
+        else lots.set(g, [x]);
+      }
+      return [...lots.values()].flat();
+    };
+    const faces = parGroupe(this.geometrie.faces, (f) => f, (f) => groupeDe(f.cheminOccurrence, m.racine.faces[f.id]?.exterieur[0]));
+    const aretes = parGroupe(this.geometrie.aretes, (x) => x.a, (x) => groupeDe(x.cheminOccurrence, m.racine.aretes[x.id]?.a));
+    this.geometrie = { ...this.geometrie, faces, aretes };
+    groupesSuivis = suivis;
+    const points = new Map<string, Vec3[]>();
+    for (const f of faces) {
+      const g = suivis.get(f);
+      if (!g || enVoile(f)) continue;
+      const lot = points.get(g);
+      if (lot) lot.push(...f.exterieur);
+      else points.set(g, [...f.exterieur]);
+    }
+    this.boitesEclate = new Map([...points].map(([g, pts]) => {
+      let [min, max] = [Infinity, -Infinity];
+      for (const p of pts) { min = Math.min(min, p.z); max = Math.max(max, p.z); }
+      const contour = DIRECTIONS_ENVELOPPE.map((d) => pts.reduce((a, b) => (b.x * d.x + b.y * d.y > a.x * d.x + a.y * d.y ? b : a))).map((p) => ({ x: p.x, y: p.y, z: min }));
+      return [g, { contour, min, max }] as const;
+    }));
+  }
+
+  /**
+   * Un maillage par groupe, sur les mêmes tampons de sommets : un groupe se déplace par sa position, sans reconstruire la
+   * géométrie. Quand un étage est pris, les autres pâlissent.
+   */
+  private separerEclate(pris: string | null): void {
+    for (const o of [...this.groupeModele.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      const plages = o.geometry?.userData["plages"] as PlageGroupe[] | undefined;
+      if (!plages) continue;
+      this.groupeModele.remove(o);
+      for (const { groupe, debut, nombre } of plages) {
+        const g = new THREE.BufferGeometry();
+        for (const [nom, attribut] of Object.entries(o.geometry.attributes)) g.setAttribute(nom, attribut);
+        g.setDrawRange(debut, nombre);
+        const c = o.clone(false);
+        c.geometry = g;
+        c.frustumCulled = false;
+        c.userData = { ...o.userData, groupe };
+        if (pris !== null && groupe !== pris) c.material = palir(o.material);
+        this.groupeModele.add(c);
+      }
+    }
+  }
+
+  /** Étage pris : contour à sa place affichée, trace en tirets de sa place d'avant le déplacement. */
+  private tracerEtagePris(): void {
+    vider(this.groupeTraceEclate);
+    const pris = this.visiteActive ? null : this.eclate?.pris;
+    const b = pris ? this.boitesEclate.get(pris) : undefined;
+    if (!this.eclate || !pris || !b) return;
+    const d = this.eclate.etat.deplacements[pris] ?? { x: 0, y: 0, z: 0 };
+    const cadre = (e: Vec3): THREE.Vector3[] => [...b.contour, b.contour[0]!].map((p) => new THREE.Vector3(p.x - e.x, p.y - e.y, p.z - e.z));
+    const ligne = (pts: THREE.Vector3[], tirets: boolean): THREE.Line => {
+      const pas = this.metresParPixel(this.cible);
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), tirets ? new THREE.LineDashedMaterial({ color: COULEUR_ETAGE_PRIS, dashSize: 7 * pas, gapSize: 5 * pas, depthTest: false }) : new THREE.LineBasicMaterial({ color: COULEUR_ETAGE_PRIS, depthTest: false }));
+      if (tirets) l.computeLineDistances();
+      l.frustumCulled = false;
+      l.renderOrder = 7;
+      return l;
+    };
+    const actuel = ligne(cadre({ x: 0, y: 0, z: 0 }), false);
+    actuel.userData["groupe"] = pris;
+    this.groupeTraceEclate.add(actuel, ligne(cadre(d), true));
+  }
+
+  /** Pendant un glisser : décalage provisoire de chaque groupe, par rapport à la dernière vue construite. */
+  glisserEtages(decalages: ReadonlyMap<string, Vec3>): void {
+    this.glisseEclate = decalages;
+    for (const g of [this.groupeModele, this.groupeAnnotations, this.groupeTraceEclate])
+      for (const o of g.children) {
+        const groupe = o.userData["groupe"] as string | null | undefined;
+        if (!groupe) continue;
+        const d = decalages.get(groupe);
+        o.position.set(d?.x ?? 0, d?.y ?? 0, d?.z ?? 0);
+      }
+    this.rendre();
+  }
+
+  /** Points repères d'un groupe affiché : centre et contour de son plancher, glisser compris. */
+  reperesEtage(groupe: string): { readonly centre: Vec3; readonly coins: readonly Vec3[] } | null {
+    const b = this.boitesEclate.get(groupe);
+    if (!b) return null;
+    const d = this.glisseEclate.get(groupe) ?? { x: 0, y: 0, z: 0 };
+    const coins = b.contour.map((p) => ({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z }));
+    const [xs, ys] = [coins.map((p) => p.x), coins.map((p) => p.y)];
+    return { centre: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: (b.min + b.max) / 2 + d.z }, coins };
+  }
+
+  /** Cadre les étages écartés dans la partie libre de la vue ; ce qui n'a pas d'étage (terrain, abords) ne compte pas. */
+  cadrerEtages(marges: { gauche: number; droite: number; haut: number; bas: number }): void {
+    const pts = [...this.boitesEclate.values()].flatMap((b) => b.contour.flatMap((p) => [p, { ...p, z: b.max }]));
+    if (!pts.length) return;
+    const borne = (f: (...v: number[]) => number): Vec3 => ({ x: f(...pts.map((p) => p.x)), y: f(...pts.map((p) => p.y)), z: f(...pts.map((p) => p.z)) });
+    this.cadrer({ min: borne(Math.min), max: borne(Math.max) }, marges);
+    const etendue = (): { x0: number; x1: number; y0: number; y1: number } => {
+      this.camera.updateMatrixWorld();
+      const e = pts.flatMap((p) => this.versEcran(p) ?? []);
+      return { x0: Math.min(...e.map((q) => q.x)), x1: Math.max(...e.map((q) => q.x)), y0: Math.min(...e.map((q) => q.y)), y1: Math.max(...e.map((q) => q.y)) };
+    };
+    const a = etendue();
+    const [l, h] = [this.largeur - marges.gauche - marges.droite, this.hauteur - marges.haut - marges.bas];
+    if (!(l > 40 && h > 40) || !Number.isFinite(a.x0)) return;
+    this.zoomer(0.92 * Math.min(l / (a.x1 - a.x0), h / (a.y1 - a.y0)));
+    const b = etendue();
+    this.panoramique(marges.gauche + l / 2 - (b.x0 + b.x1) / 2, marges.haut + h / 2 - (b.y0 + b.y1) / 2);
+    this.rendre();
+  }
+
+  /**
+   * Déplacement (m) d'un point tenu de `de` à `a` (écran) : à plat dans son plan horizontal, ou en hauteur sur sa
+   * verticale. Vue de côté (à plat) ou de dessus (en hauteur), le plan face à la caméra prend le relais.
+   */
+  deplacementTenu(axe: "plat" | "hauteur", point: Vec3, de: Point2, a: Point2): Vec3 {
+    const vue = v3(this.rayon({ x: this.largeur / 2, y: this.hauteur / 2 }).direction);
+    const horizontale = new THREE.Vector3(vue.x, vue.y, 0);
+    const nul = { x: 0, y: 0, z: 0 };
+    if (axe === "hauteur" && horizontale.length() < 0.15) return { ...nul, z: (de.y - a.y) * this.metresParPixel(v3(point)) };
+    const n = axe === "plat" && Math.abs(vue.z) > 0.15 ? new THREE.Vector3(0, 0, 1) : horizontale.normalize();
+    const touche = (p: Point2): THREE.Vector3 | null => {
+      const r = this.rayon(p);
+      const k = v3(r.direction).dot(n);
+      if (Math.abs(k) < 1e-6) return null;
+      const t = v3(point).sub(v3(r.origine)).dot(n) / k;
+      return t > 0 ? v3(r.origine).add(v3(r.direction).multiplyScalar(t)) : null;
+    };
+    const [p, q] = [touche(de), touche(a)];
+    if (!p || !q) return nul;
+    return axe === "plat" ? { x: q.x - p.x, y: q.y - p.y, z: 0 } : { x: 0, y: 0, z: q.z - p.z };
+  }
+
+  /** Mètres par pixel à la profondeur d'un point (poignée d'écart, aimant à la place d'origine). */
+  echelleEn(point: Vec3): number {
+    return this.metresParPixel(v3(point));
+  }
+
+  /** Étage sous le pointeur : la face la plus proche, sans les ouvrages en voile. */
+  private etageSous(ecran: Point2): string | null {
+    const r = this.rayon(ecran);
+    const rayon = new THREE.Ray(v3(r.origine), v3(r.direction));
+    const a = this.modeleSource && this.analyserEclate(this.modeleSource);
+    const v = this.eclate;
+    if (!a || !v || !this.modeleSource) return null;
+    let proche = Infinity;
+    let groupe: string | null = null;
+    const p = new THREE.Vector3();
+    for (const f of this.geometrie.faces) {
+      const o = f.cheminOccurrence?.[0];
+      if (o !== undefined && v.etat.traversants === "avec" && a.traversants.has(o)) continue;
+      const tri = trianglesFace(f);
+      for (let i = 0; i + 2 < tri.length; i += 3) {
+        if (!rayon.intersectTriangle(v3(tri[i]!), v3(tri[i + 1]!), v3(tri[i + 2]!), false, p)) continue;
+        const d = p.distanceTo(rayon.origin);
+        if (d >= proche) continue;
+        proche = d;
+        groupe = o !== undefined ? groupeDeLObjet(a, v.etat, o) : (a.sommets.get(this.modeleSource.racine.faces[f.id]?.exterieur[0] ?? "") ?? null);
+      }
+    }
+    return groupe;
+  }
+
+  /** Appelé après chaque rendu : pastilles et poignées des étages suivent la caméra. */
+  ecouterRendu(f: (() => void) | null): void {
+    this.ecouteurRendu = f;
   }
 
   /** Repère de travail affiché (chantier Axes, AX-D3) : tenu par la Planche, hors du document ; `null` = repère du modèle. */
@@ -1635,7 +1926,9 @@ export class VuePlanche {
    */
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
-    const p = this.visiteActive ? undefined : this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
+    const voulu = this.visiteActive ? undefined : this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
+    // Étages éclatés : une coupe horizontale ou inclinée trancherait des étages hors de leur altitude ; elle attend.
+    const p = voulu && this.eclate && Math.abs(voulu.normale.z) > 1e-6 ? undefined : voulu;
     this.viderPoche();
     if (!p) {
       this.moteur.clippingPlanes = [];
@@ -2302,12 +2595,18 @@ export class VuePlanche {
       return l;
     };
     const plein = (couleur: string, pts: Vec3[]): THREE.Line => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(v3)), new THREE.LineBasicMaterial({ color: couleur }));
-    const etiquette = (texte: string, point: Vec3, classe: string): void => {
+    const eclate = this.visiteActive ? null : this.eclate;
+    const etages = eclate && this.modeleSource ? this.analyserEclate(this.modeleSource) : null;
+    /** Étages éclatés : les tracés ajoutés depuis `debut` suivent leur groupe pendant un glisser. */
+    const suivre = (debut: number, groupe: string | null | undefined): void => {
+      if (groupe) for (const o of this.groupeAnnotations.children.slice(debut)) o.userData["groupe"] = groupe;
+    };
+    const etiquette = (texte: string, point: Vec3, classe: string, groupe?: string): void => {
       const el = document.createElement("div");
       el.className = `planche-etiquette ${classe}`;
       el.textContent = texte;
       this.etiquettesDom.append(el);
-      this.etiquettesFixes.push({ el, point });
+      this.etiquettesFixes.push({ el, point, groupe });
     };
     const cs = (id: string, defaut: string): string => (sel.has(id) ? COULEUR_SELECTION : defaut);
     // (C2, D4b) Police, hauteur (relative aux 2,5 mm par défaut) et alignement d'un texte ou d'une cote, sur l'étiquette.
@@ -2345,30 +2644,39 @@ export class VuePlanche {
       const o = modele.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
       const c = cs(w.occurrence, "#222222");
+      const debut = this.groupeAnnotations.children.length;
       for (const b of w.baies) {
         const tr = traceBaie(modele, w, b);
         if (!tr) continue;
         for (const [p, q] of tr.battants) this.groupeAnnotations.add(plein(c, [p, q]));
         for (const arc of tr.arcs) this.groupeAnnotations.add(tirets(c, [...arc], 4));
       }
+      if (etages) suivre(debut, groupeDeLObjet(etages, eclate!.etat, w.occurrence));
     }
     // Cas 2, lot 1 (cotation) : géométrie des cotes calculée par le modèle (style, extrémités, format, cote trop courte,
     // orpheline) ; le total d'une chaîne dont la somme affichée diffère est marqué en rouge.
     this.pasAnnotations = pas;
-    const controle = Object.keys(a.cotes).length ? controlerCotes(modele, this.precisionCotes) : null;
+    // Étages éclatés : valeurs et contrôles se lisent sur le modèle reçu ; seule la place du dessin vient du dérivé.
+    const reel = eclate && this.modeleSource ? this.modeleSource : modele;
+    const controle = Object.keys(a.cotes).length ? controlerCotes(reel, this.precisionCotes) : null;
     const alertes = new Set(controle?.chaines.map((x) => x.total) ?? []);
     for (const c of Object.values(a.cotes)) {
       // Cas 2, lot 4 : une cote ou un texte d'une balise masquée n'est pas dessiné.
       if (baliseMasquee(modele, c.balise)) continue;
       const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes);
       if (!d) continue;
+      const vraie = reel.annotations?.cotes[c.id];
+      const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes) ?? d;
+      const groupe = etages?.cotes.get(c.id);
+      const debut = this.groupeAnnotations.children.length;
       const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
       for (const l of d.lignes) this.groupeAnnotations.add(d.orpheline ? tirets(couleur, [...l], 5) : plein(couleur, [...l]));
-      const texte = d.texte;
-      etiquette(texte, d.etiquette, `planche-etiquette-cote${d.orpheline ? " est-orpheline" : ""}${alertes.has(c.id) ? " est-alerte" : ""}${sel.has(c.id) ? " est-selectionne" : ""}`);
+      suivre(debut, groupe);
+      const texte = lue.texte;
+      etiquette(texte, d.etiquette, `planche-etiquette-cote${d.orpheline ? " est-orpheline" : ""}${alertes.has(c.id) ? " est-alerte" : ""}${sel.has(c.id) ? " est-selectionne" : ""}`, groupe);
       const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
       if (el) {
-        el.dataset["planchePlein"] = d.plein;
+        el.dataset["planchePlein"] = lue.plein;
         el.dataset["plancheCote"] = c.id;
       }
       styler(c);
@@ -2389,7 +2697,8 @@ export class VuePlanche {
       }
     }
     // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.
-    const niveaux = niveauxTries(modele);
+    // Étages éclatés : les pastilles des étages les remplacent (leur plan ne serait plus à l'altitude écrite).
+    const niveaux = eclate ? [] : niveauxTries(modele);
     if (niveaux.length > 0) {
       const e = empriseNiveaux(modele);
       for (const n of niveaux) {
@@ -2401,7 +2710,10 @@ export class VuePlanche {
     // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
     for (const l of tableauLocaux(modele).lignes) {
       if (l.centre === null || l.surface === null) continue;
-      etiquette(`${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`, { ...l.centre, z: l.centre.z + 0.01 }, "planche-etiquette-local");
+      // Étage pris : seuls ses libellés s'affichent.
+      const groupe = etages?.locaux.get(l.local.id);
+      if (eclate && eclate.pris !== null && groupe !== eclate.pris) continue;
+      etiquette(`${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`, { ...l.centre, z: l.centre.z + 0.01 }, "planche-etiquette-local", groupe);
     }
     // Fonds calés (cas 4, lot C4, étape 1) : image à plat à son altitude, sous le dessin ; points de calage en lettres.
     const fonds = Object.values(a.fonds ?? {});
@@ -2806,13 +3118,16 @@ export class VuePlanche {
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
     for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
-      const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
+      const glisse = e.groupe ? this.glisseEclate.get(e.groupe) : undefined;
+      const point = e.point && glisse ? { x: e.point.x + glisse.x, y: e.point.y + glisse.y, z: e.point.z + glisse.z } : e.point;
+      const p = point ? this.versEcran(point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
         continue;
       }
       Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
+    this.ecouteurRendu?.();
   }
 
   /** Emprise (monde) de la géométrie visible, ou null si la Planche est vide. */
@@ -2842,8 +3157,10 @@ export class VuePlanche {
     const entrer = (ch: readonly string[] = []) => {
       for (let i = 1; i <= ch.length; i++) occurrences.add(cleOccurrenceMetre(ch.slice(0, i)));
     };
-    for (const f of this.geometrie.faces) { faces.add(cleFaceMetre(f.id, f.cheminOccurrence ?? [])); entrer(f.cheminOccurrence); }
-    for (const a of this.geometrie.aretes) entrer(a.cheminOccurrence);
+    // Les ouvrages masqués par la vue éclatée restent dans l'inventaire : aucun métré ne dépend de l'éclatement.
+    const g = this.geometrieComplete ?? this.geometrie;
+    for (const f of g.faces) { faces.add(cleFaceMetre(f.id, f.cheminOccurrence ?? [])); entrer(f.cheminOccurrence); }
+    for (const a of g.aretes) entrer(a.cheminOccurrence);
     return this.inventaireVisible = { faces, occurrences };
   }
 
@@ -3633,7 +3950,7 @@ export class VuePlanche {
           this.visiteActive = true;
           this.projection = "perspective";
           this.camera.up.set(0, 0, 1);
-          if (this.modele) this.majModele(this.modele);
+          if (this.modeleSource) this.majModele(this.modeleSource);
         }
         const visee = direction.x === 0 && direction.y === 0 ? this.directionMarche() : v3(direction);
         this.camera.position.set(sol.x, sol.y, sol.z + hauteur);
@@ -3654,7 +3971,7 @@ export class VuePlanche {
         this.cible.copy(cible);
         this.projectionParallele = projectionParallele;
         this.fovPerspective = fovPerspective;
-        if (this.modele) this.majModele(this.modele);
+        if (this.modeleSource) this.majModele(this.modeleSource);
         else this.rendre();
       },
     };
@@ -3692,7 +4009,7 @@ export class VuePlanche {
     this.soleil.castShadow = this.options.ombres;
     this.majSoleil();
     this.majFlecheNord();
-    if (this.modele) this.majModele(this.modele);
+    if (this.modeleSource) this.majModele(this.modeleSource);
     else this.rendre();
   }
 
@@ -3906,6 +4223,7 @@ export class VuePlanche {
     }
     const camera = this.rappels.outilCamera();
     if (camera) {
+      this.appuiEclate = this.eclate && !this.visiteActive && camera === "orbite" ? p : null;
       if (camera === "zoom-fenetre") this.geste = { genre: "fenetre", id: e.pointerId, depart: p, dernier: p };
       else if (camera === "positionner-camera") this.geste = { genre: "positionner", id: e.pointerId, depart: p, dernier: p, glisse: false };
       else if (camera === "regarder-autour") this.geste = { genre: "regarder", id: e.pointerId, dernier: p };
@@ -4030,6 +4348,10 @@ export class VuePlanche {
     }
     if (g && g.genre !== "outil" && g.id === e.pointerId) {
       this.geste = null;
+      // Étages éclatés : un toucher sans glisser prend l'étage visé (ou lâche celui qui est pris).
+      const appui = this.appuiEclate;
+      this.appuiEclate = null;
+      if (appui && g.genre === "orbite" && Math.hypot(p.x - appui.x, p.y - appui.y) < SEUIL_GLISSER_PX) this.rappels.prendreEtage?.(this.etageSous(p));
       if (g.genre === "fenetre") {
         this.majCadre(null);
         if (Math.hypot(p.x - g.depart.x, p.y - g.depart.y) >= SEUIL_GLISSER_PX) this.zoomFenetre(g.depart, p);

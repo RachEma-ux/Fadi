@@ -2092,6 +2092,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-modelisation node apps/web/e2e/planche-modelisation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des étages éclatés — accès « Vues » et « Étages », écart, étage pris et déplacé, modèle inchangé, outils refusés, image, Rassembler, à la souris (1280) et au doigt (390) (apps/web/e2e/planche-etages-eclates.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-etages-eclates node apps/web/e2e/planche-etages-eclates.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
