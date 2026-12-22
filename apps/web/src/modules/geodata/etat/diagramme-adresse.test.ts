@@ -79,8 +79,12 @@ describe("GDE-L12d · motif d'un diagramme non ouvert (relecture E-27, P2-1)", (
     expect(lectureDepuisErreur(new ErreurGeoData(422, "resultat_indisponible", "", { motif: "preuve_alteree" }))).toEqual({ motif: "preuve" });
     expect(lectureDepuisErreur(new ErreurGeoData(422, "feuille_indisponible", "", { motif: "couches" }))).toEqual({ motif: "feuille" });
     expect(lectureDepuisErreur(new ErreurGeoData(404, "not_found", ""))).toBe("refus");
+    // P3 (relecture de 702bee2c) : une cause inconnue de cet écran reste « inconnue », jamais une cause fausse.
+    expect(lectureDepuisErreur(new ErreurGeoData(409, "actualisation_requise", "", { cause: "nouvelle" }))).toEqual({ motif: "inconnu" });
+    expect(lectureDepuisErreur(new ErreurGeoData(409, "autre_conflit", ""))).toEqual({ motif: "inconnu" });
+    expect(lectureDepuisErreur(new ErreurGeoData(422, "nouveau_code", ""))).toEqual({ motif: "inconnu" });
     for (const e of [new ErreurGeoData(500, "interne", ""), new ErreurGeoData(0, "reseau", ""), new Error("x")]) expect(lectureDepuisErreur(e)).toBe("echec");
-    for (const motif of ["edition", "composition", "preuve", "feuille"] as const) {
+    for (const motif of ["edition", "composition", "preuve", "feuille", "inconnu"] as const) {
       expect(situerDiagrammeAdresse(d, [zone("gdzone_1", 2)], true, { motif })).toEqual({ etat: "indisponible", motif });
       expect(MA[motif]).not.toBe(MA.echec);
     }

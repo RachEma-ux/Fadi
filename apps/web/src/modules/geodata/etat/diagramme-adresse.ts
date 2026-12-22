@@ -15,7 +15,7 @@ export type SituationDiagrammeAdresse =
   | { readonly etat: "indisponible"; readonly motif: MotifDiagrammeAdresse };
 
 /** Motifs d'un diagramme non ouvert : refus et panne, et (relecture E-27, P2-1) les refus définitifs de la route. */
-export type MotifDiagrammeAdresse = "acces" | "zone" | "echec" | "edition" | "composition" | "preuve" | "feuille";
+export type MotifDiagrammeAdresse = "acces" | "zone" | "echec" | "edition" | "composition" | "preuve" | "feuille" | "inconnu";
 
 /**
  * r1 : relecture du diagramme avant tout dialogue ; `refus` couvre l'absence et le manque de droits (non distingués) ;
@@ -32,6 +32,8 @@ export const MESSAGES_DIAGRAMME_ADRESSE = {
   composition: "Diagramme non ouvert : la composition a changé depuis sa publication.",
   preuve: "Diagramme non ouvert : la preuve de calcul est altérée ou incohérente.",
   feuille: "Diagramme non ouvert : sa feuille ne peut plus être relue.",
+  // Relecture E-27 de 702bee2c (P3) : un refus dont la cause n'est pas connue de cet écran ne reçoit pas une cause fausse.
+  inconnu: "Diagramme indisponible.",
   retourEtude: "Retour à l’étude",
   retourPortfolio: "Retour au Portfolio",
 } as const;
@@ -61,9 +63,12 @@ export function lectureDepuisErreur(e: unknown): LectureDiagrammeAdresse {
   if (REFUS.has(e.statut)) return "refus";
   if (e.statut === 409 && e.code === "actualisation_requise") {
     const cause = e.corps["cause"];
-    return { motif: cause === "zone" ? "zone" : cause === "composition" ? "composition" : "edition" };
+    return { motif: cause === "zone" ? "zone" : cause === "composition" ? "composition" : cause === "couche" ? "edition" : "inconnu" };
   }
-  if (e.statut === 422) return { motif: e.code === "feuille_indisponible" ? "feuille" : "preuve" };
+  if (e.statut === 422) {
+    return { motif: e.code === "feuille_indisponible" ? "feuille" : e.code === "resultat_indisponible" ? "preuve" : "inconnu" };
+  }
+  if (e.statut === 409) return { motif: "inconnu" };
   return "echec";
 }
 
