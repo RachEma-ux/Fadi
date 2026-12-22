@@ -10,7 +10,7 @@ import {
   type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, appliquer, composer, contexte, creerGroupeDepuisFaces, facesDeBase,
   inverserMatrice, nombreInstances, nombreOccurrences, poserContenuAssemble, rendreUnique,
 } from "./geometrie-libre.js";
-import { type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CHAMPS_ASSEMBLAGE_BOIS, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, calculerAssemblageBois, partsAssemblages } from "./assemblages-bois-calcul.js";
+import { type BoiteBois, type CalculAssemblageBois, type MotifAssemblageBois, type ParametresAssemblageBois, type RefusAssemblageBois, type TypeAssemblageBois, type PartAssemblageBois, type UsinageBois, CLE_ASSEMBLAGES_BOIS, FORMAT_ASSEMBLAGES_BOIS, calculerAssemblageBois, champsRequis, partsAssemblages } from "./assemblages-bois-calcul.js";
 import { type Maillage, facesDuMaillage, maillageDuSolide, volumeDuMaillage } from "./maillage.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
 import { analyserBoite } from "./panneaux-bois.js";
@@ -35,10 +35,16 @@ export const MOTIFS_ASSEMBLAGE_BOIS: Readonly<Record<MotifAssemblageBois, string
   paire: "Choisissez deux profilés ou deux panneaux.",
   "hors-piece": "L'usinage sort de la seconde pièce. Réduisez les cotes, le jeu ou le décalage.",
   tenon: "Le tenon sort de la section de sa pièce. Réduisez l'épaisseur, la largeur ou le décalage.",
-  fond: "La longueur et le jeu en fond percent la seconde pièce. Réduisez-les, ou traversez la pièce.",
+  fond: "L'usinage perce la pièce avec son jeu en fond. Réduisez la profondeur ou le jeu.",
   profondeur: "L'entaille coupe toute la hauteur d'une des pièces. Réduisez la profondeur.",
   chevauche: "L'usinage touche un perçage ou un autre assemblage de la même pièce.",
   inconnu: "Cet assemblage n'existe plus.",
+  entraxe: "Les tourillons se touchent : l'entraxe doit dépasser le diamètre.",
+  partage: "La profondeur dans la première pièce doit être plus petite que la longueur du tourillon.",
+  panneaux: "La queue d'aronde relie deux panneaux.",
+  coin: "Mettez les deux panneaux en angle : le bout de l'un contre la face de l'autre, au ras de son extrémité.",
+  largeurs: "Les deux panneaux doivent avoir la même largeur et être alignés.",
+  queues: "Les queues ne tiennent pas dans la largeur. Réduisez leur nombre, leur largeur, l'angle ou le jeu.",
 };
 
 const refus = (motif: MotifAssemblageBois): RefusAssemblageBois => ({ ok: false, motif });
@@ -211,7 +217,7 @@ function parts(id: Id, type: TypeAssemblageBois, p: ParametresAssemblageBois, A:
   if (!inv) return refus("echelle");
   const k = calculerAssemblageBois(type, A, deplacerBoite(rel, B), p);
   if (!k.ok) return k;
-  const parametres = Object.fromEntries(CHAMPS_ASSEMBLAGE_BOIS[type].map((c) => [c.cle, p[c.cle] as number]));
+  const parametres = Object.fromEntries(champsRequis(type, p).map((c) => [c.cle, p[c.cle] as number]));
   return [
     { id, type, role: "a", parametres, relatif: rel, usinages: k.a, ...(k.ajout ? { ajout: k.ajout } : {}) },
     { id, type, role: "b", parametres, relatif: inv, usinages: k.b.map((u) => deplacerUsinage(inv, u)) },

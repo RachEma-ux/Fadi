@@ -226,3 +226,68 @@ describe("Assemblage enregistré (F08.10)", () => {
     expect(V(sans.modele, c.occurrence)).toBeCloseTo(2 * V(perce.modele, c.occurrence) - V(c.modele, c.occurrence), mm3);
   });
 });
+
+/** Deux panneaux en angle : P1 debout (épaisseur vers −x), P2 à plat, bout contre P1 et dessus au ras de son chant. */
+function angle(e1 = 0.02, e2 = 0.018, l2 = 0.3): { m: Modele; p1: Id; p2: Id } {
+  const c = ok(poserPanneau(modeleVide(), { origine: v3(0, 0, 0), x: v3(0, 0, 1), y: v3(0, 1, 0), z: v3(-1, 0, 0) }, { longueur: 0.8, largeur: 0.3, epaisseur: e1 }));
+  const t = ok(poserPanneau(c.modele, { origine: v3(0, 0, 0.8 - e2), x: v3(1, 0, 0), y: v3(0, 1, 0), z: v3(0, 0, 1) }, { longueur: 0.5, largeur: l2, epaisseur: e2 }));
+  return { m: t.modele, p1: c.occurrence, p2: t.occurrence };
+}
+const TOUR = { nombre: 3, diametre: 0.008, longueur: 0.03, profondeur: 0.02, entraxe: 0.1, fond: 0.001 };
+const QUEUES = { nombre: 3, angle: 10, largeur: 0.05, jeu: 0.0001 };
+
+describe("Tourillons (F08.10)", () => {
+  const disque = 24 * 0.004 ** 2 * Math.sin((2 * Math.PI) / 48); // aire du perçage à 48 côtés
+  it("perçages en face à face : profondeurs lues de la longueur, du partage et du jeu en fond", () => {
+    const { m, p1, p2 } = angle();
+    const r = poser(m, p2, p1, "tourillons", TOUR);
+    expect(V(m, p2) - V(r.modele, p2)).toBeCloseTo(3 * disque * 0.02, mm3);
+    expect(V(m, p1) - V(r.modele, p1)).toBeCloseTo(3 * disque * 0.011, mm3);
+    const vue = apercuAssemblageBois(m, p2, p1, "tourillons", TOUR);
+    if (!vue.ok) throw new Error(vue.motif);
+    // Chaque trou de la première pièce a le même axe que son vis-à-vis.
+    const axe = (u: { contour: readonly { x: number; y: number; z: number }[] }) => ["y", "z"].map((k) => u.contour.reduce((s, q) => s + q[k as "y"], 0) / u.contour.length);
+    vue.a.forEach((u, i) => axe(u).forEach((v, k) => expect(v).toBeCloseTo(axe(vue.b[i]!)[k]!, 9)));
+    expect(vue.a.map((u) => axe(u)[0]!).sort()).toEqual([0.05, 0.15, 0.25].map((x) => expect.closeTo(x, 9)));
+    expect(vue.profondeurB).toBeCloseTo(0.011, 12);
+    expect(vue.ajout).toBeUndefined();
+  });
+  it("un seul tourillon n'a pas d'entraxe ; refus nommés", () => {
+    const { m, p1, p2 } = angle();
+    poser(m, p2, p1, "tourillons", { ...TOUR, nombre: 1, entraxe: null });
+    const motif = (x: Partial<ParametresAssemblageBois>) => { const r = assemblerBois(m, p2, p1, "tourillons", { ...TOUR, ...x } as ParametresAssemblageBois, moteur); return r.ok ? "ok" : r.motif; };
+    expect(motif({ entraxe: null })).toBe("valeurs");
+    expect(motif({ nombre: 2.5 })).toBe("valeurs");
+    expect(motif({ entraxe: 0.008 })).toBe("entraxe");
+    expect(motif({ entraxe: 0.15 })).toBe("hors-piece");
+    expect(motif({ profondeur: 0.03 })).toBe("partage");
+    expect(motif({ profondeur: 0.01 })).toBe("fond");
+  });
+});
+
+describe("Queue d'aronde (F08.10)", () => {
+  it("queues débouchantes : la matière suit l'angle, le jeu élargit les logements, la cote de débit s'allonge", () => {
+    const { m, p1, p2 } = angle();
+    const r = poser(m, p2, p1, "aronde", QUEUES);
+    const t = Math.tan((10 * Math.PI) / 180);
+    const moyenne = 0.05 - 0.02 * t;
+    expect(V(r.modele, p2) - V(m, p2)).toBeCloseTo(3 * moyenne * 0.02 * 0.018, mm3);
+    expect(V(m, p1) - V(r.modele, p1)).toBeCloseTo(3 * (moyenne + 0.0002 / Math.cos((10 * Math.PI) / 180)) * 0.02 * 0.0181, mm3);
+    expect(commun(r.modele, p1, p2)).toBeLessThan(1e-9);
+    expect(partsAssemblages(defDe(r.modele, p2))![0]!.ajout).toEqual({ axe: 0, valeur: expect.closeTo(0.02, 9) });
+    const sans = ok(retirerAssemblageBois(r.modele, r.id, moteur));
+    expect(V(sans.modele, p1)).toBeCloseTo(V(m, p1), 12);
+  });
+  it("refus nommés : profilés, largeurs différentes, pas en angle, queues trop larges ou trop inclinées", () => {
+    const motif = (m: Modele, a: Id, b: Id, x: Partial<ParametresAssemblageBois> = {}) => { const r = assemblerBois(m, a, b, "aronde", { ...QUEUES, ...x } as ParametresAssemblageBois, moteur); return r.ok ? "ok" : r.motif; };
+    const c = cadre();
+    expect(motif(c.m, c.t, c.p)).toBe("panneaux");
+    const { m, p1, p2 } = angle();
+    expect(motif(m, p2, p1, { largeur: 0.1 })).toBe("queues");
+    expect(motif(m, p2, p1, { angle: 60 })).toBe("queues");
+    expect(motif(m, p2, p1, { angle: 95 })).toBe("valeurs");
+    const etroit = angle(0.02, 0.018, 0.25);
+    expect(motif(etroit.m, etroit.p2, etroit.p1)).toBe("largeurs");
+    expect(motif(deplacer(m, [p2], v3(0, 0, -0.1)).modele, p2, p1)).toBe("coin");
+  });
+});

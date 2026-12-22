@@ -8,7 +8,7 @@
 import type { Definition, Id, Matrice4 } from "./geometrie-libre.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
 
-export const TYPES_ASSEMBLAGE_BOIS = ["tenon", "mi-bois"] as const;
+export const TYPES_ASSEMBLAGE_BOIS = ["tenon", "aronde", "mi-bois", "tourillons"] as const;
 export type TypeAssemblageBois = (typeof TYPES_ASSEMBLAGE_BOIS)[number];
 
 /** Cotes saisies : longueurs en mètres, angle en degrés, nombre entier ; `null` = pas encore saisi. */
@@ -21,15 +21,24 @@ export interface ChampAssemblageBois {
   /** Zéro admis (décalage, jeu). */
   readonly zero?: boolean;
   readonly negatif?: boolean;
+  /** Demandé seulement à partir de deux éléments (entraxe). */
+  readonly siPlusieurs?: boolean;
 }
 
 const cote = (cle: string): ChampAssemblageBois => ({ cle, section: "cotes", unite: "longueur" });
+const nombre: ChampAssemblageBois = { cle: "nombre", section: "cotes", unite: "nombre" };
 const jeu = (cle: string): ChampAssemblageBois => ({ cle, section: "jeu", unite: "longueur", zero: true });
 
 export const CHAMPS_ASSEMBLAGE_BOIS: Readonly<Record<TypeAssemblageBois, readonly ChampAssemblageBois[]>> = {
   tenon: [cote("epaisseur"), cote("largeur"), cote("longueur"), { ...cote("decalage"), zero: true, negatif: true }, jeu("jeu"), jeu("fond")],
+  aronde: [nombre, { cle: "angle", section: "cotes", unite: "angle" }, cote("largeur"), jeu("jeu")],
   "mi-bois": [cote("profondeur"), jeu("jeu")],
+  tourillons: [nombre, cote("diametre"), cote("longueur"), cote("profondeur"), { ...cote("entraxe"), siPlusieurs: true }, jeu("fond")],
 };
+
+/** Champs à saisir : l'entraxe d'un seul tourillon n'existe pas. */
+export const champsRequis = (type: TypeAssemblageBois, p: ParametresAssemblageBois): readonly ChampAssemblageBois[] =>
+  CHAMPS_ASSEMBLAGE_BOIS[type].filter((c) => !c.siPlusieurs || p["nombre"] !== 1);
 
 /** Usinage d'une pièce : prisme convexe ajouté (`+`) ou retiré (`-`), contour plan et vecteur d'extrusion. */
 export interface UsinageBois {
@@ -48,7 +57,8 @@ export interface BoiteBois {
 
 export type MotifAssemblageBois =
   | "moteur" | "selection" | "meme-piece" | "verrouille" | "echelle" | "recoupee" | "section" | "geometrie" | "valeurs" | "contact"
-  | "croisement" | "emboites" | "paire" | "hors-piece" | "tenon" | "fond" | "profondeur" | "chevauche" | "inconnu";
+  | "croisement" | "emboites" | "paire" | "hors-piece" | "tenon" | "fond" | "profondeur" | "chevauche" | "inconnu"
+  | "entraxe" | "partage" | "panneaux" | "coin" | "largeurs" | "queues";
 
 export interface CalculAssemblageBois {
   readonly ok: true;
@@ -73,10 +83,11 @@ const RECOUVRE = 1e-4;
 
 /** Toutes les cotes du type sont saisies, avec leur signe et, pour un nombre, entières. */
 export function parametresComplets(type: TypeAssemblageBois, p: ParametresAssemblageBois): boolean {
-  return CHAMPS_ASSEMBLAGE_BOIS[type].every((c) => {
+  return champsRequis(type, p).every((c) => {
     const v = p[c.cle];
     if (typeof v !== "number" || !Number.isFinite(v)) return false;
-    if (c.unite === "nombre") return Number.isInteger(v) && v >= 1;
+    if (c.unite === "nombre") return Number.isInteger(v) && v >= 1 && v <= 100;
+    if (c.unite === "angle") return v > 0 && v < 90;
     return c.negatif || (c.zero ? v >= 0 : v > 1e-7);
   });
 }
@@ -194,11 +205,76 @@ function miBois(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>)
   };
 }
 
+function tourillons(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>): CalculAssemblageBois | RefusAssemblageBois {
+  const k = contactBout(A, B);
+  if (!k) return refus("contact");
+  const { fa, fb } = k;
+  const { nombre: n, diametre, longueur: L, profondeur: pA, fond } = p as { nombre: number; diametre: number; longueur: number; profondeur: number; fond: number };
+  const pas = n > 1 ? (p["entraxe"] as number) : 0;
+  if (n > 1 && pas <= diametre + 1e-7) return refus("entraxe");
+  const pB = L + fond - pA;
+  if (pA >= L - 1e-7) return refus("partage");
+  if (pA >= A.cotes[fa.axe] - 1e-7 || pB >= B.cotes[fb.axe] - 1e-7) return refus("fond");
+  const centres = Array.from({ length: n }, (_, i) => add(fa.centre, scale(fa.u, (i - (n - 1) / 2) * pas)));
+  if (!centres.every((c) => [fa, fb].every((f) => dansFacette(f, coins(c, fa.u, fa.v, diametre / 2, diametre / 2))))) return refus("hors-piece");
+  // Même finesse que les perçages de quincaillerie : 48 côtés.
+  const rond = (c: Vec3): Vec3[] => Array.from({ length: 48 }, (_, i) => {
+    const t = (i * Math.PI) / 24;
+    return add(c, add(scale(fa.u, (Math.cos(t) * diametre) / 2), scale(fa.v, (Math.sin(t) * diametre) / 2)));
+  });
+  return {
+    ok: true, epaisseurB: B.cotes[fb.axe], profondeurB: pB,
+    a: centres.map((c) => prisme("-", rond(c), fa.n, HORS, -pA)),
+    b: centres.map((c) => prisme("-", rond(c), fa.n, -HORS, pB)),
+  };
+}
+
+function aronde(A: BoiteBois, B: BoiteBois, p: Readonly<Record<string, number>>): CalculAssemblageBois | RefusAssemblageBois {
+  if (A.genre !== "panneau" || B.genre !== "panneau") return refus("panneaux");
+  const k = contactBout(A, B);
+  if (!k) return refus("contact");
+  const { fa, fb } = k;
+  const e = A.axes[2];
+  if (fb.axe !== 2 || !B.axes.some((x, i) => i < 2 && Math.abs(dot(x, e)) > 1 - 1e-9)) return refus("coin");
+  // Le bout de la seconde pièce est au ras d'une face de la première : les logements s'ouvrent de ce côté.
+  const [a0, a1] = etendue(A, e);
+  const [b0, b1] = etendue(B, e);
+  const haut = Math.abs(a1 - b1) <= TOL_CONTACT;
+  if (!haut && Math.abs(a0 - b0) > TOL_CONTACT) return refus("coin");
+  const w = A.axes[fa.axe === 0 ? 1 : 0];
+  const [w0, w1] = etendue(A, w);
+  const [v0, v1] = etendue(B, w);
+  if (Math.abs(w0 - v0) > TOL_CONTACT || Math.abs(w1 - v1) > TOL_CONTACT) return refus("largeurs");
+  const { nombre: n, angle, largeur: l, jeu: j } = p as { nombre: number; angle: number; largeur: number; jeu: number };
+  const tB = B.cotes[2];
+  const t = Math.tan((angle * Math.PI) / 180);
+  const plus = j / Math.cos((angle * Math.PI) / 180);
+  const pas = (w1 - w0) / n;
+  if (l - 2 * tB * t <= 1e-6 || l + 2 * plus >= pas - 1e-6) return refus("queues");
+  if (b1 - b0 <= a1 - a0 + j + 1e-6) return refus("hors-piece");
+  const origine = add(fa.centre, scale(e, (haut ? a0 : a1) - dot(fa.centre, e)));
+  const sens = scale(e, haut ? 1 : -1);
+  const queue = (i: number, marge: number, de: number, a: number): Vec3[] => {
+    const c = add(origine, scale(w, w0 + (i + 0.5) * pas - dot(origine, w)));
+    const demi = (s: number): number => l / 2 - (tB - s) * t + marge;
+    return [[-demi(de), de], [demi(de), de], [demi(a), a], [-demi(a), a]].map(([x, s]) => add(c, add(scale(w, x as number), scale(fa.n, s as number))));
+  };
+  const rangs = Array.from({ length: n }, (_, i) => i);
+  const eA = a1 - a0;
+  return {
+    ok: true, epaisseurB: tB,
+    a: rangs.map((i) => ({ op: "+", contour: queue(i, 0, -RECOUVRE, tB), vecteur: scale(sens, eA) })),
+    b: rangs.map((i) => ({ op: "-", contour: queue(i, plus, -HORS, tB + HORS).map((q) => add(q, scale(sens, -j))), vecteur: scale(sens, eA + j + HORS) })),
+    ajout: { axe: fa.axe as 0 | 1, valeur: tB },
+  };
+}
+
+const CALCULS = { tenon, aronde, "mi-bois": miBois, tourillons } as const;
+
 /** Usinages des deux pièces, en coordonnées du repère où les boîtes sont données. */
 export function calculerAssemblageBois(type: TypeAssemblageBois, A: BoiteBois, B: BoiteBois, p: ParametresAssemblageBois): CalculAssemblageBois | RefusAssemblageBois {
   if (!parametresComplets(type, p)) return refus("valeurs");
-  const v = p as Readonly<Record<string, number>>;
-  return type === "tenon" ? tenon(A, B, v) : miBois(A, B, v);
+  return CALCULS[type](A, B, p as Readonly<Record<string, number>>);
 }
 
 // ————————————————————————————————————————————————————————————— Données enregistrées
@@ -227,7 +303,7 @@ function estPart(x: unknown): x is PartAssemblageBois {
   const type = TYPES_ASSEMBLAGE_BOIS.find((t) => t === p.type);
   const cotes = p.parametres as Record<string, unknown> | null;
   return !!type && typeof p.id === "string" && (p.role === "a" || p.role === "b")
-    && !!cotes && typeof cotes === "object" && CHAMPS_ASSEMBLAGE_BOIS[type].every((c) => estNombre(cotes[c.cle]))
+    && !!cotes && typeof cotes === "object" && champsRequis(type, cotes as ParametresAssemblageBois).every((c) => estNombre(cotes[c.cle]))
     && Array.isArray(p.relatif) && p.relatif.length === 16 && p.relatif.every(estNombre)
     && Array.isArray(p.usinages) && p.usinages.every((u: Partial<UsinageBois> | null) => !!u && (u.op === "+" || u.op === "-") && Array.isArray(u.contour) && u.contour.length >= 3 && u.contour.every(estPoint) && estPoint(u.vecteur));
 }
