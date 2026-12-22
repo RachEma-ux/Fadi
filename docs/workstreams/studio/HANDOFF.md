@@ -2,7 +2,7 @@
 
 ## Reprise Position et membres — 2026-12-22 (heure suisse 18:00)
 
-PR #915 (`claude/project-thread-yrmaee`) : les lectures d'un projet partagé suivent le droit d'export, y compris dans Studio. Règles : `docs/projets/position-du-terrain.md`. Elle contient le groupe B (#914, 5fd8f84b) et passe après lui.
+PR #915 (`claude/project-thread-yrmaee`) : les lectures d'un projet partagé suivent le droit d'export, y compris dans Studio. Règles : `docs/projets/position-du-terrain.md`. Elle contient le groupe B (#914, 440a4c04) et passe après lui.
 
 - Une route ou un champ nouveau se déclare : `position-formes.test.ts` et `position-hors-projet.test.ts` nomment ce qui manque.
 - Un code ou un nom de projet servi hors de ses routes passe par `identiteDeProjet` ; une route déclare les champs qu'elle contrôle.

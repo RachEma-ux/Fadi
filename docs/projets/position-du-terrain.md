@@ -66,6 +66,8 @@ nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `proj
 - Un fichier déjà téléchargé ne peut pas être repris, ni une copie sur un appareil qui ne se reconnecte pas.
 - Un lieu écrit en toutes lettres dans un texte libre (nom du projet, commentaire, note de plan) n'est pas reconnu : seuls
   les nombres d'une position (dans le système de la parcelle ou en degrés), un numéro de titre foncier et les noms de fichiers géographiques le sont.
+- Une position très arrondie, écrite dans un texte libre, peut y rester. Certaines comparaisons confirment une valeur déjà
+  connue, sans en donner une nouvelle.
 - L'orientation du projet reste lue ; les empreintes d'une parcelle permettent d'en confirmer une déjà connue, pas de la
   trouver.
 - Un dessin montré ne contient pas le terrain quand Fadi en connaît l'origine. Un terrain éclaté dans une version plus
