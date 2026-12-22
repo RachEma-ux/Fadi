@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioDocument } from "@parcours/atelier-model";
 import {
-  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, modeleVide, poserBaie, poserContexteSite,
+  ajouterNiveau, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -151,6 +151,121 @@ describe("convertirPlanche", () => {
     expect(nombre(r.bilan.absent, "objets-inconnus")).toBe(4);
     expect(r.commandes).toEqual(propre.commandes);
     expect(JSON.stringify([r, ouvrir(r)])).not.toMatch(/46\.5|6\.6[23]|61\.616|52\.525|82\.828|9\.191|secret|inventee/i);
+  });
+
+  /**
+   * Fichier IFC fictif : un bâtiment à un étage, un site qui a sa propre forme. `produits` : classe, nom, contenant
+   * (`site`, `batiment`, `etage`, `aucun`, ou le nom d'un autre produit, par agrégation).
+   */
+  const fichierIfc = (produits: readonly (readonly [string, string, string])[]): string => {
+    const F = 71.717, corps = (n: number, x: number) => [`#${n}=IFCCARTESIANPOINTLIST3D(((${x},${F},0.),(${x + 1},${F},0.),(${x},${F + 1},0.),(${x},${F},1.919)));`,
+      `#${n + 1}=IFCTRIANGULATEDFACESET(#${n},$,.T.,((1,3,2),(1,2,4),(2,3,4),(3,1,4)),$);`, `#${n + 2}=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#${n + 1}));`, `#${n + 3}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${n + 2}));`];
+    const gid = (n: number) => `1fictif${String(n).padStart(15, "0")}`, lieux: Record<string, number> = { site: 20, batiment: 21, etage: 22 };
+    const l = ["#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);", "#2=IFCUNITASSIGNMENT((#1));", "#3=IFCPROJECT('1projet000000000000000',$,'Essai',$,$,$,$,$,#2);", "#5=IFCCARTESIANPOINT((0.,0.,0.));", "#6=IFCAXIS2PLACEMENT3D(#5,$,$);", "#7=IFCLOCALPLACEMENT($,#6);",
+      ...corps(10, -61.616), ...corps(14, -52.525), "#18=IFCPOSTALADDRESS($,$,$,$,('SECRET-RUE 12'),$,'SECRET-VILLE',$,'1000',$);",
+      "#20=IFCSITE('1site00000000000000000',$,'SECRET-LIEU',$,$,#7,#13,$,.ELEMENT.,(46,31,0),(6,37,0),391.,'SECRET-TITRE',#18);",
+      "#21=IFCBUILDING('1bati00000000000000000',$,'SECRET-IMMEUBLE',$,$,#7,#17,$,.ELEMENT.,391.,391.,#18);", "#22=IFCBUILDINGSTOREY('1etage0000000000000000',$,'Rez IFC',$,$,#7,$,$,.ELEMENT.,0.);",
+      "#23=IFCRELAGGREGATES('1ra1000000000000000000',$,$,$,#3,(#20));", "#24=IFCRELAGGREGATES('1ra2000000000000000000',$,$,$,#20,(#21));", "#25=IFCRELAGGREGATES('1ra3000000000000000000',$,$,$,#21,(#22));",
+      "#26=IFCPROPERTYSINGLEVALUE('Adresse',$,IFCLABEL('SECRET-RUE 12'),$);", "#27=IFCPROPERTYSET('1pset00000000000000000',$,'Pset_Address',$,(#26));", "#28=IFCRELDEFINESBYPROPERTIES('1rdp000000000000000000',$,$,$,(#21),#27);"];
+    produits.forEach(([classe, nom, dans], i) => {
+      const n = 100 + 10 * i, au = lieux[dans], parent = produits.findIndex((p) => p[1] === dans);
+      l.push(...corps(n, dans === "etage" ? 2 * i : -41.414 - i), `#${n + 4}=${classe}('${gid(i)}',$,'${nom}',$,$,#7,#${n + 3},$,$);`);
+      if (au) l.push(`#${n + 5}=IFCRELCONTAINEDINSPATIALSTRUCTURE('${gid(500 + i)}',$,$,$,(#${n + 4}),#${au});`);
+      else if (parent >= 0) l.push(`#${n + 5}=IFCRELAGGREGATES('${gid(500 + i)}',$,$,$,#${100 + 10 * parent + 4},(#${n + 4}));`);
+    });
+    return `ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n${l.join("\n")}\nENDSEC;\nEND-ISO-10303-21;\n`;
+  };
+  const SECRETS = /61\.616|71\.717|1\.919|52\.525|41\.414|42\.414|4[3-9]\.414|SECRET|391/;
+  const complet = (m: Modele, texte: string) => importerIfc(m, lireIfcComplet(texte), "Essai.ifc", "22.12.2026").modele;
+  const structure = (m: Modele, texte: string) => importerIfcStructure(m, lireIfcStructure(texte), { niveaux: false, trame: false, georef: false }, "Essai.ifc").modele;
+  const definitionDe = (m: Modele, nom: string) => Object.values(m.definitions).find((d) => d.nom === nom)!;
+
+  it("import IFC complet : le site, le bâtiment à adresse et tout ce qu'ils portent restent dans la Planche", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    const m = complet(base, fichierIfc([
+      ["IFCSLAB", "Parvis", "site"], ["IFCGEOGRAPHICELEMENT", "Talus", "etage"], ["IFCSLAB", "Plaque du talus", "Talus"], ["IFCBUILDINGELEMENTPROXY", "Terrain anonyme", "etage"],
+      ["IFCWALL", "Mur perdu", "aucun"], ["IFCGEOMODEL", "Sol", "site"],
+    ]));
+    expect(Object.keys(m.definitions).some((id) => m.definitions[id]!.nom === "SECRET-LIEU")).toBe(true);
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect(r.commandes).toEqual(propre.commandes);
+    // Site, bâtiment, parvis, talus, plaque du talus et sol ; puis la forme sans nature et le mur sans contenant.
+    expect(nombre(r.bilan.absent, "objets-site")).toBe(6);
+    expect(nombre(r.bilan.absent, "objets-ifc")).toBe(2);
+    expect(JSON.stringify(r)).not.toMatch(SECRETS);
+  });
+
+  it("import IFC complet : les ouvrages du bâtiment passent, sans l'adresse ni les propriétés", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    const r = pret(convertirPlanche(complet(base, fichierIfc([["IFCWALLSTANDARDCASE", "Mur IFC", "etage"], ["IFCSLAB", "Dalle IFC", "batiment"], ["IFCBUILDINGELEMENTPART", "Couche", "Mur IFC"]])), "pl-a"));
+    // Un seul groupe à la racine de la Planche (le fichier) : une forme, avec ses trois ouvrages.
+    expect(r.commandes.length).toBe(propre.commandes.length + 1);
+    const forme = r.commandes.at(-1)!.toolId === "studio.subdivision.creer" ? r.commandes.at(-1)! : r.commandes.find((c) => c.toolId === "studio.subdivision.creer")!;
+    expect((forme.params as { sommets: unknown[] }).sommets).toHaveLength(12);
+    expect(nombre(r.bilan.absent, "objets-site")).toBe(2);
+    expect(nombre(r.bilan.absent, "objets-ifc")).toBe(0);
+    expect(JSON.stringify(r)).not.toMatch(/SECRET|61\.616|52\.525|Adresse/);
+  });
+
+  it("renommé, reclassé, imbriqué ou éclaté, l'objet du site importé ne passe pas davantage", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    const m = complet(base, fichierIfc([["IFCWALL", "Mur IFC", "etage"]])), site = definitionDe(m, "SECRET-LIEU").id;
+    const reclasse = modifierDefinition(m, site, { nom: "Mur de façade", classeIfc: { classe: "IfcWall" } } as never).modele;
+    const fichier = Object.values(reclasse.racine.occurrences).at(-1)!;
+    const banc = creerGroupeDepuisFaces(reclasse, [[[v3(1, 1, 0), v3(2, 1, 0), v3(2, 2, 0)]]], { nom: "Banc", tolerance: 1e-6 });
+    const imbrique = grouper(banc.modele, [fichier.id, banc.occurrence] as Id[], { nom: "Maison" } as never).modele;
+    const pose = Object.entries(m.definitions).flatMap(([dans, d]) => Object.values(d.contenu.occurrences).filter((o) => o.definition === site).map((o) => ({ dans, id: o.id })))[0]!;
+    const groupe = Object.values(m.definitions).flatMap((d) => Object.values(d.contenu.occurrences)).find((o) => o.definition === pose.dans)!;
+    // Éclaté : ses faces rejoignent son groupe de rangement et la classe disparaît.
+    const eclate = eclater(m, pose.id, { dans: groupe.id }).modele;
+    expect(Object.keys(eclate.definitions[pose.dans]!.contenu.faces).length).toBeGreaterThan(0);
+    for (const [nom, x] of [["reclassé", reclasse], ["imbriqué", imbrique], ["éclaté", eclate]] as const) {
+      const r = pret(convertirPlanche(x, "pl-a"));
+      expect(r.commandes.length, nom).toBe(propre.commandes.length + 1);
+      expect(nombre(r.bilan.absent, "objets-site") + nombre(r.bilan.absent, "objets-ifc"), nom).toBeGreaterThanOrEqual(2);
+      expect(JSON.stringify(r), nom).not.toMatch(/SECRET|61\.616|52\.525/);
+    }
+  });
+
+  it("import IFC structuré : élément du terrain, dalle posée sur le site et GlobalId illisible restent dans la Planche", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    const texte = fichierIfc([["IFCSLAB", "Parvis", "site"], ["IFCGEOGRAPHICELEMENT", "Talus", "etage"], ["IFCWALL", "Mur IFC", "etage"]]).replace("1fictif000000000000001", "court");
+    const m = structure(base, texte), talus = Object.values(m.racine.occurrences).find((o) => m.definitions[o.definition]!.nom === "Talus")!;
+    expect(talus.ifc).toBeUndefined();
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect(nombre(r.bilan.absent, "objets-site")).toBe(2);
+    expect(r.commandes.length).toBe(propre.commandes.length + 1);
+    expect(JSON.stringify(r)).not.toMatch(/SECRET|41\.414|42\.414|391/);
+  });
+
+  it("un import IFC antérieur, sans origine enregistrée, reste dans la Planche ; marques et classes du site aussi", () => {
+    const base = maison(), propre = pret(convertirPlanche(base, "pl-a"));
+    // Planche enregistrée avant le correctif : ni origine sur les objets, ni marque sur l'import.
+    const vieillir = (m: Modele) => ({ ...m,
+      definitions: Object.fromEntries(Object.entries(m.definitions).map(([id, d]) => { const { origine: _o, ...ifc } = (d.donnees?.ifc ?? {}) as Record<string, unknown>, { ifc: _i, ...reste } = d.donnees ?? {}; return [id, d.donnees?.ifc ? { ...d, donnees: Object.keys(ifc).length ? { ...reste, ifc } : reste } : d]; })),
+      annotations: { ...m.annotations!, correspondances: Object.fromEntries(Object.entries(m.annotations!.correspondances!).map(([id, { origines: _o, ...c }]) => [id, c])) } }) as Modele;
+    const texte = fichierIfc([["IFCWALL", "Mur IFC", "etage"], ["IFCBUILDINGELEMENTPROXY", "Terrain", "etage"]]).replace("1fictif000000000000001", "court");
+    const complete = pret(convertirPlanche(vieillir(complet(base, texte)), "pl-a"));
+    expect(complete.commandes).toEqual(propre.commandes);
+    expect(nombre(complete.bilan.absent, "objets-ifc-anciens")).toBe(3);
+    // Import structuré : le terrain sans GlobalId lisible n'a plus aucune trace, il reste quand même. Un objet dessiné ensuite passe.
+    const structuree = vieillir(structure(base, texte)), sansTrace = Object.values(structuree.racine.occurrences).find((o) => structuree.definitions[o.definition]!.nom === "Terrain")!;
+    expect([sansTrace.ifc, sansTrace.donnees, structuree.definitions[sansTrace.definition]!.donnees?.ifc]).toEqual([undefined, undefined, undefined]);
+    const r = pret(convertirPlanche(creerGroupeDepuisFaces(structuree, [[[v3(1, 1, 0), v3(2, 1, 0), v3(2, 2, 0)]]], { nom: "Banc", tolerance: 1e-6 }).modele, "pl-a"));
+    expect(nombre(r.bilan.absent, "objets-ifc-anciens")).toBe(2);
+    expect(r.commandes.length).toBe(propre.commandes.length + 1);
+    expect(JSON.stringify([complete, r])).not.toMatch(/SECRET|71\.717|1\.919/);
+    const pose = (donnees: object | null, classe: string | null) => {
+      const g = creerGroupeDepuisFaces(base, [[[v3(-61.616, 1, 0), v3(-60, 1, 0), v3(-60, 2, 0)]]], { nom: "Forme", tolerance: 1e-6 });
+      const x = donnees ? definirDonneesOccurrence(g.modele, g.occurrence, donnees as never).modele : g.modele;
+      return pret(convertirPlanche(classe ? modifierDefinition(x, x.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe } } as never).modele : x, "pl-a"));
+    };
+    for (const x of [pose({ site: { terrain: 1 } }, null), pose(null, "IfcGeographicElement"), pose(null, "IfcSite")]) {
+      expect(nombre(x.bilan.absent, "objets-site")).toBe(1);
+      expect(x.commandes).toEqual(propre.commandes);
+    }
+    // Menuiserie et pièces dépliées : données connues, sans position.
+    for (const cle of ["bois", "bois-percages", "fabrication"]) expect(pose({ [cle]: { format: "x" } }, null).commandes.length, cle).toBe(propre.commandes.length + 1);
   });
 
   it("vides de dalle qui se touchent : réunis au volume exact, ou dalle en forme avec son motif, jamais une dalle fausse", () => {

@@ -1,4 +1,4 @@
-import { surfaceNetteDalle } from "./vides-dalle.js";
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import { ref, refs, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte } from "../exporteurs/ifc-step.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { lateraux } from "./geometrie.js";

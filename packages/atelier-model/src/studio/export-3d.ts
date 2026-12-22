@@ -9,7 +9,7 @@ import { lireArchitecture } from "./architecture/validation.js";
 import { morceauxVolume } from "./architecture/geometrie.js";
 import { volumesEchelle } from "./architecture/echelle.js";
 import { cotesStructurelles, empriseStructurelle } from "./architecture/structure.js";
-import { surfaceNetteDalle } from "./architecture/vides-dalle.js";
+import { surfaceNetteDalle } from "./noyau/vides-dalle.js";
 import { studioTrapezesPerces } from "./exporteurs/maillage.js";
 import { studioPointOccurrence } from "./batiment/composants.js";
 

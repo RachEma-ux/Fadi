@@ -106,6 +106,7 @@ export * from "./echanges-ifc.js";
 export * from "./echanges-import.js";
 export * from "./echanges-ifc-lecture.js";
 export * from "./echanges-l6.js";
+export * from "./origine-ifc.js";
 export * from "./empreinte.js";
 export * from "./registre-sandbox.js";
 export * from "./chiffrage.js";

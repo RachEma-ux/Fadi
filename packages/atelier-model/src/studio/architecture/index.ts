@@ -13,7 +13,7 @@ export {
   axePoutre, cotesStructurelles, empriseStructurelle, metreStructurel, STUDIO_LIMITES_STRUCTURE, transformerStructurel, validerDalle, validerPoteau, validerPoutre, volumeStructurel,
   type MetreStructurel,
 } from "./structure.js";
-export { surfaceNetteDalle, type MotifVidesDalle, type SurfaceNette } from "./vides-dalle.js";
+export { surfaceNetteDalle, type MotifVidesDalle, type SurfaceNette } from "../noyau/vides-dalle.js";
 export { controlerArchitecture, STUDIO_ECHELONS_MAX, validerEchelle, validerElementArchitectural, validerMur, validerOuverture, type ArchitectureLue } from "./validation.js";
 export { geometrieMur, lateraux, placerOuverture, type GeometrieMur, type OuverturePlacee, type SegmentMur } from "./geometrie.js";
 export { geometrieEchelle, metreEchelle, volumesEchelle, type GeometrieEchelle, type MetreEchelle } from "./echelle.js";

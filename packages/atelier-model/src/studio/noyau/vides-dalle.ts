@@ -1,5 +1,5 @@
 import { studioSignedArea } from "../courbes.js";
-import type { StudioPoint } from "../noyau/types.js";
+import type { StudioPoint } from "./types.js";
 
 /**
  * Surface nette d'une dalle dont les vides se touchent (IP-1b) : deux vides mitoyens laissent entre eux une paroi

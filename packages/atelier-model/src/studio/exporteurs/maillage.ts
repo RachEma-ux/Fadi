@@ -1,5 +1,5 @@
 import { studioTriangulate } from "../courbes.js";
-import { surfaceNetteDalle } from "../architecture/vides-dalle.js";
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import type { StudioPoint, StudioShapeType } from "../noyau/types.js";
 
 /**

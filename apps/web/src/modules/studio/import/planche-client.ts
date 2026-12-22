@@ -74,6 +74,8 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "couches-mur": ["Couches de n mur", "Couches de n murs"],
   "formes-refusees": ["n forme refusée par Studio", "n formes refusées par Studio"],
   "objets-site": ["n objet du site (terrain, limite, voisinage) : jamais copié dans Studio", "n objets du site (terrain, limite, voisinage) : jamais copiés dans Studio"],
+  "objets-ifc": ["n objet d’un fichier IFC, hors bâtiment ou d’origine non prouvée : jamais copié dans Studio", "n objets d’un fichier IFC, hors bâtiment ou d’origine non prouvée : jamais copiés dans Studio"],
+  "objets-ifc-anciens": ["n objet d’un ancien import IFC, d’origine inconnue : réimportez le fichier IFC dans la Planche", "n objets d’un ancien import IFC, d’origine inconnue : réimportez le fichier IFC dans la Planche"],
   "objets-inconnus": ["n objet à donnée non reconnue, qui peut porter une position : jamais copié dans Studio", "n objets à donnée non reconnue, qui peut porter une position : jamais copiés dans Studio"],
   "point-de-base": ["Point de base : jamais copié dans Studio", "Point de base : jamais copié dans Studio"],
   "objets-traits": ["n objet sans surface, fait de traits seulement", "n objets sans surface, faits de traits seulement"],
@@ -115,14 +117,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "objets-inconnus", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux", ["local devient un contour avec son nom", "locaux deviennent des contours avec leur nom"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

@@ -14,7 +14,7 @@ import { studioSignedArea } from "../courbes.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { metreStructurel, volumeStructurel } from "./structure.js";
 import type { StudioSlab } from "./types.js";
-import { surfaceNetteDalle } from "./vides-dalle.js";
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 
 /**
  * IP-1a, point 1 : vides d'une dalle (`StudioSlab.holes`, champ LOD-S2), compléments de la fiche (§ 1 et § 4). Dalle
