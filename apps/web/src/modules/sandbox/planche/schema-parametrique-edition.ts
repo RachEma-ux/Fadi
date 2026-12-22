@@ -1,4 +1,4 @@
-import { idScript, refsSchema, validerSchema, type ControleSchema, type NoeudSchema, type SchemaParametrique } from "@parcours/sandbox-planche-model";
+import { idScript, refsSchema, type ControleSchema, type NoeudSchema, type SchemaParametrique } from "@parcours/sandbox-planche-model";
 
 /** Brouillon : les ports vides ne sont jamais sauvegardés. */
 export function nouveauSchema(nom:string,ids:readonly string[]):SchemaParametrique{
@@ -7,14 +7,6 @@ export function nouveauSchema(nom:string,ids:readonly string[]):SchemaParametriq
   const racine=id;
   while(ids.includes(id))id=`${racine}-${i++}`;
   return {id,nom,version:2,noeuds:[]};
-}
-const normaliser=(s:SchemaParametrique)=>{const r=validerSchema(s);return r.ok?r.schema:s};
-/** Contenu comparable d'un schéma : l'ordre des clés ne compte pas, un nombre laissé vide (NaN) se distingue de tout nombre. */
-const contenuSchema=(s:SchemaParametrique)=>JSON.stringify(normaliser(s),(_cle,v:unknown)=>typeof v==="number"&&!Number.isFinite(v)?"vide"
-  :v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
-/** Brouillon qu'un remplacement ferait perdre : il a des nœuds et n'est pas le schéma appliqué dans la Planche. */
-export function brouillonNonApplique(s:SchemaParametrique|null,applique:SchemaParametrique|undefined):boolean{
-  return !!s&&s.noeuds.length>0&&(!applique||contenuSchema(s)!==contenuSchema(applique));
 }
 export function modifierNoeudSchema(s:SchemaParametrique,n:NoeudSchema):SchemaParametrique{
   const present=s.noeuds.some(x=>x.id===n.id);
