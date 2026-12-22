@@ -49,7 +49,7 @@ function lire(e: Element): ElementResume | null {
   const unite = i.nextElementSibling?.getAttribute("aria-hidden") === "true" ? texteDe(i.nextElementSibling) : (/\(([^()]{1,3})\)$/.exec(texteDe(i.closest("label")?.querySelector("span")))?.[1] ?? "");
   // Un nombre sans unité ne dit rien sans son nom : « Segments 12 ».
   const nomChamp = unite ? "" : (i.getAttribute("aria-label") ?? texteDe(i.closest("label")?.querySelector("span")));
-  return { texte: unite ? `${valeur}\u00a0${unite}` : `${nomChamp} ${valeur}`.trim(), nom: true, nombre: true };
+  return { texte: unite ? `${valeur}${unite === "°" ? "" : "\u00a0"}${unite}` : `${nomChamp} ${valeur}`.trim(), nom: true, nombre: true };
 }
 
 /** `titre` : nom de l'outil, déjà écrit devant le résumé, donc jamais répété. `mesure` : valeur en cours, dite d'abord. */

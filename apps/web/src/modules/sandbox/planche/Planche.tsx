@@ -902,6 +902,7 @@ import { type ApercuRemplacementComposants, type ChoixRemplacementComposants, re
 import { DialogueComposant, DialogueDeplacer, DialogueRangementPartage, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, type ChangementPanneauSaisi, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
 import { type ActionBarre, BarreActions } from "../panneaux/BarreActions";
 import { BoutonBandeau } from "../panneaux/ActionsBandeau";
+import { useFocusPanneaux } from "./focus-panneau";
 import { BandeauRepliable } from "../panneaux/BandeauRepliable";
 import { type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
@@ -4169,6 +4170,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * cours, un outil de dessin ou de modification reste actif, Sélection vide la sélection, et seuls les outils de caméra
    * (Orbite, Panoramique, Zoom) rendent l'outil précédent. D-156 reste inchangé pour Plan / 3D.
    */
+  const surClavierPanneau = useFocusPanneaux({
+    racine: racineRef,
+    panneau: panneau ?? (panneauExtension && clePanneauExtension(panneauExtension.extension, panneauExtension.panneau)),
+    enCours: () => {
+      const e = etatMachineRef.current as { readonly etape?: unknown; readonly points?: readonly unknown[] } | null;
+      return (e?.points?.length ?? 0) > 0 || e?.etape !== (machineParId(outilRef.current)?.initial() as { readonly etape?: unknown } | undefined)?.etape;
+    },
+    modele: () => histRef.current.present.modele,
+    fermer: () => (panneauExtensionRef.current ? setPanneauExtension(null) : setPanneau(null)),
+    prevenir: () => setMessage(t("planche.panneau.saisie-en-cours")),
+  });
   const echap = useCallback(() => {
     frappeRef.current = consommerFrappe(frappeRef.current);
     // Étages éclatés : Échap lâche l'étage pris ; « Rassembler » seul quitte la vue.
@@ -5251,11 +5263,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (e.key === "Home" && e.shiftKey && !mod && dansRef.current !== undefined && !dansMesures) {
         e.preventDefault();
         fermerContexte("fermer-tout");
-        return;
-      }
-      if (e.key === "Escape" && panneauRef.current === "propositions") {
-        e.preventDefault();
-        setPanneau(null);
         return;
       }
       if (e.key === "Escape" && annulerImportRef.current) {
@@ -18480,7 +18487,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // La Planche est rendue dans sa porte (portail) : dans la page, la porte est posée dans `emplacement` ; détachée,
   // elle vit dans la fenêtre séparée et la carte d'état prend sa place ici.
   const planche = (
-    <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
+    <div ref={racineRef} onKeyDown={surClavierPanneau} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
         <div
           ref={hoteRef}

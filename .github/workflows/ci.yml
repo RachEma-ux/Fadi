@@ -2387,6 +2387,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-tablette node apps/web/e2e/planche-tablette.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des panneaux au clavier et au doigt — focus à l'ouverture, Échap ferme si le focus y est, saisie non appliquée dite avant d'être perdue, jamais le clavier de l'écran à l'ouverture (apps/web/e2e/planche-panneaux-clavier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-panneaux-clavier.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

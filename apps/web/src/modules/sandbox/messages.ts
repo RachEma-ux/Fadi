@@ -9282,6 +9282,7 @@ const FR = {
   // Menus du bandeau (26 novembre 2026).
   "planche.menus.barre": "Menus de la Planche",
   "planche.menus.plus": "Plus",
+  "planche.panneau.saisie-en-cours": "Une saisie n'est pas appliquée dans ce panneau. Échap encore une fois : le fermer sans la garder.",
   "planche.menus.edition": "Édition",
   "planche.menus.affichage": "Affichage",
   "planche.menus.camera": "Caméra",
@@ -19085,6 +19086,7 @@ const EN: Record<CleMessage, string> = {
   // Board header menus (26 November 2026).
   "planche.menus.barre": "Board menus",
   "planche.menus.plus": "More",
+  "planche.panneau.saisie-en-cours": "A value typed in this panel is not applied. Escape once more: close it without keeping the value.",
   "planche.menus.edition": "Edit",
   "planche.menus.affichage": "View",
   "planche.menus.camera": "Camera",
