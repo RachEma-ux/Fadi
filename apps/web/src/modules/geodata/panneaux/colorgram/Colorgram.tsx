@@ -74,6 +74,17 @@ export type ColorgramProps<Mood extends string> = {
   notice?: { texte: string; erreur: boolean } | null;
   /** États du catalogue lu en base (CG-C) : « vide » est un état normal, dit comme tel, jamais remplacé. */
   catalogState?: { ambiances: CatalogState; palettes: CatalogState };
+  /**
+   * Brouillons du compte (B2, plan de branchement du 22.12) : lus à l’ouverture de la section, supprimés en deux temps.
+   * Supprimer le brouillon de la carte active abandonne aussi l’écriture programmée : il ne revient qu’à la prochaine modification.
+   */
+  drafts?: {
+    state: 'repos' | 'chargement' | 'charges' | 'erreur';
+    list: readonly { map: string; revision: number; modifiedAt: string; current: boolean }[];
+    limit: number | null;
+    onRead: () => void | Promise<void>;
+    onDelete: (map: string) => void | Promise<void>;
+  };
   /** Style enregistré avec la carte (carte enregistrée seulement) : action distincte d’« Appliquer ». */
   mapStyle?: { saved: boolean; onSave: Operation; onReset: Operation };
 };
@@ -465,6 +476,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
         </>}
         {index === 3 && <>
           {undoRedo}
+          {props.drafts && <Drafts drafts={props.drafts} t={t} busy={busy} run={run} />}
           <ol reversed className="gd-colorgram-list">
             {history.map((entry, i) => <li key={entry.id} className="gd-colorgram-history">
               <div><strong>{t(entry.action)}</strong><br />
@@ -490,4 +502,38 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
         role={props.notice.erreur ? 'alert' : 'note'}>{t(props.notice.texte)}</p>}
     </footer>
   </section>;
+}
+
+/** B2 : brouillons enregistrés du compte, section pliée ; suppression confirmée en deux temps. */
+function Drafts({ drafts, t, busy, run }: {
+  drafts: NonNullable<ColorgramProps<string>['drafts']>; t: Translate; busy: boolean;
+  run: (operation: () => void | Promise<void>, success?: string) => Promise<unknown>;
+}) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const summary = drafts.state === 'charges'
+    ? `${t('Brouillons enregistrés')} · ${drafts.list.length}${drafts.limit !== null ? `/${drafts.limit}` : ''}`
+    : t('Brouillons enregistrés');
+  return <details className="gd-colorgram-drafts" data-gd-colorgram-brouillons
+    onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open && drafts.state !== 'chargement') void drafts.onRead(); }}>
+    <summary>{summary}</summary>
+    {drafts.state === 'chargement' && <p role="status">{t('Lecture des brouillons…')}</p>}
+    {drafts.state === 'erreur' && <p role="alert">{t('Liste des brouillons indisponible.')}</p>}
+    {drafts.state === 'charges' && drafts.list.length === 0 && <p>{t('Aucun brouillon enregistré.')}</p>}
+    {drafts.state === 'charges' && drafts.list.length > 0 && <ul className="gd-colorgram-list">
+      {drafts.list.map((d) => <li key={d.map} className="gd-colorgram-history" data-gd-colorgram-brouillon={d.map}>
+        <div>
+          <strong>{d.current ? t('Carte ouverte') : t('Autre carte')}</strong> <small translate="no">{d.map}</small><br />
+          <span>{t('Révision')} {d.revision} · <time dateTime={d.modifiedAt}>{new Date(d.modifiedAt).toLocaleString()}</time></span>
+        </div>
+        {confirm === d.map
+          ? <div className="gd-colorgram-row" role="group" aria-label={t('Confirmer la suppression du brouillon')}>
+            <button type="button" className="gd-colorgram-danger" disabled={busy} data-gd-confirmer-suppression
+              onClick={() => { setConfirm(null); void run(() => drafts.onDelete(d.map), 'Brouillon supprimé.'); }}>{t('Supprimer définitivement')}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirm(null)}>{t('Annuler')}</button>
+          </div>
+          : <button type="button" disabled={busy} data-gd-supprimer-brouillon onClick={() => setConfirm(d.map)}>{t('Supprimer le brouillon')}</button>}
+      </li>)}
+    </ul>}
+    {confirm && <p role="note">{t('La suppression est définitive : le brouillon disparaît du compte. La carte et son style enregistré ne changent pas.')}</p>}
+  </details>;
 }

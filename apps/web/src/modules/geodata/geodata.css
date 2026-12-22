@@ -794,3 +794,13 @@
 .geodata-page .gd-diagramme-retour{margin:0 0 6px}
 .geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .geodata-page .gd-diagramme-retour svg{flex-shrink:0}
+
+/* B2 (plan de branchement du 22.12) : zone modifiée, brouillons Colorgram ; cibles de 44 px à tous les formats. */
+.geodata-page .gd-modifier-zone summary,.geodata-page .gd-modifier-zone button{min-height:44px}
+.geodata-page .gd-modifier-zone summary{display:flex;align-items:center;gap:6px;cursor:pointer}
+.geodata-page .gd-modifier-zone textarea{width:100%;box-sizing:border-box}
+.geodata-page .gd-colorgram-drafts{margin-top:12px;border-top:1px solid var(--gd-ligne);padding-top:8px}
+.geodata-page .gd-colorgram-drafts summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600}
+.geodata-page .gd-colorgram-drafts button{min-height:44px}
+.geodata-page .gd-colorgram-drafts small{display:inline}
+.geodata-page .gd-colorgram button.gd-colorgram-danger{background:#a4262c;color:#fff;border-color:#a4262c}

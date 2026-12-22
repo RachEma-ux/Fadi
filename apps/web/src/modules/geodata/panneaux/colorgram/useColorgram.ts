@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE, COLORGRAM_MOODS, editColorgramSession, type Mood, type SessionColorgram } from "@parcours/geodata-model";
-import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue } from "../../client";
+import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue, type ResumeBrouillonColorgram } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
   adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
@@ -47,6 +47,9 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const synchro = useRef<SynchroBrouillon | null>(null);
   const chargee = useRef<string | null>(null);
   const catalogueLu = useRef(false);
+  // B2 : brouillons du compte (une ligne par carte), lus à la demande ; suppression en deux temps dans le panneau.
+  const [brouillons, setBrouillons] = useState<{ etat: "repos" | "chargement" | "charges" | "erreur"; liste: ResumeBrouillonColorgram[]; limite: number | null }>({ etat: "repos", liste: [], limite: null });
+  const [relecture, setRelecture] = useState(0);
 
   // Changement de carte : nouvelle session (palette enregistrée avec la carte, sinon origine), écriture précédente vidée.
   useEffect(() => {
@@ -112,7 +115,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
     });
     // Panneau fermé avant la réponse : le chargement reprendra à la prochaine ouverture.
     return () => { annule = true; if (!fini && chargee.current === cle) chargee.current = null; };
-  }, [ouvert, cle, setSession, relirePalettes]);
+  }, [ouvert, cle, setSession, relirePalettes, relecture]);
 
   const changer = useCallback((s: SessionColorgram, immediat = false) => {
     setSession(s);
@@ -121,6 +124,28 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
     sy.programmer(s);
     return immediat ? sy.vider() : Promise.resolve();
   }, [setSession]);
+
+  const lireBrouillons = useCallback(async () => {
+    setBrouillons((b) => ({ ...b, etat: "chargement" }));
+    try { const r = await apiColorgram.brouillons(); setBrouillons({ etat: "charges", liste: r.brouillons, limite: r.limite }); }
+    catch (e) { setBrouillons((b) => ({ ...b, etat: "erreur" })); setNotice({ texte: `${MESSAGES.brouillonsIndisponibles} ${messageErreur(e)}`, erreur: true }); }
+  }, []);
+
+  /**
+   * Suppression réelle : pour la carte active, l'écriture programmée est abandonnée AVANT la suppression (sinon la
+   * synchronisation recréerait le brouillon) ; le brouillon ne revient qu'à la prochaine modification.
+   */
+  const supprimerBrouillon = useCallback(async (carteId: string) => {
+    if (carteId === cle) {
+      const s = synchro.current; synchro.current = null; s?.arreter();
+    }
+    try { await apiColorgram.supprimerBrouillon(carteId); }
+    catch (e) { if ((e as { statut?: number }).statut !== 404) throw new ErreurColorgram(messageErreur(e)); }
+    finally {
+      if (carteId === cle) { chargee.current = null; setRelecture((n) => n + 1); }
+      await lireBrouillons();
+    }
+  }, [cle, lireBrouillons]);
 
   return useMemo<Hote>(() => {
     const parametres = catalogue?.parametres;
@@ -175,6 +200,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         } catch (e) { throw new ErreurColorgram(messageErreur(e)); }
         setFavoris((f) => (favori ? [...new Set([...f, id])] : f.filter((x) => x !== id)));
       },
+      drafts: { state: brouillons.etat, list: brouillons.liste.map((b) => ({ map: b.carte, revision: b.revision, modifiedAt: b.modifieLe, current: b.carte === cle })),
+        limit: brouillons.limite, onRead: lireBrouillons, onDelete: supprimerBrouillon },
       mapStyle: carteEnregistree ? {
         saved: paletteDeCarte(carte) !== null,
         onSave: () => ecrireStyle(sessionRef.current.applied),
@@ -182,5 +209,5 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         onReset: async () => { await ecrireStyle(null); await changer(retirerApplique(sessionRef.current), true); },
       } : undefined,
     };
-  }, [session, catalogue, privees, favoris, notice, etats, carte, changer, onCarte, relirePalettes]);
+  }, [session, catalogue, privees, favoris, notice, etats, carte, changer, onCarte, relirePalettes, brouillons, cle, lireBrouillons, supprimerBrouillon]);
 }

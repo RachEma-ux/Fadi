@@ -24,6 +24,7 @@ import { apiOsm } from "./client";
 import { blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
+import { disponibiliteComplete, versionsAVerifier, type EtatVersionRecu } from "./etat/etats-versions";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { legendesEffectives } from "./etat/legende-effective";
 import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
@@ -424,7 +425,19 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setAnnonce(planSatellite.versSatellite ? "Vue satellite" : "Vue plan");
   };
   useEffect(() => setAvisFond(null), [fond.id]);
-  const disponibilite = carte?.disponibilite ?? {};
+  // B2 : les couches sans disponibilité connue (ajoutées depuis l'enregistrement, carte reprise d'une adresse) sont
+  // demandées au serveur par paquets de 20 ; la carte enregistrée fait foi pour ses propres couches.
+  const [versionsLues, setVersionsLues] = useState<ReadonlyMap<string, EtatVersionRecu>>(() => new Map());
+  const disponibiliteCarte = carte?.disponibilite;
+  useEffect(() => {
+    let annule = false;
+    for (const ids of versionsAVerifier(composition, disponibiliteCarte ?? {}, versionsLues)) {
+      api.etatsVersions(ids).then((r) => { if (!annule) setVersionsLues((m) => { const n = new Map(m); for (const v of r.versions) n.set(v.id, v); return n; }); }).catch(() => undefined);
+    }
+    return () => { annule = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(composition.couches.map((k) => [k.coucheId, k.versionId])), disponibiliteCarte]);
+  const disponibilite = useMemo(() => disponibiliteComplete(composition, disponibiliteCarte ?? {}, versionsLues), [composition, disponibiliteCarte, versionsLues]);
   // Mode Carte de Source (SRC-5b) : les versions retenues consultables s'ajoutent à la composition de RENDU seulement ;
   // la composition native (enregistrée) ne change pas et les retrouve sans elles en quittant Source.
   const [presentationSource, setPresentationSource] = useState<PresentationCarteSource | null>(null);

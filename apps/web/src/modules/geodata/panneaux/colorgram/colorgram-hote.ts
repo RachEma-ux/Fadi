@@ -33,6 +33,7 @@ export const MESSAGES = {
   styleEnregistre: "Style enregistré avec la carte.",
   styleNatif: "La carte reprend les couleurs natives.",
   editionRefusee: "Modification refusée par le modèle Colorgram.",
+  brouillonsIndisponibles: "Liste des brouillons indisponible.",
 } as const;
 
 export type EtatCharge = "chargement" | "chargees" | "vide" | "erreur";

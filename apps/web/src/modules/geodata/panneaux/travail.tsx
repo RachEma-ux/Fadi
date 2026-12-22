@@ -4,6 +4,7 @@
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
 import { useEffect, useRef, useState } from "react";
+import { ModifierZone } from "./ModifierZone";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
@@ -272,6 +273,7 @@ export function Etudes(p: {
               }} data-gd-analyser={z.id}>{enCours === z.id ? "Analyse en cours…" : "Analyser"}</button>}
               <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
             </div>
+            <ModifierZone zone={z} onModifiee={p.onZonesChangees} />
           </li>
         ))}
       </ul>

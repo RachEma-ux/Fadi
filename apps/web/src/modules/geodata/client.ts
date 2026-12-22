@@ -544,6 +544,8 @@ export const api = {
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
+  /** B2 : nom et texte d'une zone enregistrée, à révision attendue (409 si elle a changé ailleurs). */
+  modifierZone: (id: string, revisionAttendue: number, corps: { nom?: string; texte?: string }) => envoyer<ZoneRecue>(`/zones/${encodeURIComponent(id)}`, "PUT", { ...corps, revisionAttendue }),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),
