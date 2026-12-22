@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { allerEnPlan } from "./lib-barre.mjs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -43,24 +44,12 @@ async function axe(nom) {
   });
   check(`axe ${nom} : aucune violation critique ou sérieuse`, r.length === 0, r.join(" ; "));
 }
-/** Révision affichée par la barre ; `enregistre()` attend la révision suivante, enregistrée sur le serveur (un lot par geste). */
-let derniere = 0;
-const revisionAffichee = () => page.evaluate(() => {
-  const t = document.querySelector(".barre-sync")?.textContent ?? "";
-  const m = /^Enregistré · r(\d+)/.exec(t);
-  return m ? Number(m[1]) : -1;
+/** Un lot par geste : attend la révision suivante, enregistrée sur le serveur ; un échec laisse une capture. */
+const enregistre = () => attendreRevisionSuivante(page, { timeout: 20_000 }).catch(async (err) => {
+  console.log("diagnostic enregistrement :", err.message, "|", await page.locator(".atelier-n-etat").textContent());
+  await page.screenshot({ path: `${OUT}/echec-enregistrement.png` });
+  throw err;
 });
-const enregistre = async () => {
-  await page.waitForFunction((r0) => {
-    const m = /^Enregistré · r(\d+)/.exec(document.querySelector(".barre-sync")?.textContent ?? "");
-    return !!m && Number(m[1]) > r0;
-  }, derniere, { timeout: 20000 }).catch(async (err) => {
-    console.log("diagnostic enregistrement :", derniere, await page.locator(".barre-sync").textContent(), "|", await page.locator(".atelier-n-etat").textContent());
-    await page.screenshot({ path: `${OUT}/echec-enregistrement.png` });
-    throw err;
-  });
-  derniere = await revisionAffichee();
-};
 const outil = async (nom) => {
   // Échap deux fois : fin de l'outil courant, puis sélection vidée (l'inspecteur montre les paramètres de l'outil).
   await page.keyboard.press("Escape");
@@ -103,8 +92,7 @@ await page.waitForURL((u) => /\/projets\/proj_/.test(u.toString()) && !u.toStrin
 url = page.url().split("?")[0];
 await page.waitForFunction(() => [...document.querySelectorAll(".nav-niveaux li")].some((e) => e.textContent.includes("Essai lot 5")), null, { timeout: 30000 });
 await page.locator('.nav-niveaux button:has-text("Essai lot 5")').click();
-await page.waitForFunction(() => /^Enregistré · r\d+/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 20000 });
-derniere = await revisionAffichee();
+await attendreOuvert(page, { timeout: 20_000 });
 await page.waitForTimeout(200);
 const box = await page.locator(".plan2d").boundingBox();
 const cx = box.x + box.width / 2;
