@@ -107,7 +107,8 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
               {error}
             </p>
           )}
-          <div className="sources-list" role="list">
+          {/* Les états de la liste (chargement, indisponible, vide, enregistrement) restent hors du rôle « list » : une liste ne porte que des éléments. */}
+          <div className="sources-list">
             {files.isPending ? (
               <div className="source-meta">Chargement des sources…</div>
             ) : files.isError ? (
@@ -115,7 +116,7 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
             ) : rows.length === 0 ? (
               <div className="source-meta">{upload.isPending ? "Enregistrement…" : "Aucune source importée pour cette étape."}</div>
             ) : (
-              rows.map((r) => (
+              <div className="sources-list-lignes" role="list">{rows.map((r) => (
                 <div className="source-row" role="listitem" key={r.id}>
                   <div>
                     <div className="source-name">{r.name}</div>
@@ -141,7 +142,7 @@ export function StepSources({ projectId, stepNumber }: { projectId: string; step
                     )}
                   </div>
                 </div>
-              ))
+              ))}</div>
             )}
             {upload.isPending && rows.length > 0 && <div className="source-meta">Enregistrement…</div>}
           </div>

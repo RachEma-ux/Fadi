@@ -3080,6 +3080,10 @@ button.h7-chip.h7-goto:hover {
   display: grid;
   gap: 8px;
 }
+.sources-list-lignes {
+  display: grid;
+  gap: 8px;
+}
 .source-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3092,9 +3096,10 @@ button.h7-chip.h7-goto:hover {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* Texte secondaire des sources : couleur atténuée de la charte, contraste suffisant sur fond clair (axe-core). */
 .source-meta {
   font-size: 12px;
-  color: #6c7e7a;
+  color: var(--muted);
   margin-top: 3px;
 }
 .source-actions {

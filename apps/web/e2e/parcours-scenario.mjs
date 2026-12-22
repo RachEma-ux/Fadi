@@ -769,11 +769,9 @@ await page.locator("#atelier-harmonie-button").click();
 await page.waitForFunction(() => !document.getElementById("atelier-harmonie-page")?.hidden);
 check("étape 10 : « Harmonie » (menu Fichier) ouvre la sous-page « Harmonie du bâtiment » (en-tête, 3 rubriques, Atelier masqué)", (await page.locator("#ah84-title").textContent()) === "Harmonie du bâtiment" && (await page.locator(".ah84-links button").count()) === 3 && !(await page.locator(".atelier-n").isVisible()));
 // Propositions localisées sur les locaux du modèle (flow-v62 / h7-app)
-await page.evaluate(() => { document.querySelector(".h7-panel").open = true; });
 await page.waitForSelector(".h7-locals");
-const localsSummary = await page.locator(".h7-locals > summary").textContent();
-check("étape 10 : pli « N propositions localisées sur les usages du modèle »", /^\d+ propositions localisées sur les usages du modèle$/.test(localsSummary), localsSummary);
-await page.evaluate(() => { document.querySelector(".h7-locals").open = true; });
+const localsSummary = `${await page.locator('[data-section-pliable-bouton="harmonie-locales"] .section-pliable-titre').textContent()} | ${await page.locator('[data-section-pliable-resume="harmonie-locales"]').textContent()}`;
+check("étape 10 : sous-pli « Propositions localisées sur les usages du modèle », résumé « N propositions »", /^Propositions localisées sur les usages du modèle \| \d+ propositions$/.test(localsSummary), localsSummary);
 const localCard = page.locator(".h7-locals .h7-proposal").first();
 check("étape 10 : carte locale « H10 · LOCAL », pourquoi calculé sur le polygone, source « Modèle … · objet … »", (await localCard.locator(".h7-kicker").textContent()) === "H10 · LOCAL" && /m² calculés sur le polygone/.test(await localCard.locator("dd").first().textContent()) && /^Modèle [0-9a-f]{8} · objet /.test(await localCard.locator(".h7-source").textContent()));
 check("étape 10 : données mobilisées « Modèle courant : 6 niveaux · … zones · empreinte … »", /Modèle courant : 6 niveaux · \d+ zones · empreinte [0-9a-f]{8}\./.test(await page.locator(".h7-panel .h7-fold-body").first().textContent()));
@@ -1143,6 +1141,7 @@ await page.locator(".documents-module .biz-card").nth(2).screenshot({ path: `${O
 // 6j. Collaboration : commentaire depuis une étape, accès et synchronisation annoncés tels quels, journal des révisions, suppression par l'auteur
 await page.goto(`${exampleUrl}?module=parcours&etape=8`);
 await page.waitForSelector(".step-comments");
+await page.waitForFunction(() => document.querySelector('[data-section-pliable-resume="commentaires"]')?.textContent, null, { timeout: 10000 });
 check("étape 08 : pli « Commentaires », « Aucun commentaire »", (await page.locator('[data-section-pliable-resume="commentaires"]').textContent()) === "Aucun commentaire" && /Aucun commentaire sur cette étape/.test(await page.locator(".step-comments").textContent()));
 const texteCommentaire = "Vérifier la hauteur sous plafond avec le BET.";
 await page.locator(".step-comments textarea").fill(texteCommentaire);
