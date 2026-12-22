@@ -154,11 +154,11 @@ export const MOTIFS_OSM = Object.freeze({
   budget: "Quota du jour vers le fournisseur atteint.",
   indisponible: "Fournisseur Overpass indisponible.",
   recul: "Fournisseur Overpass saturé : nouvel essai après un délai.",
-  tropObjets: `Plus de ${OBJETS_MAX_MAILLE_OSM} objets dans la maille : rien n'est tronqué ni affiché en partie.`,
-  tropLourd: "Réponse du fournisseur trop lourde pour la maille : rien n'est tronqué ni affiché en partie.",
+  tropObjets: `Plus de ${OBJETS_MAX_MAILLE_OSM} objets dans la zone : rien n'est tronqué ni affiché en partie.`,
+  tropLourd: "Réponse du fournisseur trop lourde pour la zone : rien n'est tronqué ni affiché en partie.",
   illisible: "Réponse du fournisseur illisible.",
-  sitePrive: "Site privé actif : rien n'est lu à la vue.",
-  nonLue: "Maille non lue.",
+  sitePrive: "Site privé actif : aucune lecture automatique.",
+  nonLue: "Zone non lue.",
 });
 
 // ——— Voirie : classes ———
@@ -441,7 +441,9 @@ export function selectionObjetsOsm(couche: CoucheOsm, version: string, emprise: 
   if (aLire.length > 0) {
     return {
       statut: 409, code: "osm-non-evalue",
-      message: `Contexte OpenStreetMap non évalué sur ${aLire.length} maille(s) de l'emprise : lisez-les d'abord dans GeoData (${aLire.join(", ")}).`,
+      message: aLire.length > 1
+        ? `Contexte OpenStreetMap non évalué sur ${aLire.length} zones de l'emprise : lisez-les d'abord dans GeoData (${aLire.join(", ")}).`
+        : `Contexte OpenStreetMap non évalué sur 1 zone de l'emprise : lisez-la d'abord dans GeoData (${aLire.join(", ")}).`,
       extra: { mailles: aLire.map((m) => ({ maille: m, emprise: empriseMaille(m), motif: stock.find((s) => s.maille === m)?.motif ?? MOTIFS_OSM.nonLue })) },
     };
   }
