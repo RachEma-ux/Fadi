@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { csvDebitPanneaux, modeleVide, modifierAnnotations, type LignePanneau } from "@parcours/sandbox-planche-model";
+import { csvDebit, csvDebitPanneaux, modeleVide, modifierAnnotations, type LigneDebit, type LignePanneau } from "@parcours/sandbox-planche-model";
+import { t } from "../messages";
 import { imprimerTableau, type FenetreImpression } from "./imprimer-tableau";
 import { PanneauDebit, tableauDebitImprimable } from "./panneau-debit";
 import { REGLAGES_DEBIT_DEFAUT } from "./reglages-debit";
@@ -16,6 +17,12 @@ const lignes = [ligne("Dessus", 1), ligne("Joue <b>", 2), ligne("Plateau étiré
 const modele = modifierAnnotations(modeleVide(), (a) => { a.materiaux["chene"] = { id: "chene", nom: "Chêne plaqué 19", couleur: "#c8a070" }; }).modele;
 const nomMatiere = (id: string) => modele.annotations?.materiaux?.[id]?.nom ?? id;
 
+const profil = (designation: string, masse: number | null): LigneDebit => ({
+  cle: designation, reperes: ["P1", "P2"], designation, nombre: 2, longueurUnitaire: 1.2345, longueurTotale: 2.469, angles: [90, 45],
+  source: { genre: "saisie" }, masse, origineMasse: "", motifMasse: { genre: "sans-source" }, miseAEchelle: false, occurrences: ["a", "b"], chemins: [["a"], ["b"]],
+});
+const profiles = [profil("Montant", 3.4567), profil("Traverse", null)];
+
 function fenetre() {
   const ecrit: string[] = [];
   const f: FenetreImpression & { ecrit: string[] } = { ecrit, document: { open: vi.fn(), write: (h: string) => void ecrit.push(h), close: vi.fn() }, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
@@ -24,17 +31,18 @@ function fenetre() {
 
 describe("Skrine · débit imprimable", () => {
   it("mêmes lignes et mêmes nombres que le CSV, ligne mise à l'échelle écartée, quantité totale en pied", () => {
-    const tableau = tableauDebitImprimable({ lignes, nomMatiere })!;
+    const tableau = tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!;
     const csv = csvDebitPanneaux(modele, lignes).slice(1).trim().split("\r\n").map((l) => l.split(";"));
-    expect([tableau.entetes, ...tableau.lignes]).toEqual(csv);
+    expect(tableau.entetes).toEqual(csv[0]);
+    expect(tableau.lignes).toEqual(csv.slice(1));
     expect(tableau.lignes.map((l) => l[1])).toEqual(["Dessus", "Joue <b>"]);
     expect(tableau.total?.[0]).toBe("Total");
     expect(tableau.total?.[tableau.entetes.indexOf("Quantité")]).toBe("3");
-    expect(tableauDebitImprimable({ lignes: [lignes[2]!], nomMatiere })).toBeNull();
+    expect(tableauDebitImprimable("panneaux", [], { lignes: [lignes[2]!], nomMatiere })).toBeNull();
   });
   it("impression : HTML commun écrit dans une fenêtre dédiée, imprimée puis refermée, textes échappés", () => {
     const f = fenetre();
-    expect(imprimerTableau(tableauDebitImprimable({ lignes, nomMatiere })!, () => f)).toBe(true);
+    expect(imprimerTableau(tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!, () => f)).toBe(true);
     const html = f.ecrit.join("");
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("Joue &lt;b&gt;");
@@ -42,15 +50,29 @@ describe("Skrine · débit imprimable", () => {
     expect(html).not.toContain("Plateau");
     expect(f.print).toHaveBeenCalledOnce();
     expect(f.close).toHaveBeenCalledOnce();
-    expect(imprimerTableau(tableauDebitImprimable({ lignes, nomMatiere })!, () => null)).toBe(false);
+    expect(imprimerTableau(tableauDebitImprimable("panneaux", [], { lignes, nomMatiere })!, () => null)).toBe(false);
   });
-  it("bouton Imprimer avec son icône dans la barre de l'onglet Panneaux seulement", () => {
-    const rendre = (onglet: "profiles" | "panneaux", l: readonly LignePanneau[]) => renderToStaticMarkup(createElement(PanneauDebit, {
-      lignes: [], panneaux: { lignes: l, totaux: [], chants: [], nomMatiere, onMatiere: vi.fn() }, reglages: { ...REGLAGES_DEBIT_DEFAUT, onglet },
+  it("profilés : mêmes cellules et même pied que le CSV, masse absente « non évaluée », source écrite", () => {
+    const tableau = tableauDebitImprimable("profiles", profiles, { lignes: [], nomMatiere })!;
+    const csv = csvDebit(profiles).slice(1).trim().split("\r\n").map((l) => l.split(";").map((c) => c.replace(/^"|"$/g, "")));
+    expect(tableau.entetes).toEqual(csv[0]);
+    expect(tableau.lignes.map((l) => l.map(String))).toEqual(csv.slice(1, -1));
+    expect(tableau.total?.map(String)).toEqual(csv.at(-1)!.map((c) => c));
+    expect(tableauDebitImprimable("profiles", [], { lignes, nomMatiere })).toBeNull();
+  });
+  it("en anglais : en-têtes, fil et pied dans la langue de l'écran, nombres inchangés", () => {
+    expect(t("planche.debit.imprimer.col.quantite", {}, "en")).toBe("Quantity");
+    expect(t("planche.debit.imprimer.fil.longueur", {}, "en")).toBe("length");
+    expect(t("planche.debit.imprimer.lignes", { n: "2" }, "en")).toBe("2 line(s)");
+  });
+  it("bouton Imprimer avec son icône dans la barre des deux onglets, désactivé sans ligne", () => {
+    const rendre = (onglet: "profiles" | "panneaux", l: readonly LignePanneau[], p: readonly LigneDebit[] = []) => renderToStaticMarkup(createElement(PanneauDebit, {
+      lignes: p, panneaux: { lignes: l, totaux: [], chants: [], nomMatiere, onMatiere: vi.fn() }, reglages: { ...REGLAGES_DEBIT_DEFAUT, onglet },
       onReglages: vi.fn(), onLigne: vi.fn(), executer: vi.fn(), disponibilite: () => ({ disponible: true, motif: null }), lecture: false, note: null,
     }));
-    expect(rendre("panneaux", lignes)).toMatch(/<button type="button" title="Imprimer le débit des panneaux"[^>]*data-planche-debit-imprimer[^>]*>[\s\S]*?printer[\s\S]*?Imprimer</);
+    expect(rendre("panneaux", lignes)).toMatch(/<button type="button" title="Imprimer le débit"[^>]*data-planche-debit-imprimer[^>]*>[\s\S]*?printer[\s\S]*?Imprimer</);
     expect(rendre("panneaux", [lignes[2]!])).toMatch(/<button type="button" disabled=""[^>]*data-planche-debit-imprimer/);
-    expect(rendre("profiles", lignes)).not.toContain("data-planche-debit-imprimer");
+    expect(rendre("profiles", lignes, profiles)).toMatch(/<button type="button" title="Imprimer le débit"[^>]*data-planche-debit-imprimer/);
+    expect(rendre("profiles", lignes)).toMatch(/<button type="button" disabled=""[^>]*data-planche-debit-imprimer/);
   });
 });
