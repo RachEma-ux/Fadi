@@ -1092,7 +1092,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, ZONE_CATALOGUE_ANGLAIS, nombreEcran } from "../../../lib/i18n";
 import { nomOperation, type NomOperation } from "./operations-langue";
 import { MODIFIER_COTE, phraseOperation } from "./phrases-operations";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -13815,7 +13815,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
         const me = mesurerLocalVol(m, l);
-        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: nombreEcran(me.surface.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 })) });
         return { titre: l.nom, detail: t("planche.vol.detail.local", { niveau: me.niveau?.nom ?? t("planche.vol.detail.sans-niveau"), numero: l.numero, surface }), plage };
       }
       if (p.nature === "niveau") {
@@ -13824,7 +13824,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       if (p.nature === "entree") {
         const porte = portes.find((x) => x.mur.id === p.entree?.mur && x.baie.id === p.entree?.baie);
-        return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: deux(porte.baie.largeur) }) : t("planche.vol.detail.absent"), plage };
+        return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: nombreEcran(deux(porte.baie.largeur)) }) : t("planche.vol.detail.absent"), plage };
       }
       return { titre: t(`planche.vol.titre.${p.nature}`), detail: t(`planche.vol.detail.${p.nature}`), plage };
     });
@@ -18229,7 +18229,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    */
   const nbSelection = selectionRef.current.length;
   const occsSelection = selectionDe("occurrences").length;
-  const cmd = (id: string, libelle: string, onClick: () => void, extra: { raccourci?: string; disabled?: boolean; coche?: boolean } = {}): EntreeMenuBandeau => ({ genre: "commande", id, libelle, onClick, ...extra });
+  const cmd = (id: string, libelle: string, onClick: () => void, extra: { raccourci?: string; disabled?: boolean; coche?: boolean; nomSaisi?: boolean } = {}): EntreeMenuBandeau => ({ genre: "commande", id, libelle, onClick, ...extra });
   const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => majOptions({ [cle]: !options[cle] }) });
   const scenesModele = Object.values(hist.present.modele.annotations?.scenes ?? {});
   const outilZoomEtendu = outilParId("zoom-etendu");
@@ -18298,7 +18298,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         { genre: "separateur" },
         cmd("zoom-selection", t("planche.menu.zoom-selection"), zoomSelection, { disabled: nbSelection === 0 }),
         ...(outilZoomEtendu ? [cmd("zoom-etendu", nomOutil(outilZoomEtendu), () => choisirOutil("zoom-etendu"), { raccourci: afficherRaccourci(raccourciOutil(outilZoomEtendu)!) })] : []),
-        ...(scenesModele.length > 0 ? [{ genre: "separateur" } as const, { genre: "titre", libelle: t("planche.scenes.mes") } as const, ...scenesModele.map((sc) => cmd(`scene-${sc.id}`, sc.nom, () => appliquerScene(sc)))] : []),
+        ...(scenesModele.length > 0 ? [{ genre: "separateur" } as const, { genre: "titre", libelle: t("planche.scenes.mes") } as const, ...scenesModele.map((sc) => cmd(`scene-${sc.id}`, sc.nom, () => appliquerScene(sc), { nomSaisi: true }))] : []),
       ],
     },
     {

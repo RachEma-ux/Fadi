@@ -16,7 +16,7 @@ import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
 /** Une entrée de menu : commande, case à cocher, choix radio, titre de section ou séparateur. */
 export type EntreeMenuBandeau =
-  | { readonly genre: "commande"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly disabled?: boolean; readonly titre?: string; readonly coche?: boolean; readonly onClick: () => void }
+  | { readonly genre: "commande"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly disabled?: boolean; readonly titre?: string; readonly coche?: boolean; /** Libellé saisi par la personne (scène) : jamais traduit. */ readonly nomSaisi?: boolean; readonly onClick: () => void }
   | { readonly genre: "case"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly coche: boolean; readonly disabled?: boolean; /** Ferme le menu comme une commande (la case change la vue entière). */ readonly ferme?: boolean; readonly onClick: () => void }
   | { readonly genre: "radio"; readonly id: string; readonly libelle: string; readonly coche: boolean; readonly disabled?: boolean; readonly onClick: () => void }
   | { readonly genre: "titre"; readonly libelle: string }
@@ -183,7 +183,7 @@ export function MenusBandeau({ menus }: { menus: readonly MenuBandeau[] }) {
                       {x.genre === "radio" ? <span className={`planche-bandeau-menu-radio${coche ? " coche" : ""}`} /> : null}
                       {x.genre === "commande" && coche ? <span className="planche-bandeau-menu-point" /> : null}
                     </span>
-                    <span className="planche-bandeau-menu-libelle">{x.libelle}</span>
+                    <span className="planche-bandeau-menu-libelle" translate={x.genre === "commande" && x.nomSaisi ? "no" : undefined}>{x.libelle}</span>
                     {"raccourci" in x && x.raccourci ? <span className="planche-bandeau-menu-raccourci">{x.raccourci}</span> : null}
                   </div>
                 );

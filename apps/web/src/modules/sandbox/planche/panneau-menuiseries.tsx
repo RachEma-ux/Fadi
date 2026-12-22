@@ -81,7 +81,7 @@ export function PanneauMenuiseries(p: PropsPanneauMenuiseries) {
               {affichees.map((l) => (
                 <tr key={l.repere} className={l.repere === p.montree ? "sel" : undefined} onClick={() => p.onMontrer(l.repere === p.montree ? null : l)} aria-selected={l.repere === p.montree} data-planche-menuiseries-ligne={l.repere}>
                   <td><b>{l.repere}</b></td>
-                  <td>{l.niveau?.nom ?? "—"}</td>
+                  <td translate="no">{l.niveau?.nom ?? "—"}</td>
                   <td>{t(`planche.menuiseries.genre.${l.genre}`)}</td>
                   <td>{`${m(l.largeur)} × ${m(l.hauteur)}`}</td>
                   <td>{m(l.allege)}</td>

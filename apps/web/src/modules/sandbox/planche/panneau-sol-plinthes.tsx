@@ -5,6 +5,7 @@
  * du niveau lu et écart signalé, coupures aux baies, longueur de plinthe, Régénérer, Retirer le sol, Retirer la plinthe.
  * Modifiés à la main, ils ne sont plus suivis : les champs sont figés et c'est dit.
  */
+import { nombreEcran } from "../../../lib/i18n";
 import { useEffect, useState } from "react";
 import { type Modele, type SolPlinthes, calculSolPlinthes, lireLocal, solPlinthesIntacte } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -70,8 +71,8 @@ export function PanneauSolPlinthes(p: PropsPanneauSolPlinthes) {
         <tbody>
           <tr>
             <th scope="row">{t("planche.sol-plinthes.local")}</th>
-            <td data-planche-sol-plinthes-local={s.local}>
-              {lu ? t("planche.sol-plinthes.local.lu", { numero: lu.local.numero, nom: lu.local.nom, surface: p.ecrire(lu.surface), niveau: niveau ?? t("planche.sol-plinthes.sans-niveau") }) : t("planche.sol-plinthes.erreur.contour")}{" "}
+            <td data-planche-sol-plinthes-local={s.local} translate="no">
+              {lu ? t("planche.sol-plinthes.local.lu", { numero: lu.local.numero, nom: lu.local.nom, surface: nombreEcran(p.ecrire(lu.surface)), niveau: niveau ?? t("planche.sol-plinthes.sans-niveau") }) : t("planche.sol-plinthes.erreur.contour")}{" "}
               <span className="planche-garde-corps-lu">{t("planche.sol-plinthes.lu")}</span>
             </td>
           </tr>

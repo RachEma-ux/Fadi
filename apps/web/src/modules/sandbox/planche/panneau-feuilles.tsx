@@ -1391,7 +1391,7 @@ export function PanneauFeuilles({
                   <span>{t("planche.feuilles.champ.scene")}</span>
                   <select value={w.scene ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ scene: e.target.value || null })} onKeyDown={arreter} data-planche-fenetre-champ="scene">
                     <option value="">{t("planche.feuilles.scene.dessus")}</option>
-                    {scenes.map((s) => <option key={s.id} value={s.id}>{s.projection === "parallele" ? t("planche.feuilles.scene.parallele", { nom: s.nom }) : s.nom}</option>)}
+                    {scenes.map((s) => <option key={s.id} value={s.id} translate="no">{s.projection === "parallele" ? t("planche.feuilles.scene.parallele", { nom: s.nom }) : s.nom}</option>)}
                   </select>
                 </label>
                 )}

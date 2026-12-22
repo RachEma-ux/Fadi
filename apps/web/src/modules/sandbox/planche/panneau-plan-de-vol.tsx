@@ -10,7 +10,7 @@ import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -104,8 +104,8 @@ export function PanneauPlanDeVol({
               <span className="planche-plan-de-vol-numero">{i + 1}</span>
               {!lecture && (l.vignette ? <img className="planche-plan-de-vol-vignette" src={l.vignette} alt="" /> : <span className="planche-plan-de-vol-vignette" aria-hidden="true" />)}
               <span className="planche-plan-de-vol-texte">
-                <b>{l.titre}</b>
-                <small>{l.detail}</small>
+                <b translate="no">{l.titre}</b>
+                <small translate="no">{l.detail}</small>
               </span>
               <span className="planche-plan-de-vol-plage">{l.plage}</span>
             </button>
@@ -179,7 +179,8 @@ export function FrisePlanDeVol({
             type="button"
             className={`planche-frise-vol-plan${i === courant ? " est-courant" : ""}`}
             style={{ left: pc(p.debut), width: pc(p.fin - p.debut) }}
-            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", debut: fmt(p.debut), fin: fmt(p.fin) })}
+            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", debut: nombreEcran(fmt(p.debut)), fin: nombreEcran(fmt(p.fin)) })}
+            translate="no"
             onClick={() => onChoisir(i)}
             data-planche-frise-plan={i + 1}
           >
@@ -239,7 +240,7 @@ export function BandeauLecturePlanDeVol({ i, n, titre, enPause, onPrecedent, onP
       <button type="button" onClick={onSuivant} aria-label={t("planche.vol.suivant")} title={`${t("planche.vol.suivant")} (${t("planche.vol.touche.droite")})`} data-planche-vol-suivant>
         <IconeSandbox nom="volSuivant" />
       </button>
-      <span data-planche-vol-bandeau-plan>{t("planche.vol.bandeau", { i: String(i + 1), n: String(n), titre })}</span>
+      <span data-planche-vol-bandeau-plan translate="no">{t("planche.vol.bandeau", { i: String(i + 1), n: String(n), titre })}</span>
       <small>{t("planche.vol.bandeau.aide")}</small>
     </div>
   );

@@ -19,6 +19,7 @@ import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquee
   type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
+import { nombreEcran } from "../../../lib/i18n";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
@@ -2839,7 +2840,8 @@ export class VuePlanche {
         this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
         const el = document.createElement("div");
         el.className = "planche-etiquette planche-etiquette-niveau";
-        const texte = `${n.nom}  ${texteAltitude(n.altitude)}`;
+        el.setAttribute("translate", "no");
+        const texte = `${n.nom}  ${nombreEcran(texteAltitude(n.altitude))}`;
         el.textContent = texte;
         this.etiquettesDom.append(el);
         this.etiquettesNiveaux.push({ el, nom: n.nom, texte, coins });
@@ -2860,7 +2862,9 @@ export class VuePlanche {
       el.className = "planche-etiquette planche-etiquette-local";
       el.style.display = "none";
       el.dataset["plancheEtiquetteLocal"] = l.local.id;
-      const entier = `${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`;
+      // Nom saisi : jamais traduit ; la surface s'écrit donc ici dans la langue de l'écran.
+      el.setAttribute("translate", "no");
+      const entier = `${l.local.numero} · ${l.local.nom}\n${nombreEcran(l.surface.toFixed(2).replace(".", ","))} m²`;
       el.textContent = entier;
       this.etiquettesDom.append(el);
       this.etiquettesLocaux.push({ el, point: { ...l.centre, z: l.centre.z + 0.01 }, local: l.local.id, face: l.local.face, niveau: l.niveau?.id ?? null, surface: l.surface, entier, court: l.local.numero, groupe });
@@ -3499,6 +3503,7 @@ export class VuePlanche {
     const essais = [...new Set(etiquettes.flatMap((e) => [e.entier, e.court]))].filter((x) => !this.taillesLocaux.has(x)).map((texte) => {
       const el = document.createElement("div");
       el.className = "planche-etiquette planche-etiquette-local";
+      el.setAttribute("translate", "no");
       el.style.visibility = "hidden";
       el.textContent = texte;
       this.etiquettesDom.append(el);

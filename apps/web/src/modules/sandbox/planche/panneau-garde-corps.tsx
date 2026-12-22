@@ -122,7 +122,7 @@ export function PanneauGardeCorps(p: PropsPanneauGardeCorps) {
           </tr>
           <tr>
             <th scope="row">{t("planche.garde-corps.niveau")}</th>
-            <td>{niveau ? (niveaux[niveau]?.nom ?? niveau) : "—"}</td>
+            <td translate="no">{niveau ? (niveaux[niveau]?.nom ?? niveau) : "—"}</td>
           </tr>
         </tbody>
       </table>

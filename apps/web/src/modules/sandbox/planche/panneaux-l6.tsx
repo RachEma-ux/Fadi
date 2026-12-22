@@ -104,7 +104,7 @@ export function PanneauImportEchange({
                     return (
                       <li key={k} data-planche-echange-etage={b.nom ?? ""}>
                         <button type="button" aria-expanded={ouverts.has(k)} onClick={() => basculer(k)}>
-                          {b.nom ?? t("planche.echange.sans-etage")} <small>{b.nom !== null ? `${altitude(b.altitude, separateur)} · ` : ""}{t(b.objets === 1 ? "planche.echange.objets.un" : "planche.echange.objets", { n: String(b.objets) })}</small>
+                          <span translate="no">{b.nom ?? t("planche.echange.sans-etage")}</span> <small>{b.nom !== null ? `${altitude(b.altitude, separateur)} · ` : ""}{t(b.objets === 1 ? "planche.echange.objets.un" : "planche.echange.objets", { n: String(b.objets) })}</small>
                         </button>
                         {ouverts.has(k) && (
                           <ul>

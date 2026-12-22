@@ -321,14 +321,14 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
             <label>
               {t("planche.visite.depart")}
               <select value={depart} disabled={!depart} onChange={(e) => { setDepartChoisi(e.target.value); setMotif(null); }} data-planche-visite-depart>
-                {candidats.map((l) => <option key={l.id} value={l.id}>{nomLocal(l.id)}</option>)}
+                {candidats.map((l) => <option key={l.id} value={l.id} translate="no">{nomLocal(l.id)}</option>)}
               </select>
             </label>
             {mode === "guidee" && (
               <label>
                 {t("planche.visite.destination")}
                 <select value={destination} disabled={!destination} onChange={(e) => { setDestinationChoisie(e.target.value); setMotif(null); }} data-planche-visite-destination>
-                  {destinations.map((l) => <option key={l.id} value={l.id}>{nomLocal(l.id)}</option>)}
+                  {destinations.map((l) => <option key={l.id} value={l.id} translate="no">{nomLocal(l.id)}</option>)}
                 </select>
               </label>
             )}
@@ -338,7 +338,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
           </>
         ) : (
           <>
-            {localCourant && <p data-planche-visite-local={localCourant.id}>{nomNiveau(localCourant.niveau)} / {nomLocal(localCourant.id)}</p>}
+            {localCourant && <p data-planche-visite-local={localCourant.id} translate="no">{nomNiveau(localCourant.niveau)} / {nomLocal(localCourant.id)}</p>}
             {session === "libre" ? (
               <>
                 <div className="planche-visite-actions">
@@ -349,7 +349,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
                   <div className="planche-visite-actions">
                     {liaisonsVerticales.map((l) => {
                       const arrivee = graphe.locaux.find((local) => local.id === (l.de === appui ? l.vers : l.de));
-                      return arrivee && <button key={l.id} type="button" disabled={interrompue} onClick={() => franchir(l.id)}>{nomNiveau(arrivee.niveau)}</button>;
+                      return arrivee && <button key={l.id} type="button" disabled={interrompue} onClick={() => franchir(l.id)} translate="no">{nomNiveau(arrivee.niveau)}</button>;
                     })}
                   </div>
                 )}
