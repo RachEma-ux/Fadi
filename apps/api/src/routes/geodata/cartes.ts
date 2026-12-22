@@ -15,6 +15,14 @@ import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VE
 import { idDeDemande, newId } from "../../lib/ids.js";
 import { controlerStyleCarte, lireStyleCarte, type StyleCarteColorgram } from "../../lib/geodata/colorgram.js";
 
+/**
+ * GEO 13 : insertions idempotentes (identifiant tiré de la demande). Le conflit n'a pas de cible : chaque index unique
+ * de la table (clé primaire et UNIQUE (id, espace_id)) arbitre, si bien qu'une demande renvoyée pendant que la première
+ * s'écrit attend sa fin puis ne fait rien, au lieu de lever 23505 sur l'index qui n'arbitrait pas.
+ */
+export const SQL_COPIE_CARTE = "INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id";
+export const SQL_CREER_COLLECTION = "INSERT INTO geodata_collections (id, espace_id, proprietaire_id, nom, description) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id";
+
 export const cartesRouter = Router();
 
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
@@ -236,7 +244,9 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   // modification de la source, la même clé crée donc la copie à jour au lieu de rendre l'ancienne comme une réussite.
   const id = idDeDemande("gdcarte", JSON.stringify([espaceId, req.params.id, Number(c["revision"])]), req.get("idempotency-key"));
   // Une copie est une nouvelle carte : elle n'entre dans aucune collection (une collection référence des cartes choisies).
-  const copies = await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
+  // GEO 13 : conflit sans cible. La table porte aussi UNIQUE (id, espace_id) ; avec la seule cible (id), deux copies
+  // simultanées de la même demande pouvaient lever 23505 sur cet index (rendu 500) au lieu de rendre la copie déjà faite.
+  const copies = await requete(SQL_COPIE_CARTE,
     [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null]);
   if (!copies.length) return void res.json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));
   await journal(req.user!.id, "carte.dupliquee", id, "succes", { depuis: req.params.id });
@@ -296,7 +306,7 @@ cartesRouter.post("/collections", async (req, res) => {
   if (!liste) return erreur(res, 400, "invalid_input", "Cartes inconnues dans cet espace, en double ou trop nombreuses.", { champs: ["cartes"] });
   const id = idDeDemande("gdcol", espaceId, req.get("idempotency-key"));
   const creee = await transaction(async (client) => {
-    const lignes = await requete("INSERT INTO geodata_collections (id, espace_id, proprietaire_id, nom, description) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING id",
+    const lignes = await requete(SQL_CREER_COLLECTION,
       [id, espaceId, req.user!.id, nom.trim(), typeof description === "string" ? description : ""], client);
     if (lignes.length) await ecrireCartes(client, espaceId, id, liste);
     return lignes.length > 0;
