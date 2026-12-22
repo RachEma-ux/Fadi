@@ -23,10 +23,10 @@ describe("GeoData — statistiques de la fiche d'un territoire (B4)", () => {
         CREATE TEMP TABLE geodata_sources(id text, cle text, espace_id text) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_prix_sources(fiche_geodata text, statut text, licence text,
           empreinte_registre text, revue_le date, revue_avant date) ON COMMIT DROP;
-        CREATE TEMP TABLE geodata_versions(id text, source_id text, espace_id text, empreinte text, licence text, attribution text,
+        CREATE TEMP TABLE geodata_versions(id text PRIMARY KEY, source_id text, espace_id text, empreinte text, licence text, attribution text,
           droits jsonb, controles jsonb, etat text, qualification text, synthetique boolean, publiee_le timestamptz) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_couches(id text, version_id text) ON COMMIT DROP;
-        CREATE TEMP TABLE geodata_indicateurs(id text, couche_id text, titre text, unite text, periode text, nature text, methode text,
+        CREATE TEMP TABLE geodata_indicateurs(id text PRIMARY KEY, couche_id text, titre text, unite text, periode text, nature text, methode text,
           denominateur text, description text, famille text, modalite text, milieu text, sexe text) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_objets(couche_id text, code text, proprietes jsonb, geom geometry) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_valeurs(indicateur_id text, code text, valeur double precision, motif_absence text) ON COMMIT DROP;
