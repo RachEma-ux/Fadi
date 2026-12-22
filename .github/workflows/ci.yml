@@ -134,12 +134,16 @@ jobs:
             echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
           done
           for essai in 1 2 3; do
+            avant=" $(pgrep -x apt-get | tr '\n' ' ') "
             timeout 600 npx playwright install --with-deps chromium && exit 0
             echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : un apt-get lancé par l'installation peut continuer et garder le verrou dpkg.
-            # On attend qu'il finisse (10 min au plus) ; l'essai suivant trouve alors les paquets déjà installés.
-            for attente in $(seq 1 120); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            sleep 5
+            # Le délai n'arrête que npx : l'apt-get lancé par CET essai (absent avant lui) continuerait de télécharger et
+            # garderait le verrou dpkg (22.12, #908). On l'arrête, lui seul ; un dpkg en train d'écrire finit (2 min au
+            # plus), puis dpkg est réparé avant l'essai suivant.
+            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -TERM "$pid" || true ;; esac; done
+            for attente in $(seq 1 24); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
+            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -KILL "$pid" || true ;; esac; done
+            sudo dpkg --configure -a || true
           done
           exit 1
       - name: Profil neuf, recette réelle et redémarrage borné
@@ -539,12 +543,16 @@ jobs:
             echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
           done
           for essai in 1 2 3; do
+            avant=" $(pgrep -x apt-get | tr '\n' ' ') "
             timeout 600 npx playwright install --with-deps chromium && exit 0
             echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : un apt-get lancé par l'installation peut continuer et garder le verrou dpkg.
-            # On attend qu'il finisse (10 min au plus) ; l'essai suivant trouve alors les paquets déjà installés.
-            for attente in $(seq 1 120); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            sleep 5
+            # Le délai n'arrête que npx : l'apt-get lancé par CET essai (absent avant lui) continuerait de télécharger et
+            # garderait le verrou dpkg (22.12, #908). On l'arrête, lui seul ; un dpkg en train d'écrire finit (2 min au
+            # plus), puis dpkg est réparé avant l'essai suivant.
+            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -TERM "$pid" || true ;; esac; done
+            for attente in $(seq 1 24); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
+            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -KILL "$pid" || true ;; esac; done
+            sudo dpkg --configure -a || true
           done
           exit 1
       - run: npm run db:migrate
