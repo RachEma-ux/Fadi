@@ -19494,6 +19494,7 @@
 "Lecture seule, version enregistrée le {0}": "Read-only, version saved on {0}",
 "Contenu à rattacher invalide.": "Invalid content to attach.",
 "Le dessin rangé de cette Planche est illisible.": "The stored drawing cannot be read.",
+"La vérification de ce contenu a pris trop de temps. Réessayez plus tard.": "Checking this content took too long. Try again later.",
 "Vérification en cours. Réessayez dans un instant.": "Checking in progress. Try again in a moment.",
 "Ce contenu ne peut pas être relu.": "This content cannot be read back.",
 "Le dessin est tracé en coordonnées géographiques ou projetées : sa position ne peut pas être retirée.": "The drawing uses geographic or projected coordinates: its position cannot be removed.",

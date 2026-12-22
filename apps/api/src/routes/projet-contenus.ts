@@ -47,9 +47,10 @@ projetContenusRouter.use((_req, res, next) => {
 const introuvable = (res: Response) => void res.status(404).json({ error: "not_found", message: "Ce contenu n’est plus montré aux membres du projet." });
 const invalide = (res: Response, champ: string) => void res.status(400).json({ error: "invalid_input", message: "Contenu à rattacher invalide.", champs: [champ] });
 
-/** `en-cours` : pas encore vérifié. Le contenu n'est pas servi, et la liste le redemande. */
-type Motif = MotifPosition | "en-cours";
+/** `en-cours` : pas encore vérifié ; `trop-long` : vérification arrêtée. Le contenu n'est pas servi, et la liste le redemande. */
+type Motif = MotifPosition | "en-cours" | "trop-long";
 const MESSAGES_POSITION: Record<Motif, string> = {
+  "trop-long": "La vérification de ce contenu a pris trop de temps. Réessayez plus tard.",
   "en-cours": "Vérification en cours. Réessayez dans un instant.",
   illisible: "Ce contenu ne peut pas être relu.",
   "a-republier": "Cette présentation a été publiée avant que Fadi sache en retirer le terrain et la parcelle. Publiez-la de nouveau pour la montrer.",
@@ -94,6 +95,7 @@ interface Verdict { readonly refus: Omit<CopieRefusee, "motif"> & { readonly mot
 const verdicts = new Map<string, { readonly verdict: Verdict; readonly jusqua: number }>();
 const enCours = new Map<string, Promise<Verdict>>();
 const MONTRABLE: Verdict = { refus: null, sonsRetires: [] };
+const MOTIFS_ARRET = { interrompue: "trop-long", indisponible: "en-cours" } as const;
 const EN_COURS: Verdict = { refus: { ok: false, motif: "en-cours" }, sonsRetires: [] };
 const VERDICTS_GARDES = 500, OUBLI_MS = 10 * 60_000;
 /** Temps qu'une liste donne à l'ensemble de ses contenus pas encore vérifiés ; ce qui reste se vérifie sans elle. */
@@ -105,7 +107,7 @@ const cleDe = (l: LienContenu, f: Pick<FicheContenu, "date" | "nom">) => [l.genr
 function retenir(cle: string, issue: Issue | null): Verdict {
   if (!issue) return MONTRABLE;
   if (issue.etat === "indisponible") return EN_COURS;
-  const verdict: Verdict = issue.etat !== "lu" ? { ...MONTRABLE, refus: { ok: false, motif: "illisible" } }
+  const verdict: Verdict = issue.etat !== "lu" ? { ...MONTRABLE, refus: { ok: false, motif: "trop-long" } }
     : issue.reponse.ok ? { refus: null, sonsRetires: issue.reponse.sonsRetires } : { ...MONTRABLE, refus: issue.reponse };
   if (verdicts.size >= VERDICTS_GARDES) verdicts.delete(verdicts.keys().next().value!);
   verdicts.set(cle, { verdict, jusqua: issue.etat === "lu" ? Infinity : Date.now() + OUBLI_MS });
@@ -137,31 +139,61 @@ async function auPlus<T>(p: Promise<T>, ms: number, defaut: T): Promise<T> {
 }
 
 /** Ce qui empêche de servir un contenu aux membres, ou ce qui en est laissé de côté, relu sur sa version actuelle. */
-async function verdictDe(l: LienContenu, f: FicheContenu, budget: number): Promise<Verdict> {
+async function verdictDe(compte: string, l: LienContenu, f: FicheContenu, budget: number): Promise<Verdict> {
   if (l.genre === "carte") return texteSitue(f.nom) ? { ...MONTRABLE, refus: { ok: false, motif: "texte-coordonnees", objets: [{ genre: "carte", texte: masquer(f.nom) }] } } : MONTRABLE;
   const cle = cleDe(l, f), connu = verdictConnu(cle);
   if (connu) return connu;
-  let lecture = enCours.get(cle);
+  // Une lecture par compte : l'attente d'un membre ne dépend jamais de celle d'un autre.
+  const demande = `${compte}|${cle}`;
+  let lecture = enCours.get(demande);
   if (!lecture) {
-    lecture = lireIsole(() => contenuDe(l), false).then((i) => retenir(cle, i)).finally(() => enCours.delete(cle));
-    enCours.set(cle, lecture);
+    lecture = lireIsole(compte, () => contenuDe(l), false).then((i) => retenir(cle, i)).finally(() => enCours.delete(demande));
+    enCours.set(demande, lecture);
   }
   return auPlus(lecture, budget, EN_COURS);
 }
 
-/** Copie montrable, déjà écrite en JSON, ou `null` : le refus est alors répondu. */
-async function copieServie(res: Response, l: LienContenu, f: Pick<FicheContenu, "date" | "nom">, contenu: ContenuALire): Promise<string | null> {
-  const cle = cleDe(l, f), connu = verdictConnu(cle)?.refus;
-  if (connu) return refuser(res, connu.motif), null;
-  const issue = await auPlus(lireIsole(() => Promise.resolve(contenu), true), BUDGET_CONTENU_MS, { etat: "indisponible" } as Issue | null);
-  const { refus } = retenir(cle, issue);
-  if (issue?.etat === "lu" && issue.reponse.ok) return issue.reponse.copie;
-  refuser(res, refus?.motif ?? "illisible");
-  return null;
+interface Ouverture { readonly issue: Issue | null; readonly nom: string; readonly date: string; readonly version?: number }
+const ouvertures = new Map<string, Promise<Ouverture>>();
+/** Copie montrable d'un contenu : chargé à son tour seulement, et une seule lecture à la fois par compte et par contenu. */
+function ouvrir(compte: string, l: LienContenu): Promise<Ouverture> {
+  const cle = `${compte}|${l.id}`, deja = ouvertures.get(cle);
+  if (deja) return deja;
+  let fiche: Omit<Ouverture, "issue"> = { nom: "", date: "" };
+  const charger = async (): Promise<ContenuALire | null> => {
+    if (l.genre === "planche") {
+      const p = await lirePlanche(l.auteur, l.cible);
+      if (!p) return null;
+      fiche = { nom: p.nom, date: p.modifieLe.toISOString(), version: p.version };
+      return { genre: "planche", nom: p.nom, modele: p.modele };
+    }
+    const publication = await lirePublicationActive(l.auteur, l.cible);
+    if (!publication) return null;
+    fiche = { nom: publication.nom, date: publication.creeLe };
+    return { genre: "presentation", publication };
+  };
+  const lecture = lireIsole(compte, charger, true).then((issue) => {
+    if (fiche.date) retenir(cleDe(l, fiche), issue);
+    return { issue, ...fiche };
+  }).finally(() => ouvertures.delete(cle));
+  ouvertures.set(cle, lecture);
+  return lecture;
+}
+/** Répond la copie, écrite telle que le travailleur l'a composée sous `champ`, ou le refus. */
+async function servirCopie(req: Request, res: Response, l: LienContenu, champ: string, entete: (o: Ouverture) => Record<string, unknown>): Promise<void> {
+  const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
+  if (!f?.present) return introuvable(res);
+  const connu = verdictConnu(cleDe(l, f))?.refus;
+  if (connu) return refuser(res, connu.motif);
+  const o = await auPlus(ouvrir(req.user!.id, l), BUDGET_CONTENU_MS, { issue: { etat: "indisponible" }, nom: "", date: "" });
+  if (!o.issue) return introuvable(res);
+  if (o.issue.etat !== "lu") return refuser(res, MOTIFS_ARRET[o.issue.etat]);
+  if (!o.issue.reponse.ok) return refuser(res, o.issue.reponse.motif);
+  res.type("json").send(`${JSON.stringify(entete(o)).slice(0, -1)},"${champ}":${o.issue.reponse.copie}}`);
 }
 
-async function refusDe(l: LienContenu, f: FicheContenu | undefined, mien: boolean, echeance: number): Promise<Refus | null> {
-  const v = l.montre && f?.present ? (await verdictDe(l, f, echeance - Date.now())).refus : null;
+async function refusDe(compte: string, l: LienContenu, f: FicheContenu | undefined, mien: boolean, echeance: number): Promise<Refus | null> {
+  const v = l.montre && f?.present ? (await verdictDe(compte, l, f, echeance - Date.now())).refus : null;
   return v && { ...refusPosition(v.motif), ...(mien ? objetsACorriger(v.objets) : {}) };
 }
 
@@ -190,7 +222,7 @@ projetContenusRouter.get("/", async (req, res) => {
   const contenus: ContenuVu[] = [];
   // Toutes les vérifications partent ensemble et partagent une échéance : un contenu lent ne retarde ni ne cache les autres.
   const echeance = Date.now() + BUDGET_LISTE_MS;
-  const refus = new Map(await Promise.all(liens.map(async (l) => [l.id, support || (l.detacheLe && l.auteur !== moi) ? null : await refusDe(l, fiches.get(l.id), l.auteur === moi, echeance)] as const)));
+  const refus = new Map(await Promise.all(liens.map(async (l) => [l.id, support || (l.detacheLe && l.auteur !== moi) ? null : await refusDe(moi, l, fiches.get(l.id), l.auteur === moi, echeance)] as const)));
   const prives: Record<GenreContenu, number> = { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0 };
   for (const l of liens) {
     const f = fiches.get(l.id);
@@ -284,7 +316,7 @@ type Empechement = { code: "absent" | "position" | "sans-couche"; message: strin
 async function examiner(l: LienContenu): Promise<{ empechement: Empechement | null; sonsRetires: readonly string[] }> {
   const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
   if (!f?.present) return { empechement: { code: "absent", message: "Ce contenu n’est plus disponible." }, sonsRetires: [] };
-  const { refus: v, sonsRetires } = await verdictDe(l, f, BUDGET_CONTENU_MS);
+  const { refus: v, sonsRetires } = await verdictDe(l.auteur, l, f, BUDGET_CONTENU_MS);
   const empechement = (e: Empechement | null) => ({ empechement: e, sonsRetires });
   if (v) return empechement({ code: "position", message: MESSAGES_POSITION[v.motif], ...objetsACorriger(v.objets) });
   if (l.genre === "carte" && !(await carteMembre(l))?.fragment) return empechement({ code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." });
@@ -333,11 +365,7 @@ projetContenusRouter.get("/:id/etat", async (req, res) => {
 projetContenusRouter.get("/:id/planche", async (req, res) => {
   const l = await lienMontre(req, res, "planche");
   if (!l) return;
-  const p = await lirePlanche(l.auteur, l.cible);
-  if (!p) return introuvable(res);
-  const modifieLe = p.modifieLe.toISOString();
-  const modele = await copieServie(res, l, { date: modifieLe, nom: p.nom }, { genre: "planche", nom: p.nom, modele: p.modele });
-  if (modele !== null) res.type("json").send(`{"nom":${JSON.stringify(p.nom)},"version":${p.version},"modifieLe":"${modifieLe}","modele":${modele}}`);
+  await servirCopie(req, res, l, "modele", (o) => ({ nom: o.nom, version: o.version, modifieLe: o.date }));
 });
 
 projetContenusRouter.get("/:id/carte", async (req, res) => {
@@ -352,8 +380,5 @@ projetContenusRouter.get("/:id/carte", async (req, res) => {
 projetContenusRouter.get("/:id/presentation", async (req, res) => {
   const l = await lienMontre(req, res, "presentation");
   if (!l) return;
-  const p = await lirePublicationActive(l.auteur, l.cible);
-  if (!p) return introuvable(res);
-  const publication = await copieServie(res, l, { date: p.creeLe, nom: p.nom }, { genre: "presentation", publication: p });
-  if (publication !== null) res.type("json").send(`{"nom":${JSON.stringify(p.nom)},"creeLe":${JSON.stringify(p.creeLe)},"publication":${publication}}`);
+  await servirCopie(req, res, l, "publication", (o) => ({ nom: o.nom, creeLe: o.date }));
 });
