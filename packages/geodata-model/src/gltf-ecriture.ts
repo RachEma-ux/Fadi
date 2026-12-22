@@ -15,7 +15,11 @@ export function couleurLineaire(hex: string): [number, number, number] {
 }
 
 /** Repère Z vers le haut → repère glTF (Y vers le haut), matrice 4×4 rangée par lignes. */
-export const MATRICE_Z_HAUT_VERS_GLTF: readonly number[] = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
+export const MATRICE_Z_HAUT_VERS_GLTF: readonly number[] = (() => {
+  // x reste x ; la ligne y lit z ; la ligne z lit −y ; dernière ligne homogène.
+  const lignes: readonly (readonly number[])[] = [[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]];
+  return lignes.flat();
+})();
 
 /** GLB 2.0 : en-tête, morceau JSON complété d'espaces, morceau binaire complété de zéros (alignement sur 4 octets). */
 export function empaqueterGlbDiagramme(json: Record<string, unknown>, morceaux: readonly Uint8Array[], longueurBin: number): Uint8Array {
