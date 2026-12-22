@@ -198,27 +198,51 @@ async function siteEtZone(client: Client, nomZone = "Zone d'étude de recette") 
 }
 
 describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
-  it("dit avant l'envoi qu'une étude qui retient une zone d'étude ne se publie pas encore, avec ce motif à l'envoi", async () => {
-    const a = await compte("asp-zone-motif");
+  it("publie la zone d'étude par son nom et sa surface seulement, montrés avant l'envoi ; une zone de contexte reste refusée avec son motif", async () => {
+    const a = await compte("asp-zone-etude");
     const pa = await projet(a.client, "P.151");
-    const { site, zone } = await siteEtZone(a.client);
+    const { site, zone } = await siteEtZone(a.client, "Zone nord");
     const cree = await a.client.post(etudes).send({
       creationId: randomUUID(), configuration: configuration("Étude avec zone"), selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
     });
     expect(cree.status).toBe(201);
     const id = String(cree.body.id);
     expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    // Renommée après l'enregistrement (migration 0136) : la révision enregistrée se publie, nom courant figé.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision), nom: "Zone nord renommée" })).status).toBe(200);
     const apercu = await a.client.get(`${etudes}/${id}/apercu-publication/1`);
     expect(apercu.status).toBe(200);
-    expect(apercu.body).toMatchObject({ publiable: false, motif: "zone_non_publiable" });
-    const refus = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
-    expect([refus.status, refus.body.error]).toEqual([422, "zone_non_publiable"]);
-    expect(refus.body.message).toBe(apercu.body.message);
+    expect(apercu.body).toMatchObject({ publiable: true, zoneEtude: { nom: "Zone nord renommée" } });
+    expect(Number.isSafeInteger(apercu.body.zoneEtude.surfaceM2)).toBe(true);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const rapport = (await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport;
+    expect(rapport.zoneEtude).toEqual(apercu.body.zoneEtude);
+    const texte = JSON.stringify(rapport);
+    for (const interdit of [zone.id, "1.01", "2.01", "400020", '"coordinates"']) expect(texte).not.toContain(interdit);
+    // Contour changé : plus publiable (dit avant l'envoi) ; la publication figée ne change pas.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision) + 1,
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] } })).status).toBe(200);
+    expect((await a.client.get(`${etudes}/${id}/apercu-publication/1`)).body.publiable).toBe(false);
+    expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(422);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport).toEqual(rapport);
+
+    // Zone de contexte : motif juste, le même avant et à l'envoi.
+    const autre = await siteEtZone(a.client, "Zone de contexte");
+    const ctx = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Contexte"), selectionContexte: { site: autre.site, zones: [{ role: "contexte", zone: autre.zone }] },
+    });
+    expect(ctx.status).toBe(201);
+    expect((await a.client.put(`${etudes}/${ctx.body.id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const motif = await a.client.get(`${etudes}/${ctx.body.id}/apercu-publication/1`);
+    expect(motif.body).toMatchObject({ publiable: false, motif: "zone_non_publiable" });
+    const refus = await a.client.post(`${etudes}/${ctx.body.id}/publications`).send(demande(1));
+    expect([refus.status, refus.body.error, refus.body.message]).toEqual([422, "zone_non_publiable", motif.body.message]);
     // Sans zone : publiable ; une révision absente ou une étude d'un autre compte reste introuvable.
     const sans = await etude(a.client, "Étude sans zone");
     expect((await a.client.get(`${etudes}/${sans}/apercu-publication/1`)).body).toEqual({ publiable: true });
     expect((await a.client.get(`${etudes}/${sans}/apercu-publication/2`)).status).toBe(404);
-    const b = await compte("asp-zone-motif-autre");
+    const b = await compte("asp-zone-etude-autre");
     expect((await b.client.get(`${etudes}/${id}/apercu-publication/1`)).status).toBe(404);
   });
 

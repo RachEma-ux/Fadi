@@ -93,12 +93,44 @@ export interface RapportSite {
    */
   readonly referenceSite: ManifesteReferenceSite | null;
   readonly contexteSite: ContexteSiteStudio05 | null;
+  /**
+   * Zone d'étude GeoData retenue par l'étude (22.12.2026, visa du coordinateur) : son nom figé à la publication et sa
+   * surface mesurée arrondie au m², rien d'autre (ni forme, ni position, ni identifiant). Absente sans zone d'étude
+   * GeoData : un rapport publié avant reste identique.
+   */
+  readonly zoneEtude?: ZoneEtudeRapportSite;
   readonly sources: readonly SourceRapportSite[];
   /** Cartes de récit citées, dans l'ordre de l'auteur, chacune relue avant le gel (ASP-L14b2). */
   readonly recit: readonly CarteRecit[];
   readonly limites: { readonly obligatoires: readonly LimiteObligatoireSite[]; readonly declarees: readonly string[] };
   readonly conclusion: string | null;
   readonly statuts: { readonly examen: "non-examine"; readonly diffusion: "non-diffuse" };
+}
+
+export interface ZoneEtudeRapportSite {
+  readonly nom: string;
+  /** Surface mesurée (WGS 84, ellipsoïdale) arrondie au m² ; `null` si non évaluée. */
+  readonly surfaceM2: number | null;
+}
+
+/** Zone d'étude publiable : nom de 1 à 120 caractères, surface entière positive ou nulle, ou non évaluée. */
+export function zoneEtudeValide(z: unknown): z is ZoneEtudeRapportSite {
+  const x = z as Partial<ZoneEtudeRapportSite> | null;
+  return !!x && typeof x === "object" && Object.keys(x).length === 2 && texteContrat(x.nom, 120)
+    && (x.surfaceM2 === null || (Number.isSafeInteger(x.surfaceM2) && (x.surfaceM2 ?? -1) >= 0));
+}
+
+/**
+ * Contexte publié : les périmètres tirés d'une zone GeoData (non estimés, repère géographique) en sortent, leur nom et
+ * leur surface passent par `zoneEtude` ; l'origine d'un périmètre estimé ne garde que sa nature.
+ */
+function contexteSansOrigine(c: ContexteSiteStudio05 | null): ContexteSiteStudio05 | null {
+  return c === null ? null : {
+    ...c,
+    perimetres: c.perimetres
+      .filter((p) => p.role === "parcelle-juridique" || p.estimee === true)
+      .map((p) => (p.origine ? { ...p, origine: { genre: p.origine.genre } } : p)),
+  };
 }
 
 export const FORMAT_MANIFESTE_REFERENCE_SITE = "studio05.manifeste-lectures/1" as const;
@@ -124,24 +156,19 @@ export function manifesteReferenceSite(brut: unknown): ManifesteReferenceSite | 
   return { format: FORMAT_MANIFESTE_REFERENCE_SITE, lectures: lectures as ManifesteReferenceSite["lectures"] };
 }
 
-/** Contexte publié : l'origine d'un périmètre estimé ne garde que sa nature (ni identifiant ni révision du site privé). */
-function contexteSansOrigine(c: ContexteSiteStudio05 | null): ContexteSiteStudio05 | null {
-  return c === null ? null : {
-    ...c, perimetres: c.perimetres.map((p) => (p.origine ? { ...p, origine: { genre: p.origine.genre } } : p)),
-  };
-}
-
 export interface RevisionScelleeSite {
   readonly etude: string;
   readonly etudeRevision: number;
   readonly projet: string;
   readonly configuration: unknown;
   readonly sources: readonly RevisionEtude[];
+  /** Nom et surface de la zone d'étude GeoData, lus par le serveur sous verrou au gel ; absente sans zone d'étude. */
+  readonly zoneEtude?: ZoneEtudeRapportSite;
 }
 
 export type RefusRapportSite =
   | "reference-invalide" | "configuration-invalide" | "sources-invalides" | "conclusion-invalide" | "limite-invalide"
-  | "rapport-non-serialisable" | "recit-non-relu" | "reference-site-illisible";
+  | "rapport-non-serialisable" | "recit-non-relu" | "reference-site-illisible" | "zone-etude-invalide";
 
 const LIMITE_TEXTE = 2000;
 const LIMITES_DECLAREES_MAX = 20;
@@ -212,6 +239,7 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
 
   const titres = new Map(configuration.references.map((r) => [r.id, r.titre]));
   const { nom, question, territoire, phase, scenario } = configuration.cadre;
+  if (revision.zoneEtude !== undefined && !zoneEtudeValide(revision.zoneEtude)) return { ok: false, refus: "zone-etude-invalide" };
   const referenceSite = manifesteReferenceSite((configuration as { referenceSite?: unknown }).referenceSite);
   if (referenceSite === undefined) return { ok: false, refus: "reference-site-illisible" };
   const rapport: RapportSite = {
@@ -219,6 +247,7 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
     cadre: { nom, question, territoire, phase, scenario },
     referenceSite,
     contexteSite: contexteSansOrigine(configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null),
+    ...(revision.zoneEtude ? { zoneEtude: { nom: revision.zoneEtude.nom, surfaceM2: revision.zoneEtude.surfaceM2 } } : {}),
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
     recit,
     limites: { obligatoires: limitesObligatoiresSite(recit.length, importees, resultatsCites(recit)), declarees: [...redaction.limites] },
@@ -269,7 +298,8 @@ function rapportBienForme(r: unknown): r is RapportSite {
     && Number.isSafeInteger(x.etudeRevision) && (x.etudeRevision ?? 0) >= 1
     && x.statuts?.examen === "non-examine" && x.statuts?.diffusion === "non-diffuse"
     && Array.isArray(x.sources) && Array.isArray(x.limites?.obligatoires) && Array.isArray(x.limites?.declarees)
-    && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit);
+    && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit)
+    && (x.zoneEtude === undefined || zoneEtudeValide(x.zoneEtude));
 }
 
 /**

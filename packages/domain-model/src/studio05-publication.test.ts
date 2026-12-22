@@ -79,6 +79,34 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     expect(composerRapportSite(illisible, redaction)).toEqual({ ok: false, refus: "reference-site-illisible" });
   });
 
+  it("porte la zone d'étude par son nom et sa surface seulement, et retire du contexte les périmètres de zones GeoData", () => {
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [
+        { role: "parcelle-juridique", geometrie: { id: "s-1", revision: "4" }, repere: { type: "cadastral", crs: "EPSG:26191", unite: "m" },
+          surfaceDeclaree: null, surfaceMesuree: null },
+        { role: "zone-etude", geometrie: { id: "zone-privee-7", revision: "3" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+          surfaceDeclaree: null, surfaceMesuree: { m2: 1234.56, source: { id: "zone-privee-7", revision: "3" } } },
+      ],
+    };
+    const avecZone = { ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite },
+      zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } };
+    const r = composerRapportSite(avecZone, redaction);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(r.rapport.contexteSite?.perimetres.map((p) => p.role)).toEqual(["parcelle-juridique"]);
+    expect(contenuCanoniqueSite(r.rapport)).not.toContain("zone-privee-7");
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    expect(publierRapportSite(r.rapport, empreinte, sha).ok).toBe(true);
+    for (const zoneEtude of [{ nom: "", surfaceM2: 1 }, { nom: "Z", surfaceM2: 1.5 }, { nom: "Z", surfaceM2: -1 },
+      { nom: "Z", surfaceM2: 1, forme: [] }] as never[])
+      expect(composerRapportSite({ ...avecZone, zoneEtude }, redaction)).toEqual({ ok: false, refus: "zone-etude-invalide" });
+    expect(composerRapportSite({ ...avecZone, zoneEtude: { nom: "Z", surfaceM2: null } }, redaction).ok).toBe(true);
+    // Sans zone d'étude : aucune clé ajoutée, le contenu canonique d'avant ne change pas.
+    const sans = composerRapportSite(revision, redaction);
+    expect(sans.ok && "zoneEtude" in sans.rapport).toBe(false);
+  });
+
   it("refuse une révision invalide, une rédaction invalide ou un texte non stockable", () => {
     expect(composerRapportSite({ ...revision, configuration: { schema: "x" } }, redaction)).toEqual({ ok: false, refus: "configuration-invalide" });
     expect(composerRapportSite({ ...revision, etudeRevision: 0 }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });

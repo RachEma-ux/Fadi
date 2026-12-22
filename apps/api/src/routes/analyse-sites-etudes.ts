@@ -301,6 +301,9 @@ async function lireEtude(
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
     const selection = selectionDeConfiguration(ligne.configuration);
+    // Export du fichier d'une révision : une zone GeoData n'y entre toujours pas (seule la publication porte la zone
+    // d'étude, par son nom et sa surface, depuis le 22.12.2026).
+    if (usage === "export" && selection && selection.zones.length > 0) return { statut: 422 as const, code: "source_reference_unavailable" as const };
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
       if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
       return {

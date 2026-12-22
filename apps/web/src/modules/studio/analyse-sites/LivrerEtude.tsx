@@ -9,9 +9,10 @@
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
+  messageRefus, projetAffiche, texteZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { MESSAGES_LIVRER as M } from "./messages";
@@ -284,6 +285,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             })}>{M.publier}</Bouton>
           </div>
           {motifPublication && <p className="as-refus" role="status" data-livrer-motif-publication>{motifPublication}</p>}
+          {apercuPublication?.publiable && apercuPublication.zoneEtude && (
+            <p className="as-aide" data-livrer-zone-etude>
+              <span>{M.apercuZoneEtude.replace("{0}", texteZoneEtude(apercuPublication.zoneEtude, LOCALE))}</span>
+            </p>
+          )}
           {retour("publier")}
         </section>
 
@@ -310,7 +316,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                     })}>{M.imprimer}</Bouton>
                     <Bouton icone="file" disabled={enCours} onClick={() => void geste("publications", async () => {
                       const lu = await lirePub(p.id);
-                      telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte));
+                      telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte, LOCALE));
                     })}>{M.exporterHtml}</Bouton>
                   </div>
                 </li>
@@ -370,6 +376,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <h2>{vue.rapport.cadre.nom ? <span translate="no">{vue.rapport.cadre.nom}</span> : M.sansTitre}</h2>
               <p translate="no">{vue.rapport.cadre.question}</p>
               <p translate="no">{[vue.rapport.cadre.territoire, vue.rapport.cadre.phase, vue.rapport.cadre.scenario].filter(Boolean).join(" · ")}</p>
+              {vue.rapport.zoneEtude && <p translate="no" data-livrer-vue-zone-etude>{texteZoneEtude(vue.rapport.zoneEtude, LOCALE)}</p>}
               <h3>{M.sources}</h3>
               <ul>{vue.rapport.sources.map((s) => (
                 <li key={s.id}>{s.titre && <span translate="no">{s.titre} · </span>}<code>{s.id} / {s.empreinte}</code></li>

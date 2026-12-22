@@ -3,7 +3,7 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  lireApercuPublication, messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
+  lireApercuPublication, messageRefus, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
@@ -107,6 +107,15 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(html).not.toMatch(/<script|https?:\/\/|src=/);
     expect(html).toContain(MESSAGES_LIVRER.exportPasRemise);
     expect(html).toContain(LIMITE_RESULTATS_SITE.texte);
+    expect(html).not.toContain("Zone d’étude");
+  });
+
+  it("lit et exporte la zone d'étude d'une publication par son nom et sa surface seulement", () => {
+    const lu = lirePublication(publication({ zoneEtude: { nom: "Zone <nord>", surfaceM2: 1235 } }));
+    expect(lu?.rapport.zoneEtude).toEqual({ nom: "Zone <nord>", surfaceM2: 1235 });
+    expect(htmlPublication(lu!, "P.118", "fr-FR")).toContain("<p>Zone d’étude : Zone &lt;nord&gt;, 1\u202f235 m²</p>");
+    expect(lirePublication(publication({ zoneEtude: { nom: "Z", surfaceM2: -1 } }))).toBeNull();
+    expect(lirePublication(publication())?.rapport.zoneEtude).toBeNull();
   });
 
   it("affiche une carte sans titre par le libellé par défaut de son genre, sans l'inventer dans le rapport (ASP-L14b3)", () => {
@@ -130,7 +139,12 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
 
 describe("aperçu de publication (zone d'étude)", () => {
   it("lit un motif avant l'envoi, et ignore une réponse mal formée", () => {
-    expect(lireApercuPublication({ publiable: true })).toEqual({ publiable: true });
+    expect(lireApercuPublication({ publiable: true })).toEqual({ publiable: true, zoneEtude: null });
+    expect(lireApercuPublication({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } }))
+      .toEqual({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } });
+    expect(lireApercuPublication({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1.5 } })).toBeNull();
+    expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: 1235 }, "fr-FR")).toBe("Zone d’étude : Zone nord, 1\u202f235 m²");
+    expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: null }, "fr-FR")).toBe(MESSAGES_LIVRER.zoneEtudeNonEvaluee.replace("{0}", "Zone nord"));
     expect(lireApercuPublication({ publiable: false, motif: "zone_non_publiable", message: "x" })).toEqual({ publiable: false, motif: "zone_non_publiable" });
     expect(lireApercuPublication({ publiable: false })).toBeNull();
     expect(lireApercuPublication(null)).toBeNull();

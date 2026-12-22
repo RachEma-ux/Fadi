@@ -82,6 +82,15 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     expect(html).not.toMatch(/<img|<canvas|portfolio-lien-source/);
   });
 
+  it("dit « réservé à l'auteur » à tout autre lecteur, sans titre, identifiant ni lien ; montre la zone d'étude par nom et surface", () => {
+    const html = lecture([{ ...publication, diagrammes: [{ reserve: "auteur" }], zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } }]);
+    expect(html).toContain(`<li data-portfolio-diagramme-reserve="true"><span>${M.diagrammeReserve}</span></li>`);
+    expect(html).not.toMatch(/portfolio-lien-diagramme|d-1|z-1/);
+    expect(html).toMatch(/data-portfolio-zone-etude="true">.*Zone d’étude : Zone nord, 1\u202f235 m²/);
+    expect(lecture([{ ...publication, zoneEtude: { nom: "Zone nord", surfaceM2: null } }])).toContain("Zone d’étude : Zone nord, surface non évaluée");
+    expect(lecture([publication])).not.toContain("portfolio-zone-etude");
+  });
+
   it("n'ajoute rien à une publication sans diagramme cité", () => {
     const { diagrammes: _d, ...sans } = publication;
     expect(lecture([sans])).not.toContain("portfolio-diagrammes");

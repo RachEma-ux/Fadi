@@ -7,6 +7,7 @@ import type {
 } from "@parcours/domain-model";
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
+import { LOCALE } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth-context";
 import { MESSAGES_PORTFOLIO as M } from "./messages";
 import "./portfolio-projet.css";
@@ -78,6 +79,8 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
       {element.conclusions?.length ? (
         <ul translate="no">{element.conclusions.map((texte, i) => <li key={i}>{texte}</li>)}</ul>
       ) : null}
+      {element.zoneEtude ? <p className="portfolio-zone-etude" data-portfolio-zone-etude><Icon name="map" />
+        <span translate="no">{texteZoneEtude(element.zoneEtude)}</span></p> : null}
       {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (
         <Link className="portfolio-lien-source" to={element.chemin}>
@@ -91,6 +94,10 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
 const remplir = (gabarit: string, ...valeurs: (string | number)[]) =>
   gabarit.replace(/\{(\d+)\}/g, (_m, i: string) => String(valeurs[Number(i)] ?? ""));
 
+/** Zone d'étude publiée : nom figé et surface arrondie au m² (nombres en LOCALE), jamais sa forme ni sa position. */
+export const texteZoneEtude = (z: NonNullable<ElementPortfolio["zoneEtude"]>) => z.surfaceM2 === null
+  ? remplir(M.zoneEtudeNonEvaluee, z.nom) : remplir(M.zoneEtude, z.nom, z.surfaceM2.toLocaleString(LOCALE));
+
 /**
  * GDE-L12c : diagrammes cités par une publication Studio 05, section pliée par défaut, sans image. GDE-L12d : chaque
  * ligne ouvre le diagramme dans GeoData par son adresse directe (identifiants seulement), relu avec les droits du lecteur.
@@ -103,7 +110,7 @@ function DiagrammesCites({ diagrammes }: { diagrammes: NonNullable<ElementPortfo
         <Icon name="map" /><strong>{M.diagrammes}</strong>
         <span>{remplir(n > 1 ? M.diagrammesPlusieurs : M.diagrammesUn, n)}</span>
       </summary>
-      <ul>{diagrammes.map((d, i) => <li key={i}>
+      <ul>{diagrammes.map((d, i) => "reserve" in d ? <li key={i} data-portfolio-diagramme-reserve><span>{M.diagrammeReserve}</span></li> : <li key={i}>
         <span>{remplir(M.diagramme, d.revision, d.zoneRevision)}</span>
         {d.id && d.zoneId ? <Link className="portfolio-lien-diagramme" state={etatNavigationDiagramme("portfolio")}
           to={adresseDiagrammeGeoData({ id: d.id, revision: d.revision, zone: { id: d.zoneId, revision: d.zoneRevision } }, "portfolio")}>
