@@ -2433,6 +2433,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, reprise d'une révision avec saisie gardée, icône du bouton « Rattacher à un projet » alignée, FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-saisie-gardee.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
