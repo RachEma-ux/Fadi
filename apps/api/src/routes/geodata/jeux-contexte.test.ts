@@ -110,8 +110,12 @@ describe("T12-2 · demandes refusées avant toute lecture", () => {
     expect(await r.json()).toMatchObject({ champs: ["propriete"] });
   });
   it("jeux : révision attendue obligatoire, saisie invalide refusée, identifiant illisible = 404", async () => {
-    expect((await envoyer("PUT", "/contexte/jeux/j1", { nom: "x" })).status).toBe(400);
-    expect((await envoyer("PUT", "/contexte/jeux/j1", { revisionAttendue: 0 })).status).toBe(400);
+    const id = "01941f2a-7c00-7abc-8def-0123456789ab";
+    expect((await envoyer("PUT", `/contexte/jeux/${id}`, { nom: "x" })).status).toBe(400);
+    expect((await envoyer("PUT", `/contexte/jeux/${id}`, { revisionAttendue: 0 })).status).toBe(400);
+    // Identifiant qui n'est pas un UUID : 404 avant toute requête (colonne uuid).
+    expect((await envoyer("PUT", "/contexte/jeux/j1", { revisionAttendue: 1 })).status).toBe(404);
+    expect((await envoyer("GET", "/contexte/jeux/j1/etat")).status).toBe(404);
     const r = await envoyer("POST", "/contexte/jeux", { nom: "Voirie", gabaritId: null, centre: { repere: "cadastral", longitude: 6.6, latitude: 46.5 },
       origineCentre: "vue", coteM: 300, couches: [] });
     expect(r.status).toBe(400);

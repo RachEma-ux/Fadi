@@ -30,13 +30,15 @@ import { capacites, erreur, espacePersonnel, introuvable, journal, requete, tran
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import type { StockageOsm } from "../../lib/geodata/osm-emprise.js";
-import { newId } from "../../lib/ids.js";
+import { newUuidV7, RE_UUID } from "../../lib/ids.js";
 import { coucheLisibleEmprise, lireEmprise } from "./objets-emprise.js";
 
 export const jeuxContexteRouter = Router();
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const revisionAttendue = z.number().int().min(1);
+/** Gabarits et jeux : UUIDv7 ; tout autre identifiant est refusé avant la requête (404 ou motif de saisie). */
+const identifiantJeu = z.string().regex(RE_UUID);
 
 // ——— Comptes ———
 
@@ -144,7 +146,7 @@ jeuxContexteRouter.get("/contexte/gabarits", async (req, res) => {
 jeuxContexteRouter.post("/contexte/gabarits", exiger, async (req, res) => {
   const v = validerGabarit(req.body ?? {});
   if (!v.ok) return erreur(res, 400, "invalid_input", "Gabarit invalide.", { motifs: v.motifs });
-  const id = newId("gdgab");
+  const id = newUuidV7();
   const g = v.gabarit;
   await requete(`INSERT INTO geodata_gabarits_contexte (id, nom, description, couches, cote_defaut_m, cote_max_m, cree_par)
     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`, [id, g.nom, g.description, JSON.stringify(g.couches), g.coteDefautM, g.coteMaxM, req.user!.id]);
@@ -153,10 +155,11 @@ jeuxContexteRouter.post("/contexte/gabarits", exiger, async (req, res) => {
 });
 
 jeuxContexteRouter.put("/contexte/gabarits/:id", exiger, async (req, res) => {
-  const id = identifiant.safeParse(req.params["id"]);
+  const id = identifiantJeu.safeParse(req.params["id"]);
   const { revisionAttendue: rev, etat, ...saisie } = (req.body ?? {}) as Record<string, unknown>;
   const r = revisionAttendue.safeParse(rev);
-  if (!id.success || !r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  if (!id.success) return introuvable(res);
+  if (!r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   if (etat !== undefined && etat !== "actif" && etat !== "archive") return erreur(res, 400, "invalid_input", "État : actif ou archive.", { champs: ["etat"] });
   const v = validerGabarit(saisie);
   if (!v.ok) return erreur(res, 400, "invalid_input", "Gabarit invalide.", { motifs: v.motifs });
@@ -209,7 +212,7 @@ async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string
   Promise<{ ok: true; jeu: JeuContexte } | { ok: false; statut: 400 | 404; motifs?: readonly string[] }> {
   const brut = (corps ?? {}) as Record<string, unknown>;
   const gid = typeof brut["gabaritId"] === "string" ? brut["gabaritId"] : null;
-  const gabarit = gid && identifiant.safeParse(gid).success ? await lireGabarit(gid) : null;
+  const gabarit = gid && RE_UUID.test(gid) ? await lireGabarit(gid) : null;
   const v = validerJeu(corps, gabarit, gabaritAvant === undefined || gabaritAvant !== gid);
   if (!v.ok) return { ok: false, statut: 400, motifs: v.motifs };
   for (const c of v.jeu.couches) {
@@ -242,7 +245,7 @@ jeuxContexteRouter.get("/contexte/jeux", async (req, res) => {
 });
 
 jeuxContexteRouter.get("/contexte/jeux/:id", async (req, res) => {
-  const id = identifiant.safeParse(req.params["id"]);
+  const id = identifiantJeu.safeParse(req.params["id"]);
   if (!id.success) return introuvable(res);
   const j = await lireJeu((await espacePersonnel(req.user!.id)).id, id.data, req.user!.id);
   if (!j) return introuvable(res);
@@ -251,7 +254,7 @@ jeuxContexteRouter.get("/contexte/jeux/:id", async (req, res) => {
 
 /** État de chaque couche, recompté maintenant ; une couche devenue illisible est « non évaluée », jamais révélée. */
 jeuxContexteRouter.get("/contexte/jeux/:id/etat", async (req, res) => {
-  const id = identifiant.safeParse(req.params["id"]);
+  const id = identifiantJeu.safeParse(req.params["id"]);
   if (!id.success) return introuvable(res);
   const j = await lireJeu((await espacePersonnel(req.user!.id)).id, id.data, req.user!.id);
   if (!j) return introuvable(res);
@@ -271,7 +274,7 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
   const v = await controlerJeu(req.user!.id, req.body, undefined);
   if (!v.ok) return refus(res, v);
   const espaceId = (await espacePersonnel(req.user!.id)).id;
-  const id = newId("gdjeu");
+  const id = newUuidV7();
   const j = v.jeu;
   await transaction(async (client) => {
     await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive)
@@ -284,10 +287,11 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
 });
 
 jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
-  const id = identifiant.safeParse(req.params["id"]);
+  const id = identifiantJeu.safeParse(req.params["id"]);
   const { revisionAttendue: rev, ...corps } = (req.body ?? {}) as Record<string, unknown>;
   const r = revisionAttendue.safeParse(rev);
-  if (!id.success || !r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  if (!id.success) return introuvable(res);
+  if (!r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const avant = await lireJeu(espaceId, id.data, req.user!.id);
   if (!avant) return introuvable(res);
@@ -314,7 +318,7 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
 });
 
 jeuxContexteRouter.delete("/contexte/jeux/:id", async (req, res) => {
-  const id = identifiant.safeParse(req.params["id"]);
+  const id = identifiantJeu.safeParse(req.params["id"]);
   if (!id.success) return introuvable(res);
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const lignes = await requete("DELETE FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 RETURNING id", [id.data, espaceId]);
