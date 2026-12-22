@@ -12,7 +12,7 @@
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
 import { triangulerFaceControlee } from "./maillage.js";
-import { estObjetSitue } from "./copie-sans-position.js";
+import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
 
 export interface ExportGltf {
@@ -219,6 +219,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   // projetées) ; le décalage est porté par un nœud enfant qui tient le maillage, les enfants gardent leur pose.
   const parDefinition = new Map<string, { mi: number | null; d: [number, number, number] }>();
   const poses = new Map<Id, number>();
+  const situes = situesDe(m);
   const noeud = (c: Contexte, herite: Id | null, profondeur: number): number[] => {
     if (profondeur > 32) return [];
     const enfants: number[] = [];
@@ -255,7 +256,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre, ...(estObjetSitue(o) ? { situe: true } : {}) },
+        extras: { genre: d.genre, ...(situes.objet(o) || situes.libre(d) ? { situe: true } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }
@@ -271,7 +272,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
     objets++;
     triangles += (maillages[libre] as { primitives: { indices: number }[] }).primitives.reduce((s, p) => s + ((accesseurs[p.indices] as { count: number }).count / 3), 0);
     const [dx, dy, dz] = decalage;
-    noeuds.push({ name: "Géométrie libre", mesh: libre, ...(dx || dy || dz ? { translation: [dx, dy, dz] } : {}) });
+    noeuds.push({ name: "Géométrie libre", mesh: libre, ...(dx || dy || dz ? { translation: [dx, dy, dz] } : {}), ...(situes.libre(null) ? { extras: { situe: true, faces: Object.keys(m.racine.faces).length } } : {}) });
     enfants.push(noeuds.length - 1);
   }
   noeuds.push({ name: nom, matrix: colonnes(MATRICE_VERS_GLTF), ...(enfants.length ? { children: enfants } : {}) });

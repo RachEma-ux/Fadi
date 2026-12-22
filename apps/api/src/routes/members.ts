@@ -150,6 +150,28 @@ export async function listMembers(projectId: string): Promise<MemberView[]> {
   });
 }
 
+/**
+ * Comptes qui voient la position du terrain, lus là où la garde la lit (`position-projet.ts`) : l'accès effectif, quelle
+ * que soit son origine, et les documents remis à une personne par une portée étroite (`telecharger`), qui la portent.
+ */
+export async function voientPosition(projectId: string): Promise<{ email: string; par: "concepteur" | "export" | "documents" }[]> {
+  const r = await db.execute<{ email: string; par: "concepteur" | "export" | "documents" }>(sql`
+    SELECT u.email, CASE WHEN a.role = 'editeur' THEN 'concepteur' ELSE 'export' END AS par
+      FROM project_effective_access a JOIN users u ON u.id = a.user_id
+     WHERE a.project_id = ${projectId} AND a.role <> 'proprietaire' AND (a.role = 'editeur' OR a.can_export)
+    UNION
+    SELECT u.email, 'documents' AS par
+      FROM project_participations pp
+      JOIN people pe ON pe.id = pp.person_id
+      JOIN users u ON u.id = pe.user_id
+      JOIN projects p ON p.id = pp.project_id AND p.owner_id <> pe.user_id
+      JOIN project_role_assignments ra ON ra.participation_id = pp.id AND ra.scope_type = 'documents'
+      JOIN project_effective_access a ON a.project_id = pp.project_id AND a.user_id = pe.user_id AND a.role = 'lecteur' AND NOT a.can_export
+     WHERE pp.project_id = ${projectId} AND pp.status = 'active'
+     ORDER BY 1`);
+  return r.rows;
+}
+
 export async function ownerEmailOf(ownerId: string): Promise<string> {
   const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, ownerId)).limit(1);
   return owner?.email ?? "";
@@ -174,7 +196,7 @@ membersRouter.get("/", async (req, res) => {
   res.json({
     owner: { userId: project.ownerId, email: await ownerEmailOf(project.ownerId) }, you: { userId: req.user!.id, role: project.role }, members: await listMembers(project.id),
     // Responsabilités Studio à réattribuer (écart E6) : celles de personnes qui n'ont plus accès, pour le propriétaire.
-    ...(project.role === "proprietaire" ? { invitations: await pendingInvitations(project.id), aReattribuer: await aReattribuer(db, project.id) } : {}),
+    ...(project.role === "proprietaire" ? { voientPosition: await voientPosition(project.id), invitations: await pendingInvitations(project.id), aReattribuer: await aReattribuer(db, project.id) } : {}),
   });
 });
 

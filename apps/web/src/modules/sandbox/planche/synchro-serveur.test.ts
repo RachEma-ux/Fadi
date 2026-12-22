@@ -418,4 +418,25 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     await p.ecrire(4);
     expect(p.annonces.at(-1)?.genre).toBe("conflit");
   });
+
+  it("version du serveur prise pendant qu'un dessin d'avant attend : il ne part plus par-dessus elle", async () => {
+    let finir: (x: IssueEnvoi) => void = () => undefined;
+    const envois: number[] = [];
+    const s = creerSynchroServeur({
+      envoyer: (_id, _nom, _m, base) => { envois.push(base); return new Promise((f) => { finir = f; }); },
+      lireVersions: async () => ({ p: 1, q: 1 }),
+      ecrireVersions: async () => undefined,
+      annoncer: () => undefined,
+    });
+    // L'envoi d'une autre Planche occupe la file ; le dessin d'avant attend derrière.
+    void s.enregistre("q", "Q", m);
+    void s.enregistre("p", "P", { ...m, prochainId: 7 });
+    const prise = s.resoudre("p", { genre: "adopter", version: 2 });
+    await new Promise((f) => setTimeout(f, 0));
+    finir({ genre: "enregistre", version: 1, modifieLe: "t" });
+    await prise;
+    await s.repos();
+    expect(envois).toEqual([1]);
+    expect(await s.version("p")).toBe(2);
+  });
 });

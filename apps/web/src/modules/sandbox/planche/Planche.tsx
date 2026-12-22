@@ -888,7 +888,7 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
@@ -2069,14 +2069,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }
   const editionAgentsRef = useRef<EtatServeur>(etatServeur);
   editionAgentsRef.current = etatServeur;
-  const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
-  const lireSuivi = async (): Promise<SuiviServeur> => (suiviRef.current.suivi ??= await chargerSuiviServeur().catch(() => ({ versions: {}, envois: {} })));
-  const ecrireSuivi = async (change: (s: SuiviServeur) => SuiviServeur) => {
-    suiviRef.current.suivi = change(await lireSuivi());
-    const ecrit = suiviRef.current.suivi;
-    suiviRef.current.ecriture = suiviRef.current.ecriture.then(() => enregistrerSuiviServeur(ecrit)).catch(() => undefined);
-    await suiviRef.current.ecriture;
-  };
+  const [{ lire: lireSuivi, ecrire: ecrireSuivi }] = useState(() => creerSuiviServeur());
   /** Opérations d'extension par pas d'historique ; pas déjà acceptés par le serveur, par Planche. */
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
@@ -4846,14 +4839,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
       else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
     };
-    /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
-    const ecrireCourante = async () => {
+    /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
+    const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
       const id = indexRef.current.courante;
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       await enregistrerBrouillon(modele, id);
-      envoyerServeurRef.current(id, modele);
+      if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
       return modele;
@@ -4887,8 +4880,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
           if (dejaOuverte && !plusRecente) return;
-          await ecrireCourante();
+          // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
+          const comparerDAbord = dejaOuverte && plusRecente;
+          if (comparerDAbord) await synchro.repos();
+          const modeleOuvert = await ecrireCourante(!comparerDAbord);
           if (plusRecente) {
+            if (!comparerDAbord) await synchro.repos();
+            await empreinteEnCoursRef.current.get(id);
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
@@ -4911,6 +4909,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }
             }
           }
+          if (comparerDAbord) envoyerServeurRef.current(id, modeleOuvert);
           if (dejaOuverte) return;
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
