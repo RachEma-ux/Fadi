@@ -40,3 +40,12 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 - **Règle.** `seuil-emprise-couche-sur-variante/1` (`apps/api/src/lib/geodata/contrainte-variante.ts`) tranche quand l’écart entre la mesure et le seuil dépasse la précision ; sinon « Non évaluée ». Au bord de l’échelle, la distance tranche : à plus de l’écart de position de la couche, la part est exactement 0 % ; contenue à plus de cet écart du bord, elle est exactement 100 % ; au contact ou plus près, « Non évaluée ». La valeur scellée reste celle de la mesure.
 - **Admission à part.** Le contrôle n’est pas dans `METHODES_ADMISES` : l’écran l’annonce, l’ajout est désactivé et le serveur rend « Méthode indisponible ». L’admission de la mesure ne suffit pas.
 - **Mesures.** Un critère et une contrainte sur la même couche partagent la même mesure, lancée une fois par variante.
+
+## Aperçu géométrique (22.12)
+
+- **Lecture.** `GET /studio05/api/studies/:id/versions/:revision/apercu-variantes` relit la révision et sa comparaison avec les droits du compte, puis revérifie chaque couche (`apps/api/src/lib/studio05-apercu-variantes.ts`). Une comparaison occultée, absente ou illisible rend « indisponible », sans motif. Aucune écriture, aucune migration.
+- **Aucune coordonnée.** PostGIS rend des mètres par rapport au centre du cadre ; la réponse suit un schéma strict (`packages/domain-model/src/studio05-apercu-variantes.ts`) sans origine, projection ni emprise. Une erreur SQL, qui pourrait citer un point, est remplacée par un message neutre.
+- **Cadre.** La zone d’étude entière, le même pour toutes les variantes ; resserré sur l’ensemble des variantes si la plus petite y occupe moins de 24 unités sur 400. Nord en haut, échelle exacte au centre.
+- **Plafonds.** Par couche : 5 000 objets et 200 000 sommets lus, 5 000 sommets dessinés, trois couches au plus. Au-delà, la couche n’est pas dessinée du tout et la légende le dit.
+- **Portée.** L’aperçu illustre la comparaison : il ne sert à aucun calcul, n’est ni enregistré, ni publié, ni exporté. Une description textuelle donne les dimensions et la place de chaque variante.
+- **Limite.** GeoData ne garde que la géométrie de la révision courante d’une zone : une variante révisée depuis n’est plus dessinée, et l’écran le dit.

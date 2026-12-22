@@ -19,6 +19,7 @@ import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -393,6 +394,104 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       ["satisfaite", "echouee"], ["seuil_indistinct", "echouee"], ["echouee", "satisfaite"],
     ]);
     expect(await transaction(ex => relireComparaisonStudio05(ex, auteur.id, sceau, "consultation", admise))).toEqual(sceau);
+  });
+
+  it("Comparer, aperçu : même cadre pour toutes, en mètres relatifs, sans aucune coordonnée", async () => {
+    const auteur = await compte("gd-apercu@example.com");
+    // Loin de l'origine : une coordonnée oubliée dans la réponse se verrait.
+    const decaler = (wkt: string) => wkt.replace(/(-?\d+) (-?\d+)/g, (_, x, y) => `${Number(x) + 1_200_000} ${Number(y) + 3_400_000}`);
+    const poserLoin = (nom: string, wkt: string) => poser(auteur.client, nom, decaler(wkt));
+    const etude = await poserLoin("Zone d'étude", "POLYGON((0 0,400 0,400 200,0 200,0 0))");
+    const ouest = await poserLoin("Ouest", "POLYGON((0 0,100 0,100 100,0 100,0 0),(40 40,40 60,60 60,60 40,40 40))");
+    const est = await poserLoin("Est", "POLYGON((300 0,400 0,400 100,300 100,300 0))");
+    const polygone = async (wkt: string) => (await projectionRatio(decaler(wkt))).coordinates;
+    // Deux morceaux qui se superposent, et un troisième qui dépasse la zone d'étude.
+    const v = await publierReference({ cle: "apercu", publier: false, polygones: [
+      await polygone("POLYGON((50 50,150 50,150 150,50 150,50 50))"), await polygone("POLYGON((100 50,200 50,200 150,100 150,100 50))"),
+      await polygone("POLYGON((390 90,900 90,900 110,390 110,390 90))")] });
+    const { empreinte } = (await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [v.versionId])).rows[0];
+    await pool.query(`UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1`, [v.versionId]);
+    const intention = (variantes: { id: string; revision: number }[], coucheIds = [v.coucheId]): IntentionComparaison => ({
+      format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante), profils: [], contraintes: [],
+      criteres: coucheIds.map((id, i) => ({ id: `c${i}`, intitule: "Critère", definition: definitionDeCritere({ id, empreinte }) })),
+    });
+    const lire = (zone: { id: string; revision: number }, voulue: IntentionComparaison, utilisateur = auteur.id) =>
+      transaction(ex => lireApercuVariantes(ex, utilisateur, zone, voulue));
+    const apercu = await lire(etude, intention([ouest, est]));
+    if (apercu.etat !== "dessine") throw new Error("Aperçu attendu.");
+    const [a, b] = apercu.variantes;
+    const [couche] = apercu.couches;
+    if (a?.etat !== "dessinee" || b?.etat !== "dessinee" || couche?.etat !== "dessinee") throw new Error("Contours attendus.");
+    expect([apercu.resserre, a.traces.length, b.traces.length, apercu.couchesIllisibles]).toEqual([false, 2, 1, 0]);
+    // L'emprise n'est pas déclarée ; les deux morceaux superposés ne font qu'un contour, et la découpe suit la zone d'étude.
+    expect([couche.emprise, couche.traces.length]).toEqual(["non_declaree", 2]);
+    const etendue = (traces: number[][][], axe: 0 | 1) => {
+      const valeurs = traces.flat().map(point => point[axe]!);
+      return { min: Math.min(...valeurs), max: Math.max(...valeurs) };
+    };
+    const zone = etendue(apercu.etude, 0);
+    // Centrée, à la largeur du cadre près de la marge ; l'ouest est à gauche et le sud en bas.
+    expect(zone.min + zone.max).toBeCloseTo(0, 0);
+    expect(etendue(a.traces, 0).min).toBeCloseTo(zone.min, 0);
+    expect(etendue(b.traces, 0).max).toBeCloseTo(zone.max, 0);
+    expect(etendue(a.traces, 1).min).toBeCloseTo(etendue(apercu.etude, 1).min, 0);
+    expect(etendue(couche.traces, 0).max <= zone.max + 0.5).toBe(true);
+    // La largeur rendue est celle du terrain : la variante « Ouest » mesure 1/4 de la zone d'étude.
+    const { rows: [mesure] } = await pool.query<{ m: number }>(`SELECT ST_Distance(ST_SetSRID(ST_MakePoint(ST_XMin(geom), ST_YMin(geom)), 4326)::geography,
+      ST_SetSRID(ST_MakePoint(ST_XMax(geom), ST_YMin(geom)), 4326)::geography) AS m FROM geodata_zones WHERE id = $1`, [ouest.id]);
+    expect(Math.abs(etendue(a.traces, 0).max - etendue(a.traces, 0).min - mesure!.m) < 0.5).toBe(true);
+
+    // Témoin : aucun nombre de la réponse n'est une longitude, une latitude ni une coordonnée projetée de la base.
+    const texte = JSON.stringify(apercu);
+    const { rows: points } = await pool.query<{ x: number; y: number; px: number; py: number }>(`
+      SELECT ST_X(p) AS x, ST_Y(p) AS y, ST_X(ST_Transform(p, 6933)) AS px, ST_Y(ST_Transform(p, 6933)) AS py
+        FROM (SELECT (ST_DumpPoints(geom)).geom AS p FROM geodata_zones WHERE id = ANY($1)
+              UNION ALL SELECT (ST_DumpPoints(geom)).geom FROM geodata_objets WHERE couche_id = $2) t`,
+    [[etude.id, ouest.id, est.id], v.coucheId]);
+    // Trois décimales de degré, ou un mètre dans la projection, situeraient déjà le site.
+    const coordonnees = points.flatMap(({ x, y, px, py }) => [x.toFixed(3), y.toFixed(3), px.toFixed(0), py.toFixed(0)]);
+    expect([points.length > 10, coordonnees.filter(c => texte.includes(c))]).toEqual([true, []]);
+    const plusGrand = Math.max(...[apercu.etude, a.traces, b.traces, couche.traces].flat(3).map(Math.abs));
+    expect(plusGrand <= apercu.largeurM / 2).toBe(true);
+    expect(/crs|srid|epsg|bbox|centre|origine|proj/i.test(texte)).toBe(false);
+    // Le même site déplacé en longitude rend le même dessin : la réponse ne dit pas où il se trouve.
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 5, 0) WHERE id = ANY($1)", [[etude.id, ouest.id, est.id]]);
+    const deplace = await lire(etude, intention([ouest, est], []));
+    if (deplace.etat !== "dessine") throw new Error("Aperçu attendu.");
+    expect(Math.abs(deplace.largeurM - apercu.largeurM) < 1e-3).toBe(true);
+    expect(deplace.etude.flat().every((point, i) => point.every((n, axe) => Math.abs(n - apercu.etude.flat()[i]![axe]!) < 0.5))).toBe(true);
+
+    // Petites variantes : cadre resserré, le même pour toutes. Loin du bord, la zone d'étude n'y passe pas.
+    const petites = [await poserLoin("Petite", "POLYGON((100 100,104 100,104 104,100 104,100 100))"),
+      await poserLoin("Voisine", "POLYGON((110 100,114 100,114 104,110 104,110 100))")];
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 5, 0) WHERE id = ANY($1)", [petites.map(z => z.id)]);
+    const serre = await lire(etude, intention(petites, []));
+    expect(serre.etat === "dessine" && [serre.resserre, serre.etude, serre.largeurM < 30]).toEqual([true, [], true]);
+
+    // Droits : un autre compte n'a rien ; une couche sans droit de consultation compte, sans son nom.
+    const tiers = await compte("gd-apercu-tiers@example.com");
+    expect(await lire(etude, intention([ouest, est]), tiers.id)).toEqual({ etat: "indisponible" });
+    const refusee = await publierReference({ cle: "apercu-refusee", droits: { ...TOUT, consultation: "refuse" } });
+    const { rows: [autre] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [refusee.versionId]);
+    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+      { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: refusee.coucheId, empreinte: autre.empreinte }) }] });
+    expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesIllisibles]).toEqual([[], 1]);
+
+    const etudeId = await etudeVide(auteur.client);
+    const chemin = `/studio05/api/studies/${etudeId}/versions/1`;
+    const reponse = await auteur.client.get(`${chemin}/apercu-variantes`).expect(200);
+    expect([reponse.body, reponse.headers["cache-control"]]).toEqual([{ etat: "indisponible" }, "private, no-store"]);
+    await tiers.client.get(`${chemin}/apercu-variantes`).expect(404);
+    await request(app).get(`${chemin}/apercu-variantes`).expect(401);
+    const { text: exporte } = await auteur.client.get(`${chemin}/export`).expect(200);
+    expect(/apercu|traces/i.test(exporte)).toBe(false);
+
+    // Révisions : seule la géométrie courante d'une zone est conservée.
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id = $1", [ouest.id]);
+    const revisee = await lire(etude, intention([ouest, est], []));
+    expect(revisee.etat === "dessine" && revisee.variantes.map(z => z.etat)).toEqual(["non_conservee", "dessinee"]);
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id = $1", [etude.id]);
+    expect(await lire(etude, intention([est], []))).toEqual({ etat: "indisponible", motif: "zone_etude_non_conservee" });
   });
 
   it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import type { ComparaisonEvaluee, IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
+import type { ApercuVariantes, ComparaisonEvaluee, IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
+import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
 import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
@@ -227,15 +228,18 @@ function seuilsDe(contraintes: IntentionComparaison["contraintes"]): ReadonlyMap
 /** Mesures qui écartent la variante ou suspendent son classement : la carte les montre sans déplier la section. */
 function mesuresDecisives(
   analyse: VarianteEvaluee | undefined, seuils: ReadonlyMap<string, SeuilDeclare>, couches: readonly CoucheMesurable[],
-): string[] {
+): ReactNode[] {
   const controles: readonly ContrainteEvaluee[] = analyse?.contraintes ?? [];
   const decisif = analyse?.etat === "ecartee" ? "echouee" : "non_evaluee";
   return controles.flatMap((controle, index) => {
     const declare = seuils.get(controle.contrainteId);
     if (!declare || controle.etat !== decisif || !("valeur" in controle)) return [];
     const nom = coucheDe(declare.definition, couches)?.titre ?? texte(M.contraintes.sansTitre, entier.format(index + 1));
-    return [M.contraintes.mesures[declare.comparateur].replace("{1}", `${formatDe(controle).format.format(controle.valeur)} ${controle.unite}`)
-      .replace("{2}", nombre.format(declare.seuil)).replace("{0}", () => nom)];
+    // Le seuil est un texte à part : noyé dans la ligne, il ne serait pas traduit.
+    return [<>
+      <span translate="no">{nom} : {formatDe(controle).format.format(controle.valeur)} {controle.unite}</span>,{" "}
+      <span>{texte(M.contraintes.bornes[declare.comparateur], nombre.format(declare.seuil))}</span>
+    </>];
   });
 }
 
@@ -247,8 +251,9 @@ function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[
   return String(courante.revision) === zone.revision ? null : "revisee";
 }
 
-function Cartes({ colonnes, profil, choisies, zones, reprise, seuils, couches }: {
+function Cartes({ colonnes, profil, choisies, zones, reprise, seuils, couches, apercu }: {
   colonnes: Colonne[];
+  apercu: ApercuVariantes | null;
   seuils: ReadonlyMap<string, SeuilDeclare>;
   couches: readonly CoucheMesurable[];
   profil: ProfilEvalue | undefined;
@@ -265,6 +270,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, seuils, couches }:
 
   return <>
   {enAttente && <p>{enAttente}</p>}
+  {apercu?.etat === "dessine" && apercu.variantes.some(({ etat }) => etat === "dessinee") && <LegendeApercu apercu={apercu} />}
   <div className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
     {colonnes.map(colonne => {
       const { analyse, emplacement, scenario } = colonne;
@@ -275,7 +281,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, seuils, couches }:
       const changement = motif === "revision_incompatible" ? null : changementDepuis(scenario, zones);
       return (
         <article className="as-comparaison-carte" key={cleReference(scenario)}>
-          <div className="as-comparaison-figure"><Icon name="cube" size={24} /><span>{M.apercuIndisponible}</span></div>
+          <ApercuVariante apercu={apercu} scenario={scenario} nom={analyse?.titre ?? texte(M.variante, emplacement)} />
           <div className="as-comparaison-corps">
             <h2>
               {analyse?.titre && <span className="as-comparaison-lettre" aria-hidden="true">{emplacement}</span>}
@@ -374,8 +380,10 @@ function lireContraintes(
 }
 
 export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer, enregistrerSaisie,
-  zoneEtude, sources, relireSources, refus, mesuresManquantes, adresseCadrer }: {
+  zoneEtude, sources, relireSources, refus, mesuresManquantes, adresseCadrer, apercu }: {
   lecture: EtatLectureComparaison;
+  /** Géométries de la révision lue, dans un cadre commun ; `null` si elles ne sont pas lisibles. */
+  apercu: ApercuVariantes | null;
   historique?: boolean;
   /** Révision relue quand elle diffère de celle du brouillon ouvert. */
   revisionLue?: number;
@@ -461,7 +469,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       {lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
       {lecture.etat === "erreur" && <p role="alert">{M.erreurLecture}</p>}
       {visible && <>
-        <Cartes colonnes={colonnes} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)}
+        <Cartes colonnes={colonnes} apercu={apercu} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)}
           reprise={actuelles && !historique && <button type="button" className="as-comparaison-reprise"
             disabled={enregistrement.occupe || enregistrement.bloque}
             onClick={() => enregistrerSaisie({ ...courante, variantes: actuelles.variantes })}>

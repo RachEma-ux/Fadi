@@ -16,6 +16,7 @@ import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./Pe
 import { ComparerEtude } from "./ComparerEtude";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
+import { useApercuVariantes } from "./apercu-variantes";
 import { useComparaisonRevision } from "./comparaison-client";
 import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe, type MesureRefusee } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
@@ -177,6 +178,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
+  const apercuVariantes = useApercuVariantes(versionLiee,
+    lectureComparaison.etat === "scellee" && lectureComparaison.sceau.intention.variantes.length > 0);
   const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(null);
   const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
   const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
@@ -627,6 +630,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         {onglet === "comparer" && (
           <ComparerEtude
             lecture={lectureComparaison}
+            apercu={apercuVariantes}
             historique={versionLiee?.historique}
             revisionLue={versionLiee && versionLiee.revision !== revision ? versionLiee.revision : undefined}
             saisie={saisieCriteres}

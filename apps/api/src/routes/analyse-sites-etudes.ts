@@ -7,6 +7,7 @@ import {
   selectionDuContexteStudio05,
   SelectionContexteStudio05Schema,
   SiteContextSchema,
+  type ApercuVariantes,
   type ConfigurationStudio05,
   type IntentionComparaison,
   type RevisionEtude,
@@ -21,7 +22,8 @@ import {
   scellerComparaisonStudio05,
   type SceauComparaisonStudio05,
 } from "../lib/studio05-comparaison.js";
-import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
+import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
+import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -331,6 +333,57 @@ studio05Router.post("/", async (req, res) => {
   repondreEcriture(res, resultat);
 });
 
+/** Révision relue avec les droits courants du compte : contexte, sources et comparaison. `null` : la dernière. */
+async function lireRevision(
+  ex: Executeur, utilisateur: string, id: string, revision: number | null, usage: "consultation" | "export",
+) {
+  const [ligne] = await requete<RevisionStockee>(`
+    SELECT e.id, v.revision, v.configuration,
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
+          FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
+      ), '[]'::jsonb) AS sources
+      FROM studio05_etudes e
+      JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
+  [id, utilisateur, revision], ex);
+  if (!ligne) return { statut: 404 as const };
+  let stockee: ReturnType<typeof lireConfigurationStockee>;
+  try {
+    stockee = lireConfigurationStockee(ligne.configuration);
+  } catch {
+    return { statut: 422 as const, code: "invalid_stored_configuration" as const };
+  }
+  const configuration = stockee.configuration;
+  if (!declarationsResolues({ configuration, sources: ligne.sources })
+    || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
+    return { statut: 422 as const, code: "source_reference_unavailable" as const };
+  }
+  const selection = selectionDeConfiguration(configuration);
+  if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
+    if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
+    return {
+      statut: 200 as const,
+      ligne: {
+        ...ligne,
+        configuration: configurationSansContexte(configuration),
+        contexteIndisponible: true,
+        ...(stockee.comparaison !== null
+          ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
+          : {}),
+      },
+    };
+  }
+  const projectionComparaison = stockee.comparaison === null
+    ? {}
+    : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
+  // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
+  const configurationLue = usage === "export" && configuration.contexteSite
+    ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
+    : configuration;
+  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison } };
+}
+
 async function lireEtude(
   res: Response,
   utilisateur: string,
@@ -342,53 +395,7 @@ async function lireEtude(
   const demandee = version === undefined ? null : revisionChemin.safeParse(version);
   if (demandee && !demandee.success) return introuvable(res);
   const revision = demandee?.success ? demandee.data : null;
-  const lecture = await transaction(async ex => {
-    const [ligne] = await requete<RevisionStockee>(`
-      SELECT e.id, v.revision, v.configuration,
-        COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
-            FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
-        ), '[]'::jsonb) AS sources
-        FROM studio05_etudes e
-        JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
-       WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
-    [id, utilisateur, revision], ex);
-    if (!ligne) return { statut: 404 as const };
-    let stockee: ReturnType<typeof lireConfigurationStockee>;
-    try {
-      stockee = lireConfigurationStockee(ligne.configuration);
-    } catch {
-      return { statut: 422 as const, code: "invalid_stored_configuration" as const };
-    }
-    const configuration = stockee.configuration;
-    if (!declarationsResolues({ configuration, sources: ligne.sources })
-      || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
-      return { statut: 422 as const, code: "source_reference_unavailable" as const };
-    }
-    const selection = selectionDeConfiguration(configuration);
-    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
-      if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
-      return {
-        statut: 200 as const,
-        ligne: {
-          ...ligne,
-          configuration: configurationSansContexte(configuration),
-          contexteIndisponible: true,
-          ...(stockee.comparaison !== null
-            ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
-            : {}),
-        },
-      };
-    }
-    const projectionComparaison = stockee.comparaison === null
-      ? {}
-      : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
-    // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
-    const configurationLue = usage === "export" && configuration.contexteSite
-      ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
-      : configuration;
-    return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison } };
-  });
+  const lecture = await transaction(ex => lireRevision(ex, utilisateur, id, revision, usage));
   if (lecture.statut === 404) return introuvable(res);
   if (lecture.statut === 422) {
     if (lecture.code === "invalid_stored_configuration") {
@@ -404,6 +411,25 @@ studio05Router.get("/:id", async (req, res) => {
 });
 studio05Router.get("/:id/versions/:revision", async (req, res) => {
   await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "consultation");
+});
+/**
+ * Aperçu géométrique des variantes, avec les droits exacts de la comparaison. Réponse à part : ni la révision, ni son
+ * export, ni une publication ne le portent.
+ */
+studio05Router.get("/:id/versions/:revision/apercu-variantes", async (req, res) => {
+  const { id } = req.params;
+  const revision = revisionChemin.safeParse(req.params.revision);
+  if (!idValide(id) || !revision.success) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const apercu = await transaction<ApercuVariantes | null>(async ex => {
+    const lecture = await lireRevision(ex, utilisateur, id, revision.data, "consultation");
+    if (lecture.statut === 404) return null;
+    const comparaison = lecture.statut === 200 && "comparaison" in lecture.ligne ? lecture.ligne.comparaison : undefined;
+    if (lecture.statut !== 200 || !comparaison || !("format" in comparaison)) return { etat: "indisponible" };
+    return lireApercuVariantes(ex, utilisateur, zoneEtudeStudio05(lecture.ligne.configuration), comparaison.intention);
+  });
+  if (!apercu) return introuvable(res);
+  res.json(apercu);
 });
 studio05Router.get("/:id/versions/:revision/export", async (req, res) => {
   await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "export");

@@ -4,7 +4,7 @@
 
 À l’intégration, ce lot touche les mêmes fichiers qu’ASP-L11 : `messages.ts`, `AnalyseSites.tsx`, `PersistanceEtude.tsx`, `independance.test.ts` et `en.json`. Garder les deux ajouts.
 
-Les variantes, les couches et les mesures passent par `variantes-client.ts` et `VariantesEtude.tsx`.
+Les variantes, les couches et les mesures passent par `variantes-client.ts` et `VariantesEtude.tsx`. L’aperçu des cartes passe par `apercu-variantes.ts` et `ApercuVariante.tsx`.
 
 La méthode `emprise-couche-sur-variante/1` est admise ([décision](ADMISSION.md)) : modifier son calcul ou sa définition demande une révision 2. Les contraintes dures (`ContraintesDures.tsx`, `contrainte-variante.ts`) attendent leur propre décision : ajouter `seuil-emprise-couche-sur-variante/1` à `METHODES_ADMISES`, après relecture, et figer sa définition par un essai.
 

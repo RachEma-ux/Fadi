@@ -529,6 +529,8 @@ try {
         }
       }
       if (requete.method() === "PUT" && path === chemin) return route.fulfill({ json: { id, revision: 3 } });
+      // Étude sans zone d'étude : le serveur n'a aucun contour à rendre.
+      if (requete.method() === "GET" && path === version(2) + "/apercu-variantes") return route.fulfill({ json: { etat: "indisponible" } });
       inattendus.push(`${requete.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found", message: "Ressource introuvable." } });
     });
@@ -904,6 +906,17 @@ try {
       }));
       return { format: "studio.comparison-seal/1", intention, preuves, evaluation: evaluerComparaison(intention, preuves) };
     };
+    // Aperçu : géométries fictives, en mètres relatifs au centre du cadre, comme au serveur.
+    const rectangle = (x, y, l, h) => [[[x, y], [x + l, y], [x + l, y + h], [x, y + h], [x, y]]];
+    const contours = new Map([["z-ouest", rectangle(-140, -50, 100, 80)], ["z-est", rectangle(40, -40, 90, 80)], ["z-sud", rectangle(-60, -84, 70, 40)]]);
+    let couchesApercu = [{ etat: "dessinee", titre: "Couche d’exemple", libelle: "v2, 2025", emprise: "entiere", traces: rectangle(-60, -20, 130, 60) }];
+    const dessinerApercu = ({ comparaison }) => ({
+      etat: "dessine", largeurM: 400, resserre: false, etude: rectangle(-150, -90, 300, 180), couches: couchesApercu, couchesIllisibles: 0,
+      variantes: comparaison.intention.variantes.map(({ scenario }) => {
+        const conservee = zones.some(z => z.id === scenario.id && String(z.revision) === scenario.revision);
+        return conservee ? { scenario, etat: "dessinee", traces: contours.get(scenario.id) } : { scenario, etat: "non_conservee" };
+      }),
+    });
     await servicesDeRecette(variantesPage);
     const repondre = (chemin, corps) => variantesPage.route(url => url.pathname === chemin, route => route.fulfill({ json: corps() }));
     await repondre("/geodata/api/zones", () => ({ zones }));
@@ -915,6 +928,7 @@ try {
       const [id, , revision, action] = new URL(requete.url()).pathname.split("/").slice(4);
       const tete = cle => etudes.get(cle).at(-1);
       if (!id) return route.fulfill({ json: { studies: [...etudes.keys()].map(cle => ({ id: cle, revision: tete(cle).revision, nom: tete(cle).configuration.cadre.nom })) } });
+      if (action === "apercu-variantes") return route.fulfill({ json: dessinerApercu(etudes.get(id)[Number(revision) - 1]) });
       if (action === "mesures-variantes") {
         const { entrees } = requete.postDataJSON();
         envois.push({ mesure: entrees, revision: Number(revision) });
@@ -1157,6 +1171,20 @@ try {
     await sansDebord();
     await photos("18-variante-ecartee");
 
+    // Aperçu : même cadre pour toutes les cartes, et une description pour qui ne voit pas le dessin.
+    const legende = cartes.locator("xpath=..").getByRole("list", { name: "Légende des aperçus", exact: true });
+    assert.equal(await cartes.getByRole("img").count(), 3);
+    assert.deepEqual(await cartes.locator(".as-apercu > svg").evaluateAll(e => [...new Set(e.map(x => x.getAttribute("viewBox")))]), ["0 0 400 210"]);
+    assert.deepEqual(await legende.locator("li").allTextContents(), ["Variante", "Zone d’étude", "Couche d’exemple · v2, 2025"]);
+    // La barre d'échelle est à l'échelle du dessin : 100 m valent le quart du cadre de 400 m.
+    const parts = await cartes.locator(".as-apercu").evaluateAll(figures => figures.map(f =>
+      Math.round(1000 * f.querySelector(".as-apercu-echelle i").getBoundingClientRect().width / f.querySelector("svg").getBoundingClientRect().width)));
+    assert.deepEqual(parts, [250, 250, 250]);
+    const image = carte("Implantation d’exemple ouest").getByRole("img", { name: "Aperçu de Implantation d’exemple ouest, nord en haut.", exact: true });
+    const description = await image.evaluate(e => document.getElementById(e.getAttribute("aria-describedby")).textContent.replace(/\s/g, " "));
+    assert.equal(description, "La variante mesure environ 100 m d’ouest en est et 80 m du sud au nord. Elle est à l’ouest du cadre.");
+    couchesApercu = [couchesApercu[0], { etat: "trop_detaillee", titre: "Seconde couche d’exemple", libelle: "v1, 2024" }];
+
     // Trop proche du seuil : ni écartée ni validée, et son classement reste suspendu.
     const reprendre = async (nouveau, revision, ...lues) => {
       for (const [id, valeur] of lues) valeurs.set(id, valeur);
@@ -1170,6 +1198,7 @@ try {
     assert.deepEqual(await lignesDe("Implantation d’exemple est"),
       ["Admissibilité : Non évaluée", "Une contrainte dure reste non évaluée.", "Couche d’exemple : 30,52 %, au plus 30,5 %"]);
     await deplierContrainte();
+    await panneau.getByText("Trop détaillée pour l’aperçu : couche non dessinée.", { exact: true }).waitFor();
     await contraintes.getByText("La mesure est trop proche du seuil pour trancher.", { exact: true }).waitFor();
     await sansDebord();
     await photos("19-trop-proche-du-seuil");
@@ -1187,7 +1216,7 @@ try {
     await contraintes.getByRole("button", { name: "Rétablir cette contrainte", exact: true }).click();
     await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
     zones[1] = zoneGeoData("z-ouest", 4, "Implantation d’exemple ouest");
-    console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus, zone révisée et contraintes dures vérifiés.");
+    console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus, zone révisée, contraintes dures et aperçu vérifiés.");
 
     // Même écran en anglais, sans texte d'interface resté en français.
     await variantesPage.evaluate(() => localStorage.setItem("fadi.langue", "en"));
@@ -1202,14 +1231,19 @@ try {
     await panneau.getByRole("button", { name: "Compare with the current area", exact: true }).waitFor();
     await criteres.getByText("Measurement, optional", { exact: true }).waitFor();
     await panneau.getByText("Ruled out by a constraint", { exact: true }).waitFor();
+    // La zone « ouest » est passée à la révision 4 : son ancien contour n'est plus dessiné, les autres restent.
+    await panneau.getByText("The outline of revision 3 is not kept.", { exact: true }).waitFor();
+    await cartes.getByRole("img", { name: "Preview of Implantation d’exemple est, north at the top.", exact: true }).waitFor();
+    assert.equal(await cartes.getByRole("img").count(), 2);
     await deplierContrainte();
     await contraintes.getByText("Not met. This variant is ruled out.", { exact: true }).waitFor();
+    await exact(cartes.locator("p"), "Couche d’exemple : 60.00 %, up to 30 %");
     const interfaceAnglaise = await panneau.evaluate(element => {
       const copie = element.cloneNode(true);
       for (const donnee of copie.querySelectorAll('[translate="no"]')) donnee.remove();
       return copie.textContent;
     });
-    assert.doesNotMatch(interfaceAnglaise, /variantes? |mesures? |précision|égalité|révision|repère|poids|contrainte|seuil/i);
+    assert.doesNotMatch(interfaceAnglaise, /variantes? |mesures? |précision|égalité|révision|repère|poids|contrainte|seuil|au plus|au moins/i);
     if (OUT) for (const width of [1280, 390]) await photo(variantesPage, "15-anglais", "en", width);
   } finally {
     await variantesPage.close();

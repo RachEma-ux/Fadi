@@ -399,7 +399,7 @@ export const MComparaison = {
     corriger: "Corrigez les contraintes signalées avant d’enregistrer.",
     inchange: "Aucune modification des contraintes.",
     seuils: { "<=": "Au plus {0} %", ">=": "Au moins {0} %" },
-    mesures: { "<=": "{0} : {1}, au plus {2} %", ">=": "{0} : {1}, au moins {2} %" },
+    bornes: { "<=": "au plus {0} %", ">=": "au moins {0} %" },
     erreurs: {
       couche: "Choisissez une couche, ou retirez cette contrainte.",
       condition: "Choisissez « Au plus » ou « Au moins ».",
@@ -450,6 +450,42 @@ export const MComparaison = {
   contraintesSansObjet: "Contraintes dures : sans objet",
   admissibiliteNonEvaluee: "Admissibilité : Non évaluée",
   apercuIndisponible: "Aperçu géométrique indisponible.",
+  apercu: {
+    legende: "Légende des aperçus",
+    variante: "Variante",
+    zoneEtude: "Zone d’étude",
+    aucunObjet: "Aucun objet dans ce cadre.",
+    emprise: {
+      partielle: "La source ne renseigne pas toute la zone d’étude : un vide ne prouve pas une absence.",
+      non_declaree: "Emprise couverte non déclarée : un vide ne prouve pas une absence."
+    },
+    absente: {
+      trop_detaillee: "Trop détaillée pour l’aperçu : couche non dessinée.",
+      non_mesurable: "Géométrie non mesurable : couche non dessinée.",
+      au_dela: "Couche non dessinée : trois couches au plus."
+    },
+    illisibles: "Couches non lisibles avec vos droits : {0}",
+    resserre: "Cadre resserré sur les variantes, le même pour toutes.",
+    contourNonConserve: "Le contour de la révision {0} n’est pas conservé.",
+    motifs: {
+      zone_etude_non_conservee: "Zone d’étude révisée depuis : son ancien contour n’est pas conservé.",
+      trop_etendue: "Zone d’étude trop étendue pour une seule échelle."
+    },
+    nord: "N",
+    titre: "Aperçu de {0}, nord en haut.",
+    dimensions: "La variante mesure environ {0} d’ouest en est et {1} du sud au nord.",
+    positions: {
+      centre: "Elle est au centre du cadre.",
+      nord: "Elle est au nord du cadre.",
+      sud: "Elle est au sud du cadre.",
+      est: "Elle est à l’est du cadre.",
+      ouest: "Elle est à l’ouest du cadre.",
+      "nord-est": "Elle est au nord-est du cadre.",
+      "nord-ouest": "Elle est au nord-ouest du cadre.",
+      "sud-est": "Elle est au sud-est du cadre.",
+      "sud-ouest": "Elle est au sud-ouest du cadre."
+    }
+  },
   chargement: "Lecture de la comparaison en cours.",
   erreurLecture: "La comparaison de cette révision n’a pas pu être lue.",
   score: "Score : {0}",

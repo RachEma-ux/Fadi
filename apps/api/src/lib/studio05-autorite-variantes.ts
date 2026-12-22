@@ -38,7 +38,7 @@ const enReference = ({ id, revision }: Zone): RevisionEtude => ({ id, revision: 
 const sha256 = (valeur: unknown) => createHash("sha256").update(JSON.stringify(valeur)).digest("hex");
 
 /** Zone d'étude de la révision, commune aux variantes ; `null` sans contexte natif. */
-function zoneEtude(configuration: ContexteComparaisonStudio05["configuration"]): Zone | null {
+export function zoneEtudeStudio05(configuration: ContexteComparaisonStudio05["configuration"]): Zone | null {
   const perimetres = "contexteSite" in configuration ? configuration.contexteSite?.perimetres ?? [] : [];
   const zone = perimetres.find(p => p.role === "zone-etude")?.geometrie;
   const revision = Number(zone?.revision);
@@ -120,7 +120,7 @@ async function capturer(
 ): Promise<PreuvesComparaison> {
   const espace = await espacePersonnel(ex, utilisateur);
   if (!espace) return [];
-  const perimetre = zoneEtude(contexte.configuration);
+  const perimetre = zoneEtudeStudio05(contexte.configuration);
   const preuves: PreuvesComparaison = [];
   for (const choix of intention.variantes) {
     const [zone] = await requete<Zone & { nom: string }>(
