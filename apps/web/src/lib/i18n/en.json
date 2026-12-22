@@ -21953,5 +21953,17 @@
   "{0} étages IFC dont les objets arrivent sans niveau": "{0} IFC storeys whose objects arrive without a level",
   "Murs, dalles et poteaux de Studio : aucun": "Studio walls, slabs and columns: none",
   "{0} import IFC laissé groupé": "{0} IFC import left grouped",
-  "{0} imports IFC laissés groupés": "{0} IFC imports left grouped"
+  "{0} imports IFC laissés groupés": "{0} IFC imports left grouped",
+"{0} : étiré sur {1}, pas recalculé : aucune de ses formules ne lit une option {2}.": "{0}: stretched along {1}, not recalculated: none of its formulas reads a {2} option.",
+"{0} : étiré, pas recalculé, car l'échelle n'est pas dans ses axes.": "{0}: stretched, not recalculated, because the scale is not along its axes.",
+"{0} : contient des composants dynamiques, étirés avec lui et pas recalculés.": "{0}: contains dynamic components, stretched with it and not recalculated.",
+"Opération impossible : {0} : « {1} » n'admet pas {2} : valeurs possibles {3}.": "Operation not possible: {0}: “{1}” does not accept {2}: possible values {3}.",
+"Taille affichée reprise : {0}.": "Displayed size applied: {0}.",
+"Composants dynamiques emboîtés sur plus de {0} niveaux : rien n'a été modifié.": "Dynamic components nested more than {0} levels deep: nothing was changed.",
+"Plus de {0} redessins pour un seul geste : rien n'a été modifié.": "More than {0} redraws for a single action: nothing was changed.",
+"Un composant se contient lui-même ({0}) : rien n'a été modifié.": "A component contains itself ({0}): nothing was changed.",
+"étiré sur {0}, pas recalculé : aucune de ses formules ne lit une option {1}.": "stretched along {0}, not recalculated: none of its formulas reads a {1} option.",
+"étiré, pas recalculé, car l'échelle n'est pas dans ses axes.": "stretched, not recalculated, because the scale is not along its axes.",
+"contient des composants dynamiques, étirés avec lui et pas recalculés.": "contains dynamic components, stretched with it and not recalculated.",
+"« {0} » n'admet pas {1} : valeurs possibles {2}.": "“{0}” does not accept {1}: possible values {2}."
 }

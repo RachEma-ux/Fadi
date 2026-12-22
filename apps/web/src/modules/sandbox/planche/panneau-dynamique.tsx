@@ -6,7 +6,7 @@
  * (SET / ALTER, déclenchée par l'outil Interagir — phase 1, lot 1). Chaque changement est une opération de la Planche
  * (Annuler). Aucun code : des formules.
  */
-import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, choixOptionGroupe, contexteFormule, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
+import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, choixOptionGroupe, contexteFormule, estAvisDynamique, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nomDynamique, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
 import { positionOptionDynamique } from "@parcours/sandbox-planche-model";
 import { grapheFormulesDynamiques } from "@parcours/sandbox-planche-model";
 import { ChampFormuleDynamique,GrapheFormules } from "./aide-formule-dynamique";
@@ -17,6 +17,7 @@ import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DYNAMIQUE, type Disponibilite, type IdCommandeDynamique } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { phraseDynamique } from "./note-dynamique";
 import { enGras, lireLongueurUnite } from "./panneau-accrochage";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -125,7 +126,20 @@ function BarreDynamique({ executer, disponibilite, composants }: { executer: (id
   );
 }
 
-function ListeErreurs({ erreurs }: { erreurs: readonly ErreurDynamique[] }) {
+function ListeErreurs({ erreurs: toutes }: { erreurs: readonly ErreurDynamique[] }) {
+  const erreurs = toutes.filter((e) => !estAvisDynamique(e));
+  const avis = toutes.filter(estAvisDynamique);
+  return <>
+    {avis.length > 0 && <div role="status" data-planche-dynamique-avis>
+      <h4>{t("planche.dynamique.avis")}</h4>
+      <ul className="planche-dynamique-avis">
+        {avis.map((e, i) => <li key={i} data-planche-dynamique-avis-cle={e.cle}><strong translate="no">{e.ou}</strong> : {phraseDynamique(e, true)}</li>)}
+      </ul>
+    </div>}
+    <ListeRefus erreurs={erreurs} />
+  </>;
+}
+function ListeRefus({ erreurs }: { erreurs: readonly ErreurDynamique[] }) {
   if (erreurs.length === 0) return null;
   return (
     <div role="alert" data-planche-dynamique-erreurs>
@@ -255,7 +269,7 @@ function PanneauDynamiqueSeul({
   const formule = useMemo(()=>{
     if(!def||!dyn)return null;
     const objets=objetsPilotables(modele,def.id);
-    const objetsFormule=objets.map(o=>({id:o.id,nom:o.nom??modele.definitions[o.definition]?.nom??o.id}));
+    const objetsFormule=objets.map(o=>({id:o.id,nom:o.nom??(modele.definitions[o.definition]?nomDynamique(modele.definitions[o.definition]!):o.id)}));
     const projet=saisieDuProjet(modele).parametres??{};
     const contexteCompletion={parametres:[...dyn.parametres.map(p=>p.nom),"Nom","Balise"],projet:Object.keys(projet),objets:objetsFormule.map(o=>o.nom)};
     const graphe=grapheFormulesDynamiques({parametres:dyn.parametres,regles:dyn.regles,objets:objetsFormule,projet:contexteCompletion.projet});
@@ -286,7 +300,8 @@ function PanneauDynamiqueSeul({
   };
   const nomObjet = (id: Id): string => {
     const o = objets.find((x) => x.id === id);
-    return o ? `${o.nom ?? modele.definitions[o.definition]?.nom ?? id} (${id})` : id;
+    const d = o ? modele.definitions[o.definition] : undefined;
+    return o ? `${o.nom ?? (d ? nomDynamique(d) : id)} (${id})` : id;
   };
   const instances = nombreInstances(modele, def.id);
   const majParametre = (i: number, p: ParametreDynamique | null) => onDefinir({ ...dyn, parametres: p ? dyn.parametres.map((x, k) => (k === i ? p : x)) : dyn.parametres.filter((_, k) => k !== i) });
@@ -329,7 +344,7 @@ function PanneauDynamiqueSeul({
           ))}
         </div>
       )}
-      <GrapheFormules graphe={graphe} erreurs={erreurs} />
+      <GrapheFormules graphe={graphe} erreurs={erreurs.filter((e) => !estAvisDynamique(e))} />
       <ListeErreurs erreurs={erreurs} />
       <details className="planche-dynamique-bloc" data-planche-dynamique-parametres>
         <summary>{t("planche.dynamique.parametres")} ({dyn.parametres.length})</summary>

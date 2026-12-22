@@ -2873,6 +2873,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-0, composants dynamiques recalculés à leur nouvelle longueur — outil Échelle, taille reprise d'un ancien dessin, téléphone et anglais (apps/web/e2e/planche-dynamique-longueur.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-longueur node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-dynamique-longueur/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

@@ -1,5 +1,5 @@
 import { ecrireRacineEtAnnotations, newell, nombreOccurrences, rendreUnique, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
-import { boiteDefinition, contexteFormule, definirDynamique, estComposantDynamique, evaluerParametres, type ErreurDynamique } from "./composants-dynamiques.js";
+import { boiteDefinition, contexteFormule, definirDynamique, estAvisDynamique, estComposantDynamique, evaluerParametres, type ErreurDynamique } from "./composants-dynamiques.js";
 import { cross,dot,len,normalize,sub,v3,type Vec3 } from "./vecteur.js";
 
 /** Boucle extérieure et repère de pose, en unités natives de la Planche. */
@@ -112,7 +112,11 @@ export function definirPoseDynamique(m:Modele,id:Id,cible:CibleAjustementDynamiq
     if(entree.option?.choix&&!entree.option.choix.some(c=>egal(Number(c.valeur),n)))return {ok:false,raison:"dimension"};
   }
   const sorti=definirDynamique(unique,definition,nouveau);
-  if(sorti.erreurs.length)return {ok:false,raison:"regle",erreurs:sorti.erreurs};
+  const refusees=sorti.erreurs.filter(e=>!estAvisDynamique(e));
+  if(refusees.length)return {ok:false,raison:"regle",erreurs:refusees};
+  // (DC-0) Une taille affichée reprise ramène l'échelle de son axe à 1 : c'est l'échelle après redessin qui compte.
+  const M2=sorti.modele.racine.occurrences[id]!.transformation;
+  const echellesApres=[len(colonne(M2,0)),len(colonne(M2,1)),len(colonne(M2,2))] as const;
   const boite=boiteDefinition(sorti.modele,definition);
   if(!boite)return {ok:false,raison:"geometrie"};
   const longueurs=sub(boite.max,boite.min);
@@ -125,15 +129,15 @@ export function definirPoseDynamique(m:Modele,id:Id,cible:CibleAjustementDynamiq
     if(nouveau.regles.some(r=>r.attribut===nom))return egal(longueur,mesure)?1:null;
     return mesure/longueur;
   };
-  const ex=sx("x",cleX,echelles[0]),ey=sx("y",cleY,echelles[1]);
+  const ex=sx("x",cleX,echellesApres[0]),ey=sx("y",cleY,echellesApres[1]);
   if(ex===null||ey===null)return {ok:false,raison:"dimension"};
-  const X=mult(cadre.x,ex),Y=mult(cadre.y,ey),Z=mult(cadre.z,echelles[2]);
+  const X=mult(cadre.x,ex),Y=mult(cadre.y,ey),Z=mult(cadre.z,echellesApres[2]);
   const decalage=cible.type==="face"
     ?add(add(mult(X,boite.min.x),mult(Y,boite.min.y)),mult(Z,boite.min.z))
     :mult(X,boite.min.x);
   const t=sub(cadre.origine,decalage);
   const transformation=[X.x,Y.x,Z.x,t.x,X.y,Y.y,Z.y,t.y,X.z,Y.z,Z.z,t.z,0,0,0,1];
-  if(!transformation.every(Number.isFinite)||ex*ey*echelles[2]<=1e-12)return {ok:false,raison:"geometrie"};
+  if(!transformation.every(Number.isFinite)||ex*ey*echellesApres[2]<=1e-12)return {ok:false,raison:"geometrie"};
   const fini=ecrireRacineEtAnnotations(sorti.modele,occurrences=>{
     const v=occurrences.get(id)!;
     occurrences.set(id,{...v,transformation});
