@@ -20,11 +20,18 @@ const TYPES: Readonly<Record<FormatNomenclature, string>> = {
 };
 const EXTENSIONS: Readonly<Record<FormatNomenclature, string>> = { csv: "csv", html: "html", markdown: "md" };
 
-/** F11 · fichier d'une nomenclature : mêmes lignes et mêmes nombres dans les trois formats. */
+/** F11 · fichier d'une nomenclature : mêmes lignes et mêmes nombres dans les trois formats (les occurrences d'un composant :
+ * clés de chemin au CSV, noms en HTML et en Markdown). */
 export function fichierNomenclature(format: FormatNomenclature, tableau: TableauExport, onglet: string): { contenu: string; nom: string; type: string } {
   const contenu = format === "csv" ? csvNomenclature(tableau.entetes, [...tableau.lignes, ...(tableau.total ? [tableau.total] : [])])
     : format === "html" ? tableauHtml(tableau) : tableauMarkdown(tableau);
   return { contenu, nom: `${onglet}.${EXTENSIONS[format]}`, type: TYPES[format] };
+}
+/** Occurrences d'une ligne dans un document lu (HTML, Markdown) : les noms affichés à l'écran, les identiques comptés. */
+export function nomsOccurrences(occurrences: readonly { readonly nom: string }[]): string {
+  const parNom = new Map<string, number>();
+  for (const o of occurrences) parNom.set(o.nom, (parNom.get(o.nom) ?? 0) + 1);
+  return [...parNom].map(([nom, n]) => n > 1 ? `${nom} × ${n}` : nom).join(", ");
 }
 const ordre = new Intl.Collator(LANGUE_INTERFACE === "fr" ? "fr" : "en", { numeric: true, sensitivity: "base" });
 const groupement = (v: string): GrouperComposantsMetre => v.startsWith("attr:")
@@ -68,7 +75,9 @@ export function PanneauNomenclatures({ onglet, modele, portee, selection, chemin
   const exporte = (format: FormatNomenclature) => {
     const data = onglet === "matieres"
       ? matieres.map((l) => [nomMat(l),fmtCsv.format(l.surface),l.faces.length,l.objets.length])
-      : composants.map((l) => [valeurComp(l),l.occurrences.length,l.definitions.length,l.occurrences.map((o) => cleOccurrenceMetre(o.chemin)).join(" | ")]);
+      : composants.map((l) => [valeurComp(l),l.occurrences.length,l.definitions.length,
+        // Le CSV garde ses clés de chemin ; un document fait pour être lu porte les noms.
+        format === "csv" ? l.occurrences.map((o) => cleOccurrenceMetre(o.chemin)).join(" | ") : nomsOccurrences(l.occurrences)]);
     const total = onglet === "matieres"
       ? [t("planche.metres.total"),fmtCsv.format(surfaceTotale),facesTotales,objetsTotaux]
       : [t("planche.metres.total"),occurrencesTotales,definitionsTotales,""];
