@@ -68,11 +68,12 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
 
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
-  const corps = { nom, modele, versionBase, operations };
-  const local = lireEnregistrementPlanche(JSON.parse(JSON.stringify(corps)));
+  // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).
+  const texte = JSON.stringify({ nom, modele, versionBase, operations });
+  const local = lireEnregistrementPlanche(JSON.parse(texte));
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
   // Pesé avant l'envoi : un dessin que le serveur refusera pour sa taille ne monte pas à chaque enregistrement.
-  const envoi = new Blob([JSON.stringify(corps)], { type: "application/json" });
+  const envoi = new Blob([texte], { type: "application/json" });
   const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets: envoi.size, limite: BORNES_PLANCHE_SERVEUR.octets };
   if (envoi.size > BORNES_PLANCHE_SERVEUR.octets) return tropLourd;
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: envoi });
