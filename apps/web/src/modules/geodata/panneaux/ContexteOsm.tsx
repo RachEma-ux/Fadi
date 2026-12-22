@@ -129,11 +129,17 @@ export function RubriqueContexteOsm(p: {
   );
 }
 
-/** Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, mailles. */
-export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
-  if (!p.voirie && !p.bati) return null;
+/**
+ * Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, mailles.
+ * T12-3 r1 (maquette v2) : aussi le bornage du jeu de contexte en préparation et ses zones non lues ; l'attribution
+ * OpenStreetMap n'y figure que si une couche OSM est affichée ou retenue dans le jeu, et seulement celle de la fiche de
+ * source rendue par une lecture (GEO-OSM P3-1 : aucune valeur de repli dans le code).
+ */
+export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; bornage?: { zonesNonLues: boolean; osm: boolean } | null;
+  attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
+  if (!p.voirie && !p.bati && !p.bornage) return null;
   return (
-    <section className="gd-legende-osm" aria-label="Légende du contexte OpenStreetMap" data-gd-legende-osm>
+    <section className="gd-legende-osm" aria-label={p.voirie || p.bati ? "Légende du contexte OpenStreetMap" : "Légende du bornage"} data-gd-legende-osm>
       <strong>Légende</strong>
       <ul>
         {p.voirie && <>
@@ -144,8 +150,10 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boo
         </>}
         {p.bati && <li data-gd-legende-bati><span className="gd-aplat-osm" aria-hidden="true" />Bâti voisin</li>}
         {p.nonEvaluees && <li data-gd-legende-maille><span className="gd-hachure-osm" aria-hidden="true" />Maille non évaluée</li>}
+        {p.bornage && <li data-gd-legende-bornage><span className="gd-trait-osm gd-trait-bornage" aria-hidden="true" />Bornage du jeu</li>}
+        {p.bornage?.zonesNonLues && <li data-gd-legende-zone-non-lue><span className="gd-hachure-osm" aria-hidden="true" />Zone non lue · Non évalué</li>}
       </ul>
-      <AttributionOsm attribution={p.attribution} liens={p.liens} />
+      {(p.voirie || p.bati || p.bornage?.osm) && <AttributionOsm attribution={p.attribution} liens={p.liens} />}
     </section>
   );
 }

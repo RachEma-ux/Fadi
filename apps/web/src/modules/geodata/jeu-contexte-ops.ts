@@ -4,8 +4,9 @@
  * en mots. Nombres groupés par espaces fines insécables ; un compte inconnu est « Non évalué », jamais zéro.
  */
 import {
-  bornageCarre, BORNES_FILTRE_CLASSE, centreSite, LIMITES_LECTURE_EMPRISE, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte,
-  type EtatCoucheJeu, type GesteDepassement, type GeometrieSite, type OrigineCentre,
+  blocAnonymise, bornageCarre, BORNES_FILTRE_CLASSE, centreSite, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, lireCompteObjets, type CentreContexte, type CompteObjets,
+  type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GeometrieContexte, type GesteDepassement, type GeometrieSite,
+  type OrigineCentre,
 } from "@parcours/geodata-model";
 
 /** Entier groupé par milliers avec une espace fine insécable (U+202F), comme les prix. */
@@ -40,21 +41,53 @@ const MOTIFS_BORNAGE: Readonly<Record<string, string>> = {
   "plafond-au-dela-de-la-limite": "Un plafond dépasse la limite du serveur.",
   "saisie-invalide": "Saisie invalide.",
   "filtre-refuse": "Une propriété de filtre n'est pas exposée par sa couche.",
+  "plafond-de-jeux": `Vous avez déjà ${JEUX_CONTEXTE_MAX_PAR_ESPACE} jeux de contexte, le maximum : supprimez-en un avant d'en créer un autre.`,
 };
 export const libelleBornage = (m: string): string => MOTIFS_BORNAGE[m] ?? m;
 
-/** Compte reçu ou refus d'appel → compte affiché : un 404 est « non lisible », toute autre erreur « non obtenu ». */
-export function compteDeReponse(r: { ok: true; compte: CompteObjets } | { ok: false; statut: number }): CompteObjets {
-  if (r.ok) return r.compte;
-  return { etat: "non-evalue", motif: r.statut === 404 ? "couche-non-lisible" : "compte-non-obtenu" };
+/**
+ * Compte reçu (relu par le modèle : toute forme inattendue est « non évalué ») ou refus d'appel → compte affiché : un 404
+ * est « non lisible », un 400 une propriété de filtre refusée, toute autre erreur « non obtenu ».
+ */
+export function compteDeReponse(r: { ok: true; compte: unknown } | { ok: false; statut: number }): CompteObjets {
+  if (r.ok) return lireCompteObjets(r.compte);
+  return { etat: "non-evalue", motif: r.statut === 404 ? "couche-non-lisible" : r.statut === 400 ? "filtre-refuse" : "compte-non-obtenu" };
 }
+
+/**
+ * Comptes à lancer et à annuler (T12-3 r1) : une couche voulue sans compte connu ni requête en vol est lancée ; une
+ * requête en vol qui n'est plus voulue (bornage, filtre ou couche changés) est annulée. Une réponse ne relance ni
+ * n'annule rien : N couches donnent N requêtes.
+ */
+export function planComptes<T>(voulues: ReadonlyMap<string, T>, connue: (cle: string) => boolean, enVol: ReadonlySet<string>):
+  { readonly lancer: readonly (readonly [string, T])[]; readonly annuler: readonly string[] } {
+  return {
+    lancer: [...voulues].filter(([k]) => !connue(k) && !enVol.has(k)),
+    annuler: [...enVol].filter((k) => !voulues.has(k)),
+  };
+}
+
+/**
+ * « Lire les zones » : blocs entiers de la grille publique OpenStreetMap (3 × 3 mailles) qui contiennent les zones non
+ * lues. Seuls ces blocs sont demandés : ni le bornage ni le centre du jeu ne partent, et le serveur n'envoie au
+ * fournisseur que des blocs entiers.
+ */
+export function blocsDesZones(zones: readonly EmpriseContexte[]): readonly EmpriseContexte[] {
+  const blocs = new Map<string, EmpriseContexte>();
+  for (const z of zones) { const b = blocAnonymise(z).emprise; blocs.set(b.join(","), b); }
+  return [...blocs.values()];
+}
+
+/** Zones non lues d'une couche non évaluée : « 1 zone non lue », « 2 zones non lues » ; `null` si inconnues. */
+export const texteZones = (e: EtatCoucheJeu | null): string | null =>
+  e?.etat === "non-evaluee" && e.zones?.length ? (e.zones.length === 1 ? "1 zone non lue" : `${nombreFr(e.zones.length)} zones non lues`) : null;
 
 /** Résumé d'une ligne d'une couche, toujours visible : chiffres puis état. */
 export function resumeCouche(e: EtatCoucheJeu | null): { readonly chiffres: string; readonly etat: string } {
   if (!e) return { chiffres: "Non évalué", etat: libelleMotif("compte-non-demande") };
   const plafond = `plafond ${nombreFr(e.plafond)}`;
-  if (e.etat === "non-evaluee") return { chiffres: "Non évalué", etat: libelleMotif(e.motif) };
-  const disponibles = e.disponibles === null ? `Plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)} disponibles` : `${nombreFr(e.disponibles)} disponibles`;
+  if (e.etat === "non-evaluee") return { chiffres: "Non évalué", etat: texteZones(e) ?? libelleMotif(e.motif) };
+  const disponibles = e.disponibles === null ? `Disponibles : plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : `${nombreFr(e.disponibles)} disponibles`;
   return { chiffres: `${disponibles} · ${plafond}`, etat: e.etat === "prete" ? "Prête" : "Dépassement" };
 }
 
@@ -112,6 +145,27 @@ export function anneauBornage(centre: CentreContexte | null, coteM: number, cote
   const [o, s, e, n] = b.emprise;
   return { emprise: b.emprise, anneau: [[o, s], [e, s], [e, n], [o, n], [o, s]] };
 }
+
+/** Étiquette du bornage sur la carte (maquette v2) : « Bornage · côté 1 000 m ». */
+export const etiquetteBornage = (coteM: number): string => `Bornage · côté ${nombreFr(coteM)} m`;
+
+/** Limite du serveur en mots (visa du 22.12.2026 : « environ 2 km », jamais en mètres), à la latitude du centre. */
+export const texteLimiteCote = (coteMaxM: number): string =>
+  `Limite du serveur : côté d'environ ${nombreFr(Math.max(1, Math.round(coteMaxM / 1000)))} km au plus.`;
+
+/** Plafond que le gabarit donne à une couche candidate (critère : géométrie et propriété exposée) ; `null` sans critère. */
+export function plafondDuGabarit(g: Pick<GabaritContexte, "couches"> | null, k: { geometrie: GeometrieContexte; proprietes: readonly string[] }): number | null {
+  return g?.couches.find((c) => c.geometrie === k.geometrie && k.proprietes.includes(c.propriete))?.plafond ?? null;
+}
+
+/** Plafond retenu saisi : entier de 1 à la limite du serveur, sinon `null` (la saisie est signalée, jamais ignorée). */
+export function plafondSaisi(t: string): number | null {
+  const n = Number(t.replace(/[\s\u202f\u00a0]/g, ""));
+  return Number.isInteger(n) && n >= 1 && n <= LIMITES_LECTURE_EMPRISE.objetsMax ? n : null;
+}
+
+/** Brouillon d'un jeu : modifié par rapport à ce qui a été ouvert ou enregistré ? (avertissement avant de le perdre) */
+export const brouillonModifie = (reference: unknown, courant: unknown): boolean => JSON.stringify(reference) !== JSON.stringify(courant);
 
 /** Résumé du bornage : « Carré de 1 000 m centré sur le site ». */
 export const resumeBornage = (origine: OrigineCentre, coteM: number): string =>

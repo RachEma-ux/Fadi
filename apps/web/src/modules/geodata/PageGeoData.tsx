@@ -36,7 +36,7 @@ import { PanneauCollection, useCollection, type ModeCollection } from "./panneau
 import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
-import { MiseADisposition } from "./panneaux/MiseADisposition";
+import { MiseADisposition, type LegendeBornage } from "./panneaux/MiseADisposition";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
 import { SourcePanel, type PresentationCarteSource } from "./panneaux/SourcePanel";
 import { compositionModeCarte } from "./panneaux/source/ModeCarte";
@@ -124,6 +124,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     panneauMini, setPanneauMini, placementOutils, setPlacementOutils, annonce, setAnnonce, menuOuvert, setMenuOuvert,
     menuCartes, setMenuCartes, pastillesOuvertes, setPastillesOuvertes, aideRaccourcis, setAideRaccourcis,
   } = usePanneaux(ongletPage === "cartes");
+  // T12-3 r1 : légende du bornage du jeu de contexte en préparation (onglet « Mettre à disposition »).
+  const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
@@ -1642,7 +1644,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 onDeplacer={(id, s) => setComposition((c) => deplacerCouche(c, id, s))} onRetirer={(id) => setComposition((c) => retirerCouche(c, id))} onStyle={changerStyle} onTable={setCoucheTable} />}
               {onglet === "legende" && <PanneauLegende legendes={legendesCarte} couches={couchesConnues} onRetour={id => montrerCouche(id, "couches")} />}
               {onglet === "disposition" && <MiseADisposition site={siteSource?.geometrie ?? null} vue={{ lon: composition.camera.lon, lat: composition.camera.lat }}
-                sitePriveActif={sitePriveActif} onBornage={(anneau) => moteur.current?.afficherBornage?.(anneau)} />}
+                sitePriveActif={sitePriveActif} onBornage={(anneau, habillage, legende) => { moteur.current?.afficherBornage?.(anneau, habillage); setLegendeBornage(anneau ? legende ?? null : null); }} />}
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={zoomCarte.toFixed(2)}>
@@ -1701,7 +1703,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {zoneEchecs > 0 && <span className="gd-alerte" data-gd-zone-echec><span>— filtre impossible, objets masqués pour</span> <span>{zoneEchecs}</span> <span>couche(s)</span></span>}
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
-          {!erreurCarte && <LegendeOsm voirie={osm.voirie.active} bati={osm.bati.active} nonEvaluees={COUCHES_OSM.some((c) => osm[c].active && osm[c].lecture?.mailles.some((m) => m.etat === "non-evaluee"))}
+          {!erreurCarte && <LegendeOsm bornage={onglet === "disposition" ? legendeBornage : null} voirie={osm.voirie.active} bati={osm.bati.active} nonEvaluees={COUCHES_OSM.some((c) => osm[c].active && osm[c].lecture?.mailles.some((m) => m.etat === "non-evaluee"))}
             attribution={COUCHES_OSM.map((c) => osm[c].lecture?.attribution).find(Boolean) ?? null}
             liens={COUCHES_OSM.map((c) => osm[c].lecture?.liens).find(Boolean) ?? null} />}
           {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}

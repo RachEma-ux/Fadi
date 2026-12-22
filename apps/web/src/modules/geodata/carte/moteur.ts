@@ -150,9 +150,11 @@ export interface MoteurCarte {
   afficherTampon?(anneau: readonly (readonly [number, number])[] | null): void;
   /**
    * T12-3 · bornage du jeu de contexte en préparation (anneau fermé WGS 84, repère geographic) : calque hors composition,
-   * jamais enregistré, masqué à l'export et à l'impression comme les tracés de mesure ; null : retiré.
+   * jamais enregistré, masqué à l'export et à l'impression comme les tracés de mesure ; null : retiré. `habillage` (maquette
+   * v2) : étiquette « Bornage · côté … » posée à l'angle nord-ouest (élément de page, hors de l'image exportée) et zones
+   * OpenStreetMap non lues du bornage, hachurées.
    */
-  afficherBornage?(anneau: readonly (readonly [number, number])[] | null): void;
+  afficherBornage?(anneau: readonly (readonly [number, number])[] | null, habillage?: HabillageBornage): void;
   /**
    * Site de projet privé (SU-3) : contour (GeoJSON WGS 84, repère geographic) et cercles des périmètres définis ; calque
    * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.
@@ -199,4 +201,11 @@ export function webglDisponible(): boolean {
   } catch {
     return false;
   }
+}
+
+/** T12-3 r1 · habillage du bornage d'un jeu de contexte sur la carte. */
+export interface HabillageBornage {
+  readonly etiquette: string;
+  /** Emprises [ouest, sud, est, nord] des mailles OpenStreetMap non lues du bornage. */
+  readonly zonesNonLues: readonly (readonly [number, number, number, number])[];
 }

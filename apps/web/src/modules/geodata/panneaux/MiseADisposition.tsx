@@ -7,13 +7,16 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  coteMaxAuCentre, coucheCandidate, etatCoucheJeu, gabaritsProposes, LIMITES_LECTURE_EMPRISE, preremplirJeu, resumeJeu, validerJeu,
-  type CentreContexte, type CompteObjets, type CoucheJeu, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement, type GeometrieSite, type OrigineCentre,
+  coteMaxAuCentre, coucheCandidate, coucheOsmDeId, etatCoucheJeu, gabaritsProposes, JEU_CONTEXTE_PAR_DEFAUT, LIMITES_LECTURE_EMPRISE, preremplirJeu, resumeJeu,
+  validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
+  type GeometrieSite, type OrigineCentre,
 } from "@parcours/geodata-model";
-import { apiContexte, ErreurGeoData, type JeuContexteRecu, type ResumeJeuContexteRecu } from "../client";
+import { apiContexte, apiOsm, ErreurGeoData, type JeuContexteRecu, type ResumeJeuContexteRecu } from "../client";
+import type { HabillageBornage } from "../carte/moteur";
 import {
-  anneauBornage, centreChoisi, cleCompte, compteDeReponse, filtreSaisi, ICONES_GESTES, libelleBornage, LIBELLES_GESTES, nombreFr,
-  plafondReleve, refusRelever, resumeBornage, resumeCouche, texteDepassement, texteResumeJeu,
+  anneauBornage, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, ICONES_GESTES, libelleBornage, LIBELLES_GESTES,
+  nombreFr, planComptes, plafondDuGabarit, plafondReleve, plafondSaisi, refusRelever, resumeBornage, resumeCouche, texteDepassement, texteLimiteCote,
+  texteResumeJeu, texteZones,
 } from "../jeu-contexte-ops";
 import { IconeTabler } from "./IconeTabler";
 
@@ -32,34 +35,121 @@ function Sommaire(p: { icone?: Parameters<typeof IconeTabler>[0]["nom"]; titre: 
   );
 }
 
+/** Légende de la carte pendant la préparation d'un jeu (maquette v2) : bornage, zones non lues, couche OSM retenue. */
+export interface LegendeBornage { readonly zonesNonLues: boolean; readonly osm: boolean }
+
+type Candidate = NonNullable<ReturnType<typeof coucheCandidate>>;
+
+/**
+ * Carte d'une couche du jeu (résumé d'une ligne, détail plié) : candidate du catalogue, ou couche retenue qui n'est plus
+ * candidate (gardée visible avec son motif, décochable). Rendu pur, testé sans navigateur.
+ */
+export function CarteCoucheJeu(p: {
+  readonly candidate: Candidate | null; readonly coucheId: string; readonly couche: CoucheJeu | null; readonly etat: EtatCoucheJeu | null;
+  readonly gabarit: GabaritContexte | null; readonly plafondTexte: string | null; readonly filtreOuvert: boolean; readonly lectureZones: boolean;
+  readonly onBasculer: () => void; readonly onPlafond: (t: string) => void; readonly onFiltre: (f: CoucheJeu["filtre"]) => void;
+  readonly onGeste: (g: GesteDepassement) => void; readonly onLireZones: () => void;
+}) {
+  const { candidate: k, couche: c, etat: e } = p;
+  const titre = k?.titre ?? p.coucheId;
+  const r = resumeCouche(e);
+  const classe = e?.etat === "depassement" ? " gd-jeu-depasse" : c && (!e || e.etat === "non-evaluee") ? " gd-jeu-ne" : "";
+  const plafondG = k ? plafondDuGabarit(p.gabarit, k) : null;
+  const zones = texteZones(e);
+  const osm = coucheOsmDeId(p.coucheId) !== null;
+  const plafondInvalide = p.plafondTexte !== null && plafondSaisi(p.plafondTexte) === null;
+  return (
+    <li className={`gd-carte-couche${classe}`} data-gd-jeu-couche={p.coucheId} data-gd-jeu-etat={!k ? "hors-catalogue" : c ? e?.etat ?? "non-demande" : "non-retenue"}>
+      <details>
+        <Sommaire icone={k ? ICONES_GEOMETRIE[k.geometrie] : "alert-triangle"} titre={titre}
+          resume={!k ? "Plus proposée : non importée" : c ? `${r.chiffres} · ${r.etat}` : "Non retenue"}
+          avant={<input type="checkbox" checked={!!c} onChange={p.onBasculer} onClick={(ev) => ev.stopPropagation()} aria-label={`Retenir la couche « ${titre} »`} />} />
+        {!k && c && (
+          <p className="gd-alerte" role="note" data-gd-jeu-hors-catalogue>
+            <IconeTabler nom="alert-triangle" /> {"Cette couche n'est plus proposée : elle n'est plus consultable et exportable avec vos droits, ou sa version a changé. Elle ne sera pas importée ; décochez-la pour la retirer du jeu."}
+          </p>
+        )}
+        {k && c && (
+          <>
+            <dl className="gd-jeu-chiffres">
+              <dt>Disponibles</dt><dd>{e && e.etat !== "non-evaluee" ? (e.disponibles === null ? `plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : nombreFr(e.disponibles)) : "Non évalué"}</dd>
+              <dt>Retenus</dt><dd>{e?.etat === "prete" ? nombreFr(e.retenus) : e?.etat === "depassement" ? "aucun" : "Non évalué"}</dd>
+              <dt>Plafond du gabarit</dt><dd>{plafondG !== null ? nombreFr(plafondG) : p.gabarit ? "hors gabarit" : "aucun gabarit"}</dd>
+              <dt>Limite du serveur</dt><dd>{nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}</dd>
+            </dl>
+            {e?.etat === "depassement" && (
+              <div data-gd-jeu-depassement>
+                <div className="gd-alerte" role="alert"><IconeTabler nom="alert-triangle" /> <strong>{texteDepassement(e)}</strong> {"Cette couche ne sera pas importée : aucun objet n'est retiré en silence. Choisissez l'un des trois gestes."}</div>
+                <div className="gd-actions">
+                  {(["reduire-cote", "filtrer-classe", "relever-plafond"] as const).map((g) => (
+                    <button key={g} type="button" disabled={!e.gestes.includes(g)} title={g === "relever-plafond" ? refusRelever(e) ?? undefined : undefined}
+                      onClick={() => p.onGeste(g)} data-gd-jeu-geste={g}><IconeTabler nom={ICONES_GESTES[g]} /> {LIBELLES_GESTES[g]}</button>
+                  ))}
+                </div>
+                {refusRelever(e) && <p className="gd-discret">{refusRelever(e)}</p>}
+              </div>
+            )}
+            {zones && osm && (
+              <div data-gd-jeu-zones>
+                <p className="gd-discret">{"Le nombre d'objets n'est pas connu tant que ces zones ne sont pas lues. Jamais compté comme zéro."}</p>
+                <div className="gd-actions"><button type="button" disabled={p.lectureZones} onClick={p.onLireZones} data-gd-jeu-lire-zones><IconeTabler nom="cloud-download" /> Lire les zones</button></div>
+              </div>
+            )}
+            <label className="gd-champ">Plafond retenu
+              <input inputMode="numeric" value={p.plafondTexte ?? String(c.plafond)} aria-invalid={plafondInvalide || undefined} onChange={(ev) => p.onPlafond(ev.target.value)} data-gd-jeu-plafond />
+            </label>
+            {plafondInvalide && <p className="gd-alerte" role="alert">{`Plafond retenu invalide : un nombre entier de 1 à ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}. Le plafond enregistré reste ${nombreFr(c.plafond)}.`}</p>}
+            {(p.filtreOuvert || c.filtre) && <FiltreCouche couche={c} proprietes={k.proprietes} onFiltre={p.onFiltre} />}
+            <dl className="gd-jeu-chiffres">
+              <dt>Version</dt><dd translate="no">{c.versionId}</dd>
+              <dt>Droits</dt><dd>consultation et export autorisés</dd>
+              {k.attribution && <><dt>Attribution</dt><dd>{k.attribution}</dd></>}
+            </dl>
+          </>
+        )}
+      </details>
+    </li>
+  );
+}
+
 export function MiseADisposition(p: {
   /** Site confirmé (SU-3) : l'emplacement du site sert de centre ; sans site, seul le centre de la vue est proposé. */
   site: GeometrieSite | null;
   vue: { lon: number; lat: number };
   sitePriveActif: boolean;
-  /** Bornage tracé sur la carte (masqué à l'export) ; `null` le retire. */
-  onBornage(anneau: readonly (readonly [number, number])[] | null): void;
+  /** Bornage tracé sur la carte (masqué à l'export) avec son habillage et sa légende ; `null` le retire. */
+  onBornage(anneau: readonly (readonly [number, number])[] | null, habillage?: HabillageBornage, legende?: LegendeBornage | null): void;
 }) {
   const [entrees, setEntrees] = useState<unknown[] | null>(null);
   const [gabarits, setGabarits] = useState<GabaritContexte[]>([]);
   const [jeux, setJeux] = useState<ResumeJeuContexteRecu[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [refus, setRefus] = useState<readonly string[]>([]);
   const [annonce, setAnnonce] = useState("");
   const [conflit, setConflit] = useState<JeuContexteRecu | null>(null);
   const [enCours, setEnCours] = useState(false);
   // Jeu en cours d'édition (brouillon local) ; `id` / `revision` nuls tant qu'il n'est pas enregistré.
   const [ouvert, setOuvert] = useState<{ id: string; revision: number } | null>(null);
-  const [nom, setNom] = useState("Jeu de contexte");
+  const [nom, setNom] = useState<string>(JEU_CONTEXTE_PAR_DEFAUT.nom);
   const [gabaritId, setGabaritId] = useState<string | null>(null);
   const [origine, setOrigine] = useState<OrigineCentre>(p.site ? "site" : "vue");
-  const [cote, setCote] = useState("1000");
+  const [cote, setCote] = useState(String(JEU_CONTEXTE_PAR_DEFAUT.coteM));
   // Centre figé au choix de l'origine (ou lu du jeu ouvert) : déplacer la carte ne relance aucun compte.
   const [centre, setCentre] = useState<CentreContexte | null>(() => centreChoisi(p.site ? "site" : "vue", p.site, p.vue));
   const [couches, setCouches] = useState<CoucheJeu[]>([]);
+  const [plafondsSaisis, setPlafondsSaisis] = useState<Readonly<Record<string, string>>>({});
   const [comptes, setComptes] = useState<ReadonlyMap<string, CompteObjets>>(new Map());
   const [filtreOuvert, setFiltreOuvert] = useState<string | null>(null);
   const [bornageOuvert, setBornageOuvert] = useState(false);
+  const [lectureZones, setLectureZones] = useState<string | null>(null);
   const champCote = useRef<HTMLInputElement>(null);
+
+  const instantane = () => ({ nom: nom.trim(), gabaritId, origine, centre, cote, couches });
+  // Ce qui a été ouvert, créé ou enregistré en dernier : un écart est un brouillon à ne pas perdre sans le dire.
+  const reference = useRef<unknown>(null);
+  if (reference.current === null) reference.current = instantane();
+  const modifie = () => brouillonModifie(reference.current, instantane());
+  const abandonAccepte = (texte: string) => !modifie() || window.confirm(texte);
 
   const relireListes = () => {
     apiContexte.gabarits().then((r) => setGabarits(r.gabarits)).catch(() => setGabarits([]));
@@ -70,33 +160,42 @@ export function MiseADisposition(p: {
     relireListes();
   }, []);
 
-  const candidates = useMemo(() => (entrees ?? []).map(coucheCandidate).filter((c): c is NonNullable<typeof c> => c !== null), [entrees]);
+  const candidates = useMemo(() => (entrees ?? []).map(coucheCandidate).filter((c): c is Candidate => c !== null), [entrees]);
   const gabarit = gabarits.find((g) => g.id === gabaritId) ?? null;
   const coteM = Number(cote);
   const bornage = anneauBornage(centre, coteM, gabarit?.coteMaxM ?? null);
   const emprise = "emprise" in bornage ? bornage.emprise : null;
   const cleEmprise = emprise ? emprise.join(",") : "";
 
-  // Tracé du bornage sur la carte, retiré à la fermeture de l'onglet.
-  useEffect(() => { p.onBornage("anneau" in bornage ? bornage.anneau : null); }, [cleEmprise]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => p.onBornage(null), []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Comptes : relus pour chaque couche retenue dont la clé (couche, version, filtre, bornage) n'a pas encore de compte.
+  // Comptes (r1, P1) : une requête par couche voulue sans compte ni requête en vol ; une réponse ne relance ni n'annule
+  // rien ; seules les requêtes devenues inutiles (bornage, filtre ou couche changés) sont annulées.
+  const comptesLus = useRef(comptes);
+  comptesLus.current = comptes;
+  const enVol = useRef(new Map<string, AbortController>());
+  const [relance, setRelance] = useState(0);
+  const cleCouches = JSON.stringify(couches.map((c) => [c.coucheId, c.versionId, c.filtre]));
   useEffect(() => {
-    if (!emprise) return;
-    const manquantes = couches.filter((c) => !comptes.has(cleCompte(c, emprise)));
-    if (!manquantes.length) return;
-    const arret = new AbortController();
+    const voulues = new Map<string, CoucheJeu>(emprise ? couches.map((c) => [cleCompte(c, emprise), c]) : []);
+    const plan = planComptes(voulues, (k) => comptesLus.current.has(k), new Set(enVol.current.keys()));
+    for (const k of plan.annuler) { enVol.current.get(k)?.abort(); enVol.current.delete(k); }
+    if (!emprise || !plan.lancer.length) return;
     const minuterie = window.setTimeout(() => {
-      for (const c of manquantes) {
+      for (const [k, c] of plan.lancer) {
+        if (enVol.current.has(k) || comptesLus.current.has(k)) continue;
+        const arret = new AbortController();
+        enVol.current.set(k, arret);
         apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, arret.signal)
           .then((compte) => compteDeReponse({ ok: true, compte }))
           .catch((e: unknown) => (arret.signal.aborted ? null : compteDeReponse({ ok: false, statut: e instanceof ErreurGeoData ? e.statut : 0 })))
-          .then((compte) => { if (compte) setComptes((m) => new Map(m).set(cleCompte(c, emprise), compte)); });
+          .then((compte) => {
+            if (enVol.current.get(k) === arret) enVol.current.delete(k);
+            if (compte) setComptes((m) => new Map(m).set(k, compte));
+          });
       }
     }, 400);
-    return () => { window.clearTimeout(minuterie); arret.abort(); };
-  }, [cleEmprise, couches, comptes]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => window.clearTimeout(minuterie);
+  }, [cleEmprise, cleCouches, relance]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { for (const a of enVol.current.values()) a.abort(); enVol.current.clear(); }, []);
 
   const etatDe = (c: CoucheJeu): EtatCoucheJeu | null => {
     const compte = emprise ? comptes.get(cleCompte(c, emprise)) : undefined;
@@ -106,18 +205,28 @@ export function MiseADisposition(p: {
   const resume = resumeJeu(etats.filter((e): e is EtatCoucheJeu => e !== null));
   const nonDemandes = etats.filter((e) => e === null).length;
   const resumeCouches = texteResumeJeu({ ...resume, nonEvaluees: resume.nonEvaluees + nonDemandes });
+  const zonesNonLues: EmpriseContexte[] = etats.flatMap((e) => (e?.etat === "non-evaluee" && e.zones ? [...e.zones] : []));
+  const cleZones = JSON.stringify(zonesNonLues);
+  const osmRetenue = couches.some((c) => coucheOsmDeId(c.coucheId) !== null);
+
+  // Tracé du bornage sur la carte (étiquette, zones non lues, légende), retiré à la fermeture de l'onglet.
+  useEffect(() => {
+    if (!("anneau" in bornage)) return p.onBornage(null, undefined, null);
+    p.onBornage(bornage.anneau, { etiquette: etiquetteBornage(coteM), zonesNonLues }, { zonesNonLues: zonesNonLues.length > 0, osm: osmRetenue });
+  }, [cleEmprise, cleZones, osmRetenue]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => p.onBornage(null, undefined, null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const majCouche = (id: string, f: (c: CoucheJeu) => CoucheJeu) => setCouches((cs) => cs.map((c) => (c.coucheId === id ? f(c) : c)));
-  const basculer = (k: (typeof candidates)[number]) => setCouches((cs) => cs.some((c) => c.coucheId === k.coucheId)
-    ? cs.filter((c) => c.coucheId !== k.coucheId)
-    : [...cs, { coucheId: k.coucheId, versionId: k.versionId, plafond: LIMITES_LECTURE_EMPRISE.objetsMax, filtre: null }]);
+  const basculer = (k: Candidate | null, coucheId: string) => setCouches((cs) => cs.some((c) => c.coucheId === coucheId)
+    ? cs.filter((c) => c.coucheId !== coucheId)
+    : k ? [...cs, { coucheId: k.coucheId, versionId: k.versionId, plafond: LIMITES_LECTURE_EMPRISE.objetsMax, filtre: null }] : cs);
 
   function choisirGabarit(id: string) {
     const g = gabarits.find((x) => x.id === id) ?? null;
     setGabaritId(g?.id ?? null);
     if (!g) return;
     const r = preremplirJeu(g, entrees ?? [], centre ?? { repere: "geographic", longitude: p.vue.lon, latitude: p.vue.lat }, origine);
-    setCouches(r.jeu.couches);
+    setCouches(r.jeu.couches); setPlafondsSaisis({});
     setCote(String(r.jeu.coteM));
     if (!ouvert) setNom(g.nom);
     setAnnonce(r.critereSansCouche.length
@@ -128,35 +237,45 @@ export function MiseADisposition(p: {
   function charger(j: JeuContexteRecu) {
     setOuvert({ id: j.id, revision: j.revision });
     setNom(j.nom); setGabaritId(j.gabaritId); setOrigine(j.origineCentre); setCentre(j.centre); setCote(String(j.coteM)); setCouches(j.couches);
-    setConflit(null); setErreur(j.motifCentre ? libelleBornage(j.motifCentre) : null);
+    setPlafondsSaisis({}); setConflit(null); setRefus([]); setErreur(j.motifCentre ? libelleBornage(j.motifCentre) : null);
+    reference.current = { nom: j.nom.trim(), gabaritId: j.gabaritId, origine: j.origineCentre, centre: j.centre, cote: String(j.coteM), couches: j.couches };
   }
   function nouveau() {
-    setOuvert(null); setNom("Jeu de contexte"); setGabaritId(null); setCouches([]); setConflit(null); setErreur(null);
+    setOuvert(null); setNom(JEU_CONTEXTE_PAR_DEFAUT.nom); setGabaritId(null); setCouches([]); setPlafondsSaisis({}); setConflit(null); setErreur(null); setRefus([]);
+    reference.current = { nom: JEU_CONTEXTE_PAR_DEFAUT.nom, gabaritId: null, origine, centre, cote, couches: [] };
   }
   async function ouvrir(id: string) {
+    if (!abandonAccepte("Le jeu en cours a des changements non enregistrés. Les abandonner pour ouvrir un autre jeu ?")) return;
     if (!id) return nouveau();
     try { charger(await apiContexte.jeu(id)); } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+  }
+  function rechargerConflit(j: JeuContexteRecu) {
+    if (!abandonAccepte("Recharger le jeu enregistré abandonne vos changements non enregistrés. Continuer ?")) return;
+    charger(j);
+    setAnnonce("Jeu rechargé : vos changements non enregistrés ont été abandonnés.");
   }
 
   async function enregistrer() {
     if (!centre) return setErreur(libelleBornage("centre-invalide"));
     const corps = { nom: nom.trim(), gabaritId, centre, origineCentre: origine, coteM, couches };
     const v = validerJeu(corps, gabarit, ouvert === null);
-    if (!v.ok) return setErreur(`Jeu non enregistré : ${v.motifs.map(libelleBornage).join(" ")}`);
-    setEnCours(true); setErreur(null); setConflit(null);
+    if (!v.ok) { setErreur(null); return setRefus(v.motifs); }
+    setEnCours(true); setErreur(null); setRefus([]); setConflit(null);
     try {
       const j = ouvert ? await apiContexte.enregistrerJeu(ouvert.id, { ...corps, revisionAttendue: ouvert.revision }) : await apiContexte.creerJeu(corps);
       setOuvert({ id: j.id, revision: j.revision });
+      reference.current = instantane();
       setAnnonce(`Jeu « ${j.nom} » enregistré : Studio 05 peut l'importer.`);
       relireListes();
     } catch (e) {
       if (e instanceof ErreurGeoData && e.statut === 409 && e.corps["jeu"]) setConflit(e.corps["jeu"] as JeuContexteRecu);
-      else if (e instanceof ErreurGeoData && Array.isArray(e.corps["motifs"])) setErreur(`Jeu non enregistré : ${(e.corps["motifs"] as string[]).map(libelleBornage).join(" ")}`);
+      else if (e instanceof ErreurGeoData && Array.isArray(e.corps["motifs"])) setRefus(e.corps["motifs"] as string[]);
       else setErreur(e instanceof Error ? e.message : String(e));
     } finally { setEnCours(false); }
   }
   async function supprimer() {
     if (!ouvert) return;
+    if (!window.confirm(`Supprimer le jeu « ${nom} » ? Son bornage et ses couches sont effacés ; Studio 05 ne pourra plus l'importer.`)) return;
     try { await apiContexte.supprimerJeu(ouvert.id); setAnnonce(`Jeu « ${nom} » supprimé.`); nouveau(); relireListes(); }
     catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   }
@@ -165,22 +284,65 @@ export function MiseADisposition(p: {
   const geste = (c: CoucheJeu, e: Extract<EtatCoucheJeu, { etat: "depassement" }>, g: GesteDepassement) => {
     if (g === "reduire-cote") { setBornageOuvert(true); window.setTimeout(() => champCote.current?.focus(), 0); }
     else if (g === "filtrer-classe") setFiltreOuvert(c.coucheId);
-    else { const n = plafondReleve(e); if (n !== null) majCouche(c.coucheId, (x) => ({ ...x, plafond: n })); }
+    else { const n = plafondReleve(e); if (n !== null) { majCouche(c.coucheId, (x) => ({ ...x, plafond: n })); setPlafondsSaisis((m) => { const r = { ...m }; delete r[c.coucheId]; return r; }); } }
   };
+  const saisirPlafond = (c: CoucheJeu, t: string) => {
+    setPlafondsSaisis((m) => ({ ...m, [c.coucheId]: t }));
+    const n = plafondSaisi(t);
+    if (n !== null) majCouche(c.coucheId, (x) => ({ ...x, plafond: n }));
+  };
+  // « Lire les zones » (geste de l'utilisateur seulement, jamais relancé seul) : blocs entiers de la grille publique qui
+  // contiennent les zones non lues — ni le bornage ni le centre ne partent ; puis recompte de la couche. Quota épuisé ou
+  // refus du fournisseur : la couche reste « Non évalué » avec son motif.
+  async function lireZones(c: CoucheJeu, e: EtatCoucheJeu | null) {
+    const osm = coucheOsmDeId(c.coucheId);
+    if (!osm || !emprise || e?.etat !== "non-evaluee" || !e.zones?.length) return;
+    setLectureZones(c.coucheId);
+    try {
+      const motifs = new Set<string>();
+      for (const bloc of blocsDesZones(e.zones)) {
+        const l = await apiOsm.mailles(osm, bloc, "bloc");
+        for (const m of l.mailles) if (m.etat !== "lue" && m.motif) motifs.add(m.motif);
+      }
+      setAnnonce(motifs.size ? `Zones encore non évaluées : ${[...motifs].join(" ")}` : "Zones lues : la couche est recomptée.");
+    } catch (err) { setErreur(err instanceof Error ? err.message : String(err)); }
+    finally {
+      setLectureZones(null);
+      setComptes((m) => { const r = new Map(m); r.delete(cleCompte(c, emprise)); return r; });
+      setRelance((n) => n + 1);
+    }
+  }
 
   const coteMax = centre ? coteMaxAuCentre(centre.latitude) : null;
   const gabaritsAffiches = gabarits.filter((g) => g.etat === "actif" || g.id === gabaritId);
   const pretes = resume.pretes;
+  const horsCatalogue = entrees === null ? [] : couches.filter((c) => !candidates.some((k) => k.coucheId === c.coucheId));
+  const carte = (k: Candidate | null, coucheId: string) => {
+    const c = couches.find((x) => x.coucheId === coucheId) ?? null;
+    const e = c ? etatDe(c) : null;
+    return (
+      <CarteCoucheJeu key={coucheId} candidate={k} coucheId={coucheId} couche={c} etat={e} gabarit={gabarit} plafondTexte={plafondsSaisis[coucheId] ?? null}
+        filtreOuvert={filtreOuvert === coucheId} lectureZones={lectureZones === coucheId} onBasculer={() => basculer(k, coucheId)}
+        onPlafond={(t) => c && saisirPlafond(c, t)} onFiltre={(f) => majCouche(coucheId, (x) => ({ ...x, filtre: f }))}
+        onGeste={(g) => c && e?.etat === "depassement" && geste(c, e, g)} onLireZones={() => c && void lireZones(c, e)} />
+    );
+  };
 
   return (
     <div className="gd-jeu-contexte" data-gd-jeu-contexte>
       <h3><IconeTabler nom="file-import" /> Jeu de contexte pour Studio 05</h3>
       <p role="status" aria-live="polite" className="gd-discret">{annonce}</p>
       {erreur && <p className="gd-alerte" role="alert">{erreur}</p>}
+      {refus.length > 0 && (
+        <div className="gd-alerte" role="alert" data-gd-jeu-refus>
+          <p><strong>Jeu non enregistré :</strong></p>
+          <ul>{refus.map((m) => <li key={m}>{libelleBornage(m)}</li>)}</ul>
+        </div>
+      )}
       {conflit && (
         <div className="gd-alerte" role="alert" data-gd-jeu-conflit>
           <p><IconeTabler nom="alert-triangle" /> <strong>Le jeu a été modifié ailleurs depuis son ouverture.</strong></p>
-          <div className="gd-actions"><button type="button" onClick={() => charger(conflit)}><IconeTabler nom="rotate-clockwise" /> Recharger le jeu enregistré</button></div>
+          <div className="gd-actions"><button type="button" onClick={() => rechargerConflit(conflit)}><IconeTabler nom="rotate-clockwise" /> Recharger le jeu enregistré</button></div>
         </div>
       )}
 
@@ -199,7 +361,7 @@ export function MiseADisposition(p: {
         <label className="gd-champ">Gabarit de l'administrateur
           <select value={gabaritId ?? ""} onChange={(e) => (e.target.value ? choisirGabarit(e.target.value) : setGabaritId(null))}>
             <option value="">Aucun gabarit (jeu libre)</option>
-            {gabaritsAffiches.map((g) => <option key={g.id} value={g.id}>{g.nom} · côté {nombreFr(g.coteDefautM)} m{g.etat === "archive" ? " (archivé)" : ""}</option>)}
+            {gabaritsAffiches.map((g) => <option key={g.id} value={g.id}>{`${g.nom} · côté ${nombreFr(g.coteDefautM)} m${g.etat === "archive" ? " · archivé" : ""}`}</option>)}
           </select>
         </label>
         <p className="gd-discret">{gabaritsProposes(gabarits).length
@@ -212,66 +374,26 @@ export function MiseADisposition(p: {
         <div className="gd-jeu-rangee">
           <label className="gd-champ">Centre
             <select value={origine} onChange={(e) => recentrer(e.target.value as OrigineCentre)}>
-              <option value="site" disabled={!p.site}>Emplacement du site{p.site ? "" : " (aucun site confirmé)"}</option>
+              <option value="site" disabled={!p.site}>{p.site ? "Emplacement du site" : "Emplacement du site · aucun site confirmé"}</option>
               <option value="vue">Centre de la vue</option>
             </select>
           </label>
           <label className="gd-champ">Côté (m)<input ref={champCote} type="number" min={1} step={10} inputMode="numeric" value={cote} onChange={(e) => setCote(e.target.value)} data-gd-jeu-cote /></label>
         </div>
         <div className="gd-actions"><button type="button" onClick={() => recentrer(origine)} data-gd-jeu-recentrer><IconeTabler nom="focus-centered" /> {origine === "site" ? "Recentrer sur le site" : "Recentrer sur la vue"}</button></div>
-        <p className="gd-discret">{coteMax !== null
-          ? `Limite du serveur : côté de ${nombreFr(Math.floor(coteMax))} m au plus à cette latitude${gabarit ? ` ; gabarit : ${nombreFr(gabarit.coteMaxM)} m au plus` : ""}. Le bornage est tracé sur la carte et masqué à l'export.`
-          : "Le bornage est tracé sur la carte et masqué à l'export."}</p>
-        {p.sitePriveActif && <p className="gd-discret"><IconeTabler nom="shield-lock" /> Site privé actif : le bornage ne quitte pas le serveur ; OpenStreetMap ne reçoit qu'un bloc élargi, jamais la position du site.</p>}
+        <p className="gd-discret">{coteMax !== null ? texteLimiteCote(coteMax) : "Centre inconnu : la limite du serveur dépend de la latitude."}</p>
+        {gabarit && <p className="gd-discret">{`Gabarit : côté de ${nombreFr(gabarit.coteMaxM)} m au plus.`}</p>}
+        <p className="gd-discret">{"Le bornage est tracé sur la carte et masqué à l'export."}</p>
+        {p.sitePriveActif && <p className="gd-discret"><IconeTabler nom="shield-lock" /> {"Site privé actif : le bornage ne quitte pas le serveur ; OpenStreetMap ne reçoit qu'un bloc élargi, jamais la position du site."}</p>}
       </details>
 
       <details className="gd-rubrique" data-gd-jeu-couches>
         <Sommaire icone="stack-2" titre="Couches" resume={resumeCouches} />
         {entrees === null && <p className="gd-discret">Lecture du catalogue…</p>}
-        {entrees !== null && !candidates.length && <p className="gd-discret">Aucune couche ne peut sortir de GeoData : il faut une couche d'objets qualifiée, consultable et exportable.</p>}
+        {entrees !== null && !candidates.length && <p className="gd-discret">{"Aucune couche ne peut sortir de GeoData : il faut une couche d'objets qualifiée, consultable et exportable."}</p>}
         <ul className="gd-liste">
-          {candidates.map((k) => {
-            const c = couches.find((x) => x.coucheId === k.coucheId) ?? null;
-            const e = c ? etatDe(c) : null;
-            const r = resumeCouche(e);
-            const classe = e?.etat === "depassement" ? " gd-jeu-depasse" : c && (!e || e.etat === "non-evaluee") ? " gd-jeu-ne" : "";
-            return (
-              <li key={k.coucheId} className={`gd-carte-couche${classe}`} data-gd-jeu-couche={k.coucheId} data-gd-jeu-etat={c ? e?.etat ?? "non-demande" : "non-retenue"}>
-                <details>
-                  <Sommaire icone={ICONES_GEOMETRIE[k.geometrie]} titre={k.titre} resume={c ? `${r.chiffres} · ${r.etat}` : "Non retenue"}
-                    avant={<input type="checkbox" checked={!!c} onChange={() => basculer(k)} onClick={(ev) => ev.stopPropagation()} aria-label={`Retenir ${k.titre}`} />} />
-                  {c && (
-                    <>
-                      <dl className="gd-jeu-chiffres">
-                        <dt>Disponibles</dt><dd>{e && e.etat !== "non-evaluee" ? (e.disponibles === null ? `plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : nombreFr(e.disponibles)) : "Non évalué"}</dd>
-                        <dt>Retenus</dt><dd>{e?.etat === "prete" ? nombreFr(e.retenus) : e?.etat === "depassement" ? "aucun" : "Non évalué"}</dd>
-                        <dt>Plafond</dt><dd>{nombreFr(c.plafond)}</dd>
-                        <dt>Limite du serveur</dt><dd>{nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}</dd>
-                      </dl>
-                      <label className="gd-champ">Plafond retenu
-                        <input type="number" min={1} max={LIMITES_LECTURE_EMPRISE.objetsMax} value={c.plafond}
-                          onChange={(ev) => { const n = Math.trunc(Number(ev.target.value)); if (n >= 1 && n <= LIMITES_LECTURE_EMPRISE.objetsMax) majCouche(c.coucheId, (x) => ({ ...x, plafond: n })); }} />
-                      </label>
-                      {(filtreOuvert === c.coucheId || c.filtre) && <FiltreCouche couche={c} proprietes={k.proprietes} onFiltre={(f) => majCouche(c.coucheId, (x) => ({ ...x, filtre: f }))} />}
-                      <p className="gd-discret">{`Version ${c.versionId}${k.attribution ? ` · ${k.attribution}` : ""}`}</p>
-                    </>
-                  )}
-                </details>
-                {c && e?.etat === "depassement" && (
-                  <div data-gd-jeu-depassement>
-                    <div className="gd-alerte" role="alert"><IconeTabler nom="alert-triangle" /> <strong>{texteDepassement(e)}</strong> Cette couche ne sera pas importée : aucun objet n'est retiré en silence. Choisissez l'un des trois gestes.</div>
-                    <div className="gd-actions">
-                      {(["reduire-cote", "filtrer-classe", "relever-plafond"] as const).map((g) => (
-                        <button key={g} type="button" disabled={!e.gestes.includes(g)} title={g === "relever-plafond" ? refusRelever(e) ?? undefined : undefined}
-                          onClick={() => geste(c, e, g)} data-gd-jeu-geste={g}><IconeTabler nom={ICONES_GESTES[g]} /> {LIBELLES_GESTES[g]}</button>
-                      ))}
-                    </div>
-                    {refusRelever(e) && <p className="gd-discret">{refusRelever(e)}</p>}
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {candidates.map((k) => carte(k, k.coucheId))}
+          {horsCatalogue.map((c) => carte(null, c.coucheId))}
         </ul>
       </details>
 

@@ -737,6 +737,8 @@
 .geodata-page .gd-trait-non-evaluee{border-top-style:dashed;border-top-width:2px}
 .geodata-page .gd-aplat-osm,.geodata-page .gd-hachure-osm{display:inline-block;width:36px;height:14px;background:#e3ecee;border:1px solid #8aa3a8}
 .geodata-page .gd-hachure-osm{background:repeating-linear-gradient(45deg,#e3ecee 0 4px,#8aa3a8 4px 6px)}
+.geodata-page .gd-trait-osm.gd-trait-bornage{border-top:3px dashed var(--gd-accent)}
+.geodata-page .gd-bornage-etiquette{background:#fff;border:1px solid var(--gd-ligne);border-radius:6px;padding:2px 8px;margin:0 0 4px 2px;font-size:12px;color:var(--gd-encre);white-space:nowrap;pointer-events:none}
 @media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:56px;max-width:none}}
 
 /* T12-3 · onglet « Mettre à disposition » (jeu de contexte pour Studio 05), maquette v2 visée le 22.12.2026. */

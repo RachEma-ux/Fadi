@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { etatCoucheJeu, LIMITES_LECTURE_EMPRISE } from "@parcours/geodata-model";
+import { blocAnonymise, empriseMaille, estBlocAnonymise, etatCoucheJeu, LIMITES_LECTURE_EMPRISE, maillesDeEmprise } from "@parcours/geodata-model";
 import {
-  anneauBornage, centreChoisi, cleCompte, compteDeReponse, filtreSaisi, libelleBornage, libelleMotif, nombreFr, plafondReleve, refusRelever,
-  resumeBornage, resumeCouche, texteDepassement, texteResumeJeu,
+  anneauBornage, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, libelleBornage, libelleMotif, nombreFr, planComptes,
+  plafondDuGabarit, plafondReleve, plafondSaisi, refusRelever, resumeBornage, resumeCouche, texteDepassement, texteLimiteCote, texteResumeJeu, texteZones,
 } from "./jeu-contexte-ops";
 
 const NB = "\u202f";
@@ -19,7 +19,7 @@ describe("T12-3 · nombres et résumés", () => {
     expect(resumeCouche(etatCoucheJeu({ plafond: 5000 }, { etat: "compte", nombre: 1284, auDela: false })))
       .toEqual({ chiffres: `1${NB}284 disponibles · plafond 5${NB}000`, etat: "Prête" });
     expect(resumeCouche(etatCoucheJeu({ plafond: 2000 }, { etat: "compte", nombre: max, auDela: true })))
-      .toEqual({ chiffres: `Plus de 5${NB}000 disponibles · plafond 2${NB}000`, etat: "Dépassement" });
+      .toEqual({ chiffres: `Disponibles : plus de 5${NB}000 · plafond 2${NB}000`, etat: "Dépassement" });
     expect(resumeCouche(etatCoucheJeu({ plafond: 2000 }, { etat: "non-evalue", motif: "maille-non-lue" })))
       .toEqual({ chiffres: "Non évalué", etat: "zones OpenStreetMap non lues" });
     expect(resumeCouche(null)).toEqual({ chiffres: "Non évalué", etat: "compte non encore demandé" });
@@ -87,5 +87,77 @@ describe("T12-3 · filtre saisi", () => {
     expect(filtreSaisi("highway", "")).toBeUndefined();
     expect(filtreSaisi("", "primary")).toBeUndefined();
     expect(filtreSaisi("highway", Array.from({ length: 21 }, (_, i) => `v${i}`).join("\n"))).toBeUndefined();
+  });
+});
+
+describe("T12-3 r1 · comptes, zones, plafond et brouillon", () => {
+  it("N couches donnent N requêtes : une réponse ne relance ni n'annule rien", () => {
+    const voulues = new Map([["a", 1], ["b", 2], ["c", 3], ["d", 4]]);
+    const connus = new Set<string>(), enVol = new Set<string>();
+    let lancees = 0;
+    const tour = () => {
+      const p = planComptes(voulues, (k) => connus.has(k), enVol);
+      for (const k of p.annuler) enVol.delete(k);
+      for (const [k] of p.lancer) { enVol.add(k); lancees++; }
+      return p;
+    };
+    tour();
+    for (const k of ["a", "b", "c", "d"]) { enVol.delete(k); connus.add(k); expect(tour()).toEqual({ lancer: [], annuler: [] }); }
+    expect(lancees).toBe(4);
+  });
+  it("une requête en vol devenue inutile est annulée, la nouvelle clé lancée", () => {
+    expect(planComptes(new Map([["b", 0]]), () => false, new Set(["a"]))).toEqual({ lancer: [["b", 0]], annuler: ["a"] });
+  });
+  it("compte relu par le modèle ; 400 = filtre refusé, 404 = non lisible", () => {
+    expect(compteDeReponse({ ok: true, compte: { etat: "compte", nombre: -2, auDela: false } })).toEqual({ etat: "non-evalue", motif: "compte-illisible" });
+    expect(compteDeReponse({ ok: false, statut: 400 })).toEqual({ etat: "non-evalue", motif: "filtre-refuse" });
+    expect(compteDeReponse({ ok: false, statut: 404 })).toEqual({ etat: "non-evalue", motif: "couche-non-lisible" });
+  });
+  it("zones non lues comptées, jamais zéro", () => {
+    const z = [6.6, 46.5, 6.63, 46.53] as const;
+    const e = etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue", zones: [z, z] });
+    expect(texteZones(e)).toBe("2 zones non lues");
+    expect(resumeCouche(e)).toEqual({ chiffres: "Non évalué", etat: "2 zones non lues" });
+    expect(texteZones(etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue", zones: [z] }))).toBe("1 zone non lue");
+    expect(texteZones(etatCoucheJeu({ plafond: 5000 }, { etat: "non-evalue", motif: "maille-non-lue" }))).toBeNull();
+  });
+  it("étiquette du bornage et limite en kilomètres", () => {
+    expect(etiquetteBornage(1000)).toBe(`Bornage · côté 1${NB}000 m`);
+    expect(texteLimiteCote(1531)).toBe("Limite du serveur : côté d'environ 2 km au plus.");
+    expect(texteLimiteCote(300)).toBe("Limite du serveur : côté d'environ 1 km au plus.");
+  });
+  it("plafond retenu : saisie invalide refusée (signalée), jamais lue comme zéro ; plafond du gabarit par critère", () => {
+    expect(plafondSaisi("2 000")).toBe(2000);
+    expect(plafondSaisi("")).toBeNull();
+    expect(plafondSaisi("0")).toBeNull();
+    expect(plafondSaisi(String(max + 1))).toBeNull();
+    expect(plafondSaisi("12,5")).toBeNull();
+    const g = { couches: [{ propriete: "highway", geometrie: "ligne" as const, plafond: 3000 }] };
+    expect(plafondDuGabarit(g, { geometrie: "ligne", proprietes: ["highway", "name"] })).toBe(3000);
+    expect(plafondDuGabarit(g, { geometrie: "polygone", proprietes: ["highway"] })).toBeNull();
+    expect(plafondDuGabarit(null, { geometrie: "ligne", proprietes: ["highway"] })).toBeNull();
+  });
+  it("brouillon modifié détecté ; motif du plafond de jeux en mots", () => {
+    expect(brouillonModifie({ nom: "A", couches: [] }, { nom: "A", couches: [] })).toBe(false);
+    expect(brouillonModifie({ nom: "A", couches: [] }, { nom: "B", couches: [] })).toBe(true);
+    expect(libelleBornage("plafond-de-jeux")).toMatch(/200 jeux de contexte, le maximum/);
+  });
+});
+
+describe("T12-3 r1 · « Lire les zones » ne fait partir que des blocs entiers de la grille publique", () => {
+  it("ni le bornage ni le centre du jeu : seulement les blocs 3 × 3 qui contiennent les zones, chacun une fois", () => {
+    const b = anneauBornage({ repere: "geographic", longitude: 6.6325, latitude: 46.5195 }, 1500, null);
+    if (!("emprise" in b)) throw new Error("bornage attendu");
+    const zones = maillesDeEmprise(b.emprise, 16)!.map(empriseMaille);
+    const blocs = blocsDesZones(zones);
+    expect(blocs.length).toBeGreaterThanOrEqual(1);
+    expect(blocs.length).toBeLessThanOrEqual(4);
+    for (const bloc of blocs) {
+      expect(bloc).not.toEqual(b.emprise);
+      expect(estBlocAnonymise(blocAnonymise(bloc).mailles)).toBe(true);
+      expect(blocAnonymise(bloc).emprise).toEqual(bloc);
+    }
+    for (const z of zones) expect(blocs.some(([o, s, e, n]) => z[0] >= o - 1e-9 && z[1] >= s - 1e-9 && z[2] <= e + 1e-9 && z[3] <= n + 1e-9)).toBe(true);
+    expect(blocsDesZones([...zones, ...zones])).toEqual(blocs);
   });
 });

@@ -4,7 +4,7 @@
  * couches servies par `/geodata/api/tuiles` (autorisées au serveur), fond neutre par défaut ; une valeur absente est grise
  * ET hachurée, jamais confondue avec zéro ; l'objet sélectionné a un contour épais (la couleur n'est pas le seul signe).
  */
-import { AttributionControl, Map as CarteMapLibre, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -26,6 +26,7 @@ const CALQUES_ACCUEIL = ["gd-accueil-remplissage", "gd-accueil-contour"] as cons
 const CALQUE_TAMPON = "gd-tampon-mesure-contour";
 /** T12-3 : bornage du jeu de contexte (tireté de l'accent, comme l'emprise d'un champ). */
 const CALQUE_BORNAGE = "gd-bornage-jeu";
+const CALQUE_BORNAGE_ZONES = "gd-bornage-jeu-zones";
 const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
@@ -83,6 +84,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   let globeVoulu = false;
   let tamponActif: readonly (readonly [number, number])[] | null = null;
   let bornageActif: readonly (readonly [number, number])[] | null = null;
+  // Étiquette du bornage (élément de page, jamais dans l'image) et masquage d'export en cours : un calque ajouté pendant
+  // un export masqué naît masqué (aucune fenêtre où il entrerait dans l'image).
+  let etiquetteBornage: Marker | null = null;
+  let masqueExport = false;
   let enAttente: (() => void) | null = null;
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
@@ -699,20 +704,41 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       };
       if (pret) f(); else if (anneau) carte.once("load", f);
     },
-    afficherBornage(anneau) {
+    afficherBornage(anneau, habillage) {
       bornageActif = anneau;
       const f = () => {
         if (bornageActif !== anneau) return;
         if (!carte.getSource(CALQUE_BORNAGE)) {
           if (!anneau) return;
+          // Hachure des zones non lues : même motif que les mailles OSM non évaluées (teintes déjà employées).
+          if (!carte.hasImage("gd-osm-hachure")) {
+            const t = 8, px = new Uint8Array(t * t * 4);
+            for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) px.set((x + y) % t < 2 ? [0x8a, 0xa3, 0xa8, 255] : [0xe3, 0xec, 0xee, 200], (y * t + x) * 4);
+            carte.addImage("gd-osm-hachure", { width: t, height: t, data: px });
+          }
           carte.addSource(CALQUE_BORNAGE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-          carte.addLayer({ id: CALQUE_BORNAGE, type: "line", source: CALQUE_BORNAGE,
-            paint: { "line-color": "#1a6b70", "line-width": 2, "line-dasharray": [3, 2] } });
+          carte.addLayer({ id: CALQUE_BORNAGE_ZONES, type: "fill", source: CALQUE_BORNAGE, filter: ["==", ["geometry-type"], "Polygon"],
+            layout: { visibility: masqueExport ? "none" : "visible" }, paint: { "fill-pattern": "gd-osm-hachure", "fill-opacity": 0.9 } });
+          carte.addLayer({ id: CALQUE_BORNAGE, type: "line", source: CALQUE_BORNAGE, filter: ["==", ["geometry-type"], "LineString"],
+            layout: { visibility: masqueExport ? "none" : "visible" }, paint: { "line-color": "#1a6b70", "line-width": 2, "line-dasharray": [3, 2] } });
         }
+        const zones = anneau ? habillage?.zonesNonLues ?? [] : [];
         (carte.getSource(CALQUE_BORNAGE) as GeoJSONSource).setData({ type: "FeatureCollection", features: anneau ? [
+          ...zones.map(([o, s, e, n]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [[[o, s], [e, s], [e, n], [o, n], [o, s]]] } })),
           { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anneau.map(([lon, lat]) => [lon, lat]) } },
         ] : [] });
+        etiquetteBornage?.remove();
+        etiquetteBornage = null;
+        const coin = anneau?.[3];
+        if (coin && habillage?.etiquette) {
+          const el = document.createElement("div");
+          el.className = "gd-bornage-etiquette";
+          el.textContent = habillage.etiquette;
+          if (masqueExport) el.style.visibility = "hidden";
+          etiquetteBornage = new Marker({ element: el, anchor: "bottom-left" }).setLngLat([coin[0], coin[1]]).addTo(carte);
+        }
         conteneur.setAttribute("data-gd-bornage-jeu", anneau ? "1" : "");
+        conteneur.setAttribute("data-gd-bornage-zones", String(zones.length));
       };
       if (pret) f(); else if (anneau) carte.once("load", f);
     },
@@ -878,10 +904,12 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (pret) { posees(); appliquerTerrain(); } else carte.once("load", () => { posees(); appliquerTerrain(); });
     },
     async masquerTerritoire(masque) {
+      masqueExport = masque;
+      etiquetteBornage?.getElement().style.setProperty("visibility", masque ? "hidden" : "visible");
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });
@@ -889,6 +917,6 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       });
     },
     canevasMiniCarte: () => mini?.carte.getCanvas() ?? null,
-    detruire: () => { mini?.carte.remove(); carte.remove(); },
+    detruire: () => { etiquetteBornage?.remove(); mini?.carte.remove(); carte.remove(); },
   };
 }
