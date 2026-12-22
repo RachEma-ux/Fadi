@@ -421,7 +421,7 @@ export function appliquerLot(etat: ModeleAtelier, enveloppe: Enveloppe): Resulta
   }
 }
 
-/** Le même lot, une commande par étape : l'appelant peut rendre la main entre deux ; rien n'est appliqué avant la fin. */
+/** Le même lot, une commande par étape, et une pour chaque relecture de tout le modèle : l'appelant peut rendre la main entre deux ; rien n'est appliqué avant la fin. */
 export function* etapesLot(etat: ModeleAtelier, enveloppe: Enveloppe): Generator<void, ResultatLot, void> {
   if (!(CONTRATS_ACCEPTES as readonly string[]).includes(enveloppe.contract)) throw new ErreurCommande("invalide", "contract", `contrat non pris en charge : ${enveloppe.contract} (attendu ${CONTRAT_COMMANDES})`);
   if (!Array.isArray(enveloppe.commands) || enveloppe.commands.length === 0) throw new ErreurCommande("invalide", "commands", "lot vide");
@@ -430,6 +430,7 @@ export function* etapesLot(etat: ModeleAtelier, enveloppe: Enveloppe): Generator
   // Les créations simples d'un import écrivent dans la table du lot ; toute autre commande travaille sur une copie.
   const ctxCreation: ContexteCommande = { ...ctx, table: { objets: null }, reglesClasses: { etat: null, nonEvalues: new Map() } };
   relireSuivis(etat.objets);
+  yield;
   let courant = etat;
   let effets = effetsVides();
   const parCommande: Effets[] = [];
@@ -445,7 +446,9 @@ export function* etapesLot(etat: ModeleAtelier, enveloppe: Enveloppe): Generator
     }
     yield;
   }
-  return { etat: courant, effets, parCommande, inverse: commandeInverse(differentiel(etat, courant)) };
+  const inverse = commandeInverse(differentiel(etat, courant));
+  yield;
+  return { etat: courant, effets, parCommande, inverse };
 }
 
 /** Identifiants d'objets qu'un lot cible explicitement (pour le calcul des conflits côté serveur). */
