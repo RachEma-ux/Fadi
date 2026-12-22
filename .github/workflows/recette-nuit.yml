@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  # ci.yml appelle l'aiguillage des jobs moyens (actions: read) : un appelant plus restreint fait échouer le
+  # démarrage du run (startup_failure du 21.12).
+  actions: read
 jobs:
   recette:
     if: ${{ github.repository == 'RachEma-ux/Fadi' }}
