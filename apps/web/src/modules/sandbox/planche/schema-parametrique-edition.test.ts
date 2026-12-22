@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import { ajouterRectangle,modeleVide,poserSchemaParametrique,preparerSchemaParametrique,executerScript,v3 } from "@parcours/sandbox-planche-model";
-import { dispositionSchema,modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
+import { brouillonNonApplique,dispositionSchema,modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
 import { lignesApercuSchema } from "./schema-parametrique-apercu";
 
 describe("F18.6b · éditeur natif",()=>{
@@ -30,5 +30,20 @@ describe("F18.6b · éditeur natif",()=>{
     expect(lignes).toHaveLength(12);
     expect(lignes.flat().every(q=>q.x<=2&&q.y<=2)).toBe(true);
     expect(lignesApercuSchema(precedent,"schema")).toEqual([]);
+  });
+  it("signale le brouillon qu'un import ferait perdre, jamais le schéma appliqué ni un brouillon vide",()=>{
+    const vide=nouveauSchema("Volume",[]);
+    const s=modifierControleSchema(modifierNoeudSchema({...vide,noeuds:[
+      {id:"boite",type:"geometrie",forme:"boite",origine:[p.id,p.id,p.id],mesure:[p.id,p.id,p.id]}]},p),p.id,{min:1,max:5,unite:"m"});
+    const prep=preparerSchemaParametrique(modeleVide(),s);if(!prep.ok)throw Error(prep.raison);
+    expect(brouillonNonApplique(null,undefined)).toBe(false);
+    expect(brouillonNonApplique(vide,undefined)).toBe(false);
+    expect(brouillonNonApplique(s,undefined)).toBe(true);
+    // Ce que la Planche garde est le schéma validé ; relu avec ses clés dans un autre ordre, il reste le même.
+    expect(brouillonNonApplique(s,prep.schema)).toBe(false);
+    expect(brouillonNonApplique(Object.fromEntries(Object.entries(s).reverse()) as unknown as typeof s,prep.schema)).toBe(false);
+    expect(brouillonNonApplique(modifierNoeudSchema(s,{...p,valeur:3}),prep.schema)).toBe(true);
+    expect(brouillonNonApplique(modifierNoeudSchema(s,{...p,valeur:NaN}),prep.schema)).toBe(true);
+    expect(brouillonNonApplique({...s,nom:"Autre"},prep.schema)).toBe(true);
   });
 });

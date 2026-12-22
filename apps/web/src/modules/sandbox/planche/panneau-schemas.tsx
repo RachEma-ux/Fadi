@@ -2,7 +2,7 @@ import { useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
-import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
+import { brouillonNonApplique,modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
 import type { IssueSchema } from "./schema-parametrique-execution";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 
@@ -65,6 +65,10 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [lien,setLien]=useState<string|null>(null);
   const [apercevoir,setApercevoir]=useState(true);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
+  // Import valide qui remplacerait un brouillon non appliqué : il attend l'accord, le brouillon reste intact.
+  const [enAttente,setEnAttente]=useState<Extract<ImportSchema,{ok:true}>|null>(null);
+  const garderBrouillon=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(enAttente)garderBrouillon.current?.focus()},[enAttente]);
   const fichierImport=useRef<HTMLInputElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
@@ -78,16 +82,31 @@ export function PanneauSchemas(p:ProprietesSchemas){
     p.onBrouillon(apercevoir&&compile?.ok?compile.schema:null);
     return ()=>p.onBrouillon(null);
   },[apercevoir,compile,p.onBrouillon]);
+  // État courant, relu après la lecture (asynchrone) du fichier.
+  const courant=useRef({schema,schemas:p.schemas});
+  useEffect(()=>{courant.current={schema,schemas:p.schemas}},[schema,p.schemas]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);setEnAttente(null);
   };
   const importer=async(fichier:File|undefined)=>{
     if(!fichier||p.lecture)return;
+    setEnAttente(null);
     const r=await lireFichierSchema(fichier,Object.keys(p.schemas));
+    const {schema:brouillon,schemas}=courant.current;
+    if(r.ok&&brouillon&&brouillonNonApplique(brouillon,schemas[brouillon.id]?.schema)){setImporte(null);setEnAttente(r);return;}
+    recevoir(r);
+  };
+  function recevoir(r:ImportSchema){
     // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
     if(r.ok){choisir(r.schema);setApercevoir(false);}
     setImporte(r);
+  }
+  const remplacerBrouillon=()=>{
+    if(!enAttente||p.lecture)return;
+    // L'identifiant a pu être pris pendant l'attente (brouillon appliqué entre-temps) : il est vérifié de nouveau.
+    const r=lireSchemaImporte(JSON.stringify(enAttente.schema),Object.keys(p.schemas));
+    recevoir(r.ok?{...r,renomme:r.renomme||enAttente.renomme}:r);
   };
   const nouveau=(exemple:boolean)=>{
     const s=nouveauSchema(exemple?t("planche.schemas.exemple"):t("planche.schemas.nouveau"),Object.keys(p.schemas));
@@ -155,6 +174,12 @@ export function PanneauSchemas(p:ProprietesSchemas){
       {!p.lecture&&<><button type="button" onClick={()=>fichierImport.current?.click()} data-planche-schema-importer><Pictogramme picto={PICTO_IMPORTER} /> {t("planche.schemas.importer")}</button>
         <input ref={fichierImport} type="file" accept=".json,application/json" hidden aria-label={t("planche.schemas.importer")} onChange={e=>{const f=e.target.files?.[0];e.target.value="";void importer(f)}}/></>}
     </div>
+    {enAttente&&!p.lecture&&schema&&<div role="alertdialog" aria-label={t("planche.schemas.importer")} aria-describedby="planche-schemas-remplacer" className="planche-reperes-confirmation"
+      onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setEnAttente(null)}}} data-planche-schema-import-confirmation>
+      <p id="planche-schemas-remplacer">{t("planche.schemas.remplacer.avis",{nom:schema.nom,importe:enAttente.schema.nom})}</p>
+      <button type="button" ref={garderBrouillon} onClick={()=>setEnAttente(null)} data-planche-schema-import-garder>{t("planche.schemas.remplacer.garder")}</button>{" "}
+      <button type="button" onClick={remplacerBrouillon} data-planche-schema-import-remplacer>{t("planche.schemas.remplacer.confirmer")}</button>
+    </div>}
     {importe&&<p role={importe.ok?"status":"alert"} data-planche-schema-import={importe.ok?"recu":importe.raison}>{messageImportSchema(importe)}</p>}
     {mobile&&<p className="inspecteur-aide">{t("planche.schemas.formation")}</p>}
     {schema&&<>
