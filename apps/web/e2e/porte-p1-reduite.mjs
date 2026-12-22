@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { allerEnPlan } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -35,12 +36,12 @@ const ref = (await api("post", "/examples/p118-exemple-complet/import")).body.id
 const pid = (await api("post", `/projects/${ref}/copies`, { name: "Porte P1 réduite" })).body.id;
 const modele = async () => (await api("get", `/projects/${pid}/atelier/model`)).body;
 const journal = async () => (await api("get", `/projects/${pid}/atelier/journal`)).body.entrees.map((e) => e.label);
-const enregistre = () => page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 30000 });
+const enregistre = () => attendreRevisionSuivante(page);
 const revision = async () => (await modele()).revision;
 
 await page.goto(`${BASE}/projets/${pid}?module=atelier`);
 await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
-await page.waitForFunction(() => /^Enregistré · r\d+/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
+await attendreOuvert(page);
 const urlAtelier = page.url();
 navigations.length = 0; // la porte commence ici : seules les navigations à partir de l'Atelier comptent
 const r0 = await revision();

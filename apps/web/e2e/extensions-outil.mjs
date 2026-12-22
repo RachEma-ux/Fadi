@@ -82,7 +82,8 @@ const outilActif = (page) => vueDessin(page).getAttribute("data-planche-curseur"
 const consigne = (page) => page.locator(".planche-consigne").first().textContent();
 const attendreConsigne = (page, motif) => page.waitForFunction((m) => new RegExp(m).test(document.querySelector(".planche-consigne")?.textContent ?? ""), motif, { timeout: 15000 });
 const mesures = async (page) => ({ libelle: await page.locator('label[for="planche-mesures"]').textContent(), valeur: await page.locator("[data-planche-mesures]").inputValue() });
-const etiquettes = (page) => page.locator(".planche-etiquettes > *").allTextContents();
+// Étiquettes de mesure seulement : les repères de niveau (traits, pile, étiquettes de niveau) vivent dans le même calque.
+const etiquettes = (page) => page.locator(".planche-etiquettes > *:not(.planche-niveaux-traits, .planche-niveaux-pile, .planche-etiquette-niveau)").allTextContents();
 const longueurs = (page) => page.evaluate(() => {
   const r = window.fadiPlanche.modele().racine;
   return Object.values(r.aretes).map((a) => {

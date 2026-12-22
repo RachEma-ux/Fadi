@@ -162,7 +162,7 @@ try {
   const dialogue = page.locator("[data-planche-serveur-conflit] [role=alertdialog]");
   await dialogue.waitFor();
   const tdial = ((await dialogue.textContent()) ?? "").replace(/\s+/g, " ");
-  check("modifiée ici : le dialogue de conflit déjà validé s'ouvre (version 3 d'ailleurs)", tdial.includes("Cette Planche a changé sur le serveur") && tdial.includes("version 3,"), tdial);
+  check("modifiée ici : le dialogue de conflit déjà validé s'ouvre (version 3 d'ailleurs)", tdial.includes("Cette Planche a changé sur le serveur") && tdial.includes("version 3 ;"), tdial);
   check("rien n'est remplacé en silence : votre dessin reste affiché", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
   await page.screenshot({ path: `${OUT}/5-conflit.png` });
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
