@@ -6,6 +6,7 @@
  */
 import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, scriptDeMacro, type NumeroMacro, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { PanneauSchemas, type ProprietesSchemas } from "./panneau-schemas";
+import { retientToucheSchema } from "./schema-parametrique-graphe";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -139,14 +140,14 @@ export function PanneauScripts({
   const erreurMacro = e?.cle === "execution" && (e.args.macro === "contexte" || e.args.macro === "sans-effet") ? e.args.macro : null;
   const texteErreur = erreurMacro ? t(`planche.macro.erreur.${erreurMacro}`) : erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`)
     : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
-  const onglets=schemas&&<div className="planche-debit-barre planche-schema-onglets">
+  // Après un clic sur un onglet, Suppr et les lettres restent ici : elles effaceraient la sélection ou changeraient d'outil.
+  const onglets=schemas&&<div className="planche-debit-barre planche-schema-onglets" onKeyDown={(e)=>{if(retientToucheSchema(e))e.stopPropagation()}}>
     <button type="button" aria-pressed={onglet==="scripts"} onClick={()=>setOnglet("scripts")}>{t("planche.schemas.onglet-scripts")}</button>
     <button type="button" aria-pressed={onglet==="schemas"} onClick={()=>setOnglet("schemas")} data-planche-schema-onglet>{t("planche.schemas.onglet")}</button>
   </div>;
-  if(onglet==="schemas"&&schemas)return <div>{onglets}<PanneauSchemas {...schemas}/></div>;
-  return (
+  // Les onglets gardent leur place d'un contenu à l'autre : le focus reste sur celui qu'on vient de choisir.
+  return <div>{onglets}{onglet==="schemas"&&schemas ? <PanneauSchemas key={schemas.planche} {...schemas}/> : (
     <div className="planche-controle planche-scripts" data-planche-scripts={enCours ? "encours" : "pret"}>
-      {onglets}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scripts.barre")}>
         <button type="button" disabled={!d.disponible} title={`${t(commande.libelle)} (${afficherRaccourci(commande.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(commande.libelle)} onClick={() => executer("executer-script")} data-planche-commande="executer-script">
           <Pictogramme picto={commande.picto} /> {t(commande.court)}
@@ -246,5 +247,5 @@ export function PanneauScripts({
       <p className="inspecteur-aide">{t("planche.scripts.surete", { secondes: SECONDES })}</p>
       <p className="inspecteur-aide" role="status" data-planche-scripts-etat={enAttente ? "attente" : "compte"}>{t(enAttente ? "planche.scripts.copie" : "planche.scripts.compte")}</p>
     </div>
-  );
+  )}</div>;
 }

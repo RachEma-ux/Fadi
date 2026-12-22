@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { compilerSchema, lireSchemaImporte, type NoeudSchema, type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { CATALOGUE } from "../messages";
 import { cibleGrapheSchema, dispositionSchema, distanceLienSchema, ECART_COLONNES_SCHEMA, geometrieGrapheSchema, hauteurNoeudSchema, LARGEUR_NOEUD_SCHEMA } from "./schema-parametrique-edition";
-import { RAYON_SOURIS_PX, RAYON_TOUCHER_PX, SchemaGraphe, toucheRetenueSchema } from "./schema-parametrique-graphe";
+import { RAYON_SOURIS_PX, RAYON_TOUCHER_PX, SchemaGraphe, retientToucheSchema, toucheRetenueSchema } from "./schema-parametrique-graphe";
 import { appliquerPortsSchema, changementsPortsSchema, controleLienSchema, delierSchema, issueLienSchema, portsCompatiblesSchema, portsEntreeSchema, relierSchema, typeSortieSchema } from "./schema-parametrique-liens";
 
 const param = (id: string, valeur = 1): NoeudSchema => ({ id, type: "parametre", valeur });
@@ -135,9 +135,17 @@ describe("M1 · dessin et visée", () => {
   it("Suppr et les lettres ne quittent pas le panneau, les autres touches ne sont arrêtées que dans les champs et le graphe : Ctrl+Z après « Appliquer » reste à la Planche", async () => {
     const { readFileSync } = await import("node:fs");
     const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
-    expect(panneau).toMatch(/const couper=[^\n]*\n[^\n]*\n\s*if\(toucheRetenueSchema\(e\)\)return e\.stopPropagation\(\);\n\s*if\(e\.target\.closest\("input,select,textarea,summary"\)/);
+    expect(panneau).toMatch(/const couper=[^\n]*\n[^\n]*\n\s*if\(retientToucheSchema\(e\)\)return e\.stopPropagation\(\);\n\s*if\(e\.target\.closest\("input,select,textarea,summary"\)/);
     const graphe = readFileSync(new URL("./schema-parametrique-graphe.tsx", import.meta.url), "utf8");
-    expect(graphe).toContain('cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || toucheRetenueSchema(e)');
+    expect(graphe).toContain('cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || retientToucheSchema(e)');
+  });
+  it("menu par familles ouvert : ses touches lui arrivent, sinon le panneau les retient", () => {
+    const cible = (menu: boolean) => ({ ownerDocument: { querySelector: () => (menu ? {} : null) } }) as unknown as EventTarget;
+    const k = (key: string, menu: boolean) => ({ key, ctrlKey: false, metaKey: false, altKey: false, target: cible(menu) });
+    expect(retientToucheSchema(k("B", false))).toBe(true);
+    expect(retientToucheSchema(k("Delete", false))).toBe(true);
+    expect(retientToucheSchema(k("B", true))).toBe(false);
+    expect(retientToucheSchema(k("5", true))).toBe(false);
   });
   it("chaque nouveau texte existe en français et en anglais, et diffère", () => {
     const cles = Object.keys(CATALOGUE.fr).filter((k) => /^planche\.schemas\.(lien|sortie|aide-toucher|relier|delier|annuler-lien|retablir-lien|cadrer|fiche)/.test(k));

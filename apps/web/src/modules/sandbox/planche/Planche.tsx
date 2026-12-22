@@ -4868,7 +4868,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Le journal de la copie reprend celui de l'original, puis note la copie.
           journalRef.current = ajouterEntree(journalRef.current, { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.copiee", { nom }) });
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
-          // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
+          // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche ; le
+          // brouillon de schéma ouvert aussi.
+          brouillonSchemasDe(idx.courante).current = brouillonSchemasDe(indexRef.current.courante).current;
           await poserIndex(idx);
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
@@ -16042,7 +16044,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return true;
   };
   const [brouillonSchema,setBrouillonSchema]=useState<SchemaParametrique|null>(null);
-  const brouillonSchemas=useRef<BrouillonSchemas|null>(null);
+  /** Un brouillon de schéma par Planche : celui d'une Planche ne paraît jamais dans une autre. */
+  const brouillonsSchemas=useRef(new Map<string,{current:BrouillonSchemas|null}>());
+  const brouillonSchemasDe=(planche:string)=>{
+    let garde=brouillonsSchemas.current.get(planche);
+    if(!garde)brouillonsSchemas.current.set(planche,garde={current:null});
+    return garde;
+  };
   const [calculSchema,setCalculSchema]=useState(false);
   const [raisonSchema,setRaisonSchema]=useState<Extract<IssueSchema,{ok:false}>["raison"]|null>(null);
   const [resultatSchema,setResultatSchema]=useState<{base:Modele;produit:Modele;schema:SchemaParametrique;selection:string}|null>(null);
@@ -21052,7 +21060,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
                 schemas={{schemas:hist.present.modele.annotations?.schemasParametriques??{},lecture:readOnly||!!dans,
-                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema,brouillonGarde:brouillonSchemas}}
+                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema,planche:indexPlanches.courante,brouillonGarde:brouillonSchemasDe(indexPlanches.courante)}}
                 prise={{ active: priseGestes !== null, disponible: !readOnly && !scriptEnCours, note: notePrise, basculer: basculerPrise }}
                 macros={{ choisir: changerMacro, lancer: lancerMacro, disponible: disponibiliteMacroLocale }}
               />

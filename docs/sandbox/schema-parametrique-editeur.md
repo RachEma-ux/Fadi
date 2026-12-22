@@ -55,7 +55,8 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   « Nouveau schéma », « Exemple » et le choix dans la liste demandent d'abord :
   garder le brouillon (choix proposé, Échap) ou le remplacer. Un fichier refusé
   ne touche jamais au brouillon. Changer d'onglet ou fermer le panneau garde
-  le brouillon.
+  le brouillon. Chaque Planche a le sien : il ne paraît pas dans une autre, et
+  « Enregistrer sous » l'emporte dans la copie.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 

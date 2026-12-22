@@ -26,6 +26,9 @@ export const RAYON_SOURIS_PX = 7;
 /** Touches qui ne quittent jamais le bloc d'édition du graphe : Suppr, Retour arrière et toute lettre sans modificateur. */
 export const toucheRetenueSchema = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) =>
   e.key === "Delete" || e.key === "Backspace" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey);
+/** Même règle à l'écran, sauf menu par familles ouvert (Ctrl+Maj+Espace) : ses lettres et ses chiffres doivent lui arriver. */
+export const retientToucheSchema = (e: Parameters<typeof toucheRetenueSchema>[0] & { readonly target: EventTarget }) =>
+  toucheRetenueSchema(e) && !(e.target as Node).ownerDocument?.querySelector("[data-planche-deux-temps]");
 
 export function libelleNoeudSchema(n: NoeudSchema): string {
   if (n.type === "appel") return t(`planche.scripts.fonction.${n.fonction}`);
@@ -208,7 +211,7 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
     if (cible.closest("input,select,textarea")) return;
     // Dans le graphe, Suppr, Ctrl+Z et les autres touches restent au brouillon du schéma, jamais à la Planche (Tab parcourt).
     // Dans tout le bloc (barre comprise), Suppr et les lettres ne vont jamais à la Planche (M1-r1, P1-4).
-    if ((cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || toucheRetenueSchema(e)) e.stopPropagation();
+    if ((cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || retientToucheSchema(e)) e.stopPropagation();
     const mod = e.ctrlKey || e.metaKey;
     const touche = e.key.toLowerCase();
     if (mod && !e.shiftKey && touche === "z" && p.onAnnuler && p.peutAnnuler) {
