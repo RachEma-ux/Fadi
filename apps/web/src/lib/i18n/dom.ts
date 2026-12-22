@@ -7,7 +7,7 @@
  * catalogue anglais de la Planche reste tel quel ; ailleurs, la liste ne joue pas.
  */
 import type { Traducteur } from "./traduire";
-import { ZONE_CATALOGUE_ANGLAIS } from "./index";
+import { definirSuiviTraduction, ZONE_CATALOGUE_ANGLAIS } from "./index";
 
 const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "aria-description", "aria-roledescription"];
 /** Contenus jamais parcourus ; le texte d'une zone de saisie est une donnée (ses attributs se traduisent). */
@@ -91,7 +91,11 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
         });
     }
   });
-  obs.observe(racine, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTS });
+  const suivre = (n: Node) => obs.observe(n, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTS });
+  suivre(racine);
+  // Un nœud déplacé dans une autre fenêtre (Planche détachée) sort de `racine` : il s'observe pour lui-même. Dans la page,
+  // un même observateur ne reçoit chaque changement qu'une fois, même s'il suit le nœud et son ancêtre.
+  definirSuiviTraduction(suivre);
   // Titre de l'onglet.
   const titre = () => {
     const tr = t.traduire(document.title);
@@ -102,6 +106,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   const elTitre = document.querySelector("title");
   if (elTitre) obsTitre.observe(elTitre, { childList: true, characterData: true, subtree: true });
   return () => {
+    definirSuiviTraduction(null);
     obs.disconnect();
     obsTitre.disconnect();
   };
