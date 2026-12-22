@@ -22,6 +22,10 @@ describe("tableau exporté en HTML", () => {
     for (const n of ["12,5", "1234,25", "1246,75"]) expect(html).toContain(`<td>${n}</td>`);
     expect(html).toContain('<tfoot><tr><th scope="row">Total</th>');
   });
+  it("total général à la fin seulement : le pied n'est pas répété à chaque page imprimée", () => {
+    expect(html).toMatch(/tfoot\{[^}]*display:table-row-group/);
+    expect(html).not.toMatch(/thead\{[^}]*display/);
+  });
 });
 
 describe("tableau exporté en Markdown", () => {

@@ -31,8 +31,9 @@ export function tableauHtml(t: TableauExport): string {
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`,
     `<title>${echapperHtml(t.titre)}</title>`,
+    // Pied rendu comme un groupe de lignes : sinon le navigateur répète le total général au bas de chaque page imprimée.
     "<style>body{font:12pt system-ui,sans-serif;margin:2em}table{border-collapse:collapse}th,td{border:1px solid currentColor;padding:.3em .6em;text-align:left}"
-      + "td{font-variant-numeric:tabular-nums}tfoot{font-weight:bold}@media print{body{margin:0}}</style>",
+      + "td{font-variant-numeric:tabular-nums}tfoot{display:table-row-group;font-weight:bold}@media print{body{margin:0}}</style>",
     "</head>",
     "<body>",
     `<h1>${echapperHtml(t.titre)}</h1>`,
