@@ -101,7 +101,7 @@ export function qualifierPoteauxIfc(
     const niveau = niveauId === null ? undefined : modele.annotations?.niveaux?.[niveauId];
     const demande = {
       occurrenceId, globalId, classe: "IfcColumn",
-      niveau: niveauId === null || !niveau ? null : { id: niveauId, altitude: niveau.altitude },
+      niveau: niveauId === null || !niveau ? null : { id: niveauId, altitude: niveau.altitude, ifc: niveau.ifc },
     };
     const identite = lecteur.lireIdentite(demande);
     const motifs: MotifQualificationPoteau[] = [];

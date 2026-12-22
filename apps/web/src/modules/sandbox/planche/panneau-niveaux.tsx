@@ -217,7 +217,11 @@ export function PanneauNiveaux({
                   <td><CelluleSolFini niveau={n} lecture={lecture} onSolFini={onSolFini} /></td>
                   <td data-planche-niveau-fini={finie === null ? "non-evalue" : finie}>{finie === null ? t("planche.niveaux.non-evalue") : `${texteAltitude(finie, separateur())} m`}</td>
                   <td data-planche-niveau-fini-ngf={finiNgf === null ? "non-evaluee" : finiNgf}>{finiNgf === null ? t("planche.niveaux.non-evaluee") : metres(finiNgf)}</td>
-                  <td>{metres(n.hauteur)}</td>
+                  <td data-planche-niveau-hauteur={n.ifc?.hauteur ?? "declaree"}>
+                    {metres(n.hauteur)}
+                    {/* Q15 : provenance d'une hauteur importée d'un IFC (un IfcBuildingStorey ne porte pas de hauteur). */}
+                    {n.ifc?.hauteur && <span className="planche-niveaux-arase">{t(n.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}</span>}
+                  </td>
                   <td><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
                   <td data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>
                   <td>{objets[n.id] ?? 0}</td>
@@ -313,6 +317,11 @@ export function PanneauNiveaux({
           </label>
         ))}
       </div>
+      {courant?.ifc?.hauteur && (
+        <p className="inspecteur-aide" data-planche-niveau-hauteur-provenance={courant.ifc.hauteur}>
+          {t("planche.niveaux.champ.hauteur")} : {t(courant.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}
+        </p>
+      )}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-niveaux-erreur={erreur}>{t(`planche.niveaux.erreur.${erreur}`)}</p>}
       <p className="inspecteur-aide">{t("planche.niveaux.note")}</p>
       {niveaux.length > 0 && <p className="inspecteur-aide" data-planche-niveaux-coupe-aide>{t("planche.niveaux.coupe.aide")}</p>}
