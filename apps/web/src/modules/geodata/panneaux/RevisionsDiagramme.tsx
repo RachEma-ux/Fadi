@@ -1,18 +1,38 @@
 import { useEffect, useState } from "react";
 import type { Composition } from "@parcours/geodata-model";
 import type { useRevisions } from "../etat/revisions-diagramme";
+import { api } from "../client";
+import { nomCouche } from "../etat/libelles-couche";
 import { heureSuisse } from "../contexte-osm-ops";
 import { adapterRecit, recitDe } from "../etat/recit-diagramme";
 import { AvisPerteRecit } from "./diagramme/AvisPerteRecit";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 import { RACCOURCI_EXPORT_DIAGRAMME } from "./ExportDiagramme";
 
 type Revision=ReturnType<typeof useRevisions>;
-function Versions({carte}:{carte:Composition}){
-  return <ul>{carte.couches.map(k=><li key={k.coucheId} translate="no">{k.coucheId} / {k.versionId}</li>)}</ul>;
+type NomLu=(k:Composition["couches"][number])=>string|undefined;
+/** Calques par leur nom ; identifiants de couche et de version sous « Références techniques », pliées. */
+function Versions({carte,nomLu}:{carte:Composition;nomLu:NomLu}){
+  // Une révision à actualiser n'est pas lue par l'aperçu : ses couches sont alors nommées depuis leur fiche.
+  const [titres,recevoir]=useState<ReadonlyMap<string,string>>(new Map());
+  const manquants=[...new Set(carte.couches.filter(k=>!nomLu(k)).map(k=>k.coucheId))].sort().join(" ");
+  useEffect(()=>{
+    let actif=true;
+    recevoir(new Map());
+    for(const id of manquants?manquants.split(" "):[])void api.couche(id).then(c=>c.titre,()=>"")
+      .then(titre=>{if(actif)recevoir(t=>new Map(t).set(id,titre));});
+    return ()=>{actif=false;};
+  },[manquants]);
+  return <><ul>{carte.couches.map(k=>{
+    const nom=nomLu(k),titre=nom??titres.get(k.coucheId);
+    return <li key={k.coucheId}><span translate={titre?"no":undefined}>{nomCouche(titre,k.coucheId,titre!==undefined)}</span></li>;
+  })}</ul>
+    <details><SommairePliable titre="Références techniques" resume="Identifiants des couches et des versions"/>
+      <ul>{carte.couches.map(k=><li key={k.coucheId} translate="no">{k.coucheId} / {k.versionId}</li>)}</ul></details></>;
 }
-export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Composition}){
+export function RevisionsDiagramme({r,composition,nomLu}:{r:Revision;composition:Composition;nomLu:NomLu}){
   const sections=useSections();
   const [actualisation,voir]=useState(false);
   const [demande,demander]=useState<{id:string;revision:number}>();
@@ -34,7 +54,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
       <button type="button" onClick={()=>r.relire(cible,true)}><IconeTabler nom="square-half"/> Comparer</button>
       {r.compare&&<div><b translate="no">{r.compare.nom}</b><p><span>Calques visibles</span> {r.compare.carte.couches.filter(c=>c.visible).length}
         / <span>Brouillon local</span> {r.h.present.carte.couches.filter(c=>c.visible).length}</p>
-        <Versions carte={r.compare.carte}/></div>}
+        <Versions carte={r.compare.carte} nomLu={nomLu}/></div>}
       <button type="button" onClick={()=>r.enregistrer(true)} disabled={r.refus||r.preuveRefusee||!r.nom.trim()}><IconeTabler nom="bookmark-plus"/> Enregistrer une copie</button>
       <button type="button" onClick={()=>recharger(cible)}><IconeTabler nom="bookmarks"/> Recharger</button>
     </div>}
@@ -51,8 +71,8 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
       <button type="button" onClick={()=>r.detacher(false)}><IconeTabler nom="bookmark-plus"/> Nouveau brouillon</button>
       <button type="button" aria-expanded={actualisation} onClick={()=>voir(!actualisation)}><IconeTabler nom="stack-2"/> Actualiser les sources</button>
       {actualisation&&<div>
-        <strong>Sources enregistrées</strong><Versions carte={r.lecture.carte}/>
-        <strong>Composition courante</strong><Versions carte={composition}/>
+        <strong>Sources enregistrées</strong><Versions carte={r.lecture.carte} nomLu={nomLu}/>
+        <strong>Composition courante</strong><Versions carte={composition} nomLu={nomLu}/>
         <p>Reprendre la composition courante dans un nouveau brouillon sans modifier la publication.</p>
         {perte&&<AvisPerteRecit perte={perte}/>}
         <div className="gd-diagramme-actions">
@@ -66,7 +86,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
 }
 /** GDE-L05 : une révision enregistrée et non modifiée s'exporte ; un brouillon modifié doit d'abord être enregistré. */
 export const exportable=(r:Revision,pret:boolean)=>pret&&!!r.lecture&&!r.modifie&&!r.occupe&&!r.conflit&&!r.refus&&!r.preuveRefusee;
-export function ActionsDiagramme({r,pret,exporter}:{r:Revision;pret:boolean;exporter():void}){
+export function ActionsDiagramme({r,pret,exporter,nomLu}:{r:Revision;pret:boolean;exporter():void;nomLu:NomLu}){
   const [confirmation,confirmer]=useState(false);
   useEffect(()=>confirmer(false),[r.lecture,r.modifie]);
   const interdit=!pret||r.occupe||r.preuveRefusee||r.publie||!!r.conflit||!r.nom.trim();
@@ -80,7 +100,7 @@ export function ActionsDiagramme({r,pret,exporter}:{r:Revision;pret:boolean;expo
     {pret&&!r.occupe&&!r.preuveRefusee&&r.modifie&&<small data-gd-export-avis>Enregistrez le diagramme avant de l'exporter.</small>}
     {confirmation&&r.lecture&&!interdit&&!r.modifie&&<div>
       <strong translate="no">{r.nom}</strong> <span>Révision de la zone</span> {r.lecture.revisionZone}
-      <Versions carte={r.h.present.carte}/>
+      <Versions carte={r.h.present.carte} nomLu={nomLu}/>
       <button type="button" onClick={()=>{confirmer(false);void r.publier();}}><IconeTabler nom="circle-check"/> Confirmer la publication</button>
     </div>}
   </footer>;

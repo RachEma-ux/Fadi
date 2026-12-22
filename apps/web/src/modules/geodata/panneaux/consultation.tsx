@@ -448,7 +448,8 @@ export function PanneauLegende(p: {
           <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
             data-gd-legende-raster={r ? "" : undefined}>
             {plie ? <details className="gd-section-diagramme" data-gd-legende-pliee>
-              <SommairePliable titre={titre} resume={texteEntrees(nombre)} />
+              <SommairePliable titre={titre} resume={k.mode === "categories" && c && c.nombreObjets > nombre!
+                ? `${texteEntrees(nombre)} · ${formatNombre(c.nombreObjets, 0)} objets dans la source` : texteEntrees(nombre)} />
               {contenu}
             </details> : <><h3>{titre}</h3>{contenu}</>}
           </section>

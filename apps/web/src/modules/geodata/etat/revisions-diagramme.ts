@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
-import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
-import { adapterRecit, recitDe, type Recit } from "./recit-diagramme";
+import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme";
+import { motifsPlan, canonique, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { api, appeler, ErreurGeoData, type CoucheRecue, type ZoneRecue } from "../client";
+import { CarteIncertaine, calquesHorsZone, carteDeReference, demandeDecoupage, echecPreparation, reprendreParNom, type PreparationVue3D } from "./preparer-vue-3d";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
 export type Etat = { /** Récit mis de côté tant que la preuve est à refaire ; il ne s'enregistre qu'avec elle. */ recit?: Recit; preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
@@ -80,6 +81,13 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
   return {passe:[...passe.slice(-49),present],present:action,futur:[]};
 }
 const extraire=({carte,traces,mode,feuille,annotations,definition}:Etat):Etat=>({carte,traces,mode,...(annotations?.length?{annotations}:{}),...(definition?{definition}:{}),...(feuille?{feuille}:{})});
+// Stockage indisponible (navigation privée) : la carte d'un essai échoué est seulement reprise tant que l'écran est ouvert.
+const cartesEssais=new Map<string,string>();
+const lireMemoire=(cle:string)=>{try{return localStorage.getItem(cle)??cartesEssais.get(cle);}catch{return cartesEssais.get(cle);}};
+function ecrireMemoire(cle:string,id:string|undefined){
+  if(id)cartesEssais.set(cle,id);else cartesEssais.delete(cle);
+  try{if(id)localStorage.setItem(cle,id);else localStorage.removeItem(cle);}catch{/* mémoire de l'écran seulement */}
+}
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
 export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"],recitGarde?:Recit) {
   const [h,setH]=useState(()=>{ const garde=adapterRecit(recitGarde,composition).recit; return pile({...initial(composition),...(motif?{preuveInvalidee:motif,...(garde?{recit:garde}:{})}:{})}); });
@@ -99,6 +107,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     return ()=>{verrou.current=false;verrouiller(false);};
   }
   const [occupe,attendre]=useState(false);
+  const [preparation,noterPreparation]=useState<PreparationVue3D>();
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
   const [avisLecture,perimer]=useState<ActualisationRequise>();
@@ -174,6 +183,42 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     })}));
     informer("Brouillon enregistré");lister([]);
   },true);
+  // GDE-L06 : découpage, puis nouvelle révision du brouillon. Une carte créée avant un échec est dite et reprise ensuite.
+  const memoire="fadi.geodata.vue3d."+zone.id+"."+(lecture?.id??nom.trim());
+  const preparerVue3D=(couches:ReadonlyMap<string,CoucheRecue>)=>executer(async()=>{
+    const {preuveInvalidee:_motif,definition:_ancienne,recit:_deCote,...base}=h.present;
+    const origine=lecture?.definition;
+    noterPreparation({etat:"calcul"});
+    let carte:string|undefined;
+    try{
+      const reference=await carteDeReference(api,nom,base.carte,lireMemoire(memoire)??origine?.demande.composition.carteId,
+        e=>e instanceof ErreurGeoData && [404,410].includes(e.statut));
+      carte=reference.nom;
+      ecrireMemoire(memoire,reference.id);
+      const demande=demandeDecoupage(zone,base.carte,couches,reference);
+      if(!demande){noterPreparation({etat:"echec",motif:"calques",carte});return;}
+      const calcul=await appeler<{reference:DefinitionDiagramme["resultats"][number];resultat:{objets:{coucheId:string}[]}}>(
+        "/decoupages",{method:"POST",body:JSON.stringify(demande)});
+      const vides=calquesHorsZone(base.carte,calcul.resultat.objets);
+      if(vides.length){noterPreparation({etat:"hors-zone",calques:new Set(vides),carte});return;}
+      const v=await appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify({
+        ...base,feuille:{gabarit:"superposition",version:"1",terrain:null,orientation:base.feuille?.orientation??"paysage",legende:base.feuille?.legende??"droite"},
+        definition:avecRecit({...demande,resultats:[calcul.reference]},recitDe(h.present),base.carte),
+        nom,zoneId:zone.id,revisionZone:zone.revision,...(lecture?{precedent:{id:lecture.id,revision:lecture.revision}}:{}),
+      })});
+      installer(v);
+      ecrireMemoire(memoire,undefined);
+      noterPreparation(undefined);
+      informer("Vue 3D préparée, brouillon enregistré");lister([]);
+    }catch(erreur){
+      const incertaine=erreur instanceof CarteIncertaine?erreur.nom:undefined;
+      const e=erreur instanceof CarteIncertaine?erreur.origine:erreur;
+      if(incertaine)ecrireMemoire(memoire,reprendreParNom(incertaine));
+      noterPreparation({etat:"echec",motif:echecPreparation(e),...(carte?{carte}:{}),...(incertaine?{incertaine}:{})});
+      // Conflit, droits ou actualisation : mêmes suites que tout enregistrement.
+      if(e instanceof ErreurGeoData && (e.statut===409 && e.code!=="revision_conflict" || [401,403].includes(e.statut)))throw e;
+    }
+  });
   const publier=()=>executer(async()=>{
     if(!lecture||modifie||publie||conflit||h.present.preuveInvalidee)return;
     installer(await appeler<Lecture>("/diagrammes/"+encodeURIComponent(lecture.id)+"/publier",{
@@ -202,5 +247,5 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   }
   return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,preuveRefusee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
-    revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
+    revisions:()=>executer(listeCourante),relire,enregistrer,preparerVue3D,preparation,publier,detacher};
 }

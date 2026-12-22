@@ -59,7 +59,7 @@ Seules deux égalités sont exigées, vues cadrées : écarter les calques ne ch
 
 ## Ce qui reste non évalué
 
-- L06 : brouillon analytique créé depuis l'écran (il est créé par l'API puis rouvert).
+- L06 : brouillon analytique créé depuis l'écran : levé ensuite par [GDE-L06](GDE-L06-VUE-3D-ECRAN.md).
 - L08 : aucune version du jeu ne déclare d'indicateur de repère (estimé, mesuré, calculé).
 - L09 : aucune famille du catalogue n'a de source qualifiée sur la sélection.
 - Mesures sur une vraie carte graphique.

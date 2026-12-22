@@ -67,8 +67,8 @@ export function RecitDiagramme({narration, calques, nomDe, sections, reduit, app
       <button type="button" disabled={position === null} onClick={() => aller(null)}>Vue initiale</button>
     </div>
     <SectionPliable nom="progression" sections={sections} avant={icone(recit)} titre="Progression narrative"
-      resume={position === null ? "Vue initiale" : <><span data-gd-compteur>{`Chapitre ${etat.index + 1} sur ${timeline.etapes.length}`}</span>
-        {" · "}<output translate="no">{Math.round(p * 100)} %</output></>}>
+      resume={position === null ? "Vue initiale" : <><span data-gd-compteur role="status">{`Chapitre ${etat.index + 1} sur ${timeline.etapes.length}`}</span>
+        {/* Pas d'annonce à chaque image : seul le chapitre est annoncé pendant la lecture. */}{" · "}<span translate="no" data-gd-avancement>{Math.round(p * 100)} %</span></>}>
       <input aria-label="Progression narrative" type="range" min="0" max="1" step="0.001" value={p}
         onChange={e => aller(e.currentTarget.valueAsNumber)} />
       {reduit && <small>Mouvement réduit. Accès direct sans transition.</small>}

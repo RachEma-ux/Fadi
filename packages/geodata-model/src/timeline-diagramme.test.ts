@@ -66,7 +66,8 @@ describe("titre du chapitre (GDE-L13)", () => {
     expect(lue.etat === "presente" && lue.etapes.map(e => e.titre)).toEqual(["Démonstration 1", undefined]);
     expect(lue.etat === "presente" && "titre" in lue.etapes[1]!).toBe(false);
   });
-  it("refuse un titre vide", () => {
+  it("refuse un titre vide ou de plus de 120 caractères", () => {
+    expect(() => definition([{ ...TROIS[0]!, titre: "x".repeat(121) }])).toThrow("fixture invalide");
     expect(() => definition([{ ...TROIS[0]!, titre: " " }])).toThrow("fixture invalide");
   });
 });

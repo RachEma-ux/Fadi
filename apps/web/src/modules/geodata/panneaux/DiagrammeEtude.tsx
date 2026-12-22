@@ -4,10 +4,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
-import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
+import { basculerVisibilite, definirOpacite, deplacerCouche, retirerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
-import { avecRecit, recitDe, type Recit } from "../etat/recit-diagramme";
+import { AvisPerteRecit } from "./diagramme/AvisPerteRecit";
+import { adapterRecit, avecRecit, recitDe, type Recit } from "../etat/recit-diagramme";
 import { legendesEffectives, totalEntrees } from "../etat/legende-effective";
 import { PanneauLegende, texteEntrees } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
@@ -20,6 +21,8 @@ import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
 import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "../raccourcis";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
+import { PreparerVue3D } from "./diagramme/PreparerVue3D";
+import { calquesADecouper, nomCarteVue3D } from "../etat/preparer-vue-3d";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import "./diagramme-etude.css";
 
@@ -131,10 +134,15 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   // La légende pliée ne cache jamais qui a produit les données.
   const attributions = [...new Set((legendes ?? []).flatMap(k => lu?.couches.get(k.coucheId)?.version.attribution?.trim() || []))];
   const lignes = [...carte.couches].reverse();
+  // Retrait d'un calque : les chapitres du récit qu'il porte sont nommés avant le geste.
+  const [retrait, confirmerRetrait] = useState<string>();
+  const perteDe = (id: string) => adapterRecit(recitDe(etat), retirerCouche(carte, id)).perte;
+  const retirer = (id: string) => { confirmerRetrait(undefined); ajouter({ traces, carte: retirerCouche(carte, id) }); };
   // Noms déjà lus, par couche et version : une couche masquée n'est pas relue (seules les visibles le sont) et garde le
   // nom lu quand elle était visible ; jamais lue, elle est dite « Couche masquée ».
   const nomsLus = useRef(new Map<string, string>());
   for (const [id, c] of lu?.couches ?? []) if (c.version?.id && c.titre) nomsLus.current.set(id + "@" + c.version.id, c.titre);
+  const nomLu = (k: (typeof lignes)[number]) => lu?.couches.get(k.coucheId)?.titre ?? nomsLus.current.get(k.coucheId + "@" + k.versionId);
   const nomDe = (k: (typeof lignes)[number]) => {
     const lue = lu?.couches.get(k.coucheId)?.titre;
     if (lue !== undefined || k.visible) return nomCouche(lue, k.coucheId, !!lu);
@@ -269,9 +277,13 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     });
     return () => { courant = false; };
   }, [demander3D, scene3D, Vue3D]);
+  // GDE-L06 : sans découpage enregistré, l'écran propose de le préparer au lieu d'annoncer une géométrie absente. Une
+  // actualisation de la zone ou d'une source passe d'abord par « Actualiser les sources ».
+  const aPreparer = demander3D && !!lu && !!chargerAxonometrie && !lectureAxonometrie && !etat.definition && !r.conflit && !r.refus
+    && (!r.actualisation || r.actualisation.cause === "composition");
   let etat3D: string | undefined;
   if (echec3D) etat3D = axono.rendu[echec3D];
-  else if (demander3D && !afficher3D) {
+  else if (demander3D && !afficher3D && !aPreparer) {
     if (axonometrie?.etat === "indisponible") etat3D = axono.refus[axonometrie.motif];
     else if (scene3D || (lecture3D && !preparer3D) || (cle3D && lectureServeur?.cle !== cle3D)) etat3D = axono.chargement;
     else etat3D = motif3D ?? axono.refus["geometrie-indisponible"];
@@ -355,6 +367,11 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               {echecLecture3D?.reessayer && motif3D === etat3D && <button type="button" onClick={() => retenter3D(n => n + 1)}>
                 <IconeTabler nom="loader-2" /> Réessayer</button>}
             </p>}
+            {aPreparer && <PreparerVue3D sections={sections} occupe={r.occupe} fige={r.publie} preparation={r.preparation}
+              calques={calquesADecouper(carte, lu.couches, r.preparation?.etat === "hors-zone" ? r.preparation.calques : undefined)}
+              nomDe={id => { const k = carte.couches.find(c => c.coucheId === id); return k ? nomDe(k) : id; }}
+              nomCarte={nomCarteVue3D(r.nom, new Set())} superposition={etat.feuille?.gabarit !== "superposition"}
+              preparer={() => { void r.preparerVue3D(lu.couches); }} ouvrirCalques={() => afficher("calques")} />}
             {plan.actif && !afficher3D && <h3><IconeTabler nom={plan.actif.icone}/>{plan.actif.titre}</h3>}
             <div className="gd-feuille" data-orientation={!afficher3D && valide ? etat.feuille?.orientation:undefined}
               data-position={!afficher3D && valide ? etat.feuille?.legende:undefined}>
@@ -403,7 +420,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           </>}
         </section>
         <aside>
-          {(vue==="revisions"||r.conflit)&&<RevisionsDiagramme r={r} composition={composition}/>}
+          {(vue==="revisions"||r.conflit)&&<RevisionsDiagramme r={r} composition={composition} nomLu={nomLu}/>}
           {vue==="feuille"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
             <legend>Gabarits</legend>
             <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille} requis={etat.definition?.gabarit}
@@ -446,7 +463,18 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomDe(k)} {...k}
               indice={i} total={lignes.length} atteindre={() => { derniereCouche.current = k.coucheId; }} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
-              opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
+              opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}
+              retirer={lignes.length > 1 && !etat.annotations?.some(a => a.coucheId === k.coucheId)
+                ? () => { if (perteDe(k.coucheId)) confirmerRetrait(k.coucheId); else retirer(k.coucheId); } : undefined}>
+              {lignes.length > 1 && etat.annotations?.some(a => a.coucheId === k.coucheId)
+                && <p className="gd-discret">Retrait fermé : ce calque porte un repère.</p>}
+              {retrait === k.coucheId && perteDe(k.coucheId) && <>
+                <AvisPerteRecit perte={perteDe(k.coucheId)!} />
+                <div className="gd-diagramme-actions">
+                  <button type="button" onClick={() => confirmerRetrait(undefined)}><IconeTabler nom="arrow-left" /> Garder la couche</button>
+                  <button type="button" onClick={() => retirer(k.coucheId)}><IconeTabler nom="trash" /> Retirer quand même</button>
+                </div>
+              </>}
               {source&&<ProprietesCalque source={source} k={k} carte={carte} changer={suivante=>{
                 if(etat===courant.current)ajouter({traces,carte:suivante});
               }}/>}
@@ -470,7 +498,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           </fieldset>}
         </aside>
       </div>
-      <ActionsDiagramme r={r} pret={!!lu&&valide&&!r.relecture&&!etat.preuveInvalidee} exporter={()=>afficher("export")}/>
+      <ActionsDiagramme r={r} pret={!!lu&&valide&&!r.relecture&&!etat.preuveInvalidee} exporter={()=>afficher("export")} nomLu={nomLu}/>
     </div>
   </dialog>;
 }
@@ -480,6 +508,8 @@ function Reglage(p: {
   basculer(): void; deplacer(sens: 1 | -1): void; opacifier(valeur: number): void; children: React.ReactNode;
   /** Le calque reçoit le focus : « Retour à la couche » y ramène. */
   atteindre?: () => void;
+  /** Absent : dernier calque, ou calque qui porte un repère. */
+  retirer?: (() => void) | undefined;
 }) {
   const interrupteur = useRef<HTMLButtonElement>(null);
   const recentrer = useRef(false);
@@ -501,6 +531,7 @@ function Reglage(p: {
         <IconeTabler nom={p.visible ? "eye" : "eye-off"} /></button>
       <button type="button" aria-label="Monter la couche" disabled={p.indice === 0} onClick={() => deplacer(1)}><IconeTabler nom="arrow-up" /></button>
       <button type="button" aria-label="Descendre la couche" disabled={p.indice === p.total - 1} onClick={() => deplacer(-1)}><IconeTabler nom="arrow-down" /></button>
+      {p.id && <button type="button" aria-label="Retirer la couche" disabled={!p.retirer} onClick={p.retirer}><IconeTabler nom="trash" /></button>}
       <span>{p.bloque ? "Indisponible" : p.visible ? "Visible" : "Masquée"}</span>
     </div>
     <label><span>Opacité</span><input type="range" min="0" max="100" value={Math.round(p.opacite * 100)}

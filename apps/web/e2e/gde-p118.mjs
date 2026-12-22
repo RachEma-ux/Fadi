@@ -92,7 +92,7 @@ function ecrireRapport() {
  * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
  * aplat posé en style, car le masque de Playwright passe sous une boîte de dialogue modale ; seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
  */
-const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille > section > h3 > [translate=no], canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille > section > h3 > [translate=no], .gd-choix-revision > [translate=no], .gd-diagramme footer input, canvas, .maplibregl-map, [data-gd-apercu-3d]";
 const capturer = async (page, path) => {
   const style = await page.addStyleTag({ content: `:is(${MASQUE_CAPTURE}){filter:brightness(0) invert(.6)!important;background:#000!important}
     :is(${MASQUE_CAPTURE}) *{visibility:hidden!important}` });
@@ -236,6 +236,8 @@ try {
   // ── L03 : diagramme P.118 dans Études (interface réelle), brouillon, réouverture, publication figée ──
   const carteDiagramme = await ok("POST", "cartes", { nom: "GDE P.118 · diagramme", composition: carteDe(true) });
   let diagramme;
+  /** Carte du diagramme préparé depuis l'écran (GDE-L06), rouverte en anglais. */
+  let carteEcran;
   const ouvrirDiagramme = async (carte = carteDiagramme, page = pagePrincipale) => {
     await page.goto(`${BASE}/geodata#carte=${carte.id}&z=${zone.id}`);
     await page.locator("[data-gd-menu]").click();
@@ -616,10 +618,89 @@ try {
     } finally {
       await contexteSans.close();
     }
+    // GDE-L06 (écran) : un diagramme neuf prépare sa vue 3D sans passer par l'API de la recette.
+    const NOM_ECRAN = "Vue 3D préparée à l'écran", NOM_CARTE = `${NOM_ECRAN}, vue 3D`;
+    const sesCartes = async () => (await ok("GET", "cartes?etat=active")).cartes.filter((c) => c.nom.startsWith(NOM_CARTE));
+    carteEcran = await ok("POST", "cartes", { nom: "GDE P.118 · écran", composition: carteDe(true) });
+    const e = await ouvrirDiagramme(carteEcran);
+    await e.getByLabel("Nom du diagramme").fill(NOM_ECRAN);
+    const modesEcran = e.locator("[data-gd-modes-apercu]");
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    const encadre = e.locator("[data-gd-preparer-3d]"), geste = encadre.locator(".gd-preparer-3d-geste");
+    await encadre.waitFor();
+    const nRaster = jeu.calques.length - vectoriels.length;
+    // Un raster bloque : il est nommé dans une section pliée, le geste est fermé, « Ouvrir Calques » mène au retrait.
+    assert.equal(await encadre.getAttribute("data-gd-preparer-3d"), "bloque");
+    assert.ok(await geste.isDisabled(), "geste fermé tant qu'un calque bloque");
+    const aDecouper = encadre.locator('[data-gd-section="calques-a-decouper"]');
+    assert.equal(await aDecouper.evaluate((el) => el.open), false, "calques à découper pliés par défaut");
+    assert.match(await aDecouper.innerText(), new RegExp(`${vectoriels.length} prêts? sur ${jeu.calques.length}`));
+    await deplierSection(encadre, "calques-a-decouper");
+    assert.equal(await aDecouper.getByText("Image ou relief : non découpé").count(), nRaster);
+    await encadre.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer-bloque.png"));
+    await e.getByRole("button", { name: "Révisions", exact: true }).click();
+    await encadre.getByRole("button", { name: "Ouvrir Calques" }).click();
+    for (const c of jeu.calques.filter((x) => x.style.mode === "raster")) {
+      await e.locator('[data-gd-reglage="carte"]').filter({ hasText: couches.get(c.fiche).titre }).first().getByRole("button", { name: "Retirer la couche" }).click();
+    }
+    await e.locator('[data-gd-preparer-3d="pret"]').waitFor();
+    assert.ok((await encadre.innerText()).includes(NOM_CARTE), "carte annoncée avant le geste");
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer.png"));
+    // Panne du calcul après la carte : dite telle quelle, diagramme inchangé, carte reprise à l'essai suivant.
+    const diagrammesAvant = (await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.length;
+    // Réponse perdue à la création de la carte : dite incertaine, puis la carte est reprise, jamais doublée.
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    await page.route("**/geodata/api/cartes", perdue);
+    await geste.click();
+    await encadre.getByRole("alert").filter({ hasText: "Aucune réponse du serveur" }).waitFor();
+    assert.equal((await sesCartes()).length, 1, "la carte existe malgré la réponse perdue");
+    await page.unroute("**/geodata/api/cartes", perdue);
+    await page.route("**/geodata/api/decoupages", (r) => r.fulfill({ status: 503, contentType: "application/json",
+      body: JSON.stringify({ error: "delai", message: "Délai de calcul dépassé." }) }), { times: 1 });
+    await geste.click();
+    const alerte = encadre.getByRole("alert");
+    await alerte.filter({ hasText: "Délai de calcul dépassé." }).waitFor();
+    assert.ok((await alerte.innerText()).includes(NOM_CARTE), "carte gardée, dite à l'écran");
+    assert.equal((await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.length, diagrammesAvant, "aucun diagramme enregistré après l'échec");
+    const [gardee, ...autres] = await sesCartes();
+    assert.ok(gardee && !autres.length, "une seule carte de vue 3D après l'échec");
+    await alerte.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer-echec.png"));
+    const taille = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await e.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "préparation : aucun débordement à 390 px");
+    await encadre.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr390-preparer-echec.png"));
+    await page.setViewportSize(taille);
+    // Un réglage changé entre deux essais : la même carte prend une nouvelle révision, aucune seconde carte.
+    await e.locator('[data-gd-reglage="carte"]').first().getByRole("slider").first().fill("60");
+    await geste.filter({ hasText: "Réessayer" }).click();
+    // L'axonométrie s'ouvre d'elle-même ; objet choisi en 3D, retrouvé en Plan.
+    const canevasEcran = e.locator("canvas.gd-diagramme-canevas");
+    await canevasEcran.waitFor({ timeout: 60000 });
+    assert.deepEqual((await sesCartes()).map((c) => [c.id, c.revision]), [[gardee.id, gardee.revision + 1]], "même carte révisée, sans doublon");
+    const centre = e.getByRole("button", { name: "Sélectionner au centre" });
+    await centre.focus();
+    await page.keyboard.press("Enter");
+    const choixEcran = e.locator("[data-gd-objet-selectionne]");
+    await choixEcran.waitFor();
+    const objetEcran = (await choixEcran.locator("[translate=no]").innerText()).trim();
+    assert.ok(a.calques.some((c) => c.objets.some((o) => o.sourceObjetId === objetEcran)), "objet du même découpage que l'API");
+    await modesEcran.getByRole("button", { name: "Plan", exact: true }).click();
+    await canevasEcran.waitFor({ state: "detached" });
+    assert.ok(await choixEcran.filter({ hasText: objetEcran }).isVisible(), "objet choisi en 3D, retrouvé en Plan");
+    // Un seul calque ne suffit pas à la mise en page Superposition : dit avant le geste, puis le retrait s'annule.
+    await e.getByRole("button", { name: "Calques", exact: true }).click();
+    await e.locator('[data-gd-reglage="carte"]').first().getByRole("button", { name: "Retirer la couche" }).click();
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await encadre.getByText("La vue 3D demande au moins deux calques.").waitFor();
+    assert.ok(await geste.isDisabled(), "geste fermé sous deux calques");
+    await e.getByRole("button", { name: "Annuler", exact: true }).click();
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await canevasEcran.waitFor({ timeout: 60000 });
     return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2 ; navigateur sans WebGL2",
-      nonEvalue: [
-        "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
-      ] };
+      ecran: "vue 3D préparée à l'écran : calque bloquant, délai dépassé, carte reprise, objet choisi en 3D et en Plan" };
   });
 
   // GDE-L13 (D1) : mesures de l'axonométrie avant et après éclatement, réglé dans l'écran. Aucun seuil : une mesure absente
@@ -979,6 +1060,12 @@ try {
     const perte = partielle.locator("[data-gd-perte-recit]");
     await perte.waitFor();
     assert.deepEqual(await perte.locator("li").allTextContents(), timeline.map((c) => c.titre), "chapitres touchés, nommés avant le geste");
+    // Couches nommées même quand la révision n'est pas lue par l'aperçu ; identifiants seulement sous « Références techniques ».
+    const listes = partielle.locator('[data-gd-section="revisions"]');
+    await page.waitForFunction(() => !document.querySelector('[data-gd-section="revisions"]')?.innerText.includes("Lecture de la couche"));
+    const lisible = await listes.innerText();
+    for (const k of carteVectorielle.couches) assert.ok(lisible.includes([...couches.values()].find((c) => c.coucheId === k.coucheId).titre), "couche nommée");
+    assert.doesNotMatch(lisible, /gdcou_|gdver_/, "aucun identifiant technique hors de la section pliée");
     await perte.scrollIntoViewIfNeeded();
     await capturer(page, join(OUT, "gde-p118-fr1280-recit-perte.png"));
     await partielle.getByRole("button", { name: "Ne pas actualiser" }).click();
@@ -1061,6 +1148,22 @@ try {
     assert.match(await d.locator("[data-gd-export-verdict]").innerText(), /Export refused\.[\s\S]*Raster layer/);
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "aucun débordement à 390 px");
     await capturer(page, join(OUT, "gde-p118-en390-export-refus.png"));
+    // Vue 3D à préparer, calque bloquant : textes anglais, sans débordement, à 390 et 1280.
+    await page.goto("about:blank"); // seule l'ancre change : l'application ne rouvrirait pas la carte
+    const bloque = await ouvrirDiagramme(carteEcran);
+    await bloque.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const aPreparer = bloque.locator('[data-gd-preparer-3d="bloque"]');
+    await aPreparer.getByRole("button", { name: "Open Layers" }).waitFor();
+    await deplierSection(aPreparer, "calques-a-decouper");
+    assert.match(await aPreparer.innerText(), /Layers to clip[\s\S]*ready of[\s\S]*Image or terrain: not clipped/);
+    for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      assert.equal(await bloque.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `préparation : aucun débordement à ${largeur} px`);
+      await aPreparer.scrollIntoViewIfNeeded();
+      await capturer(page, join(OUT, `gde-p118-en${largeur}-preparer-bloque.png`));
+    }
+    await page.goto("about:blank");
+    await ouvrirDiagramme();
     if (!timelinePresente) return { note: "textes traduits, aucun débordement" };
     // Récit de démonstration en anglais : commandes traduites, chapitres (donnée) tels qu'écrits, sans débordement.
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
