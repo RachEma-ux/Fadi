@@ -38,7 +38,7 @@ export function provenanceDe(v: VersionLue): Provenance {
 
 /** Motifs d'une rubrique non évaluée : les 7 motifs d'absence lus en base, et ceux de la lecture de site (liste fermée). */
 export type MotifNonEvalue = MotifAbsence
-  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible" | "relief-hors-emprise" | "relief-sans-donnee"
+  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible" | "relief-hors-emprise" | "relief-sans-donnee" | "relief-calcul-interdit"
   | "lecture-impossible" | "source-a-qualifier" | "sans-unite" | "aucune-couche-raster";
 
 const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, string>> = {
@@ -51,6 +51,7 @@ const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, stri
   "terrain-indisponible": "Terrain indisponible à cet endroit",
   "relief-hors-emprise": "Non évaluée : lieu hors de l'emprise des reliefs publiés",
   "relief-sans-donnee": "Non évaluée : relief publié à cet endroit, mais sans donnée",
+  "relief-calcul-interdit": "Non évaluée : relief publié à cet endroit, mais interdit de calcul par ses droits",
   "lecture-impossible": "Non évalué : lecture impossible pour l'instant",
   "source-a-qualifier": "Non évalué, source à qualifier",
   "sans-unite": "Non évalué : aucune unité du découpage à cet endroit",
@@ -166,7 +167,7 @@ export function assemblerLectureSite(e: {
   if (!t) terrain = nonEvaluee("terrain-indisponible");
   else if (!t.ok) terrain = echec(t);
   else if (!t.valeur.disponible) terrain = t.valeur.absence
-    ? nonEvaluee(t.valeur.absence === "hors-emprise" ? "relief-hors-emprise" : "relief-sans-donnee")
+    ? nonEvaluee(`relief-${t.valeur.absence}`)
     : nonEvaluee("terrain-indisponible", t.valeur.motif);
   else {
     const src = t.valeur.source;

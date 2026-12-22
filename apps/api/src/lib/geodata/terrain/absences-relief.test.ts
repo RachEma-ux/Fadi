@@ -14,9 +14,10 @@ describe("O50 : cause d'une altitude absente", () => {
 
   it("envoie le rectangle natif de chaque grille avec son repère et garde l'ordre des points", async () => {
     let args: unknown[] = [];
-    const ex = { query: async (_: string, a: unknown[]) => { args = a; return { rows: [{ dedans: true }, { dedans: false }] }; } } as unknown as Executeur;
-    expect(await absencesRelief(ex, [{ bornes: [2662500, 1210485, 2662520, 1210500], srid: 2056 }], [[8.2, 47], [9, 47.5]])).toEqual(["sans-donnee", "hors-emprise"]);
-    expect(JSON.parse(args[0] as string)).toEqual([{ ouest: 2662500, sud: 1210485, est: 2662520, nord: 1210500, srid: 2056 }]);
-    expect(args.slice(1)).toEqual([[8.2, 9], [47, 47.5]]);
+    const ex = { query: async (_: string, a: unknown[]) => { args = a; return { rows: [{ dedans: true, interdit: true }, { dedans: false, interdit: false }, { dedans: false, interdit: true }] }; } } as unknown as Executeur;
+    expect(await absencesRelief(ex, [{ bornes: [2662500, 1210485, 2662520, 1210500], srid: 2056 }], [[8.2, 47], [9, 47.5], [6, 46]],
+      [{ bornes: [5, 45, 9, 48], srid: 4326 }])).toEqual(["sans-donnee", "hors-emprise", "calcul-interdit"]);
+    expect(JSON.parse(args[0] as string)).toEqual([{ ouest: 2662500, sud: 1210485, est: 2662520, nord: 1210500, srid: 2056, interdit: false }, { ouest: 5, sud: 45, est: 9, nord: 48, srid: 4326, interdit: true }]);
+    expect(args.slice(1)).toEqual([[8.2, 9, 6], [47, 47.5, 46]]);
   });
 });

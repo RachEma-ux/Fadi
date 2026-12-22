@@ -44,8 +44,9 @@ export async function lireGeoTiff(octets: Buffer): Promise<LectureRaster> {
 }
 
 export const compresser = (v: Float32Array): Buffer => deflateSync(Buffer.from(v.buffer, v.byteOffset, v.byteLength), { level: 6 });
-export function decompresser(b: Buffer, n: number): Float32Array {
-  const o = inflateSync(b);
+export const decompresser = (b: Buffer, n: number): Float32Array => valeursDecompressees(inflateSync(b), n);
+/** Cellules d'une grille déjà décompressée ; une taille inattendue est refusée. */
+export function valeursDecompressees(o: Buffer, n: number): Float32Array {
   if (o.byteLength !== n * 4) throw new Error("Grille raster corrompue (taille inattendue).");
   return new Float32Array(o.buffer.slice(o.byteOffset, o.byteOffset + o.byteLength));
 }

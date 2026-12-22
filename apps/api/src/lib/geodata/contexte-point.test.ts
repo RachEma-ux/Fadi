@@ -8,15 +8,18 @@ import { compresser } from "./raster.js";
 const grille = { largeur: 2, hauteur: 1, ouest: -8, sud: 31, est: -7.98, nord: 31.01, nodata: -1, periode: "2021", attribution: "Témoin", licence: "Libre", empreinte: "e" };
 const OCCUPATION = "esa-worldcover-mar-occupation-sol", POPULATION = "worldpop-mar-population-2020";
 
+let bases = 0;
 /** Base fictive : versions publiées, puis une grille par source ; registre et archives vides. */
 function base(o: { versions?: string[]; population?: number } = {}) {
+  const no = ++bases;
   const requetes: { sql: string; args: unknown[] }[] = [];
   const ex = { query: async (sql: string, args: unknown[]) => {
     requetes.push({ sql, args });
     const versions = o.versions ?? [OCCUPATION, POPULATION];
     if (sql.includes("DISTINCT ON")) return { rows: versions.map((cle) => ({ cle, id: `v-${cle}` })) };
-    if (sql.includes("'esa-worldcover")) return { rows: args[0] ? [{ ...grille, version: args[0], precision: "10 m", classes: [{ valeur: 50, libelle: "Bâti" }], valeurs: compresser(Float32Array.of(50, -1)) }] : [] };
-    if (sql.includes("'worldpop-mar")) return { rows: args[0] ? [{ ...grille, version: args[0], precision_donnees: "1 km", unite: "habitants/cellule", valeurs: compresser(Float32Array.of(o.population ?? 1234.4, -1)) }] : [] };
+    if (sql.includes("'esa-worldcover")) return { rows: args[0] ? [{ ...grille, version: args[0], precision: "10 m", couche: `sol-${no}`, classes: [{ valeur: 50, libelle: "Bâti" }] }] : [] };
+    if (sql.includes("'worldpop-mar")) return { rows: args[0] ? [{ ...grille, version: args[0], precision_donnees: "1 km", unite: "habitants/cellule", couche: `pop-${no}` }] : [] };
+    if (sql.includes("FROM geodata_rasters WHERE")) return { rows: [{ ...grille, valeurs: compresser(Float32Array.of(args[0] === `sol-${no}` ? 50 : o.population ?? 1234.4, -1)) }] };
     return { rows: [] };
   } } as unknown as Executeur;
   return { ex, requetes };
@@ -46,6 +49,14 @@ describe("B3 : contexte d'un point", () => {
       expect(vide[cle]).toMatchObject({ etat: "non-evaluee", motif: "Cellule sans donnée à cet endroit." });
       expect(dehors[cle]).toMatchObject({ etat: "non-evaluee", motif: "Lieu hors de l’emprise de la source." });
     }
+  });
+
+  it("une grille figée n'est lue qu'une fois ; ses droits, à chaque demande", async () => {
+    const { ex, requetes } = base();
+    await Promise.all([contextePoint(ex, -7.995, 31.005), contextePoint(ex, -7.995, 31.005)]);
+    await contextePoint(ex, -7.985, 31.005);
+    const nombre = (texte: string) => requetes.filter((r) => r.sql.includes(texte)).length;
+    expect([nombre("FROM geodata_rasters WHERE"), nombre("'esa-worldcover"), nombre("'worldpop-mar")]).toEqual([2, 3, 3]);
   });
 
   it("sans source qualifiée, chaque lecture dit ce qui manque, sans identifiant interne et avec sa version anglaise", async () => {

@@ -1,13 +1,13 @@
 import type { BilanEnvironnement, BlocageEnvironnement, ClasseRaster } from "@parcours/geodata-model";
 import type { Executeur } from "./acces.js";
-import { dansGrille, decompresser, valeurAuPoint } from "./raster.js";
+import { grilleLue } from "./grilles-lues.js";
+import { dansGrille, valeurAuPoint, type GrilleRaster } from "./raster.js";
 
 const blocage = (motif: string): BlocageEnvironnement => ({ etat: "blocage qualifié", valeur: null, motif });
 
 interface Ligne {
   version: string; empreinte: string; periode: string; attribution: string; licence: string; precision: string;
-  largeur: number; hauteur: number; ouest: number; sud: number; est: number; nord: number;
-  valeurs: Buffer; nodata: number | null; classes: ClasseRaster[] | null;
+  couche: string; classes: ClasseRaster[] | null;
 }
 
 /** Consultation du catalogue commun. Aucun report du droit de consultation vers l'export. */
@@ -19,7 +19,7 @@ export async function bilanEnvironnement(
   }
   const { rows } = await ex.query<Ligne>(`
     SELECT v.id AS version, f.empreinte, v.periode, v.attribution, v.licence, v.precision_donnees AS precision,
-      r.largeur, r.hauteur, r.ouest, r.sud, r.est, r.nord, r.valeurs, r.nodata, r.description->'classes' AS classes
+      c.id AS couche, r.description->'classes' AS classes
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_rasters r ON r.couche_id = c.id
     JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.empreinte = v.controles->'empreinte'->>'calculee'
@@ -30,22 +30,24 @@ export async function bilanEnvironnement(
       AND v.droits->>'consultation' = 'autorise' AND v.droits->>'calcul' = 'autorise'
       AND v.droits->>'stockage' = 'autorise' AND btrim(v.licence) <> '' AND btrim(v.attribution) <> ''
       AND btrim(v.periode) <> '' AND btrim(v.precision_donnees) <> ''`, [version]);
+  // Droits, qualification et archive viennent d'être relus ; seule la grille figée peut venir de la mémoire.
+  const lue = rows.length === 1 ? await grilleLue(ex, rows[0]!.couche) : null;
   return {
     mention: "non réglementaire", longitude, latitude,
     bruit: blocage("Mesures acoustiques datées, durée, récepteur, étalonnage et droits à qualifier."),
     risques: blocage("Aléa, scénario, exposition et vulnérabilité à qualifier sur la même emprise."),
     couvertureVegetale: blocage("Une classe dominante ne donne pas la fraction de surface végétalisée."),
-    occupationSol: rows.length === 1 ? classeAuPoint(rows[0]!, longitude, latitude)
+    occupationSol: lue ? classeAuPoint(rows[0]!, lue.grille, longitude, latitude)
       : blocage("Version WorldCover unique, publiée, qualifiée, archivée et autorisée requise."),
   };
 }
 
-function classeAuPoint(ligne: Ligne, lon: number, lat: number): BilanEnvironnement["occupationSol"] {
-  const { largeur, hauteur, ouest, sud, est, nord, valeurs, nodata, classes, ...preuve } = ligne;
-  const code = valeurAuPoint({
-    largeur, hauteur, emprise: [ouest, sud, est, nord], nodata, valeurs: decompresser(valeurs, largeur * hauteur),
-  }, lon, lat);
-  if (code === null) return blocage(dansGrille([ouest, sud, est, nord], lon, lat) ? "Cellule sans donnée à cet endroit." : "Lieu hors de l’emprise de la source.");
+function classeAuPoint(ligne: Ligne, grille: GrilleRaster, lon: number, lat: number): BilanEnvironnement["occupationSol"] {
+  const { couche, classes, ...preuve } = ligne;
+  const { largeur, hauteur, emprise } = grille;
+  const [ouest, sud, est, nord] = emprise;
+  const code = valeurAuPoint(grille, lon, lat);
+  if (code === null) return blocage(dansGrille(emprise, lon, lat) ? "Cellule sans donnée à cet endroit." : "Lieu hors de l’emprise de la source.");
   const choix = Array.isArray(classes) ? classes.filter(c => c?.valeur === code) : [];
   const libelle = choix[0]?.libelle;
   if (choix.length !== 1 || typeof libelle !== "string" || !libelle.trim()) return blocage("Classe absente ou ambiguë.");
