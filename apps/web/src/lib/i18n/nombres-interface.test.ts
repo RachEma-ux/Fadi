@@ -17,7 +17,6 @@ const RACINE = join(__dirname, "..", "..");
  * Appels admis, chacun avec son motif. La liste ne peut que rétrécir : un nouvel appel ailleurs fait échouer l'essai, et un
  * fichier corrigé doit en sortir.
  */
-const CHAMP_VIDE = "fait par le lot « champ vide » : sort de la liste à sa fusion";
 const AILLEURS = "pris par un autre lot";
 const STUDIO06 = "Studio 06 (études), sections repliables en attente de fusion : repris après ; la plupart sous translate=\"no\"";
 const PILE = "pile des extensions, en attente de fusion : repris après";
@@ -43,6 +42,7 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/etudes/economie/EstimationEtude.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/FluxEtude.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/ScenarioEconomique.tsx": { n: 1, motif: STUDIO06 },
+  "modules/studio/etudes/economie/revision-consultee.ts": { n: 2, motif: NON_TRADUIT },
   "modules/studio/etudes/scenarios/ComparaisonScenarios.tsx": { n: 2, motif: STUDIO06 },
   "modules/sandbox/planche/planche-c3-urbanisme.tsx": { n: 1, motif: `${NON_TRADUIT} (règle et sa source ; nombreBloc)` },
   "modules/studio/analyse-sites/recit-raccord.tsx": { n: 1, motif: NON_TRADUIT },

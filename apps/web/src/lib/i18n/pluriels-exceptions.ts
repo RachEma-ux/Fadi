@@ -117,7 +117,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:sandbox/planche/planche-c3-site.tsx": { textes: 2, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },
   "web:sandbox/planche/variantes-planche.tsx": { textes: 1, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },
   "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
-  "web:studio/etudes/economie/messages.ts": { textes: 3, motif: "Studio 06 (études) : hors champ de cette session." },
   "web:studio/quantites/csv-quantites.ts": { textes: 3, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
   "web:studio/taches/journal-correlation.ts": { textes: 1, motif: "Erreur interne du journal de corrélation, jamais affichée." },
 };

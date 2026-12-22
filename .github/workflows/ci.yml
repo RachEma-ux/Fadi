@@ -2736,6 +2736,21 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 révisions — consulter une révision passée en lecture seule (sections pliées, comparaison avec la révision actuelle), repartir de cette révision (confirmation, Renoncer sans écriture, modifications non enregistrées refusées, révision créée et provenance affichée, refus du serveur sans révision, réponse perdue avant et après création relue au serveur, même demande rejouée), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-revisions.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-revisions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 sections pliables — sections pliées par défaut (seule « Étude » ouverte sur une étude vide, sans style bloquant), résumés exacts et entiers à 390 px, barre des scénarios au-dessus d'Analyser, pliage sans requête ni changement du contenu, ouverture gardée d'un onglet à l'autre, enregistrement refusé (section ouverte, « Bloquant » en mots, champ pointé et aria-invalid), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-sections.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-saisie-gardee.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

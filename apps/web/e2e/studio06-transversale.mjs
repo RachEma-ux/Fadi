@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { ouvrirSectionsStudio06 } from "./lib-studio06-sections.mjs";
 
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
 const url = "/studio/analyse-economique";
@@ -13,11 +14,11 @@ const L = {
   fr: {
     enregistree: (n) => `Étude enregistrée, révision ${n}`, cadrer: "Cadrer", donnees: "Données", analyser: "Analyser", comparer: "Comparer",
     revision: "Enregistrer une révision", ouvrir: "Ouvrir", retirer: "Retirer",
-    conflit: "Une révision plus récente existe. Rouvrez l’étude avant de l’enregistrer.",
+    conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.", reprendre: "Reprendre l’autre version",
     indisponible: "Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.",
     refus: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
     aucuneSource: "Aucune source retenue pour cette étude.",
-    partiel: "Total partiel : 2 poste(s) valorisé(s) sur 3. Non évalué : « Aléas » (Montant manquant : chiffrage attendu).",
+    partiel: "Total partiel : 2 postes valorisés sur 3. Non évalué : « Aléas » (Montant manquant : chiffrage attendu).",
     publier: "Publier", publierRapport: "Publier le rapport", conclusion: "Conclusion de l’auteur (facultatif)", limite: "Limite d’usage",
     revisionN: (n) => `Révision ${n}`, aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
     retour: "Revenir aux publications", autonome: "Étude autonome.",
@@ -25,11 +26,11 @@ const L = {
   en: {
     enregistree: (n) => `Saved study, revision ${n}`, cadrer: "Scope", donnees: "Data", analyser: "Analyse", comparer: "Compare",
     revision: "Save a revision", ouvrir: "Open", retirer: "Remove",
-    conflit: "A newer revision exists. Reopen the study before saving it.",
+    conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.", reprendre: "Take the other version",
     indisponible: "Source no longer available: version withdrawn. Remove it to save a revision.",
     refus: "Save refused: a source is not available. Remove it to save a revision.",
     aucuneSource: "No source selected for this study.",
-    partiel: "Partial total: 2 valued item(s) out of 3. Not evaluated: “Aléas” (Amount missing: chiffrage attendu).",
+    partiel: "Partial total: 2 valued items out of 3. Not evaluated: “Aléas” (Amount missing: chiffrage attendu).",
     publier: "Publish", publierRapport: "Publish the report", conclusion: "Author’s conclusion (optional)", limite: "Limit of use",
     revisionN: (n) => `Revision ${n}`, aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
     retour: "Back to publications", autonome: "Standalone study.",
@@ -319,6 +320,8 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       viewport: { width, height: 900 }, locale, timezoneId: "Europe/Zurich", serviceWorkers: "block",
       storageState: { cookies: [], origins: [{ origin: base.origin, localStorage: [{ name: "fadi.langue", value: langue }] }] },
     });
+    // Sections pliables : ouvertes avant d'agir (lib-studio06-sections.mjs).
+    await ouvrirSectionsStudio06(contexte);
     const page = await contexte.newPage();
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));

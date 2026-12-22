@@ -82,6 +82,28 @@ describe("Studio 06 · rattachement à un projet et transmission K5 (ECO-L08b-2,
     expect((await b.get(chemin)).status).toBe(404);
   });
 
+  it("Studio 06 · révisions : repartir garde le rattachement actuel et demande l'écriture sur le projet", async () => {
+    const a = await compte("revisions-projet-proprietaire");
+    const b = await compte("revisions-projet-editeur");
+    const pa = await projet(a, "P.811");
+    await partagerEnBase(pa, String((await b.get("/auth/me")).body.id), "editeur");
+    const autonome = await b.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });
+    const chemin = `${etudes}/${autonome.body.id}`;
+    expect((await b.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude({ type: "projet", projectId: pa }, 4) })).body.revision).toBe(2);
+    // La révision 1 était autonome : reprise, elle prend le rattachement d'aujourd'hui.
+    const repris = await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect(repris.body).toEqual({ id: autonome.body.id, revision: 3, repriseDe: 1 });
+    const lue = (await b.get(chemin)).body.etude;
+    expect(lue.rattachement).toEqual({ type: "projet", projectId: pa });
+    expect(lue.scenarios[0].postes[0].valorisation.prixUnitaire.valeur).toBe(3);
+    // Lecture seule sur le projet : consultation possible, reprise refusée.
+    await partagerEnBase(pa, String((await b.get("/auth/me")).body.id), "lecteur");
+    expect((await b.get(chemin + "/versions/2")).status).toBe(200);
+    const refus = await b.post(chemin + "/versions/2/repartir").send({ requestId: randomUUID(), expectedRevision: 3 });
+    expect([refus.status, refus.body.error]).toEqual([422, "project_not_accessible"]);
+    expect((await b.get(chemin)).body.revision).toBe(3);
+  });
+
   it("refuse la transmission d'une étude autonome", async () => {
     const a = await compte("eco-l08b2-autonome");
     const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });

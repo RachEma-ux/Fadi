@@ -9,6 +9,9 @@ import {
   type PublicationDetail, type PublicationListee, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumePublications, resumePublier } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 
 /**
  * L08c (Studio 06) : onglet Publier. La publication fige le rapport de la révision enregistrée (ECO-L08b-1) ; la
@@ -51,6 +54,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
   const [limites, setLimites] = useState<string[]>([""]);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<Avis>(null);
+  const section = useSection("publier-formulaire");
   const possibles = useMemo(() => comparaisonsPossibles(scenarios, retenus), [scenarios, retenus]);
   const nom = (id: string) => scenarios.find((s) => s.id === id)?.nom ?? id;
 
@@ -74,9 +78,10 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
     }
   };
 
+  const rPublier = resumePublier(ouverte.revision, scenarios.filter((s) => retenus.has(s.id)).length, limites.filter((l) => l.trim()).length, modifies, LANGUE);
   return (
-    <section className="studio-economie-bloc" data-studio-publier-formulaire>
-      <h2>{M.titre}</h2>
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-publier-formulaire>
+      <SectionPliee titre={M.titre} resume={rPublier.texte} resumeHorsTraduction {...section}>
       <p className="studio-economie-avis studio-economie-info" data-etat="completes"><IconeAnalyse nom="info-circle" taille={18} /><span>{M.info}</span></p>
       {modifies && (
         <p className="studio-economie-avis" data-etat="a-verifier" role="status" data-studio-publier-non-enregistre>
@@ -128,6 +133,8 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
           <IconeAnalyse nom="file-check" taille={18} />{M.publier}
         </button>
       </div>
+      </SectionPliee>
+      {/* Hors de la section : l'issue d'une publication reste visible même section pliée. */}
       <Message avis={avis} />
     </section>
   );
@@ -136,9 +143,10 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, publi
 function ListePublications({ publications, scenarios, ouvrir }: {
   publications: PublicationListee[] | "erreur" | null; scenarios: readonly ScenarioNomme[]; ouvrir: (id: string) => void;
 }) {
+  const section = useSection("publier-publications");
   return (
-    <section className="studio-economie-bloc" data-studio-publications aria-busy={publications === null}>
-      <h2>{M.publications}</h2>
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-publications aria-busy={publications === null}>
+      <SectionPliee titre={M.publications} resume={resumePublications(publications, LANGUE).texte} resumeHorsTraduction {...section}>
       {publications === "erreur" ? <p role="alert">{M.listeIndisponible}</p>
         : publications === null ? null
         : publications.length === 0 ? <p>{M.aucunePublication}</p>
@@ -156,6 +164,7 @@ function ListePublications({ publications, scenarios, ouvrir }: {
             ))}
           </ul>
         )}
+      </SectionPliee>
     </section>
   );
 }

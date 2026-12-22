@@ -3,17 +3,23 @@ import type { DiagnosticTerritorial } from "@parcours/domain-model";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
-import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
+import { ColonneEtudes, ConflitEnregistrement, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
 import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
-import { DonneesEtude, ListeRubriques } from "./DonneesEtude";
+import { DonneesEtude, ListeRubriques, rubriquesEtude } from "./DonneesEtude";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeRubriques } from "./resumes-sections";
 import { DemandeEtude } from "./DemandeEtude";
 import { sansDemandesOrphelines } from "./diagnostic";
 import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
-import { EstimationEtude } from "./EstimationEtude";
+import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
+import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
+import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
+import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
+import { ID_AVIS_ETUDE, pointerChamp, type ChampErreur } from "./champ-erreur";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -24,15 +30,14 @@ import "./analyse-economique.css";
 function SourcesEconomiques({ diagnostic }: { diagnostic: DiagnosticTerritorial }) {
   const declare = diagnostic.territoires.length > 0 || diagnostic.indicateurs.length > 0;
   return (
-    <details className="studio-economie-sources" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
-      <summary><IconeAnalyse nom="chevron-down" taille={18} />{M.sources}</summary>
-      <div className="studio-economie-sources-corps">
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
+      <SectionPliee titre={M.sources} resume={resumeRubriques(rubriquesEtude(diagnostic), LANGUE).texte} resumeHorsTraduction {...useSection("analyser-sources")}>
         {diagnostic.territoires.length === 0 ? <p>{M.territoire}</p>
           : <p translate="no">{diagnostic.territoires.map((t) => t.nom).join(", ")}</p>}
         <h2>{M.statutSources}</h2>
         <ListeRubriques diagnostic={diagnostic} />
-      </div>
-    </details>
+      </SectionPliee>
+    </section>
   );
 }
 
@@ -46,6 +51,32 @@ const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h
 export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeInitiale?: string | null }) {
   const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
+  // Scénario affiché dans Analyser : la barre au-dessus des sections le choisit pour la demande, les postes et les flux.
+  const [scenarioActif, setScenarioActif] = useState<string | null>(null);
+  // L'avis, objet neuf à chaque refus, même identique au précédent : la section se rouvre et le champ est repointé.
+  const avisRefus = etude.avis?.ton === "erreur" && etude.avis.champ ? etude.avis : null;
+  const champRefuse = avisRefus?.champ ?? null;
+  // Sections pliées par défaut ; sur une première étude vide, « Étude » (question et périmètre) est ouverte.
+  // Section en cause du dernier enregistrement refusé : son résumé dit « Bloquant » jusqu'au prochain avis.
+  const refus = useMemo<ReadonlySet<string>>(() => new Set(champRefuse ? [champRefuse.section] : []), [champRefuse]);
+  const sections = useSectionsEtude(["cadrer-etude"], refus, champRefuse);
+  const { reinitialiser, basculer } = sections;
+  const pointer = useRef<ChampErreur | null>(null);
+  // Enregistrement refusé : l'onglet et la section du champ en cause s'ouvrent, puis le champ reçoit la vue et le focus.
+  useEffect(() => {
+    const c = avisRefus?.champ;
+    if (!c) { pointer.current = null; return; }
+    setOnglet(c.onglet);
+    if (c.scenario) setScenarioActif(c.scenario);
+    basculer(c.section, true);
+    pointer.current = c;
+  }, [avisRefus, basculer]);
+  useEffect(() => {
+    const c = pointer.current;
+    if (!c || onglet !== c.onglet) return;
+    const panneau = document.getElementById(`studio-economie-panneau-${c.onglet}`);
+    if (panneau && pointerChamp(panneau, c)) pointer.current = null;
+  });
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
@@ -60,7 +91,8 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   }, [scenarios, setSensibilites, setDiagnostic]);
   const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
   const devise = deviseDeclaree(conventions.devise);
-  const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
+  // Change seulement quand l'éditeur repart du serveur : un enregistrement ne vide pas un formulaire en cours.
+  const { version } = etude;
   const indisponibles = useMemo(() => indisponiblesDe(etude.sources), [etude.sources]);
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -78,18 +110,29 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
         </span>
       </header>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={etude.occupe} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.aRelire || etude.conflit !== null} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
           <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
         </button>
-        <button type="button" onClick={etude.nouvelle} data-studio-etude-nouvelle>
+        <button type="button" onClick={() => { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }} data-studio-etude-nouvelle>
           <IconeAnalyse nom="file-plus" taille={18} />{MC.nouvelle}
         </button>
       </div>
       {etude.avis && (
-        <p className="studio-economie-message" role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
+        <p className="studio-economie-message" id={ID_AVIS_ETUDE} role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
           {etude.avis.texte}
         </p>
       )}
+      {etude.avis?.relire && (
+        <div className="studio-economie-actions">
+          <button type="button" disabled={etude.occupe} onClick={etude.relire} data-studio-etude-relire>{MC.relireEtude}</button>
+        </div>
+      )}
+      {etude.conflit && <ConflitEnregistrement conflit={etude.conflit} reprendre={etude.reprendreAutre} remplacer={etude.remplacer} />}
+      <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation}
+        actions={etude.consultation.etat === "ouverte" && etude.ouverte && (
+          <RepartirDeRevision key={etude.consultation.lue.revision} revision={etude.consultation.lue.revision} actuelle={etude.ouverte.revision}
+            modifiee={etude.modifiee} occupe={etude.occupe || etude.aRelire} repartir={etude.repartir} />
+        )} />
       <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
         {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
@@ -98,21 +141,27 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
           </button>
         ))}
       </div>
+      <FournisseurSections valeur={sections.valeur}>
       <SourcesIndisponibles.Provider value={indisponibles}>
+      {/* Reprise d'une révision en cours : tous les champs de l'étude sont bloqués jusqu'à la fin (relecture, P1). */}
+      <fieldset className="studio-economie-verrou" disabled={etude.reprise || etude.aRelire} data-studio-etude-reprise={etude.reprise ? "en-cours" : etude.aRelire ? "a-relire" : undefined}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
-          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => { reinitialiser(); void etude.ouvrir(id); }}
+            consulter={etude.consulter} consultee={etude.consultation.etat === "fermee" ? null : etude.consultation.etat === "ouverte" ? etude.consultation.lue.revision : etude.consultation.revision} />
         </div>
       </div>
       <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
-        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"}
+        <DonneesEtude sources={etude.sources} modifier={etude.setSources} actif={onglet === "donnees"}
           diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <BarreScenarios scenarios={etude.scenarios} actif={etude.scenarios.find((s) => s.id === scenarioActif)?.id ?? etude.scenarios[0]?.id ?? null}
+          choisir={setScenarioActif} ajouter={() => { const s = nouveauScenario(etude.scenarios); etude.setScenarios((c) => [...c, s]); setScenarioActif(s.id); }} />
         <DemandeEtude key={`demande-${version}`} diagnostic={etude.diagnostic} modifier={etude.setDiagnostic} scenarios={etude.scenarios}
-          sources={sourcesDuDocument(etude.sources)} />
-        <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
+          sources={sourcesDuDocument(etude.sources)} actif={scenarioActif} />
+        <EstimationEtude key={version} actif={scenarioActif} choisir={setScenarioActif} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
           date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
           devise={devise} enregistres={etude.enregistres} />
         <SourcesEconomiques diagnostic={etude.diagnostic} />
@@ -124,7 +173,9 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
         {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} />}
       </div>
+      </fieldset>
       </SourcesIndisponibles.Provider>
+      </FournisseurSections>
     </section>
   );
 }
