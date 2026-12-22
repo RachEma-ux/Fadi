@@ -16,6 +16,7 @@ import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { scenariosEtudesStudio05 } from "./studio05-scenarios.js";
 
 export const studio05Router = Router();
 studio05Router.use((_req, res, next) => {
@@ -23,6 +24,8 @@ studio05Router.use((_req, res, next) => {
   next();
 });
 studio05Router.use(requireAuth);
+// ASP-L11 : reçus de scénarios Sandbox et Dessin d’une révision enregistrée (/:id/scenarios).
+studio05Router.use(scenariosEtudesStudio05);
 
 const configuration = z.custom<ConfigurationStudio05>(value => {
   try {

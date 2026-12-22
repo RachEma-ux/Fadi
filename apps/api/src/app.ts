@@ -22,6 +22,7 @@ import { sitesRouter } from "./routes/sites.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
+import { sourcesScenariosStudio05 } from "./routes/studio05-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
 import { studio06DecisionsRouter, studio06TransmissionsRouter } from "./routes/analyse-economique-transmissions.js";
@@ -168,6 +169,7 @@ export function createApp() {
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05PublicationsRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
+  app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
   // ECO-L08b : publications figées des études économiques (migration 0113).
   app.use("/studio06/api/etudes", apiLimiter, studio06PublicationsRouter);
