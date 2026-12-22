@@ -86,7 +86,8 @@ function Diagramme({ reference, publieLe, surEtat }: {
       <IconeRecit nom="alert-triangle" /> <strong>{V.diagrammeIndisponible}</strong><br />{motifVues(etat.motif)}
     </p>}
     <div className="as-presenter-diagramme" hidden={etat.etat !== "disponible"}>
-      <ApercuDiagramme reference={reference} surEtat={signaler} legende={(contenu, entrees) =>
+      {/* Sans entrée (aucune couche, aucun repère, aucun relief), la légende n'est pas proposée. */}
+      <ApercuDiagramme reference={reference} surEtat={signaler} legende={(contenu, entrees) => entrees > 0 &&
         <SectionPliee titre={V.legende} attribut="legende"
           resume={remplir(entrees > 1 ? V.entreesPlusieurs : V.entreesUne, entrees)}>{contenu}</SectionPliee>} />
     </div>
