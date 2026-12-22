@@ -1739,7 +1739,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-debit-panneaux node apps/web/e2e/planche-debit-panneaux.mjs 2>&1 | tee -a e2e.log
-      - name: Recette des caissons et du catalogue bois (F08.3, F08.4) — import administrateur aperçu puis atomique et versionné, Maj+B 3 caisson natif en un pas (apps/web/e2e/planche-caissons-bois.mjs)
+      - name: Recette des caissons et du catalogue bois (F08.3, F08.4) — import administrateur aperçu puis atomique et versionné, Maj+B 3 caisson natif en un pas, armoire en colonnes M2 et 390 px (apps/web/e2e/planche-caissons-bois.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
