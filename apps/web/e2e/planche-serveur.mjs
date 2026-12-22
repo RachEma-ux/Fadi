@@ -12,7 +12,8 @@
  *   du serveur » rangent d'abord l'autre version dans « Versions et jalons », d'où elle se rouvre ;
  * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
  *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT ;
- * - un dessin de plus de 8 Mo : le bandeau dit sa taille et la limite, rien ne part ; rechargé, le dessin est toujours
+ * - un dessin de 9 Mo est gardé sur le compte à l'identique, se met en consultation et ouvre une session de dessin ;
+ * - un dessin de plus de 16 Mo : le bandeau dit sa taille et la limite, rien ne part ; rechargé, le dessin est toujours
  *   là, et son export .planche se rouvre à l'identique.
  *
  * Écrit dans la base (Planches du compte de la recette) :
@@ -168,7 +169,7 @@ try {
   await bandeau.waitFor({ state: "detached" });
   check("le dessin suivant accepté retire le bandeau", (await bandeau.count()) === 0);
 
-  // ——— 5. Dessin de plus de 8 Mo : taille et limite dites, rien ne part, rien n'est perdu.
+  // ——— 5. Dessin de 9 Mo : gardé. Dessin de plus de 16 Mo : taille et limite dites, rien ne part, rien n'est perdu.
   const panneauNatif = async () => {
     if (await page.locator("[data-planche-natif-exporter]").count()) return;
     await vue.focus();
@@ -182,28 +183,46 @@ try {
   };
   const sha = (x) => createHash("sha256").update(x, "utf8").digest("hex");
   const leger = await exporter();
+  const ouvrir = async (nom, modele) => {
+    const [choix] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
+    await choix.setFiles({ name: `${nom}.planche`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom, empreinte: sha(modele), modele }), "utf8") });
+  };
   const lourd = JSON.parse(leger.modele);
   const m = lourd.modele;
   const vide = Object.fromEntries(Object.keys(m.racine).map((k) => [k, {}]));
   m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: "x".repeat(9 * 1024 * 1024) } };
+  await ouvrir("Relevé de 9 Mo", JSON.stringify(lourd));
+  const neufMo = (await attendreServeur((l) => l.some((x) => x.nom === "Relevé de 9 Mo"), "dessin de 9 Mo")).find((x) => x.nom === "Relevé de 9 Mo");
+  const suites = await page.evaluate(async ({ id, attendu }) => {
+    const json = { "Content-Type": "application/json" }, poster = (url, corps) => fetch(url, { method: "POST", credentials: "include", headers: json, body: JSON.stringify(corps) });
+    const { modele } = await (await fetch(`/sandbox/planches/${id}`, { credentials: "include" })).json();
+    const lien = await poster("/sandbox/consultations", { nom: "Relevé", modele, echeance: null, mesure: false });
+    const jeton = (await lien.json()).lien?.jeton, lu = jeton ? await (await fetch(`/consultation/api/${jeton}`)).json() : null;
+    const projet = (await (await poster("/projects", { code: "P.9M", name: "Relevé lourd" })).json()).id;
+    const session = await poster(`/projects/${projet}/sessions-dessin`, { plancheId: id, nom: "Relevé", modele, requestId: "lourd-1" });
+    return { identique: modele.definitions.releve.description.length === attendu, lien: lien.status, lu: lu?.modele?.definitions?.releve?.description?.length === attendu, session: session.status };
+  }, { id: neufMo.id, attendu: 9 * 1024 * 1024 });
+  check("dessin de 9 Mo : gardé sur le compte et relu en entier, sans bandeau", neufMo.taille > 9 * 1024 * 1024 && suites.identique && (await page.locator("[data-planche-serveur-refus]").count()) === 0, `${(neufMo.taille / 1048576).toFixed(2)} Mo`);
+  check("dessin de 9 Mo : lien de consultation ouvert et relu, session de dessin ouverte", suites.lien === 201 && suites.lu && [201, 404].includes(suites.session), JSON.stringify(suites));
+  await panneauNatif();
+  m.definitions.releve.description = "x".repeat(17 * 1024 * 1024);
   const texteLourd = JSON.stringify(lourd);
   // Les Planches déjà connues peuvent encore finir un envoi : seul celui de la Planche lourde est en cause.
   const connues = new Set((await serveur()).map((x) => x.id));
   const envois = [];
   const noterEnvoi = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && !connues.has(r.url().split("/").at(-1))) envois.push(r.url()); };
   page.on("request", noterEnvoi);
-  const [choixLourd] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
-  await choixLourd.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom: "Relevé lourd", empreinte: sha(texteLourd), modele: texteLourd }), "utf8") });
+  await ouvrir("Relevé lourd", texteLourd);
   const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
   await bandeauTaille.waitFor();
   const tt = ((await bandeauTaille.textContent()) ?? "").replace(/\s+/g, " ");
-  check("dessin de plus de 8 Mo : sa taille, la limite, où il reste et comment le garder", /Ce dessin pèse 9(,\d+)? Mo et le serveur en accepte 8 : il n'y est pas enregistré\. Rien n'est perdu : il reste ouvert dans cet onglet et enregistré dans ce navigateur\. Gardez-en une copie avec « Exporter la Planche \(\.planche\) » ; en navigation privée, c'est la seule qui reste\./.test(tt), tt);
+  check("dessin de plus de 16 Mo : sa taille, la limite, où il reste et comment le garder", /Ce dessin pèse 17(,\d+)? Mo et le serveur en accepte 16 : il n'y est pas enregistré\. Rien n'est perdu : il reste ouvert dans cet onglet et enregistré dans ce navigateur\. Gardez-en une copie avec « Exporter la Planche \(\.planche\) » ; en navigation privée, c'est la seule qui reste\./.test(tt), tt);
   await page.screenshot({ path: `${OUT}/8-trop-lourd.png` });
   check("rien n'est monté ni écrit sur le serveur pour ce dessin", (await serveur()).every((x) => connues.has(x.id)) && envois.length === 0, envois.join(" "));
   const facesLourd = await faces();
   await page.reload();
   await page.waitForFunction(() => !!window.fadiPlanche);
-  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n && window.fadiPlanche.modele().definitions.releve?.description?.length === 9 * 1024 * 1024, facesLourd);
+  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n && window.fadiPlanche.modele().definitions.releve?.description?.length === 17 * 1024 * 1024, facesLourd);
   check("page rechargée : le dessin lourd est toujours là, en entier", true, `${facesLourd} faces`);
   const relu = await exporter();
   check("export .planche du dessin lourd : contenu identique, empreinte juste", sha(relu.modele) === relu.empreinte && JSON.stringify(JSON.parse(relu.modele).modele) === JSON.stringify(m), `${Math.round(relu.modele.length / 1048576)} Mo`);

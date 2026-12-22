@@ -10,7 +10,8 @@
  *   GET    /:id    → { id, nom, version, modifieLe, modele } ; absente → 404 ;
  *   PUT    /:id    { nom, modele, versionBase, operations } → { id, nom, version, modifieLe } :
  *                  - forme fautive ou dessin illisible (`lireModelePlanche`, la lecture du navigateur) → 400 invalid_input,
- *                    champ nommé ; dessin de plus de 8 Mo → 413 ;
+ *                    champ nommé ; dessin de plus de 16 Mo → 413 (`limiteDessin` : un dessin déjà gardé plus lourd
+ *                    garde sa taille pour limite) ;
  *                  - opération d'une extension non installée pour le compte, ou sans la permission « modifier le
  *                    modèle » (`jugerOperationsDeclarees`) → 422 operation_refusee, opération et motif nommés ;
  *                  - version du serveur différente de `versionBase` (enregistrée ailleurs entre-temps, ou retirée) →
@@ -31,20 +32,23 @@
  *   GET    /:id/jalons/:jalon → { contenu } ; absent → 404.
  */
 import { pontAgents } from "../lib/sandbox-agents-pont.js";
-import express, { Router, type Response } from "express";
-import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import express, { Router, type Request, type Response } from "express";
+import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, limiteDessin, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
+import { corpsPlanche, limiteCorpsPlanche } from "../lib/corps-planche.js";
+import { cadence } from "../lib/rendre-la-main.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
-/** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
-export const LIMITE_PLANCHE = BORNES_PLANCHE_SERVEUR.octets;
+/** Limite du dessin d'une Planche du compte (`limiteDessin`) ; Planche absente : la limite commune. */
+const limiteDe = async (req: Request, id: string): Promise<number> =>
+  limiteDessin((await pool.query<{ taille: number }>("SELECT taille FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rows[0]?.taille);
 /** Un jalon porte le dessin entier en texte : chaque guillemet y compte double dans l'envoi. Le dessin garde sa limite. */
-const LIMITE_CORPS_JALON = 2 * LIMITE_PLANCHE + 1024;
+const corpsJalon = corpsPlanche(async (req) => 2 * (await limiteDe(req, String(req.params["id"]))) + 1024);
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -65,8 +69,9 @@ const COLONNES = "id, nom, version, modifie_le, incarnation, taille";
 export const sandboxPlanchesRouter = Router();
 sandboxPlanchesRouter.use(requireAuth);
 sandboxPlanchesRouter.use(prive);
-sandboxPlanchesRouter.use("/:id/jalons/:jalon", express.json({ limit: LIMITE_CORPS_JALON }));
-sandboxPlanchesRouter.use(express.json({ limit: LIMITE_PLANCHE }));
+sandboxPlanchesRouter.put("/:id/jalons/:jalon", corpsJalon);
+sandboxPlanchesRouter.put("/:id", corpsPlanche(async (req) => limiteCorpsPlanche(await limiteDe(req, String(req.params["id"])))));
+sandboxPlanchesRouter.use(express.json({ limit: "8mb" }));
 sandboxPlanchesRouter.use(sandboxEditionsFeuillesRouter);
 sandboxPlanchesRouter.use(emissionsC5);
 
@@ -80,16 +85,20 @@ sandboxPlanchesRouter.get("/", async (req, res) => {
 sandboxPlanchesRouter.get("/:id", async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
-  const r = await pool.query<LignePlanche & { modele: unknown }>(`SELECT ${COLONNES}, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [req.user!.id, id]);
+  // Le dessin part tel que la base le garde : un dessin lourd n'est ni relu ni réécrit par le serveur.
+  const r = await pool.query<LignePlanche & { modele: string }>(`SELECT ${COLONNES}, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [req.user!.id, id]);
   const l = r.rows[0];
   if (!l) return introuvable(res);
-  res.json({ ...fiche(l), modele: l.modele });
+  res.type("json").send(`${JSON.stringify(fiche(l)).slice(0, -1)},"modele":${l.modele}}`);
 });
 
 sandboxPlanchesRouter.put("/:id", async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return void res.status(400).json({ error: "invalid_input", message: "Identifiant de Planche invalide.", champs: ["id"] });
+  // Dessin lourd : la main est rendue aux autres demandes entre le contrôle et l'écriture.
+  const rendreLaMain = cadence();
   const lu = lireEnregistrementPlanche(req.body);
+  await rendreLaMain();
   if (!lu.ok) return void res.status(400).json({ error: "invalid_input", message: lu.champ === "modele" ? "Dessin illisible." : `Champ invalide : ${lu.champ}.`, champs: [lu.champ] });
   const e = lu.enregistrement;
   if (e.operations.length) {
@@ -231,7 +240,7 @@ sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
   const jalon = registre.jalons.find((j) => j.id === jalonId);
   if (!jalon) return void res.status(404).json({ error: "not_found", message: "Jalon absent du registre." });
   const contenu = (req.body as Record<string, unknown> | null)?.["contenu"];
-  if (typeof contenu === "string" && Buffer.byteLength(contenu) > LIMITE_PLANCHE) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
+  if (typeof contenu === "string" && Buffer.byteLength(contenu) > (await limiteDe(req, id))) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
   const modele = typeof contenu === "string" ? lireContenuJalon(jalon, contenu) : null;
   if (typeof contenu !== "string" || !modele || !lireModelePlanche(modele)) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
   const r = await pool.query(

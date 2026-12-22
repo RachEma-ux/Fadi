@@ -24,8 +24,11 @@ import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
 const PROFONDEUR_MAX = 32;
 
-/** F23.2 : garde de calcul des métrés demandés par un agent, en unités de parcours. */
-export const BUDGET_METRE_AGENT = 100_000;
+/**
+ * F23.2 : garde de calcul des métrés demandés par un agent ou un chiffrage, en unités de parcours. Un immeuble entier
+ * importé (1 420 objets, 9,4 Mo) en demande 190 000, soit 0,14 s ; la garde s'arrête à environ 0,25 s de calcul.
+ */
+export const BUDGET_METRE_AGENT = 300_000;
 type MotifMetreBorne = "budget_metres_depasse" | "profondeur_metres_depassee";
 type BudgetMetre = { unites: number };
 const EPUISE = Symbol("budget des métrés");

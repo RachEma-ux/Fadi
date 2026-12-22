@@ -13,7 +13,7 @@
 import express, { Router, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
+import { IDENTIFIANT_PLANCHE, limiteDessin } from "@parcours/sandbox-planche-model";
 import { eq } from "drizzle-orm";
 import type { PoolClient } from "pg";
 import { db,pool } from "../db/client.js";
@@ -131,7 +131,8 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     const a=await appliquerPropositionDansTransaction(c,r,undefined,d.resultatScript);
     if(!a.ok){await c.query("ROLLBACK");r.fermer(a.motif==="perimee"?"perimee":"refusee");return void res.status(409).json({error:a.motif});}
     const texte=JSON.stringify(a.modele),taille=Buffer.byteLength(texte);
-    if(taille>8*1024*1024){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}
+    const avant=(await c.query<{taille:number}>("SELECT taille FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche])).rows[0]?.taille;
+    if(taille>limiteDessin(avant)){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}
     const b=await c.query<{version:number;nom:string;modifie_le:Date;incarnation:string}>(
       "UPDATE sandbox_planches SET modele=$3::jsonb, taille=$4, version=version+1, modifie_le=now() WHERE proprietaire_id=$1 AND id=$2 RETURNING version,nom,modifie_le,incarnation",
       [compte,d.planche,texte,taille]);

@@ -182,12 +182,20 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect((await a.get("/sandbox/planches/p1/versions")).body.jalons).toEqual(["j-1"]);
     // Un jalon porte le dessin entier : ni la limite générale des corps JSON, ni les guillemets doublés ne l'arrêtent.
     const releve = (n: number) => ({ ...modeleVide(), definitions: { releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: modeleVide().racine, description: '"'.repeat(n) } } }) as unknown as Modele;
-    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 3_500_000, 201], ["j-5", 5_000_000, 413]] as const) {
+    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 7_500_000, 201], ["j-5", 9_000_000, 413]] as const) {
       const j = poserJalon(registreVide(), releve(n), { nom: id, date: "2026-12-22T15:00:00.000Z", id });
       expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: registreCompte(j.registre) })).status).toBe(200);
       expect([id, (await a.put(`/sandbox/planches/p1/jalons/${id}`).send({ contenu: j.contenu })).status]).toEqual([id, statut]);
       if (statut === 201) expect((await a.get(`/sandbox/planches/p1/jalons/${id}`)).body.contenu === j.contenu).toBe(true);
     }
+    // Dessin de 9 Mo gardé et relu ; 17 Mo refusés, sauf pour une Planche déjà gardée plus lourde (limite abaissée depuis).
+    const envoyer = (n: number, versionBase: number) => a.put("/sandbox/planches/lourde").send({ nom: "Lourde", modele: JSON.parse(JSON.stringify(releve(n))), versionBase, operations: [] });
+    expect((await envoyer(4_500_000, 0)).status).toBe(200);
+    expect((await a.get("/sandbox/planches/lourde")).body).toMatchObject({ id: "lourde", version: 1, modele: { definitions: { releve: { description: '"'.repeat(4_500_000) } } } });
+    expect((await envoyer(8_900_000, 1)).status).toBe(413);
+    await pool.query("UPDATE sandbox_planches SET taille = $1 WHERE id = 'lourde'", [18 * 1024 * 1024]);
+    expect((await envoyer(8_900_000, 1)).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/lourde?version=2")).status).toBe(204);
     // Un autre compte ne voit rien.
     expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
     expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);

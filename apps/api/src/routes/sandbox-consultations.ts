@@ -9,7 +9,7 @@
  *                            derniers liens révoqués ou échus ;
  *   POST /                 { nom, modele, echeance: "AAAA-MM-JJ" | null, mesure: booléen } → 201 { lien } — copie figée
  *                            du dessin (relu par `lireModelePlanche` : jamais cru sur parole), jeton aléatoire ;
- *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
+ *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 16 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
  *   POST /:jeton/revoquer  → { lien } — révoque (définitif) ; lien d'un autre compte ou inconnu → 404.
  *
@@ -26,15 +26,14 @@
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
 import { randomBytes } from "node:crypto";
-import express, { Router, type Response } from "express";
+import { Router, type Response } from "express";
 import { lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
 import { DERIVE_TEXTURE, servirFichierTexture } from "./sandbox-textures.js";
 
-/** Taille maximale du dessin figé (le corps JSON entier). */
-export const LIMITE_CONSULTATION = "8mb";
 const JOUR = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Liens actifs au plus par compte ; liens inactifs listés au plus. */
 export const LIENS_ACTIFS_MAX = 200;
@@ -69,7 +68,7 @@ function jourValide(v: string): boolean {
 export const sandboxConsultationsRouter = Router();
 sandboxConsultationsRouter.use(requireAuth);
 sandboxConsultationsRouter.use(prive);
-sandboxConsultationsRouter.use(express.json({ limit: LIMITE_CONSULTATION }));
+sandboxConsultationsRouter.use(corpsPlanche());
 
 sandboxConsultationsRouter.get("/", async (req, res) => {
   // Tous les liens actifs (bornés à LIENS_ACTIFS_MAX par la création) restent listés, donc révocables ; seuls les plus

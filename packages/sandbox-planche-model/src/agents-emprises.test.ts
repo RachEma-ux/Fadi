@@ -67,6 +67,6 @@ describe("A15.1 · emprises de la Planche pour l'agent", () => {
     const r = emprisesPourAgent(avec(MAX_OBJETS_EMPRISES + 5));
     expect(r).toMatchObject({ etat: "evalue", objetsOmis: 5 });
     if (r.etat === "evalue") expect(r.objets.map((x) => x.id)).toEqual(Array.from({ length: MAX_OBJETS_EMPRISES }, (_, i) => "o-" + String(i).padStart(5, "0")));
-    expect(emprisesPourAgent(avec(10_000))).toEqual({ etat: "non_evalue", motif: "budget_metres_depasse" });
+    expect(emprisesPourAgent(avec(30_000))).toEqual({ etat: "non_evalue", motif: "budget_metres_depasse" });
   });
 });

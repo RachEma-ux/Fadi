@@ -77,7 +77,9 @@ export function reporterOperation(base: Modele, enregistrees: readonly DeltaPlan
   if (conflits.length) return { ok: false, motif: "conflit", entrees: conflits };
   if (delta.prochainId !== undefined && delta.prochainId < courant.prochainId) delta = { ...delta, prochainId: courant.prochainId };
   const modele = appliquerDeltaPlanche(courant, delta);
-  if (!lireModelePlanche(JSON.parse(JSON.stringify(modele)))) return { ok: false, motif: "illisible", entrees: [] };
+  // Seule l'opération est passée par le texte, comme à l'enregistrement : récrire tout un dessin lourd pour une opération
+  // retenait le serveur. Le dessin obtenu, lui, est contrôlé en entier.
+  if (!lireModelePlanche(appliquerDeltaPlanche(courant, JSON.parse(JSON.stringify(delta)) as DeltaPlanche))) return { ok: false, motif: "illisible", entrees: [] };
   return { ok: true, delta, modele };
 }
 

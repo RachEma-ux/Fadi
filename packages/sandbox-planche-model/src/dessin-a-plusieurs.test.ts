@@ -10,6 +10,17 @@ import { v3 } from "./vecteur.js";
 const rectangle = (m: ReturnType<typeof modeleVide>, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
 
 describe("dessiner à plusieurs : report d'une opération", () => {
+  it("une opération qui rendrait le dessin illisible est refusée, et le dessin déjà enregistré n'est pas récrit", () => {
+    const base = rectangle(modeleVide(), 0);
+    const b = differencePlanche(base, rectangle(base, 5))!;
+    const [cle, sommet] = Object.entries(b.racine!.sommets!)[0]!;
+    const fausse = { ...b, racine: { ...b.racine, sommets: { ...b.racine!.sommets, [cle]: { ...sommet!, position: { ...sommet!.position, x: Number.NaN } } } } } as typeof b;
+    expect(reporterOperation(base, [], fausse)).toEqual({ ok: false, motif: "illisible", entrees: [] });
+    const faces = Object.fromEntries(Object.entries(base.racine.faces).map(([id, f]) => [id, { ...f, toJSON: () => { throw new Error("dessin entier récrit"); } }]));
+    const lourd = { ...base, racine: { ...base.racine, faces } };
+    expect(reporterOperation(lourd, [], b).ok).toBe(true);
+  });
+
   it("deux rectangles tracés en même temps sur le même dessin : le second est renuméroté, les deux restent", () => {
     const base = rectangle(modeleVide(), 0);
     const a = differencePlanche(base, rectangle(base, 2))!;

@@ -177,7 +177,7 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await h.post(`${url}/operations`).send({baseSeq:1,delta:annule,annule:1,requestId:"f233-annule",libelle:"Annuler"})).status).toBe(201);
   });
 
-  it("dessin de départ de plus de 256 ko : lu par la limite dédiée de 8 Mo, pas refusé par la limite générale (codex PR #578)", async () => {
+  it("dessin de départ de plus de 256 ko : lu par la limite dédiée de 16 Mo, pas refusé par la limite générale (codex PR #578)", async () => {
     const d = await decor();
     let gros = modeleVide();
     for (let i = 0; JSON.stringify(gros).length < 300_000; i++) gros = rectangle(gros, i * 2);
