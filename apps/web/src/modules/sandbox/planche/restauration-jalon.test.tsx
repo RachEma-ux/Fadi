@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { lireRegistreVersions, modeleVide, poserJalon, registreVide, serialiserRegistreVersions, type Jalon, type Modele } from "@parcours/sandbox-planche-model";
 
-const { magasin } = vi.hoisted(() => ({ magasin: new Map<string, string>() }));
+const { magasin, compte } = vi.hoisted(() => ({ magasin: new Map<string, string>(), compte: { joint: true } }));
 vi.mock("../../../lib/local-store", () => ({
   localStore: {
     getValueChecked: async (k: string) => magasin.get(k) ?? null,
@@ -11,7 +11,8 @@ vi.mock("../../../lib/local-store", () => ({
     removeValue: async (k: string) => void magasin.delete(k),
   },
 }));
-vi.mock("./planches-client", async (reel) => ({ ...(await reel<typeof import("./planches-client")>()), lireJalonServeur: async () => null }));
+vi.mock("./planches-client", async (reel) => ({ ...(await reel<typeof import("./planches-client")>()), lireJalonServeur: async () => ({ contenu: null, joint: compte.joint }) }));
+import { disponibiliteVersion, type Disponibilite } from "./commandes-objets";
 import { annuler, enregistrer, historiqueInitial, retablir } from "./historique";
 import { nomOperation } from "./operations-langue";
 import { PanneauVersions } from "./panneaux-l7";
@@ -23,12 +24,12 @@ const ancien = dessin(7), actuel = dessin(9);
 const poser = (m: Modele, nom: string, id: string, altitudeZero?: number | null) => garderDessin("p", m, { nom, date: "2026-12-22T13:05:00", id, ...(altitudeZero !== undefined ? { altitudeZero } : {}) });
 const demande = (jalon: Jalon) => ({ planche: "p", jalon, actuel, nom: "Avant restauration", date: "2026-12-22T18:40:00", id: "j-avant", altitudeZero: 12.5 });
 const offre = { offerte: true, motif: null } as const;
-const rendu = (jalons: readonly Jalon[], o: { choisi?: string; restauration?: EtatRestauration; offre?: Parameters<typeof PanneauVersions>[0]["offre"]; courante?: Parameters<typeof PanneauVersions>[0]["courante"] } = {}) =>
+const rendu = (jalons: readonly Jalon[], o: { choisi?: string; restauration?: EtatRestauration; consulter?: Disponibilite; offre?: Parameters<typeof PanneauVersions>[0]["offre"]; courante?: Parameters<typeof PanneauVersions>[0]["courante"] } = {}) =>
   renderToStaticMarkup(<PanneauVersions revision={null} statuts={[]} onRevision={() => {}} lecture={false} courante={o.courante ?? null} jalons={jalons} choisi={o.choisi ?? null} onChoisir={() => {}}
     onPoserJalon={() => {}} onDeriver={() => {}} lu={null} onLire={() => {}} offre={o.offre ?? offre} restauration={o.restauration ?? null} onRestaurer={() => {}} onConfirmerRestauration={() => {}} onFermerRestauration={() => {}}
-    variantes={[]} emissions={[]} onDestinataire={() => {}} origine={null} onOuvrirOrigine={null} disponibilite={() => ({ disponible: true, motif: null })} />);
+    variantes={[]} emissions={[]} onDestinataire={() => {}} origine={null} onOuvrirOrigine={null} disponibilite={(id) => (id === "consultation" && o.consulter) || { disponible: true, motif: null }} />);
 
-beforeEach(() => magasin.clear());
+beforeEach(() => { magasin.clear(); compte.joint = true; });
 
 describe("Restaurer un jalon", () => {
   it("le dessin actuel est gardé dans un jalon neuf, relu, avant que l'ancien soit rendu ; aucun jalon n'est effacé", async () => {
@@ -43,7 +44,7 @@ describe("Restaurer un jalon", () => {
     magasin.set("plein", "oui");
     expect(await preparerRestauration(demande(jalon))).toEqual({ genre: "echec", cause: "garde" });
     expect((await chargerRegistre("p")).jalons).toHaveLength(1);
-    const html = rendu([jalon], { choisi: "j-1", restauration: { phase: "echec", jalon, cause: "garde" } });
+    const html = rendu([jalon], { choisi: "j-1", restauration: { phase: "echec", jalon, cause: "garde", occupe: false } });
     expect(html).toContain("Rien n&#x27;a été restauré.");
     expect(html).toContain("n&#x27;a pas pu être gardé dans un jalon");
   });
@@ -53,6 +54,48 @@ describe("Restaurer un jalon", () => {
     for (const k of magasin.keys()) if (k.endsWith("/j-1")) magasin.set(k, "{}");
     expect(await preparerRestauration(demande(jalon))).toEqual({ genre: "echec", cause: "contenu" });
     expect((await chargerRegistre("p")).jalons).toHaveLength(1);
+  });
+
+  it("compte injoignable : dit comme tel, jamais « absent ou modifié » ; rien n'est posé", async () => {
+    const { jalon } = await poser(ancien, "Dépôt permis", "j-1");
+    for (const k of magasin.keys()) if (k.endsWith("/j-1")) magasin.delete(k);
+    compte.joint = false;
+    expect(await preparerRestauration(demande(jalon))).toEqual({ genre: "echec", cause: "injoignable" });
+    expect((await chargerRegistre("p")).jalons).toHaveLength(1);
+    const html = rendu([jalon], { choisi: "j-1", restauration: { phase: "echec", jalon, cause: "injoignable", occupe: false } });
+    expect(html).toContain("Compte injoignable");
+    expect(html).not.toContain("absent ou modifié");
+  });
+
+  it("restauration en cours : « Réessayer », « Restaurer » et « Annuler » attendent, à la première demande comme après un refus", async () => {
+    const { jalon } = await poser(ancien, "Dépôt permis", "j-1");
+    const echec = (occupe: boolean) => rendu([jalon], { choisi: "j-1", restauration: { phase: "echec", jalon, cause: "garde", occupe } });
+    const inactifs = (html: string) => (html.match(/<button[^>]*disabled=""[^>]*data-planche-restauration-(annuler|confirmer)/g) ?? []).length;
+    expect([inactifs(echec(true)), inactifs(echec(false))]).toEqual([2, 0]);
+    const autre: Jalon = { ...jalon, id: "j-2", nom: "Esquisse" };
+    const html = rendu([jalon, autre], { choisi: "j-2", restauration: { phase: "echec", jalon, cause: "garde", occupe: true } });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-planche-versions-restaurer/);
+  });
+
+  it("commandes du jalon choisi : icône et raccourci ; en lecture seule imposée, « Ouvrir en lecture » est inactif et dit pourquoi", async () => {
+    const { jalon } = await poser(ancien, "Dépôt permis", "j-1");
+    const bouton = (html: string, attribut: string) => html.match(new RegExp(`<button[^>]*${attribut}[^>]*>.*?</button>`))![0];
+    const html = rendu([jalon], { choisi: "j-1" });
+    expect(bouton(html, "data-planche-versions-restaurer")).toContain("Restaurer un jalon (Ctrl+Maj+Espace, Maj+L, J)");
+    for (const a of ["restaurer", "lire"]) expect(bouton(html, `data-planche-versions-${a}`)).toContain("<svg");
+    const imposee = disponibiliteVersion("consultation", { lecture: true, imposee: true });
+    const lecture = rendu([jalon], { choisi: "j-1", consulter: imposee, offre: offreRestauration({ lecture: true, invite: false, session: false, vueEclatee: false }) });
+    expect(bouton(lecture, "data-planche-versions-lire")).toContain('disabled=""');
+    expect(lecture).toContain("Dessin ouvert en lecture seule");
+    expect(disponibiliteVersion("consultation", { lecture: true })).toEqual({ disponible: true, motif: null });
+  });
+
+  it("commande « Restaurer un jalon » : inactive, avec sa raison, sans jalon, en session, pour l'invité", () => {
+    const etat = (s: Partial<Parameters<typeof offreRestauration>[0]>, jalons = 1) => disponibiliteVersion("restaurer-jalon", { lecture: true, restauration: { ...offreRestauration({ lecture: false, invite: false, session: false, vueEclatee: false, ...s }), jalons } });
+    expect(etat({})).toEqual({ disponible: true, motif: null });
+    expect(etat({}, 0).motif).toBe("planche.version.aucun-jalon");
+    expect(etat({ session: true }).motif).toBe("planche.version.restaurer.motif.session");
+    expect(etat({ session: true, invite: true }).motif).toBe("planche.version.restaurer.motif.reserve");
   });
 
   it("condition 1 : dessin actuel déjà gardé, la confirmation et le message final nomment ce jalon", async () => {

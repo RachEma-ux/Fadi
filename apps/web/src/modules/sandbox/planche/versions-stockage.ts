@@ -27,15 +27,22 @@ export async function enregistrerContenuJalon(planche: string, jalon: string, co
   await localStore.setValueChecked(cleJalon(planche, jalon), contenu);
 }
 
-/** Modèle figé d'un jalon, ou `null` s'il manque ou si son contenu ne correspond plus à l'empreinte. */
-export async function chargerJalon(planche: string, j: Jalon): Promise<Modele | null> {
+/** Pourquoi un jalon ne se relit pas : son contenu manque ou a changé, ou le compte n'a pas pu être lu. */
+export type CauseJalonIllisible = "contenu" | "injoignable";
+
+/** Modèle figé d'un jalon, relu ici puis sur le compte ; sinon la raison. */
+export async function relireJalon(planche: string, j: Jalon): Promise<{ readonly modele: Modele } | { readonly modele: null; readonly cause: CauseJalonIllisible }> {
   const ici = lireContenuJalon(j, await localStore.getValueChecked(cleJalon(planche, j.id)));
-  if (ici) return ici;
-  const contenu = await lireJalonServeur(planche, j.id);
+  if (ici) return { modele: ici };
+  const { contenu, joint } = await lireJalonServeur(planche, j.id);
   const m = lireContenuJalon(j, contenu);
-  if (m && contenu) await localStore.setValueChecked(cleJalon(planche, j.id), contenu).catch(() => undefined);
-  return m;
+  if (!m) return { modele: null, cause: joint ? "contenu" : "injoignable" };
+  if (contenu) await localStore.setValueChecked(cleJalon(planche, j.id), contenu).catch(() => undefined);
+  return { modele: m };
 }
+
+/** Modèle figé d'un jalon, ou `null` s'il manque ou si son contenu ne correspond plus à l'empreinte. */
+export const chargerJalon = async (planche: string, j: Jalon): Promise<Modele | null> => (await relireJalon(planche, j)).modele;
 
 /** Contenu figé d'un jalon tel que rangé ici (texte), pour l'envoyer au serveur ; `null` s'il manque. */
 export async function contenuJalonIci(planche: string, jalon: string): Promise<string | null> {

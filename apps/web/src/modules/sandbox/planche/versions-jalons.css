@@ -35,11 +35,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
   width: 100%;
   min-height: 44px;
   margin: 0;
   padding: 4px 8px;
   text-align: center;
+}
+.sandbox-planche .planche-versions-actions > button > svg {
+  flex: none;
 }
 .sandbox-planche .planche-restauration {
   display: grid;

@@ -155,12 +155,15 @@ export async function envoyerJalonServeur(id: string, jalon: string, contenu: st
   return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";
 }
 
-/** Contenu figé d'un jalon rangé sur le serveur (à contrôler par son empreinte) ; `null` sinon. */
-export async function lireJalonServeur(id: string, jalon: string): Promise<string | null> {
+/**
+ * Contenu figé d'un jalon rangé sur le serveur (à contrôler par son empreinte). `joint` : le compte a répondu pour ce
+ * jalon (rendu, ou absent) ; faux s'il n'a pas pu être lu (réseau, serveur en panne, session expirée).
+ */
+export async function lireJalonServeur(id: string, jalon: string): Promise<{ readonly contenu: string | null; readonly joint: boolean }> {
   const r = await appeler(adresseJalon(id, jalon));
-  if (!r?.ok) return null;
+  if (!r?.ok) return { contenu: null, joint: r?.status === 404 };
   const v: unknown = await r.json().catch(() => null);
-  return estObjet(v) && typeof v["contenu"] === "string" ? v["contenu"] : null;
+  return estObjet(v) && typeof v["contenu"] === "string" ? { contenu: v["contenu"], joint: true } : { contenu: null, joint: false };
 }
 
 export interface EditionFeuilleServeur {

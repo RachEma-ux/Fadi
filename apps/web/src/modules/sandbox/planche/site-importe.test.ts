@@ -35,6 +35,14 @@ describe("mémoire d'un site importé", () => {
       expect(aContenuSite(pas(h, m, "solide").present.modele)).toBe(true);
   });
 
+  it("jalon restauré tel quel : sa mémoire est celle qu'il portait à la pose ; un site qu'il contient n'est pas oublié ensuite", () => {
+    const d = depart();
+    // Posé sans suivi : ni marque ajoutée, ni marque perdue.
+    const restaure = enregistrer(historiqueInitial(boite(modeleVide(), 0, 2, "Banc").modele), d.avec, "Restaurer un jalon");
+    expect(restaure.present.modele).toBe(d.avec);
+    expect(aContenuSite(pas(restaure, effacerEntites(d.avec, [d.talus]).modele, "Effacer").present.modele)).toBe(true);
+  });
+
   it("annuler l'import ne l'efface pas ; rétablir garde les mêmes pas ; un dessin ouvert ensuite ne reçoit rien", () => {
     const d = depart(), h0 = historiqueInitial(d.avant), h1 = pas(h0, d.avec, "Importer");
     const h2 = annuler(h1)!;
@@ -58,7 +66,10 @@ describe("mémoire d'un site importé", () => {
     // le dessin de session (chaque auteur la pose chez lui) et les deux propositions d'agent (`simulerPropositionAgent`).
     const planche = lire("apps/web/src/modules/sandbox/planche/Planche.tsx");
     expect([...planche.matchAll(/histRef\.current\s*=[^=]/g)]).toHaveLength(1);
-    expect(planche).toContain("if (!_options.distant) h = suivreSiteHistorique(avantHist, h);");
+    // Un jalon restauré (`empreinte`) est posé tel qu'il a été figé, avec sa propre mémoire ; l'opération suivante la suit.
+    expect(planche).toContain("const telQuel = _options.distant || _options.empreinte !== undefined;");
+    expect([...planche.matchAll(/empreinte: jalon\.empreinte \}\)/g)]).toHaveLength(1);
+    expect(planche).toContain("if (!telQuel) h = suivreSiteHistorique(avantHist, h);");
     expect([...planche.matchAll(/distant:\s*true/g)]).toHaveLength(3);
     // Serveur : l'écran enregistre son dessin (déjà suivi), l'agent enregistre le résultat de la simulation. Le témoin
     // DB-3 des scénarios de Studio 05 pose une Planche de départ en base jetable, sans site importé : rien à suivre.

@@ -1181,8 +1181,8 @@ import {
   type Revision,
 } from "@parcours/sandbox-planche-model";
 import { PanneauBrouillon, PanneauComparer, PanneauFicheProjet, PanneauVersions, RACCOURCI_PANNEAU_L7, type ChoixComparaison, type VarianteAffichee, type VersionCourante } from "./panneaux-l7";
-import { offreRestauration, preparerRestauration, questionRestauration, type EtatRestauration } from "./restauration-jalon";
-import { chargerJalon, chargerRegistre, enregistrerContenuJalon, enregistrerRegistre, mettreDeCote, supprimerVersions } from "./versions-stockage";
+import { offreRestauration, preparerRestauration, questionRestauration, type CauseEchec, type EtatRestauration } from "./restauration-jalon";
+import { chargerJalon, chargerRegistre, enregistrerContenuJalon, enregistrerRegistre, mettreDeCote, relireJalon, supprimerVersions } from "./versions-stockage";
 import { historiqueObjet, type LigneHistorique } from "./historique-objet";
 import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-objet";
 import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
@@ -2358,8 +2358,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poseEscalierHoteEnCours = useRef(false);
   const priseGestesRef = useRef<PriseGestes | null>(null);
   const [priseGestes, setPriseGestes] = useState<PriseGestes | null>(null);
-  const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean; sourceGeste?: SourceGeste } = {}) => {
+  const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean; sourceGeste?: SourceGeste; empreinte?: string } = {}) => {
     const avantHist = histRef.current;
+    // Restaurer un jalon (`empreinte`) : son dessin est posé tel quel, sans aucun suivi, ou pas du tout.
+    const telQuel = _options.distant || _options.empreinte !== undefined;
+    if (_options.empreinte !== undefined && empreinteModele(h0.present.modele) !== _options.empreinte) return;
     // Vue éclatée : aucune opération locale ne passe, d'où qu'elle vienne (outil, script, saisie déjà commencée) ; un
     // chargement (sans nom d'opération) rassemble d'abord. Le dessin reçu d'une session partagée s'affiche écarté.
     if ((etagesEclatesRef.current || eclatementRef.current) && !_options.distant && h0.present.modele !== avantHist.present.modele) {
@@ -2373,9 +2376,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
+    if (!_options.distant && h0.present.modele !== avantHist.present.modele) setAvisAssemblage(null);
     let h = h0, copiesFaites: Pick<AvisCopies, "titre" | "message"> | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
-    if (!_options.distant) {
+    if (!telQuel) {
     const niveau = niveauTravailRef.current;
     if (niveau && h0.present.operation !== null && h0.futur.length === 0 && h0.present !== avantHist.futur[0] && h0.present.modele !== avantHist.present.modele) {
       const rattache = rattacherNouveauxObjets(avantHist.present.modele, h0.present.modele, niveau);
@@ -2420,7 +2424,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
       }
     }
-    if (h.present.modele !== avantHist.present.modele) setAvisAssemblage(null);
     // F08.10 : un assemblage bois qui perd une de ses deux pièces est retiré de l'autre, dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele && aDesAssemblagesBois(avantHist.present.modele)) {
       const suite = suivreSuppressionBois(avantHist.present.modele, h.present.modele, booleensRef.current ?? undefined);
@@ -2481,7 +2484,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     }
     // Mémoire d'un site importé (terrain, limite, IFC d'origine non prouvée) : un dessin de session la reçoit déjà marquée.
-    if (!_options.distant) h = suivreSiteHistorique(avantHist, h);
+    if (!telQuel) h = suivreSiteHistorique(avantHist, h);
     const changeModele = h.present.modele !== avantHist.present.modele;
     const prise = priseGestesRef.current;
     if (prise && changeModele && !_options.distant && _options.sourceGeste) {
@@ -11543,8 +11546,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.lecture.message"));
       return;
     }
-    const m = await chargerJalon(indexRef.current.courante, jalon);
-    if (!m) return setMessage(t("planche.version.jalon-refuse", { nom: jalon.nom }));
+    const lu = await relireJalon(indexRef.current.courante, jalon);
+    if (!lu.modele) return setMessage(t(lu.cause === "injoignable" ? "planche.version.jalon-injoignable" : "planche.version.jalon-refuse", { nom: jalon.nom }));
+    const m = lu.modele;
     // L'état courant est écrit avant d'être mis de côté : rien de ce qui était en cours n'est perdu.
     if (!consultationRef.current) {
       try {
@@ -11591,32 +11595,46 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const dessinActuel = () => consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
   useEffect(() => setRestauration(null), [plancheCourante]);
   useEffect(() => { if (!restaurable || panneau !== "versions-jalons") setRestauration(null); }, [restaurable, panneau]);
+  /** Une seule restauration à la fois : le bouton se désactive au rendu suivant, le verrou tout de suite. */
+  const restaurationEnCours = useRef(false);
   const demanderRestauration = async (jalon: Jalon) => {
-    if (!restaurable) return;
+    if (!restaurable || restaurationEnCours.current) return;
     const planche = indexRef.current.courante;
     const question = await questionRestauration(planche, registreRef.current, jalon, dessinActuel(), plancheDe(indexRef.current).altitudeRef ?? null);
-    if (indexRef.current.courante === planche && offreRef.current.offerte && offreRef.current.motif === null) setRestauration(question);
+    if (indexRef.current.courante === planche && offreRef.current.offerte && offreRef.current.motif === null && !restaurationEnCours.current) setRestauration(question);
   };
   const confirmerRestauration = async () => {
     const jalon = restauration?.jalon;
-    if (!jalon || !restaurable) return;
-    setRestauration((r) => (r?.phase === "question" ? { ...r, occupe: true } : r));
+    if (!jalon || !restaurable || restaurationEnCours.current) return;
+    restaurationEnCours.current = true;
+    try {
+      await restaurerJalon(jalon);
+    } finally {
+      restaurationEnCours.current = false;
+      // Sortie sans réponse (Planche changée, erreur) : aucun bouton ne reste bloqué.
+      setRestauration((r) => (r && r.phase !== "faite" && r.occupe ? { ...r, occupe: false } : r));
+    }
+  };
+  const restaurerJalon = async (jalon: Jalon) => {
+    const echec = (cause: CauseEchec) => setRestauration({ phase: "echec", jalon, cause, occupe: false });
+    setRestauration((r) => (r && r.phase !== "faite" ? { ...r, occupe: true } : r));
     const planche = indexRef.current.courante;
     const actuel = dessinActuel();
     const r = await preparerRestauration({ planche, jalon, actuel, nom: t("planche.version.restaurer.nom-garde"), date: new Date().toISOString(), id: idVersion("j"), altitudeZero: plancheDe(indexRef.current).altitudeRef ?? null });
     if (indexRef.current.courante !== planche) return;
-    if (r.genre === "echec") return setRestauration({ phase: "echec", jalon, cause: r.cause });
+    if (r.genre === "echec") return echec(r.cause);
     registreRef.current = r.registre;
     setRegistre(r.registre);
     versionsCompteRef.current?.signaler(planche);
     // Dessin changé, ou session ouverte, pendant l'écriture du jalon : ce qui est à l'écran n'est pas remplacé.
-    if (dessinActuel() !== actuel || !offreRef.current.offerte || offreRef.current.motif !== null) return setRestauration({ phase: "echec", jalon, cause: "change" });
+    if (dessinActuel() !== actuel || !offreRef.current.offerte || offreRef.current.motif !== null) return echec("change");
     if (consultationRef.current) quitterConsultation();
     etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
     poserDans(undefined, undefined, { restaurer: true });
     setSelection([]);
-    poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.version.operation-restaurer")), { sourceGeste: "local" });
+    poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.version.operation-restaurer")), { sourceGeste: "local", empreinte: jalon.empreinte });
     rafraichir();
+    if (histRef.current.present.modele !== r.modele) return echec("ecart");
     setRestauration({ phase: "faite", jalon, garde: r.garde, cree: r.cree });
     setMessage(t("planche.version.restaurer.faite", { nom: jalon.nom }));
   };
@@ -11759,7 +11777,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     rafraichir();
   }, [panneau, comparaison, surlignerDifferences, rafraichir]);
 
-  const disponibiliteCommandeVersion = (id: IdCommandeVersion) => disponibiliteVersion(id, { lecture: readOnly, brouillon: originalBrouillon !== null });
+  const disponibiliteCommandeVersion = (id: IdCommandeVersion) => disponibiliteVersion(id, { lecture: readOnly, brouillon: originalBrouillon !== null, imposee: lectureProp && consultation === null, restauration: { ...offre, jalons: registre.jalons.length } });
   const executerVersion = (id: IdCommandeVersion) => {
     const d = disponibiliteCommandeVersion(id);
     if (!d.disponible) return setMessage(t(d.motif ?? "planche.lecture.message"));
@@ -11771,6 +11789,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (consultationRef.current) return quitterConsultation();
       const jalon = panneauRef.current === "versions-jalons" ? (registreRef.current.jalons.find((j) => j.id === jalonChoisi) ?? registreRef.current.jalons[0] ?? null) : null;
       return void entrerConsultation(jalon);
+    }
+    if (id === "restaurer-jalon") {
+      // Du jalon choisi : sa question s'ouvre sous sa ligne. Aucun n'est choisi : la liste s'ouvre, rien n'est supposé.
+      const jalon = registreRef.current.jalons.find((j) => j.id === jalonChoisi);
+      setPanneau("versions-jalons");
+      if (!jalon) return setMessage(t("planche.version.restaurer.choisir"));
+      return void demanderRestauration(jalon);
     }
     if (id === "comparer") return basculer("comparer");
     if (id === "brouillon") return basculer("brouillon");
@@ -21310,7 +21335,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onConfirmerRestauration={() => void confirmerRestauration()}
                 onFermerRestauration={() => setRestauration(null)}
                 choisi={jalonChoisi}
-                onChoisir={(id) => { setJalonChoisi(id); setRestauration(null); }}
+                onChoisir={(id) => { setJalonChoisi(id); if (!restaurationEnCours.current) setRestauration(null); }}
                 onPoserJalon={demanderNomJalon}
                 onDeriver={(j) => void actionsVersions.deriver(j)}
                 variantes={variantesDe(indexPlanches, plancheCourante).map(varianteAffichee)}

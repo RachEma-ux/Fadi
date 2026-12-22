@@ -28,6 +28,7 @@ Famille `version`, neuf commandes, chacune avec son icône Tabler, la barre de s
 | `versions` — Versions et jalons | `history` | Ctrl+Maj+Espace, V |
 | `poser-jalon` — Poser un jalon | `flag` | Ctrl+Maj+Espace, Maj+J |
 | `consultation` — Consultation seule | `lock-access` | Ctrl+Maj+Espace, G |
+| `restaurer-jalon` — Restaurer un jalon (22.12.2026) | `flag-up` | Ctrl+Maj+Espace, Maj+L, J |
 | `comparer` — Comparer deux états | `git-compare` | Ctrl+Maj+Espace, Q |
 | `brouillon` — Essayer en brouillon | `git-branch` | Ctrl+Maj+Espace, Maj+V |
 | `fiche-projet` — Fiche du projet | `id-badge-2` | Ctrl+Maj+Espace, Maj+F |

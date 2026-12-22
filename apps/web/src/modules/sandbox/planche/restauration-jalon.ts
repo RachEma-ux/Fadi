@@ -6,7 +6,7 @@
  */
 import { empreinteModele, type Jalon, type Modele, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import type { CleMessage } from "../messages";
-import { chargerJalon, garderDessin, jalonDuContenu } from "./versions-stockage";
+import { garderDessin, jalonDuContenu, relireJalon, type CauseJalonIllisible } from "./versions-stockage";
 
 /** Offert au propriétaire seulement ; inactif, avec sa raison, tant que le dessin ne peut pas être remplacé. */
 export interface OffreRestauration {
@@ -33,11 +33,12 @@ export async function questionRestauration(planche: string, r: RegistreVersions,
   return { phase: "question", jalon, garde, identique: jalon.empreinte === empreinte, zero: ecartZero(jalon, zeroProjet), occupe: false };
 }
 
-export type CauseEchec = "garde" | "contenu" | "change";
+/** `ecart` : le dessin à poser n'a pas l'empreinte du jalon. */
+export type CauseEchec = "garde" | "change" | "ecart" | CauseJalonIllisible;
 export type EtatRestauration =
   /** `garde` : jalon qui garde déjà le dessin actuel. `identique` : le dessin actuel est celui du jalon demandé. */
   | { readonly phase: "question"; readonly jalon: Jalon; readonly garde: Jalon | null; readonly identique: boolean; readonly zero: ReturnType<typeof ecartZero>; readonly occupe: boolean }
-  | { readonly phase: "echec"; readonly jalon: Jalon; readonly cause: CauseEchec }
+  | { readonly phase: "echec"; readonly jalon: Jalon; readonly cause: CauseEchec; readonly occupe: boolean }
   /** `cree` : le jalon `garde` vient d'être posé ; sinon il existait déjà. */
   | { readonly phase: "faite"; readonly jalon: Jalon; readonly garde: Jalon; readonly cree: boolean };
 
@@ -55,8 +56,9 @@ export async function preparerRestauration(o: {
   readonly id: string;
   readonly altitudeZero: number | null;
 }): Promise<IssueRestauration> {
-  const modele = await chargerJalon(o.planche, o.jalon).catch(() => null);
-  if (!modele) return { genre: "echec", cause: "contenu" };
+  const lu = await relireJalon(o.planche, o.jalon).catch(() => ({ modele: null, cause: "contenu" as const }));
+  if (!lu.modele) return { genre: "echec", cause: lu.cause };
+  const modele = lu.modele;
   try {
     const g = await garderDessin(o.planche, o.actuel, { nom: o.nom, date: o.date, id: o.id, altitudeZero: o.altitudeZero });
     return { genre: "prete", modele, registre: g.registre, garde: g.jalon, cree: g.cree };
@@ -64,6 +66,9 @@ export async function preparerRestauration(o: {
     return { genre: "echec", cause: "garde" };
   }
 }
+
+/** Une restauration en cours : ses boutons attendent, ceux des autres jalons aussi. */
+export const restaurationOccupee = (e: EtatRestauration | null): boolean => e !== null && e.phase !== "faite" && e.occupe;
 
 /** Jalons d'une même journée (date de cet appareil), dans l'ordre du registre : le plus récent en tête. */
 export interface JourneeJalons {

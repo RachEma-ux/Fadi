@@ -849,6 +849,8 @@ const commandes: EntreeSandbox[] = [
   c("versions", "version", "history", "Ctrl+Maj+Espace, V", "panneau-versions", true),
   c("poser-jalon", "version", "flag", "Ctrl+Maj+Espace, Maj+J", "panneau-versions", true),
   c("consultation", "version", "lock-access", "Ctrl+Maj+Espace, G", "panneau-versions", true),
+  // Visa du 22.12.2026 : restaurer le jalon choisi, par la famille « Collaboration » (aucune touche simple prise).
+  c("restaurer-jalon", "version", "flag-up", "Ctrl+Maj+Espace, Maj+L, J", "panneau-versions", true),
   c("comparer", "version", "git-compare", "Ctrl+Maj+Espace, Q", "panneau-comparer", true),
   c("brouillon", "version", "git-branch", "Ctrl+Maj+Espace, Maj+V", "panneau-brouillon", true),
   c("fiche-projet", "version", "id-badge-2", "Ctrl+Maj+Espace, Maj+F", "panneau-fiche-projet", true),

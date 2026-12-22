@@ -169,7 +169,8 @@ try {
   await pageB.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, varianteNom, { timeout: 10000 });
   check("B : la variante s'ouvre depuis le compte, avec son dessin", JSON.stringify((await B.modele()).racine.occurrences) === modeleVariante);
   await B.versions();
-  await B.racine.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached", timeout: 10000 });
+  await deplierVersions(pageB);
+  await B.racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 });
   const origineB = (await B.racine.locator("[data-planche-versions-origine]").textContent().catch(() => "")) ?? "";
   check("B : origine de la variante affichée (jalon « Esquisse »)", origineB.includes("jalon « Esquisse »"), origineB);
   const jalonsB = await B.jalons();

@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { choisirJalon } from "./lib-versions.mjs";
+import { choisirJalon, deplierVersions } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-serveur";
@@ -291,7 +291,8 @@ try {
       await p2.locator("[data-planche-vue]").focus();
       for (const k of ["Control+Shift+Space", "v"]) await p2.keyboard.press(k);
     }
-    await p2.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached" });
+    await deplierVersions(p2);
+    await p2.locator("[data-planche-versions-jalon]").first().waitFor();
     return p2.locator("[data-planche-versions-jalons]").textContent();
   };
   await ecrireAilleurs(VIDE);

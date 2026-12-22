@@ -14,7 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { choisirJalon as choisir, jalonsAffiches } from "./lib-versions.mjs";
+import { choisirJalon as choisir, deplierVersions, jalonsAffiches } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-points-de-sauvegarde";
@@ -146,7 +146,8 @@ await ouvrirPlanche();
 await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }).catch(() => undefined);
 check("rechargement : la Planche d'origine se rouvre, intacte", (await nomCourant()) === origineNom && (await occurrences()) === origineModele, String(await nomCourant()));
 await versions();
-await racine.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached", timeout: 10000 }).catch(() => undefined);
+await deplierVersions(page);
+await racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 });
 const apres = await jalons();
 check("rechargement : les deux points de sauvegarde, mêmes noms et mêmes empreintes", JSON.stringify(apres) === JSON.stringify(avant), JSON.stringify(apres));
 check("rechargement : la variante est toujours listée", (await racine.locator(`[data-planche-versions-variante="${varianteId}"]`).count()) === 1);

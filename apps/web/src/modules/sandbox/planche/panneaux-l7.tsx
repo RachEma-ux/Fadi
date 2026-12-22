@@ -16,7 +16,7 @@ import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from ".
 import { afficherRaccourci } from "./outils-planche";
 import { formaterTaille } from "./informations-planche";
 import type { SortJalon } from "./planches-client";
-import { heureJalon, jalonsParJour, type EtatRestauration, type OffreRestauration } from "./restauration-jalon";
+import { heureJalon, jalonsParJour, restaurationOccupee, type EtatRestauration, type OffreRestauration } from "./restauration-jalon";
 import { SectionPliable } from "./section-pliable";
 import "./versions-jalons.css";
 
@@ -39,7 +39,8 @@ export const RACCOURCI_PANNEAU_L7: Readonly<Record<string, string>> = {
 };
 
 /** Bouton d'une commande du lot 7 : libellé, raccourci en info-bulle, motif d'indisponibilité. */
-function BoutonVersion({ id, libelle, d, onClick, principal = false, attribut }: { id: IdCommandeVersion; libelle: string; d: Disponibilite; onClick: () => void; principal?: boolean; attribut: string }) {
+/** `decrit` : identifiant du motif écrit sous le bouton. */
+function BoutonVersion({ id, libelle, d, onClick, principal = false, attribut, decrit }: { id: IdCommandeVersion; libelle: string; d: Disponibilite; onClick: () => void; principal?: boolean; attribut: string; decrit?: string }) {
   const c = commande(id);
   return (
     <button
@@ -48,6 +49,7 @@ function BoutonVersion({ id, libelle, d, onClick, principal = false, attribut }:
       disabled={!d.disponible}
       title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}
       aria-keyshortcuts={c.raccourci.replace(/Maj/g, "Shift").replace(/Espace/g, "Space").replace(/, /g, " ")}
+      aria-describedby={decrit && d.motif ? decrit : undefined}
       onClick={onClick}
       {...{ [attribut]: "" }}
     >
@@ -89,7 +91,7 @@ function CarteRestauration({ etat, onConfirmer, onFermer }: { etat: EtatRestaura
       <div className="planche-restauration" role="status" data-planche-restauration="faite">
         <b translate="no"><IconeSandbox nom="coche" /> <span>{t("planche.version.restaurer.faite", { nom })}</span></b>
         <p translate="no">{t(etat.cree ? "planche.version.restaurer.faite.garde" : "planche.version.restaurer.faite.garde-deja", { garde: etat.garde.nom })}</p>
-        <p>{t("planche.version.restaurer.faite.annuler")}</p>
+        <p>{t("planche.version.restaurer.faite.annuler", { raccourci: afficherRaccourci("Ctrl+Z") })}</p>
       </div>
     );
   }
@@ -99,8 +101,8 @@ function CarteRestauration({ etat, onConfirmer, onFermer }: { etat: EtatRestaura
         <b><IconeSandbox nom="constatAttention" /> <span>{t("planche.version.restaurer.echec")}</span></b>
         <p>{t(`planche.version.restaurer.echec.${etat.cause}`)}</p>
         <div className="planche-restauration-choix">
-          <button type="button" onClick={onFermer} data-planche-restauration-annuler>{t("planche.version.restaurer.annuler")}</button>
-          <button type="button" onClick={onConfirmer} data-planche-restauration-confirmer>{t("planche.version.restaurer.reessayer")}</button>
+          <button type="button" onClick={onFermer} disabled={etat.occupe} data-planche-restauration-annuler>{t("planche.version.restaurer.annuler")}</button>
+          <button type="button" onClick={onConfirmer} disabled={etat.occupe} data-planche-restauration-confirmer>{t("planche.version.restaurer.reessayer")}</button>
         </div>
       </div>
     );
@@ -192,6 +194,7 @@ export function PanneauVersions({
     if (statut.trim() !== (revision?.statut ?? "") || indice.trim() !== (revision?.indice ?? "")) onRevision({ statut, indice });
   };
   const jours = jalonsParJour(jalons);
+  const consulter = disponibilite("consultation"), occupee = restaurationOccupee(restauration);
   // Le jour du jalon choisi (posé, restauré ou touché) s'ouvre ; les autres restent comme la personne les a laissés.
   const [ouverts, setOuverts] = useState<Readonly<Record<string, boolean>>>({});
   const jourChoisi = jours.find((d) => d.jalons.some((j) => j.id === choisi))?.jour ?? null;
@@ -250,10 +253,11 @@ export function PanneauVersions({
                       <CarteRestauration etat={restauration} onConfirmer={onConfirmerRestauration} onFermer={onFermerRestauration} />
                     ) : (
                       <div className="planche-versions-actions">
-                        <button type="button" onClick={() => onLire(j)} data-planche-versions-lire>{t(lu === j.id ? "planche.version.fermer-lecture" : "planche.version.ouvrir-lecture")}</button>
+                        <BoutonVersion id="consultation" libelle={t(lu === j.id ? "planche.version.fermer-lecture" : "planche.version.ouvrir-lecture")} d={consulter} decrit="planche-versions-motif-lecture" onClick={() => onLire(j)} attribut="data-planche-versions-lire" />
+                        {consulter.motif && <small id="planche-versions-motif-lecture" data-planche-versions-motif-lecture>{t(consulter.motif)}</small>}
                         {offre.offerte && (
                           <>
-                            <button type="button" disabled={offre.motif !== null} title={offre.motif ? t(offre.motif) : undefined} aria-describedby={offre.motif ? "planche-versions-motif" : undefined} onClick={() => onRestaurer(j)} data-planche-versions-restaurer>{t("planche.version.restaurer")}</button>
+                            <BoutonVersion id="restaurer-jalon" libelle={t("planche.version.restaurer")} d={{ disponible: offre.motif === null && !occupee, motif: offre.motif }} decrit="planche-versions-motif" onClick={() => onRestaurer(j)} attribut="data-planche-versions-restaurer" />
                             {offre.motif && <small id="planche-versions-motif" data-planche-versions-motif>{t(offre.motif)}</small>}
                           </>
                         )}

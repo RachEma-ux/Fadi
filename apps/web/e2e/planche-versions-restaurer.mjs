@@ -2,10 +2,13 @@
  * « Versions et jalons » : lire et restaurer un jalon, à 390 et 1280 px, en français et en anglais (visa du 22.12.2026).
  * - jours pliés, résumé entier (« 3 jalons, dernier : … »), version courante du compte, « Seuls les jalons sont conservés » ;
  * - ouvrir en lecture : le dessin du jalon, rien d'enregistré, retour au dessin actuel ;
+ * - la commande « Restaurer un jalon » (Ctrl+Maj+Espace, Maj+L, J) ouvre la question du jalon choisi ;
  * - restaurer : le dessin actuel est gardé d'abord ; déjà gardé, le jalon qui le garde est nommé et aucun n'est ajouté ;
  *   le ±0,00 du projet ne bouge pas et son écart se dit ; la nouvelle version part au compte ; Annuler rend le dessin d'avant ;
  * - jalon qui ne peut pas être gardé (stockage plein) : rien n'est restauré, l'écran le dit ;
  * - version plus récente enregistrée ailleurs : le dialogue de conflit s'ouvre, celle du compte n'est pas écrasée ;
+ * - le dessin posé est exactement celui du jalon, sans rien reprendre du dessin actuel : variante supprimée puis dalle
+ *   ajoutée, balise courante, niveau de travail (une fois, 1280 px, français) ; « Réessayer » deux fois : une restauration ;
  * - session de dessin : bouton inactif avec sa raison chez l'hôte, absent chez l'invité (une fois, 1280 px, français) ;
  * - aucun débordement, cibles de 44 px, aucune erreur JavaScript.
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-versions-restaurer node apps/web/e2e/planche-versions-restaurer.mjs
@@ -15,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { choisirJalon, deplierVersions, jalonsAffiches } from "./lib-versions.mjs";
@@ -45,7 +49,7 @@ const deuxTemps = async (page, ...touches) => {
   await page.keyboard.press("Control+Shift+Space");
   await page.locator("[data-planche-deux-temps]").waitFor();
   for (const t of touches) await page.keyboard.press(t);
-  await page.waitForTimeout(200);
+  await page.locator("[data-planche-deux-temps]").waitFor({ state: "detached" });
 };
 const panneau = (page) => page.locator("[data-planche-panneau='versions-jalons']");
 const versions = async (page, ouvert = true) => {
@@ -229,8 +233,8 @@ async function parcours(langue, largeur) {
     assert.equal((await jalonsAffiches(page)).length, 4);
     const altitude = await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open("fadi-local"); r.onsuccess = () => { const g = r.result.transaction("keyValue").objectStore("keyValue").get("sandbox-planches-index"); g.onsuccess = () => { const i = JSON.parse(g.result.value); r.result.close(); ok(i.planches.find((p) => p.id === i.courante).altitudeRef); }; }; }));
     assert.equal(altitude, 12.5, "±0,00 du projet inchangé");
-    // Le même jalon redemandé : rien à restaurer.
-    await demander(page, B);
+    // Le même jalon redemandé, par la commande de la famille Collaboration : rien à restaurer.
+    await deuxTemps(page, "Shift+L", "j");
     await page.locator("[data-planche-restauration='identique']").waitFor();
     await page.locator("[data-planche-restauration-annuler]").click();
     await repos();
@@ -243,9 +247,15 @@ async function parcours(langue, largeur) {
     });
     assert.equal(ailleurs.status, 200);
     await demander(page, C);
+    // Ce que le compte répond à l'envoi du dessin restauré : un conflit, et rien d'accepté.
+    const reponses = [];
+    page.on("response", (r) => { if (r.request().method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url())) reponses.push(r.status()); });
+    const refusCompte = page.waitForResponse((r) => r.request().method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && r.status() === 409);
     await page.locator("[data-planche-restauration-confirmer]").click();
+    await refusCompte;
     await page.locator("[data-planche-serveur-conflit] [role=alertdialog]").waitFor();
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => document.querySelector("[data-planche-brouillon][data-sauvegarde]")?.getAttribute("data-serveur") === "conflit");
+    assert.deepEqual([...new Set(reponses)], [409], "aucun envoi accepté");
     const c2 = await compte(page);
     assert.equal(c2.version, ailleurs.version, "version du compte non écrasée");
     assert.equal(canonique(c2.modele.racine), etats[B]);
@@ -255,6 +265,143 @@ async function parcours(langue, largeur) {
   } catch (e) {
     await capture("echec").catch(() => undefined);
     throw new Error(`${nom} : ${e.message}`, { cause: e });
+  } finally {
+    await contexte.close();
+  }
+}
+
+/**
+ * Le dessin restauré est celui du jalon, à la donnée près, quel que soit l'état de travail : aucun suivi d'opération
+ * (variante active, balise courante, niveau de travail) ne s'y ajoute. Un seul pas, qu'Annuler défait.
+ */
+async function exact() {
+  const contexte = await browser.newContext({ locale: "fr-CH", viewport: { width: 1280, height: 900 } });
+  const page = await contexte.newPage();
+  page.setDefaultTimeout(25000);
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(String(e)));
+  const vue = page.locator("[data-planche-vue]");
+  const entier = async () => canonique(await page.evaluate(() => window.fadiPlanche.modele()));
+  const pas = () => page.evaluate(() => window.fadiPlanche.pas());
+  const annotations = (cle) => page.evaluate((k) => Object.values(window.fadiPlanche.modele().annotations?.[k] ?? {}), cle);
+  const ouvrirIcone = async (id) => {
+    if ((await page.evaluate(() => window.fadiPlanche.panneau())) !== id) await page.locator(`[data-planche-panneau-icone='${id}']`).click();
+    await page.waitForFunction((x) => window.fadiPlanche.panneau() === x, id);
+  };
+  const dalle = async (x, y) => {
+    await versions(page, false);
+    const n = (await annotations("dalles")).length;
+    await vue.focus();
+    await page.keyboard.press("Control+Shift+Space");
+    await page.keyboard.press("Shift+B");
+    await page.locator("[data-planche-deux-temps-commande='outil:dalle']").waitFor();
+    await page.keyboard.press("f");
+    await page.locator("[data-planche-dalle-barre]").waitFor();
+    for (const [px, py] of [[x, y], [x + 3, y], [x + 3, y + 3], [x, y + 3]]) {
+      const e = await pointVisiblePlanche(page, { x: px, y: py, z: 0 });
+      await page.mouse.move(e.x - 6, e.y - 4, { steps: 3 });
+      await page.mouse.move(e.x, e.y, { steps: 3 });
+      await page.mouse.click(e.x, e.y);
+    }
+    await vue.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === k + 1, n);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Space");
+  };
+  const toutEffacer = async () => {
+    await vue.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await page.waitForFunction(() => { const r = window.fadiPlanche.modele().racine; return !Object.keys(r.faces).length && !Object.keys(r.occurrences).length; });
+  };
+  /** Restaure `nom` : le modèle entier doit être `attendu`, en un pas ; Annuler rend le dessin d'avant. */
+  const verifier = async (nom, attendu, quoi, confirmer = () => page.locator("[data-planche-restauration-confirmer]").click()) => {
+    const avant = await entier(), n = await pas();
+    assert.ok(avant !== attendu, `${quoi} : le dessin a changé depuis le jalon`);
+    if ((await page.locator("[data-planche-restauration-confirmer]").count()) === 0) await demander(page, nom);
+    await confirmer();
+    await page.locator("[data-planche-restauration='faite']").waitFor();
+    assert.ok((await entier()) === attendu, `${quoi} : le dessin posé est celui du jalon`);
+    assert.equal(await pas(), n + 1, `${quoi} : un seul pas`);
+    await demander(page, nom);
+    await page.locator("[data-planche-restauration='identique']").waitFor();
+    await page.locator("[data-planche-restauration-annuler]").click();
+    await vue.focus();
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction((k) => window.fadiPlanche.pas() === k, n);
+    assert.ok((await entier()) === avant, `${quoi} : Annuler rend le dessin d'avant`);
+  };
+  try {
+    await inscrireDansLaPage(page, `restaurer-exact-${randomUUID()}@example.com`, randomUUID(), BASE);
+    await page.waitForURL(/\/(accueil|projets)$/);
+    await ouvrirPlanche(page);
+    await attendreSynchroAuRepos(page);
+
+    // Variante A active à la pose ; supprimée depuis, puis une dalle ajoutée dans la base : elle ne revient pas.
+    await dalle(0, 0);
+    await deuxTemps(page, "Shift+B", "Shift+N");
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.variantes ?? {}).some((v) => v.active));
+    await dalle(5, 0);
+    await poser(page, "Variante A");
+    const variante = await entier();
+    const [a] = await annotations("variantes");
+    if ((await page.locator("[data-planche-variantes]").count()) === 0) await deuxTemps(page, "Shift+B", "Shift+V");
+    await page.locator(`[data-planche-variante-supprimer='${a.id}']`).click();
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.variantes ?? {}).length === 0);
+    await dalle(0, 5);
+    await verifier("Variante A", variante, "variante supprimée puis dalle ajoutée");
+    await page.screenshot({ path: `${OUT}/10-exact-variante.png` });
+
+    // Balise courante choisie depuis : les objets du jalon, effacés entre-temps, ne la reçoivent pas.
+    await toutEffacer();
+    await rectangle(page, 0.35, 0.6);
+    await ouvrirIcone("balises");
+    await page.locator("[data-section-pliable='nouvelle-balise'] > summary").click();
+    await page.locator("[data-planche-balise-nom]").fill("Projeté");
+    await page.locator("[data-planche-balise-creer]").click();
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.balises ?? {}).some((b) => b.nom === "Projeté"));
+    await poser(page, "Sans balise");
+    const sansBalise = await entier();
+    await toutEffacer();
+    await ouvrirIcone("balises");
+    const projete = (await page.evaluate(() => Object.entries(window.fadiPlanche.modele().annotations.balises))).find(([, b]) => b.nom === "Projeté")[0];
+    await page.locator("[data-planche-balise-courante]").selectOption(projete);
+    await page.waitForFunction((b) => window.fadiPlanche.balise() === b, projete);
+    await verifier("Sans balise", sansBalise, "balise courante");
+
+    // Niveau de travail choisi depuis : le groupe du jalon ne lui est pas rattaché. « Réessayer » touché deux fois.
+    await rectangle(page, 0.35, 0.6);
+    await vue.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+g");
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1);
+    await ouvrirIcone("niveaux");
+    for (const [champ, valeur] of [["nom", "RDC"], ["altitude", "0"], ["hauteur", "2,85"]]) await page.locator(`[data-planche-niveaux] [data-planche-niveau-champ='${champ}']`).fill(valeur);
+    await page.locator("[data-planche-niveaux] [data-planche-commande='ajouter-niveau']").click();
+    await page.locator("[data-planche-niveaux] [data-planche-niveau]").first().waitFor();
+    await poser(page, "Sans niveau");
+    const sansNiveau = await entier();
+    assert.ok(!Object.values(JSON.parse(sansNiveau).racine.occurrences)[0].niveau, "groupe posé avant le niveau de travail");
+    await toutEffacer();
+    await ouvrirIcone("niveaux");
+    await page.locator("[data-planche-niveaux] [data-planche-niveau]").first().click();
+    await page.locator("[data-planche-niveaux] [data-planche-commande='travailler-niveau']").click();
+    await page.locator("[data-planche-niveau-travail]").waitFor();
+    await demander(page, "Sans niveau");
+    await page.evaluate(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException("plein", "QuotaExceededError"); }; });
+    await page.locator("[data-planche-restauration-confirmer]").click();
+    await page.locator("[data-planche-restauration='echec']").waitFor();
+    await page.evaluate(() => { IDBObjectStore.prototype.put = window.__put; });
+    const jalons = (await jalonsAffiches(page)).length;
+    await verifier("Sans niveau", sansNiveau, "niveau de travail", () => page.evaluate(() => { const b = document.querySelector("[data-planche-restauration='echec'] [data-planche-restauration-confirmer]"); b.click(); b.click(); }));
+    await versions(page);
+    assert.equal((await jalonsAffiches(page)).length, jalons + 1, "« Réessayer » deux fois : un seul jalon gardé");
+    assert.deepEqual(erreurs, []);
+    console.log("✓ dessin posé exactement : variante, balise courante, niveau de travail");
+  } catch (e) {
+    await page.screenshot({ path: `${OUT}/exact-echec.png` }).catch(() => undefined);
+    throw new Error(`exact : ${e.message}`, { cause: e });
   } finally {
     await contexte.close();
   }
@@ -298,10 +445,10 @@ async function session() {
   await invite.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
   await invite.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0);
   await versions(invite.page);
-  if ((await invite.page.locator("[data-planche-versions-poser]").isEnabled())) {
-    await poser(invite.page, "Jalon d'invité");
-    await choisirJalon(invite.page, "Jalon d'invité");
-  }
+  // L'invité a un jalon, choisi : ses commandes sont à l'écran, « Restaurer » n'en fait pas partie.
+  await poser(invite.page, "Jalon d'invité");
+  await choisirJalon(invite.page, "Jalon d'invité");
+  await invite.page.locator("[data-planche-versions-lire]").waitFor();
   assert.equal(await invite.page.locator("[data-planche-versions-restaurer]").count(), 0, "invité : bouton absent");
   await invite.page.screenshot({ path: `${OUT}/9-session-invite.png` });
   await hote.contexte.close();
@@ -312,6 +459,7 @@ async function session() {
 try {
   const seul = process.env.SEUL?.split(",");
   for (const langue of ["fr", "en"]) for (const largeur of [1280, 390]) if (!seul || seul.includes(`${largeur}-${langue}`)) await parcours(langue, largeur);
+  if (!seul || seul.includes("exact")) await exact();
   if (!seul || seul.includes("session")) await session();
   console.log("Recette « Restaurer un jalon » : tout est vert");
 } finally {
