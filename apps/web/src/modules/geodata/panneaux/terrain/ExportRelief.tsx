@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { heureSuisse } from "../../contexte-osm-ops";
 import { api, ErreurGeoData, type ExportTerrainRecu, type FormatExportTerrain, type JeuTerrainRecu, type ZoneRecue } from "../../client";
 import { telecharger } from "../../export-png";
 import { IconeTabler } from "../IconeTabler";
@@ -110,7 +111,7 @@ export function ExportRelief({ jeu, equidistances, zones, zoneActiveId }: {
       {suivi === "expire" && <p>Les 24 heures sont passées. Faites une autre demande.</p>}
       {etat && suivi === "pret" && <>
         {taille && <p>{taille}</p>}
-        <p><span>Disponible jusqu'au</span> <time dateTime={etat.expireLe} translate="no">{new Date(etat.expireLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</time></p>
+        <p><span>Disponible jusqu'au</span> <time dateTime={etat.expireLe} translate="no">{heureSuisse(etat.expireLe)}</time></p>
       </>}
     </div>}
     {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
