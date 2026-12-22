@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cleRequise, controlerModeleFournisseur, ficheFournisseur, HOTES_FOURNISSEURS, jugerFournisseur, jugerValeurSecret, lienSecret, natureDuMode, type ContexteJugement } from "./modele.js";
+import { cleRequise, controlerModeleFournisseur, ficheFournisseur, HOTES_FOURNISSEURS, MODELES_FOURNISSEURS, jugerFournisseur, jugerValeurSecret, lienSecret, natureDuMode, type ContexteJugement } from "./modele.js";
 
 /** T11-1 : saisie d'un fournisseur de fonds par l'administrateur (arbitrages du 21.12.2026). */
 // Hôtes de test : `tuiles.example.org` pour openstreetmap, la liste réelle pour MapTiler.
-const ctx: ContexteJugement = { catalogue: new Set(["openstreetmap", "openaerialmap"]), reserves: new Set(["orthophoto"]), hotes: (id) => (id === "openstreetmap" ? ["tuiles.example.org"] : HOTES_FOURNISSEURS[id] ?? []) };
+const ctx: ContexteJugement = { catalogue: new Set(["openstreetmap", "openaerialmap"]), reserves: new Set(["orthophoto"]), hotes: (id) => (id === "openstreetmap" ? ["tuiles.example.org"] : HOTES_FOURNISSEURS[id] ?? []),
+  modeles: (id) => (id === "openstreetmap" ? [/^https:\/\/tuiles\.example\.org\/\{z\}\/\{x\}\/\{y\}\.png$/] : MODELES_FOURNISSEURS[id] ?? []) };
 const osm = {
   id: "openstreetmap", nom: "OpenStreetMap", type: "xyz", mode: "relais", actif: true, attribution: "© OpenStreetMap contributors", zoomMax: 19,
   styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png" }],
@@ -94,11 +95,27 @@ describe("modèles d'adresse (revue de A, P2)", () => {
   });
 
   it("aucune authentification en clair : identifiant, mot de passe ou paramètre de clé littéral", () => {
-    const avec = (modele: string) => controlerModeleFournisseur("openstreetmap", modele, () => ["tuiles.example.org"]).join(" ");
+    const admis = [/^https:\/\/tuiles\.example\.org\/\{z\}\/\{x\}\/\{y\}\.png(?:\?(?:token=\{cle\}|style=plan))?$/];
+    const avec = (modele: string) => controlerModeleFournisseur("openstreetmap", modele, () => ["tuiles.example.org"], () => admis).join(" ");
     expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?key=abc123")).toMatch(/« key » ne peut valoir que \{cle\}/);
     expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?access_token=abc")).toMatch(/« access_token »/);
     expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?token={cle}")).toBe("");
     expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?style=plan")).toBe("");
     expect(erreurs(jugerFournisseur({ ...osm, styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png?apikey=secret1" }] }, ctx)).join(" ")).toMatch(/« apikey »/);
+  });
+
+  it("modèles d'adresse fermés par fournisseur (revue de A, P2) : chemin, format et paramètres fixés", () => {
+    const mt = (modele: string) => controlerModeleFournisseur("maptiler", modele).join(" ");
+    expect(mt("https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}")).toBe("");
+    expect(mt("https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key={cle}")).toBe("");
+    expect(mt("https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key={cle}")).toBe("");
+    for (const refuse of [
+      "https://api.maptiler.com/geocoding/{z}/{x}/{y}.json?key={cle}",
+      "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}&renvoi=https://ailleurs.example",
+      "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg",
+      "https://api.maptiler.com/maps/../../{z}/{x}/{y}.jpg?key={cle}",
+      "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?token={cle}",
+    ]) expect(mt(refuse), refuse).toMatch(/modèle non admis/);
+    expect(controlerModeleFournisseur("inconnu", "https://api.maptiler.com/maps/satellite/{z}/{x}/{y}.jpg?key={cle}", () => ["api.maptiler.com"]).join(" ")).toMatch(/modèle non admis/);
   });
 });

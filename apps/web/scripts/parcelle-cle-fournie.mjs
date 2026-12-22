@@ -20,13 +20,13 @@ export const REMPLACEMENTS_CLE_FOURNIE = [
       "  // T11-5 : clé MapTiler restreinte fournie par la plateforme (posée par l'admin), gardée en mémoire seulement.\n" +
       "  const CLE_FOURNIE_URL='/geodata/api/cle-maptiler';let cleFournie=false;",
   ],
-  ["async function connectSatellite(key,remember){", "async function connectSatellite(key,remember,fournie=false){"],
+  ["async function connectSatellite(key,remember){", "async function connectSatellite(key,remember,fournie=false,lectureSeule=false){"],
   ["activeTile=layer;activeKey=key;layer.addTo(map);", "activeTile=layer;activeKey=key;cleFournie=!!fournie;layer.addTo(map);"],
   [
     "      try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}\n" +
       "      $('remember-key').checked=remember;$('satellite-dialog').close();",
     "      // La clé fournie n'est jamais écrite sur l'appareil et ne remplace pas une clé personnelle mémorisée.\n" +
-      "      if(!fournie){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}\n" +
+      "      if(!fournie&&!lectureSeule){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}\n" +
       "      $('remember-key').checked=remember;}$('satellite-dialog').close();",
   ],
   [
@@ -49,9 +49,10 @@ export const REMPLACEMENTS_CLE_FOURNIE = [
   [
     "    if(remembered){$('remember-key').checked=true;$('api-key').value=remembered;connectSatellite(remembered,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});}",
     "    // T11-5 : la clé fournie par la plateforme d'abord (usage « parcelle » déclaré) ; la clé personnelle mémorisée en repli.\n" +
-      "    // Revue de A (P2) : le repli relit la clé mémorisée au moment même, et rien ne se rebranche après une déconnexion.\n" +
+      "    // Revue de A (P2) : le repli relit la clé mémorisée au moment même, en lecture seule (rien n'est réécrit), et rien\n" +
+      "    // ne se rebranche après une déconnexion.\n" +
       "    const oubliDepart=oubliCompte;\n" +
-      "    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};\n" +
+      "    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true,false,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};\n" +
       "    fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')\n" +
       "      .then(cle=>cle&&oubliDepart===oubliCompte&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});",
   ],

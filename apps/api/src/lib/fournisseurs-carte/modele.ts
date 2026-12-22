@@ -39,11 +39,24 @@ export const HOTES_FOURNISSEURS: Readonly<Record<string, readonly string[]>> = O
 });
 export const hotesApprouves = (id: string): readonly string[] => (Object.hasOwn(HOTES_FOURNISSEURS, id) ? HOTES_FOURNISSEURS[id]! : []);
 
+/**
+ * Modèles d'adresse admis par fournisseur (revue de A, P2 ; arbitrage du coordinateur : modèles fermés). Chemin, style,
+ * format et paramètres sont fixés ; l'authentification n'a qu'une place, le paramètre prévu, qui vaut `{cle}`. Liste
+ * fermée, changée seulement par une revue de code ; un fournisseur sans entrée n'a aucun modèle admis.
+ */
+export const MODELES_FOURNISSEURS: Readonly<Record<string, readonly RegExp[]>> = Object.freeze({
+  [ID_MAPTILER]: Object.freeze([
+    /^https:\/\/api\.maptiler\.com\/maps\/[a-z0-9-]{1,64}(?:\/(?:256|512))?\/\{z\}\/\{x\}\/\{y\}(?:@2x)?\.(?:png|jpg|jpeg|webp)\?key=\{cle\}$/,
+    /^https:\/\/api\.maptiler\.com\/tiles\/[a-z0-9-]{1,64}\/\{z\}\/\{x\}\/\{y\}\.(?:png|jpg|jpeg|webp)\?key=\{cle\}$/,
+  ]),
+});
+export const modelesAdmis = (id: string): readonly RegExp[] => (Object.hasOwn(MODELES_FOURNISSEURS, id) ? MODELES_FOURNISSEURS[id]! : []);
+
 /** Paramètres d'adresse qui portent une authentification : leur valeur ne peut être que le jeton `{cle}`. */
 const PARAMETRE_SENSIBLE = /^(key|api[_-]?key|apikey|token|access[_-]?token|auth|authorization|signature|sig|secret|client[_-]?secret|password|pass|pwd)$/i;
 
 /** Contrôles propres à T11 sur un modèle d'adresse : hôte approuvé, aucune authentification en clair. */
-export function controlerModeleFournisseur(id: string, modele: string, hotesDe: (id: string) => readonly string[] = hotesApprouves): string[] {
+export function controlerModeleFournisseur(id: string, modele: string, hotesDe: (id: string) => readonly string[] = hotesApprouves, modelesDe: (id: string) => readonly RegExp[] = modelesAdmis): string[] {
   let u: URL;
   try { u = new URL(modele); } catch { return []; } // la forme est jugée par `validerModele`
   const erreurs: string[] = [];
@@ -54,6 +67,9 @@ export function controlerModeleFournisseur(id: string, modele: string, hotesDe: 
   const hotes = hotesDe(id);
   if (!hotes.length) erreurs.push("Aucun hôte n'est approuvé pour ce fournisseur : la liste fermée des hôtes se change par une revue de code.");
   else if (!hotes.includes(u.hostname.toLowerCase())) erreurs.push(`Adresse de tuiles : hôte non approuvé pour ce fournisseur (admis : ${hotes.join(", ")}).`);
+  else if (!modelesDe(id).some((m) => m.test(modele))) {
+    erreurs.push("Adresse de tuiles : modèle non admis pour ce fournisseur (chemin, style, format et paramètres fixés ; la clé seulement dans le paramètre prévu, valant {cle}).");
+  }
   return erreurs;
 }
 
@@ -93,6 +109,8 @@ export interface ContexteJugement {
   readonly reserves: ReadonlySet<string>;
   /** Hôtes approuvés d'un fournisseur ; `HOTES_FOURNISSEURS` par défaut (remplaçable en test). */
   readonly hotes?: (id: string) => readonly string[];
+  /** Modèles d'adresse admis d'un fournisseur ; `MODELES_FOURNISSEURS` par défaut (remplaçable en test). */
+  readonly modeles?: (id: string) => readonly RegExp[];
 }
 
 /** Saisie complète d'un fournisseur (création ou remplacement). `id` vient de l'adresse pour un remplacement. */
@@ -135,7 +153,7 @@ export function jugerFournisseur(corps: unknown, ctx: ContexteJugement, idImpose
     else {
       const forme = validerModele(modele);
       erreurs.push(...forme);
-      if (!forme.length && ID.test(id)) erreurs.push(...controlerModeleFournisseur(id, modele, ctx.hotes));
+      if (!forme.length && ID.test(id)) erreurs.push(...controlerModeleFournisseur(id, modele, ctx.hotes, ctx.modeles));
     }
     styles.push({ id: sid, libelle, modele });
   }

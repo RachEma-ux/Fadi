@@ -447,7 +447,8 @@ export const api = {
   /** Unités du pays courant contenant un point, de la plus élémentaire à la plus globale (clics sur carte vierge, D-GD-34). */
   unitesAuPoint: (pays: string, lon: number, lat: number) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`),
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
-  espace: () => appeler<EspaceRecu>("/espace"),
+  // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
+  espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
   catalogue: async (q = "", version?: string) => {

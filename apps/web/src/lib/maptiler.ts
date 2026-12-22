@@ -82,6 +82,12 @@ export function cleMaptilerFadi(usage: UsageCleMaptiler): Promise<string> {
   return lecture;
 }
 
+/**
+ * Génération de session des clés (revue de A, P2) : une opération partie avec une clé (collecte altimétrique, par ex.)
+ * relève la génération au départ et n'écrit rien si elle a changé (déconnexion ou changement de compte entre-temps).
+ */
+export const generationCleMaptiler = (): number => generation;
+
 /** (T11-5) Oublie la clé fournie gardée en mémoire (déconnexion) ; annule les lectures en vol (revue de A, P2). */
 export function oublierCleMaptilerFadi(): void {
   generation++;

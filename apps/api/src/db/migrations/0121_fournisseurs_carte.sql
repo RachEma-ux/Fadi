@@ -22,9 +22,10 @@ CREATE TABLE fournisseurs_carte (
   modifie_par text CONSTRAINT fournisseurs_carte_modifie_par_fk REFERENCES users (id) ON DELETE SET NULL,
   modifie_le timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT fournisseurs_carte_maptiler_ck CHECK (type <> 'maptiler' OR mode = 'cle-derivee'),
-  -- Relais : booléen JSON vrai (jamais une chaîne convertie) et référence des conditions renseignée (revue de A, P3).
-  CONSTRAINT fournisseurs_carte_relais_ck CHECK (mode <> 'relais' OR (conditions->'relaisAutorise' = 'true'::jsonb
-    AND jsonb_typeof(conditions->'reference') = 'string' AND char_length(conditions->>'reference') > 0))
+  -- Relais : booléen JSON vrai (jamais une chaîne convertie) et référence des conditions non blanche, comme l'API
+  -- (revue de A, P3). `IS TRUE` : une propriété absente (résultat SQL inconnu) est refusée, jamais admise.
+  CONSTRAINT fournisseurs_carte_relais_ck CHECK ((mode <> 'relais' OR (conditions->'relaisAutorise' = 'true'::jsonb
+    AND jsonb_typeof(conditions->'reference') = 'string' AND (conditions->>'reference') ~ '[^[:space:]]')) IS TRUE)
 );
 
 CREATE TABLE fournisseurs_carte_secrets (

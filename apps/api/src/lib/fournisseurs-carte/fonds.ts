@@ -34,8 +34,8 @@ const secretUtilisable = (l: LigneFournisseur, secrets: readonly MetaSecret[]) =
   return secrets.some((s) => s.nature === nature && (nature !== "jeton-navigateur" || s.origineConfirmee));
 };
 
-export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean }): Promise<FondServeur[]> {
-  return (await fondsServeurEtRemises(ex, opts)).fonds;
+export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean; jetonPermis?: boolean }): Promise<FondServeur[]> {
+  return (await fondsServeurEtRemises(ex, { relaisPermis: opts.relaisPermis, jetonPermis: opts.jetonPermis ?? true })).fonds;
 }
 
 /**
@@ -43,7 +43,11 @@ export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean }): Pro
  * journalisées par l'appelant, sans la valeur ; revue de A, P1). Le mode `cle-derivee` n'utilise que le jeton
  * navigateur, jamais la clé serveur du relais.
  */
-export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolean }): Promise<{ fonds: FondServeur[]; remises: string[] }> {
+/**
+ * `jetonPermis` (revue de A, P1) : un fond qui place un jeton navigateur dans son adresse n'est rendu qu'à un compte
+ * GeoData déjà actif qui a déclaré l'usage `fond` (mêmes conditions que `/cle-maptiler`) ; sinon il est omis.
+ */
+export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolean; jetonPermis: boolean }): Promise<{ fonds: FondServeur[]; remises: string[] }> {
   const fonds: FondServeur[] = [];
   const remises: string[] = [];
   for (const { ligne: l, secrets } of await lireFournisseursCarte(ex)) {
@@ -60,6 +64,7 @@ export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolea
     if (l.mode !== "cle-derivee") continue;
     let cle = "";
     if (requise) {
+      if (!opts.jetonPermis) continue;
       try { cle = (await ouvrirJetonNavigateur(ex, l.id)) ?? ""; } catch { cle = ""; }
       if (!cle) continue;
       remises.push(l.id);

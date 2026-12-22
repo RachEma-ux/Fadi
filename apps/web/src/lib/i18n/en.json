@@ -1,4 +1,5 @@
 {
+"Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.": "Collection abandoned: the session changed during collection. Nothing was saved.",
   "Interdire l’assistant intégré pour ce projet": "Block the integrated assistant for this project",
   "Cette restriction bloque les transferts même si le service est configuré.": "This restriction blocks transfers even when the service is configured.",
   "Le réglage du projet n’a pas pu être chargé ou enregistré.": "The project setting could not be loaded or saved.",
@@ -18999,6 +19000,7 @@
 "Aucun hôte n'est approuvé pour ce fournisseur : la liste fermée des hôtes se change par une revue de code.": "No host is approved for this provider: the closed host list is changed through a code review.",
 "Adresse de tuiles : le paramètre « {0} » ne peut valoir que {cle} ; la clé se pose à part.": "Tile address: the “{0}” parameter can only be {cle}; the key is set separately.",
 "Adresse de tuiles : hôte non approuvé pour ce fournisseur (admis : {0}).": "Tile address: host not approved for this provider (allowed: {0}).",
+"Adresse de tuiles : modèle non admis pour ce fournisseur (chemin, style, format et paramètres fixés ; la clé seulement dans le paramètre prévu, valant {cle}).": "Tile address: template not allowed for this provider (path, style, format and parameters are fixed; the key only in the designated parameter, set to {cle}).",
 "Clé serveur : {0}": "Server key: {0}",
 "Remise au navigateur des comptes GeoData actifs (fond, altimétrie, Parcelle) ; chaque remise est inscrite au journal, sans la valeur.": "Given to the browser of active GeoData accounts (base map, elevation, Parcelle); each hand-over is logged, without the value.",
 "Utilisée par le serveur de Fadi pour le relais seulement ; jamais remise au navigateur.": "Used by the Fadi server for the relay only; never given to the browser.",

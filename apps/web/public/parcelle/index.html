@@ -3277,7 +3277,7 @@ root.AtelierExport={build,filename,roads};
     for(const c of parsed.body.childNodes)walk(c,clean);
     return clean.innerHTML;
   }
-  async function connectSatellite(key,remember,fournie=false){
+  async function connectSatellite(key,remember,fournie=false,lectureSeule=false){
     const seq=++connectionSeq;
     if(!/^[a-zA-Z0-9_-]{8,256}$/.test(key))throw new Error('Collez la clé seule, sans URL ni espace.');
     $('key-message').textContent='Vérification de la clé…';$('connect-button').disabled=true;
@@ -3299,7 +3299,7 @@ root.AtelierExport={build,filename,roads};
       if(activeTile)map.removeLayer(activeTile);activeTile=layer;activeKey=key;cleFournie=!!fournie;layer.addTo(map);syncRoads();setSatelliteStatus('Chargement…');
       $('disconnect').hidden=false;$('maptiler-logo').hidden=false;$('connect-prompt').hidden=true;$('key-message').textContent='Clé acceptée. Chargement des images…';$('map-notice').textContent='Chargement des images MapTiler…';$('map-notice').classList.remove('problem');
       // La clé fournie n'est jamais écrite sur l'appareil et ne remplace pas une clé personnelle mémorisée.
-      if(!fournie){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}
+      if(!fournie&&!lectureSeule){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}
       $('remember-key').checked=remember;}$('satellite-dialog').close();
     } catch(e) {
       if(seq!==connectionSeq)return;
@@ -3383,9 +3383,10 @@ root.AtelierExport={build,filename,roads};
     window.ParcoursParcel={capture:captureFile,load:restoreFile,files:fileManager,ready:false};fileManager.init().then(()=>{window.ParcoursParcel.ready=true;parent.postMessage({type:'parcelle:ready'},location.origin);}).catch(e=>{document.getElementById('file-status').textContent='Parcelle : '+e.message;parent.postMessage({type:'parcelle:error',message:e.message},location.origin);});
     let remembered='';try{remembered=localStorage.getItem(KEY_STORAGE)||'';}catch{}
     // T11-5 : la clé fournie par la plateforme d'abord (usage « parcelle » déclaré) ; la clé personnelle mémorisée en repli.
-    // Revue de A (P2) : le repli relit la clé mémorisée au moment même, et rien ne se rebranche après une déconnexion.
+    // Revue de A (P2) : le repli relit la clé mémorisée au moment même, en lecture seule (rien n'est réécrit), et rien
+    // ne se rebranche après une déconnexion.
     const oubliDepart=oubliCompte;
-    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};
+    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true,false,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};
     fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
       .then(cle=>cle&&oubliDepart===oubliCompte&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});
   }catch(e){$('validation').classList.add('error');$('validation').textContent=e.message;$('map-empty').hidden=false;$('map-empty').querySelector('strong').textContent='Carte indisponible';$('map-empty').querySelector('span').textContent=e.message;$('export-open').disabled=true;}

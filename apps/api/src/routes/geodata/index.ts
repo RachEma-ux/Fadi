@@ -31,7 +31,7 @@ import { cleMaptilerRouter } from "./cle-maptiler.js";
 import { db } from "../../db/client.js";
 import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
 import { fondsServeurEtRemises } from "../../lib/fournisseurs-carte/fonds.js";
-import { ACTION_REMISE } from "./cle-maptiler.js";
+import { ACTION_REMISE, jetonPermisPourEspace } from "./cle-maptiler.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
@@ -54,11 +54,15 @@ geodataRouter.use((_req, res, next) => {
 
 /** Espace personnel (créé au premier accès), rôles, capacités et fonds disponibles. */
 geodataRouter.get("/espace", async (req, res) => {
+  // Revue de A (P1), arbitrage du coordinateur : un jeton navigateur n'est placé dans une adresse de tuiles qu'aux
+  // conditions de `/cle-maptiler` — compte GeoData actif AVANT cette requête (l'espace créé par ce GET ne compte pas)
+  // et usage `fond` déclaré (`?usage=fond`) ; sinon les fonds à jeton sont omis, rien n'est remis ni journalisé.
+  const jetonPermis = await jetonPermisPourEspace(req.user!.id, req.query["usage"]);
   const espace = await espacePersonnel(req.user!.id);
   const roles = await rolesDe(req.user!.id);
   // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif. Un jeton
   // navigateur placé dans une adresse de tuiles est une remise, journalisée sans la valeur (revue de A, P1).
-  const serveur = await fondsServeurEtRemises(db, { relaisPermis: sortieRefusee("fond-relais") === null });
+  const serveur = await fondsServeurEtRemises(db, { relaisPermis: sortieRefusee("fond-relais") === null, jetonPermis });
   for (const f of serveur.remises) await journal(req.user!.id, ACTION_REMISE, f, "succes", { usage: "fond" });
   res.json({
     espace: { id: espace.id, type: espace.type, creeLe: espace.cree_le },

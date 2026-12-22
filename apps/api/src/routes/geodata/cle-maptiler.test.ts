@@ -27,7 +27,8 @@ vi.mock("../../lib/geodata/confidentialite.js", () => ({ sortieRefusee: () => (e
 vi.mock("../../lib/fournisseurs-carte/fonds.js", () => ({
   fournisseursFournis: async (_ex: unknown, o: { relaisPermis: boolean }) => [{ id: "maptiler", nom: "MapTiler", styles: ["Satellite"], mode: "cle-derivee", attribution: "MapTiler" }, ...(o.relaisPermis ? [{ id: "osm", nom: "OSM", styles: ["Plan"], mode: "relais", attribution: "OSM" }] : [])],
 }));
-const { cleMaptilerRouter, ACTION_REMISE } = await import("./cle-maptiler.js");
+const { cleMaptilerRouter, ACTION_REMISE, jetonPermisPourEspace } = await import("./cle-maptiler.js");
+const { readFileSync } = await import("node:fs");
 const app = express().use((req, _res, next) => { (req as unknown as { user: { id: string } }).user = { id: "u_compte" }; next(); }).use(cleMaptilerRouter);
 const maptiler = { id: "maptiler", nom: "MapTiler", type: "maptiler", mode: "cle-derivee", actif: true, styles: [], attribution: "MapTiler", zoomMax: null, conditions: {} };
 
@@ -87,6 +88,24 @@ describe("GET /cle-maptiler", () => {
       expect(JSON.stringify(r.body)).not.toMatch(new RegExp(`${CLE}|CLE-SERVEUR`));
     }
     expect(etat.ouvertes).not.toContain("cle-api");
+  });
+});
+
+describe("GET /espace : jeton navigateur aux conditions de /cle-maptiler (revue de A, P1)", () => {
+  it("permis seulement pour l'usage fond déclaré et un compte GeoData actif", async () => {
+    expect(await jetonPermisPourEspace("u_compte", "fond")).toBe(true);
+    for (const usage of [undefined, "", "altimetrie", ["fond"]]) expect(await jetonPermisPourEspace("u_compte", usage)).toBe(false);
+    etat.eligible = false;
+    expect(await jetonPermisPourEspace("u_compte", "fond")).toBe(false);
+  });
+
+  it("l'éligibilité est lue AVANT la création de l'espace au premier accès, et passe aux fonds", () => {
+    const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+    const route = source.slice(source.indexOf('geodataRouter.get("/espace"'));
+    const garde = route.indexOf("jetonPermisPourEspace(req.user!.id, req.query[\"usage\"])");
+    expect(garde).toBeGreaterThan(0);
+    expect(garde).toBeLessThan(route.indexOf("espacePersonnel("));
+    expect(route).toMatch(/fondsServeurEtRemises\(db, \{[^}]*jetonPermis \}\)/);
   });
 });
 

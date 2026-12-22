@@ -90,8 +90,12 @@ describe("jeton navigateur (revue de A, P1)", () => {
     expect((await fondsServeur(ex, { relaisPermis: false })).map((x) => x.id)).toEqual([]);
   });
   it("les remises nomment les fournisseurs dont le jeton est placé dans une adresse, jamais un relais", async () => {
-    const r = await fondsServeurEtRemises(ex, { relaisPermis: true });
+    const r = await fondsServeurEtRemises(ex, { relaisPermis: true, jetonPermis: true });
     expect(r.remises).toEqual(["maptiler"]);
     expect(JSON.stringify(r.remises)).not.toContain("cle derivee");
+    // Compte non éligible ou usage non déclaré : aucun fond à jeton, aucune remise (arbitrage du coordinateur).
+    const refus = await fondsServeurEtRemises(ex, { relaisPermis: true, jetonPermis: false });
+    expect(refus.remises).toEqual([]);
+    expect(refus.fonds.some((f) => f.id.startsWith("serveur:maptiler:"))).toBe(false);
   });
 });

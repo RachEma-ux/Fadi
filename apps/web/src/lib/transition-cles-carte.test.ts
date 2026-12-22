@@ -29,7 +29,10 @@ describe("transition des clés de carte (T11-7)", () => {
     expect(readme).toMatch(/clés gérées par l'admin\s+\(page `\/admin\/cartes`, API `\/admin\/fournisseurs-carte`\) sont scellées au\s+serveur/);
     expect(readme).toMatch(/GET \/geodata\/api\/cle-maptiler\?usage=/);
     // revue de A (P3) : les deux sorties du jeton, les usages, la nature et le journal
-    expect(readme).toMatch(/`GET \/geodata\/api\/espace`/);
+    expect(readme).toMatch(/`GET \/geodata\/api\/espace\?usage=fond`/);
+    // arbitrage (revue de A) : l'attestation de l'admin est le seul contrôle d'origine, sans promesse de plus
+    expect(readme).toMatch(/seul\s+contrôle d'origine fait par Fadi/);
+    expect(readme).toMatch(/\(404 `non_fournie`\) n'est pas\s+journalisée/);
     expect(readme).toMatch(/`fond`,\s+`altimetrie`, `parcelle`/);
     expect(readme).toMatch(/`jeton-navigateur`/);
     expect(readme).toMatch(/`geodata_journal`/);

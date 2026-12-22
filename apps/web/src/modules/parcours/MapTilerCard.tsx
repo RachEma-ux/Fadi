@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView } from "../../lib/api";
 import { adoptStep } from "../../lib/mutations";
-import { cleMaptiler, collectCenterElevation, collectElevationPoints, mercator, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
+import { cleMaptiler, collectCenterElevation, generationCleMaptiler, collectElevationPoints, mercator, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
@@ -181,6 +181,8 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation à fournir.");
       return;
     }
+    // Revue de A (P2) : la collecte et son enregistrement restent liés à la session de départ.
+    const session = generationCleMaptiler();
     const key = await cleMaptiler("altimetrie");
     if (!key) {
       setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
@@ -191,6 +193,10 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
     setStatus(`Collecte indicative : ${count} positions (comptées dans votre quota MapTiler)…`);
     try {
       const received = await collectElevationPoints(center, points, key);
+      if (session !== generationCleMaptiler()) {
+        setStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
+        return;
+      }
       save.mutate(received);
     } catch (err) {
       setStatus(`Collecte non réalisée : ${err instanceof Error ? err.message : String(err)}. Les valeurs précédentes restent inchangées.`);
@@ -245,6 +251,8 @@ export function CenterElevationButton({
   const access = useProjectAccess(projectId);
   async function run() {
     if (!center) return;
+    // Revue de A (P2) : la collecte et son enregistrement restent liés à la session de départ.
+    const session = generationCleMaptiler();
     const key = await cleMaptiler("altimetrie");
     if (!key) {
       onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
@@ -254,6 +262,10 @@ export function CenterElevationButton({
     onStatus("Collecte du centre uniquement (1 position)…");
     try {
       const point = await collectCenterElevation(center, key);
+      if (session !== generationCleMaptiler()) {
+        onStatus("Collecte abandonnée : la session a changé pendant la collecte. Rien n’est enregistré.");
+        return;
+      }
       onSaved(await api.putCenterElevation(projectId, point));
     } catch (err) {
       onStatus(`Collecte non réalisée : ${err instanceof ApiError && err.serverMessage ? err.serverMessage : err instanceof Error ? err.message : String(err)}. Les hypothèses restent visibles.`);

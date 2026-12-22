@@ -52,6 +52,16 @@ export async function compteGeoDataActif(userId: string): Promise<boolean> {
   return r.length > 0;
 }
 
+/**
+ * Revue de A (P1), arbitrage du coordinateur : `/espace` ne place un jeton navigateur dans une adresse de tuiles qu'aux
+ * conditions de `/cle-maptiler` — usage `fond` déclaré et compte GeoData actif AVANT la requête. À appeler avant
+ * `espacePersonnel`, qui crée l'espace au premier accès : cet espace-là ne rend pas le compte éligible.
+ */
+export async function jetonPermisPourEspace(userId: string, usage: unknown): Promise<boolean> {
+  if (usage !== "fond") return false;
+  return compteGeoDataActif(userId);
+}
+
 export const cleMaptilerRouter = Router();
 
 cleMaptilerRouter.get("/cle-maptiler", async (req, res) => {

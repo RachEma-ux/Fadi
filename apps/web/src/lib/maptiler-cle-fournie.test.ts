@@ -131,7 +131,9 @@ describe("outil Parcelle : adaptation 3 (clé fournie)", () => {
   });
 
   it("la clé fournie n'est jamais écrite sur l'appareil ni préremplie dans la boîte de connexion", () => {
-    expect(parcelle).toMatch(/if\(!fournie\)\{try\{if\(remember\)localStorage\.setItem\(KEY_STORAGE,key\)/);
+    expect(parcelle).toMatch(/if\(!fournie&&!lectureSeule\)\{try\{if\(remember\)localStorage\.setItem\(KEY_STORAGE,key\)/);
+    // arbitrage (revue de A) : le repli sur la clé mémorisée est en lecture seule, rien n'est réécrit sur l'appareil
+    expect(parcelle).toMatch(/connectSatellite\(memorisee,true,false,true\)/);
     expect(parcelle).toMatch(/function showSatelliteDialog\(\)\{if\(activeKey&&!cleFournie\)/);
     expect(parcelle).toMatch(/connectSatellite\(cle,false,true\)/);
     // une seule écriture de la clé dans le stockage, celle de la clé personnelle
