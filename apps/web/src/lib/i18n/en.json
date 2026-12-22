@@ -21071,5 +21071,8 @@
 "Quota : Non évalué. Aucun plan d'acquisition commun n'a de budget.": "Quota: Not assessed. No shared acquisition plan has a budget.",
 "Cette source a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.": "This source has changed in the meantime: the list has been reloaded, check it before trying again.",
 "Aucune activation courante pour cette source.": "No current activation for this source.",
-"Source déjà activée : révoquer l'activation courante avant d'en décider une autre.": "Source already activated: revoke the current activation before deciding on another."
+"Source déjà activée : révoquer l'activation courante avant d'en décider une autre.": "Source already activated: revoke the current activation before deciding on another.",
+"Dernier administrateur GeoData : Non évalué. La vérification n’a pas abouti.": "Last GeoData administrator: Not assessed. The check did not complete.",
+"Vous êtes le dernier administrateur GeoData. Sans vous, plus personne ne pourra donner de rôle GeoData depuis l’application. Vous pouvez d’abord donner ce rôle à un autre compte, ou continuer.": "You are the last GeoData administrator. Without you, nobody will be able to grant GeoData roles from the application. You can grant this role to another account first, or continue.",
+"Ce compte est le dernier administrateur GeoData. Sans lui, plus personne ne pourra donner de rôle GeoData depuis l’application. Vous pouvez continuer.": "This account is the last GeoData administrator. Without it, nobody will be able to grant GeoData roles from the application. You can continue."
 }

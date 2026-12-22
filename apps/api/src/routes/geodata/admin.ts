@@ -106,7 +106,7 @@ adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async
 });
 
 adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
-  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email, u.status = 'active' AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
+  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ roles: lignes.map((l) => ({ userId: l["user_id"], email: l["email"], role: l["role"], attribueLe: l["attribue_le"], actif: l["actif"] === true, moi: l["user_id"] === req.user!.id })) });
 });
@@ -122,7 +122,7 @@ adminRouter.post("/admin/roles", exiger("gerer-roles"), async (req, res) => {
   if (!motif) return sansMotif(res);
   const adresse = typeof email === "string" ? email.trim() : "";
   if (!adresse || adresse.length > 254) return erreur(res, 400, "invalid_input", "Adresse e-mail du compte obligatoire.", { champs: ["email"] });
-  const comptes = await requete<{ id: string }>(`SELECT id FROM users WHERE lower(email) = lower($1) AND status = 'active'`, [adresse]);
+  const comptes = await requete<{ id: string }>(`SELECT u.id FROM users u WHERE lower(u.email) = lower($1) AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [adresse]);
   if (comptes.length !== 1) return erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
   const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId: comptes[0]!.id, role, motif }));
   res.status(resultat === "donne" ? 201 : 200).json({ role, resultat });
@@ -134,7 +134,7 @@ adminRouter.put("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req,
   if (!estRoleGeoData(role)) return roleInconnu(res);
   const motif = motifRole((req.body as { motif?: unknown } | undefined)?.motif);
   if (!motif) return sansMotif(res);
-  const [u] = await requete(`SELECT id FROM users WHERE id = $1 AND status = 'active'`, [userId]);
+  const [u] = await requete(`SELECT u.id FROM users u WHERE u.id = $1 AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [userId]);
   if (!u) return introuvable(res);
   await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
   res.json({ userId, role });

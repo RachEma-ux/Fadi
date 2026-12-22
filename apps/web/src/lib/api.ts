@@ -371,6 +371,8 @@ export interface AdminTrashItem {
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }
 export interface AdminUserDetail {
   user: AdminUser;
+  /** Seul administrateur GeoData au compte actif : averti avant de le suspendre ou de le supprimer. */
+  geodataLastAdmin?: boolean;
   projects: { id: string; code: string; name: string; role: ProjectRole }[];
   sessions: { id: string; createdAt: string; lastSeenAt: string; userAgent: string | null; ip: string | null }[];
   supportGrants: { id: string; projectId: string; code: string; expiresAt: string; revokedAt: string | null; purpose: string }[];
@@ -512,6 +514,7 @@ export const accountApi = {
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
   exportUrl: "/auth/me/export",
+  deletionEffects: () => request<{ geodataLastAdmin: boolean }>("/auth/me/deletion-effects"),
   deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---
   adminUsers: (f: AdminUsersFilters) => request<AdminUsersPage>(`/admin/users${query({ q: f.q, status: f.status, role: f.role, page: f.page, pageSize: f.pageSize, hideTest: f.hideTest ? "true" : "false" })}`),

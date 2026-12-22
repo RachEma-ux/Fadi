@@ -23,7 +23,7 @@ export async function donnerRole(c: Executeur, g: { acteur: string; userId: stri
  */
 export async function retirerRole(c: Executeur, g: { acteur: string; userId: string; role: RoleGeoData; motif: string }): Promise<"retire" | "absent" | "dernier-administrateur"> {
   if (g.role === "administrateur") {
-    const admins = await requete<{ user_id: string; actif: boolean }>(`SELECT r.user_id, u.status = 'active' AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id
+    const admins = await requete<{ user_id: string; actif: boolean }>(`SELECT r.user_id, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id
       WHERE r.role = 'administrateur' ORDER BY r.user_id FOR UPDATE OF r`, [], c);
     if (!admins.some((a) => a.user_id === g.userId)) return "absent";
     if (!admins.some((a) => a.actif && a.user_id !== g.userId)) {

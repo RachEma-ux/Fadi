@@ -28,7 +28,7 @@ import rateLimit from "express-rate-limit";
 import QRCode from "qrcode";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db/client.js";
+import { db, pool } from "../db/client.js";
 import {
   accountTokens, auditLog, invitations, projectComments, projectMembers, projects, sessions, studioComments, userRecoveryCodes, users,
 } from "../db/schema.js";
@@ -46,6 +46,7 @@ import {
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
 import { organizationNameOf } from "../lib/organizations.js";
+import { dernierAdministrateurGeoData } from "../lib/geodata/dernier-administrateur.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
 import { JOURNAL_PAGE_DEFAULT, JOURNAL_PAGE_MAX } from "../lib/journal-audience.js";
@@ -878,6 +879,13 @@ export async function scheduleDeletion(userId: string, actorId: string, req: Req
     return { deletionAt, mail, cancelLink };
   });
 }
+
+/** Ce que la fermeture du compte laisserait sans personne : dit avant la confirmation, sans l'interdire (B7-4). */
+authRouter.get("/me/deletion-effects", async (req, res) => {
+  if (!requireUser(req, res)) return;
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ geodataLastAdmin: await dernierAdministrateurGeoData(pool, req.user.id) });
+});
 
 authRouter.delete("/me", async (req, res) => {
   if (!requireUser(req, res)) return;

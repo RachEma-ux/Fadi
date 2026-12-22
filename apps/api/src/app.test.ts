@@ -2494,6 +2494,26 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
       expect(byAdmin.status).toBe(202);
       expect(byAdmin.body.mail.link).toMatch(/#jeton=/);
     });
+
+    it("B7-4 : dernier administrateur GeoData signalé avant suspension ou suppression, sans interdire le geste", async () => {
+      const boss = await account("b7-admin");
+      await enableMfa(boss, boss.a);
+      await promoteInDb(boss.id);
+      const [un, deux] = [await account("b7-un"), await account("b7-deux")];
+      const nommer = (id: string) => pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [id]);
+      const vu = async (x: Account) => [(await x.a.get("/auth/me/deletion-effects")).body.geodataLastAdmin, (await boss.a.get(`/admin/users/${x.id}`)).body.geodataLastAdmin];
+      await pool.query("DELETE FROM geodata_roles WHERE role = 'administrateur'");
+      expect(await vu(un)).toEqual([false, false]);
+      await nommer(un.id);
+      expect(await vu(un)).toEqual([true, true]);
+      await nommer(deux.id);
+      expect(await vu(un)).toEqual([false, false]);
+      expect((await boss.a.post(`/admin/users/${deux.id}/suspend`).send({})).status).toBe(200);
+      // Le second est suspendu : le premier redevient le dernier, et peut tout de même fermer son compte.
+      expect(await vu(un)).toEqual([true, true]);
+      expect((await un.a.delete("/auth/me").send({ password: PASSWORD, confirm: "SUPPRIMER" })).status).toBe(202);
+      expect((await boss.a.get(`/admin/users/${un.id}`)).body.geodataLastAdmin).toBe(false);
+    });
   });
 
   describe("5. corbeille et « Anonymiser maintenant » (UM-27, amendement de D-5)", () => {

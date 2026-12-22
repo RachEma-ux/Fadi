@@ -36,7 +36,8 @@
 import { Router, type Request, type Response } from "express";
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
+import { db, pool } from "../../db/client.js";
+import { dernierAdministrateurGeoData } from "../../lib/geodata/dernier-administrateur.js";
 import { auditLog, invitations, projectMembers, projectSupportGrants, projects, sessions, users } from "../../db/schema.js";
 import { removesLastAdmin, requirePlatformRole } from "../../lib/platform-access.js";
 import { revokeUserAgentTokens, revokeUserSessions } from "../../lib/auth.js";
@@ -149,6 +150,8 @@ adminRouter.get("/users/:userId", async (req, res) => {
     .orderBy(desc(auditLog.id)).limit(100);
   res.json({
     user: userView(u, owned.length + member.length),
+    // Dit avant une suspension ou une suppression, sans l'interdire (B7-4).
+    geodataLastAdmin: await dernierAdministrateurGeoData(pool, id),
     projects: [...owned.map((p) => ({ ...p, role: "proprietaire" as const })), ...member],
     sessions: openSessions.map((s) => ({ id: s.id, createdAt: s.createdAt.toISOString(), lastSeenAt: (s.lastSeenAt ?? s.createdAt).toISOString(), userAgent: s.userAgent, ip: s.ip })),
     supportGrants: grants.map((g) => ({ ...g, expiresAt: g.expiresAt.toISOString(), revokedAt: g.revokedAt?.toISOString() ?? null })),

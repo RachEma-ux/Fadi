@@ -10,6 +10,7 @@ import { accountApi, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { LOCALE } from "../lib/i18n";
 import { useOnline } from "../components/SyncIndicator";
+import { AvertissementDernierAdministrateur } from "../components/comptes/AvertissementDernierAdministrateur";
 import { apiMessage, ConfirmDialog, CopyLink, PasswordField } from "../components/comptes/ComptesUI";
 import { PASSWORD_MIN } from "../lib/password-strength";
 import { MonHistorique } from "./MonHistorique";
@@ -211,6 +212,8 @@ function DeleteAccount() {
   const [projects, setProjects] = useState<{ id: string; code: string; name: string }[]>([]);
   /** Lien d'annulation rendu quand aucun courriel n'a pu partir (D-1) : affiché avant la déconnexion. */
   const [cancelLink, setCancelLink] = useState<string | null>(null);
+  // Lu à l'ouverture de la confirmation : l'avertissement précède le geste et ne l'empêche pas.
+  const effets = useQuery({ queryKey: ["account", "deletion-effects"], queryFn: accountApi.deletionEffects, enabled: open, retry: false, staleTime: 0, gcTime: 0 });
   const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
   const m = useMutation({
     mutationFn: () => accountApi.deleteAccount(password),
@@ -246,8 +249,9 @@ function DeleteAccount() {
         </div>
       )}
       {open && (
-        <ConfirmDialog title="Supprimer votre compte ?" confirmLabel="Programmer la suppression" danger busy={m.isPending} onClose={() => setOpen(false)} onConfirm={() => m.mutate()}>
+        <ConfirmDialog title="Supprimer votre compte ?" confirmLabel="Programmer la suppression" danger busy={m.isPending} confirmDisabled={effets.isLoading} onClose={() => setOpen(false)} onConfirm={() => m.mutate()}>
           <p>Votre compte sera bloqué dès maintenant et anonymisé dans 30 jours, sauf annulation par le lien reçu par courriel.</p>
+          {!effets.isLoading && <AvertissementDernierAdministrateur etat={effets.data?.geodataLastAdmin ?? null} soi />}
         </ConfirmDialog>
       )}
     </div>
