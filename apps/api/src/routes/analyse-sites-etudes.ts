@@ -77,7 +77,8 @@ export interface ContenuRevision {
   sources: readonly RevisionEtude[];
 }
 
-function lireConfigurationStockee(raw: unknown): {
+/** Configuration d'une révision enregistrée, scellée par une comparaison (ASP-L12) ou non : seule lecture à employer sur `studio05_etudes_versions`. */
+export function lireConfigurationStockee(raw: unknown): {
   configuration: ConfigurationStudio05;
   comparaison: SceauComparaisonStudio05 | null;
 } {

@@ -4,7 +4,9 @@ const apiRequest = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/api", () => ({ apiRequest }));
 vi.mock("../../../lib/auth-context", () => ({ useAuth: vi.fn() }));
 
+import en from "../../../lib/i18n/en.json";
 import { lireComparaisonRevision, lireComparaisonServeur } from "./comparaison-client";
+import { MComparaison } from "./messages";
 
 const cible = { id: "72", revision: 5 };
 const opaque = { etat: "non_evaluee", motif: "droit_indisponible" };
@@ -113,4 +115,9 @@ it("écarte une réponse tardive après annulation de la lecture", async () => {
   controleur.abort();
   terminer({ ...cible, comparaison: sceau });
   await expect(lecture).rejects.toHaveProperty("name", "AbortError");
+});
+
+it("a une traduction anglaise pour chaque texte de l'onglet Comparer", () => {
+  const textes = (v: unknown): string[] => typeof v === "string" ? [v] : Object.values(v as object).flatMap(textes);
+  expect(textes(MComparaison).filter((texte) => !Object.hasOwn(en, texte))).toEqual([]);
 });
