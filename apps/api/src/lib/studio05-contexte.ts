@@ -154,3 +154,24 @@ export async function zoneEtudePubliee(ex: Executeur | undefined, utilisateur: s
   const aire = z.aire_m2 === null ? null : Number(z.aire_m2);
   return { nom: z.nom, surfaceM2: aire !== null && Number.isFinite(aire) && aire >= 0 ? Math.round(aire) : null };
 }
+
+/**
+ * Noms du site et des zones GeoData d'un contexte, lus pour leur seul propriétaire à la consultation : l'aperçu du
+ * brouillon les montre à la place des identifiants techniques (visa du coordinateur, 22.12.2026). Jamais stockés,
+ * jamais publiés ni exportés ; un nom absent n'est pas remplacé.
+ */
+export async function nomsContexteStudio05(ex: Executeur | undefined, utilisateur: string, contexte: ContexteSiteStudio05): Promise<Record<string, string>> {
+  const noms: Record<string, string> = {};
+  const [site] = await requete<{ nom: string }>(`SELECT nom FROM sites_projet WHERE id = $1 AND proprietaire_id = $2`,
+    [contexte.site.id, utilisateur], ex);
+  if (site?.nom?.trim()) noms[contexte.site.id] = site.nom;
+  const ids = contexte.perimetres.filter(p => p.role !== "parcelle-juridique" && !p.estimee).map(p => p.geometrie.id);
+  if (ids.length > 0) {
+    const zones = await requete<{ id: string; nom: string }>(`
+      SELECT z.id, z.nom FROM geodata_zones z
+      JOIN geodata_espaces e ON e.id = z.espace_id
+      WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND z.id = ANY($2::text[])`, [utilisateur, ids], ex);
+    for (const z of zones) if (z.nom?.trim()) noms[z.id] = z.nom;
+  }
+  return noms;
+}

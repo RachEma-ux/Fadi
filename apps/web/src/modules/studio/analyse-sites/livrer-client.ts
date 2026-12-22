@@ -211,7 +211,8 @@ const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]!);
  * Export HTML autonome d'une publication figée : aucune ressource externe, aucun script. Le texte est échappé ; le
  * fichier reste sur l'appareil et n'est pas une remise (la mention le dit).
  */
-export function htmlPublication(p: PublicationLue, projet: string, locale = "fr-FR"): string {
+/** Document HTML exporté : écrit en français, nombres compris, quelle que soit la langue de l'interface (relecture du 22.12.2026). */
+export function htmlPublication(p: PublicationLue, projet: string): string {
   const r = p.rapport;
   const e = echapper;
   const liste = (items: readonly string[]) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(M.aucune)}</p>`;
@@ -223,7 +224,7 @@ export function htmlPublication(p: PublicationLue, projet: string, locale = "fr-
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>
 <p>${e(r.cadre.question)}</p>
 <p>${e([r.cadre.territoire, r.cadre.phase, r.cadre.scenario].filter(Boolean).join(" · "))}</p>
-${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, locale))}</p>` : ""}
+${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>` : ""}
 <p><small>${e(M.projet)} ${e(projet)} · ${e(M.empreinte)} <code>${e(r.empreinte)}</code></small></p>
 <h2>${e(M.sources)}</h2>
 ${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`))}

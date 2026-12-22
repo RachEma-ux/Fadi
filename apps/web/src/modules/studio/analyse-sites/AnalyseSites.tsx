@@ -24,6 +24,7 @@ import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
+import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
@@ -151,6 +152,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     lu: ContexteSiteStudio05 | null;
     modifie: boolean;
     indisponible: boolean;
+    /** Noms du site et des zones lus avec l'étude (propriétaire seul), pour l'aperçu ; jamais enregistrés. */
+    noms?: Readonly<Record<string, string>>;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
@@ -283,13 +286,14 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
   }
 
-  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
+  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
     lectureImport.current++;
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
     const contexteLu = sources && c.schema === "studio05-brouillon/2" ? c.contexteSite ?? null : null;
     setContexte({
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
+      ...(contexteLu && nomsContexte ? { noms: nomsContexte } : {}),
     });
     // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
     const { diagramme: diagrammeLu, ...travail } = configurationTravailEtude(c);
@@ -689,20 +693,22 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} />}
+              {contexteDossier && <ContexteRepris contexte={contexteDossier} noms={impression ? undefined : contexte.noms} />}
               <h3>{M.sourcesRetenues}</h3>
               <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
                   const declaration = declarationsLiees.get(source.id);
                   return (
                     <li key={source.id}>
-                      {declaration && <span translate="no">{declaration.titre} / </span>}
-                      <code>{source.id} / {source.revision}</code>{" "}
+                      {declaration?.titre ? <span translate="no">{declaration.titre}</span> : <span>{M.sourceSansTitre}</span>}{" "}
                       {declaration?.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
                     </li>
                   );
                 })}
               </ul>
+              {/* Visa du 22.12.2026 : aucun identifiant technique à l'écran hors de cette section pliée. */}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources=""
+                lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
               <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>

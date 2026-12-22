@@ -9,12 +9,12 @@
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
   messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
+import { ReferencesTechniques } from "./ReferencesTechniques";
 import { MESSAGES_LIVRER as M } from "./messages";
 import "./livrer-etude.css";
 
@@ -316,7 +316,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                     })}>{M.imprimer}</Bouton>
                     <Bouton icone="file" disabled={enCours} onClick={() => void geste("publications", async () => {
                       const lu = await lirePub(p.id);
-                      telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte, LOCALE));
+                      telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte));
                     })}>{M.exporterHtml}</Bouton>
                   </div>
                 </li>
@@ -379,10 +379,13 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               {vue.rapport.zoneEtude && <p data-livrer-vue-zone-etude><LigneZoneEtude zone={vue.rapport.zoneEtude} /></p>}
               <h3>{M.sources}</h3>
               <ul>{vue.rapport.sources.map((s) => (
-                <li key={s.id}>{s.titre && <span translate="no">{s.titre} · </span>}<code>{s.id} / {s.empreinte}</code></li>
+                <li key={s.id}>{s.titre ? <span translate="no">{s.titre}</span> : <span>{M.sourceSansTitre}</span>}</li>
               ))}</ul>
+              {/* Visa du 22.12.2026 : identifiant et empreinte entière de chaque source citée, dans une section pliée. */}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-livrer-references-sources=""
+                lignes={vue.rapport.sources.map((s) => ({ cle: s.id, texte: `${s.id} / ${s.empreinte}` }))} />
               <h3>{M.recit}</h3>
-              {vue.rapport.recit.length === 0 ? <p>{M.aucune}</p> : (
+              {vue.rapport.recit.length === 0 ? <p>{M.aucun}</p> : (
                 <ol>{vue.rapport.recit.map((c) => <li key={c.id}>
                   <strong>{c.titre ? <span translate="no">{c.titre}</span> : <span data-livrer-titre-defaut="">{titreAffiche(c)}</span>}</strong>
                   {c.legende && <> · <span translate="no">{c.legende}</span></>}

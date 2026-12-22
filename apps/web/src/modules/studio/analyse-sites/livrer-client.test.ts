@@ -113,7 +113,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
   it("lit et exporte la zone d'étude d'une publication par son nom et sa surface seulement", () => {
     const lu = lirePublication(publication({ zoneEtude: { nom: "Zone <nord>", surfaceM2: 1235 } }));
     expect(lu?.rapport.zoneEtude).toEqual({ nom: "Zone <nord>", surfaceM2: 1235 });
-    expect(htmlPublication(lu!, "P.118", "fr-FR")).toContain("<p>Zone d’étude : Zone &lt;nord&gt;, 1\u202f235 m²</p>");
+    expect(htmlPublication(lu!, "P.118")).toContain("<p>Zone d’étude : Zone &lt;nord&gt;, 1\u202f235 m²</p>");
     expect(lirePublication(publication({ zoneEtude: { nom: "Z", surfaceM2: -1 } }))).toBeNull();
     expect(lirePublication(publication())?.rapport.zoneEtude).toBeNull();
   });

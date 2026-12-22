@@ -112,6 +112,19 @@ try {
     await motifVisible(apercu, "La ligne de zone d'étude est visible, non recouverte.");
     const publier = module.getByRole("button", { name: t.publier, exact: true });
     assert.equal(await publier.isDisabled(), false);
+    // Aperçu du brouillon (auteur seul) : noms du site et de la zone, aucun identifiant technique hors de la section
+    // pliée « Références techniques », surface arrondie au m² (visa du 22.12.2026).
+    const contexteApercu = module.locator("[data-contexte-references]").locator("xpath=..");
+    await contexteApercu.waitFor();
+    const lu = await contexteApercu.evaluate((n) => {
+      const copie = n.cloneNode(true);
+      copie.querySelector("details")?.remove();
+      return { visible: copie.textContent, plie: n.querySelector("details").textContent, ouvert: n.querySelector("details").open };
+    });
+    assert.ok(!/site_|gdzone_/.test(lu.visible), "Aucun identifiant technique hors des références pliées.");
+    assert.ok(lu.visible.includes("Site de recette") && lu.visible.includes(NOM_ZONE), "Le site et la zone par leur nom.");
+    assert.ok(espaces(lu.visible).includes(String(surface)) && !/\d\.\d{4,}/.test(lu.visible), "Surface arrondie au m².");
+    assert.ok(/site_/.test(lu.plie) && /gdzone_/.test(lu.plie) && !lu.ouvert, "Références techniques pliées par défaut.");
     if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/livrer-zone-etude-${langue}-${largeur}.png` });
     if (!publiee) {
       await Promise.all([
@@ -124,7 +137,18 @@ try {
     const vue = module.locator("[data-livrer-vue-zone-etude]");
     await vue.waitFor();
     assert.equal(espaces(await vue.innerText()), t.vue(surfaceEn(surface, langue)));
+    // Récit vide de la publication : « Aucun. » (masculin, le récit).
+    assert.ok((await module.locator(".as-livrer-apercu article.as-paper").innerText()).includes(langue === "fr" ? "Aucun." : "None."));
     await motifVisible(vue, "La zone d'étude de la publication est visible.");
+    // Document HTML exporté : écrit en français, nombres compris, quelle que soit la langue de l'interface.
+    const [fichier] = await Promise.all([
+      page.waitForEvent("download"),
+      module.getByRole("button", { name: langue === "fr" ? "Exporter en HTML" : "Export HTML", exact: true }).first().click(),
+    ]);
+    let html = "";
+    for await (const morceau of await fichier.createReadStream()) html += morceau.toString();
+    assert.ok(html.includes(`Zone d’étude : ${NOM_ZONE}, ${surface.toLocaleString("fr-FR")} m²`), "Surface du document à la française.");
+    assert.ok(!html.includes(surface.toLocaleString("en-GB")), "Aucun nombre à l'anglaise dans le document.");
     if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/livrer-publication-${langue}-${largeur}.png` });
 
     // Étude à zone de contexte : motif lu avant l'envoi, visible, Publier inactif.
