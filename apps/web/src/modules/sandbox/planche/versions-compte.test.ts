@@ -18,7 +18,7 @@ describe("jalons d'une Planche sur le compte", () => {
   let ranges: string[], jalon: number | null, versions: boolean, envois: string[];
   const sorts: Record<string, SortJalon>[] = [];
   let registre: RegistreVersions;
-  const suivi = () => creerSuiviVersionsCompte({ info: () => ({ id: "p", nom: "P", altitudeRef: null }) as never, registreChange: () => undefined, sorts: (_id, s) => sorts.push(Object.fromEntries(s)), delai: 0 });
+  const suivi = () => creerSuiviVersionsCompte({ info: () => ({ id: "p", nom: "P", altitudeRef: null }) as never, registreChange: () => undefined, infosLues: () => undefined, sorts: (_id, s) => sorts.push(Object.fromEntries(s)), delai: 0 });
   const dernier = async (n: number) => { await vi.waitFor(() => expect(sorts.length).toBe(n)); return sorts[n - 1]; };
 
   beforeEach(async () => {

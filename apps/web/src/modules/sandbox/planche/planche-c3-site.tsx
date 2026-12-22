@@ -217,8 +217,9 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
     try {
       const [p,v] = await Promise.all([lirePlancheServeur(id),lireVersionsServeur(id)]);
       const r = p?.modele.annotations?.reglages;
-      if (!p || !r?.emplacement) return setEtat("refus");
-      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v?.infos?.altitudeQualite,r.pointDeBase) }});
+      // ±0,00 non lu : refusé, jamais pris pour « aucun ».
+      if (!p || !v || !r?.emplacement) return setEtat("refus");
+      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v.infos?.altitudeQualite,r.pointDeBase) }});
     } finally { setOccupe(false); }
   }
   async function valider() {

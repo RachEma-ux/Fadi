@@ -879,7 +879,7 @@ import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
-import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
+import { avecCourante, avecInfo, avecInfosCompte, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
@@ -2087,12 +2087,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const s = await lirePlancheServeur(id);
     // Présente mais non lue : jamais remplacée par la feuille vide, la lecture sera reprise.
     if (!s) return { genre: "hors-ligne" };
-    const infos = (await versionsCompteRef.current?.tirer(id).catch(() => null))?.infos ?? null;
+    const lues = (await versionsCompteRef.current?.tirer(id).catch(() => null)) ?? null;
+    const infos = lues?.infos ?? null;
     const encoreVierge = () => plancheVierge(id, modeleVide());
     if (!encoreVierge()) return { genre: "modifiee" };
     if (id === indexRef.current.courante) sauvegarde.invalider();
     await enregistrerBrouillon(s.modele, id);
-    const idx = avecInfo(indexRef.current, id, { nom: s.nom, modifieA: s.modifieLe, ...(infos ? { altitudeRef: infos.altitudeRef, ...(infos.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}) } : {}) });
+    const nomme = avecInfo(indexRef.current, id, { nom: s.nom, modifieA: s.modifieLe, ...(infos ? { altitudeRef: infos.altitudeRef, ...(infos.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}) } : {}) });
+    const idx = lues ? avecInfosCompte(nomme, id, infos) : { ...nomme, planches: nomme.planches.map((p) => (p.id === id ? { ...p, nonLues: true as const } : p)) };
     await enregistrerIndex(idx);
     const empreinte = await empreinteDessin(s.modele, s.nom);
     await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
@@ -4803,11 +4805,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // F19, jalons sur le compte : niveau de référence, origine de variante et jalons reviennent avec le dessin.
           const v = await versionsCompteRef.current?.tirer(id).catch(() => null);
           const infos = v?.infos ?? null;
-          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, ...(infos?.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, ...(infos?.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}), ...(infos ? { compte: infos } : {}), ...(v ? {} : { nonLues: true as const }) });
           await adopterServeur(id, s);
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte-compte", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+          if (!v) setMessage(t("planche.sb.infos-non-lues", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
           else echec(e);
@@ -7556,8 +7559,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pasAvant = histRef.current.present;
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
-    // un ±0,00 déjà déclaré n'est jamais remplacé en silence.
-    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
+    // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
+    if (g.emplacement.altitude !== undefined && !plancheDe(indexRef.current).nonLues && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -11230,6 +11233,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       sorts: (id, sorts) => {
         if (id === indexRef.current.courante) setSortsJalons({ planche: id, sorts });
+      },
+      infosLues: (id, lues, envoyees) => {
+        const avant = indexRef.current;
+        const idx = avecInfosCompte(avant, id, lues, envoyees);
+        if (idx === avant) return;
+        const [a, b] = [plancheDe(avant, id), plancheDe(idx, id)];
+        indexRef.current = idx;
+        setIndexPlanches(idx);
+        void enregistrerIndex(idx).catch(() => undefined);
+        // ±0,00 venu du compte sur la Planche ouverte : noté dans son journal, jamais changé sans trace.
+        if (id !== idx.courante || a.altitudeRef === b.altitudeRef) return;
+        const valeur = (x: number | null) => (x === null ? t("planche.sb.info.niveau.aucun") : `${String(x).replace(".", SEPARATEUR_DECIMAL)} m`);
+        journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.zero-compte", { avant: valeur(a.altitudeRef), apres: valeur(b.altitudeRef) }) });
+        void enregistrerJournal(id, journalRef.current).catch(() => undefined);
       },
     });
   registreRef.current = registre;

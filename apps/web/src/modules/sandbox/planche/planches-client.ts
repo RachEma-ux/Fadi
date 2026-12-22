@@ -103,7 +103,7 @@ export async function retirerPlancheServeur(id: string, version: number): Promis
 
 /** (F19, jalons sur le compte) Ce qui suit la Planche sur le serveur en plus de son dessin. */
 export interface VersionsServeur {
-  /** `null` : jamais envoyées (ou illisibles). */
+  /** `null` : jamais envoyées. */
   readonly infos: InfosPlancheCompte | null;
   readonly registre: RegistreVersions;
   /** Identifiants des jalons dont le contenu est rangé sur le serveur. */
@@ -114,7 +114,10 @@ const lireVersions = (v: unknown): VersionsServeur | null => {
   if (!estObjet(v)) return null;
   const registre = lireRegistreCompte(v["registre"]);
   if (!registre || !Array.isArray(v["jalons"])) return null;
-  return { infos: v["infos"] === null ? null : lireInfosPlancheCompte(v["infos"]), registre, jalons: v["jalons"].filter((x): x is string => typeof x === "string") };
+  const infos = v["infos"] === null ? null : lireInfosPlancheCompte(v["infos"]);
+  // Informations présentes mais illisibles : « non lu », jamais « aucune ».
+  if (v["infos"] !== null && !infos) return null;
+  return { infos, registre, jalons: v["jalons"].filter((x): x is string => typeof x === "string") };
 };
 const adresseVersions = (id: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/versions`;
 const adresseJalon = (id: string, jalon: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/jalons/${encodeURIComponent(jalon)}`;
@@ -125,9 +128,12 @@ export async function lireVersionsServeur(id: string): Promise<VersionsServeur |
   return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
 }
 
-/** Envoie informations et registre ; le serveur répond avec le registre réuni. `null` : Planche absente ou hors ligne. */
-export async function envoyerVersionsServeur(id: string, infos: InfosPlancheCompte, registre: RegistreVersions): Promise<VersionsServeur | null> {
-  const r = await appeler(adresseVersions(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ infos, registre: registreCompte(registre) }) });
+/**
+ * Envoie informations et registre ; le serveur répond avec ce qu'il a réuni. `base` : informations déjà lues du compte,
+ * `null` si jamais lues (rien ne peut alors s'y effacer). `null` : Planche absente ou hors ligne.
+ */
+export async function envoyerVersionsServeur(id: string, infos: InfosPlancheCompte, base: InfosPlancheCompte | null, registre: RegistreVersions): Promise<VersionsServeur | null> {
+  const r = await appeler(adresseVersions(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ infos, base, registre: registreCompte(registre) }) });
   return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
 }
 
