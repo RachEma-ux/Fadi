@@ -307,7 +307,7 @@ describe("Scripts — exemples fournis", () => {
     const r = executerScript(exemple("aire-selection"), depart, { selection: [face, ...Object.keys(depart.racine.aretes)] });
     expect(r.erreur).toBeNull();
     expect(r.modele).toBe(depart);
-    expect(r.journal).toEqual(["1 face(s) : 6.000 m²"]);
+    expect(r.journal).toEqual(["1 face : 6.000 m²"]);
   });
 
   it("chaque exemple est un script valide, d'identifiant et de nom distincts", () => {

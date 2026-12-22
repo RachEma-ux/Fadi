@@ -110,6 +110,7 @@ import { MenuPlanche } from "./menu-planche";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, type CleMessage, t } from "../messages";
 import { ChoixLangue } from "../../../../components/ChoixLangue";
+import { phraseAction } from "../../bus/phrase-action";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique } from "./historique";
 import { chargerBrouillon, enregistrerBrouillon, stockageDisponible } from "./brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, outilDuClavier, outilsBarre, pictoOutil, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
@@ -128,6 +129,9 @@ import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres
 import { chargerBooleens } from "./booleens-manifold";
 import "./planche.css";
 import { lireNombre as lireNombreOuVide } from "../../../../lib/non-evalue";
+
+/** Un pas du dessin s'enregistre au journal du projet par cette commande : même phrase ici et dans le journal. */
+const PAS_PLANCHE = [{ type: "planche.operation" }];
 
 declare global {
   interface Window {
@@ -648,7 +652,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined);
-    setMessage(`${t("planche.annule", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.annule", { operation: phraseAction(op ?? "", PAS_PLANCHE) })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -663,7 +667,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined);
-    setMessage(`${t("planche.retabli", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.retabli", { operation: phraseAction(op ?? "", PAS_PLANCHE) })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -2319,8 +2323,8 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   const libelleDetacher = detache === "non" ? t("planche.detacher") : detache === "fenetre" ? t("planche.rattacher") : t("planche.plein-ecran.quitter");
   const barreActions = (
     <BarreActions
-      annuler={{ id: "annuler", picto: "↶", libelle: t("planche.annuler"), titre: t("planche.annuler.titre", { operation: operationAAnnuler(hist) ?? "" }), onClick: annulerPas, disabled: hist.passe.length === 0, attributs: { "data-planche-annuler": "" } }}
-      retablir={{ id: "retablir", picto: "↷", libelle: t("planche.retablir"), titre: t("planche.retablir.titre", { operation: operationARetablir(hist) ?? "" }), onClick: retablirPas, disabled: hist.futur.length === 0, attributs: { "data-planche-retablir": "" } }}
+      annuler={{ id: "annuler", picto: "↶", libelle: t("planche.annuler"), titre: t("planche.annuler.titre", { operation: phraseAction(operationAAnnuler(hist) ?? "", PAS_PLANCHE) }), onClick: annulerPas, disabled: hist.passe.length === 0, attributs: { "data-planche-annuler": "" } }}
+      retablir={{ id: "retablir", picto: "↷", libelle: t("planche.retablir"), titre: t("planche.retablir.titre", { operation: phraseAction(operationARetablir(hist) ?? "", PAS_PLANCHE) }), onClick: retablirPas, disabled: hist.futur.length === 0, attributs: { "data-planche-retablir": "" } }}
       autres={[
         ...COMMANDES_OBJETS.flatMap((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());

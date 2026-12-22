@@ -248,7 +248,7 @@ try {
   const avisPartage = (await consult.locator("[data-planche-textures-avis='partage']").textContent()) ?? "";
   check(
     "lien de consultation : 1 texture manquante relevée, création du lien toujours possible",
-    /1 texture\(s\) manquante\(s\)/.test(avisPartage) && /Béton d'essai/.test(avisPartage) && !(await consult.locator("[data-planche-commande='creer-lien']").isDisabled()),
+    /1 texture manquante/.test(avisPartage) && /Béton d'essai/.test(avisPartage) && !(await consult.locator("[data-planche-commande='creer-lien']").isDisabled()),
     avisPartage,
   );
   await consult.screenshot({ path: `${OUT}/f12-6c-partage.png` });
@@ -261,7 +261,7 @@ try {
   const avisExport = (await natif.locator("[data-planche-textures-avis='export']").textContent()) ?? "";
   check(
     "export .planche : 1 texture sans copie (servie) et 1 manquante relevées, l'export reste possible",
-    /1 texture\(s\) sans copie/.test(avisExport) && /Brique d'essai/.test(avisExport) && /Béton d'essai/.test(avisExport) && !(await natif.locator("[data-planche-natif-exporter]").isDisabled()),
+    /1 texture sans copie/.test(avisExport) && /Brique d'essai/.test(avisExport) && /Béton d'essai/.test(avisExport) && !(await natif.locator("[data-planche-natif-exporter]").isDisabled()),
     avisExport,
   );
   await natif.screenshot({ path: `${OUT}/f12-6c-export.png` });

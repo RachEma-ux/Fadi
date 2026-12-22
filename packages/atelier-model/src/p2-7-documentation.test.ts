@@ -48,7 +48,7 @@ describe("annotations mécaniques et de fabrication (P2-7, DA-15-03, 08 à 16)",
     expect(champObjet(e, e.objets["b1"]!, "classe")).toBe("Élément de structure");
     expect(champObjet(e, e.objets["b1"]!, "niveau")).toBe("RDC");
     expect(() => lot(e, [{ type: "etiquette.creer", params: { id: "x", niveauId: "n1", position: pt(0, 0), objetId: "b1", champ: "{masse}" } }])).toThrow(/inconnu/);
-    expect(() => lot(e, [{ type: "etiquette.creer", params: { id: "x", niveauId: "n1", position: pt(0, 0), champ: "{nom}" } }])).toThrow(/objetId/);
+    expect(() => lot(e, [{ type: "etiquette.creer", params: { id: "x", niveauId: "n1", position: pt(0, 0), champ: "{nom}" } }])).toThrow(/vise un objet : choisissez-en un/);
     const vue = genererVue(e, lireParamsVue(e, { type: "plan", titre: "P", echelle: 50, niveauId: "n1" }));
     expect(vue.primitives.some((p) => p.type === "texte" && p.texte === t)).toBe(true);
     expect(vue.objets).toContain("b1");
@@ -162,7 +162,7 @@ describe("tableaux de production (P2-7, DA-15-18, DA-16-09, DA-16-16) et feuille
     expect(feuille).not.toBeNull();
     expect(feuille!.avertissements.filter((a) => /absente/.test(a))).toHaveLength(0);
     expect(feuille!.primitives.some((p) => p.type === "texte" && /B500B|C1/.test(p.texte))).toBe(true);
-    expect(() => lot(scene(), [{ type: "feuille.gabarit", params: { gabarit: "ferraillage" } }])).toThrow(/niveauId requis/);
+    expect(() => lot(scene(), [{ type: "feuille.gabarit", params: { gabarit: "ferraillage" } }])).toThrow(/choisissez un niveau/);
   });
 });
 

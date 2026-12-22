@@ -30,17 +30,21 @@ import type {
 
 import { GATEWAY_STATUSES, isNetworkError, reachability } from "./reachability";
 import { LANGUE, type Langue } from "./i18n";
+import { texteLisible } from "./noms-lisibles";
 
 export class ApiError extends Error {
+  /** Message lisible renvoyé par le serveur (règles Harmonie, validation), s'il existe ; les noms de champs internes y sont lisibles. */
+  public readonly serverMessage: string | null;
   constructor(
     public readonly status: number,
     public readonly code: string,
-    /** Message lisible renvoyé par le serveur (règles Harmonie, validation), s'il existe. */
-    public readonly serverMessage: string | null = null,
+    serverMessage: string | null = null,
     /** Corps complet de la réponse d'erreur (ex. valeur courante lors d'un conflit 409). */
     public readonly body: unknown = null,
   ) {
-    super(serverMessage ?? code);
+    const lisible = serverMessage === null ? null : texteLisible(serverMessage);
+    super(lisible ?? code);
+    this.serverMessage = lisible;
   }
 }
 

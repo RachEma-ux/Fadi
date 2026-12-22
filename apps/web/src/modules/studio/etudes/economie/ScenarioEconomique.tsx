@@ -3,11 +3,11 @@
  * Retiré de la page Studio 06 par ECO-L07 (remplacé par les flux enregistrés de l'étude, voir FluxEtude.tsx) ;
  * il reste l'outil de session des analyses de projet (S03, `scenarios/OutilsAnalyseProjet.tsx`).
  */
-import { LOCALE } from "../../../../lib/i18n";
+import { nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "../scenario-economique";
 import { MESSAGES_ECONOMIE as M } from "./messages";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4 });
 
 export interface SaisieEconomique {
   readonly devise: string;
@@ -92,8 +92,8 @@ export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomi
         <button type="button" onClick={() => modifier(nouvelleSaisieEconomique())} data-studio-scenario-effacer>{M.effacer}</button>
       </div>
       <dl className="studio-economie-rubriques studio-economie-resultats" aria-live="polite">
-        <ResultatScenario type="van" valeur={van === null ? null : `${NOMBRE.format(van)} ${devise}`} motif={motifVan} />
-        <ResultatScenario type="tri" valeur={triPourcent === null ? null : `${NOMBRE.format(triPourcent)} %`} motif={motifEntrees ?? M.triAbsent} />
+        <ResultatScenario type="van" valeur={van === null ? null : `${nombreEcran(NOMBRE.format(van))} ${devise}`} motif={motifVan} />
+        <ResultatScenario type="tri" valeur={triPourcent === null ? null : `${nombreEcran(NOMBRE.format(triPourcent))} %`} motif={motifEntrees ?? M.triAbsent} />
       </dl>
     </fieldset>
   );

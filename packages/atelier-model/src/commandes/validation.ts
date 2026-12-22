@@ -311,7 +311,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
     // Étiquette intelligente (P2-7) : gabarit `{champ}` lu sur l'objet visé ; champs connus seulement.
     const champ = lire.chaineOuNull(p, "champ");
     if (champ !== null) {
-      if (objetId === null) throw new ErreurCommande("invalide", "champ", "un gabarit d'étiquette intelligente vise un objet (objetId)");
+      if (objetId === null) throw new ErreurCommande("invalide", "champ", "un gabarit d'étiquette intelligente vise un objet : choisissez-en un");
       const cles = [...champ.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]!);
       const inconnues = cles.filter((k) => !CHAMPS_ETIQUETTE.includes(k));
       if (!cles.length) throw new ErreurCommande("invalide", "champ", `gabarit sans champ : ${CHAMPS_ETIQUETTE.map((k) => `{${k}}`).join(", ")}`);
@@ -632,7 +632,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
       const o = etat.objets[e];
       if (!o) throw new ErreurCommande("precondition", "elements", `objet inconnu : ${e}`);
       if (!["poutre", "poteau", "plaque", "dalle"].includes(o.classe)) throw new ErreurCommande("precondition", "elements", `${e} (${o.classe}) : un coulage groupe des poutres, poteaux, plaques ou dalles`);
-      if (!estBetonDeclare(o)) throw new ErreurCommande("precondition", "elements", `${e} (${o.classe}) : matériau béton non déclaré (materiau = beton, ou propriété « materiau » pour un poteau ou une dalle)`);
+      if (!estBetonDeclare(o)) throw new ErreurCommande("precondition", "elements", `${e} (${o.classe}) : matériau béton non déclaré : choisissez le béton comme matériau`);
     }
     return { nom: lire.chaine(p, "nom").trim() || "Coulage", numero: lire.chaineOuNull(p, "numero"), elements: [...new Set(el as string[])], prefabrique: lire.booleen(p, "prefabrique", false) };
   },

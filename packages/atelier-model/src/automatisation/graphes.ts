@@ -157,7 +157,7 @@ export function proposerGraphe(g: GrapheGeneration, etat: ModeleAtelier, valeurs
     return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `${err.chemin} : ${err.message}`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: err.message }], statut: "echouee", effets: null, depuisCache: false };
   }
   if (refus.length) {
-    return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `Règle(s) du graphe non tenue(s) : ${refus.join(" ; ")} — aucune commande proposée.`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: refus.join(" ; ") }], statut: "echouee", effets: null, depuisCache: false };
+    return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `${refus.length < 2 ? "Règle du graphe non tenue" : "Règles du graphe non tenues"} : ${refus.join(" ; ")} — aucune commande proposée.`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: refus.join(" ; ") }], statut: "echouee", effets: null, depuisCache: false };
   }
   try {
     return boucleControlee(etat, intention, generateurGraphe(g, valeurs), { niveauId });

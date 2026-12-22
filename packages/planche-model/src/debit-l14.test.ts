@@ -89,7 +89,7 @@ describe("Liste de débit (L14)", () => {
     const csv = csvDebit(listeDebit(cadre()));
     expect(csv.startsWith("﻿\"Repère(s)\";\"Désignation\";")).toBe(true);
     expect(csv).toContain('"Rect d\'essai";2;4;8;"45 / 45";"saisie";"non évaluée"');
-    expect(csv.trim().split("\r\n").pop()).toBe('"Total";"2 ligne(s)";4;;14;;;');
+    expect(csv.trim().split("\r\n").pop()).toBe('"Total";"2 lignes";4;;14;;;');
   });
 });
 

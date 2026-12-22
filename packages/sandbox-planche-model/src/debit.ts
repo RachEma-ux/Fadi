@@ -12,6 +12,7 @@ import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.
 import { type Contexte, type Id, type Matrice4, type MetadonneesPiece, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { type SourceSection, aireSection } from "./profiles.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const NON_EVALUEE = "non évaluée";
 
@@ -211,7 +212,7 @@ const cellule = (v: string | number | null) => (v === null ? `"${NON_EVALUEE}"` 
 export function csvDebit(lignes: readonly LigneDebit[]): string {
   const entete = ["Repère(s)", "Désignation", "Nombre (u)", "Longueur unitaire (m)", "Longueur totale (m)", "Angles de coupe (°)", "Source", "Masse (kg)"];
   const corps = lignes.map((l) => [l.reperes.join(", "), l.designation, l.nombre, r3(l.longueurUnitaire), r3(l.longueurTotale), `${r3(l.angles[0])} / ${r3(l.angles[1])}`, texteSourceDebit(l.source), l.masse === null ? null : r3(l.masse)].map(cellule).join(";"));
-  const total = ["Total", `${lignes.length} ligne(s)`, lignes.reduce((s, l) => s + l.nombre, 0), "", r3(lignes.reduce((s, l) => s + l.longueurTotale, 0)), "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
+  const total = ["Total", accord(lignes.length, "ligne"), lignes.reduce((s, l) => s + l.nombre, 0), "", r3(lignes.reduce((s, l) => s + l.longueurTotale, 0)), "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
   return "﻿" + [entete.map((c) => cellule(c)).join(";"), ...corps, total].join("\r\n") + "\r\n";
 }
 

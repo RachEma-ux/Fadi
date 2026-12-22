@@ -122,6 +122,6 @@ describe("Ontologie mécanique (P2-2) : activation, assemblage CTA, solveur, doc
     // Désactivation refusée tant que des objets existent (précondition nommée).
     const des = await client.post(`${base}/commands`).send(enveloppe("des", rev, [{ type: "ontologie.desactiver", params: { nom: "mechanical" } }]));
     expect(des.status).toBe(409);
-    expect(JSON.stringify(des.body)).toMatch(/ : \d+ objets de cette ontologie dans le projet, les supprimer d'abord/);
+    expect(JSON.stringify(des.body)).toMatch(/\d+ objets? de cette ontologie dans le projet, les? supprimer d'abord/);
   }, 120000);
 });

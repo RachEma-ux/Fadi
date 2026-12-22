@@ -130,7 +130,7 @@ describe("TEST-015 — échec / coupure du Worker OCCT pendant un booléen", () 
   it("erreur de calcul (intersection vide refusée par le noyau) : échec sans relance, document identique", () => {
     const dem = demande(doc0());
     const e = etatApresIssue(dem, { etat: "failed", code: "calcul", message: "resultat : résultat vide : aucun solide" }, "1");
-    expect(e).toEqual({ etape: "echec", demande: dem, relancer: false, message: "Calcul exact refusé par le noyau : resultat : résultat vide : aucun solide" });
+    expect(e).toEqual({ etape: "echec", demande: dem, relancer: false, message: "Calcul exact refusé par le noyau : Résultat : résultat vide : aucun solide" });
   });
 
   it("délai dépassé : échec, relance proposée ; réponse illisible du Worker : rien n'est engagé", () => {

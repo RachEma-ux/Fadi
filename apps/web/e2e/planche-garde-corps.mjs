@@ -216,7 +216,7 @@ check("double-clic : panneau du garde-corps ouvert, pas d'entrée dans le groupe
 const textePanneau = (await panneau.textContent()) ?? "";
 check(
   "panneau : GC1, chemin (3 tronçons), profil horizontal à +2,85, 1,00, poteaux et barreaux calculés, niveau R+1",
-  ["GC1", "(rouvert par double-clic)", `3 tronçon(s), ${metres(longueurAttendue)} m`, "horizontal à +2,85", "R+1", `soit ${poteauxAttendus} poteau(x)`, "Modifier le chemin", "Régénérer"].every((x) => textePanneau.includes(x)) &&
+  ["GC1", "(rouvert par double-clic)", `3 tronçons, ${metres(longueurAttendue)} m`, "horizontal à +2,85", "R+1", `soit ${poteauxAttendus} poteaux`, "Modifier le chemin", "Régénérer"].every((x) => textePanneau.includes(x)) &&
     (await panneau.locator("[data-planche-garde-corps-valeur='hauteur']").inputValue()) === "1,00",
   textePanneau.slice(0, 400),
 );

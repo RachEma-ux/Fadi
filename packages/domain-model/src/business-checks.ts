@@ -18,6 +18,7 @@ import { DESIGN_REVIEW_VERSION, type DesignAnalysis, type DesignAuditRow, type D
 import { FINANCE_REQUIRED_KEYS, financeKpis, scoreKpis, type FieldValues, type FinanceKpis, type ScoreKpis } from "./kpis.js";
 import type { ModelFloor } from "./model-analysis.js";
 import { programmeCaseSums, type ProgrammeSpace, type ProgrammeSums } from "./programme.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const BUSINESS_CHECKS_VERSION = "1.0.0";
 
@@ -186,7 +187,7 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
           if (!input.nativeId) {
             status = "non-evalue";
             detail = "Aucun modèle natif relié au dossier.";
-          } else detail = `${r.floors.length} niveau(x), ${r.rooms.length} zone(s) lues sur le modèle courant.`;
+          } else detail = `${accord(r.floors.length, "niveau", "niveaux")}, ${accord(r.rooms.length, "zone lue", "zones lues")} sur le modèle courant.`;
           break;
         case "IMPLANTATION":
           if (r.facts.inside === null) {
@@ -206,7 +207,7 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
           } else if (!linked.length) {
             status = "non-evalue";
             detail = "Aucun local lié à une ligne du programme.";
-          } else detail = `${linked.length} local(aux) lié(s) : écarts tous ≤ 0,05 m².`;
+          } else detail = accord(linked.length, "local lié : écart ≤ 0,05 m².", "locaux liés : écarts tous ≤ 0,05 m².");
           break;
         case "HEIGHT":
           if (!input.example) {
@@ -218,7 +219,7 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
           if (!offices.length) {
             status = "non-evalue";
             detail = "Aucun bureau avec capacité indiquée au nom du local.";
-          } else detail = `${offices.length} bureau(x) avec capacité : tous ≥ 6 m²/poste.`;
+          } else detail = accord(offices.length, "bureau avec capacité : ≥ 6 m²/poste.", "bureaux avec capacité : tous ≥ 6 m²/poste.");
           break;
         case "MEZZ":
           detail = "Aucun niveau « mezz » dans le modèle.";
@@ -289,7 +290,7 @@ export function financeCheck(fields14: FieldValues): TraceableCheck {
     status: kpis ? "conforme" : "non-evalue",
     detail: kpis
       ? `Investissement ${fmtFr(kpis.investissement, 0)} ; financement ${fmtFr(kpis.financement, 0)} ; solde ${fmtFr(kpis.solde, 0)}.`
-      : `Chiffrage incomplet : ${missing.length} poste(s) manquant(s) (${missing.join(", ")}).`,
+      : `Chiffrage incomplet : ${accord(missing.length, "poste manquant", "postes manquants")} (${missing.join(", ")}).`,
     refs: [],
     priority: null,
     step: 14,

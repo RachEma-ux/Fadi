@@ -35,6 +35,7 @@ import { enLocal, selectionValide, viseeElement } from "./commun-modif.js";
 import { aretesBougees } from "./etirer.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { depuisContexteEdition } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_PLIER = "plier";
 
@@ -184,7 +185,7 @@ function appliquer(e: EtatPlier, ctx: ContexteOutil): Transition<EtatPlier> {
   if (k.erreur) return { etat: { ...e, erreur: k.erreur, note: null } };
   if (!k.modele || !k.bilan) return { etat: { ...e, erreur: e.mode === "courbe" ? CONSIGNES_PLIER.cible : ERREUR_PLIER_VALEUR, note: null } };
   return {
-    etat: { ...e, pointFixe: null, courbe: null, depuisFin: false, glisse: false, erreur: null, note: `Plier : ${k.bilan.sommets} sommet(s) déplacé(s), ${k.bilan.segments} segment(s).` },
+    etat: { ...e, pointFixe: null, courbe: null, depuisFin: false, glisse: false, erreur: null, note: `Plier : ${accord(k.bilan.sommets, "sommet déplacé", "sommets déplacés")}, ${accord(k.bilan.segments, "segment")}.` },
     modele: k.modele,
     operation: "Plier",
     selection: ctx.selection,

@@ -160,7 +160,7 @@ check("renommer : « A · cuisine ouverte »", true);
 await panneau.locator("[data-planche-variantes-retenir]").click();
 const apercu = panneau.locator("[data-planche-variantes-apercu]");
 await apercu.waitFor();
-check("Retenir : aperçu avant accord, 2 entités propres, 1 objet effacé", ((await apercu.textContent()) ?? "").includes("2 entité(s)") && ((await apercu.textContent()) ?? "").includes("1 objet(s)") && (await variantes()).length === 1, (await apercu.textContent()) ?? "");
+check("Retenir : aperçu avant accord, 2 entités propres, 1 objet effacé", ((await apercu.textContent()) ?? "").includes("2 entités") && ((await apercu.textContent()) ?? "").includes("1 objet") && (await variantes()).length === 1, (await apercu.textContent()) ?? "");
 const pas3 = await pas();
 await apercu.locator("[data-planche-variantes-confirmer]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.variantes ?? {}).length === 0);

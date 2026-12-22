@@ -117,7 +117,7 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-planche-historique-indisponible]") !== null);
   check("Ctrl+Maj+Espace, Maj+L, H ouvre Info entité sur la section", (await page.evaluate(() => window.fadiPlanche.panneau())) === "info-entite" && (await section.locator("details").evaluate((d) => d.open)) && (await texte(section.locator(".planche-section-titre"))) === "Historique de cet objet" && /^\d+ états?$/.test(await texte(section.locator(".planche-section-resume"))));
   const lignes = await section.locator("[data-planche-historique-ligne]").evaluateAll((l) => l.map((e) => [e.getAttribute("data-planche-historique-ligne"), (e.textContent ?? "").replace(/\s+/g, " ").trim(), e.querySelector("button") !== null]));
-  check("cette séance d'abord, le plus récent en tête : « Vous · Modifier les détails… » état actuel sans bouton", lignes[0]?.[0] === "seance" && /^Vous · Modifier les détails du composant · état actuel/.test(lignes[0][1]) && lignes[0][1].includes("cette séance · nom") && lignes[0][2] === false, JSON.stringify(lignes[0]));
+  check("cette séance d'abord, le plus récent en tête : « Vous · Détails du composant modifiés » état actuel sans bouton", lignes[0]?.[0] === "seance" && /^Vous · Détails du composant modifiés · état actuel/.test(lignes[0][1]) && lignes[0][1].includes("cette séance · nom") && lignes[0][2] === false, JSON.stringify(lignes[0]));
   check("puis le renommage précédent, avec « Rétablir cet état »", lignes[1]?.[0] === "seance" && lignes[1][1].includes("nom") && lignes[1][2] === true, JSON.stringify(lignes[1]));
   check("le renommage du second groupe n'apparaît pas", !lignes.some((l) => l[1].includes("Remise")), JSON.stringify(lignes.map((l) => l[1])));
   const jalon = lignes.find((l) => l[0] === "jalon");
@@ -136,7 +136,7 @@ try {
   const msg = await message("rétabli dans son état");
   check("message : rétabli, état du jalon, Annuler le défait", msg === "« Abri bois » rétabli dans son état : Jalon « Dépôt ». Annuler le défait.", msg);
   const tete = await texte(section.locator("[data-planche-historique-ligne]").first());
-  check("l'historique se met à jour : « Rétablir … » en tête, état actuel", tete.startsWith(`Vous · Rétablir « Abri bois » · état actuel`), tete);
+  check("l'historique se met à jour : « … rétabli » en tête, état actuel", tete.startsWith(`Vous · « Abri bois » rétabli à un état antérieur · état actuel`), tete);
   await page.screenshot({ path: `${OUT}/2-retabli.png` });
   await vue.focus();
   await page.keyboard.press("Control+z");

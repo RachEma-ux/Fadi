@@ -87,7 +87,7 @@ describe("CSV du métré Studio", () => {
       return { id: `a${sequence}`, sequence, revisionId: "rev-1", cible: { type: "calque", id }, grandeur: "volume", unite: "m3", valeur, motif: "Relevé", derivee: e.derivee, etatCible: e.etat, auteur: "u1", date: "2026-10-19T09:00:00.000Z" };
     };
     const l = lignes(csvQuantites(appliquerAjustementsEnregistres(q, evaluerAjustementsQuantites(d, q, [de("A", 10, 1), de("B", 7, 2)])), { decimal: "." }));
-    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Volume"))).toBe(";;TOTAL GÉNÉRAL;;;Volume;m³;5;;7;;;;partiel : 1 non évalué(s), 1 ajusté(s), partiel : 1 ajustement(s) sur des valeurs non évaluées, quantités brutes, déductions non déclarées;2;;;");
+    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Volume"))).toBe(";;TOTAL GÉNÉRAL;;;Volume;m³;5;;7;;;;partiel : 1 non évalué, 1 ajusté, partiel : 1 ajustement sur des valeurs non évaluées, quantités brutes, déductions non déclarées;2;;;");
   });
 
   it("écart négatif d'un ajustement exporté comme nombre (revue M1)", () => {
@@ -117,7 +117,7 @@ describe("CSV du métré Studio", () => {
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Volume;m³;non évalué;;non évalué;;;;dérivée non évaluée : non extrudé;;;;");
     // Nom de calque échappé, identifiant de formule neutralisé, calque masqué signalé.
     expect(l).toContain('"Murs; ""porteurs""";oui;\'=mur;line;Mur (ligne extrudée avec épaisseur);Volume;m³;2;;2;;;;;;;;');
-    expect(l).toContain('"Murs; ""porteurs""";oui;TOTAL DU CALQUE;;;Volume;m³;2;;2;;;;partiel : 1 non évalué(s);;;;');
+    expect(l).toContain('"Murs; ""porteurs""";oui;TOTAL DU CALQUE;;;Volume;m³;2;;2;;;;partiel : 1 non évalué;;;;');
     expect(l).toContain(";;TOTAL GÉNÉRAL;;;Longueur;m;4,1;;4,1;;;;quantités brutes, déductions non déclarées;;;;");
     expect(l).toContain(";;TOTAL GÉNÉRAL;;;Surface;m²;0,02;;0,02;;;;quantités brutes, déductions non déclarées;;;;");
     expect(l.some((x) => x.includes("Hauteur") && x.includes("TOTAL"))).toBe(false);
@@ -129,7 +129,7 @@ describe("CSV du métré Studio", () => {
     ]);
     const l = lignes(csvQuantites(q, { decimal: "." }));
     expect(l).toContain('Calque par défaut;non;l;line;Ligne;Longueur;m;0.1;0.15;0.15;"Relevé; site";A. B.;2026-10-18T10:00:00.000Z;;;;;');
-    expect(l).toContain(";;TOTAL GÉNÉRAL;;;Longueur;m;4.1;;4.15;;;;1 ajusté(s), quantités brutes, déductions non déclarées;;;;");
+    expect(l).toContain(";;TOTAL GÉNÉRAL;;;Longueur;m;4.1;;4.15;;;;1 ajusté, quantités brutes, déductions non déclarées;;;;");
   });
 
   it("ajustements enregistrés (E.3-05) : écart, statut, révision ; à revoir non retenu ; cible absente sur sa ligne ; total de calque", () => {
@@ -152,8 +152,8 @@ describe("CSV du métré Studio", () => {
     expect(l[0]!.split(";").slice(14)).toEqual(["Écart d’ajustement", "Statut de l’ajustement", "Révision de l’ajustement", "Valeur à revoir (non retenue)"]);
     expect(l).toContain("Calque par défaut;non;l;line;Ligne;Longueur;m;0.1;0.15;0.15;Relevé;a@b.test;2026-10-19T09:00:00.000Z;;0.05;en vigueur;rev-1;");
     expect(l).toContain('"Murs; ""porteurs""";oui;r;rectangle;Rectangle;Surface;m²;0.03;;0.03;Ancien;a@b.test;2026-10-19T09:00:00.000Z;;;à revoir : cible modifiée depuis sa révision;rev-1;0.03');
-    expect(l).toContain('"Murs; ""porteurs""";oui;TOTAL DU CALQUE;;;Volume;m³;2;2.5;2.5;Métré du calque;a@b.test;2026-10-19T09:00:00.000Z;partiel : 1 non évalué(s), 1 ajusté(s);0.5;en vigueur;rev-1;');
-    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Volume"))).toBe(";;TOTAL GÉNÉRAL;;;Volume;m³;2;;2.5;;;;partiel : 2 non évalué(s), 1 ajusté(s), quantités brutes, déductions non déclarées;0.5;;;");
+    expect(l).toContain('"Murs; ""porteurs""";oui;TOTAL DU CALQUE;;;Volume;m³;2;2.5;2.5;Métré du calque;a@b.test;2026-10-19T09:00:00.000Z;partiel : 1 non évalué, 1 ajusté;0.5;en vigueur;rev-1;');
+    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Volume"))).toBe(";;TOTAL GÉNÉRAL;;;Volume;m³;2;;2.5;;;;partiel : 2 non évalués, 1 ajusté, quantités brutes, déductions non déclarées;0.5;;;");
     // Cible supprimée : l'ajustement à revoir a sa ligne, jamais omis.
     const doc3: StudioDocument = { ...doc, objects: doc.objects.filter((o) => o.id !== "l") };
     const q3 = quantitesStudio(doc3);
@@ -166,7 +166,7 @@ describe("CSV du métré Studio", () => {
     const inconnu = { ...doc, objects: [...doc.objects, { id: "c", type: "ellipse" }] } as unknown as StudioDocument;
     const l = lignes(csvQuantites(appliquerAjustementsQuantites(quantitesStudio(inconnu), []), { decimal: "," }));
     expect(l).toContain("Calque par défaut;non;c;ellipse;Type non pris en charge;;;non évalué;;non évalué;;;;type non pris en charge par le métré;;;;");
-    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Longueur"))).toContain("partiel : 1 non évalué(s)");
+    expect(l.find((x) => x.startsWith(";;TOTAL GÉNÉRAL;;;Longueur"))).toContain("partiel : 1 non évalué");
   });
 
   it("nom de fichier sûr", () => {

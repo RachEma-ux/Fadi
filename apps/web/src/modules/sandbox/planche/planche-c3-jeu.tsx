@@ -5,6 +5,7 @@ import type { IconeInterface } from "../pictogrammes/interface";
 import { couchesParRole, etatJeuPlanche, importerJeuPlanche, ligneCouchePlanche, lireEtatJeuPlanche, listerJeuxPlanche, resumeJeuPlanche, roleRetenu, texteJeuChange, texteRole,
   type CouchePlanche, type EtatJeuPlanche, type JeuPlanche, type RolePlanche } from "./jeu-contexte-planche";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
+import { remplirGabarit } from "../../../lib/i18n";
 
 /** Lecture des jeux et de l'état d'un jeu, injectable pour les rendus statiques des tests. */
 export interface DepartJeu { readonly jeux?: readonly JeuPlanche[] | "erreur"; readonly jeuId?: string; readonly etat?: EtatJeuPlanche; readonly choix?: Readonly<Record<string, RolePlanche>> }
@@ -174,7 +175,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
       <div>Axes de voirie lus<span data-c3-axes={axes.axes}>{axes.axes}</span></div>
       {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}
       <div>Largeur des voies<span>Non évaluée</span></div>
-      {batiLu && <div>Bâti<span data-c3-bati="evalue">{`${batiLu.batiments.length} emprise(s), ${batiLu.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`}</span></div>}
+      {batiLu && <div>Bâti<span data-c3-bati="evalue">{remplirGabarit("{n} {n|emprise|emprises}, {h} {h|hauteur évaluée|hauteurs évaluées}", { n: String(batiLu.batiments.length), h: String(batiLu.batiments.filter((b) => b.hauteur.etat === "evaluee").length) }, "fr")}</span></div>}
       {batiLu && <p>Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.</p>}
       {xs.length > 0 && <svg data-c3-apercu viewBox={`${Math.min(...xs)} ${-Math.max(...ys)} ${Math.max(...xs) - Math.min(...xs)} ${Math.max(...ys) - Math.min(...ys)}`} style={{ width: "100%", height: "auto", background: "var(--plan-fond)" }} role="img" aria-label="Aperçu de la voirie">
         <g stroke="currentColor" strokeWidth={echelle / 100} fill="none">{pts.map(([a, b], i) => <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} />)}</g>

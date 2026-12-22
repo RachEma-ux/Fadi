@@ -19,6 +19,7 @@ import {
 } from "@parcours/atelier-model";
 import { hacher } from "../taches/empreinte";
 import type { DemandeTache, IssueTache } from "../taches/ordonnanceur";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export interface DemandeBooleen {
   readonly capture: StudioCaptureBooleen;
@@ -73,7 +74,7 @@ export function etatApresIssue(d: DemandeBooleen, issue: IssueTache<unknown>, re
   if (issue.etat === "cancelled" || issue.etat === "superseded") return { etape: "inactif" };
   if (issue.etat === "timed-out") return { etape: "echec", demande: d, message: "Le noyau exact n’a pas répondu à temps : le calcul est abandonné, le document n’a pas été modifié. Relancez le noyau exact.", relancer: true };
   if (issue.etat === "failed") {
-    if (issue.code === "calcul") return { etape: "echec", demande: d, message: MESSAGES_BOOLEEN.calculRefuse.replace("{0}", issue.message), relancer: false };
+    if (issue.code === "calcul") return { etape: "echec", demande: d, message: MESSAGES_BOOLEEN.calculRefuse.replace("{0}", () => texteLisible(issue.message)), relancer: false };
     return { etape: "echec", demande: d, message: issue.message, relancer: true };
   }
   const resultat = resultatDe(issue.valeur);

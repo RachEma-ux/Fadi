@@ -3,8 +3,8 @@ import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, valoriserScenario, type CategoriePoste, type EtudeEconomique, type PosteEconomique,
   type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
-import { accorder, gabarit } from "./gabarit";
+import { LANGUE, nombreEcran, NOMBRES } from "../../../../lib/i18n";
+import { accorder, estAuSingulier, gabarit, type Accord } from "./gabarit";
 import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
@@ -22,7 +22,7 @@ import {
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4 });
 const CATEGORIES: Record<CategoriePoste, string> = {
   investissement: M.investissement, exploitation: M.exploitation, recette: M.recette, ajustement: M.ajustement,
 };
@@ -49,14 +49,14 @@ export function Valeur({ v }: { v: ValeurEconomique }) {
   const indisponible = sourceIndisponible(v, useIndisponibles());
   if (indisponible !== null && "valeur" in v) return (
     <>
-      <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span><br />
+      <span translate="no">{nombreEcran(NOMBRE.format(v.valeur))} {v.unite}</span><br />
       <span className="studio-economie-etat" data-etat="non-accessible" data-studio-source-indisponible>{M.sourceIndisponible}</span>
       <br /><small>{indisponible}</small>
     </>
   );
   return (
     <>
-      {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
+      {"valeur" in v && <span translate="no">{nombreEcran(NOMBRE.format(v.valeur))} {v.unite}</span>}
       {"valeur" in v && <br />}
       <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
       {/* Revue D #881 : méthode ou motif lisibles sans éditer, pour chaque valeur du poste. */}
@@ -86,7 +86,7 @@ export function ChampValeur({ titre, valeur, modifier, sources, forfait = false,
       <fieldset className="studio-economie-valeur" data-studio-valeur-conservee={v.etat}>
         <legend>{titre}</legend>
         <p className="studio-economie-large">
-          {"valeur" in v && <><span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>{" "}</>}
+          {"valeur" in v && <><span translate="no">{nombreEcran(NOMBRE.format(v.valeur))} {v.unite}</span>{" "}</>}
           <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
           <br /><MotifValeur v={v} />
         </p>
@@ -165,7 +165,7 @@ function Echeancier({ s, modifier }: { s: SaisiePoste; modifier: (s: SaisiePoste
       ))}
       {s.echeancier.length > 0 && (
         <p className="studio-economie-motif" translate="no" data-studio-echeancier-total>
-          {TEXTES_CHIFFRES_STUDIO06[LANGUE].totalParts.replace("{0}", total === null ? "-" : NOMBRE.format(total))}
+          {TEXTES_CHIFFRES_STUDIO06[LANGUE].totalParts.replace("{0}", total === null ? "-" : nombreEcran(NOMBRE.format(total)))}
         </p>
       )}
       {s.categorie === "ajustement" && (
@@ -278,6 +278,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
 }
 
 const CHIFFRES = TEXTES_CHIFFRES_STUDIO06[LANGUE];
+const VALORISES: Accord = { get une() { return CHIFFRES.posteValorise; }, get n() { return CHIFFRES.postesValorises; } };
 const SEPARATEUR = LANGUE === "fr" ? " : " : ": ";
 const cite = (t: string) => (LANGUE === "fr" ? `« ${t} »` : `\u201c${t}\u201d`);
 
@@ -285,7 +286,7 @@ const cite = (t: string) => (LANGUE === "fr" ? `« ${t} »` : `\u201c${t}\u201d`
 function TotalPartiel({ valorises, comptes, liste }: { valorises: number; comptes: number; liste: { libelle: string; motif: string }[] }) {
   return (
     <>
-      <span translate="no">{gabarit(CHIFFRES.totalPartiel, accorder(CHIFFRES.postesValorises, valorises, LANGUE), comptes)}</span>{" "}
+      <span translate="no">{gabarit(CHIFFRES.totalPartiel, accorder(VALORISES, valorises, LANGUE), comptes)}</span>{" "}
       <span>{MP.nonEvalueListe}</span>
       {liste.map((p, i) => (
         <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span>{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
@@ -304,7 +305,7 @@ function Provenance({ v }: { v: ValeurEconomique }) {
 function ValeurDetail({ v }: { v: ValeurEconomique }) {
   return (
     <dd>
-      {"valeur" in v ? <strong translate="no">{NOMBRE.format(v.valeur)} {v.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+      {"valeur" in v ? <strong translate="no">{nombreEcran(NOMBRE.format(v.valeur))} {v.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
       <small data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</small>
       <Provenance v={v} />
     </dd>
@@ -331,7 +332,7 @@ function OrigineMontant({ p, montant, devise, revision, avant }: {
         <div data-studio-origine-montant>
           <dt>{MONTANT}</dt>
           <dd>
-            <strong translate="no">{NOMBRE.format(montant)} {devise}</strong>
+            <strong translate="no">{nombreEcran(NOMBRE.format(montant))} {devise}</strong>
             <small>{val.mode === "unitaire" ? MP.calculUnitaire : MP.calculForfait}</small>
             <small translate="no" data-studio-origine-revision>{CHIFFRES.revisionScenario.replace("{0}", String(revision))}{note ? ` ${note}` : ""}</small>
           </dd>
@@ -488,7 +489,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
                       <td><Etiquette texte={M.colPrix} />{val.mode === "unitaire" ? <Valeur v={val.prixUnitaire} /> : null}</td>
                       <td data-studio-poste-montant>
                         <Etiquette texte={MONTANT} />
-                        {a?.etat === "valorise" ? <strong translate="no">{NOMBRE.format(a.montant)} {devise}</strong>
+                        {a?.etat === "valorise" ? <strong translate="no">{nombreEcran(NOMBRE.format(a.montant))} {devise}</strong>
                           : a?.etat === "non-evalue" ? <strong>{M.nonEvaluee}</strong>
                           : <span className="studio-economie-motif">{a?.etat === "hors-total" ? a.texte : ""}</span>}
                       </td>
@@ -544,7 +545,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             <div key={c} data-studio-total={c}>
               <dt>{CATEGORIES[c]}</dt>
               <dd>
-                {v.totaux[c] === null || devise === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(v.totaux[c])} {devise}</strong>}
+                {v.totaux[c] === null || devise === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{nombreEcran(NOMBRE.format(v.totaux[c]))} {devise}</strong>}
                 <small>{devise === null ? M.motifDeviseNonDeclaree : v.totaux[c] === null ? M.aucunPoste : (() => { const t = partielDe(c); return t ? <TotalPartiel {...t} /> : null; })()}</small>
               </dd>
             </div>
@@ -553,7 +554,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             <dt>{M.couverture}</dt>
             <dd>
               <strong translate="no">{v.couverture.valorises} / {v.couverture.comptes}</strong>
-              <small translate="no">{gabarit(CHIFFRES.couverture, accorder(CHIFFRES.postesValorises, v.couverture.valorises, LANGUE), accorder(CHIFFRES.postesRetenus, v.couverture.comptes, LANGUE))}</small>
+              <small translate="no">{gabarit(estAuSingulier(v.couverture.comptes, LANGUE) ? CHIFFRES.couvertureUn : CHIFFRES.couverturePlusieurs, accorder(VALORISES, v.couverture.valorises, LANGUE), v.couverture.comptes)}</small>
             </dd>
           </div>
         </dl>

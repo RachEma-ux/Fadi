@@ -114,7 +114,7 @@ export function VueGraphe({ graphe, selection, onSelection, onDeplacer, erreurs 
     return { x: (e.clientX - r.left) * echelle, y: (e.clientY - r.top) * echelle };
   };
   return (
-    <svg className="graphe-vue" viewBox={`0 0 ${largeur} ${hauteur}`} role="group" aria-label={`Graphe : ${graphe.noeuds.length} nœud(s), ${graphe.liens.length} lien(s)`} style={{ aspectRatio: `${largeur} / ${hauteur}` }}
+    <svg className="graphe-vue" viewBox={`0 0 ${largeur} ${hauteur}`} role="group" aria-label={`Graphe : ${accord(graphe.noeuds.length, "nœud")}, ${accord(graphe.liens.length, "lien")}`} style={{ aspectRatio: `${largeur} / ${hauteur}` }}
       onPointerMove={(e) => {
         if (!glisse || !onDeplacer) return;
         const c = coord(e);

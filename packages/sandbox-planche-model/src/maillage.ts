@@ -8,6 +8,7 @@
  */
 import { type Id, type Matrice4, type Modele, baseDuPlan, contexte, estSolide, matriceMonde, appliquer, positionsFace, transformerNormale, newell } from "./geometrie-libre.js";
 import { type Vec3, EPS, add, cross, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 /** Maillage triangulé : positions aplaties (x y z …), triangles (3 indices par triangle), face d'origine par triangle. */
 export interface Maillage {
@@ -263,7 +264,7 @@ export function motifNonSolide(m: Modele, occurrence: Id): string | null {
     }
   }
   const mauvaises = Object.values(c.aretes).filter((a) => usages.get(cle(a.a, a.b)) !== 2);
-  if (mauvaises.length) return mauvaises.length === 1 ? "1 arête ne borde pas exactement deux faces" : `${mauvaises.length} arêtes ne bordent pas exactement deux faces`;
+  if (mauvaises.length) return `${accord(mauvaises.length, "arête ne borde", "arêtes ne bordent")} pas exactement deux faces`;
   return null;
 }
 
@@ -273,7 +274,7 @@ export function motifNonSolide(m: Modele, occurrence: Id): string | null {
  */
 export function maillageDuSolide(m: Modele, occurrence: Id, matrice?: Matrice4 | null): Maillage {
   const { maillage, facesNonTriangulees } = maillageDuSolideControle(m, occurrence, matrice);
-  if (facesNonTriangulees.length) throw new TriangulationInexacte(`L'objet ${occurrence} n'est pas mesurable : ${facesNonTriangulees.length} face(s) sans triangulation exacte (${facesNonTriangulees.slice(0, 3).join(", ")}).`);
+  if (facesNonTriangulees.length) throw new TriangulationInexacte(`L'objet ${occurrence} n'est pas mesurable : ${accord(facesNonTriangulees.length, "face")} sans triangulation exacte (${facesNonTriangulees.slice(0, 3).join(", ")}).`);
   return maillage;
 }
 

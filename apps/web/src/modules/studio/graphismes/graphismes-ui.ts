@@ -7,6 +7,7 @@ import {
   STUDIO_DEFAULT_LAYER_ID, StudioValidationError, studioDepuisProjet, studioNombreDroitesHachure, studioVersProjet, validerGraphisme, validerVersionSystemeProjet,
   type StudioCommand, type StudioDocument, type StudioGraphisme, type StudioNomSymbole, type StudioPoint, type StudioPointConverti,
 } from "@parcours/atelier-model";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export type TypeGraphisme = StudioGraphisme["type"];
 
@@ -80,7 +81,7 @@ export function commandeGraphisme(s: SaisieGraphisme, id: string, layerId: strin
     g = { ...base, type: "symbole", symbole: s.symbole, position: { x, y }, rotation: deg(rotation), echelle };
   }
   // Contrôle du modèle avant l'envoi au brouillon (qui reste seul à appliquer la commande, contrat A.5-01).
-  try { validerGraphisme(g, "graphisme"); } catch (e) { if (e instanceof StudioValidationError) return { erreur: `Graphisme refusé : ${e.message}` }; throw e; }
+  try { validerGraphisme(g, "graphisme"); } catch (e) { if (e instanceof StudioValidationError) return { erreur: texteLisible(`Graphisme refusé : ${e.message}`) }; throw e; }
   if ([...doc.objects, ...(doc.graphismes ?? [])].some((o) => o.id === id)) return { erreur: "Graphisme refusé : identifiant déjà utilisé." };
   return { commandes: [{ toolId: "studio.graphisme.creer", params: g }] };
 }
@@ -110,7 +111,7 @@ export function commandeSystemeProjet(doc: StudioDocument, s: SaisieSystemeProje
   if (x === null || y === null || r === null) return { erreur: "Origine (X, Y) et rotation du système de projet sont à saisir." };
   const version = (doc.systemeProjet?.versions.length ?? 0) + 1;
   const params = { version, origine: { x, y }, rotation: deg(r) };
-  try { validerVersionSystemeProjet(params, "systemeProjet"); } catch (e) { if (e instanceof StudioValidationError) return { erreur: `Système de projet refusé : ${e.message}` }; throw e; }
+  try { validerVersionSystemeProjet(params, "systemeProjet"); } catch (e) { if (e instanceof StudioValidationError) return { erreur: texteLisible(`Système de projet refusé : ${e.message}`) }; throw e; }
   return { commandes: [{ toolId: "studio.repere.projet", params }] };
 }
 

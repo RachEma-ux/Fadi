@@ -3,7 +3,7 @@ import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, emp
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { ContexteJeu } from "./planche-c3-jeu";
-import { NOMBRES } from "../../../lib/i18n";
+import { NOMBRES, remplirGabarit } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
@@ -366,7 +366,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
     {couches === "erreur" && <p role="alert">GeoData indisponible.</p>}
     {liste && liste.liste.length === 0 && <p role="alert" data-c3-sans-voirie>Aucune couche de voirie qualifiée dans cette emprise : la voirie n’est pas évaluée.</p>}
-    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{liste.ecartees > 1 ? `${liste.ecartees} couches linéaires écartées : non qualifiées comme voirie (balise highway)` : "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)"}</p>}
+    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{remplirGabarit("{n} {n|couche linéaire écartée : non qualifiée|couches linéaires écartées : non qualifiées} comme voirie (balise highway)", { n: String(liste.ecartees) }, "fr")}</p>}
     {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
     {liste && liste.liste.length === 1 && <div>Couche<span translate="no">{liste.liste[0]!.titre}</span></div>}
     {liste && liste.liste.length > 1 && <label>Couche

@@ -73,8 +73,8 @@ try {
   const texteEssai = (await essai.textContent()) ?? "";
   const refus = (await section.locator("[data-admin-classifications-refus]").textContent()) ?? "";
   const codesRanges = async () => Number((await sql.query("SELECT count(*)::int AS n FROM sandbox_classification_codes c JOIN sandbox_classification_tables t ON t.id = c.table_id WHERE t.nom = $1", [TABLE])).rows[0].n);
-  check("essai : 4 codes lus, 3 niveaux, rien n'est écrit", texteEssai.includes("4 code(s) lu(s), 3 niveau(x)") && (await codesRanges()) === 0, texteEssai);
-  check("essai : 2 lignes refusées avec leur motif", refus.includes("2 ligne(s) refusée(s)") && refus.includes("ligne 6 « X 9.1 » : parent inconnu") && refus.includes("ligne 7 « B 2 » : code en double"), refus);
+  check("essai : 4 codes lus, 3 niveaux, rien n'est écrit", texteEssai.includes("4 codes lus, 3 niveaux") && (await codesRanges()) === 0, texteEssai);
+  check("essai : 2 lignes refusées avec leur motif", refus.includes("2 lignes refusées") && refus.includes("ligne 6 « X 9.1 » : parent inconnu") && refus.includes("ligne 7 « B 2 » : code en double"), refus);
   await page.screenshot({ path: `${OUT}/1-administration-essai.png` });
   await section.locator("[data-admin-classifications-ranger]").click();
   await section.locator("[data-admin-classifications-range]").waitFor();
@@ -238,7 +238,7 @@ try {
   const exp = page.locator("[data-planche-ifc]");
   await exp.waitFor();
   const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
-  check("IFC structuré : IfcClassification 1 table, 3 objets codés", classes.includes("IfcClassification1 table(s), 3 objet(s) codé(s) (IfcClassificationReference)"), classes);
+  check("IFC structuré : IfcClassification 1 table, 3 objets codés", classes.includes("IfcClassification1 table, 3 objets codés (IfcClassificationReference)"), classes);
   await deuxTemps("Shift+U");
   for (let i = 0; i < 100 && telechargements.length < 1; i++) await page.waitForTimeout(100);
   const ifc = telechargements.length ? readFileSync(await telechargements.shift().path()) : null;
@@ -249,7 +249,7 @@ try {
   const rels = texte.split("\n").filter((l) => l.includes("IFCRELASSOCIATESCLASSIFICATION"));
   check("Maj+U : un IfcRelAssociatesClassification par composant (Poteau ×2, Bloc)", rels.length === 2 && rels.some((l) => /\(#\d+,#\d+\),#\d+\);$/.test(l)), rels.join(" | "));
   const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
-  check("relu à l'identique, 3 codes de classification", relu.includes("Relu à l'identique") && relu.includes("3 code(s) de classification"), relu);
+  check("relu à l'identique, 3 codes de classification", relu.includes("Relu à l'identique") && relu.includes("3 codes de classification"), relu);
   await page.screenshot({ path: `${OUT}/6-ifc.png` });
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } finally {

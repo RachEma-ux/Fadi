@@ -4,8 +4,7 @@
  * `decompteDessin` compte de même tout le document, pour l'en-tête des propriétés. Pur.
  */
 import type { StudioDocument, StudioMesh3d } from "@parcours/atelier-model";
-
-const accord = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
+import { accord } from "@parcours/core-geometry/accord";
 
 type Nature = readonly [nombre: number, un: string, plusieurs: string];
 const phrases = (natures: readonly Nature[]): string[] => natures.filter(([n]) => n > 0).map(([n, un, plusieurs]) => accord(n, un, plusieurs));

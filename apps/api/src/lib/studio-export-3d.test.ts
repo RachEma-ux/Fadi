@@ -59,7 +59,7 @@ describe("E.6-04 — export STEP de Studio par le serveur (noyau exact)", () => 
     const r = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
     const d = applyStudioCommands(newStudioDocument("vides"), [{ toolId: "studio.structure.element", params: { id: "d1", type: "slab", contour: r(0, 0, 6, 5), thickness: 0.2, base: 0, holes: [r(1, 1, 2, 3), r(4, 1, 5, 2)] } } as StudioCommand]);
     const step = (await exportStudioStep(d, "2026-12-22T08:00:00", "vides.step"))!;
-    expect(step).toMatch(/FILE_DESCRIPTION\(\('dalle d1 : une seule dalle, ecrite en \d+ prismes juxtaposes de sa surface nette \(2 vide\(s\) deduit\(s\)\), volume net exact'\),'2;1'\)/);
+    expect(step).toMatch(/FILE_DESCRIPTION\(\('dalle d1 : une seule dalle, ecrite en \d+ prismes juxtaposes de sa surface nette \(2 vides deduits\), volume net exact'\),'2;1'\)/);
     const lues = (await MoteurExact.charger()).lireStepPieces(step);
     expect(lues.map((p) => p.nom)).toEqual(["d1"]);
     expect(lues[0]!.volume).toBeCloseTo((30 - 2 - 1) * 0.2, 6);

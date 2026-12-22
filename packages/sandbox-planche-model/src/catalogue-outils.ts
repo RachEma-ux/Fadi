@@ -8,6 +8,8 @@
  *   française fidèle ; une consigne non relevée vaut `null` ;
  * - `statutReleve` : `observe` (vu en direct), `instructor` (texte du panneau Instructor, non éprouvé),
  *   `non-verifie` (documentation seule, ou rien de relevé) ;
+ * - `libelleSketchUp` est le nom anglais affiché : celui relevé, ou, pour un outil propre à Fadi (`fadi`), le mot du
+ *   catalogue anglais de l'interface ; jamais « — », vide ni une marque ;
  * - les modificateurs portent leur propre statut ; `mode` vaut `null` quand la façon d'agir (bascule ou
  *   maintien) n'a pas été constatée ; `appui` désigne une touche qui agit une fois par pression (Ctrl +/-) ;
  * - `raccourci` est le raccourci Web par défaut relevé, en notation canonique française (`Maj+Espace`,
@@ -726,7 +728,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "courbe-bezier",
     libelle: "Courbe de Bézier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Bézier Curve",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -750,7 +752,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "courbe-points",
     libelle: "Courbe par points",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Curve through Points",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -774,7 +776,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "modifier-courbe",
     libelle: "Modifier la courbe",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Edit Curve",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -852,7 +854,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "baie",
     libelle: "Baie",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Opening",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -867,7 +869,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "dalle",
     libelle: "Dalle",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Slab",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -942,7 +944,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "copier-chemin",
     libelle: "Copier le long d'un chemin",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Copy along a Path",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -957,7 +959,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "projeter-face",
     libelle: "Projeter sur une face",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Project onto a Face",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -972,7 +974,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "deformer",
     libelle: "Déformer",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Deform",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -987,7 +989,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "plier",
     libelle: "Plier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Bend",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -1002,7 +1004,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "toiture",
     libelle: "Toiture",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Roof",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1020,7 +1022,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "escalier",
     libelle: "Escalier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Stair",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1038,7 +1040,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "garde-corps",
     libelle: "Garde-corps",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Guardrail",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1057,7 +1059,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "rampe",
     libelle: "Rampe",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Ramp",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1075,7 +1077,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "menuiserie",
     libelle: "Menuiserie",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Window or Door",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1090,7 +1092,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "sol-plinthes",
     libelle: "Sol et plinthes",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Floor and Skirting",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1105,7 +1107,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "appareil-electrique",
     libelle: "Poser un appareil électrique",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Place an Electrical Device",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1122,7 +1124,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "tracer-cables",
     libelle: "Tracer les câbles",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Draw Cables",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1139,7 +1141,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "panneaux-solaires",
     libelle: "Panneaux solaires",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Solar Panels",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1156,7 +1158,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "reserve",
     libelle: "Réserve",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Snag",
     famille: "annotation",
     raccourci: null,
     emplacement: "grille",
@@ -1171,7 +1173,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "calage",
     libelle: "Calage",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Registration",
     famille: "annotation",
     raccourci: null,
     emplacement: "grille",
@@ -1273,7 +1275,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "panneau",
     libelle: "Panneau",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Panel",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1291,7 +1293,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "caisson", libelle: "Caisson", libelleSketchUp: "—", famille: "dessin",
+    id: "caisson", libelle: "Caisson", libelleSketchUp: "Cabinet", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [
       e("Click the cabinet origin in the view.", "Cliquez l’origine du caisson dans la vue.", "Width; height; depth; thickness", "Largeur ; hauteur ; profondeur ; épaisseur", "longueur"),
@@ -1302,7 +1304,7 @@ export const OUTILS: readonly Outil[] = [
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
   },
   {
-    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "—", famille: "dessin",
+    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "Box to Cabinet", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [
       e("Click the vertical front face of an orthogonal box.", "Cliquez la face avant verticale d’une boîte orthogonale.", null, null, "aucune"),
@@ -1314,7 +1316,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "—", famille: "dessin",
+    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "Fronts and Drawers", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Target the unit in the view, then confirm.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1322,7 +1324,7 @@ export const OUTILS: readonly Outil[] = [
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
   },
   {
-    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "—", famille: "dessin",
+    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "Run and Recess", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Click the two ends of the run.", "Cliquez les deux bornes du linéaire.", "Run length", "Longueur du linéaire", "longueur")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1331,7 +1333,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "—", famille: "dessin",
+    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "Hardware and Drilling", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Target the top face of the board to drill.", "Visez la face supérieure du panneau à percer.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1340,7 +1342,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "—", famille: "dessin",
+    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "Timber Roof Framing", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Select a roof, then preview its timber framing.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],

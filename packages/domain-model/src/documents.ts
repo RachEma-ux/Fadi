@@ -10,6 +10,7 @@
 import type { DesignAnalysis } from "./design-review.js";
 import type { DocumentFreshness } from "./entities.js";
 import { NON_EVALUE } from "./programme.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const DOCUMENTS_VERSION = "1.0.0";
 
@@ -42,7 +43,7 @@ export function surfacesCsv(r: DesignAnalysis): string {
       "TOTAL NIVEAU",
       f.id,
       num(rooms.reduce((n, x) => n + x.area, 0)),
-      `${rooms.length} zone(s)`,
+      accord(rooms.length, "zone"),
       "",
       `dalle brute ${num(f.gross)} m²`,
       `dalle nette ${num(f.slabNet)} m²`,
@@ -55,7 +56,7 @@ export function surfacesCsv(r: DesignAnalysis): string {
     "",
     "",
     num(r.facts.roomArea),
-    `${r.facts.roomCount} zone(s)`,
+    accord(r.facts.roomCount, "zone"),
     "",
     `dalles brutes ${num(r.facts.gross)} m²`,
     `dalles nettes ${num(r.facts.net)} m²`,

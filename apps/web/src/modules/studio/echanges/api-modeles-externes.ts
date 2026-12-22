@@ -4,6 +4,7 @@
  * lève `ErreurModeleExterne` avec le message du serveur. Pur : ni React ni DOM.
  */
 import type { StudioComparaisonModeleExterne, StudioIfcRapport, StudioStatutModeleExterne, StudioTransformationDeclaree, StudioUniteDeclaree } from "@parcours/atelier-model";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export interface EvenementModele { seq: number; action: "recevoir" | "comparer" | "accepter" | "refuser"; par: string; parEmail: string | null; revisionId: string | null; motif: string | null; le: string }
 export interface ModeleExterneLu {
@@ -25,7 +26,7 @@ export interface ReceptionModele {
 }
 
 export class ErreurModeleExterne extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string) { super(texteLisible(message)); }
 }
 
 async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {

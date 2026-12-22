@@ -120,7 +120,7 @@ await page.keyboard.press("Shift+Z");
 await page.waitForTimeout(400);
 const texte = async (sel) => ((await vueSolide.locator(sel).first().textContent()) ?? "").trim();
 check("Maj+I, O ouvre « Réparer un solide ouvert » sur le groupe sélectionné", (await texte("[data-planche-solide-objet]")).endsWith("(groupe)") && (await page.evaluate(() => window.fadiPlanche.panneau())) === "controle");
-check("diagnostic : 1 trou · 4 arêtes, 1 arête isolée, rien d'autre", (await texte("[data-planche-solide-compte='trous']")) === "1 trou(s) · 4 arêtes" && (await texte("[data-planche-solide-compte='isolees']")) === "1" && (await texte("[data-planche-solide-compte='souder']")) === "0" && (await texte("[data-planche-solide-compte='multiples']")) === "0", [await texte("[data-planche-solide-compte='trous']"), await texte("[data-planche-solide-compte='isolees']"), await texte("[data-planche-solide-compte='retournees']")].join(" | "));
+check("diagnostic : 1 trou · 4 arêtes, 1 arête isolée, rien d'autre", (await texte("[data-planche-solide-compte='trous']")) === "1 trou · 4 arêtes" && (await texte("[data-planche-solide-compte='isolees']")) === "1" && (await texte("[data-planche-solide-compte='souder']")) === "0" && (await texte("[data-planche-solide-compte='multiples']")) === "0", [await texte("[data-planche-solide-compte='trous']"), await texte("[data-planche-solide-compte='isolees']"), await texte("[data-planche-solide-compte='retournees']")].join(" | "));
 check("toutes les cases cochées par défaut", (await vueSolide.locator("[data-planche-solide-case]:checked").count()) === 5);
 check("« Après réparation : solide fermé »", (await vueSolide.locator("[data-planche-solide-apres]").getAttribute("data-planche-solide-apres")) === "ferme" && (await texte("[data-planche-solide-apres]")) === "solide fermé");
 const surlignes = await page.evaluate(() => window.fadiPlanche.defautsSolide());
@@ -133,9 +133,9 @@ await panneau.screenshot({ path: `${OUT}/1-diagnostic-panneau.png` });
 await vueSolide.locator("[data-planche-solide-case='trous']").uncheck();
 await page.waitForFunction(() => document.querySelector("[data-planche-solide-apres]")?.getAttribute("data-planche-solide-apres") === "ouvert");
 const reste = await texte("[data-planche-solide-apres]");
-check("case « Boucher les trous » décochée : « reste ouvert : 4 arête(s) de bord »", reste === "reste ouvert : 4 arête(s) de bord", reste);
+check("case « Boucher les trous » décochée : « reste ouvert : 4 arêtes de bord »", reste === "reste ouvert : 4 arêtes de bord", reste);
 const reparer = vueSolide.locator("[data-planche-commande='reparer-solide']").first();
-check("« Réparer le solide (une annulation) » grisé, refus expliqué", (await reparer.isDisabled()) && (await texte("[data-planche-solide-aide]")) === "Réparation refusée : 4 arête(s) de bord. Rien n'est modifié.", await texte("[data-planche-solide-aide]"));
+check("« Réparer le solide (une annulation) » grisé, refus expliqué", (await reparer.isDisabled()) && (await texte("[data-planche-solide-aide]")) === "Réparation refusée : 4 arêtes de bord. Rien n'est modifié.", await texte("[data-planche-solide-aide]"));
 await panneau.screenshot({ path: `${OUT}/2-refus-panneau.png` });
 
 // --- Réparer en un pas ------------------------------------------------------------------------------------------------------
@@ -153,14 +153,14 @@ const repare = await page.evaluate((g) => {
 }, groupe);
 check("réparé en un pas : 6 faces, 12 arêtes, solide fermé", repare.faces === 6 && repare.aretes === 12, JSON.stringify(repare));
 check("le relevé ne compte plus d'objet non solide", (await vueSolide.locator("[data-planche-controle-solides]").getAttribute("data-planche-controle-solides")) === "0");
-check("note de réparation", ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").startsWith("Solide réparé : 0 soudure(s), 1 trou(s) bouché(s)"), (await panneau.locator("[data-planche-controle-note]").textContent()) ?? "");
+check("note de réparation", ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").startsWith("Solide réparé : 0 soudure, 1 trou bouché"), (await panneau.locator("[data-planche-controle-note]").textContent()) ?? "");
 await page.screenshot({ path: `${OUT}/3-repare.png` });
 await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForFunction((p) => window.fadiPlanche.pas() === p, pas1);
 await page.evaluate((g) => window.fadiPlanche.choisir([g]), groupe);
 await page.waitForFunction(() => document.querySelector("[data-planche-solide-diagnostic]")?.getAttribute("data-planche-solide-diagnostic") === "ouvert");
-check("Ctrl+Z revient en un pas au groupe ouvert", (await texte("[data-planche-solide-compte='trous']")) === "1 trou(s) · 4 arêtes");
+check("Ctrl+Z revient en un pas au groupe ouvert", (await texte("[data-planche-solide-compte='trous']")) === "1 trou · 4 arêtes");
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

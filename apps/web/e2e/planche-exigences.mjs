@@ -69,8 +69,8 @@ try {
   const texteEssai = (await essai.textContent()) ?? "";
   const refus = (await section.locator("[data-admin-exigences-refus]").textContent()) ?? "";
   const ranges = async () => Number((await sql.query("SELECT count(*)::int AS n FROM sandbox_exigences_ensembles WHERE nom = $1", [ENSEMBLE])).rows[0].n);
-  check("essai : 2 exigences sur 1 classe, rien n'est écrit", texteEssai.includes("2 exigence(s) lue(s) sur 1 classe(s)") && (await ranges()) === 0, texteEssai);
-  check("essai : ligne 4 refusée, classe IFC inconnue", refus.includes("1 ligne(s) refusée(s)") && refus.includes("ligne 4 « IfcFoo » : classe IFC inconnue"), refus);
+  check("essai : 2 exigences sur 1 classe, rien n'est écrit", texteEssai.includes("2 exigences lues sur 1 classe") && (await ranges()) === 0, texteEssai);
+  check("essai : ligne 4 refusée, classe IFC inconnue", refus.includes("1 ligne refusée") && refus.includes("ligne 4 « IfcFoo » : classe IFC inconnue"), refus);
   await page.screenshot({ path: `${OUT}/1-administration-essai.png` });
   await section.locator("[data-admin-exigences-ranger]").click();
   await section.locator("[data-admin-exigences-range]").waitFor();
@@ -184,12 +184,12 @@ try {
   const choix = sx.locator("[data-planche-exigences-ensemble]");
   await page.waitForFunction(() => document.querySelectorAll("[data-planche-exigences-ensemble] option").length >= 2);
   const options = await choix.locator("option").allTextContents();
-  check("ensembles proposés : « aucune exigence (page d'administration) » puis l'ensemble rangé", options[0] === "aucune exigence (page d'administration)" && options.includes(`${ENSEMBLE} 2026 (2 exigence(s))`), options.join(" | "));
+  check("ensembles proposés : « aucune exigence (page d'administration) » puis l'ensemble rangé", options[0] === "aucune exigence (page d'administration)" && options.includes(`${ENSEMBLE} 2026 (2 exigences)`), options.join(" | "));
   const compte = async () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-planche-exigences-compte]")].map((e) => [e.getAttribute("data-planche-exigences-compte"), Number(e.textContent)])));
   const sans = await compte();
   check("sans ensemble : seuls les objets génériques sont comptés (Bloc)", JSON.stringify(sans) === JSON.stringify({ generiques: 1, code: 0, propriete: 0, "non-evaluee": 0 }), JSON.stringify(sans));
   const pas0 = await pas();
-  await choix.selectOption({ label: `${ENSEMBLE} 2026 (2 exigence(s))` });
+  await choix.selectOption({ label: `${ENSEMBLE} 2026 (2 exigences)` });
   await page.waitForFunction(() => !!window.fadiPlanche.modele().annotations?.exigencesBim);
   const copie = await page.evaluate(() => window.fadiPlanche.modele().annotations.exigencesBim);
   check("ensemble copié dans la Planche (nom, édition, source, exigences), en un pas", copie.nom === ENSEMBLE && copie.edition === "2026" && copie.source === "Fichier de recette" && copie.exigences.length === 2 && (await pas()) === pas0 + 1, JSON.stringify(copie));
@@ -197,7 +197,7 @@ try {
   const avec = await compte();
   check("quatre rubriques : 1 générique, 1 code absent, 1 propriété absente, 0 non évaluée", JSON.stringify(avec) === JSON.stringify({ generiques: 1, code: 1, propriete: 1, "non-evaluee": 0 }), JSON.stringify(avec));
   const position = (await sx.locator("[data-planche-exigences-position]").textContent()) ?? "";
-  check("3 écarts sur 2 objets", position.includes("3 écart(s) sur 2 objet(s)"), position);
+  check("3 écarts sur 2 objets", position.includes("3 écarts sur 2 objets"), position);
   const modeleAvant = JSON.stringify(await modele());
   await sx.locator("[data-planche-exigences-suivant]").click();
   await sx.locator("[data-planche-exigences-point]").waitFor();
@@ -232,7 +232,7 @@ try {
   await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
   const constat = exp.locator("[data-planche-ifc-constat='exigences']");
   const texteConstat = (await constat.textContent()) ?? "";
-  check("constat : Exigences BIM (ensemble) 3 écarts sur 2 objets, détail dans Contrôle", texteConstat.includes(`Exigences BIM (${ENSEMBLE} 2026) : 3 écart(s) sur 2 objet(s) ; détail dans Contrôle (Maj+I, X)`) && ((await constat.getAttribute("class")) ?? "").includes("est-attention"), texteConstat);
+  check("constat : Exigences BIM (ensemble) 3 écarts sur 2 objets, détail dans Contrôle", texteConstat.includes(`Exigences BIM (${ENSEMBLE} 2026) : 3 écarts sur 2 objets ; détail dans Contrôle (Maj+I, X)`) && ((await constat.getAttribute("class")) ?? "").includes("est-attention"), texteConstat);
   check("export possible", await exp.locator("[data-planche-commande='exporter-ifc']").isEnabled());
   await page.screenshot({ path: `${OUT}/4-ifc.png` });
   await deuxTemps("Shift+U");

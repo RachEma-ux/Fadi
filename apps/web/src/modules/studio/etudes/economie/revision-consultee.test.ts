@@ -158,7 +158,7 @@ describe("Studio 06 · accords des nombres, sans « (s) »", () => {
     expect(resumeScenarios({ ...ancienne, scenarios: [] }, "fr")).toBe("0 scénario · 0 poste");
     expect(resumeScenarios({ ...ancienne, scenarios: [] }, "en")).toBe("0 scenarios · 0 items");
     expect(resumeSources([source("a", false), source("b", false)], "fr")).toBe("2 sources · 2 indisponibles aujourd’hui");
-    expect(accorder(TEXTES_CHIFFRES_STUDIO06.fr.postesValorises, 2, "fr")).toBe("2 postes valorisés");
+    expect(accorder({ une: TEXTES_CHIFFRES_STUDIO06.fr.posteValorise, n: TEXTES_CHIFFRES_STUDIO06.fr.postesValorises }, 2, "fr")).toBe("2 postes valorisés");
     expect(accorder(TEXTES_REVISION_STUDIO06.en.inchanges, 1, "en")).toBe("1 unchanged item");
     const textes = JSON.stringify([TEXTES_REVISION_STUDIO06, TEXTES_CHIFFRES_STUDIO06]);
     expect(textes).not.toContain("(s)");

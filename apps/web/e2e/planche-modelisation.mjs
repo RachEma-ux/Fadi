@@ -340,7 +340,7 @@ await champ("data-planche-l8-ecart", "3");
 await racine.locator("[data-planche-l8-par]").selectOption("balise");
 await deuxTemps("Shift+Digit2");
 // Tous les objets portent la même balise : un seul groupe : rien n'est levé ; l'affichage passe en lecture seule.
-check("Ctrl+Maj+Espace, Maj+2 : axonométrie éclatée par balise (un groupe), le modèle ne bouge pas", JSON.stringify(await modele()) === avant && /1 groupe\(s\), écart 3 m/.test(await note()), await note());
+check("Ctrl+Maj+Espace, Maj+2 : axonométrie éclatée par balise (un groupe), le modèle ne bouge pas", JSON.stringify(await modele()) === avant && /1 groupe, écart 3 m/.test(await note()), await note());
 await choisir(Object.keys((await modele()).racine.occurrences));
 await vue.focus();
 await page.keyboard.press("Delete");

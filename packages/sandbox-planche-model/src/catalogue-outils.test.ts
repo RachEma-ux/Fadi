@@ -35,6 +35,44 @@ describe("intégrité du catalogue des outils", () => {
     }
   });
 
+  // Noms qui s'écrivent de même en anglais : chacun porte sa raison ; la liste ne garde aucune entrée inutile.
+  const MEMES_NOMS: Readonly<Record<string, string>> = {
+    lasso: "Même mot dans les deux langues",
+    rectangle: "Même mot dans les deux langues",
+    arc: "Même mot dans les deux langues",
+    profile: "Même mot, à l'accent près : Profilé, Profile",
+    union: "Même mot dans les deux langues",
+    axes: "Même mot dans les deux langues (pluriel anglais de axis)",
+    zoom: "Même mot dans les deux langues",
+    "entrepot-3d": "Nom propre de la bibliothèque en ligne, non traduit",
+    styles: "Même mot dans les deux langues",
+    scenes: "Même mot, à l'accent près : Scènes, Scenes",
+  };
+  it("chaque outil et chaque panneau a un nom anglais : ni « — », ni vide, ni le nom français sans raison écrite", () => {
+    const fautes: string[] = [];
+    for (const x of [...OUTILS, ...PANNEAUX]) {
+      const en = x.libelleSketchUp.trim();
+      if (!/[A-Za-z0-9]/.test(en)) fautes.push(`${x.id} : « ${x.libelleSketchUp} »`);
+      if ((normaliserTexte(en) === normaliserTexte(x.libelle)) !== (x.id in MEMES_NOMS)) fautes.push(`${x.id} : « ${en} » / « ${x.libelle} »`);
+    }
+    expect(fautes).toEqual([]);
+    for (const [id, raison] of Object.entries(MEMES_NOMS)) {
+      expect(raison.length, id).toBeGreaterThan(10);
+      expect(outilParId(id) ?? panneauParId(id), id).not.toBeNull();
+    }
+  });
+
+  it("la recherche trouve chaque outil par son nom anglais entier, en tête ou à égalité de nom", () => {
+    for (const o of OUTILS) {
+      const trouves = rechercherOutil(o.libelleSketchUp);
+      expect(trouves.map((x) => x.id), o.id).toContain(o.id);
+      expect([trouves[0]!.libelle, trouves[0]!.libelleSketchUp].map(normaliserTexte), o.id).toContain(normaliserTexte(o.libelleSketchUp));
+    }
+    for (const [mot, id] of [["bezier", "courbe-bezier"], ["opening", "baie"], ["slab", "dalle"], ["stair", "escalier"], ["guardrail", "garde-corps"], ["snag", "reserve"], ["cables", "tracer-cables"]] as const) {
+      expect(rechercherOutil(mot)[0]?.id, mot).toBe(id);
+    }
+  });
+
   it("un outil observé a au moins une consigne relevée, traduite et originale ensemble", () => {
     for (const o of OUTILS) {
       if (o.statutReleve === "observe" && o.id !== "zoom-etendu") {

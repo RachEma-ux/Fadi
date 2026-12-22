@@ -158,7 +158,7 @@ try {
     assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
     // « Canaux d'eau » n'est pas proposée comme voirie : écartée et comptée, jamais supposée.
     assert.equal(await panneau.locator("[data-c3-ecartees]").getAttribute("data-c3-ecartees"), "1");
-    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)" : "1 line layer set aside: not qualified as streets (highway tag)");
+    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)" : "1 line layer set aside: not qualified as a street (highway tag)");
     assert.equal(await panneau.getByText("Canaux d'eau").count(), 0);
     // Une seule couche : son titre s'affiche quand même, non traduit.
     assert.ok(await panneau.locator("div", { hasText: fr ? "Couche" : "Layer" }).filter({ hasText: "Voirie d'essai" }).count() > 0);

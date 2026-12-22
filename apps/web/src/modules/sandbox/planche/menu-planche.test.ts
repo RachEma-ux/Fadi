@@ -65,9 +65,9 @@ describe("page Informations (style Excel)", () => {
     expect(lignesInspection(stats()).at(-1)).toContain("Aucun problème");
     const l = lignesInspection(stats({ annotations: 4, aretesLibres: 2, nonEtanches: 1 }));
     expect(l).toHaveLength(4);
-    expect(l.join(" ")).toContain("4 annotation(s)");
-    expect(l.join(" ")).toContain("2 arête(s) libre(s)");
-    expect(l.join(" ")).toContain("1 objet(s) non étanche(s)");
+    expect(l.join(" ")).toContain("4 annotations");
+    expect(l.join(" ")).toContain("2 arêtes libres");
+    expect(l.join(" ")).toContain("1 objet non étanche");
   });
   it("taille lisible", () => {
     expect(formaterTaille(512, "fr")).toBe("512 o");

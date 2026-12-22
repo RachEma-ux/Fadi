@@ -16,6 +16,7 @@
  */
 import { JoinType, OcctKernel, type LabelTag, type ShapeHandle } from "occt-wasm";
 import { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export type { UniteSourceStep } from "./step-unite.js";
 
@@ -318,7 +319,7 @@ export function validerOperation(brut: unknown): OperationExacte {
       // Fermé : chaque arête portée par exactement deux triangles (sinon le solide n'enferme rien).
       const aretes = new Map<string, number>();
       for (const [a, b, c] of triangles) for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = u! < v! ? `${u}|${v}` : `${v}|${u}`; aretes.set(k, (aretes.get(k) ?? 0) + 1); }
-      for (const [k, n] of aretes) if (n !== 2) throw new ErreurExacte("triangles", `polyèdre non fermé (arête ${k} portée par ${n} triangle(s))`);
+      for (const [k, n] of aretes) if (n !== 2) throw new ErreurExacte("triangles", `polyèdre non fermé (arête ${k} portée par ${accord(n, "triangle")})`);
       return { type: "polyedre", sommets, triangles };
     }
     case "patch": {
@@ -589,7 +590,7 @@ export class MoteurExact {
           const tout = garder(k.importStep(op.step));
           const sols = k.getSubShapes(tout, "solid");
           if (op.solide !== undefined) {
-            if (op.solide >= sols.length) throw new ErreurExacte("solide", `rang ${op.solide} hors du fichier (${sols.length} solide(s))`);
+            if (op.solide >= sols.length) throw new ErreurExacte("solide", `rang ${op.solide} hors du fichier (${accord(sols.length, "solide")})`);
             forme = garder(sols[op.solide]!);
           } else if (sols.length > 1) throw new ErreurExacte("solide", `${sols.length} solides dans le fichier : importez-les un par un (champ « solide »)`);
           else forme = tout;

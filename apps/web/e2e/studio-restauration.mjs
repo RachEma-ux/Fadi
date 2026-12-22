@@ -344,7 +344,7 @@ try {
       imp4.status === 201 && imp4.body.projects[0].studio?.trust === 'verifiee' && imp4.body.projects[0].studio.restored === true
       && ex4?.courante?.version === 2 && ex4.courante.exigences?.[0]?.origine?.reference === 'Partenaire R-14' && ex4.courante.exigences[0].origine.acceptation === undefined
       && dbSets4.length === 2 && dbSets4.every((x) => !x.r.includes('"acceptation"') && !x.r.includes(restorerB))
-      && w4.some((w) => /Exigences : 1 acceptation de référence partenaire non reprise /.test(w) && w.includes(accounts.tiers.email) && /acceptées à nouveau/.test(w)),
+      && w4.some((w) => w.startsWith('Exigences : 1 acceptation de référence partenaire non reprise (acceptant absent de cette base : ') && w.includes(accounts.tiers.email) && /acceptées à nouveau/.test(w)),
       short({ status: imp4.status, warnings: w4, courante: ex4?.courante }));
     const ctl4 = await ownerB('POST', `/projects/${p4B}/studio/studies/${s4}/variants/${study4.body?.variant?.id}/controles`, {});
     check('B (signée) : la référence non acceptée n\'est pas utilisée par un nouveau contrôle', ctl4.status === 201 && ctl4.body.resultat?.ecarts?.[0]?.statut === 'non-utilisee', short(ctl4.body));

@@ -43,6 +43,7 @@ import { libelleTouche, outilDeTouche, raccourciDe } from "./raccourcis";
 import { cadrerNiveau, Plan2D } from "./plan2d/Plan2D";
 import "./atelier-nouveau.css";
 import { ChoixLangue } from "../../../components/ChoixLangue";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 // three.js n'est chargé qu'à la première ouverture de la vue 3D.
 const Vue3D = lazy(() => import("./vue3d/Vue3D").then((m) => ({ default: m.Vue3D })));
@@ -207,7 +208,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             etatUi.set({ aide: "" });
             navigate(`/projets/${copie.id}${location.search}`, { state: { notice: "Copie de travail créée automatiquement · exemple original conservé." } });
           } catch (err) {
-            setErreur(err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err));
+            setErreur(err instanceof ErreurCommande ? texteLisible(`${label} refusé : ${err.message}`) : err instanceof Error ? err.message : String(err));
           } finally {
             copieEnCours.current = null;
           }
@@ -220,7 +221,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         if (selectionnerCrees && crees.length) etatUi.selectionner(crees);
         if (effets.referencesAReparer.length) etatUi.set({ aide: `${accord(effets.referencesAReparer.length, "référence à réparer", "références à réparer")} : voir le panneau des modifications.` });
       } catch (err) {
-        const message = err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err);
+        const message = err instanceof ErreurCommande ? texteLisible(`${label} refusé : ${err.message}`) : err instanceof Error ? err.message : String(err);
         setErreur(message);
       }
     },
@@ -731,7 +732,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               : !reachable
                 ? `Serveur injoignable : les modifications sont enregistrées localement (${enAttente})`
                 : lotsEnDifficulte
-                  ? `${lotsEnDifficulte} lot(s) à traiter`
+                  ? accord(lotsEnDifficulte, "lot à traiter", "lots à traiter")
                   : enAttente
                     ? accord(enAttente, "modification en attente", "modifications en attente")
                     : inst.horsLigne

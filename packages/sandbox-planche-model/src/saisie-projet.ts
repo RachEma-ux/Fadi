@@ -15,6 +15,7 @@ import { type ParametreProjet, type ReglagesPlanche, type UniteSaisie, REGLAGES_
 import { type Id, type Modele, type Resultat, copier, deplacer, mettreAEchelle, modifierAnnotations } from "./geometrie-libre.js";
 import type { UniteLongueur } from "./saisie-vcb.js";
 import { type Vec3, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 const reglages = (m: Modele): ReglagesPlanche => m.annotations?.reglages ?? REGLAGES_DEFAUT;
 
@@ -83,7 +84,7 @@ export function changerUnite(m: Modele, unite: UniteSaisie): Resultat & { contro
   const apres = valeursStockees(r.modele);
   let ecarts = Math.abs(avant.length - apres.length);
   for (let i = 0; i < Math.min(avant.length, apres.length); i++) if (avant[i] !== apres[i]) ecarts++;
-  if (ecarts > 0) throw new RangeError(`Changement d'unité refusé : ${ecarts} valeur(s) stockée(s) auraient changé.`);
+  if (ecarts > 0) throw new RangeError(`Changement d'unité refusé : ${accord(ecarts, "valeur stockée aurait changé.", "valeurs stockées auraient changé.")}`);
   return { modele: r.modele, rapport: r.rapport, controle: { valeurs: avant.length, ecarts } };
 }
 

@@ -39,7 +39,7 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
   if (classe === "noyau:ascenseur") throw new ErreurCommande("precondition", "classe", "Utiliser la commande dédiée du noyau d’ascenseur.");
   const description = CLASSES[classe];
   // Ontologie activable (P2-2, T01) : ses classes n'entrent dans le projet qu'une fois l'ontologie activée.
-  if (!ontologiesActives(etat).includes(description.ontologie)) throw new ErreurCommande("precondition", "classe", `${description.libelle} : ontologie « ${LIBELLES_ONTOLOGIE[description.ontologie]} » non activée dans ce projet (ontologie.activer)`);
+  if (!ontologiesActives(etat).includes(description.ontologie)) throw new ErreurCommande("precondition", "classe", `${description.libelle} : ontologie « ${LIBELLES_ONTOLOGIE[description.ontologie]} » non activée dans ce projet : activez-la d'abord`);
   const brut = (p["params"] as Brut | undefined) ?? p;
   // LOD-4b : la fonction d'un trou de dalle ne se déclare que par `escalier.tremie`, pas à la création.
   if (classe === "dalle" && "fonctionsTrous" in brut) throw new ErreurCommande("precondition", "params", "fonction des trous : déclarée par la trémie d'escalier seulement");
@@ -54,7 +54,7 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
     niveauId = hote.niveauId;
     calqueId = calqueId ?? hote.calqueId;
   } else if (description.parNiveau) {
-    if (niveauId === null) throw new ErreurCommande("invalide", "niveauId", "« niveauId » requis");
+    if (niveauId === null) throw new ErreurCommande("invalide", "niveauId", "choisissez un niveau");
     if (!etat.niveaux[niveauId]) throw new ErreurCommande("precondition", "niveauId", `niveau inconnu : ${niveauId}`);
   }
   const definitionId = lire.chaineOuNull(p, "definitionId");
@@ -158,7 +158,7 @@ export function supprimerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteC
   if (existant.classe === "mur") {
     const heberges = ouverturesDuMur(etat, id);
     if (heberges.length > 0) {
-      if (!lire.booleen(p, "avecHeberges", false)) throw new ErreurCommande("precondition", "id", `le mur ${id} héberge ${accord(heberges.length, "ouverture")} : indiquer avecHeberges = true pour tout supprimer`);
+      if (!lire.booleen(p, "avecHeberges", false)) throw new ErreurCommande("precondition", "id", `le mur ${id} héberge ${accord(heberges.length, "ouverture")} : ${heberges.length < 2 ? "supprimez-la" : "supprimez-les"} d'abord, ou avec lui`);
       for (const o of heberges) aSupprimer.add(o.id);
     }
   }

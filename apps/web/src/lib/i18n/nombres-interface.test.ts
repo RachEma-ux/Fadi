@@ -18,7 +18,6 @@ const RACINE = join(__dirname, "..", "..");
  * fichier corrigé doit en sortir.
  */
 const AILLEURS = "pris par un autre lot";
-const STUDIO06 = "Studio 06 (études), sections repliables en attente de fusion : repris après ; la plupart sous translate=\"no\"";
 const PILE = "pile des extensions, en attente de fusion : repris après";
 const PARAMETRE = "paramètre régional reçu de l'appelant ; tout appel qui transmet LOCALE est compté";
 const NON_TRADUIT = "affiché sous translate=\"no\" : LOCALE y donne le bon format, la traduction n'y passe pas";
@@ -36,14 +35,6 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/import/import-dxf-ui.ts": { n: 1, motif: PARAMETRE },
   "modules/studio/planche2d/geometrie-2d.ts": { n: 1, motif: PARAMETRE },
   "modules/studio/quantites/quantites-vue.ts": { n: 1, motif: PARAMETRE },
-  "modules/studio/etudes/economie/ComparaisonEtude.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/DemandeEtude.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/DiagnosticEtude.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/EstimationEtude.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/FluxEtude.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/ScenarioEconomique.tsx": { n: 1, motif: STUDIO06 },
-  "modules/studio/etudes/economie/revision-consultee.ts": { n: 2, motif: NON_TRADUIT },
-  "modules/studio/etudes/scenarios/ComparaisonScenarios.tsx": { n: 2, motif: STUDIO06 },
   "modules/sandbox/planche/planche-c3-urbanisme.tsx": { n: 1, motif: `${NON_TRADUIT} (règle et sa source ; nombreBloc)` },
   "modules/studio/analyse-sites/recit-raccord.tsx": { n: 1, motif: NON_TRADUIT },
   "modules/studio/exigences/PanneauExigences.tsx": { n: 2, motif: NON_TRADUIT },

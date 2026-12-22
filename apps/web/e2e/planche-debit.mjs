@@ -229,7 +229,7 @@ function aides(page) {
   const chemin = `${OUT}/debit.csv`;
   await telechargement.saveAs(chemin);
   const csv = readFileSync(chemin, "utf8");
-  check("Alt+Maj+X : CSV avec BOM et séparateur « ; », total 14 m", csv.startsWith("\uFEFF\"Repère(s)\";") && /"Total";"2 ligne\(s\)";4;;14;/.test(csv), csv.slice(0, 120));
+  check("Alt+Maj+X : CSV avec BOM et séparateur « ; », total 14 m", csv.startsWith("\uFEFF\"Repère(s)\";") && /"Total";"2 lignes";4;;14;/.test(csv), csv.slice(0, 120));
   check("aucune commande envoyée (brouillon local)", s.commandes.length === 0, String(s.commandes.length));
   check("aucune erreur JavaScript", s.erreurs.length === 0, s.erreurs.join(" | "));
   await ctx.close();

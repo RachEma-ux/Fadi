@@ -6,6 +6,7 @@
  * à revoir), la révision de saisie et, pour un ajustement à revoir, la valeur proposée (non retenue) ont leurs colonnes.
  * Un ajustement à revoir dont la cible n'existe plus a sa propre ligne. Pur : ni React, ni DOM.
  */
+import { accord } from "@parcours/atelier-model";
 import type { AjustementQuantiteEnregistre, QuantitesAjusteesEnregistrees, StudioLocalMesure, TotalAjusteEnregistre, ValeurAjusteeEnregistree } from "@parcours/atelier-model";
 import { CLASSE_LUE, codeClasse, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { nomObjet, type NomsObjets } from "../noms-objets";
@@ -80,8 +81,8 @@ function ligneValeur(c: CalqueExporte, o: CalqueExporte["objets"][number], nom: 
 function ligneTotal(calque: string, masque: string, objet: string, t: TotalAjusteEnregistre, d: SeparateurDecimal, remarque = ""): string[] {
   const n = (x: number | null | undefined) => (x === null ? NON_EVALUE : x === undefined ? "" : nombreCsv(x, d));
   const notes = [
-    t.nonEvalues ? `partiel : ${t.nonEvalues} non évalué(s)` : "", t.ajustes ? `${t.ajustes} ajusté(s)` : "",
-    t.ajustementsNonReportes ? `partiel : ${t.ajustementsNonReportes} ajustement(s) sur des valeurs non évaluées` : "", remarque,
+    t.nonEvalues ? `partiel : ${accord(t.nonEvalues, "non évalué", "non évalués")}` : "", t.ajustes ? accord(t.ajustes, "ajusté") : "",
+    t.ajustementsNonReportes ? `partiel : ${accord(t.ajustementsNonReportes, "ajustement")} sur des valeurs non évaluées` : "", remarque,
   ].filter(Boolean).join(", ");
   const { trace, suite } = colonnesAjustement(t.ajustementCalque, t.aRevoirCalque, t.ecart, n);
   const [motif = "", auteur = "", date = ""] = trace;

@@ -161,7 +161,7 @@ export const reducteursStructure: Record<string, Reducteur> = {
       const o = etat.objets[el];
       if (!o) throw new ErreurCommande("precondition", "elements", `objet inconnu : ${el}`);
       if (!(ELEMENTS_BETON as readonly string[]).includes(o.classe)) throw new ErreurCommande("precondition", "elements", `${el} (${o.classe}) : un coulage groupe des poutres, poteaux, plaques ou dalles`);
-      if (!estBetonDeclare(o)) throw new ErreurCommande("precondition", "elements", `${el} (${o.classe}) : matériau béton non déclaré (materiau = beton, ou propriété « materiau » pour un poteau ou une dalle)`);
+      if (!estBetonDeclare(o)) throw new ErreurCommande("precondition", "elements", `${el} (${o.classe}) : matériau béton non déclaré : choisissez le béton comme matériau`);
       for (const autre of Object.values(etat.objets) as OccurrenceQuelconque[]) {
         if (autre.classe === "coulage" && autre.id !== id && autre.params.elements.includes(el)) {
           const prev = objets[autre.id] as Occurrence<"coulage">;

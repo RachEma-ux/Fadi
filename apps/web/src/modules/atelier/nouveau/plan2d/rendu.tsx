@@ -4,7 +4,8 @@
  * dessinés ; la sélection et le survol sont des états d'affichage.
  */
 import { memo } from "react";
-import { anneauRetombee, architectureBloc, contoursArchitecture, facesMurRaccordees, traitsMenuiseriePlan, hoteOuverture, longueurAxeMur, polygoneMurCourbe, portionAxeMur, pointsPolyligne, contenuPlace, motifHachure, MOTIFS_HACHURE, battantPorte, centroide, symbolePorte, croisementsDuNiveau, extremitesCotation, facesMur, geometrieToiture, pointsArc, pointsSpline, polygoneMurRaccorde, segmentsTrame, separationsCouches, empriseTole, empriseEquipement, traceSegment, empriseTerrain, empriseSurfaceLibre, texteAnnotation, texteEtiquette, texteCotation, coupeNuage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
+import { anneauRetombee, architectureBloc, contoursArchitecture, facesMurRaccordees, traitsMenuiseriePlan, hoteOuverture, longueurAxeMur, polygoneMurCourbe, portionAxeMur, pointsPolyligne, contenuPlace, motifHachure, MOTIFS_HACHURE, battantPorte, centroide, symbolePorte, croisementsDuNiveau, extremitesCotation, facesMur, geometrieToiture, pointsArc, pointsSpline, polygoneMurRaccorde, segmentsTrame, separationsCouches, empriseTole, empriseEquipement, traceSegment, empriseTerrain, empriseSurfaceLibre, texteEtiquette, texteCotation, coupeNuage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
+import { texteAnnotationEcran } from "../../bus/texte-annotation";
 import { chemin, type Projecteur } from "./projecteur";
 
 export interface PropsObjet {
@@ -470,7 +471,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
       // Symbole de fabrication (P2-7) : texte dérivé encadré, flèche vers l'objet annoté.
       const p = pr.vers(o.params.position);
       const att = o.params.attache ? pr.vers(o.params.attache) : null;
-      const t = texteAnnotation(o.params);
+      const t = texteAnnotationEcran(o.params);
       const w = Math.max(24, t.length * 6.2);
       return (
         <g className={classes("obj-annotation-fabrication", selectionne, survole)} data-objet={o.id} data-type={o.params.type}>

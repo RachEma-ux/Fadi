@@ -315,8 +315,8 @@ await mesurer("glisser un mur d'un mètre → déplacement enregistré", async (
   await page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 10000 });
 });
 const apresDeplacement = await page.locator(".inspecteur .champ-lecture").first().textContent();
-await page.waitForFunction(() => document.querySelector(".mod-journal")?.textContent?.includes("Déplacer"), null, { timeout: 5000 }).catch(() => {});
-check("manipulation directe : le mur glissé a bougé et c'est enregistré", avantDeplacement !== apresDeplacement && (await page.locator(".mod-journal").textContent()).includes("Déplacer"), `${avantDeplacement} → ${apresDeplacement}`);
+await page.waitForFunction(() => document.querySelector(".mod-journal")?.textContent?.includes("déplacé"), null, { timeout: 5000 }).catch(() => {});
+check("manipulation directe : le mur glissé a bougé et c'est enregistré", avantDeplacement !== apresDeplacement && (await page.locator(".mod-journal").textContent()).includes("déplacé"), `${avantDeplacement} → ${apresDeplacement}`);
 // Annulation du déplacement : attendre qu'elle soit enregistrée (révision suivante) avant les exports, sinon un
 // export peut être produit à la révision d'avant l'annulation.
 const revAvantAnnuler = Number(((await page.locator(".barre-sync").textContent()) ?? "").match(/r(\d+)/)?.[1] ?? NaN);
