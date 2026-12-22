@@ -85,6 +85,33 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
   return r;
 }
 
+/**
+ * (LOD-V) Relie un trou par le pont le plus court qui ne croise ni le contour ni aucun trou et reste dans la matière.
+ * Plus lent que `relierTrou`, il sert quand celui-ci a mal rempli la face (sommet portant déjà un pont, deux ponts croisés).
+ */
+function relierTrouVisible(contour: number[], trou: number[], pts: readonly P2[], boucles: readonly (readonly number[])[]): number[] | null {
+  const p = (i: number) => pts[i] as P2;
+  const meme = (a: P2, b: P2) => a.x === b.x && a.y === b.y;
+  const dansAngle = (boucle: readonly number[], i: number, v: P2): boolean => {
+    const q = p(boucle[i] as number), prev = p(boucle[(i - 1 + boucle.length) % boucle.length] as number), next = p(boucle[(i + 1) % boucle.length] as number);
+    return aire2(prev, q, next) >= 0 ? aire2(q, v, prev) > 0 && aire2(v, q, next) > 0 : !(aire2(q, v, next) >= 0 && aire2(v, q, prev) >= 0);
+  };
+  const sur = (a: P2, b: P2, c: P2) => Math.min(a.x, b.x) <= c.x && c.x <= Math.max(a.x, b.x) && Math.min(a.y, b.y) <= c.y && c.y <= Math.max(a.y, b.y);
+  const croise = (a: P2, b: P2, c: P2, d: P2): boolean => {
+    const [s1, s2, s3, s4] = [aire2(a, b, c), aire2(a, b, d), aire2(c, d, a), aire2(c, d, b)];
+    if (s1 * s2 < 0 && s3 * s4 < 0) return true;
+    return ([[c, s1], [d, s2]] as const).some(([q, s]) => Math.abs(s) <= 1e-14 && sur(a, b, q) && !meme(q, a) && !meme(q, b));
+  };
+  const paires = contour.flatMap((c, i) => trou.map((t, j) => ({ i, j, d: Math.hypot(p(c).x - p(t).x, p(c).y - p(t).y) }))).sort((a, b) => a.d - b.d);
+  const pont = paires.find(({ i, j }) => {
+    const [a, b] = [p(contour[i] as number), p(trou[j] as number)];
+    return dansAngle(contour, i, b) && dansAngle(trou, j, a)
+      && ![contour, ...boucles].some((l) => l.some((k, n) => croise(a, b, p(k), p(l[(n + 1) % l.length] as number))));
+  });
+  if (!pont) return null;
+  return [...contour.slice(0, pont.i + 1), ...trou.map((_, k) => trou[(pont.j + k) % trou.length] as number), trou[pont.j] as number, ...contour.slice(pont.i)];
+}
+
 function signeContour(idx: readonly number[], pts: readonly P2[]): number {
   let s = 0;
   for (let i = 0; i < idx.length; i++) {
@@ -118,8 +145,25 @@ export function triangulerFace(exterieur: readonly Vec3[], trous: readonly (read
     return idx;
   });
   trousIdx.sort((a, b) => Math.max(...b.map((i) => (pts[i] as P2).x)) - Math.max(...a.map((i) => (pts[i] as P2).x)));
+  const depart = contour;
   for (const t of trousIdx) contour = relierTrou(contour, t, pts);
-  // Découpe en oreilles.
+  const premier = decouperEnOreilles(contour, pts, o);
+  if (!trousIdx.length) return premier;
+  // (LOD-V) Aire contrôlée : contour moins trous. Une face mal remplie est reprise avec des ponts vérifiés un par un.
+  const attendue = signeContour(depart, pts) + trousIdx.reduce((s, t) => s + signeContour(t, pts), 0);
+  const juste = (r: readonly number[]) => {
+    let s = 0;
+    for (let i = 0; i < r.length; i += 3) s += Math.abs(aire2(pts[r[i] as number] as P2, pts[r[i + 1] as number] as P2, pts[r[i + 2] as number] as P2));
+    return Math.abs(s - attendue) <= 1e-9 * Math.abs(attendue);
+  };
+  if (juste(premier)) return premier;
+  let repris: number[] | null = depart;
+  trousIdx.forEach((t, k) => { repris = repris && relierTrouVisible(repris, t, pts, trousIdx.slice(k)); });
+  const second = repris ? decouperEnOreilles(repris, pts, o) : [];
+  return second.length && juste(second) ? second : premier;
+}
+
+function decouperEnOreilles(contour: readonly number[], pts: readonly P2[], o: { readonly strict?: boolean }): number[] {
   const resultat: number[] = [];
   const reste = [...contour];
   let garde = 0;

@@ -26,11 +26,12 @@ const fichier = readFileSync(chemin, "utf8");
 const jeu = JSON.parse(fichier) as P118;
 const revisionSource = createHash("sha256").update(fichier).digest("hex");
 const maintenant = new Date("2026-12-20T00:00:00Z");
-// Projections des six corps réémis par l'import Planche complet de la recette à 676001a5.
+// Projections des six corps réémis par l’import Planche complet ; refaites avec LOD-V, dont les corps portent leurs trémies
+// (aires contrôlées plus bas sur les contours natifs).
 const EMPREINTES_RETOUR_COMPLET = {
-  IFC2X3: "60817c6284abbbb05d9f94e3fe7aa8961f2e95cc979721e4d76745d268f5abf3",
-  IFC4: "779b5dee7e517eedec702bfcbbac839b493741c865f4e3afc7bda524df5cc2fc",
-  IFC4X3_ADD2: "4893840f97477207bf4e0f3baf4a96f65d48a8186c1a17369715db2b3f83bc50",
+  IFC2X3: "b68833d6568adce2cb938d638a80e69580f2de7444d791a899bc733043593c9d",
+  IFC4: "27650c8c4db17ce477af0a8d864899964e3d714859010aff2c27ca3f67dc8631",
+  IFC4X3_ADD2: "47119d60226a6137fa72f0c1163cd0a7fda33176ad218b02e3ba8020fe2756b3",
 };
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
@@ -91,7 +92,7 @@ function preparerP118() {
 }
 
 let stock: ReturnType<typeof preparerP118> | undefined;
-it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118 et refuse les aires sans corps concordant", schema => {
+it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses dalles à trémies et refuse la mezzanine au contour invalide", schema => {
   const { atelier, quantitesAvant, exportOrigine, initial, planche, instantane, demandes } = stock ??= preparerP118();
   const options = { schema, georef: false, reference: null, nom: "P.118 - dalles", maintenant };
   const ecrit = exporterIfcStructure(planche, options);
@@ -115,12 +116,19 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118 et refuse l
   expect(sansTrou).toMatchObject({ aireVidesM2: 0, motifs: [], trous: [] });
   // Aire calculée indépendamment sur les quatre points du contour source exact.
   expect(sansTrou.aireNetteM2).toBeCloseTo(671.9078228062665, 6);
-  // Le lecteur structuré stock ne conserve que le contour extérieur de ces extrusions.
-  const surfacesIncompletes = releve.filter(r => r !== invalide && r !== sansTrou);
-  expect(surfacesIncompletes.length).toBe(4);
-  for (const r of surfacesIncompletes) {
-    expect(r).toMatchObject({ epaisseurM: 0.25, aireNetteM2: null, motifsHote: [], motifs: ["corps-ifc-non-concordant"] });
-    for (const t of r.trous) expect(t).toMatchObject({ aireM2: null, fonction: null });
+  // (LOD-V) Les trémies sont relues dans le corps : aires égales à celles des contours natifs, calculées ici à part.
+  const aire = (c: readonly Paire[]) => Math.abs(c.reduce((s, [x, y], i) => { const q = c[(i + 1) % c.length]!; return s + x * q[1] - q[0] * y; }, 0) / 2);
+  const natives = Object.values(jeu.domains.floorDesign.levels).flatMap(n => n.paths);
+  const percees = releve.filter(r => r !== invalide && r !== sansTrou);
+  expect(percees.length).toBe(4);
+  for (const r of percees) {
+    const native = natives.find(p => p.id === r.source.dalleId)!;
+    const vides = native.holes.reduce((s, h) => s + aire(h.poly), 0);
+    expect(r).toMatchObject({ epaisseurM: 0.25, motifsHote: [], motifs: [] });
+    expect(r.aireVidesM2).toBeCloseTo(vides, 6);
+    expect(r.aireNetteM2).toBeCloseTo(aire(native.points) - vides, 6);
+    // La fonction d'un vide (escalier, gaine) n'est pas déclarée par la source : elle reste non évaluée.
+    for (const t of r.trous) expect(t).toMatchObject({ motifs: [], fonction: null });
   }
   const retourne = lireIfcStructure(ecrit.contenu);
   expect(retourne.objets.length).toBe(demandes.length);

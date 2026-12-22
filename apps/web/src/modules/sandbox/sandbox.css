@@ -6728,6 +6728,21 @@
   /* (F16, lot 0) La colonne tient « IfcBuildingElementProxy » (23 caractères à chasse fixe) sans chevaucher le compte. */
   grid-template-columns: 14.5em minmax(0, 1fr);
 }
+/* (LOD-V) Objets reçus dont un vide n'est pas percé : un par ligne, liste bornée en hauteur. */
+.sandbox-planche .planche-ifc-vides ul {
+  max-height: 12em;
+  margin: 4px 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sandbox-planche .planche-ifc-vides li {
+  padding: 4px 0;
+  border-top: 1px solid rgba(27, 77, 66, 0.2);
+}
+.sandbox-planche .planche-ifc-vides small {
+  display: block;
+}
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {
   margin: 0 0 6px;

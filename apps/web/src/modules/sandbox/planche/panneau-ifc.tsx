@@ -4,7 +4,7 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { ConstatIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
+import type { ConstatIfc, DecoupeNonFaiteIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { SectionPliable } from "./section-pliable";
@@ -159,7 +159,29 @@ export interface ResumeImportIfc {
   readonly nonLus: string | null;
   /** Objets importés en partie (une partie de leur géométrie non lue) ; `null` = aucun. */
   readonly partiels: string | null;
+  /** (LOD-V) Objets dont un vide déclaré n'a pas été percé, un par ligne. */
+  readonly vides: readonly DecoupeNonFaiteIfc[];
   readonly classes: Readonly<Record<string, number>>;
+}
+
+/** (LOD-V) Objets reçus dont un trou ou une ouverture n'est pas percé, un par ligne avec ses motifs ; rien s'il n'y en a pas. */
+export function VidesNonPerces({ liste }: { liste: readonly DecoupeNonFaiteIfc[] }) {
+  const objets = new Map<string, DecoupeNonFaiteIfc[]>();
+  for (const x of liste) objets.set(x.globalId, [...(objets.get(x.globalId) ?? []), x]);
+  if (objets.size === 0) return null;
+  return (
+    <details className="planche-ifc-vides" data-planche-import-ifc-vides={objets.size}>
+      <summary><IconeSandbox nom="constatAttention" /> {t("planche.ifc.import.vides", { nombre: String(objets.size) })}</summary>
+      <ul>
+        {[...objets].map(([cle, vides]) => (
+          <li key={cle}>
+            <b translate="no">{vides[0]!.nom}</b> <span translate="no">{vides[0]!.classe}</span>
+            <small>{vides.map((x) => t("planche.ifc.import.vides.motif", { nombre: String(x.nombre), motif: t(`planche.ifc.import.vides.${x.motif}`) })).join(" ; ")}</small>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 export function PanneauImportIfc({
@@ -217,6 +239,7 @@ export function PanneauImportIfc({
           </dl>
           {lu.nonLus && <p className="inspecteur-aide" data-planche-import-ifc-non-lus>{lu.nonLus}</p>}
           {lu.partiels && <p className="inspecteur-aide" data-planche-import-ifc-partiels>{lu.partiels}</p>}
+          <VidesNonPerces liste={lu.vides} />
           <p className="inspecteur-aide">{t("planche.ifc.import.aide")}</p>
         </>
       )}

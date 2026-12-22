@@ -486,6 +486,7 @@ import {
   dxfVue,
   relireDxf,
   lireIfcStructure,
+  texteIfcDe,
   importerIfcStructure,
   exporterIfcStructure,
   ifczip,
@@ -1167,7 +1168,7 @@ import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-c
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
-import { chargerBooleens } from "./booleens-manifold";
+import { booleensPourIfc, chargerBooleens } from "./booleens-manifold";
 import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
 import { EncartVolumeOuvert, ListeOperationsVolume, motifVolumeAffiche, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
@@ -4659,7 +4660,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (format === "ifc") {
             // Cas 2, lot 6 (n° 2, 22, 91) : lecture complète, objets posés à leur place, rangés par étage et par classe.
             const texte = await fichier.text();
-            const lu = lireIfcComplet(texte);
+            const booleens = await booleensPourIfc(texte);
+            const lu = lireIfcComplet(texte, booleens ? { booleens } : {});
             if (lu.objets.length === 0) throw new ErreurImport("vide", "Aucun objet avec une représentation dans ce fichier IFC.");
             const r = importerIfc(histRef.current.present.modele, lu, fichier.name, date);
             if (r.occurrence !== null) {
@@ -12956,7 +12958,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteImportIfc(null);
     setPanneau("import-ifc");
     try {
-      const lecture = lireIfcStructure(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
+      const texteIfc = texteIfcDe(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
+      const booleens = await booleensPourIfc(texteIfc);
+      const lecture = lireIfcStructure(texteIfc, booleens ? { booleens } : {});
       if (lecture.objets.length === 0) {
         setLuIfc(null);
         return setErreurImportIfc(t("planche.ifc.import.vide"));
@@ -12986,6 +12990,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     operer(t("planche.ifc.import.nom"), (m) => {
       resultat = importerIfcStructure(m, l, choix, luIfc.nom);
       note = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
+      if (l.decoupesNonFaites) note += ` ${t("planche.ifc.import.note-vides", { nombre: String(new Set(l.decoupesNonFaites.map((x) => x.globalId)).size) })}`;
       if (resultat.pointDeBase && l.georef) {
         reprise = reprendreZeroIfc(resultat.modele, l.georef, zeroCourant(), sessionUiRef.current !== null);
         resultat = { ...resultat, modele: reprise.modele };
@@ -13010,6 +13015,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,
         nonLus: Object.keys(luIfc.lecture.nonLus).length > 0 ? t("planche.ifc.import.non-lus", { nombre: String(Object.values(luIfc.lecture.nonLus).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.nonLus).join(", ") }) : null,
         partiels: Object.keys(luIfc.lecture.partiels).length > 0 ? t("planche.ifc.import.partiels", { nombre: String(Object.values(luIfc.lecture.partiels).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.partiels).join(", ") }) : null,
+        vides: luIfc.lecture.decoupesNonFaites ?? [],
         classes: luIfc.lecture.objets.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.classe]: (acc[o.classe] ?? 0) + 1 }), {}),
       }
     : null;

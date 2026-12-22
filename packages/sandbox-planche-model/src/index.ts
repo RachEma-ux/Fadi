@@ -154,6 +154,7 @@ export * from "./fiche-calage.js";
 export * from "./pdf-recu.js";
 export * from "./ifc-step.js";
 export * from "./ifc-structure.js";
+export * from "./decoupes-ifc.js";
 export * from "./lecture-qualification-ifc.js";
 export { releverBaiesIfc, qualifierBaiesIfc, type BaieLueIfc, type BaiePoseeIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 export { qualifierMursIfc, type PreuveMurIfc, type MurQualifieIfc } from "./qualification-murs-ifc.js";
