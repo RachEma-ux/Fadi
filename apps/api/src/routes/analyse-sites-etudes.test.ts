@@ -703,6 +703,32 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect(tete.body.configuration).not.toHaveProperty("comparaison");
   });
 
+  // Revue G2, 2e passe (#884 7931066505) : la route d'export, jouée contre PostgreSQL, ne rend que la nature de
+  // l'origine du contour ; la version enregistrée garde l'identifiant et la révision du KML d'origine.
+  it("revue G2 : l'export HTTP d'une version au contour KML ne porte que la nature de l'origine", async () => {
+    const client = await compte("asp-kmz-export");
+    const anneau = [[1, 2], [1.01, 2], [1.01, 2.01], [1, 2.01]];
+    const cree = await client.post(routeSites).send({
+      fiche: { nom: "Site KMZ" },
+      zone: { anneau, provenance: "import", source: { genre: "kml", id: "gds_A", revision: 3 } },
+    });
+    expect(cree.status).toBe(201);
+    const site = { id: cree.body.id as string, revision: String(cree.body.revision) };
+    const etude = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Contour KMZ"), selectionContexte: { site, zones: [] },
+    });
+    expect(etude.status).toBe(201);
+    const chemin = etudes + "/" + etude.body.id;
+    const stocke = SiteContextSchema.parse((await client.get(chemin + "/versions/1")).body.configuration.contexteSite);
+    const zoneStockee = stocke.perimetres.find(p => p.role === "zone-etude");
+    expect(zoneStockee).toMatchObject({ estimee: true, origine: { genre: "kml", geometrie: { id: "gds_A", revision: "3" } } });
+    const exporte = await client.get(chemin + "/versions/1/export");
+    expect(exporte.status).toBe(200);
+    const zoneExportee = SiteContextSchema.parse(exporte.body.configuration.contexteSite).perimetres.find(p => p.role === "zone-etude");
+    expect(zoneExportee?.origine).toEqual({ genre: "kml" });
+    expect(JSON.stringify(exporte.body)).not.toContain("gds_A");
+  });
+
   it("versionne le contexte natif et rejoue l'héritage après le retrait", async () => {
     const client = await compte("asp-l04b-cycle");
     const site = await creerSiteContexte(client, "Site du cycle");

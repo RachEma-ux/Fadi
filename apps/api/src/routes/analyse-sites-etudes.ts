@@ -21,7 +21,7 @@ import {
   scellerComparaisonStudio05,
   type SceauComparaisonStudio05,
 } from "../lib/studio05-comparaison.js";
-import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { scenariosEtudesStudio05 } from "./studio05-scenarios.js";
@@ -381,7 +381,11 @@ async function lireEtude(
     const projectionComparaison = stockee.comparaison === null
       ? {}
       : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage) };
-    return { statut: 200 as const, ligne: { ...ligne, configuration, ...projectionComparaison } };
+    // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
+    const configurationLue = usage === "export" && configuration.contexteSite
+      ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
+      : configuration;
+    return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison } };
   });
   if (lecture.statut === 404) return introuvable(res);
   if (lecture.statut === 422) {

@@ -327,7 +327,9 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const etude = await auteur.client.post("/studio05/api/studies")
       .send({ creationId: "6e4d2c3b-5f7a-4b9c-8d0e-1f2a3b4c5d6e", configuration }).expect(201);
     const id = String(etude.body.id);
-    const cree = await auteur.client.post("/studio05/api/studies/" + id + "/versions/1/resultats").send({
+    // La mesure n'est reçue que sur une zone retenue par la révision courante (L15) : la révision 2 la retient.
+    await retenirZones(id, 2, [zone.body]);
+    const cree = await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/resultats").send({
       requeteId: "7f5e3d4c-6a8b-4c0d-9e1f-2a3b4c5d6e7f",
       zone: { id: zone.body.id, revision: zone.body.revision },
       couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
@@ -335,16 +337,16 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const projet = await auteur.client.post("/projects").send({ code: "P.193", name: "Projet de recette L14b3" }).expect(201);
     await auteur.client.put("/studio05/api/studies/" + id + "/rattachement").send({ projectId: String(projet.body.id) }).expect(200);
 
-    // Révision 2 : une carte « résultat » sans titre (rien n'est inventé à sa place) cite le résultat enregistré.
+    // Révision 3 : une carte « résultat » sans titre (rien n'est inventé à sa place) cite le résultat enregistré.
     const carte = {
       format: "studio05-recit/2", id: "c-resultat", titre: "", legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective",
       reference: { genre: "resultat", resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation },
     };
     await auteur.client.put("/studio05/api/studies/" + id).send({
-      requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 1, configuration: { ...configuration, recit: [carte] }, sources: [],
+      requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 2, configuration: { ...configuration, recit: [carte] }, sources: [],
     }).expect(200);
     const publications = "/studio05/api/studies/" + id + "/publications";
-    const demande = () => ({ requestId: randomUUID(), revision: 2, conclusion: null, limites: [] });
+    const demande = () => ({ requestId: randomUUID(), revision: 3, conclusion: null, limites: [] });
     const pub = await auteur.client.post(publications).send(demande()).expect(201);
     const { rapport } = (await auteur.client.get(publications + "/" + pub.body.id).expect(200)).body.publication;
     expect(rapport.recit).toEqual([carte]);

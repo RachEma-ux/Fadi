@@ -1,18 +1,22 @@
 /**
  * Bouton « Sites » de la carte (27 novembre 2026, maquette validée par le maître d'ouvrage) : à côté de « Thèmes », il
  * ouvre les mêmes articles que le menu « Sites » de la Planche, sur la même base dédiée (module partagé `lib/sites`).
- * GeoData y apporte le centre de la carte (position déclarée, source « Centre de la carte GeoData ») et, à l'ouverture
+ * GeoData y apporte le centre de la carte (position déclarée, source « Centre de la carte GeoData »), le contour du site
+ * privé actif (KML / KMZ importé ou tracé, repris en zone indicative, P.118 bis) et, à l'ouverture
  * d'un site, recentre la carte sur son contour ou sa position. Aucune notion de dossier ni de rôle n'entre ici.
  */
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ARTICLES_SITES, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
+import { cibleSiteOuvert, type CibleSiteOuvert } from "../site-prive-ops";
+import { ARTICLES_SITES, ORDRE_ARTICLES, useSitesProjet, zoneDepuisSitePrive, type ArticleSites, type ContourSitePrive } from "../../../lib/sites/menu-sites";
 
 const ICONE = "M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10zM12 13.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4";
 const SOURCE = "Centre de la carte GeoData";
 
 export function BoutonSites(p: {
   centre(): { lon: number; lat: number } | null;
-  allerA(cible: { emprise: readonly [number, number, number, number] } | { lon: number; lat: number; zoom?: number }): void;
+  /** Site privé actif (son contour suit le site commun) ; `null` = aucun. */
+  sitePrive(): ContourSitePrive | null;
+  allerA(cible: CibleSiteOuvert): void;
   onAnnonce(texte: string): void;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -23,15 +27,16 @@ export function BoutonSites(p: {
       const c = p.centre();
       // Six décimales (~0,1 m) : la précision du centre d'une vue, sans chiffres qui n'ont pas de sens.
       const arrondi = (v: number) => Math.round(v * 1e6) / 1e6;
-      return c ? { observations: { geographic: { longitude: arrondi(c.lon), latitude: arrondi(c.lat), source: SOURCE } } } : {};
+      const zone = zoneDepuisSitePrive(p.sitePrive());
+      return {
+        ...(c ? { observations: { geographic: { longitude: arrondi(c.lon), latitude: arrondi(c.lat), source: SOURCE } } } : {}),
+        ...(zone ? { zone } : {}),
+      };
     },
     onOuvert: (s) => {
-      const anneau = s.zone?.anneau;
-      if (anneau && anneau.length >= 3 && !s.parcelle) {
-        const lons = anneau.map((q) => q[0]);
-        const lats = anneau.map((q) => q[1]);
-        p.allerA({ emprise: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] });
-      } else if (s.position) p.allerA({ lon: s.position.longitude, lat: s.position.latitude, zoom: 17 });
+      // Zone sans parcelle : même cadrage d'emprise qu'un site privé (zoom du site) ; sinon la position calculée.
+      const cible = cibleSiteOuvert(s);
+      if (cible) p.allerA(cible);
       p.onAnnonce(s.position ? `Site « ${s.fiche.nom} » ouvert : carte centrée sur sa position.` : `Site « ${s.fiche.nom} » ouvert : position non évaluée, la carte ne bouge pas.`);
     },
   });

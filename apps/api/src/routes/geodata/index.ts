@@ -25,6 +25,7 @@ import { decoupageGdeRouter } from "./decoupage-gde.js";
 import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
+import { objetsEmpriseRouter } from "./objets-emprise.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
@@ -88,6 +89,8 @@ geodataRouter.use(decoupageGdeRouter);
 geodataRouter.use(exportsDiagrammeRouter);
 // Fond du repli SVG du diagramme sans WebGL (GDE-L04b) : lecture seule, mêmes contrôles que les tuiles.
 geodataRouter.use(fondDiagrammeRouter);
+// Objets exacts d'une couche dans une emprise (F09.9, contexte de la Planche) : lecture seule, consultation + export.
+geodataRouter.use(objetsEmpriseRouter);
 geodataRouter.use(diagrammesRouter);
 geodataRouter.use(ratioSpatialRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
