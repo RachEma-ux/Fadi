@@ -17,6 +17,7 @@ import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } f
 import { api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
+import { POSITION_MASQUEE } from "../../lib/access";
 import { MapTilerCard } from "./MapTilerCard";
 
 /** Les données du site telles que le formulaire les saisit (côté d'approche en texte, vide = non documenté). */
@@ -132,6 +133,7 @@ export function SiteDataFold({
   onToggle: (open: boolean) => void;
 }) {
   const site = step.site!;
+  const masquee = site.positionMasquee === true;
   const ids = site.parcel.vertexIds;
   const n = site.parcel.vertexCount;
   // La réponse d'un enregistrement ne remplace pas ce qui a été saisi depuis (`lib/saisie-gardee.ts`).
@@ -177,19 +179,25 @@ export function SiteDataFold({
       <div className="h7-fold-body">
         <div className="h7-facts">
           <div>
-            Parcelle<strong>{site.parcel.parcelNumber || "À renseigner"}</strong>
+            Parcelle<strong>{masquee ? "Non montrée" : site.parcel.parcelNumber || "À renseigner"}</strong>
           </div>
           <div>
             Contour calculé<strong>{fmtFr(site.parcel.area)} m²</strong>
           </div>
           <div>
-            Contenance source<strong>{fmtFr(site.parcel.officialArea, 0)} m²</strong>
+            Contenance source<strong>{site.parcel.officialArea === null ? "À renseigner" : `${fmtFr(site.parcel.officialArea, 0)} m²`}</strong>
           </div>
           <div>
-            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : "À renseigner"}</strong>
+            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : masquee ? "Non montrée" : "À renseigner"}</strong>
           </div>
         </div>
-        <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        {masquee ? (
+          <p className="h7-callout" data-position-masquee>
+            {POSITION_MASQUEE} <span>Le numéro de parcelle, la commune, la source et les observations du site ne sont pas affichés non plus. Le contour, les surfaces et le projet restent visibles.</span>
+          </p>
+        ) : (
+          <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        )}
         <form className="h7-form" onSubmit={saveSite}>
           <label>
             Côté d’approche étudié
@@ -242,6 +250,7 @@ export function SiteDataFold({
               ))}
             </select>
           </label>
+          {!masquee && (<>
           <label>
             Source / date / portée
             <input value={source} maxLength={1000} placeholder="Photo, relevé, lecture MapTiler datée ou scénario explicite" onChange={(e) => saisir({ source: e.target.value })} />
@@ -250,6 +259,7 @@ export function SiteDataFold({
             Observation ou hypothèse de contexte
             <textarea value={note} maxLength={6000} rows={3} onChange={(e) => saisir({ note: e.target.value })} />
           </label>
+          </>)}
           <p className="h7-callout">
             Un scénario saisi n’est pas une observation. Ni bruit, ni vents, ni sol, ni risque d’inondation ne sont déduits d’une simple image. L’eau éventuelle ne justifie aucun bassin automatique.
           </p>
@@ -264,6 +274,7 @@ export function SiteDataFold({
             </p>
           )}
         </form>
+        {!masquee && (<>
         <MapTilerCard projectId={projectId} step={step} active={active} />
         <details className="h7-fold">
           <summary>Repère géographique du centre — si la conversion manque</summary>
@@ -289,6 +300,7 @@ export function SiteDataFold({
           </div>
         </details>
         <SiteProjetBloc projectId={projectId} />
+        </>)}
       </div>
     </details>
   );

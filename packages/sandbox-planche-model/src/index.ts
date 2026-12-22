@@ -300,6 +300,8 @@ export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
 export * from "./visibilite-etiquettes.js";
 export * from "./copie-sans-position.js";
+export * from "./reliefs-possibles.js";
+export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";
 export * from "./planche-c3-c5-selection.js";
 export * from "./designation-objet.js";

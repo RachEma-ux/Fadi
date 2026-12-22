@@ -26,10 +26,11 @@ import { db } from "../db/client.js";
 import { studioDossiers, studioQuantityAdjustments, studioRevisions, studioSheets, studioStudies, studioVariants, users } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { loadProjectAccess, projectAccessRefusal, type AccessibleProject } from "./owned-project.js";
+import { garderValeurs, rendreValeurs, servie } from "./position-valeurs.js";
 import type { Querier } from "./step-rows.js";
 import { assertAccess, lockedAccess, notFound, StudioRequestError, studioArchivedRefusal, studioFileSegment, studyOf } from "./studio-commands.js";
 import {
-  borneAjustements, codeErreurDossier, controleFeuillesDossier, definitionDeSaisie as definitionControlee, journalBorne, type StudioDossierErreur, empreinteSaisie, saisieModifiee, type SaisieFeuille,
+  borneAjustements, codeErreurDossier, controleFeuillesDossier, definitionDeSaisie as definitionControlee, journalBorne, type StudioDossierErreur, empreinteSaisie, saisieDeDefinition, saisieModifiee, type SaisieFeuille,
   type StudioDossierCreateInput, type StudioDossierUpdateInput, type StudioSheetCreateInput, type StudioSheetUpdateInput,
 } from "./studio-dossiers-regles.js";
 import { rejeuAdmis } from "./studio-exigences.js";
@@ -206,7 +207,9 @@ export async function updateStudioSheet(projectId: string, studyId: string, shee
     const row = await sheetRow(tx, study.id, sheetId);
     const variant = await variantOf(tx, study.id, row.variantId);
     if (study.archivedAt !== null || variant.archivedAt !== null) return studioArchivedRefusal();
-    const { revisionId, ...champs } = input;
+    const { revisionId, ...saisis } = input;
+    const lue = await servie(projectId, actorId, access, "studio-dossiers.ts", "definition", row.definition);
+    const champs = lue ? (rendreValeurs(saisis, saisieDeDefinition(row.definition), saisieDeDefinition(lue.valeur as typeof row.definition)) as typeof saisis) : saisis;
     const definition = definitionDeSaisie(saisieModifiee(row.definition, champs));
     const revision = await revisionOf(tx, variant.id, revisionId ?? row.revisionId);
     await numberTaken(tx, study.id, definition.numero, row.id);
@@ -342,7 +345,7 @@ export async function updateStudioDossier(projectId: string, studyId: string, do
     if (!row) return notFound();
     if (study.archivedAt !== null) return studioArchivedRefusal();
     const patch: Partial<typeof studioDossiers.$inferInsert> = { updatedAt: new Date() };
-    if (input.title !== undefined) patch.title = input.title;
+    if (input.title !== undefined) patch.title = await garderValeurs(projectId, actorId, access, input.title, row.title, "studio-dossiers.ts", "title");
     if (input.sheetIds !== undefined) { await controlerFeuilles(tx, study.id, input.sheetIds); patch.sheetIds = input.sheetIds; }
     // Réépinglage explicite : la borne est reprise comme pour un nouvel épinglage (ajustements ajoutés depuis compris).
     if (input.quantities !== undefined) Object.assign(patch, await metreEpingle(tx, study.id, input.quantities, input.repinQuantities ? null : row));
