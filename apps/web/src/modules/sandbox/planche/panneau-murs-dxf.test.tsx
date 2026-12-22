@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MAX_OCTETS_DXF_MURS, modeleVide, poserPropositionDxf, type PropositionDxf } from "@parcours/sandbox-planche-model";
-import { confirmationRestantes, contourProposition, decisionsVivantes, filtrerCalques, lireFichierDxf, PanneauMursDxf, SEUIL_RECHERCHE_CALQUES } from "./panneau-murs-dxf";
+import { confirmationRestantes, contourProposition, decisionsVivantes, filtrerCalques, lireFichierDxf, PanneauMursDxf, propositionMontree, SEUIL_RECHERCHE_CALQUES } from "./panneau-murs-dxf";
 import { CATALOGUE, t } from "../messages";
 
 const mur = (id: string, genres: readonly ("porte" | "fenetre" | "non-qualifiee")[] = []): PropositionDxf => ({
@@ -67,6 +67,16 @@ describe("M3 · murs depuis un DXF, panneau", () => {
   it("le contour suit l'axe et l'épaisseur relevés", () => {
     const c = contourProposition(mur("d1"), 1);
     expect(c.map((q) => [q.x, q.y, q.z])).toEqual([[0, -0.1, 1], [4, -0.1, 1], [4, 0.1, 1], [0, 0.1, 1]]);
+  });
+  it("mur à plusieurs traits : toute la bande avant le choix, puis l'épaisseur choisie et son axe", () => {
+    // Traits à 0, 0,20 et 0,30 m ; le mur lu est celui de 10 cm, axe à 0,25.
+    const p: PropositionDxf = { ...mur("d1"), a: { x: 0, y: 0.25 }, b: { x: 4, y: 0.25 }, epaisseur: 0.1, epaisseurs: [{ epaisseur: 0.1, decalage: 0 }, { epaisseur: 0.2, decalage: -0.15 }, { epaisseur: 0.3, decalage: -0.1 }] };
+    const faces = (choix?: number) => [...new Set(contourProposition(propositionMontree(p, choix), 0).map((q) => Math.round(q.y * 1000) / 1000))];
+    expect(faces()).toEqual([0, 0.3]);
+    expect(faces(0)).toEqual([0.2, 0.3]);
+    expect(faces(1)).toEqual([0, 0.2]);
+    expect(faces(2)).toEqual([0, 0.3]);
+    expect(propositionMontree(mur("d2"), undefined)).toEqual(mur("d2"));
   });
   it("à l'ouverture : bouton de fichier avec son icône, rien d'autre tant qu'aucun fichier n'est lu", () => {
     const html = renderToStaticMarkup(createElement(PanneauMursDxf, props()));

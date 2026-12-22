@@ -13,6 +13,7 @@ import {
   MAX_ENTITES_LUES_DXF_MURS,
   MAX_OCTETS_DXF_MURS,
   poserPropositionDxf,
+  propositionAvecEpaisseur,
   resumeCalquesDxf,
   UNITES_DXF_MURS,
   type Id,
@@ -82,6 +83,18 @@ export function filtrerCalques<T extends { readonly nom: string }>(calques: read
 /** « Accepter les restantes » demande confirmation sur téléphone, et partout si une baie non qualifiée en fait partie. */
 export function confirmationRestantes(restantes: readonly PropositionDxf[], mobile: boolean): boolean {
   return mobile || restantes.some((p) => p.baies.some((b) => b.genre === "non-qualifiee"));
+}
+/**
+ * Proposition à montrer. Mur à plusieurs traits : l'épaisseur choisie et son axe, comme à la pose ; tant que rien n'est
+ * choisi, toute la bande des traits possibles, pour ne laisser croire à aucun choix.
+ */
+export function propositionMontree(p: PropositionDxf, choix: number | undefined): PropositionDxf {
+  const l = p.epaisseurs ?? [];
+  if (l.length < 2) return p;
+  if (choix !== undefined && l[choix]) return propositionAvecEpaisseur(p, l[choix]);
+  const bas = Math.min(...l.map((x) => x.decalage - x.epaisseur / 2));
+  const haut = Math.max(...l.map((x) => x.decalage + x.epaisseur / 2));
+  return propositionAvecEpaisseur(p, { epaisseur: haut - bas, decalage: (haut + bas) / 2 });
 }
 /** Contour d'une proposition (et de ses baies) au sol, pour la vue. */
 export function contourProposition(p: PropositionDxf, z: number, d0 = 0, d1 = p.longueur, largeur = p.epaisseur): Vec3[] {
@@ -282,15 +295,16 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     // Un seul pas : tous les murs restants ; un mur refusé arrête tout (motif dit), une baie refusée est seulement signalée.
     let m = p.modele;
     const poses: Record<string, Id> = {};
+    let baies = 0;
     const laisses: string[] = [];
     for (const x of restantes) {
       const r = poserPropositionDxf(m, x, parametres(x));
       if (!r.ok) return setNote(`${t("planche.murs-dxf.mur", { n: numero(x) })} : ${motifErreur(r)}`);
       m = r.modele;
       poses[x.id] = r.mur;
+      baies += r.baies.length;
       for (const q of reserves(r)) laisses.push(`${t("planche.murs-dxf.mur", { n: numero(x) })} : ${q}`);
     }
-    const baies = restantes.reduce((s, x) => s + x.baies.length, 0);
     p.poser(m, t("planche.murs-dxf.operation-restantes"), [t("planche.murs-dxf.restantes-posees", { murs: String(restantes.length), baies: String(baies) }), ...laisses].join(" · "));
     setDecisions({ ...vivantes, ...Object.fromEntries(restantes.map((x) => [x.id, "accepte" as const])) });
     setMurs({ ...murs, ...poses });
@@ -303,8 +317,9 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
     if (!propositions) return null;
     const z = p.altitude + 0.005;
     const d = { acceptees: [] as Vec3[][], courante: [] as Vec3[][], baies: [] as Vec3[][], aVenir: [] as Vec3[][] };
-    for (const x of propositions) {
-      const e = etat(x);
+    for (const lue of propositions) {
+      const e = etat(lue);
+      const x = propositionMontree(lue, epaisseurs[lue.id]);
       const c = contourProposition(x, z);
       if (e === "accepte") d.acceptees.push(c);
       else if (e === "en-cours") {
@@ -313,17 +328,18 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
       } else if (e === "a-venir") d.aVenir.push(c);
     }
     return d;
-  }, [propositions, vivantes, courante, p.altitude]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [propositions, vivantes, courante, epaisseurs, p.altitude]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     p.montrer(dessin);
   }, [dessin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.montrer(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!courante) return;
-    const c = contourProposition(courante, p.altitude);
+    const c = contourProposition(propositionMontree(courante, epaisseurs[courante.id]), p.altitude);
     const xs = c.map((q) => q.x);
     const ys = c.map((q) => q.y);
-    const marge = Math.max(courante.longueur * 0.25, 1);
+    // Téléphone : la place libre est petite, le mur la remplit.
+    const marge = p.mobile ? Math.max(courante.longueur * 0.05, 0.3) : Math.max(courante.longueur * 0.25, 1);
     p.cadrer({ x: Math.min(...xs) - marge, y: Math.min(...ys) - marge, z: p.altitude }, { x: Math.max(...xs) + marge, y: Math.max(...ys) + marge, z: p.altitude });
   }, [courante?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -340,6 +356,7 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
   const ignorees = resume?.ignorees;
   const ec = lu?.ecartees;
   const exige = courante ? exigencesPropositionDxf(courante) : null;
+  const montree = courante ? propositionMontree(courante, epaisseurs[courante.id]) : null;
   const etatPanneau = lecture ? "lecture" : calcul ? "calcul" : refus ? "refuse" : !lu ? "fichier" : courante ? "pret" : propositions ? "fini" : "reglages";
   const visibles = lu ? filtrerCalques(lu.calques, filtre) : [];
   const texteBaie = (b: BaieDxf) =>
@@ -453,9 +470,9 @@ export function PanneauMursDxf(p: PropsPanneauMursDxf) {
           <p role="status" data-planche-murs-dxf-compte>
             {t("planche.murs-dxf.compte", { proposes: String(propositions.length), acceptes: String(Object.values(vivantes).filter((g) => g === "accepte").length), ecartes: String(Object.values(vivantes).filter((g) => g === "ecarte").length) })}
           </p>
-          {courante && (
-            <p data-planche-murs-dxf-courante={courante.id} data-planche-murs-dxf-milieu={`${(courante.a.x + courante.b.x) / 2} ${(courante.a.y + courante.b.y) / 2} ${p.altitude}`}>
-              {t("planche.murs-dxf.courante", { n: numero(courante), total: String(propositions.length), e: n(courante.epaisseur * 100, 1), l: n(courante.longueur), ecart: String(Math.round(courante.ecart * 1000)) })}
+          {courante && montree && (
+            <p data-planche-murs-dxf-courante={courante.id} data-planche-murs-dxf-axe={`${montree.a.x} ${montree.a.y} ${montree.b.x} ${montree.b.y} ${p.altitude}`}>
+              {t("planche.murs-dxf.courante", { n: numero(courante), total: String(propositions.length), e: exige?.epaisseur && epaisseurs[courante.id] === undefined ? t("planche.murs-dxf.epaisseur-a-choisir") : `${n(montree.epaisseur * 100, 1)} cm`, l: n(courante.longueur), ecart: String(Math.round(courante.ecart * 1000)) })}
               {courante.baies.map((b, i) => (
                 <span key={i} data-planche-murs-dxf-baie={b.genre} data-planche-murs-dxf-sens={b.genre === "porte" ? (b.sens ? `${b.sens.cote}-${b.sens.main}` : "non-evalue") : undefined}>
                   {" + "}

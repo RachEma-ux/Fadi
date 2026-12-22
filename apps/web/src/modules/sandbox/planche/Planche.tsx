@@ -22397,12 +22397,24 @@ function margesVue(racine: HTMLElement | null): { gauche: number; droite: number
   const pied = boite(".planche-pied");
   const bas = boite('.planche-panneau[data-planche-panneau="murs-dxf"]');
   const etroit = (racine.ownerDocument.defaultView ?? window).matchMedia("(max-width: 760px)").matches;
+  if (etroit && bas) {
+    // Panneau rangé en bas (murs depuis un DXF) : le mur se cadre dans la place libre, entre la barre d'actions, les outils,
+    // la colonne et le panneau. Une barre déplacée plus bas par la personne ne compte pas.
+    const actions = boite("[data-barre-actions]");
+    const sommet = Math.max(haut ? haut.bottom - r.top : 0, 0);
+    const sousActions = actions && actions.height > 0 && actions.bottom < bas.top ? actions.bottom - r.top : 0;
+    return {
+      gauche: outils && outils.width > 0 ? Math.max(0, outils.right - r.left) : 0,
+      droite: colonne && colonne.width > 0 ? Math.max(0, r.right - colonne.left) : 0,
+      haut: Math.max(sommet, sousActions),
+      bas: Math.max(0, r.bottom - bas.top),
+    };
+  }
   return {
     gauche: etroit || !outils ? 0 : Math.max(0, outils.right - r.left),
     droite: etroit ? 0 : Math.max(colonne ? r.right - colonne.left : 0, panneau ? r.right - panneau.left : 0),
     haut: haut ? Math.max(0, haut.bottom - r.top) : 0,
-    // Téléphone : un panneau rangé en bas (murs depuis un DXF) réduit la vue par le bas, le mur cadré reste visible au-dessus.
-    bas: Math.max(pied ? r.bottom - pied.top : 0, etroit && bas ? r.bottom - bas.top : 0, 0),
+    bas: pied ? Math.max(0, r.bottom - pied.top) : 0,
   };
 }
 

@@ -562,36 +562,59 @@ export function detecterMursDxf(
   const fait = new Set<number>();
   const murs: Troncon[] = [];
   const ordre = troncons.map((_, i) => i).sort((a, b) => troncons[a]!.s0 - troncons[b]!.s0);
-  for (const w0 of ordre) {
-    if (fait.has(w0)) continue;
+  /** Tronçons libres dans l'alignement de `cur` et de même épaisseur, avec leur début le long de `cur`. */
+  const alignes = (cur: Troncon): { i: number; debut: number }[] => {
+    const q = secteurDe(cur.u);
+    // Fenêtre perpendiculaire : tolérance du mur, plus l'écart d'un degré sur l'étendue du dessin.
+    const tol = Math.max(ecartMax, cur.t / 2) + 2 * etendue * PARALLELE + 1e-6;
+    const r: { i: number; debut: number }[] = [];
+    for (const dq of [-1, 0, 1]) {
+      const q2 = (q + dq + SECTEURS) % SECTEURS;
+      const l2 = parSecteur.get(q2);
+      if (!l2) continue;
+      const c = dot(normaleSecteur(q2), milieu(cur));
+      for (let k = premierAuMoins(l2, c - tol); k < l2.length && l2[k]!.c <= c + tol; k++) {
+        const i = l2[k]!.i;
+        if (fait.has(i)) continue;
+        const x = troncons[i]!;
+        if (Math.abs(dot(x.u, cur.n)) >= PARALLELE || Math.abs(x.t - cur.t) >= 0.5 / ARRONDI || Math.abs(dot(cur.n, milieu(x)) - cur.c) > Math.max(ecartMax, cur.t / 2)) continue;
+        r.push({ i, debut: projection(cur, x)[0] });
+      }
+    }
+    return r;
+  };
+  const retourne = (w: Troncon): Troncon => ({ ...w, u: { x: -w.u.x, y: -w.u.y }, n: { x: -w.n.x, y: -w.n.y }, c: -w.c, s0: -w.s1, s1: -w.s0 });
+  /**
+   * Premier tronçon du mur auquel `i` appartient, orienté comme `i`. Autour de 180°, deux tronçons du même mur peuvent être
+   * de sens opposés : `ordre` les compare mal, et le mur se construit seulement vers l'avant.
+   */
+  const debutDuMur = (i: number): { i: number; w: Troncon } => {
+    let d = { i, w: troncons[i]! };
+    for (;;) {
+      const avant = alignes(d.w).filter((x) => x.i !== d.i && x.debut < d.w.s0 - 1e-6).sort((a, b) => b.debut - a.debut)[0];
+      if (!avant) return d;
+      const x = troncons[avant.i]!;
+      d = { i: avant.i, w: dot(x.u, d.w.u) < 0 ? retourne(x) : x };
+    }
+  };
+  for (let o = 0; o < ordre.length; ) {
+    if (fait.has(ordre[o]!)) {
+      o++;
+      continue;
+    }
+    const { i: w0, w } = debutDuMur(ordre[o]!);
     fait.add(w0);
-    const w = troncons[w0]!;
     let cur: Troncon = { ...w, baies: [...w.baies] };
     // Morceaux du mur (le long de cur) : un morceau vitré entre deux morceaux pleins est une fenêtre.
     const morceaux: { s0: number; s1: number; court: boolean }[] = [{ s0: w.s0, s1: w.s1, court: w.court }];
     for (;;) {
-      const q = secteurDe(cur.u);
-      // Fenêtre perpendiculaire : tolérance du mur, plus l'écart d'un degré sur l'étendue du dessin.
-      const tol = Math.max(ecartMax, cur.t / 2) + 2 * etendue * PARALLELE + 1e-6;
       let suivant: number | null = null;
       let debut = Infinity;
-      for (const dq of [-1, 0, 1]) {
-        const q2 = (q + dq + SECTEURS) % SECTEURS;
-        const l2 = parSecteur.get(q2);
-        if (!l2) continue;
-        const c = dot(normaleSecteur(q2), milieu(cur));
-        for (let k = premierAuMoins(l2, c - tol); k < l2.length && l2[k]!.c <= c + tol; k++) {
-          const i = l2[k]!.i;
-          if (fait.has(i)) continue;
-          const x = troncons[i]!;
-          if (Math.abs(dot(x.u, cur.n)) >= PARALLELE || Math.abs(x.t - cur.t) >= 0.5 / ARRONDI || Math.abs(dot(cur.n, milieu(x)) - cur.c) > Math.max(ecartMax, cur.t / 2)) continue;
-          const [x0] = projection(cur, x);
-          if (x0 >= cur.s0 - 1e-6 && x0 < debut) {
-            debut = x0;
-            suivant = i;
-          }
+      for (const x of alignes(cur))
+        if (x.debut >= cur.s0 - 1e-6 && x.debut < debut) {
+          debut = x.debut;
+          suivant = x.i;
         }
-      }
       if (suivant === null) break;
       const sv = troncons[suivant]!;
       const [x0, x1] = projection(cur, sv);
@@ -747,6 +770,15 @@ export function exigencesPropositionDxf(p: PropositionDxf): { readonly hauteurBa
   return { hauteurBaie: p.baies.length > 0, allege: p.baies.some((b) => b.genre === "fenetre"), epaisseur: (p.epaisseurs?.length ?? 0) > 1 };
 }
 
+/** La proposition telle qu'elle serait posée : son épaisseur choisie (mur à plusieurs traits) et l'axe qui va avec. */
+export function propositionAvecEpaisseur(p: PropositionDxf, choix: EpaisseurPossibleDxf | undefined): PropositionDxf {
+  if (!choix) return p;
+  const L = Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y) || 1;
+  const dx = (-(p.b.y - p.a.y) / L) * choix.decalage;
+  const dy = ((p.b.x - p.a.x) / L) * choix.decalage;
+  return { ...p, a: { x: p.a.x + dx, y: p.a.y + dy }, b: { x: p.b.x + dx, y: p.b.y + dy }, epaisseur: choix.epaisseur };
+}
+
 /**
  * Pose une proposition acceptée : un mur dans l'axe relevé (repère du fichier = repère du modèle, origine commune), marqué
  * « proposé depuis un DXF », et ses baies : porte (sens lu dans l'arc), fenêtre, ou ouverture pour une baie non qualifiée
@@ -761,10 +793,8 @@ export function poserPropositionDxf(m: Modele, p: PropositionDxf, q: ParametresA
   const choix = exige.epaisseur ? p.epaisseurs!.find((x) => q.epaisseur && Math.abs(x.epaisseur - q.epaisseur.epaisseur) < 1e-9 && Math.abs(x.decalage - q.epaisseur.decalage) < 1e-9) : undefined;
   if (exige.epaisseur && !choix) return { ok: false, erreur: "epaisseur" };
   const z = q.altitude;
-  const L = Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y) || 1;
-  const n = { x: -(p.b.y - p.a.y) / L, y: (p.b.x - p.a.x) / L };
-  const dec = choix?.decalage ?? 0;
-  const w = poserMurs(m, [[{ x: p.a.x + n.x * dec, y: p.a.y + n.y * dec, z }, { x: p.b.x + n.x * dec, y: p.b.y + n.y * dec, z }]], { epaisseur: choix?.epaisseur ?? p.epaisseur, hauteur: q.hauteur, reference: "axe" });
+  const { a, b, epaisseur } = propositionAvecEpaisseur(p, choix);
+  const w = poserMurs(m, [[{ x: a.x, y: a.y, z }, { x: b.x, y: b.y, z }]], { epaisseur, hauteur: q.hauteur, reference: "axe" });
   if (!w.ok) return { ok: false, erreur: "mur", detail: w.erreur };
   const mur = w.ids[0]!;
   let modele = modifierAnnotations(w.modele, (a) => {

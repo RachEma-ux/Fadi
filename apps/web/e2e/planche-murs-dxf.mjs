@@ -3,7 +3,8 @@
  * hors du fil principal, champs de pose vides qui bloquent avec leur motif, acceptation une à une (un pas chacune),
  * annulation qui remet la proposition en attente, « Accepter les restantes » confirmé, puis téléphone 390 px.
  * M3-r1 : Ctrl+Z juste après « Accepter », porte trouvée en naviguant, largeur maximale d'une baie, allège seulement
- * avec une fenêtre, mur en cours visible au-dessus du panneau à 390 px.
+ * avec une fenêtre, chaque mur en cours visible en entier à 1280 et 390 px,
+ * calques en lignes, épaisseur choisie annoncée et dessinée, façade en deux tronçons de part et d'autre de 180°.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -34,6 +35,22 @@ function dxf() {
   return ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", 4, "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", ...e, "0", "ENDSEC", "0", "EOF"].join("\n");
 }
 
+/**
+ * Appartement en mm, six murs : façade basse en deux tronçons (celui de gauche tracé à l'envers, avec 0,1 µm d'écart sur
+ * 4 m, donc de l'autre côté de 180°), façade haute à trois traits (10, 20 ou 30 cm), deux pignons, un refend, une cloison.
+ */
+function dxfSixMurs() {
+  const e = [];
+  const ligne = (x1, y1, x2, y2) => e.push("0", "LINE", "8", "A-MUR", "10", x1, "20", y1, "11", x2, "21", y2);
+  for (const y of [0, 200]) { ligne(4000, y, 0, y + 0.0001); ligne(5000, y, 10000, y); }
+  for (const y of [7700, 7900, 8000]) ligne(0, y, 10000, y);
+  for (const x of [0, 200, 9800, 10000]) ligne(x, 200, x, 7700);
+  for (const x of [6000, 6150]) ligne(x, 200, x, 7700);
+  for (const y of [4000, 4100]) ligne(200, y, 6000, y);
+  e.push("0", "TEXT", "8", "A-TEXTE-DESIGNATION-DES-LOCAUX", "10", 3000, "20", 2000, "1", "Séjour");
+  return ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", 4, "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", ...e, "0", "ENDSEC", "0", "EOF"].join("\n");
+}
+
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 960 }, locale: "fr-CH" });
@@ -50,6 +67,60 @@ try {
   await p.locator(`[data-planche-ouvrir-compte='${id}']`).or(p.locator(`[data-planche-ouvrir='${id}']`)).first().click();
   await p.waitForFunction((x) => !!window.fadiPlanche?.modele().racine.occurrences[x], fixture.source);
   const murs = () => p.evaluate(() => Object.values(window.fadiPlanche.modele().annotations?.murs ?? {}));
+
+  async function essaiSixMurs(largeur, hauteur) {
+    await p.setViewportSize({ width: largeur, height: hauteur });
+    // Plier une section retire son repère de la liste : toujours la première encore ouverte.
+    const ouvertes = panneau.locator("details[open] > summary");
+    while (await ouvertes.count()) await ouvertes.first().click();
+    await panneau.locator("input[type=file]").setInputFiles({ name: `six-murs-${largeur}.dxf`, mimeType: "application/dxf", buffer: Buffer.from(dxfSixMurs()) });
+    await panneau.locator("[data-planche-murs-dxf-nom]").filter({ hasText: `six-murs-${largeur}.dxf · mm` }).waitFor();
+    const calques = panneau.locator("[data-planche-murs-dxf-section='calques'] summary");
+    await calques.click();
+    // Une ligne par calque : case à gauche, nom au milieu, nombre à droite, à la même hauteur.
+    const lignes = await panneau.locator("label.planche-murs-dxf-calque").evaluateAll((l) => l.map((x) => [...x.children].map((y) => { const r = y.getBoundingClientRect(); return { g: r.left, d: r.right, m: (r.top + r.bottom) / 2, l: r.width }; })));
+    assert.equal(lignes.length, 2);
+    for (const [c, nom, nb] of lignes) assert.ok(c.d <= nom.g && nom.d <= nb.g && Math.abs(c.m - nom.m) < 2 && Math.abs(nb.m - nom.m) < 2 && c.l < 30 && nom.l > 120, `${largeur} : calque mal aligné ${JSON.stringify([c, nom, nb])}`);
+    await panneau.locator("[data-planche-murs-dxf-calque='A-MUR']").check();
+    await p.screenshot({ path: `${out}/${largeur}-calques.png` });
+    await calques.click();
+    await panneau.locator("[data-planche-murs-dxf-chercher]").click();
+    // La façade basse est un seul mur avec sa baie, malgré ses deux tronçons de sens opposés.
+    await panneau.locator("[data-planche-murs-dxf-propositions='6']").waitFor();
+    const courante = panneau.locator("[data-planche-murs-dxf-courante]");
+    const canevas = p.locator("[data-planche-vue] canvas").first();
+    const vus = [];
+    for (let i = 0; i < 6; i++) {
+      await p.waitForTimeout(150);
+      const mur = await courante.evaluate((x) => ({ id: x.dataset.plancheMursDxfCourante, texte: x.textContent, points: x.dataset.plancheMursDxfAxe.split(" ").map(Number) }));
+      const bo = await canevas.boundingBox();
+      const [ax, ay, bx, by, z] = mur.points;
+      const visible = [];
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const e = await p.evaluate((c) => window.fadiPlanche.versEcran(c), { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, z });
+        visible.push(!!e && (await canevas.evaluate((cv, q) => document.elementFromPoint(q.x, q.y) === cv, { x: bo.x + e.x, y: bo.y + e.y })));
+      }
+      vus.push({ id: mur.id, visible: visible.every(Boolean) });
+      const choix = panneau.locator("[data-planche-murs-dxf-epaisseur]");
+      if (await choix.count()) {
+        // Trois traits : rien n'est annoncé avant le choix ; ensuite l'épaisseur et l'axe montrés sont ceux choisis.
+        assert.match(mur.texte, /épaisseur à choisir/);
+        assert.deepEqual((await choix.locator("option").allInnerTexts()).slice(1), ["10,0 cm", "20,0 cm", "30,0 cm"]);
+        const axes = { "10,0 cm": 7.95, "20,0 cm": 7.8, "30,0 cm": 7.85 };
+        for (const [label, y] of Object.entries(axes)) {
+          await choix.selectOption({ label });
+          await courante.filter({ hasText: `épaisseur ${label}` }).waitFor();
+          assert.ok(Math.abs(Number((await courante.getAttribute("data-planche-murs-dxf-axe")).split(" ")[1]) - y) < 1e-6, `axe de ${label}`);
+          await panneau.locator("[data-planche-murs-dxf-accepter]").scrollIntoViewIfNeeded();
+          await p.screenshot({ path: `${out}/${largeur}-epaisseur-${label.slice(0, 2)}.png` });
+        }
+      }
+      if (await courante.locator("[data-planche-murs-dxf-baie]").count()) await p.screenshot({ path: `${out}/${largeur}-mur-en-cours.png` });
+      await panneau.locator("[data-planche-murs-dxf-suivante]").click();
+    }
+    assert.equal(new Set(vus.map((v) => v.id)).size, 6);
+    assert.ok(vus.every((v) => v.visible), `${largeur} : mur en cours caché ${JSON.stringify(vus)}`);
+  }
 
   // Entrée : Importer > Murs depuis un DXF… ; le panneau choisit son fichier.
   await p.locator("[data-planche-menu-ouvrir]").click();
@@ -114,27 +185,18 @@ try {
   await p.keyboard.press("Control+z");
   await p.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === n, avant);
 
-  // Téléphone, 390 px : sections pliées, panneau rangé en bas, le mur en cours reste visible dans la vue au-dessus.
-  await p.setViewportSize({ width: 390, height: 844 });
-  for (const s of await panneau.locator("details[open] > summary").all()) await s.click();
-  await panneau.locator("[data-planche-murs-dxf-suivante]").click();
-  await p.waitForTimeout(400);
+  // Appartement de six murs, au bureau puis au téléphone : chaque mur en cours se voit en entier.
+  await essaiSixMurs(1280, 800);
+  await essaiSixMurs(390, 844);
   const h = await panneau.locator("[data-planche-murs-dxf-accepter]").evaluate((b) => b.getBoundingClientRect().height);
   assert.ok(h >= 44, `bouton Accepter de ${h} px`);
-  const [mx, my, mz] = (await panneau.locator("[data-planche-murs-dxf-courante]").getAttribute("data-planche-murs-dxf-milieu")).split(" ").map(Number);
-  const canevas = p.locator("[data-planche-vue] canvas").first();
-  const bo = await canevas.boundingBox();
-  const e = await p.evaluate((c) => window.fadiPlanche.versEcran(c), { x: mx, y: my, z: mz });
-  assert.ok(e && bo && e.x >= 0 && e.y >= 0 && e.x < bo.width && e.y < bo.height, `mur en cours hors de la vue : ${JSON.stringify(e)}`);
-  assert.ok(await canevas.evaluate((cv, q) => document.elementFromPoint(q.x, q.y) === cv, { x: bo.x + e.x, y: bo.y + e.y }), "le mur en cours est caché par le panneau");
-  await p.screenshot({ path: `${out}/telephone-mur-visible.png` });
   await panneau.locator("[data-planche-murs-dxf-restantes]").click();
   await panneau.locator("[data-planche-murs-dxf-confirmer]").waitFor();
   await p.screenshot({ path: `${out}/telephone-confirmer.png` });
   await panneau.locator("[data-planche-murs-dxf-confirmer-non]").click();
   assert.equal((await murs()).length, avant);
   assert.deepEqual(erreurs, []);
-  console.log("M3-r1 : murs depuis un DXF, calques en liste, largeur de baie bloquante, porte cherchée et son sens, allège non demandée, Ctrl+Z après Accepter, restantes, mur visible à 390 px.");
+  console.log("M3-r1 : murs depuis un DXF, calques en liste, largeur de baie bloquante, porte cherchée et son sens, allège non demandée, Ctrl+Z après Accepter, restantes, six murs sur six visibles à 1280 et 390 px, épaisseur choisie montrée.");
 } finally {
   await navigateur.close();
 }

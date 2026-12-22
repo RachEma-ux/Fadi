@@ -10018,11 +10018,17 @@
   }
 }
 /* M3-r1 : une ligne par calque (case, nom entier, nombre d'entités), cible de 44 px. */
-.sandbox-planche .planche-murs-dxf-calque {
+.sandbox-planche .planche-murs-dxf .planche-murs-dxf-calques label.planche-murs-dxf-calque {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;
+}
+.sandbox-planche .planche-murs-dxf .planche-murs-dxf-calques label.planche-murs-dxf-calque > input {
+  flex: none;
+  width: 1.25rem;
+  margin: 0;
 }
 .sandbox-planche .planche-murs-dxf-calque-nom {
   flex: 1;

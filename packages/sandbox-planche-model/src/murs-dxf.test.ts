@@ -1,7 +1,7 @@
 /** Extension plomada, M3 : murs depuis un DXF vectoriel (lecture, paires, baies, bouts, borne, durée, pose). */
 import { describe, expect, it } from "vitest";
 import { modeleVide } from "./geometrie-libre.js";
-import { detecterMursDxf, lireDxfMurs, MAX_ENTITES_DXF_MURS, poserPropositionDxf, resumeCalquesDxf, type LectureDxfMurs, type ReglagesDxfMurs } from "./murs-dxf.js";
+import { detecterMursDxf, lireDxfMurs, MAX_ENTITES_DXF_MURS, poserPropositionDxf, propositionAvecEpaisseur, resumeCalquesDxf, type LectureDxfMurs, type ReglagesDxfMurs } from "./murs-dxf.js";
 import { estMur } from "./murs.js";
 
 type Ligne = readonly [number, number, number, number];
@@ -257,6 +257,11 @@ describe("M3-r1 · recherche", () => {
     const w = r.modele.annotations!.murs![r.mur]!;
     expect(w.epaisseur).toBe(0.3);
     expect(w.axe[0]!.y).toBeCloseTo(0.15, 6);
+    // Ce qui est montré est ce qui est posé.
+    const montre = propositionAvecEpaisseur(p!, choix);
+    expect(montre.epaisseur).toBe(w.epaisseur);
+    expect(montre.a.y).toBeCloseTo(w.axe[0]!.y, 9);
+    expect(propositionAvecEpaisseur(p!, undefined)).toBe(p);
   });
   it("sens de la porte lu dans l'arc ; un cercle ne qualifie pas une porte", () => {
     const [p] = detecter(lire(dxf([...murAvecVide(4, 5), arc(4, 0.2, 0.9)])));
@@ -273,6 +278,16 @@ describe("M3-r1 · recherche", () => {
     const p = detecter(lire(dxf([ligne([0, 0, 4, 0.001]), ligne([0, 0.2, 4, 0.201]), ligne([9, -0.002, 5, 0.001]), ligne([9, 0.198, 5, 0.201])])), ["MUR"]);
     expect(p).toHaveLength(1);
     expect(p[0]!.baies).toHaveLength(1);
+  });
+  it("autour de 180° : un défaut d'arrondi, dans un sens ou dans l'autre, sur le premier, le dernier ou le tronçon du milieu", () => {
+    const e = 1e-7;
+    const faces = (x0: number, x1: number, pente: number) => [0, 0.2].map((y) => ligne([x0, y, x1, y + pente]));
+    for (const [g, m, d] of [[-e, 0, 0], [e, 0, 0], [0, 0, -e], [0, 0, e], [0, -e, 0], [0, e, 0], [-e, 0, -e], [-e, -e, 0]] as const) {
+      const p = detecter(lire(dxf([...faces(0, 4, g), ...faces(5, 9, m), ...faces(10, 14, d)])), ["MUR"]);
+      expect(p, `${g} ${m} ${d}`).toHaveLength(1);
+      expect(p[0]!.longueur).toBeCloseTo(14, 6);
+      expect(p[0]!.baies.map((b) => Math.round(b.largeur * 1000) / 1000)).toEqual([1, 1]);
+    }
   });
   it("loin de l'origine : mêmes murs, mêmes cotes", () => {
     const X = 2_600_000;
