@@ -489,7 +489,11 @@ import {
   relireDxf,
   lireIfcStructure,
   texteIfcDe,
-  importerIfcStructure,
+  importerIfcLu,
+  type ChoixImportIfc,
+  type FichierIfcLu,
+  apercuLocauxIfc,
+  type BilanLocauxIfc,
   exporterIfcStructure,
   ifczip,
   relireIfcStructure,
@@ -508,7 +512,6 @@ import {
   classerObjetIfc,
   classesAExporter,
   type ConstatIfc,
-  type LectureIfcStructure,
   type SchemaIfc,
   compterStatuts,
   statuerOccurrences,
@@ -971,7 +974,7 @@ import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
 import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./panneau-dxf";
-import { PanneauIfcStructure, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
+import { compteIfc, PanneauIfcStructure, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
 import type { PieceGltf } from "@parcours/sandbox-planche-model";
 import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
@@ -13130,7 +13133,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [constatsIfc, setConstatsIfc] = useState<readonly ConstatIfc[] | null>(null);
   const [erreurIfc, setErreurIfc] = useState<string | null>(null);
   const [noteIfc, setNoteIfc] = useState<string | null>(null);
-  const [luIfc, setLuIfc] = useState<{ readonly nom: string; readonly lecture: LectureIfcStructure; readonly fichier: File } | null>(null);
+  const [luIfc, setLuIfc] = useState<{ readonly nom: string; readonly fichier: File } & FichierIfcLu | null>(null);
+  /** Sort des locaux du fichier lu : annoncé avant l'import, constaté après. */
+  const [locauxIfc, setLocauxIfc] = useState<{ readonly bilan: BilanLocauxIfc | null; readonly importes: boolean }>({ bilan: null, importes: false });
   const [choixImportIfc, setChoixImportIfc] = useState({ niveaux: true, trame: true, georef: false });
   const [erreurImportIfc, setErreurImportIfc] = useState<string | null>(null);
   const [noteImportIfc, setNoteImportIfc] = useState<string | null>(null);
@@ -13215,20 +13220,29 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
     setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
+  const annoncerLocauxIfc = (lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc) =>
+    setLocauxIfc({ bilan: lu.lecture.espaces > 0 ? apercuLocauxIfc(histRef.current.present.modele, lu, choix) : null, importes: false });
+  const choisirImportIfc = (choix: ChoixImportIfc) => {
+    if (luIfc && choix.niveaux !== choixImportIfc.niveaux) annoncerLocauxIfc(luIfc, choix);
+    setChoixImportIfc(choix);
+  };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
     setNoteImportIfc(null);
     setPanneau("import-ifc");
     try {
-      const texteIfc = texteIfcDe(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
-      const booleens = await booleensPourIfc(texteIfc);
-      const lecture = lireIfcStructure(texteIfc, booleens ? { booleens } : {});
+      const octets = new Uint8Array(await f.arrayBuffer());
+      const texte = texteIfcDe(await deplierSiZip(octets));
+      const booleens = await booleensPourIfc(texte);
+      const lecture = lireIfcStructure(texte, booleens ? { booleens } : {});
       if (lecture.objets.length === 0) {
         setLuIfc(null);
         return setErreurImportIfc(t("planche.ifc.import.vide"));
       }
-      setLuIfc({ nom: f.name, lecture, fichier: f });
-      setChoixImportIfc({ niveaux: lecture.etages.length > 0, trame: lecture.axes.length > 0, georef: false });
+      const choix = { niveaux: lecture.etages.length > 0, trame: lecture.axes.length > 0, georef: false };
+      annoncerLocauxIfc({ texte, lecture }, choix);
+      setLuIfc({ nom: f.name, octets, texte, lecture, fichier: f });
+      setChoixImportIfc(choix);
     } catch (e) {
       setLuIfc(null);
       setErreurImportIfc(t("planche.ifc.import.erreur", { motif: e instanceof Error ? e.message : String(e) }));
@@ -13245,14 +13259,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     const l = luIfc.lecture;
     const choix = { ...choixImportIfc, georef: choixImportIfc.georef && !estInvite(sessionUiRef.current) && !histRef.current.present.modele.annotations?.reglages?.pointDeBase };
-    let resultat: ReturnType<typeof importerIfcStructure> | null = null;
+    let resultat: ReturnType<typeof importerIfcLu> | null = null;
     let reprise: ReturnType<typeof reprendreZeroIfc> | null = null;
     let note = "";
     const pasAvant = histRef.current.present;
     operer(t("planche.ifc.import.nom"), (m) => {
-      resultat = importerIfcStructure(m, l, choix, luIfc.nom);
-      note = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
-      if (l.decoupesNonFaites) note += ` ${t("planche.ifc.import.note-vides", { nombre: String(new Set(l.decoupesNonFaites.map((x) => x.globalId)).size) })}`;
+      resultat = importerIfcLu(m, luIfc, choix, luIfc.nom);
+      note = `${compteIfc("note.objets", resultat.objets)}, ${compteIfc("note.niveaux", resultat.niveaux)}, ${compteIfc("note.axes", resultat.axes)}${resultat.pointDeBase ? t("planche.ifc.import.note-georef") : ""}.`;
+      if (l.espaces > 0) {
+        const b = resultat.locaux;
+        note += ` ${b ? `${[...(b.crees || !b.dejaImportes ? [compteIfc("note.crees", b.crees)] : []), ...(b.dejaImportes ? [compteIfc(b.crees ? "deja" : "note.deja", b.dejaImportes)] : []), ...(b.refuses.length ? [compteIfc("refuses", b.refuses.length)] : []), ...(b.nettoyes.length ? [compteIfc("note.nettoyes", b.nettoyes.length)] : [])].join(", ")}.` : t("planche.ifc.import.locaux.non-lus")}`;
+      }
+      if (l.decoupesNonFaites) note += ` ${compteIfc("note.vides", new Set(l.decoupesNonFaites.map((x) => x.globalId)).size)}`;
+      if (l.etagesNonEvalues) note += ` ${compteIfc("note.etages", l.etagesNonEvalues.length)}`;
       if (resultat.pointDeBase && l.georef) {
         reprise = reprendreZeroIfc(resultat.modele, l.georef, zeroCourant(), sessionUiRef.current !== null);
         resultat = { ...resultat, modele: reprise.modele };
@@ -13264,21 +13283,29 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
     const pose = reprise as ReturnType<typeof reprendreZeroIfc> | null;
     if (pose?.zero && histRef.current.present !== pasAvant) changerZero(pose.zero, { joindre: true });
-    if (resultat) setNoteImportIfc(note);
+    const fait = resultat as ReturnType<typeof importerIfcLu> | null;
+    if (fait) {
+      setNoteImportIfc(note);
+      setLocauxIfc({ bilan: fait.locaux, importes: true });
+    }
     setErreurImportIfc(null);
   };
+  const parClasse = (l: readonly { readonly classe: string }[]) => l.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.classe]: (acc[o.classe] ?? 0) + 1 }), {});
   const resumeImportIfc = luIfc
     ? {
         nom: luIfc.nom,
         schema: luIfc.lecture.schema ?? "",
         objets: luIfc.lecture.objets.length,
-        etages: luIfc.lecture.etages.map((e) => ({ nom: e.nom, altitude: texteAltitude(e.altitude, SEPARATEUR_DECIMAL) })),
+        etages: luIfc.lecture.etages.map((e) => ({ nom: e.nom, altitude: texteAltitude(e.altitude, SEPARATEUR_DECIMAL).replace(/^[+±]/, "") })),
+        etagesNonEvalues: luIfc.lecture.etagesNonEvalues ?? [],
         axes: luIfc.lecture.axes.map((a) => a.etiquette).filter(Boolean),
         georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,
-        nonLus: Object.keys(luIfc.lecture.nonLus).length > 0 ? t("planche.ifc.import.non-lus", { nombre: String(Object.values(luIfc.lecture.nonLus).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.nonLus).join(", ") }) : null,
-        partiels: Object.keys(luIfc.lecture.partiels).length > 0 ? t("planche.ifc.import.partiels", { nombre: String(Object.values(luIfc.lecture.partiels).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.partiels).join(", ") }) : null,
+        nonLus: luIfc.lecture.nonLus,
+        partiels: luIfc.lecture.partiels,
         vides: luIfc.lecture.decoupesNonFaites ?? [],
-        classes: luIfc.lecture.objets.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.classe]: (acc[o.classe] ?? 0) + 1 }), {}),
+        classes: parClasse(luIfc.lecture.objets),
+        sansForme: parClasse(luIfc.lecture.sansForme),
+        locaux: { nombre: luIfc.lecture.espaces, ...locauxIfc },
       }
     : null;
   // Formats des fabricants et relevé au capteur (cas 4, lot C4, étape 7a) : glTF, GLB, 3MF, COLLADA, 3DS, PLY lus sans
@@ -19580,7 +19607,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
-            <h3>
+            <h3 title={panneau === "import-ifc" ? afficherRaccourci(entreePanneauTete(panneau)?.raccourci ?? "") : undefined}>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
               {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
@@ -19589,7 +19616,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
-            {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
+            {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && panneau !== "import-ifc" && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
             <button type="button" className="canevas-fermer" onClick={() => {
               setPanneau(null);
               if (panneau === "affichage") racineRef.current?.querySelector<HTMLButtonElement>('[data-planche-panneau-icone="affichage"]')?.focus({ preventScroll: true });
@@ -19703,7 +19730,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauImportIfc
                 lu={resumeImportIfc}
                 choix={choixImportIfc}
-                onChoix={setChoixImportIfc}
+                onChoix={choisirImportIfc}
                 pointDeBaseExistant={pointDeBaseIfc !== null}
                 executer={executerIfc}
                 disponibilite={disponibiliteCommandeIfc}

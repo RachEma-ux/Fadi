@@ -4,9 +4,11 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { ConstatIfc, DecoupeNonFaiteIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
-import { t, type CleMessage } from "../messages";
+import type { ReactNode } from "react";
+import { LOCALE } from "../../../lib/i18n";
+import { LANGUE_INTERFACE, t, type CleMessage } from "../messages";
 import { SectionPliable } from "./section-pliable";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./commandes-objets";
@@ -15,12 +17,26 @@ import { afficherRaccourci } from "./outils-planche";
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 export type FormatFichierIfc = "ifc" | "ifczip";
 
-function Bouton({ id, executer, disponibilite, principal = false }: { id: IdCommandeIfc; executer: (id: IdCommandeIfc) => void; disponibilite: (id: IdCommandeIfc) => Disponibilite; principal?: boolean }) {
+/** Les nombres s'écrivent à la française : l'affichage anglais les convertit (lib/i18n), une seconde fois les fausserait. */
+const FRANCAIS = "fr-FR";
+type Quoi<C> = C extends `planche.ifc.compte.${infer Q}.un` ? Q : never;
+type Compte = Quoi<CleMessage>;
+/** Nombre accordé avec son nom : en français zéro est au singulier, en anglais au pluriel. */
+export function compteIfc(quoi: Compte, n: number, params: Record<string, string> = {}): string {
+  const un = LANGUE_INTERFACE === "en" ? n === 1 : n < 2;
+  return t(`planche.ifc.compte.${quoi}.${un ? "un" : "plusieurs"}`, { nombre: n.toLocaleString(FRANCAIS), ...params });
+}
+const NOMMEES = "IfcWall IfcSlab IfcBeam IfcColumn IfcDoor IfcWindow IfcRoof IfcStair IfcStairFlight IfcRamp IfcRampFlight IfcRailing IfcCovering IfcCurtainWall IfcPlate IfcMember IfcFooting IfcPile IfcBuildingElementProxy IfcBuildingElementPart IfcFurnishingElement IfcFurniture IfcFlowTerminal IfcFlowSegment IfcFlowFitting IfcDistributionElement IfcChimney IfcShadingDevice IfcGeographicElement IfcCivilElement IfcElementAssembly IfcTransportElement".split(" ");
+/** Nom lisible d'une classe reçue ; une classe sans nom garde le sien. */
+export const nomClasseIfc = (classe: string): string => (NOMMEES.includes(classe) ? t(`planche.ifc.nom.${classe}` as CleMessage) : classe);
+
+/** `discret` : le raccourci n'est dit que dans l'infobulle. */
+function Bouton({ id, executer, disponibilite, principal = false, discret = false }: { id: IdCommandeIfc; executer: (id: IdCommandeIfc) => void; disponibilite: (id: IdCommandeIfc) => Disponibilite; principal?: boolean; discret?: boolean }) {
   const c = COMMANDES_IFC.find((x) => x.id === id)!;
   const d = disponibilite(id);
   return (
     <button type="button" className={principal ? "est-principal" : undefined} disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(id)} data-planche-commande={id}>
-      <Pictogramme picto={c.picto} /> {t(c.court)} ({afficherRaccourci(c.raccourci)})
+      <Pictogramme picto={c.picto} /> {t(c.court)}{discret ? "" : ` (${afficherRaccourci(c.raccourci)})`}
     </button>
   );
 }
@@ -161,15 +177,38 @@ export interface ResumeImportIfc {
   readonly schema: string;
   readonly objets: number;
   readonly etages: readonly { readonly nom: string; readonly altitude: string }[];
+  /** Étages dont l'altitude ne se lit pas : leurs objets arrivent sans niveau. */
+  readonly etagesNonEvalues: readonly EtageNonEvalueIfc[];
   readonly axes: readonly string[];
   /** Texte du géoréférencement lu ; `null` = absent. */
   readonly georef: string | null;
-  readonly nonLus: string | null;
-  /** Objets importés en partie (une partie de leur géométrie non lue) ; `null` = aucun. */
-  readonly partiels: string | null;
+  readonly nonLus: Readonly<Record<string, number>>;
+  /** Objets importés en partie (une partie de leur géométrie non lue). */
+  readonly partiels: Readonly<Record<string, number>>;
   /** (LOD-V) Objets dont un vide déclaré n'a pas été percé, un par ligne. */
   readonly vides: readonly DecoupeNonFaiteIfc[];
   readonly classes: Readonly<Record<string, number>>;
+  /** Objets du fichier sans forme propre (assemblages, éléments vides), par classe : non importés. */
+  readonly sansForme: Readonly<Record<string, number>>;
+  /** Locaux du fichier, et leur sort ; `bilan` `null` = non évalué. `importes` : le bilan est celui de l'import fait. */
+  readonly locaux: { readonly nombre: number; readonly bilan: BilanLocauxIfc | null; readonly importes: boolean };
+}
+
+const total = (c: Readonly<Record<string, number>>) => Object.values(c).reduce((a, b) => a + b, 0);
+const noms = (c: Readonly<Record<string, number>>) => Object.keys(c).map((k) => nomClasseIfc(k).toLocaleLowerCase(LOCALE)).join(", ");
+
+/** Détail plié sous une ligne d'avertissement ; le titre replié reste aligné après ses icônes. */
+function Repli({ titre, alerte = true, children }: { titre: string; alerte?: boolean; children: ReactNode }) {
+  return (
+    <details className="planche-ifc-vides">
+      <summary>
+        <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>
+        {alerte && <IconeSandbox nom="constatAttention" />}
+        <span>{titre}</span>
+      </summary>
+      <ul>{children}</ul>
+    </details>
+  );
 }
 
 /** (LOD-V) Objets reçus dont un trou ou une ouverture n'est pas percé, un par ligne avec ses motifs ; rien s'il n'y en a pas. */
@@ -178,17 +217,89 @@ export function VidesNonPerces({ liste }: { liste: readonly DecoupeNonFaiteIfc[]
   for (const x of liste) objets.set(x.globalId, [...(objets.get(x.globalId) ?? []), x]);
   if (objets.size === 0) return null;
   return (
-    <details className="planche-ifc-vides" data-planche-import-ifc-vides={objets.size}>
-      <summary><IconeSandbox nom="constatAttention" /> {t("planche.ifc.import.vides", { nombre: String(objets.size) })}</summary>
-      <ul>
+    <div data-planche-import-ifc-vides={objets.size}>
+      <Repli titre={t("planche.ifc.import.vides", { nombre: String(objets.size) })}>
         {[...objets].map(([cle, vides]) => (
           <li key={cle}>
-            <b translate="no">{vides[0]!.nom}</b> <span translate="no">{vides[0]!.classe}</span>
-            <small>{vides.map((x) => t("planche.ifc.import.vides.motif", { nombre: String(x.nombre), motif: t(`planche.ifc.import.vides.${x.motif}`) })).join(" ; ")}</small>
+            <b translate="no">{vides[0]!.nom}</b> <span title={vides[0]!.classe}>{nomClasseIfc(vides[0]!.classe)}</span>
+            <small>{vides.map((x) => compteIfc("vides", x.nombre, { motif: t(`planche.ifc.import.vides.${x.motif}`) })).join(" ; ")}</small>
           </li>
         ))}
-      </ul>
-    </details>
+      </Repli>
+    </div>
+  );
+}
+
+function EtagesNonEvalues({ liste }: { liste: readonly EtageNonEvalueIfc[] }) {
+  if (liste.length === 0) return null;
+  return (
+    <div data-planche-import-ifc-etages-non-evalues={liste.length}>
+      <Repli titre={t("planche.ifc.import.etages-sans-altitude", { nombre: String(liste.length) })}>
+        {liste.map((e, i) => (
+          <li key={i}>
+            <b translate="no" title="IfcBuildingStorey">{e.nom}</b>
+            <small>{t(`planche.ifc.import.etage-motif.${e.motif}`)} ; {compteIfc("sans-niveau", e.objets)}</small>
+          </li>
+        ))}
+      </Repli>
+    </div>
+  );
+}
+
+/** Motif technique d'un local refusé → raison lisible ; un motif inconnu reste « contour non lu ». */
+const REFUS_LOCAUX = {
+  trou: ["trou-degenere", "trou-absent"],
+  degenere: ["contour-degenere", "aire-nulle"],
+  ouvert: ["contour-ouvert"],
+  croise: ["auto-intersection", "sommet-repete"],
+  proches: ["sommets-sous-tolerance"],
+  "trou-place": ["trou-en-contact", "trou-hors-surface"],
+  contradiction: ["profil-contradictoire", "surface-ambigue", "representations-ambigues", "contours-multiples-ou-absents", "emprise-absente-ou-multiple", "corps-ifc-non-concordant"],
+  oriente: ["extrusion-oblique", "rotation-non-prise-en-charge"],
+  altitude: ["sol-decale", "altitude-contradictoire", "altitude-importee-incoherente"],
+  etage: ["niveau-non-cree", "niveau-non-resolu", "etage-absent", "lien-ifc-non-concordant"],
+  unite: ["unite-longueur-incompatible", "unite-ifc-non-concordante"],
+  identite: ["globalid-invalide", "globalid-duplique"],
+  repetee: ["definition-step-dupliquee"],
+  numero: ["numero-pris", "numero-ambigu"],
+  libelle: ["libelle-trop-long"],
+} as const;
+export function motifRefusLocal(motif: string): string {
+  const raison = (Object.keys(REFUS_LOCAUX) as (keyof typeof REFUS_LOCAUX)[]).find((k) => (REFUS_LOCAUX[k] as readonly string[]).includes(motif));
+  return t(`planche.ifc.import.local-refus.${raison ?? "illisible"}`);
+}
+
+function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImportIfc["locaux"] }) {
+  if (nombre === 0) return null;
+  if (!bilan) return <p className="inspecteur-aide" data-planche-import-ifc-locaux="non-evalue">{t("planche.ifc.import.locaux.non-lus")}</p>;
+  const { crees, dejaImportes, nettoyes, refuses, definitionsRepetees } = bilan;
+  const titre = t("planche.ifc.import.locaux", { liste: [
+    ...(crees || !dejaImportes ? [importes ? compteIfc("crees", crees) : t("planche.ifc.import.locaux.a-creer", { nombre: crees.toLocaleString(FRANCAIS) })] : []),
+    ...(dejaImportes ? [compteIfc("deja", dejaImportes)] : []),
+    ...(refuses.length ? [compteIfc("refuses", refuses.length)] : []),
+  ].join(", ") });
+  return (
+    <div data-planche-import-ifc-locaux={`${crees}/${dejaImportes}/${refuses.length}/${nettoyes.length}`}>
+      {refuses.length + nettoyes.length + definitionsRepetees === 0 ? <p className="inspecteur-aide">{titre}</p> : (
+        <Repli titre={titre} alerte={refuses.length + definitionsRepetees > 0}>
+          {refuses.length > 0 && <li><b>{t("planche.ifc.import.locaux.refuses", { nombre: String(refuses.length) })}</b></li>}
+          {refuses.map((r, i) => (
+            <li key={i} data-planche-import-ifc-local-refus={r.motif}>
+              <span translate="no">{r.nom}</span>
+              <small>{motifRefusLocal(r.motif)}</small>
+            </li>
+          ))}
+          {definitionsRepetees > 0 && <li><small>{compteIfc("repetees", definitionsRepetees)}</small></li>}
+          {nettoyes.length > 0 && (
+            <li>
+              <b>{t("planche.ifc.import.locaux.nettoyes", { nombre: String(nettoyes.length) })}</b>
+              <small>{t("planche.ifc.import.locaux.nettoyes.aide")}</small>
+              {nettoyes.map((nom, i) => <small key={i} translate="no">{nom}</small>)}
+            </li>
+          )}
+        </Repli>
+      )}
+    </div>
   );
 }
 
@@ -213,9 +324,13 @@ export function PanneauImportIfc({
   erreur: string | null;
   note: string | null;
 }) {
+  const aPart = lu && [
+    ...(lu.locaux.nombre ? [compteIfc("locaux", lu.locaux.nombre)] : []),
+    ...(total(lu.sansForme) ? [compteIfc("sans-forme", total(lu.sansForme), { classes: noms(lu.sansForme) })] : []),
+  ];
   return (
-    <div className="planche-controle planche-fonds planche-ifc" data-planche-import-ifc={lu ? lu.objets : ""}>
-      <p className="inspecteur-aide" data-planche-import-ifc-lu>{lu ? t("planche.ifc.import.lu", { nom: lu.nom, schema: lu.schema, objets: String(lu.objets) }) : t("planche.ifc.import.aucun")}</p>
+    <div className="planche-controle planche-fonds planche-ifc planche-ifc-import" data-planche-import-ifc={lu ? lu.objets : ""}>
+      <p className="inspecteur-aide" data-planche-import-ifc-lu>{lu ? t("planche.ifc.import.lu", { nom: lu.nom, schema: lu.schema, objets: compteIfc("objets", lu.objets) }) : t("planche.ifc.import.aucun")}</p>
       <div className="planche-debit-barre">
         <button type="button" onClick={onChoisirFichier} data-planche-import-ifc-choisir>
           {t("planche.ifc.import.choisir")}
@@ -225,34 +340,41 @@ export function PanneauImportIfc({
         <>
           <div className="planche-ifc-coches">
             <label>
-              <input type="checkbox" checked={choix.niveaux} disabled={lu.etages.length === 0} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, niveaux: e.target.checked })} data-planche-import-ifc-choix="niveaux" /> {t("planche.ifc.import.etages", { nombre: String(lu.etages.length) })}
+              <input type="checkbox" checked={choix.niveaux} disabled={lu.etages.length === 0} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, niveaux: e.target.checked })} data-planche-import-ifc-choix="niveaux" /> {compteIfc("etages", lu.etages.length)}
             </label>
-            <small>{lu.etages.map((e) => `${e.nom} ${e.altitude}`).join(" · ")}</small>
+            <small data-planche-import-ifc-etages>{lu.etages.map((e, i) => <span key={i}>{i > 0 && " ; "}<span translate="no">{e.nom}</span>{t("planche.ifc.import.etage", { altitude: e.altitude })}</span>)}</small>
             <label>
               <input type="checkbox" checked={choix.trame} disabled={lu.axes.length === 0} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, trame: e.target.checked })} data-planche-import-ifc-choix="trame" /> {t("planche.ifc.import.trame")}
             </label>
-            <small>{t("planche.ifc.import.trame-detail", { nombre: String(lu.axes.length), etiquettes: lu.axes.join(", ") })}</small>
+            <small>{lu.axes.length ? compteIfc("axes", lu.axes.length, { etiquettes: lu.axes.join(", ") }) : t("planche.ifc.import.trame-aucune")}</small>
             <label>
               <input type="checkbox" checked={choix.georef && !pointDeBaseExistant && lu.georef !== null} disabled={pointDeBaseExistant || lu.georef === null} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, georef: e.target.checked })} data-planche-import-ifc-choix="georef" /> {t("planche.ifc.import.georef")}
             </label>
             <small>{lu.georef ?? t("planche.ifc.import.georef-aucun")}</small>
           </div>
           <dl className="planche-dxf-calques" data-planche-import-ifc-classes={Object.keys(lu.classes).length}>
-            {Object.entries(lu.classes).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
+            {Object.entries(lu.classes).map(([k, v]) => [nomClasseIfc(k), k, v] as const).sort((a, b) => a[0].localeCompare(b[0], LOCALE)).map(([nom, k, v]) => (
+              <div key={k} title={k} data-planche-import-ifc-classe={k}>
+                <dt>{nom}</dt>
+                <dd>{v.toLocaleString(FRANCAIS)}</dd>
               </div>
             ))}
+            <div className="est-total">
+              <dt>{t("planche.ifc.import.total")}</dt>
+              <dd>{lu.objets.toLocaleString(FRANCAIS)}</dd>
+            </div>
           </dl>
-          {lu.nonLus && <p className="inspecteur-aide" data-planche-import-ifc-non-lus>{lu.nonLus}</p>}
-          {lu.partiels && <p className="inspecteur-aide" data-planche-import-ifc-partiels>{lu.partiels}</p>}
+          {aPart && aPart.length > 0 && <p className="inspecteur-aide" data-planche-import-ifc-a-part>{t("planche.ifc.import.a-part", { liste: aPart.join(", ") })}</p>}
+          {total(lu.nonLus) > 0 && <p className="inspecteur-aide" data-planche-import-ifc-non-lus={Object.keys(lu.nonLus).join(" ")}>{compteIfc("non-lus", total(lu.nonLus), { classes: noms(lu.nonLus) })}</p>}
+          {total(lu.partiels) > 0 && <p className="inspecteur-aide" data-planche-import-ifc-partiels>{compteIfc("partiels", total(lu.partiels), { classes: noms(lu.partiels) })}</p>}
           <VidesNonPerces liste={lu.vides} />
+          <EtagesNonEvalues liste={lu.etagesNonEvalues} />
+          <LocauxIfc locaux={lu.locaux} />
           <p className="inspecteur-aide">{t("planche.ifc.import.aide")}</p>
         </>
       )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.ifc.barre-import")}>
-        <Bouton id="importer-ifc" executer={executer} disponibilite={disponibilite} principal />
+        <Bouton id="importer-ifc" executer={executer} disponibilite={disponibilite} principal discret />
       </div>
       {erreur && <p className="planche-message" role="alert" data-planche-import-ifc-erreur>{erreur}</p>}
       {note && <p className="inspecteur-aide" data-planche-import-ifc-note>{note}</p>}

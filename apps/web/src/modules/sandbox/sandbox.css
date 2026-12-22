@@ -5374,6 +5374,15 @@
   display: flex;
   align-items: center;
 }
+/* Import IFC : raccourci dans l'infobulle du titre, croix entière sur un téléphone. */
+.sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-fermer {
+  flex: none;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;
@@ -6839,7 +6848,7 @@
 }
 /* (LOD-V) Objets reçus dont un vide n'est pas percé : un par ligne, liste bornée en hauteur. */
 .sandbox-planche .planche-ifc-vides ul {
-  max-height: 12em;
+  max-height: 18em;
   margin: 4px 0 8px;
   padding: 0;
   overflow-y: auto;
@@ -6851,6 +6860,43 @@
 }
 .sandbox-planche .planche-ifc-vides small {
   display: block;
+}
+.sandbox-planche .planche-ifc-vides summary {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  list-style: none;
+}
+.sandbox-planche .planche-ifc-vides summary::-webkit-details-marker {
+  display: none;
+}
+.sandbox-planche .planche-ifc-vides summary > svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.sandbox-planche .planche-ifc-vides[open] summary > svg:first-child {
+  transform: rotate(90deg);
+}
+/* Import : noms lisibles à gauche, nombres alignés à droite dans la marge du cadre. */
+.sandbox-planche .planche-ifc-import .planche-dxf-calques {
+  font-family: inherit;
+}
+.sandbox-planche .planche-ifc.planche-ifc-import .planche-dxf-calques div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sandbox-planche .planche-ifc-import .planche-dxf-calques dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-ifc-import .planche-dxf-calques .est-total {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(27, 77, 66, 0.2);
+  font-weight: 600;
 }
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {

@@ -1,0 +1,62 @@
+import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { BilanLocauxIfc } from "@parcours/sandbox-planche-model";
+import { compteIfc, motifRefusLocal, nomClasseIfc, PanneauImportIfc, type ResumeImportIfc } from "./panneau-ifc";
+
+const rien = () => undefined;
+const lu: ResumeImportIfc = {
+  nom: "exemple.ifc", schema: "IFC4", objets: 1420, etages: [{ nom: "Sous-sol", altitude: "−3,00" }, { nom: "Étage 1", altitude: "3,50" }],
+  etagesNonEvalues: [], axes: ["A"], georef: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
+  locaux: { nombre: 0, bilan: null, importes: false },
+};
+const html = (r: Partial<ResumeImportIfc>) => renderToStaticMarkup(<PanneauImportIfc {...({
+  lu: { ...lu, ...r }, choix: { niveaux: true, trame: true, georef: false }, onChoix: rien, pointDeBaseExistant: false, executer: rien,
+  disponibilite: () => ({ disponible: true, motif: null }), onChoisirFichier: rien, erreur: null, note: null,
+} as ComponentProps<typeof PanneauImportIfc>)} />);
+const texte = (h: string) => h.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const bilan = (b: Partial<BilanLocauxIfc>): ResumeImportIfc["locaux"] => ({ nombre: 119, importes: false, bilan: { crees: 118, dejaImportes: 0, nettoyes: [], refuses: [], definitionsRepetees: 0, ...b } });
+
+describe("Import IFC : ce qui est lu se comprend", () => {
+  it("accorde les nombres, nomme les classes et explique le total", () => {
+    const h = html({ locaux: bilan({}) }), x = texte(h);
+    expect(x).toContain("exemple.ifc · IFC4 · 1 420 objets");
+    expect(x).toContain("2 étages en niveaux");
+    expect(x).toContain("Sous-sol : −3,00 m ; Étage 1 : 3,50 m");
+    expect(x).toContain("1 axe (A) en guide étiqueté");
+    expect(x).toMatch(/Murs 1 300 Poteaux 120 Total 1 420/);
+    expect(x).toContain("Comptés à part, hors du total : 119 locaux, 2 objets sans forme propre (toitures).");
+    expect(h).toContain('title="IfcColumn"');
+    expect(x).not.toMatch(/\(s\)|\(x\)|Ifc[A-Z]/);
+    expect(x).not.toContain("Ctrl");
+  });
+
+  it("annonce les locaux sur une ligne ; le détail plié donne chaque refus avec sa raison", () => {
+    const h = html({ locaux: bilan({ refuses: [{ nom: "S02 Technique", motif: "trou-degenere" }], nettoyes: ["101", "104"] }) }), x = texte(h);
+    expect(x).toContain("Locaux : 118 à créer, 1 refusé");
+    expect(x).toContain("S02 Technique un trou du contour a moins de trois sommets distincts : surface non évaluée");
+    expect(x).toContain("Contours nettoyés (2)");
+    expect(h).not.toMatch(/<details[^>]* open/);
+    expect(texte(html({ locaux: { ...bilan({ crees: 1 }), importes: true } }))).toContain("Locaux : 1 créé");
+  });
+
+  it("un second import dit « déjà importés », jamais « refusés » ; sans lecture possible, rien n'est évalué", () => {
+    const x = texte(html({ locaux: bilan({ crees: 0, dejaImportes: 118 }) }));
+    expect(x).toContain("Locaux : 118 déjà importés");
+    expect(x).not.toContain("refusé");
+    expect(texte(html({ locaux: { nombre: 3, bilan: null, importes: false } }))).toContain("Locaux non évalués : la fin du fichier manque.");
+    expect(html({})).not.toContain("data-planche-import-ifc-locaux");
+  });
+
+  it("un étage sans altitude est « non évalué », avec sa raison et ses objets", () => {
+    const x = texte(html({ etagesNonEvalues: [{ globalId: "g", nom: "Toiture", altitude: null, motif: "placement-illisible", objets: 6 }] }));
+    expect(x).toContain("Étages sans altitude : non évalués (1)");
+    expect(x).toContain("altitude absente et placement illisible ; 6 objets importés sans niveau");
+  });
+
+  it("zéro est au singulier en français ; un motif ou une classe inconnus restent dits", () => {
+    expect(compteIfc("objets", 0)).toBe("0 objet");
+    expect(motifRefusLocal("inconnu")).toBe("son contour n'est pas lu dans le fichier : surface non évaluée");
+    expect(nomClasseIfc("IfcAutre")).toBe("IfcAutre");
+  });
+});
