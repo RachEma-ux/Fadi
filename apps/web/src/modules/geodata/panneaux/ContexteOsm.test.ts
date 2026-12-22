@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { MOTIFS_OSM } from "@parcours/geodata-model";
 import type { LectureOsmRecue, MailleOsmRecue } from "../client";
 import { doitLire, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
-import { CarteCoucheOsm, LegendeOsm, RubriqueContexteOsm } from "./ContexteOsm";
+import { CarteCoucheOsm, commandeCarteOsm, LegendeOsm, RACCOURCIS_CARTE_OSM, RubriqueContexteOsm } from "./ContexteOsm";
 
 const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
   maille: m, etat: "lue", motif: null, cache: false, baseOsm: "2026-12-22T03:00:00Z", lueLe: "2026-12-22T03:12:00Z", nbObjets: 1, ecartes: 0, perimee: false, ...x,
@@ -122,5 +122,30 @@ describe("GEO-OSM, réglage du fournisseur refusé (revue E-27, P2-3)", () => {
     expect(html).toContain(`Non évaluée : ${motif} (9 maille(s)`);
     expect(html).toContain("Fournisseur refusé par la configuration : hôte overpass.exemple.test absent de la fiche de source.");
     expect(html).not.toContain("aucun fournisseur configuré");
+  });
+});
+
+describe("GEO-OSM, règle d'or de la carte d'une couche (revue E-27, P2-5)", () => {
+  const touche = (key: string, x: Partial<Parameters<typeof commandeCarteOsm>[0]> = {}) => commandeCarteOsm({ key, altKey: false, ctrlKey: false, metaKey: false, saisie: false, ...x });
+  it("chaque commande a son icône et son raccourci déclaré (aria-keyshortcuts), lettres distinctes, sans Alt", () => {
+    expect(Object.values(RACCOURCIS_CARTE_OSM)).toEqual(["A", "L", "F"]);
+    const html = rendre({ couche: "voirie", etat: etat({ active: false }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
+    expect(html).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Ajouter à la carte/);
+    expect(html).toMatch(/aria-keyshortcuts="F" data-gd-osm-detail="voirie"><svg[^]*Fiche de la couche/);
+    const actif = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
+    expect(actif).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Retirer de la carte/);
+    const prive = rendre({ couche: "voirie", etat: etat({ lecture: null }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien });
+    expect(prive).toMatch(/aria-keyshortcuts="L" data-gd-osm-lire-bloc="voirie"><svg[^]*Lire par emprise anonymisée/);
+    expect(prive).toContain('aria-keyshortcuts="A L F"');
+  });
+  it("la touche répond sur la carte qui a le focus, jamais avec Alt, Ctrl, Cmd ni dans un champ", () => {
+    expect(touche("a")).toBe("basculer");
+    expect(touche("L")).toBe("lire-bloc");
+    expect(touche("f")).toBe("fiche");
+    expect(touche("x")).toBeNull();
+    expect(touche("a", { altKey: true })).toBeNull();
+    expect(touche("a", { ctrlKey: true })).toBeNull();
+    expect(touche("a", { metaKey: true })).toBeNull();
+    expect(touche("a", { saisie: true })).toBeNull();
   });
 });

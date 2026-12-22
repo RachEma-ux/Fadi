@@ -11,6 +11,20 @@ import { IconeTabler } from "./IconeTabler";
 
 const ICONES: Record<CoucheOsm, "road" | "building"> = { voirie: "road", bati: "building" };
 
+/**
+ * Règle d'or (revue E-27, P2-5) : chaque commande de la carte d'une couche a son icône et son raccourci. Les raccourcis
+ * sont propres à la carte qui a le focus (lettre seule, sans Alt) : aucune lettre Alt de la page ni nouvelle porte.
+ */
+export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F" } as const);
+export type CommandeCarteOsm = keyof typeof RACCOURCIS_CARTE_OSM;
+
+/** Commande d'une touche sur la carte d'une couche OSM qui a le focus, hors champ de saisie et sans modificateur. */
+export function commandeCarteOsm(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; saisie: boolean }): CommandeCarteOsm | null {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.saisie) return null;
+  const k = e.key.toUpperCase();
+  return (Object.keys(RACCOURCIS_CARTE_OSM) as CommandeCarteOsm[]).find((c) => RACCOURCIS_CARTE_OSM[c] === k) ?? null;
+}
+
 /** Attribution : celle de la fiche de source quand une lecture l'a rendue, sinon celle d'OpenStreetMap (affichage). */
 export function AttributionOsm(p: { attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
   return (
@@ -36,7 +50,19 @@ export function CarteCoucheOsm(p: {
   const mention = mentionOsm(p.etat.lecture);
   const inactive = ficheInactive(p.etat.lecture);
   return (
-    <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche}>
+    <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche} tabIndex={0}
+      aria-keyshortcuts={Object.values(RACCOURCIS_CARTE_OSM).join(" ")}
+      onKeyDown={(ev) => {
+        const cible = ev.target as HTMLElement;
+        const c = commandeCarteOsm({ key: ev.key, altKey: ev.altKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, saisie: /^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName) || cible.isContentEditable });
+        if (!c) return;
+        if (c === "lire-bloc" && (!geste || p.etat.chargement)) return;
+        if (c === "basculer" && geste) return;
+        ev.preventDefault();
+        if (c === "basculer") p.onBasculer();
+        else if (c === "lire-bloc") p.onLireBloc();
+        else setOuvert(!ouvert);
+      }}>
       <div className="gd-ligne-titre">
         <IconeTabler nom={ICONES[p.couche]} />
         <strong>{decl.titre}</strong>
@@ -59,9 +85,9 @@ export function CarteCoucheOsm(p: {
       ))}
       <div className="gd-actions">
         {geste
-          ? <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée</button>
-          : <button type="button" onClick={p.onBasculer} data-gd-osm-basculer={p.couche}>{p.etat.active ? "Retirer de la carte" : "Ajouter à la carte"}</button>}
-        <button type="button" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} data-gd-osm-detail={p.couche}>Fiche de la couche</button>
+          ? <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>
+          : <button type="button" onClick={p.onBasculer} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.basculer} data-gd-osm-basculer={p.couche}><IconeTabler nom={p.etat.active ? "eye-off" : "plus"} /> {p.etat.active ? "Retirer de la carte" : "Ajouter à la carte"} <kbd translate="no">{RACCOURCIS_CARTE_OSM.basculer}</kbd></button>}
+        <button type="button" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.fiche} data-gd-osm-detail={p.couche}><IconeTabler nom="file-description" /> Fiche de la couche <kbd translate="no">{RACCOURCIS_CARTE_OSM.fiche}</kbd></button>
       </div>
       {ouvert && (
         <ul className="gd-discret gd-osm-detail" data-gd-osm-detail-ouvert>
