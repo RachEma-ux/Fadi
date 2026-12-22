@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ajouterRectangle, grouper, masquerEntites, modeleVide } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
 import { v3 } from "./vecteur.js";
-import { creerIndexAffiche, creerOccultation, matiereCache, rangerEtiquettes } from "./visibilite-etiquettes.js";
+import { coteAffichee, creerIndexAffiche, creerOccultation, matiereCache, rangerEtiquettes } from "./visibilite-etiquettes.js";
 
 /** Rectangle horizontal à l'altitude z, en deux triangles. */
 const plaque = (x0: number, y0: number, x1: number, y1: number, z: number): number[] => [x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z];
@@ -106,6 +106,16 @@ describe("composant coté ou commenté affiché", () => {
     const lire = (m: typeof sol) => [index(m).entite(undefined, objet), index(m).entite([objet], f), index(m).sommet([objet], s)];
     expect(lire(g)).toEqual([true, true, true]);
     expect(lire(masquerEntites(g, [objet]).modele)).toEqual([false, false, false]);
+  });
+
+  it("une cote reste tant qu'un de ses sommets est affiché, part quand tous sont masqués", () => {
+    const deux = ajouterRectangle(sol, v3(10, 0, 0), v3(14, 0, 0), v3(10, 3, 0)).modele;
+    const loin = Object.values(deux.racine.sommets).find((s) => s.position.x > 9)!.id;
+    const premier = index(masquerEntites(deux, [face, ...aretes]).modele);
+    expect([premier.sommet(undefined, sommet), premier.sommet(undefined, loin)]).toEqual([false, true]);
+    expect(coteAffichee(premier, undefined, [sommet, loin])).toBe(true);
+    expect(coteAffichee(premier, undefined, [sommet])).toBe(false);
+    expect(coteAffichee(premier, undefined, [])).toBe(true);
   });
 
   it("entité ou sommet disparu : l'annotation orpheline reste affichée", () => {
