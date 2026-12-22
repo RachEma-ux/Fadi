@@ -12,6 +12,12 @@ fail() { echo "double docker : échec simulé ($1)" >&2; exit 3; }
 if [ "${1:-}" != compose ]; then
   case "${1:-}" in
     inspect) echo "${MOCK_HEALTH:-healthy}" ;;
+    # Répertoire de Docker (place libre lue par df) ; MOCK_FAIL info : docker info en échec.
+    info) has info && fail info; echo "${MOCK_DOCKER_ROOT:-/tmp}" ;;
+    # Cache de construction : MOCK_FAIL prune-nouveau refuse --max-used-space (ancien buildx), prune refuse tout.
+    builder) has prune && fail "builder prune"
+      [[ " $* " == *" --max-used-space "* ]] && has prune-nouveau && fail "--max-used-space inconnu"
+      echo "Total: 0B" ;;
     buildx) has build && fail "buildx build"; echo "buildx ok" ;;
     ps) if [[ " $* " == *terrain-continu* ]]; then [ -n "${MOCK_CONTINU:-}" ] && echo cont0001
         elif [[ " $* " == *terrain-distant* ]]; then [ -n "${MOCK_DISTANT:-}" ] && echo dist0001
