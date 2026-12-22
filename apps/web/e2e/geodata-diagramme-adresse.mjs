@@ -107,6 +107,7 @@ try {
     await dialogue(a.page).getByText(T.ouverte, { exact: true }).waitFor();
     await a.page.reload();
     await dialogue(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await capturer(a.page, `l12d-${largeur}-retour.png`);
     await toucher(dialogue(a.page).getByRole("button", { name: T.retourEtude }));
     await a.page.waitForURL((u) => u.pathname + u.search === ORIGINE_ETUDE);
 
@@ -119,6 +120,13 @@ try {
     assert.equal(await dialogue(b.page).count(), 0, "aucun dialogue pour un lecteur sans droit");
     assert.ok(!b.lectures.some((l) => l.includes(reference.id)), "le diagramme n'est pas demandé sans zone lisible");
     await capturer(b.page, `l12d-${largeur}-droits.png`);
+    // Zone illisible pour ce lecteur : l'adresse garde le diagramme, y compris après un rechargement (relecture E-27 de L12d-r1).
+    const diagrammeDe = (url) => { const h = new URLSearchParams(new URL(url).hash.slice(1)); return [h.get("z"), h.get("d")].join(" "); };
+    const attendu = diagrammeDe(BASE + portfolio);
+    assert.equal(diagrammeDe(b.page.url()), attendu, "adresse gardée, zone illisible");
+    await b.page.reload();
+    await avis(b.page).getByText(T.acces, { exact: true }).waitFor();
+    assert.equal(diagrammeDe(b.page.url()), attendu, "adresse gardée après rechargement");
     await toucher(avis(b.page).getByRole("button", { name: T.retourPortfolio }));
     await b.page.waitForURL((u) => u.origin === BASE && u.pathname === "/");
     // Arrivée depuis un autre site : même retour par défaut, on ne sort pas vers ce site.
@@ -149,6 +157,7 @@ try {
     assert.equal(await avis(a.page).getAttribute("data-gd-diagramme-adresse"), "acces");
     assert.equal(await dialogue(a.page).count(), 0, "aucun dialogue pour un diagramme absent");
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await capturer(a.page, `l12d-${largeur}-absent.png`);
     await a.contexte.close();
 
     console.log(`GDE-L12d ${largeur} : lien ouvert, retour, droits insuffisants, zone changée et diagramme absent vérifiés.`);

@@ -19422,5 +19422,9 @@
 "Retour au Portfolio": "Back to the Portfolio",
 "Diagramme non ouvert : la lecture a échoué. Réessayez plus tard.": "Diagram not opened: reading failed. Try again later.",
 "la lecture a échoué. Réessayez plus tard.": "reading failed. Try again later.",
-"Diagramme non ouvert": "Diagram not opened"
+"Diagramme non ouvert": "Diagram not opened",
+"Diagramme non ouvert : une nouvelle édition d’une source est parue depuis sa publication.": "Diagram not opened: a new edition of a source has been released since its publication.",
+"Diagramme non ouvert : la composition a changé depuis sa publication.": "Diagram not opened: the composition has changed since its publication.",
+"Diagramme non ouvert : la preuve de calcul est altérée ou incohérente.": "Diagram not opened: the calculation proof is altered or inconsistent.",
+"Diagramme non ouvert : sa feuille ne peut plus être relue.": "Diagram not opened: its sheet can no longer be read."
 }

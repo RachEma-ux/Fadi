@@ -769,6 +769,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // est lu d'abord).
   // GDE-L12d : diagramme publié arrivé par l'adresse directe (lu à l'ouverture, gardé dans l'adresse tant qu'il est ouvert).
   const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
+  const zoneDiagrammeIllisible = !!diagrammeAdresse && zonesLues && !zones.some((z) => z.id === diagrammeAdresse.zoneId && z.nature === "zone");
   const adresseLue = useRef(false);
   useEffect(() => {
     if (ongletPage !== "cartes") return;
@@ -777,11 +778,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       camera: composition.camera, carteId: carte?.id ?? null, indicateur: indicateurActif, zoneId: zoneFiltre,
       couches: carte ? [] : composition.couches.map((k) => ({ coucheId: k.coucheId, versionId: k.versionId, visible: k.visible, regrouper: !!k.regrouper })),
       // GDE-L12d r1 : diagramme arrivé par l'adresse, gardé tant que sa zone filtre la carte (page rechargée).
-      ...(diagrammeAdresse && zoneFiltre === diagrammeAdresse.zoneId ? { diagramme: diagrammeAdresse } : {}),
+      // Relecture E-27 (P2-2) : zone illisible pour ce lecteur (filtre retiré), l'avis reste affiché ; l'adresse garde
+      // zone, diagramme et retour, sans position, pour qu'un rechargement redise l'avis et rende le retour.
+      ...(diagrammeAdresse && zoneFiltre === diagrammeAdresse.zoneId ? { diagramme: diagrammeAdresse }
+        : diagrammeAdresse && !zoneFiltre && zoneDiagrammeIllisible ? { diagramme: diagrammeAdresse, zoneId: diagrammeAdresse.zoneId } : {}),
     });
     const adresse = `${window.location.pathname}${window.location.search}#${fragment}`;
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== adresse) window.history.replaceState(window.history.state, "", adresse);
-  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse]);
+  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse, zoneDiagrammeIllisible]);
 
   async function ouvrirValeur(coucheId: string, titre: string, p: { lon: number; lat: number }) {
     setVolet("valeur");

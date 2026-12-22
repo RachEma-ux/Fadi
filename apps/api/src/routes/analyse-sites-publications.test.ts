@@ -580,11 +580,19 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
       ? sourceSuspendue(versionId, true)
       : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
 
+    // Lecture de la publication par l'auteur (relecture E-27 de L12c-r1, P2) : 200, puis 422 quand la zone du diagramme
+    // cité a changé, puis 200 quand elle est revenue. Rouge sans droitsCourantsPublication05 sur cette route.
+    const lirePublication = () => a.client.get(`${etudes}/${id}/publications/${pub.body.id}`);
+    expect((await lirePublication()).status).toBe(200);
+
     // Proposition : zone changée depuis la publication, refus ; zone revenue, proposition acceptée.
     await zone(1);
+    const illisible = await lirePublication();
+    expect([illisible.status, illisible.body.error]).toEqual([422, "recit_reference_unavailable"]);
     const refusee = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
     expect([refusee.status, refusee.body.error]).toEqual([422, "recit_reference_unavailable"]);
     await zone(-1);
+    expect((await lirePublication()).status).toBe(200);
     const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
     expect(t.status).toBe(201);
 

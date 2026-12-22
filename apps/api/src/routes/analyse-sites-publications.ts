@@ -322,9 +322,10 @@ studio05PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
     const [existe] = await requete("SELECT 1 FROM studio05_publications WHERE id = $1 AND etude_id = $2", [pid, id]);
     return existe ? erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.") : introuvable(res);
   }
-  if (!await sourcesEncoreAutorisees(pool, lu.ligne.auteur_id, lu.publication)) {
-    return erreur(res, 422, "source_reference_unavailable", MESSAGES_PUBLICATION.source_reference_unavailable);
-  }
+  // Relecture E-27 de L12c-r1 (P2) : comme à la proposition, à l'approbation et pour K5, une source refusée ou un
+  // diagramme cité qui ne se relit plus (zone changée, version retirée) rend la publication illisible (422).
+  const droits = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);
+  if (droits) return erreur(res, 422, droits, MESSAGES_PUBLICATION[droits]);
   res.json({
     id: pid, publieLe: lu.ligne.publie_le, publication: lu.publication,
     situation: etude.revision === lu.publication.etudeRevision ? "a-jour" : "revision-posterieure",

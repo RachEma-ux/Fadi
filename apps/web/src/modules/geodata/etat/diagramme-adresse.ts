@@ -12,16 +12,26 @@ export type SituationDiagrammeAdresse =
   /** r1 : zone lisible à sa révision ; le diagramme reste à relire avant tout dialogue. */
   | { readonly etat: "verifier"; readonly zone: ZoneRecue }
   | { readonly etat: "ouvrir"; readonly zone: ZoneRecue }
-  | { readonly etat: "indisponible"; readonly motif: "acces" | "zone" | "echec" };
+  | { readonly etat: "indisponible"; readonly motif: MotifDiagrammeAdresse };
 
-/** r1 : relecture du diagramme avant tout dialogue ; `refus` couvre l'absence et le manque de droits (non distingués). */
-export type LectureDiagrammeAdresse = "ok" | "refus" | "echec";
+/** Motifs d'un diagramme non ouvert : refus et panne, et (relecture E-27, P2-1) les refus définitifs de la route. */
+export type MotifDiagrammeAdresse = "acces" | "zone" | "echec" | "edition" | "composition" | "preuve" | "feuille";
+
+/**
+ * r1 : relecture du diagramme avant tout dialogue ; `refus` couvre l'absence et le manque de droits (non distingués) ;
+ * un 409 « actualisation requise » ou un 422 disent leur motif, jamais « réessayez plus tard ».
+ */
+export type LectureDiagrammeAdresse = "ok" | "refus" | "echec" | { readonly motif: Exclude<MotifDiagrammeAdresse, "acces" | "echec"> };
 
 export const MESSAGES_DIAGRAMME_ADRESSE = {
   lecture: "Ouverture du diagramme publié…",
   acces: "Diagramme indisponible : il n’existe plus, ou vos droits ne permettent pas de le lire.",
   zone: "Diagramme indisponible : la zone a changé depuis sa publication.",
   echec: "Diagramme non ouvert : la lecture a échoué. Réessayez plus tard.",
+  edition: "Diagramme non ouvert : une nouvelle édition d’une source est parue depuis sa publication.",
+  composition: "Diagramme non ouvert : la composition a changé depuis sa publication.",
+  preuve: "Diagramme non ouvert : la preuve de calcul est altérée ou incohérente.",
+  feuille: "Diagramme non ouvert : sa feuille ne peut plus être relue.",
   retourEtude: "Retour à l’étude",
   retourPortfolio: "Retour au Portfolio",
 } as const;
@@ -38,11 +48,24 @@ export function situerDiagrammeAdresse(d: DiagrammeOuvert, zones: readonly ZoneR
   // r1 : un diagramme absent dit le même texte qu'un manque de droits (on ne révèle pas lequel), sans dialogue.
   if (lecture === "refus") return { etat: "indisponible", motif: "acces" };
   if (lecture === "echec") return { etat: "indisponible", motif: "echec" };
+  if (typeof lecture === "object") return { etat: "indisponible", motif: lecture.motif };
   return lecture === "ok" ? { etat: "ouvrir", zone } : { etat: "verifier", zone };
 }
 
 /** Statuts de refus de la route d'un diagramme : absent, archivé ou hors des droits du lecteur. */
 const REFUS = new Set([401, 403, 404, 410]);
+
+/** Lecture tirée de l'erreur de la route : refus, refus définitif motivé (409, 422) ou panne (réseau, 5xx). */
+export function lectureDepuisErreur(e: unknown): LectureDiagrammeAdresse {
+  if (!(e instanceof ErreurGeoData)) return "echec";
+  if (REFUS.has(e.statut)) return "refus";
+  if (e.statut === 409 && e.code === "actualisation_requise") {
+    const cause = e.corps["cause"];
+    return { motif: cause === "zone" ? "zone" : cause === "composition" ? "composition" : "edition" };
+  }
+  if (e.statut === 422) return { motif: e.code === "feuille_indisponible" ? "feuille" : "preuve" };
+  return "echec";
+}
 
 /**
  * r1 : situation du diagramme de l'adresse, avec sa relecture par sa route (droits du lecteur) une fois la zone
@@ -60,7 +83,7 @@ export function useSituationDiagrammeAdresse(d: DiagrammeOuvert | null, zones: r
     let actif = true;
     lire(`/diagrammes/${encodeURIComponent(d.id)}/${d.revision}`).then(
       () => { if (actif) recevoir({ cle, lecture: "ok" }); },
-      (e: unknown) => { if (actif) recevoir({ cle, lecture: e instanceof ErreurGeoData && REFUS.has(e.statut) ? "refus" : "echec" }); });
+      (e: unknown) => { if (actif) recevoir({ cle, lecture: lectureDepuisErreur(e) }); });
     return () => { actif = false; };
   }, [cle, aVerifier]); // eslint-disable-line react-hooks/exhaustive-deps
   return base;

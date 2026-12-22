@@ -68,3 +68,21 @@ describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
     expect(Object.keys(RETOUR_PAR_DEFAUT).sort()).toEqual(["etude", "portfolio"]);
   });
 });
+
+describe("GDE-L12d · motif d'un diagramme non ouvert (relecture E-27, P2-1)", () => {
+  it("dit le vrai motif d'un 409 et d'un 422, et garde « réessayez » pour une panne", async () => {
+    const { lectureDepuisErreur } = await import("./diagramme-adresse");
+    const { ErreurGeoData } = await import("../client");
+    expect(lectureDepuisErreur(new ErreurGeoData(409, "actualisation_requise", "", { cause: "couche" }))).toEqual({ motif: "edition" });
+    expect(lectureDepuisErreur(new ErreurGeoData(409, "actualisation_requise", "", { cause: "composition" }))).toEqual({ motif: "composition" });
+    expect(lectureDepuisErreur(new ErreurGeoData(409, "actualisation_requise", "", { cause: "zone", revisionZone: 2 }))).toEqual({ motif: "zone" });
+    expect(lectureDepuisErreur(new ErreurGeoData(422, "resultat_indisponible", "", { motif: "preuve_alteree" }))).toEqual({ motif: "preuve" });
+    expect(lectureDepuisErreur(new ErreurGeoData(422, "feuille_indisponible", "", { motif: "couches" }))).toEqual({ motif: "feuille" });
+    expect(lectureDepuisErreur(new ErreurGeoData(404, "not_found", ""))).toBe("refus");
+    for (const e of [new ErreurGeoData(500, "interne", ""), new ErreurGeoData(0, "reseau", ""), new Error("x")]) expect(lectureDepuisErreur(e)).toBe("echec");
+    for (const motif of ["edition", "composition", "preuve", "feuille"] as const) {
+      expect(situerDiagrammeAdresse(d, [zone("gdzone_1", 2)], true, { motif })).toEqual({ etat: "indisponible", motif });
+      expect(MA[motif]).not.toBe(MA.echec);
+    }
+  });
+});
