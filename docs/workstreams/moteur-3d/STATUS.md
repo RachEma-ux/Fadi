@@ -11,6 +11,10 @@ Mis à jour : 2026-12-21 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-L13, fin du démonstrateur P.118 (22.12.2026)
+
+- **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés. Recette `gde-p118.mjs` sur base jetable locale : 12 vérifiés, 5 partiels, 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
+
 ## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
 
 - Recette `gde-p118.mjs` : emplacements « à compléter » remplacés par des contrôles écrits, joués sur base locale le 22.12 : 9 vérifiés, 6 partiels, 0 échec (axonométrie, éclaté, repères, catalogue, lecteur de timeline, GLB) ; état `partiel` pour ce qui ne peut être prouvé sur ce jeu, nommé. L08 lit la preuve du serveur ; sélection gardée en Plan (défaut d'écran corrigé). [Fiche](GDE-L13b-P118.md)

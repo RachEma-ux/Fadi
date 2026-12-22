@@ -18,7 +18,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -490,6 +491,30 @@ try {
     assert.ok(relue && relue.resultats.length === 1 && relue.sources.every((s) => s.analytique), "révision analytique enregistrée");
     return r;
   }
+  /** Couche de recette au droit d'export refusé : mêmes contours que la fiche des communes, publiée en base jetable. */
+  async function importerSansExport() {
+    const nom = "hcp-rgph2024-population-communes", origine = fiches.get(nom), dossier = mkdtempSync(join(tmpdir(), "gde-p118-"));
+    const { tableau: _t, annexes: _a, ...version } = origine.version;
+    const titre = "Recette GDE : export refusé";
+    try {
+      const chemin = join(dossier, "recette-gde-export-refuse.json");
+      writeFileSync(chemin, JSON.stringify({ cle: "recette-gde-export-refuse", titre, description: "Fiche de recette, base jetable seulement.",
+        producteur: origine.producteur, theme: origine.theme, couverture: origine.couverture,
+        version: { ...version, droits: { ...version.droits, export: "refuse" } },
+        couche: { titre, description: "Fiche de recette.", niveau: origine.couche.niveau, champCode: origine.couche.champCode, champNom: origine.couche.champNom,
+          proprietesExposees: [origine.couche.champCode, origine.couche.champNom], styleDefaut: origine.couche.styleDefaut }, indicateurs: [] }));
+      npmApi("geodata:import-reference", ["--fiche", chemin, "--fichier", join(RACINE, "docs/geodata/sources", version.fichier),
+        "--preparateur", courriel, "--publier-par", courriel]);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+    const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent(titre));
+    const k = trouvees.find((x) => x.titre === titre);
+    assert.ok(k, "couche de recette publiée");
+    const lue = { coucheId: k.id, versionId: k.version.id, empreinte: k.version.empreinte, titre };
+    couches.set("recette-gde-export-refuse", lue);
+    return lue;
+  }
   /** Lecture 3D d'une révision, préparée comme le client (lireAxonometrieDiagramme puis preparerAxonometrie). */
   const vue3D = async (rev) => {
     const lu = await ok("GET", `diagrammes/${rev.id}/${rev.revision}/axonometrie`);
@@ -566,10 +591,31 @@ try {
     }
     assert.deepEqual(calculs, [], "aucun calcul ni export pendant l'aperçu 3D");
     await capturer(page, join(OUT, "gde-p118-fr1280-axonometrie.png"));
-    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2",
+    // Navigateur sans WebGL2 dès l'ouverture : la même révision, dans une page où la 3D n'obtient jamais de contexte.
+    const contexteSans = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, storageState: await page.context().storageState() });
+    const sansWebgl = await contexteSans.newPage();
+    try {
+      const erreursSans = [];
+      sansWebgl.on("pageerror", (e) => erreursSans.push(e.message));
+      await sansWebgl.addInitScript(() => {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+          return /^webgl/.test(type) ? null : original.call(this, type, ...options);
+        };
+      });
+      const ds = await rouvrir(NOM_ANALYTIQUE, sansWebgl);
+      await ds.locator("svg[role=img]").first().waitFor();
+      await ds.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+      await ds.getByRole("status").filter({ hasText: "WebGL2 est indisponible. Le plan reste affiché." }).waitFor();
+      assert.ok(await ds.locator("svg[role=img]").first().isVisible(), "sans WebGL2 : le plan reste affiché");
+      assert.equal(await ds.locator("canvas.gd-diagramme-canevas").count(), 0, "sans WebGL2 : aucun canevas 3D");
+      assert.deepEqual(erreursSans, [], "sans WebGL2 : aucune erreur de page");
+    } finally {
+      await contexteSans.close();
+    }
+    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2 ; navigateur sans WebGL2",
       nonEvalue: [
         "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
-        "navigateur sans WebGL2 dès l'ouverture (recette geodata-gde-sans-webgl, témoin synthétique)",
       ] };
   });
 
@@ -704,14 +750,14 @@ try {
     const [lz, le] = [lireConteneurGlb(zero), lireConteneurGlb(ecarte)];
     assert.equal(sha(Buffer.from(le.bin)), sha(Buffer.from(lz.bin)), "géométrie et mesures identiques (tampon binaire)");
     const calques = (lu) => lu.json.nodes.filter((n) => n.extras?.coucheId && !n.extras?.objetId);
-    // Seul le décalage vertical des calques est comparé, sans écrire de valeur de position dans le rapport.
+    // Décalages comparés, sans écrire de valeur de position dans le rapport : les horizontaux par égalité, message fixe.
+    const horizontal = (lu) => calques(lu).map((n) => [n.extras.coucheId, n.translation?.[0] ?? 0, n.translation?.[1] ?? 0]);
+    assert.ok(JSON.stringify(horizontal(lz)) === JSON.stringify(horizontal(le)), "éclater ne déplace aucun calque à l'horizontale");
     assert.ok(calques(lz).every((n) => (n.translation?.[2] ?? 0) === 0), "espacement 0 : aucun décalage vertical");
     assert.ok(calques(le).every((n) => n.translation?.[2] === n.extras.rang * ESPACEMENT), "décalage vertical = rang × espacement");
     assert.equal(le.json.nodes[0].extras.espacementM, ESPACEMENT, "espacement relu dans le GLB");
     return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)),
-      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m",
-        "réglage d'éclatement de l'interface : non manipulé, seuls le modèle pur et l'export du serveur sont comparés",
-        "translations horizontales des nœuds GLB : non comparées (seul l'axe vertical l'est)"] };
+      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m"] };
   });
 
   // L08 : repère illustratif conservé à la réouverture ; une valeur mesurée sans indicateur déclaré est refusée.
@@ -881,9 +927,27 @@ try {
     const refus = await ok("POST", `diagrammes/${avecRaster.id}/${avecRaster.revision}/exports`, { format: "glb", espacementM: 0 });
     assert.equal(refus.etat, "refuse");
     assert.deepEqual(refus.refus.map((x) => x.coucheId), [id("copernicus-dem-mar-altitude")], "seul le raster bloque, avec son motif");
-    return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif,
-      nonEvalue: ["refus sur droit d'export négatif : aucune fiche réelle du jeu P.118 ne le porte",
-        "réglage d'éclatement de l'interface avant export : non manipulé ; translations des nœuds non comparées"] };
+    // Éclatement réglé dans l'écran, puis export : l'espacement demandé au serveur est celui de l'écran.
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await d.getByLabel("Espacement de présentation (m)").fill("100");
+    await d.locator("[data-gd-eclatement]").getByRole("button", { name: "Éclater", exact: true }).click();
+    const demandeGlb = page.waitForRequest((q) => q.method() === "POST" && /\/diagrammes\/[^/]+\/\d+\/exports$/.test(q.url()));
+    await d.locator("[data-gd-commande-glb]:not([disabled])").click();
+    await d.locator('[data-gd-export-verdict="autorise"]').waitFor();
+    assert.equal((await demandeGlb).postDataJSON().espacementM, 100, "espacement de l'écran transmis à l'export");
+    // Droit d'export refusé : aucune fiche réelle du jeu ne le porte. Une fiche de recette reprend les contours des communes,
+    // avec ce seul droit refusé ; elle n'est importée que dans la base jetable, par la même chaîne administrative.
+    const refusee = await importerSansExport();
+    const revSansExport = await enregistrerAnalytique("P.118 · droit d'export refusé", undefined,
+      { ...carteVectorielle, couches: [...carteVectorielle.couches, { coucheId: refusee.coucheId, versionId: refusee.versionId, style: { mode: "categories" },
+        opacite: 1, filtre: null, visible: true }] });
+    const refusDroit = await ok("POST", `diagrammes/${revSansExport.id}/${revSansExport.revision}/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(refusDroit.etat, "refuse", "droit d'export refusé : aucun fichier");
+    assert.equal(refusDroit.fichier, null);
+    assert.deepEqual(refusDroit.refus.map((x) => x.coucheId), [refusee.coucheId], "seul le calque au droit refusé bloque");
+    return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif, refusDroit: refusDroit.refus[0].motif, espacementEcranM: 100 };
   });
 
   // ── EN 390 : diagramme P.118 et refus d'export en anglais, sans débordement ──
