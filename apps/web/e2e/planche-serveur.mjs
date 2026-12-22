@@ -141,8 +141,8 @@ try {
   const facesLocales = await faces();
   // Écritures du brouillon par cette page : la version du serveur qu'elle rouvre n'y repart jamais sans geste.
   const envoisBrouillon = [];
-  const noterEnvoi = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/brouillon$/.test(r.url())) envoisBrouillon.push(r.url()); };
-  page.on("request", noterEnvoi);
+  const noterEnvoiBrouillon = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/brouillon$/.test(r.url())) envoisBrouillon.push(r.url()); };
+  page.on("request", noterEnvoiBrouillon);
   await dialogue.locator("[data-planche-serveur-choix='deux']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
   await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, facesServeur);
@@ -154,7 +154,7 @@ try {
   check("la copie garde votre dessin", Object.keys(dessinCopie.racine.faces).length === facesLocales, `${Object.keys(dessinCopie.racine.faces).length} faces`);
   check("la Planche ouverte prend le nom du serveur", ((await page.locator("body").textContent()) ?? "").includes("Version d'ailleurs"));
   await page.waitForTimeout(1000);
-  page.off("request", noterEnvoi);
+  page.off("request", noterEnvoiBrouillon);
   check("garder les deux : la version du serveur rouverte ne repart pas au serveur sans geste", envoisBrouillon.length === 0, `${envoisBrouillon.length} écriture(s)`);
 
   // ——— 4. Refus du serveur : opération d'une extension non installée.
