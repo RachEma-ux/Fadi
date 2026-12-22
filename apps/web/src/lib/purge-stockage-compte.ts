@@ -38,6 +38,9 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
 /** Événement émis après la purge : les modules déjà chargés (Atelier) vident leur état en mémoire. */
 export const EVENEMENT_OUBLI_COMPTE = "fadi-oubli-compte";
 
+/** Émis par un outil embarqué (Parcelle) qui constate que la session n'est plus celle du compte affiché. */
+export const EVENEMENT_IDENTITE_CHANGEE = "fadi-identite-changee";
+
 /** Efface les clés du compte dans un stockage ; renvoie les clés effacées. Un stockage indisponible n'est pas une erreur. */
 export function purgerStockageCompte(stockage: Pick<Storage, "length" | "key" | "removeItem"> | null | undefined): string[] {
   if (!stockage) return [];
@@ -99,6 +102,14 @@ export function oublierStockageCompte(compte: string | null): void {
   const local = lireStockage("localStorage");
   if (local && compte) mettreDeCoteCleMaptiler(compte, local);
   purgerStockageCompte(local);
+  oublierStockageOnglet();
+}
+
+/**
+ * Part propre à cet onglet seulement (`sessionStorage`, modules chargés), quand le compte a changé dans un autre onglet :
+ * le `localStorage` est partagé et l'autre onglet l'a déjà purgé ; il peut porter les données du nouveau compte.
+ */
+export function oublierStockageOnglet(): void {
   purgerStockageCompte(lireStockage("sessionStorage"));
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENEMENT_OUBLI_COMPTE));
 }

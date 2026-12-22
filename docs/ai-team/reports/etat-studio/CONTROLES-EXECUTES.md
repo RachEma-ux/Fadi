@@ -2,7 +2,7 @@
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` depuis le registre ; la CI (workflow
 > « Continuité de développement ») le recalcule à chaque commit et échoue s’il diffère : il est donc tenu au HEAD testé.
-> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0`.
+> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `08ec67f09537228697175ae631193ea874cfb09ae20e59a1570aaeca98c6ccc7`.
 
 **Une CI verte n’est pas une couverture exhaustive** (X.4-03) : elle prouve seulement que les contrôles listés en partie 1
 ont réussi aux exécutions citées. Les scénarios de la partie 2 ne sont pas couverts, quel que soit l’état de la CI.

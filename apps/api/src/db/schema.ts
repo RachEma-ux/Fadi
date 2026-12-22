@@ -216,7 +216,7 @@ export const projects = pgTable("projects", {
   editingLock: jsonb("editing_lock").$type<EditingLock | null>(),
   /** Données annexes de l'exemple importé (faits, critères, hypothèses, données de zone) — non structurées dans le modèle de domaine, conservées telles quelles pour consultation. */
   sourceAttachment: jsonb("source_attachment").$type<Record<string, unknown> | null>(),
-  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : sans parcelle ET non initialisé, il propose sa parcelle d'exemple.) */
+  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : l'outil s'ouvre vide dans les deux cas, l'exemple n'entre dans un projet que sur un geste.) */
   parcelsInitialized: boolean("parcels_initialized").notNull().default(false),
   /** Dernière transmission de la parcelle (étape 01) vers le modèle : statut, motif, signature — voir lib/parcel-transmission.ts. */
   parcelTransmission: jsonb("parcel_transmission").$type<Record<string, unknown> | null>(),
@@ -1029,6 +1029,11 @@ export const atelierPropositions = pgTable("atelier_propositions", {
  */
 export type StudioFusionRevision =
   | { type: "fusion"; sourceVariantId: string; sourceRevisionId: string; ancetreRevisionId: string; resolutions: Record<string, "source" | "cible">; conflits: number; empreinte: string }
+  /**
+   * Mise à jour depuis une Planche (IP-2) : `copie` garde les commandes converties ce jour-là (JSON, gzip, base64), ancêtre
+   * de la mise à jour suivante ; jamais rendue par l'API. Aucune position (`lib/planche-vers-studio.ts`).
+   */
+  | { type: "planche"; plancheId: string; version: number; empreinteSource: string; convertisseur: string; prendre: string[]; desaccords: number; empreinte: string; copie: string }
   | { type: "annulation"; revisionAnnulee: string; revisionRendue: string };
 export interface StudioContext {
   study: { id: string; name: string; projectId: string };

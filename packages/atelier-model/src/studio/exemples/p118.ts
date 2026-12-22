@@ -48,12 +48,19 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * conventions graphiques indispensables au format (hauteur, rotation et justification d'un texte, qui n'existent pas
  * dans l'exemple) sont nommées dans `conventions` : ce sont des réglages d'affichage, pas des données du projet.
  *
+ * Façades (version 6) : les baies du corpus sont celles du projet retenu (lu par `lireFacadeRetenueP118` et passé
+ * en option), sur les murs de façade et poteaux du tracé corrigé de 1 cm. Pour un niveau dont les baies portent
+ * la clé `role` de cette source, `rapport.facade` rappelle la source et son statut, liste les motifs écrits par la source
+ * (`roles`), les baies de façade croisées par un bout de mur ou par un poteau de source (signalé, jamais corrigé) et les
+ * éléments de façade du projet retenu que studio-document/1 ne représente pas (`nonRepresentes`). La clé `role` est
+ * déclarée absente avec sa raison.
+ *
  * Version : `VERSION_CONVERSION_P118` change à chaque évolution du résultat d'installation ; le serveur l'inscrit
  * dans les identifiants de requête et dans le marquage de l'étude installée.
  */
 
 /** Version du convertisseur (à incrémenter dès que le résultat d'installation change). */
-export const VERSION_CONVERSION_P118 = 5;
+export const VERSION_CONVERSION_P118 = 6;
 
 /** Familles de l'exemple inventoriées par le rapport. */
 export const FAMILLES_P118 = ["niveau", "layers", "walls", "doors", "windows", "paths", "paths · floor-slab", "paths · holes", "dims", "texts", "rooms", "columns", "stairs"] as const;
@@ -83,6 +90,88 @@ const EXTRUSION = "tracés dessinés en plan seulement : solides, dalles de toit
 /** Rôle des tracés repris en dalles (LOD-S2). */
 export const ROLE_DALLE_P118 = "floor-slab";
 const COULEUR_OBJET = "couleur propre d'un objet non reprise (seule la couleur du calque l'est)";
+/**
+ * Projet retenu dont viennent les baies du corpus (Façade P.118), lu dans le fichier versé au dépôt
+ * (`apps/api/src/data/examples/p118-retenu-peau-flottante.json`) par `lireFacadeRetenueP118` : rien n'est écrit ici.
+ * Les textes restent ceux de la source, dans sa langue.
+ */
+export interface FacadeRetenueP118 {
+  /** Proposition retenue, telle que la source la nomme. */
+  proposition: string;
+  /** Révision de la source (`revision`), ou null si elle n'en déclare pas. */
+  revision: number | null;
+  /** Statut écrit par la source. */
+  statut: string;
+  /**
+   * Éléments de façade sans représentation dans studio-document/1 : chaque entrée de `elements`, puis `socle` et
+   * `couronnement`, avec leurs propres clés et valeurs telles que la source les écrit (déclarés, jamais dessinés ni
+   * approchés). L'écran choisit ses libellés ; rien n'est traduit ni arrondi ici.
+   */
+  nonRepresentes: ElementNonRepresenteP118[];
+}
+/** Valeur écrite par la source : texte, nombre ou liste de textes et de nombres, telle quelle. */
+export type ValeurSourceP118 = string | number | (string | number)[];
+/** Un élément de façade non représenté, tel que la source l'écrit. */
+export interface ElementNonRepresenteP118 {
+  /** `element` : une entrée de `elements` ; `socle`, `couronnement` : les rubriques de même nom. */
+  rubrique: "element" | "socle" | "couronnement";
+  /** Type écrit par la source (`type`), ou le nom de la rubrique ; null si l'élément n'en déclare pas de lisible. */
+  type: string | null;
+  /** Autres clés lisibles, dans l'ordre de la source ; `texte` pour une rubrique écrite comme un seul texte. */
+  champs: { cle: string; valeur: ValeurSourceP118 }[];
+  /**
+   * Données de la source écartées à la lecture (champ booléen, objet, nul ou texte vide, partie illisible d'une liste,
+   * type illisible, entrée qui n'est pas un objet) : comptées ici, jamais perdues en silence ni montrées brutes.
+   */
+  nonLus: number;
+}
+const RUBRIQUES_NON_REPRESENTEES = ["socle", "couronnement"] as const;
+/** Valeur de la source gardée telle quelle si elle est lisible (texte non vide, nombre fini, liste de ceux-là) ; `ecartes` : parties écartées. */
+function valeurSource(v: unknown): { valeur: ValeurSourceP118 | null; ecartes: number } {
+  if (typeof v === "string") return v.trim() ? { valeur: v, ecartes: 0 } : { valeur: null, ecartes: 1 };
+  if (typeof v === "number") return Number.isFinite(v) ? { valeur: v, ecartes: 0 } : { valeur: null, ecartes: 1 };
+  if (Array.isArray(v)) {
+    const l = v.filter((x): x is string | number => (typeof x === "string" && x.trim() !== "") || (typeof x === "number" && Number.isFinite(x)));
+    const ecartes = v.length - l.length;
+    return l.length ? { valeur: l, ecartes } : { valeur: null, ecartes: Math.max(ecartes, 1) };
+  }
+  return { valeur: null, ecartes: 1 };
+}
+/** Clés et valeurs lisibles d'un objet de la source, dans son ordre, et le nombre de données écartées ; `sauf` : clés lues ailleurs. */
+function champsSource(o: Brut, sauf: readonly string[] = []): Pick<ElementNonRepresenteP118, "champs" | "nonLus"> {
+  const champs: ElementNonRepresenteP118["champs"] = [];
+  let nonLus = 0;
+  for (const [cle, v] of Object.entries(o)) {
+    if (sauf.includes(cle)) continue;
+    const { valeur, ecartes } = valeurSource(v);
+    nonLus += ecartes;
+    if (valeur !== null) champs.push({ cle, valeur });
+  }
+  return { champs, nonLus };
+}
+/** Lit le projet retenu versé ; null si la proposition ou le statut manque (le rapport dit alors « non évalué »). */
+export function lireFacadeRetenueP118(brut: unknown): FacadeRetenueP118 | null {
+  if (!estObjet(brut)) return null;
+  const proposition = chaine(brut["proposition"]), statut = chaine(brut["statut"]);
+  if (!proposition || !statut) return null;
+  // `elements` qui n'est pas une liste : une entrée illisible (comptée), jamais lue comme un élément.
+  const elements = Array.isArray(brut["elements"]) ? (brut["elements"] as unknown[]) : brut["elements"] === undefined ? [] : [null];
+  // Une entrée illisible reste un élément non représenté (compté), jamais retirée de la liste.
+  const nonRepresentes: ElementNonRepresenteP118[] = elements.map((e): ElementNonRepresenteP118 => {
+    if (!estObjet(e)) return { rubrique: "element", type: null, champs: [], nonLus: 1 };
+    const type = chaine(e["type"]);
+    const lus = champsSource(e, ["type"]);
+    return { rubrique: "element", type, champs: lus.champs, nonLus: lus.nonLus + (e["type"] !== undefined && type === null ? 1 : 0) };
+  });
+  for (const r of RUBRIQUES_NON_REPRESENTEES) {
+    const v = brut[r];
+    if (v === undefined) continue;
+    const lus = estObjet(v) ? champsSource(v) : ((x) => ({ champs: x.valeur === null ? [] : [{ cle: "texte", valeur: x.valeur }], nonLus: x.ecartes }))(valeurSource(v));
+    nonRepresentes.push({ rubrique: r, type: r, ...lus });
+  }
+  return { proposition, revision: nombre(brut["revision"]), statut, nonRepresentes };
+}
+const RAISON_ROLE = "motif écrit par le projet retenu (vide quand il n'en donne pas) : les motifs écrits sont listés dans rapport.facade.roles, sans représentation dans studio-document/1";
 /** Raisons propres des clés non consommées connues ; les autres reçoivent la raison générale. */
 const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   niveau: {
@@ -94,8 +183,8 @@ const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
   },
   layers: { fill: "studio-document/1 n'a pas de couleur de remplissage de calque" },
   walls: { color: COULEUR_OBJET },
-  doors: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
-  windows: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris" },
+  doors: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris", role: RAISON_ROLE },
+  windows: { layer: "une ouverture Studio suit le calque de son mur : son calque propre n'est pas repris", role: RAISON_ROLE },
   paths: { height: EXTRUSION, thickness: EXTRUSION, baseOffset: EXTRUSION, cadSolid: EXTRUSION, topOffsets: EXTRUSION, vertexOffsets: EXTRUSION, color: COULEUR_OBJET },
   "paths · floor-slab": {
     color: COULEUR_OBJET,
@@ -228,7 +317,71 @@ export interface ConversionNiveauP118 {
     conventions: ConventionConversion[];
     poteaux?: RapportPoteauxP118;
     dalles?: RapportDallesP118;
+    facade?: RapportFacadeP118;
   };
+}
+/** Baie de façade croisée par un bout de mur ou un poteau de source : signalée, jamais corrigée. */
+export interface CroisementBaieP118 {
+  baieId: string;
+  repere: string | null;
+  murHoteId: string;
+  /** Mur dont un bout tombe dans la baie, ou poteau de source ; nom et type tels que la source les écrit (sinon null). */
+  par: { famille: "walls" | "columns"; id: string; nom: string | null; type: string | null };
+  /** Position du bout (ou du centre du poteau) le long du mur hôte, depuis le centre de la baie (m, signe du sens a → b). */
+  distanceCentre: number;
+}
+/**
+ * Porte de façade qui ouvrirait sur la trémie de la rampe du sous-sol : au niveau où la rampe part, la trémie entre dans la
+ * bande de SEUIL_RAMPE_P118 devant la porte (sur sa largeur, depuis la face du mur hôte, d'un côté ou de l'autre).
+ * Signalée, jamais déplacée (positions lues dans la source, faciles à changer).
+ */
+export interface ConflitRampeP118 {
+  baieId: string;
+  repere: string | null;
+  murHoteId: string;
+  rampeId: string;
+  /** Distance de la face de la porte au bord de la trémie, dans la bande devant la porte (m). */
+  distanceBord: number;
+}
+/** Profondeur de la bande contrôlée devant une porte, et distance d'information au bord de la fosse (m) : un repère de contrôle, pas une règle. */
+export const SEUIL_RAMPE_P118 = 1;
+/**
+ * Écart d'altitude toléré entre un niveau et la cote de départ de la rampe (m) : en deçà, le niveau est celui du
+ * départ (une cote arrondie ne fait pas sauter le contrôle) ; au-delà, la règle ne s'y applique pas.
+ */
+export const TOLERANCE_ALTITUDE_RAMPE_P118 = 0.01;
+/** Rampe du sous-sol telle que l'exemple la déclare (`floorDesign.meta.basementAccess`). */
+interface RampeP118 { id: string; niveauDepart: number; tremie: StudioPoint[] }
+/** Pourquoi le contrôle de la rampe n'a pas pu se faire. */
+export type MotifRampeNonEvalueeP118 = "acces-sous-sol-absent" | "identifiant-absent" | "cote-depart-absente" | "tremie-absente" | "tremie-illisible";
+/**
+ * État du contrôle de la rampe pour un niveau : contrôlé (niveau de départ, à la tolérance près), sans objet (autre
+ * niveau), ou non évalué avec son motif. Jamais un « aucun conflit » quand rien n'a été contrôlé.
+ */
+export type ControleRampeP118 =
+  | { etat: "controle"; rampeId: string; niveauDepart: number }
+  | { etat: "autre-niveau"; rampeId: string; niveauDepart: number }
+  | { etat: "non-evalue"; motif: MotifRampeNonEvalueeP118 };
+/** Façades d'un niveau dont les baies viennent de la source d'architecture (version 6). */
+export interface RapportFacadeP118 {
+  /** Proposition retenue et sa révision, lues dans la source ; null si elle n'a pas été lue (non évalué). */
+  source: { proposition: string; revision: number | null } | null;
+  /** Statut écrit par la source ; null si elle n'a pas été lue. */
+  statut: string | null;
+  /** Motifs écrits par la source (champ `role`), baie par baie. */
+  roles: { baieId: string; repere: string | null; motif: string }[];
+  croisements: CroisementBaieP118[];
+  /** Contrôle de la rampe sur ce niveau ; `conflitsRampe` et `prochesFosse` ne valent que s'il est « controle ». */
+  rampe: ControleRampeP118;
+  /** Portes qui ouvriraient sur la trémie de la rampe du sous-sol (signalées, non corrigées) ; null hors contrôle. */
+  conflitsRampe: ConflitRampeP118[] | null;
+  /**
+   * Information, distincte des conflits : portes qui n'ouvrent pas sur la trémie mais dont une face est à moins de
+   * SEUIL_RAMPE_P118 de son bord (plus courte distance, toutes directions) : protection à prévoir (estimé).
+   */
+  prochesFosse: ConflitRampeP118[] | null;
+  /** Éléments de façade du projet retenu non représentés, lus dans la source ; null si elle n'a pas été lue. */
+  nonRepresentes: ElementNonRepresenteP118[] | null;
 }
 
 const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Array.isArray(v);
@@ -354,7 +507,56 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
   return convertirNiveauAvecPoteaux(niveau, identifiantsPoteauxAmbigus([niveau]));
 }
 
-function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string): ConversionNiveauP118 {
+/** Rampe déclarée par l'exemple : identifiant, cote de départ et trémie (`excavationNative`, repère du plan), ou le motif qui l'empêche. */
+function rampeP118(fd: Brut | null): RampeP118 | { motif: MotifRampeNonEvalueeP118 } {
+  const r = fd && estObjet(fd["meta"]) && estObjet(fd["meta"]["basementAccess"]) ? fd["meta"]["basementAccess"] : null;
+  if (!r) return { motif: "acces-sous-sol-absent" };
+  const id = chaine(r["id"]), niveauDepart = nombre(r["startLevelM"]);
+  if (!id) return { motif: "identifiant-absent" };
+  if (niveauDepart === null) return { motif: "cote-depart-absente" };
+  if (r["excavationNative"] === undefined) return { motif: "tremie-absente" };
+  const tremie = sommets(r["excavationNative"], true);
+  return tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : { motif: "tremie-illisible" };
+}
+
+/** Distance entre deux segments du plan (0 s'ils se coupent). */
+function distanceSegments(p: StudioPoint, q: StudioPoint, r: StudioPoint, s: StudioPoint): number {
+  const orient = (a: StudioPoint, b: StudioPoint, c: StudioPoint) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  if (orient(p, q, r) * orient(p, q, s) < 0 && orient(r, s, p) * orient(r, s, q) < 0) return 0;
+  const point = (m: StudioPoint, a: StudioPoint, b: StudioPoint) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+    const t = l > 0 ? Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / l)) : 0;
+    return Math.hypot(m.x - a.x - t * dx, m.y - a.y - t * dy);
+  };
+  return Math.min(point(p, r, s), point(q, r, s), point(r, p, q), point(s, p, q));
+}
+
+/** Polygone découpé par le rectangle [u0, u1] × [v0, v1] (Sutherland-Hodgman, rectangle convexe) ; vide s'ils sont disjoints. */
+function decoupeRectangle(poly: readonly StudioPoint[], u0: number, u1: number, v0: number, v1: number): StudioPoint[] {
+  let res = [...poly];
+  const bords: [(p: StudioPoint) => number, (a: StudioPoint, b: StudioPoint) => StudioPoint][] = [
+    [(p) => p.x - u0, (a, b) => ({ x: u0, y: a.y + ((u0 - a.x) / (b.x - a.x)) * (b.y - a.y) })],
+    [(p) => u1 - p.x, (a, b) => ({ x: u1, y: a.y + ((u1 - a.x) / (b.x - a.x)) * (b.y - a.y) })],
+    [(p) => p.y - v0, (a, b) => ({ x: a.x + ((v0 - a.y) / (b.y - a.y)) * (b.x - a.x), y: v0 })],
+    [(p) => v1 - p.y, (a, b) => ({ x: a.x + ((v1 - a.y) / (b.y - a.y)) * (b.x - a.x), y: v1 })],
+  ];
+  for (const [dedans, coupe] of bords) {
+    const entree = res;
+    res = [];
+    for (const [i, b] of entree.entries()) {
+      const a = entree[(i + entree.length - 1) % entree.length]!;
+      if (dedans(b) >= 0) { if (dedans(a) < 0) res.push(coupe(a, b)); res.push(b); }
+      else if (dedans(a) >= 0) res.push(coupe(a, b));
+    }
+    if (res.length === 0) break;
+  }
+  return res;
+}
+
+function convertirNiveauAvecPoteaux(
+  niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string,
+  rampe: RampeP118 | { motif: MotifRampeNonEvalueeP118 } = { motif: "acces-sous-sol-absent" }, retenue: FacadeRetenueP118 | null = null,
+): ConversionNiveauP118 {
   if (!estObjet(niveau)) throw new Error("niveau floorDesign attendu");
   // La clé d'inventaire fait foi quand elle est connue ; l'identifiant interne ne sert alors qu'au contrôle.
   const niveauId = niveauAttendu ?? chaine(niveau["id"]);
@@ -448,7 +650,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   };
 
   // ——— Murs ———
-  const murs = new Map<string, { mur: StudioWall; g: GeometrieMur; poses: StudioOpening[] }>();
+  const murs = new Map<string, { mur: StudioWall; g: GeometrieMur; poses: StudioOpening[]; nom: string | null; type: string | null }>();
   const mursBruts = liste(niveau, "walls");
   let lineRefAbsent = 0;
   for (const w of mursBruts) {
@@ -468,7 +670,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     if (!libre("walls", id)) continue;
     noteCalque(w);
     commandes.push({ toolId: "studio.architecture.mur", params: mur });
-    murs.set(id, { mur, g: g.valeur, poses: [] });
+    murs.set(id, { mur, g: g.valeur, poses: [], nom: chaine(w["name"]), type: chaine(w["type"]) });
     comptes.murs++;
     propriete(id, "Nom", w["name"]);
     propriete(id, "Type", w["type"]);
@@ -476,6 +678,10 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   convertis.push({ famille: "walls", source: mursBruts.length, cible: comptes.murs, transformations: ["axe a → b, épaisseur et hauteur conservées", `base = altitude du niveau (${elevation} m)`, "lineRef « axe » → justification centrée", ...(lineRefAbsent ? [`lineRef absent (${lineRefAbsent}) → axe centré, même lecture que l'import natif de l'Atelier`] : []), "name, type → propriétés déclarées « Nom », « Type »"] });
 
   // ——— Ouvertures (portes, fenêtres) ———
+  const exterieurs = new Set(Array.isArray(niveau["exteriorWallIds"]) ? (niveau["exteriorWallIds"] as unknown[]).filter((x): x is string => typeof x === "string") : []);
+  let baiesSource = false;
+  const motifsFacade: RapportFacadeP118["roles"] = [];
+  const baiesFacade: { id: string; famille: "doors" | "windows"; repere: string | null; hostId: string; centre: number; width: number }[] = [];
   for (const [famille, kind, cle] of [["doors", "porte", "portes"], ["windows", "fenetre", "fenetres"]] as const) {
     const bruts = liste(niveau, famille);
     for (const q of bruts) {
@@ -498,6 +704,12 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
       if (voisine) { refuser(famille, id, `chevauche l'ouverture ${voisine.id} sur le mur ${hostId}`); continue; }
       if (!libre(famille, id)) continue;
       hote.poses.push(o);
+      if (typeof q["role"] === "string") {
+        baiesSource = true;
+        const motif = chaine(q["role"]);
+        if (motif) motifsFacade.push({ baieId: id, repere: chaine(q["mark"]), motif });
+      }
+      if (exterieurs.has(hostId)) baiesFacade.push({ id, famille, repere: chaine(q["mark"]), hostId, centre: t * hote.g.longueur, width });
       commandes.push({ toolId: "studio.architecture.ouverture", params: o });
       comptes[cle]++;
       propriete(id, "Repère", q["mark"]);
@@ -753,12 +965,65 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     );
     if (!nomSource) conventions.push({ nom: "niveau · nom", valeur: niveauDoc.nom, raison: "nom absent dans la source : l'identifiant du niveau sert de nom" });
   }
+  // ——— Façades : baies croisées par un bout de mur ou un poteau de source (dans l'épaisseur du mur hôte) ———
+  let facade: RapportFacadeP118 | undefined;
+  if (baiesSource) {
+    const croisements: CroisementBaieP118[] = [];
+    for (const b of baiesFacade) {
+      const hote = murs.get(b.hostId)!.mur;
+      const [a, z] = hote.axis as [StudioPoint, StudioPoint];
+      const L = Math.hypot(z.x - a.x, z.y - a.y);
+      const ux = (z.x - a.x) / L, uy = (z.y - a.y) / L;
+      const local = (p: StudioPoint) => ({ u: (p.x - a.x) * ux + (p.y - a.y) * uy, v: -(p.x - a.x) * uy + (p.y - a.y) * ux });
+      const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2;
+      const croise = (p: StudioPoint, demi: number, par: CroisementBaieP118["par"]) => {
+        const { u, v } = local(p);
+        if (Math.abs(v) <= hote.thickness / 2 + demi && u + demi > debut + 1e-6 && u - demi < fin - 1e-6) {
+          croisements.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, par, distanceCentre: Math.round((u - b.centre) * 1000) / 1000 });
+        }
+      };
+      for (const [murId, { mur, nom, type }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId, nom, type });
+      for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id, nom: null, type: null });
+    }
+    // Portes du niveau de départ de la rampe dont la bande de dégagement (largeur de la porte × SEUIL_RAMPE_P118 depuis la
+    // face) reçoit la trémie : elles ouvriraient sur la rampe. Repère local du mur hôte : u le long de l'axe, v vers sa gauche.
+    const controle: ControleRampeP118 = "motif" in rampe ? { etat: "non-evalue", motif: rampe.motif }
+      : { etat: Math.abs(elevation - rampe.niveauDepart) <= TOLERANCE_ALTITUDE_RAMPE_P118 ? "controle" : "autre-niveau", rampeId: rampe.id, niveauDepart: rampe.niveauDepart };
+    const conflitsRampe: ConflitRampeP118[] = [];
+    const prochesFosse: ConflitRampeP118[] = [];
+    if (!("motif" in rampe) && controle.etat === "controle") {
+      for (const b of baiesFacade.filter((x) => x.famille === "doors")) {
+        const hote = murs.get(b.hostId)!.mur;
+        const [a, z] = hote.axis as [StudioPoint, StudioPoint];
+        const L = Math.hypot(z.x - a.x, z.y - a.y);
+        const ux = (z.x - a.x) / L, uy = (z.y - a.y) / L;
+        const local = rampe.tremie.map((p): StudioPoint => ({ x: (p.x - a.x) * ux + (p.y - a.y) * uy, y: -(p.x - a.x) * uy + (p.y - a.y) * ux }));
+        const debut = b.centre - b.width / 2, fin = b.centre + b.width / 2, face = hote.thickness / 2;
+        let d = Infinity;
+        for (const [v0, v1] of [[face, face + SEUIL_RAMPE_P118], [-face - SEUIL_RAMPE_P118, -face]] as const) {
+          for (const p of decoupeRectangle(local, debut, fin, v0, v1)) d = Math.min(d, Math.abs(p.y) - face);
+        }
+        if (d < Infinity) { conflitsRampe.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(d * 1000) / 1000 }); continue; }
+        // Hors de la bande : plus courte distance des faces de la porte au bord de la fosse, pour information.
+        const n = local.length;
+        let proche = Infinity;
+        for (const v of [face, -face]) for (const [i, q] of local.entries()) proche = Math.min(proche, distanceSegments({ x: debut, y: v }, { x: fin, y: v }, local[(i + n - 1) % n]!, q));
+        if (proche < SEUIL_RAMPE_P118) prochesFosse.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, rampeId: rampe.id, distanceBord: Math.round(proche * 1000) / 1000 });
+      }
+    }
+    const evalue = controle.etat === "controle";
+    facade = {
+      source: retenue ? { proposition: retenue.proposition, revision: retenue.revision } : null, statut: retenue?.statut ?? null,
+      roles: motifsFacade, croisements, rampe: controle, conflitsRampe: evalue ? conflitsRampe : null, prochesFosse: evalue ? prochesFosse : null,
+      nonRepresentes: retenue ? [...retenue.nonRepresentes] : null,
+    };
+  }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
     vides: videsDalles, videsConvertis: dalles.reduce((n, d) => n + d.vides.length, 0),
     epaisseursStructurellesNonEvaluees: dalles.length, materiauxNonEvalues: dalles.length, dalles,
   } : undefined;
-  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}) }) };
+  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}), ...(facade ? { facade } : {}) }) };
 }
 
 export interface ConversionExempleP118 {
@@ -824,19 +1089,24 @@ function niveauRefuse(cle: string, niveau: unknown, raison: string): NiveauRefus
  * ou annoncé sans plan, est rapporté dans `niveauxRefuses`. Les domaines cadastraux (`nativeParcel`,
  * `buildingFootprint`) ne sont jamais lus.
  */
-export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: unknown }): ConversionExempleP118 {
+export function convertirExempleP118(
+  domains: { levels?: unknown; floorDesign?: unknown },
+  /** `facadeRetenue` : projet retenu lu par `lireFacadeRetenueP118` ; absent, source et non-représentés sont non évalués. */
+  options: { facadeRetenue?: FacadeRetenueP118 | null } = {},
+): ConversionExempleP118 {
   const fd = estObjet(domains.floorDesign) ? domains.floorDesign : null;
   const inventaire = fd && estObjet(fd["levels"]) ? fd["levels"] : null;
   if (!inventaire) throw new Error("floorDesign.levels attendu");
   const annonces = (Array.isArray(domains.levels) ? (domains.levels as unknown[]) : []).map((l, i) => (estObjet(l) ? chaine(l["id"]) : null) ?? `levels[${i}]`);
   const ambigus = identifiantsPoteauxAmbigus(Object.values(inventaire));
+  const rampe = rampeP118(fd);
   const niveaux: ConversionNiveauP118[] = [];
   const niveauxRefuses: NiveauRefuseP118[] = [];
   for (const cle of new Set([...annonces, ...Object.keys(inventaire)])) {
     const niveau = Object.hasOwn(inventaire, cle) ? inventaire[cle] : undefined;
     const motif = Object.hasOwn(inventaire, cle) ? motifNiveauRefuse(cle, niveau) : "niveau annoncé par domains.levels sans plan dans floorDesign.levels";
     if (motif) niveauxRefuses.push(niveauRefuse(cle, niveau, motif));
-    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle));
+    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle, rampe, options.facadeRetenue ?? null));
   }
   return { version: VERSION_CONVERSION_P118, niveaux, niveauxRefuses };
 }

@@ -52,7 +52,7 @@ import { Router } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
-  cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
+  cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude,
 } from "@parcours/domain-model";
@@ -66,7 +66,7 @@ import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-
 import { nomDeProjetPour, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { declarationsResolues, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
+import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 
@@ -219,7 +219,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
   if (pre && pre.projet_id !== null) {
     let cartes: CarteRecit[] | null = null;
     try {
-      cartes = recitCitable(lireConfigurationStudio05(pre.configuration));
+      cartes = recitCitable(lireConfigurationStockee(pre.configuration).configuration);
     } catch {
       // Configuration illisible : refusée dans la transaction, avec son propre code.
     }
@@ -246,7 +246,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     if (!v) return { statut: 404 as const };
     let configuration;
     try {
-      configuration = lireConfigurationStudio05(v.configuration);
+      configuration = lireConfigurationStockee(v.configuration).configuration;
     } catch {
       return { statut: 422 as const, code: "invalid_stored_configuration" as const };
     }

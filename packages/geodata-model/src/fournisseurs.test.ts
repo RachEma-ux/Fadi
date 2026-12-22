@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, validerComposition } from "./composition.js";
-import { estFondImagerie, fondBascule, FOURNISSEUR_MAPTILER, fondParDefaut, fondsDesFournisseurs, lireReglagesFournisseurs, REGLAGES_PAR_DEFAUT, validerFournisseurSaisi, validerModele } from "./fournisseurs.js";
+import { estFondImagerie, fondBascule, FOURNISSEUR_MAPTILER, fondParDefaut, fondParDefautAvecServeur, fournisseursServis, fondsDesFournisseurs, lireReglagesFournisseurs, REGLAGES_PAR_DEFAUT, validerFournisseurSaisi, validerModele } from "./fournisseurs.js";
 
 const saisi = { nom: "IGN Maroc", modele: "https://tuiles.example.org/{z}/{x}/{y}.png?token={cle}", cle: "abc123", attribution: "© Exemple", zoomMax: "18" };
 
@@ -68,5 +68,26 @@ describe("bascule Plan / Satellite (D-GD-46)", () => {
     expect(fondBascule("navigateur:xyz1:fond", f("navigateur:xyz1:fond"))).toBeNull();
     expect(estFondImagerie("navigateur:maptiler:hybride")).toBe(true);
     expect(estFondImagerie("neutre")).toBe(false);
+  });
+});
+
+describe("fonds fournis par la plateforme (T11-4, serveur:*)", () => {
+  const serveur = [{ id: "serveur:maptiler:satellite" }, { id: "serveur:maptiler:plan" }, { id: "serveur:openstreetmap:plan" }];
+  it("la bascule Plan / Satellite reste chez le même fournisseur servi", () => {
+    expect(fondBascule("serveur:maptiler:satellite", serveur)).toEqual({ cible: "serveur:maptiler:plan", versSatellite: false });
+    expect(fondBascule("serveur:maptiler:plan", serveur)).toEqual({ cible: "serveur:maptiler:satellite", versSatellite: true });
+    expect(fondBascule("serveur:openstreetmap:plan", serveur)).toEqual({ cible: "serveur:maptiler:satellite", versSatellite: true });
+    expect(estFondImagerie("serveur:maptiler:satellite")).toBe(true);
+  });
+
+  it("le fournisseur par défaut servi par Fadi passe avant le fond du navigateur, qui reste le repli", () => {
+    expect(fondParDefautAvecServeur("maptiler", serveur, "navigateur:maptiler:satellite")).toBe("serveur:maptiler:satellite");
+    expect(fondParDefautAvecServeur("maptiler", [], "navigateur:maptiler:satellite")).toBe("navigateur:maptiler:satellite");
+    expect(fondParDefautAvecServeur(null, serveur, null)).toBeNull();
+    expect(fondParDefautAvecServeur("osm-perso", serveur, null)).toBeNull();
+  });
+
+  it("fournisseurs servis : seulement les fonds serveur:*", () => {
+    expect([...fournisseursServis([...serveur, { id: "navigateur:autre:fond" }, { id: "neutre" }])].sort()).toEqual(["maptiler", "openstreetmap"]);
   });
 });

@@ -24,6 +24,7 @@ export {
   CONTEXTES_GEODATA_MAX_STUDIO05, ContexteGeoDataStudio05Schema, ContextesGeoDataStudio05Schema, avecContextesGeoData, FORMAT_CONTEXTE_GEODATA_STUDIO05, lireConfigurationStudio05,
   type ConfigurationStudio05, type ContexteGeoDataStudio05,
 } from "./studio05-configuration.js";
+export * from "./studio05-comparaison.js";
 export * from "./studio06-etude.js";
 export * from "./studio06-metres.js";
 export * from "./studio06-publication.js";
@@ -32,6 +33,8 @@ export * from "./studio06-flux.js";
 export * from "./studio06-diagnostic.js";
 export * from "./studio05-recit.js";
 export * from "./studio05-resultat.js";
+export * from "./studio05-resultat-variante.js";
+export * from "./studio05-apercu-variantes.js";
 export type { DroitsReferencesContrat } from "./droits-contrat.js";
 export { cleReferenceModele, texteContrat, type ReferenceModele } from "./reference-modele.js";
 export { cleEtudeStudio, type ReferenceEtudeStudio } from "./reference-etude-studio.js";

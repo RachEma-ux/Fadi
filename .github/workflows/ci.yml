@@ -288,9 +288,11 @@ jobs:
           Les éventuels échecs des étapes de ce job restent des échecs ; ce résumé n'en modifie pas le verdict.
           SUMMARY
 
-  validate:
+  validate-noyau:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    # Job validate découpé (plan du 22.12.2026) : ce job garde tout sauf les tests API ; l'agrégateur `validate` garde le
+    # nom du contrôle requis (fadi-preprod-auto exige validate, e2e, image).
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -377,37 +379,17 @@ jobs:
         run: npm run test --workspace=@parcours/core-geometry --workspace=@parcours/domain-model --workspace=@parcours/atelier-model --workspace=@parcours/planche-model --workspace=@parcours/sandbox-planche-model --workspace=@parcours/geodata-model --workspace=@parcours/geometry-exact --workspace=@fadi/web
       - name: Garde DB-1/2 — tests simulés sans base
         run: npm run test:db-guard
-      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
-      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
-      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
-      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
-      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
-      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
-      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
-      - name: GDAL pour les tests du travailleur terrain
+      # Tests API : jobs validate-api (tranches parallèles, une base jetable chacune), réunis par l'agrégateur validate.
+      # Un fichier de test nouveau va dans la tranche « reste » : essai réel avec un fichier factice, à chaque CI.
+      - name: Tranches API — un fichier de test nouveau va dans la tranche « reste » (essai avec un fichier factice)
         run: |
-          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
-          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
-      - name: Tests API — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
-        env:
-          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
-        run: |
-          node --test scripts/check-api-tests-db3.test.mjs
-          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
-            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
-              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
-              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
-            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
-            set -a; . "$RUNNER_TEMP/db3/env"; set +a
-            unset FADI_TEST_DB_SIGNING_KEY
-            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
-            node scripts/check-api-tests-db3.mjs --db3-actif api-vitest.json
-          else
-            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
-            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
-            node scripts/check-api-tests-db3.mjs api-vitest.json
-          fi
+          node --test scripts/ci/tranches-api.test.mjs
+          printf 'import { it } from "vitest";\nit("factice", () => {});\n' > apps/api/src/zz-factice-tranches.test.ts
+          (cd apps/api && npx vitest list --filesOnly --json="$RUNNER_TEMP/liste-factice.json" > /dev/null)
+          rm apps/api/src/zz-factice-tranches.test.ts
+          node scripts/ci/tranches-api.mjs fichiers reste "$RUNNER_TEMP/liste-factice.json" | grep -qx 'src/zz-factice-tranches.test.ts'
+          for t in p7 lourds; do ! node scripts/ci/tranches-api.mjs fichiers $t "$RUNNER_TEMP/liste-factice.json" | grep -q zz-factice; done
+          echo "✓ fichier factice pris par la tranche « reste », par elle seule"
       - run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -432,6 +414,130 @@ jobs:
           for f in petit p118 p118-reimporte studio; do python3 apps/api/test-corpus/ifc/valider.py ifc-sortie/$f.ifc ifc-sortie/$f.attendus.json; done
           # Propriétés déclarées de Studio (E.1-01) relues : jeu Fadi_ProprietesDeclarees, types, valeurs, descriptions.
           python3 apps/api/test-corpus/ifc/valider-proprietes.py ifc-sortie/studio.ifc ifc-sortie/studio.proprietes.json
+
+  # Tests API en tranches parallèles (scripts/ci/tranches-api.json, équilibrées sur les temps mesurés). Chaque tranche a
+  # son propre PostGIS : base jetable migrée puis attestée DB-3 avec la même clé et le même DB3_RUN_ID (une base par
+  # service, aucune modification du registre des autorités). Dans une tranche, les fichiers restent en série.
+  validate-api:
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tranche: [p7, lourds, reste]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      # app.test.ts registers one user per authorization scenario against a
+      # single shared Express app (one in-memory rate limiter for the whole
+      # file) — see apps/api/.env.test.example for the full explanation.
+      AUTH_RATE_LIMIT: "2000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:migrate
+      - name: GDAL pour les tests du travailleur terrain
+        run: |
+          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
+      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
+      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
+      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
+      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
+      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
+      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          sortie="$RUNNER_TEMP/api-tranche-$TRANCHE"; mkdir -p "$sortie"
+          node --test scripts/check-api-tests-db3.test.mjs
+          (cd apps/api && npx vitest list --filesOnly --json="$sortie/liste.json" > /dev/null)
+          node scripts/ci/tranches-api.mjs fichiers "$TRANCHE" "$sortie/liste.json" > "$sortie/fichiers.txt"
+          echo "tranche $TRANCHE : $(wc -l < "$sortie/fichiers.txt") fichier(s)"
+          mapfile -t fichiers < <(sed "s|^|$PWD/apps/api/|" "$sortie/fichiers.txt")
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
+            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
+              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
+              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
+            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+            set -a; . "$RUNNER_TEMP/db3/env"; set +a
+            unset FADI_TEST_DB_SIGNING_KEY
+            echo db3 > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json" --db3-actif
+          else
+            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
+            echo garde > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json"
+          fi
+      # Rapport publié même en échec (diagnostic) ; l'agrégateur refuse de toute façon une tranche rouge.
+      - name: Rapport de la tranche pour l'agrégateur
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-tranche-${{ matrix.tranche }}
+          path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Agrégateur : garde le nom du contrôle requis `validate`. Rouge si le noyau ou une tranche n'est pas « success »
+  # (rouge, annulée, sautée), si une tranche n'a pas de rapport, ou si les fichiers exécutés ne sont pas exactement la
+  # liste vitest du dépôt (aucun manquant, aucun doublon) ; puis la règle DB-3 historique sur le rapport réuni.
+  validate:
+    needs: [validate-noyau, validate-api]
+    if: ${{ always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Noyau et toutes les tranches API ont réussi
+        env:
+          NOYAU: ${{ needs.validate-noyau.result }}
+          API: ${{ needs.validate-api.result }}
+        run: |
+          echo "validate-noyau : $NOYAU ; validate-api : $API"
+          test "$NOYAU" = success && test "$API" = success
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: api-tranche-*
+          path: ${{ runner.temp }}/tranches
+      - name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
+        run: |
+          node scripts/ci/tranches-api.mjs fusionner "$RUNNER_TEMP/tranches" api-vitest.json
+          if [ "$(cat api-vitest.json.mode)" = db3 ]; then
+            node scripts/check-api-tests-db3.mjs --db3-actif api-vitest.json
+          else
+            node scripts/check-api-tests-db3.mjs api-vitest.json
+          fi
 
   # Scénario Playwright de bout en bout (apps/web/e2e/parcours-scenario.mjs) :
   # le parcours complet sur P.118 — import, 21 étapes, Atelier, parcelle,
@@ -820,8 +926,8 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-echanges.mjs 2>&1 | tee -a e2e.log
-      # IP-1b. E2E_DEFAUT reprend automatiquement cet appel.
-      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
+      # IP-1b et IP-2. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, mise à jour, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
           set -o pipefail
@@ -1164,6 +1270,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/comptes node apps/web/e2e/comptes-admin.mjs 2>&1 | tee -a e2e.log
+      # T11 : clé MapTiler de la plateforme, de l'administration à l'outil Parcelle, sur l'API et la base réelles ; MapTiler
+      # est joué dans le navigateur, avec des clés factices. Deux onglets : la clé d'un compte ne sert jamais sous un autre.
+      - name: Recette T11 — clé fournie, outil Parcelle et changement de compte entre onglets, 1 280 et 390 px (apps/web/e2e/parcelle-cle-fournie.mjs)
+        if: ${{ matrix.shard == 'organisations' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/parcelle-cle node apps/web/e2e/parcelle-cle-fournie.mjs 2>&1 | tee -a e2e.log
       # Organisations-participation, phase 3 bis (OP-D13 a) : journal d'activité consultable par audience — administration,
       # Mon historique, historique du projet réservé aux responsables ; axe-core bureau et téléphone, passe anglaise.
       - name: Recette du journal d'activité et de l'historique — audiences, axe-core bureau et téléphone, anglais (apps/web/e2e/journal-activite.mjs)
@@ -2570,6 +2683,31 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-adresse node apps/web/e2e/geodata-diagramme-adresse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Champs environnementaux » (ASP-L09) — révision exacte, preuve E0 à E3, zéro et NoData en français et en anglais
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-environnement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Eau et risques, Règles et contraintes » (ASP-L10) — zone retenue, une lecture par action, contrainte dure déclarée, scénario source, liste vide non probante, refus 400, 404, 409 et 422, réponse tardive, en français et en anglais (apps/web/e2e/studio05-contraintes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-contraintes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Trajectoires solaires et exposition » (ASP-L07 / J2) — saisie libre au cas de référence, heure répétée refusée, site retenu en lecture seule, nord non renseigné non évalué, révision modifiée sans calcul, durée et irradiation non évaluées, aucune écriture, 1 280 px et 390 px (apps/web/e2e/studio05-soleil.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Mobilité et services » (ASP-L08 / J3) — catalogue lu en entier et filtré (qualifié, daté, non synthétique), distance directe, temps sur réseau en mode PMR sans chemin puis en marche, départ au site retenu, offre avec champ non documenté, capacité et isochrones non évaluées, droit de calcul refusé, seule écriture la route mobilité, 1 280 px et 390 px (apps/web/e2e/studio05-mobilite.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-mobilite.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Scénarios de site » (ASP-L11 / J4) — section pliée par défaut, segment Sandbox rattaché à la révision enregistrée, Dessin sans segment pris en charge non évalué, conflit de révision sans second reçu, brouillon modifié refusé, aucune requête de projet ni de planche, 1 280 px et 390 px (apps/web/e2e/studio05-scenarios.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

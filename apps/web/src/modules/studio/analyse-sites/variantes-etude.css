@@ -1,0 +1,28 @@
+/* Maquette « Variantes et mesures » validée le 22.12.2026. */
+.analyse-sites .as-variante-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin-block: 12px;
+}
+
+.analyse-sites .as-variante-ligne > label {
+  flex: 1 1 260px;
+  min-inline-size: 0;
+}
+
+.analyse-sites .as-criteres .as-variante-ligne > small {
+  flex: 1 0 100%;
+  margin-block-start: 0;
+}
+
+.analyse-sites .as-criteres .as-variante-dessin {
+  margin-block: 4px 0;
+}
+
+.analyse-sites .as-criteres > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}

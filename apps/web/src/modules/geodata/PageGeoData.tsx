@@ -70,7 +70,7 @@ import { AideRaccourcis } from "./panneaux/AideRaccourcis";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
-import { lireFondsNavigateur } from "./fonds-navigateur";
+import { fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
@@ -235,7 +235,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     return () => { window.removeEventListener("storage", relire); window.removeEventListener("focus", relire); };
   }, []);
   /** Composition d'une nouvelle carte : fond du fournisseur par défaut quand il est utilisable, sinon fond neutre. */
-  const compositionNeuve = (camera = COMPOSITION_INITIALE.camera): Composition => ({ ...COMPOSITION_INITIALE, camera, fond: lireFondsNavigateur().defaut ?? COMPOSITION_INITIALE.fond });
+  // T11-4 : le fond par défaut servi par Fadi passe avant la clé personnelle (lu par référence : l'espace arrive après).
+  const fondsServeurRef = useRef<readonly Fond[]>([]);
+  fondsServeurRef.current = espace?.fonds ?? [];
+  const compositionNeuve = (camera = COMPOSITION_INITIALE.camera): Composition => ({ ...COMPOSITION_INITIALE, camera, fond: fondNeuf(lireFondsNavigateur(), fondsServeurRef.current) ?? COMPOSITION_INITIALE.fond });
   const [erreurRangement, setErreurRangement] = useState<string | null>(null);
   // Chemin dans le découpage territorial lu en base (lot H) : pays → niveau 1 → … (aucun référentiel dans le code).
   const [chemin, setChemin] = useState<EtapeNiveau[]>([]);
@@ -326,7 +329,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     }).catch(() => { if (demande === lectureSite.current) setAffichageSitePrive(null); });
   }, []);
   useEffect(() => {
-    api.espace().then(setEspace).catch((e) => setErreurEspace(message(e)));
+    const espaceLu = api.espace().then((e) => { fondsServeurRef.current = e.fonds; setEspace(e); }, (e) => setErreurEspace(message(e)));
     // Site privé actif (SU-3) : montré sur la carte et signalé dès l'ouverture de la page.
     relireSite();
     chargerCatalogue();
@@ -339,7 +342,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const derniere = lireLocal(CLE_DERNIERE_CARTE);
       // Le cadrage sur le site actif attend la caméra de la dernière carte, pour passer après elle.
       if (derniere) void ouvrirCarte(derniere, true).finally(() => setVueInitiale("libre"));
-      else { setComposition((c) => (c === COMPOSITION_INITIALE ? compositionNeuve() : c)); setVueInitiale("libre"); }
+      // T11-4 : la nouvelle carte attend les fonds de la plateforme, qui passent avant la clé personnelle.
+      else void espaceLu.then(() => {
+        setComposition((c) => (c === COMPOSITION_INITIALE ? compositionNeuve() : c));
+        setVueInitiale("libre");
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -390,7 +397,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     for (const k of composition.couches) if (!couchesConnues.has(k.coucheId) && carte?.disponibilite[k.coucheId]?.etat === "disponible") api.couche(k.coucheId).then((c) => connaitre([c])).catch(() => undefined);
   }, [composition, couchesConnues, carte, connaitre]);
 
-  const fondsDisponibles = useMemo<Fond[]>(() => [...(espace?.fonds ?? []), ...fondsNav.fonds.map((f) => ({ ...f, tuiles: [...f.tuiles] }))], [espace, fondsNav]);
+  const fondsDisponibles = useMemo<Fond[]>(() => [...fondsServeurAbsolus(espace?.fonds ?? [], window.location.origin), ...fondsNav.fonds.map((f) => ({ ...f, tuiles: [...f.tuiles] }))], [espace, fondsNav]);
   const fondTrouve = fondsDisponibles.find((f) => f.id === composition.fond);
   const fond = useMemo(() => fondTrouve ?? espace?.fonds[0] ?? { id: "neutre", libelle: "Fond neutre", type: "neutre" as const, tuiles: null, attribution: "", export: true, zoomMax: null }, [fondTrouve, espace]);
   // Colorgram CG-E : le style appliqué peint les calques natifs de la carte ; les rôles sans rendu sont dits au panneau.
@@ -402,7 +409,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const choixFonds = useMemo<ChoixFond[]>(() => [
     ...(espace ? fondsDisponibles : [fond]).map((f) => ({ valeur: f.id, cle: f.id, libelle: f.libelle, desactive: false })),
     ...(!fondTrouve && composition.fond !== fond.id ? [{ valeur: composition.fond, cle: `indisponible:${composition.fond}`, libelle: "Fond enregistré indisponible dans ce navigateur", desactive: true }] : []),
-    ...fondsNav.sansCle.map((f) => ({ valeur: "", cle: `sans-cle:${f.fournisseurId}`, libelle: `${f.nom} — clé absente (Paramètres)`, desactive: true })),
+    ...sansCleNonServis(fondsNav, espace?.fonds ?? []).map((f) => ({ valeur: "", cle: `sans-cle:${f.fournisseurId}`, libelle: `${f.nom} — clé absente (Paramètres)`, desactive: true })),
   ], [espace, fondsDisponibles, fond, fondTrouve, composition.fond, fondsNav]);
   const choisirFond = (id: string) => setComposition((c) => ({ ...c, fond: id }));
   /** Plan / Satellite (D-GD-46) : bascule entre l'imagerie et le plan du fournisseur réglé (Alt+S). */

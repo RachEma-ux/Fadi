@@ -865,6 +865,7 @@ class Travail {
   private readonly sales = new Set<Ctx>();
   /** Définitions copiées d'une autre (I7) : elles gardent les origines de celle-ci. */
   private readonly copiees = new Set<Id>();
+  private readonly nonConverties = new WeakMap<DefTravail, Contexte>();
 
   annotations: AnnotationsMutables;
   annotationsSales = false;
@@ -876,17 +877,50 @@ class Travail {
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
-    for (const d of Object.values(modele.definitions)) {
-      const contenu = versCtx(d.contenu);
-      this.origines.set(contenu, d.contenu);
-      this.definitions.set(d.id, { id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
-    }
     // Un document antérieur ne portait le mur que dans ses annotations. Attester sa provenance
     // avant toute opération susceptible de détacher, supprimer ou rendre unique l'original.
-    if (conserverProvenances) for (const id of definitionsNativesMurs(modele)) {
-      const d = this.definitions.get(id);
-      if (d && d.provenanceMetre !== "mur") this.definitions.set(id, { ...d, provenanceMetre: "mur" });
+    const natifs = conserverProvenances ? definitionsNativesMurs(modele) : new Set<Id>();
+    for (const d of Object.values(modele.definitions)) {
+      const meta = metaDe(d);
+      this.definitions.set(d.id, this.definitionParesseuse({ id: d.id, nom: d.nom, genre: d.genre, ...meta, ...(natifs.has(d.id) && meta.provenanceMetre !== "mur" ? { provenanceMetre: "mur" } : {}) }, d.contenu));
     }
+  }
+
+  /**
+   * Définition dont le contenu n'est converti en structure d'édition qu'à sa première lecture (une opération n'en lit
+   * que quelques-unes) ; non lue, elle se fige en son contenu d'origine, comme une définition lue et non modifiée.
+   */
+  private definitionParesseuse(def: Omit<DefTravail, "contenu">, origine: Contexte): DefTravail {
+    const d = def as DefTravail;
+    this.nonConverties.set(d, origine);
+    Object.defineProperty(d, "contenu", {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        const contenu = versCtx(origine);
+        this.origines.set(contenu, origine);
+        this.nonConverties.delete(d);
+        Object.defineProperty(d, "contenu", { value: contenu, writable: true, enumerable: true, configurable: true });
+        return contenu;
+      },
+      set: (v: Ctx) => {
+        this.nonConverties.delete(d);
+        Object.defineProperty(d, "contenu", { value: v, writable: true, enumerable: true, configurable: true });
+      },
+    });
+    return d;
+  }
+
+  /** Contenu d'origine d'une définition encore jamais lue (sinon `undefined`). */
+  nonConvertie(d: DefTravail): Contexte | undefined {
+    return this.nonConverties.get(d);
+  }
+
+  /** Occurrences d'un contexte de travail ou, sans le convertir, d'une définition encore jamais lue. */
+  private *occurrencesDe(d: DefTravail): Iterable<Occurrence> {
+    const o = this.nonConverties.get(d);
+    if (o) yield* Object.values(o.occurrences);
+    else yield* d.contenu.occurrences.values();
   }
 
   salir(c: Ctx): Ctx {
@@ -903,16 +937,31 @@ class Travail {
   }
 
   occurrence(id: Id): { ctx: Ctx; occ: Occurrence } {
-    for (const ctx of this.tousContextes()) {
-      const occ = ctx.occurrences.get(id);
-      if (occ) return { ctx, occ };
+    // Même ordre que tousContextes ; une définition jamais lue n'est convertie que si elle contient l'occurrence.
+    const r = this.racine.occurrences.get(id);
+    if (r) return { ctx: this.racine, occ: r };
+    for (const d of this.definitions.values()) {
+      const o = this.nonConverties.get(d);
+      if (o && !Object.hasOwn(o.occurrences, id)) continue;
+      const occ = d.contenu.occurrences.get(id);
+      if (occ) return { ctx: d.contenu, occ };
     }
     throw new Error(`Occurrence inconnue : ${id}`);
   }
 
   nombreOccurrences(def: Id): number {
     let n = 0;
-    for (const ctx of this.tousContextes()) for (const o of ctx.occurrences.values()) if (o.definition === def) n++;
+    for (const o of this.racine.occurrences.values()) if (o.definition === def) n++;
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) if (o.definition === def) n++;
+    return n;
+  }
+
+  /** Nombre d'occurrences de chaque définition, en un seul parcours (fermer en demandait un par définition). */
+  comptesOccurrences(): Map<Id, number> {
+    const n = new Map<Id, number>();
+    const compter = (o: Occurrence): void => { n.set(o.definition, (n.get(o.definition) ?? 0) + 1); };
+    for (const o of this.racine.occurrences.values()) compter(o);
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) compter(o);
     return n;
   }
 
@@ -1001,7 +1050,8 @@ class Travail {
    */
   private suivreOrigines(): void {
     const m = this.modele, designes = objetsDuSiteDesignes(m);
-    const restants = new Set(this.tousContextes().flatMap((c) => [...c.occurrences.keys()]));
+    const restants = new Set<Id>(this.racine.occurrences.keys());
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) restants.add(o.id);
     const recues: (readonly OrigineSuivie[])[] = [], reprises: (readonly OrigineSuivie[])[] = [];
     const ouverts = [...this.sales].flatMap((ctx) => { const avant = this.origines.get(ctx); return avant ? [{ ctx, avant }] : []; });
     const defDe = (avant: Contexte): Definition | null => (avant === m.racine ? null : Object.values(m.definitions).find((d) => d.contenu === avant) ?? null);
@@ -1043,12 +1093,13 @@ class Travail {
     this.suivreOrigines();
     const definitions: Record<Id, Definition> = {};
     // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
-    const posees = [...this.definitions.values()].filter((d) => this.nombreOccurrences(d.id) > 0).map((d) => d.id);
+    const comptes = this.comptesOccurrences();
+    const posees = [...this.definitions.values()].filter((d) => (comptes.get(d.id) ?? 0) > 0).map((d) => d.id);
     const citees = definitionsCitees(Object.fromEntries(this.definitions), posees);
     for (const d of this.definitions.values()) {
-      if (this.nombreOccurrences(d.id) === 0 && !citees.has(d.id)) continue;
+      if ((comptes.get(d.id) ?? 0) === 0 && !citees.has(d.id)) continue;
       const ancienne = this.modele.definitions[d.id];
-      const contenu = this.figer(d.contenu);
+      const contenu = this.nonConverties.get(d) ?? this.figer(d.contenu);
       definitions[d.id] =
         ancienne && ancienne.contenu === contenu && ancienne.nom === d.nom && ancienne.genre === d.genre && memeMeta(ancienne, d)
           ? ancienne
@@ -1158,51 +1209,204 @@ function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
   return r;
 }
 
-function aplatir(m: Modele): Map<Id, string> {
-  const r = new Map<Id, string>();
+// Entrée du modèle aplati : l'objet tel quel (texte JSON calculé seulement s'il le faut), ou un texte déjà fait.
+type Aplati = { readonly v: unknown } | { readonly t: string };
+
+/**
+ * Modèle aplati par identifiant, dans l'ordre et avec les écrasements de toujours ; aucune sérialisation ici.
+ * (Avant : JSON.stringify de chaque entrée, avant et après chaque opération, soit tout le modèle deux fois.)
+ */
+function aplatir(m: Modele): Map<Id, Aplati> {
+  const r = new Map<Id, Aplati>();
   const ajouter = (c: Contexte): void => {
     for (const rec of [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
   };
   ajouter(m.racine);
   for (const d of Object.values(m.definitions)) {
-    r.set(d.id, JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }));
+    r.set(d.id, { t: JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }) });
     ajouter(d.contenu);
   }
   const a = m.annotations;
   if (a) {
     for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
-    if (a.repere) r.set("repere", JSON.stringify(a.repere));
-    if (a.reglages) r.set("reglages", JSON.stringify(a.reglages));
-    if (a.enveloppe) r.set("enveloppe", JSON.stringify(a.enveloppe));
-    if (a.planDeVol) r.set("planDeVol", JSON.stringify(a.planDeVol));
-    if (a.parcoursVisite) r.set("parcoursVisite", JSON.stringify(a.parcoursVisite));
-    if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
-    if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
-    if (a.schemasParametriques) r.set("schemasParametriques", JSON.stringify(a.schemasParametriques));
-    if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
-    if (a.classementMetre) r.set("classementMetre", JSON.stringify(a.classementMetre));
+    if (a.repere) r.set("repere", { v: a.repere });
+    if (a.reglages) r.set("reglages", { v: a.reglages });
+    if (a.enveloppe) r.set("enveloppe", { v: a.enveloppe });
+    if (a.planDeVol) r.set("planDeVol", { v: a.planDeVol });
+    if (a.parcoursVisite) r.set("parcoursVisite", { v: a.parcoursVisite });
+    if (a.presentation) r.set("presentation", { v: a.presentation });
+    if (a.exigencesBim) r.set("exigencesBim", { v: a.exigencesBim });
+    if (a.schemasParametriques) r.set("schemasParametriques", { v: a.schemasParametriques });
+    if (a.zonesThermiques) r.set("zonesThermiques", { v: a.zonesThermiques });
+    if (a.classementMetre) r.set("classementMetre", { v: a.classementMetre });
   }
   return r;
 }
 
-function differences(avant: Modele, apres: Modele): Rapport {
+const texte = (e: Aplati): string | undefined => ("t" in e ? e.t : JSON.stringify(e.v));
+// Un objet à toJSON peut rendre un texte variable : jamais de raccourci par identité pour lui.
+const aToJson = (v: unknown): boolean => typeof v === "object" && v !== null && typeof (v as { toJSON?: unknown }).toJSON === "function";
+// JSON.stringify rend undefined pour ces valeurs : l'entrée comptait alors comme absente.
+const sansTexte = (e: Aplati): boolean => "v" in e && (e.v === undefined || typeof e.v === "function" || typeof e.v === "symbol");
+
+/**
+ * Rapport identique à la comparaison des textes JSON de toutes les entrées : un même objet des deux côtés a le même
+ * texte (le modèle est relu au même instant), il n'est donc sérialisé que s'il diffère d'objet. Calcul complet, gardé
+ * comme repli et comme référence du calcul par segments.
+ */
+function differencesCompletes(avant: Modele, apres: Modele): Rapport {
   const a = aplatir(avant);
   const b = aplatir(apres);
   const crees: Id[] = [];
   const supprimes: Id[] = [];
   const modifies: Id[] = [];
-  for (const [id, v] of b) {
-    const w = a.get(id);
-    if (w === undefined) crees.push(id);
-    else if (w !== v) modifies.push(id);
-  }
+  for (const [id, e] of b) comparerEntree(id, a.get(id), e, crees, modifies);
   for (const id of a.keys()) if (!b.has(id)) supprimes.push(id);
   return { crees, supprimes, modifies };
 }
+
+function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], modifies: Id[]): void {
+  if (f === undefined || sansTexte(f)) { crees.push(id); return; }
+  if ("v" in f && "v" in e && f.v === e.v && !aToJson(f.v)) return;
+  const w = texte(f);
+  if (w === undefined) crees.push(id);
+  else if (w !== texte(e)) modifies.push(id);
+}
+
+// Enregistrements d'un contexte, dans l'ordre d'`aplatir`.
+const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
+const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
+const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
+const enregistrementAnnotation = (a: Annotations | undefined, n: (typeof NOMS_ANNOTATIONS)[number]): Readonly<Record<Id, unknown>> =>
+  (a as unknown as Readonly<Record<string, Readonly<Record<Id, unknown>> | undefined>> | undefined)?.[n] ?? ENREGISTREMENT_VIDE;
+const uniqueAnnotation = (a: Annotations | undefined, n: (typeof UNIQUES_ANNOTATIONS)[number]): unknown => (a as unknown as Readonly<Record<string, unknown>> | undefined)?.[n];
+const enTete = (d: Definition): Aplati => ({ t: JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }) });
+
+// Enregistrement dont une valeur n'a pas de texte stable (toJSON) ou pas de texte du tout : toujours comparé entrée par entrée.
+const particuliers = new WeakMap<object, boolean>();
+function particulier(rec: Readonly<Record<Id, unknown>>): boolean {
+  let r = particuliers.get(rec);
+  if (r === undefined) {
+    r = false;
+    for (const v of Object.values(rec)) if (sansTexte({ v }) || aToJson(v)) { r = true; break; }
+    particuliers.set(rec, r);
+  }
+  return r;
+}
+const valeurParticuliere = (v: unknown): boolean => sansTexte({ v }) || aToJson(v);
+
+/**
+ * Parcourt les segments d'aplatir (enregistrements, en-têtes de définition, annotations uniques) d'un modèle, dans leur
+ * ordre, en ne rendant que ceux qui ne sont pas le même objet (ou la même définition) dans l'autre modèle.
+ */
+function segmentsChanges(m: Modele, autre: Modele, rendre: (id: Id, e: Aplati) => void): void {
+  const rec = (r: Readonly<Record<Id, unknown>>, r2: Readonly<Record<Id, unknown>> | undefined): void => {
+    if (r === r2 && !particulier(r)) return;
+    for (const [id, v] of Object.entries(r)) rendre(id, { v });
+  };
+  const ctx = (c: Contexte, c2: Contexte | undefined): void => {
+    if (c === c2 && !enregistrements(c).some(particulier)) return;
+    const e2 = c2 ? enregistrements(c2) : undefined;
+    enregistrements(c).forEach((r, i) => rec(r, e2?.[i]));
+  };
+  ctx(m.racine, autre.racine);
+  for (const d of Object.values(m.definitions)) {
+    const d2 = Object.hasOwn(autre.definitions, d.id) ? autre.definitions[d.id] : undefined;
+    if (d !== d2) rendre(d.id, enTete(d));
+    ctx(d.contenu, d2?.contenu);
+  }
+  const a = m.annotations;
+  if (!a) return;
+  const a2 = autre.annotations;
+  for (const n of NOMS_ANNOTATIONS) rec(enregistrementAnnotation(a, n), a2 ? enregistrementAnnotation(a2, n) : undefined);
+  for (const n of UNIQUES_ANNOTATIONS) {
+    const v = uniqueAnnotation(a, n);
+    if (v && (v !== uniqueAnnotation(a2, n) || valeurParticuliere(v))) rendre(n, { v });
+  }
+}
+
+/** Index du dernier modèle comparé (sans identifiant répété) : une opération part presque toujours du résultat de la précédente. */
+let dernierIndex: { readonly modele: Modele; readonly ids: Map<Id, Aplati> } | null = null;
+
+function indexer(m: Modele): Map<Id, Aplati> | null {
+  const ids = new Map<Id, Aplati>();
+  let double = false;
+  for (const [id, e] of aplatirEnOrdre(m)) {
+    if (ids.has(id)) { double = true; break; }
+    ids.set(id, e);
+  }
+  return double ? null : ids;
+}
+
+function* aplatirEnOrdre(m: Modele): Iterable<readonly [Id, Aplati]> {
+  const vide = { racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} }, definitions: {}, prochainId: 0 } as unknown as Modele;
+  const tout: [Id, Aplati][] = [];
+  segmentsChanges(m, vide, (id, e) => tout.push([id, e]));
+  yield* tout;
+}
+
+/**
+ * Passage de l'index d'un modèle sans identifiant répété (`ids`, modifié sur place) à celui d'un autre modèle : seuls les
+ * segments qui ne sont pas le même objet des deux côtés sont relus. `null` si l'autre modèle répète un identifiant.
+ * Sans répétition, l'ordre d'aplatir est l'ordre des segments, et une entrée d'un segment commun a la même valeur des
+ * deux côtés : seuls les segments changés comptent. `rendre` reçoit les entrées changées, avant et après, dans l'ordre.
+ */
+function avancerIndex(ids: Map<Id, Aplati>, de: Modele, vers: Modele, rendre?: (idsA: ReadonlySet<Id>, entreesB: readonly (readonly [Id, Aplati])[]) => void): Map<Id, Aplati> | null {
+  const idsA = new Set<Id>();
+  segmentsChanges(de, vers, (id) => { idsA.add(id); });
+  const entreesB: (readonly [Id, Aplati])[] = [];
+  const idsB = new Set<Id>();
+  let double = false;
+  segmentsChanges(vers, de, (id, e) => {
+    // Répété après : dans deux segments changés, ou aussi dans un segment commun (présent avant hors segments changés).
+    if (idsB.has(id) || (ids.has(id) && !idsA.has(id))) double = true;
+    idsB.add(id);
+    entreesB.push([id, e]);
+  });
+  if (double) return null;
+  rendre?.(idsA, entreesB);
+  for (const id of idsA) ids.delete(id);
+  for (const [id, e] of entreesB) ids.set(id, e);
+  return ids;
+}
+
+/**
+ * Même rapport que `differencesCompletes`, sans parcourir les segments restés le même objet, quand aucun identifiant
+ * n'est répété ni avant ni après ; sinon `null` (calcul complet). L'index d'avant vient du dernier modèle comparé
+ * (une opération part presque toujours de lui ou d'un modèle qui en dérive), sinon d'une lecture complète. Les
+ * modèles du noyau sont gelés à la fermeture d'une opération : seul un modèle gelé est gardé comme point de départ.
+ */
+function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
+  const cache = dernierIndex;
+  dernierIndex = null;
+  const ids = !cache ? indexer(avant) : cache.modele === avant ? cache.ids : avancerIndex(cache.ids, cache.modele, avant) ?? indexer(avant);
+  if (!ids) return null;
+  let rapport: Rapport | null = null;
+  const suivant = avancerIndex(ids, avant, apres, (idsA, entreesB) => {
+    const crees: Id[] = [];
+    const supprimes: Id[] = [];
+    const modifies: Id[] = [];
+    for (const [id, e] of entreesB) comparerEntree(id, ids.get(id), e, crees, modifies);
+    const idsB = new Set(entreesB.map(([id]) => id));
+    for (const id of idsA) if (!idsB.has(id)) supprimes.push(id);
+    rapport = { crees, supprimes, modifies };
+  });
+  if (!suivant) return null;
+  if (Object.isFrozen(apres)) dernierIndex = { modele: apres, ids: suivant };
+  return rapport;
+}
+
+function differences(avant: Modele, apres: Modele): Rapport {
+  return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
+}
+
+/** Pour les tests : le calcul complet, référence du calcul par segments. */
+export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
 
 function operer<X>(m: Modele, dans: Id | undefined, fn: (t: Travail, c: Ctx) => X): Resultat & { extra: X } {
   const t = new Travail(m);

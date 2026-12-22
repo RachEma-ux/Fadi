@@ -10,7 +10,7 @@
  */
 import { Router } from "express";
 import {
-  capacitesRendu, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
+  capacitesRendu, contexteChamp, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
   type CoucheChamp, type NiveauScientifique, type RecitAnalytique,
 } from "@parcours/geodata-model";
 import { erreur, introuvable, requete } from "../../lib/geodata/acces.js";
@@ -67,14 +67,18 @@ champsRouter.get("/champs", async (_req, res) => {
 const nonServie = (res: Parameters<typeof introuvable>[0], motifs: string[]) =>
   erreur(res, 409, "champ_non_qualifie", "Une version citée par cette couche n'est plus qualifiée : la couche n'est pas servie.", { motifs });
 
-/** Une couche, révision courante ou `?revision=` (révisions remplacées lisibles). */
+/** La vue de contexte requiert une révision explicite. La lecture native accepte aussi la révision courante. */
 champsRouter.get("/champs/:id", async (req, res) => {
   const revision = revisionDe(req.query["revision"]);
-  if (!ID_CHAMP.test(req.params.id) || revision === null) return erreur(res, 400, "demande_invalide", "Identifiant ou révision invalide.");
+  const vueContexte = req.query["vue"] === "contexte";
+  if (!ID_CHAMP.test(req.params.id) || revision === null || (vueContexte && revision === undefined)) {
+    return erreur(res, 400, "demande_invalide", "Identifiant ou révision invalide.");
+  }
   const l = await lireCouche(req.params.id, revision);
   if (!l) return introuvable(res);
   const motifs = await nonQualifiee(l.couche);
   if (motifs.length) return nonServie(res, motifs);
+  if (vueContexte) return res.json(contexteChamp(l.couche));
   res.json({ ...resume(l), couche: servie(l.couche, l.niveau) });
 });
 

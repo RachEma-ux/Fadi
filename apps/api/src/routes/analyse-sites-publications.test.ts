@@ -229,6 +229,28 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
   });
 
+  it("publie une révision scellée par une comparaison (ASP-L12), et celle qui en hérite l'intention", async () => {
+    const a = await compte("asp-l12-publication");
+    const pa = await projet(a.client, "P.149");
+    const id = await etude(a.client, "Étude comparée");
+    const base = `${etudes}/${id}/publications`;
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const comparaison = { format: "studio.comparison-intent/1", variantes: [], criteres: [], contraintes: [], profils: [] };
+    // Révision 2 : comparaison demandée ; révision 3 : intention reprise de la révision précédente.
+    for (const [expectedRevision, demandee] of [[1, { comparaison }], [2, {}]] as const) {
+      const r = await a.client.put(`${etudes}/${id}`).send({
+        requestId: randomUUID(), expectedRevision, configuration: configuration("Étude comparée"), sources: [], ...demandee });
+      expect(r.status).toBe(200);
+      const revision = expectedRevision + 1;
+      const { rows: [v] } = await pool.query("SELECT configuration->>'schema' AS schema FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, revision]);
+      expect(v.schema).toBe("studio05-revision-comparaison/1");
+      const pub = await a.client.post(base).send(demande(revision));
+      expect([pub.status, pub.body.error]).toEqual([201, undefined]);
+      const lu = await a.client.get(`${base}/${pub.body.id}`);
+      expect(lu.body.publication).toMatchObject({ etudeRevision: revision, rapport: { cadre: { nom: "Étude comparée" } } });
+    }
+  });
+
   it("relit les droits courants : une source retirée de l'export n'est plus servie, sans modifier la publication (QA-28)", async () => {
     const a = await compte("asp-l14b-droits");
     const pa = await projet(a.client, "P.147");

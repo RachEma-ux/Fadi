@@ -1,0 +1,39 @@
+.analyse-sites .as-contraintes {
+  min-width: 0;
+}
+
+.analyse-sites .as-contraintes form {
+  padding: 0;
+  margin: 10px 0 0;
+  border: 0;
+}
+
+.analyse-sites .as-contraintes :is(input, select, button) {
+  min-height: 44px;
+}
+
+.analyse-sites .as-contraintes code,
+.analyse-sites .as-contraintes dd,
+.analyse-sites .as-constat :is(h4, p) {
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-contraintes button svg,
+.analyse-sites .as-constat-dur svg {
+  vertical-align: text-bottom;
+}
+
+.analyse-sites .as-constats {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.analyse-sites .as-constat {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.analyse-sites .as-constat h4 {
+  margin: 0;
+}

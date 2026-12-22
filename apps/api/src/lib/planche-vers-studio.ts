@@ -43,11 +43,12 @@ export interface BilanPlanche { repris: LigneBilanPlanche[]; converti: LigneBila
 /**
  * Éléments d'un dessin qui contient, ou a contenu, un site importé, que rien ne prouve être du bâtiment : ils n'entrent
  * que si la personne les coche. `volumes` : combien sont des volumes ; `objets` et `bilan` : ce que la case ajoute.
+ * `elements` : les mêmes commandes, élément par élément, pour la mise à jour (IP-2) ; elles ne sortent pas de l'API.
  */
-export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanPlanche }
+export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanPlanche; elements: { commandes: StudioCommand[]; compte: boolean; nom?: string }[] }
 export type RefusPlanche = "vide" | "position" | "limites";
 export type ConversionPlanche =
-  | { statut: "pret"; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: ElementsAVerifier }
+  | { statut: "pret"; noms: Record<string, string>; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: ElementsAVerifier }
   | { statut: "refuse"; motif: RefusPlanche };
 
 type Triplet = [number, number, number];
@@ -98,7 +99,7 @@ const ranger = (l: readonly Element[]): StudioCommand[] => {
   return [...rang("studio.niveau.definir"), ...rang("studio.calque.creer"), ...c.filter((x) => GENRES_COMMANDES[x.toolId] !== "contenant")];
 };
 const HORS_OBJETS = new Set(["studio.niveau.definir", "studio.calque.creer", "studio.apparence.definir", "studio.scene.creer"]);
-const compterObjets = (l: readonly StudioCommand[]): number => l.filter((c) => !HORS_OBJETS.has(c.toolId)).length;
+export const compterObjets = (l: readonly StudioCommand[]): number => l.filter((c) => !HORS_OBJETS.has(c.toolId)).length;
 
 /** Sommets confondus au micromètre réunis, triangles dégénérés retirés. */
 function souder(g: MaillagePlanche): Maillage {
@@ -493,6 +494,11 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   if (an?.reglages?.emplacement) absent.ajouter("emplacement");
   if (an?.reglages?.pointDeBase) absent.ajouter("point-de-base");
 
+  // Noms de la Planche, pour nommer un ouvrage à son propriétaire (IP-2) : jamais copiés dans l'étude.
+  const noms: Record<string, string> = {};
+  for (const [occ, cible] of poses) { const nom = nomDe(occurrences[occ]); if (nom) noms[cible] = nom; }
+  for (const w of Object.values(an?.murs ?? {})) for (const b of w.baies ?? []) if (b.repere?.trim()) noms[id(`${w.id}-${b.id}`)] = b.repere.trim();
+
   const { office, aVerifier } = trier(elements, aContenuSite(lue));
   const toutes = ranger(office), reste = ranger(aVerifier);
   if (![...toutes, ...reste].some((c) => GENRES_COMMANDES[c.toolId] !== "contenant")) return { statut: "refuse", motif: "vide" };
@@ -504,13 +510,13 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   repris.ajouter("couleurs", matieres(office).size);
   converti.ajouter("couleurs-principales", principales);
   const compris = aVerifier.filter((e) => e.nom !== undefined);
-  if (!compris.length) return { statut: "pret", commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
+  if (!compris.length) return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
   const enPlus = { repris: new Compte(), converti: new Compte(), absent: new Compte() };
   compter(aVerifier, enPlus);
   enPlus.repris.ajouter("couleurs", matieres(elements).size - matieres(office).size);
-  return { statut: "pret", commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
+  return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
     nombre: compris.length, volumes: compris.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length, objets: compterObjets(reste),
-    noms: compris.flatMap((e) => (e.nom ? [e.nom] : [])), commandes: reste, bilan: listes(enPlus),
+    noms: compris.flatMap((e) => (e.nom ? [e.nom] : [])), commandes: reste, bilan: listes(enPlus), elements: aVerifier.map((e) => ({ commandes: e.commandes, compte: e.nom !== undefined, ...(e.nom ? { nom: e.nom } : {}) })),
   } };
 }
 

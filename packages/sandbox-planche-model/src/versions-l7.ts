@@ -328,6 +328,9 @@ function ficheOccurrence(m: Modele, id: Id, o: Occurrence): Fiche {
   };
 }
 
+/** Nombre d'objets d'un dessin (objets posés et annotations), comme pour un jalon. */
+export const nombreObjets = (m: Modele): number => objetsDe(m).size;
+
 function objetsDe(m: Modele): Map<Id, Fiche> {
   const r = new Map<Id, Fiche>();
   for (const [id, o] of Object.entries(m.racine.occurrences)) r.set(id, ficheOccurrence(m, id, o));
