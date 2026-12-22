@@ -16192,7 +16192,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   ouvrirHistoriqueRef.current = () => {
     setPanneau("info-entite");
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-historique-objet]")?.scrollIntoView({ block: "nearest" })));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r = document.querySelector("[data-planche-historique-objet]");
+      r?.querySelector("details")?.setAttribute("open", "");
+      r?.scrollIntoView({ block: "nearest" });
+    }));
   };
   const majSession = (f: (s: SessionEnCours) => SessionEnCours) => setSessionUi((s) => (s ? f(s) : s));
   const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
@@ -20696,29 +20700,32 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   />
                 ) : null;
               }}
-              echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
-            {panneau === "info-entite" && listeVolumeCompose && occVolumeCompose && (
-              <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
-                provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
-                motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
-                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
-                executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
-            )}
-            {panneau === "info-entite" && calepinageChoisi && (
-              <SectionCalepinage
-                meta={calepinageChoisi.meta}
-                matieres={matieresCalepinage}
-                separateur={SEPARATEUR_DECIMAL}
-                lecture={readOnly}
-                note={noteCalepinage}
-                onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
-                onCopier={copierDecompteCalepinage}
-                onExporter={exporterDecompteCalepinage}
-              />
-            )}
-            {panneau === "info-entite" && historique && objetHistorique && (
-              <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
-            )}
+              echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />}
+              suite={<>
+                {listeVolumeCompose && occVolumeCompose && (
+                  <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
+                    provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
+                    motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
+                    courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
+                    executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
+                )}
+                {calepinageChoisi && (
+                  <SectionCalepinage
+                    meta={calepinageChoisi.meta}
+                    matieres={matieresCalepinage}
+                    separateur={SEPARATEUR_DECIMAL}
+                    lecture={readOnly}
+                    note={noteCalepinage}
+                    onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
+                    onCopier={copierDecompteCalepinage}
+                    onExporter={exporterDecompteCalepinage}
+                  />
+                )}
+                {historique && objetHistorique && (
+                  <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
+                )}
+              </>}
+            />}
             {panneau === "composants" && (
               <PanneauComposants
                 modele={hist.present.modele}

@@ -172,7 +172,9 @@ export function RappelSysteme({ point, reference, qualite }: { point: PointDeBas
 /** Altitudes basse et haute en une ligne ; `null` sans encombrement. */
 export function resumeAltitudes(modele: Modele, ids: readonly Id[]): string | null {
   const e = encombrement(modele, ids);
-  return e && t("planche.info.resume.altitudes", { basse: signe(e.basse), haute: signe(e.haute) });
+  if (!e) return null;
+  const basse = signe(e.basse), haute = signe(e.haute);
+  return basse === haute ? t("planche.info.resume.altitude", { basse }) : t("planche.info.resume.altitudes", { basse, haute });
 }
 
 export function SectionAltitudes({ modele, ids, reference, systemeVertical }: { modele: Modele; ids: readonly Id[]; reference: number | null; systemeVertical?: string }) {

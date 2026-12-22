@@ -625,7 +625,7 @@ function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; i
   const s = useMemo(() => selectionAClasser(modele, ids), [modele, ids]);
   if (s.modifiables.length + s.fixes < 2) return null;
   return (
-    <BlocBim origine="plusieurs" modifiable={s.modifiables.length > 0} resume={s.classes.length > 2 ? t("planche.bim.classes-differentes", { nombre: String(s.classes.length) }) : s.classes.map((x, i) => <span key={choixClasseIfc(x)}>{s.classes.length > 1 && `${x.nombre} `}<NomClasseBim r={x} />{i < s.classes.length - 1 && " · "}</span>)}>
+    <BlocBim origine="plusieurs" modifiable={s.modifiables.length > 0} resume={s.classes.length > 2 ? t("planche.bim.classes-differentes", { nombre: String(s.classes.length) }) : s.classes.map((x, i) => <span key={choixClasseIfc(x)}><NomClasseBim r={x} />{s.classes.length > 1 && t("planche.bim.classe-compte", { nombre: String(x.nombre) })}{i < s.classes.length - 1 && " · "}</span>)}>
       {s.modifiables.length > 0 && (
         <>
           <dt>{t("planche.bim.classe")}</dt>
@@ -1444,17 +1444,22 @@ function genreInfo(modele: Modele, selection: readonly Id[], dans: Id | undefine
     if (toitureDeOccurrence(modele, id)) return "toiture";
     if (escalierDeOccurrence(modele, id)) return "escalier";
   }
-  const occ = contexte(modele, dans).occurrences[id];
+  const c = contexte(modele, dans);
+  if (c.faces[id]) return "face";
+  if (c.aretes[id]) return "arete";
+  const occ = c.occurrences[id];
   const d = occ && modele.definitions[occ.definition];
   return d?.panneau ? "panneau" : d?.piece ? "piece" : (d?.genre ?? "autre");
 }
 
 type ProprietesInfoEntite = { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension };
 
-export function PanneauInfoEntite(props: ProprietesInfoEntite) {
+/** `suite` : sections posées par la Planche sous l'objet (opérations du volume, calepinage, historique), pliées comme les autres. */
+export function PanneauInfoEntite({ suite, ...props }: ProprietesInfoEntite & { suite?: ReactNode }) {
   return (
     <SectionsInfo genre={genreInfo(props.modele, props.selection, props.dans)}>
       <CorpsInfoEntite {...props} />
+      {suite}
     </SectionsInfo>
   );
 }
@@ -1532,7 +1537,11 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
         <dd>{choixMateriau(f.materiauVerso, (v) => actions.materiauFace(id, "verso", v), t("planche.info.verso"))}</dd>
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
-        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
+        {dans === undefined && resumeAltitudes(modele, [id]) !== null && (
+          <SectionInfo nom="niveau" titre={t("planche.info.section.altitudes")} resume={majuscule(resumeAltitudes(modele, [id])!)}>
+            <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />
+          </SectionInfo>
+        )}
       </dl>
     );
   }

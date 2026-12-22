@@ -16,6 +16,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -175,6 +176,7 @@ const dessus = await faceA(3);
 await choisir([dessus]);
 await icone("info-entite");
 const ie = racine.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "niveau");
 check("Info entité : altitude de la face du dessus +3,00 · 435,50 NGF", (await ie.locator("[data-planche-altitude-basse]").innerText()).includes("+3,00") && (await ie.locator("[data-planche-altitude-haute]").innerText()).includes("435,50 (système non évalué)"), await ie.locator("[data-planche-altitude-haute]").innerText().catch(() => ""));
 check("Info entité : encombrement 4,00 × 3,00 × 0,00 m", (await ie.locator("[data-planche-encombrement]").innerText()).includes("4,00 × 3,00 × 0,00"), await ie.locator("[data-planche-encombrement]").innerText().catch(() => ""));
 await ie.screenshot({ path: `${OUT}/3-info-entite-altitudes.png` });

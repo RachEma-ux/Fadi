@@ -331,8 +331,7 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
       <dt>{t("planche.arete.direction")}</dt>
       <dd data-planche-arete-direction>{axe ? t("planche.arete.axe", { axe: axe.toUpperCase() }) : t("planche.arete.oblique")}</dd>
       <dd className="inspecteur-aide planche-info-large">{t("planche.arete.aide")}</dd>
-      <dt className="planche-info-titre">{t("planche.arete.sommets")}</dt>
-      <dd />
+      <SectionInfo nom="sommets" titre={t("planche.arete.sommets")} resume={<><span>{`${textePoint(a, separateur)} – `}</span><span>{textePoint(b, separateur)}</span></>}>
       <dt>{t("planche.arete.debut")}</dt>
       <dd>
         <ChampValide valeur={textePoint(a, separateur)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
@@ -341,6 +340,7 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
       <dd>
         <ChampValide valeur={textePoint(b, separateur)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
       </dd>
+      </SectionInfo>
     </>
   );
 }

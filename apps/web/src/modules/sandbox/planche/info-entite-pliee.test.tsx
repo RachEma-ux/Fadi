@@ -68,7 +68,7 @@ describe("Info entité : sections pliées", () => {
   it("plusieurs objets : la classe commune, sinon toutes, au-delà de deux leur nombre", () => {
     const colonne = { classeIfc: { classe: "IfcColumn" } };
     expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2", colonne) }), "bim")).toBe("Poteau (IfcColumn)");
-    expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2") }), "bim")).toBe("1 Poteau (IfcColumn) · 1 Générique (IfcBuildingElementProxy)");
+    expect(resume(rendu(["o1", "o2"], { d1: definition("d1", colonne), d2: definition("d2") }), "bim")).toBe("Poteau (IfcColumn) : 1 · Générique (IfcBuildingElementProxy) : 1");
     const trois = rendu(["o1", "o2", "o3"], { d1: definition("d1", colonne), d2: definition("d2"), d3: definition("d3", { classeIfc: { classe: "IfcBeam" } }) });
     expect(resume(trois, "bim")).toBe("3 classes différentes");
   });
