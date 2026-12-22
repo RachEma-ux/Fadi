@@ -46,6 +46,24 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     expect(p.annotations!.reglages!.donneesExtensions).toEqual({ "planche-c3-dossier": { d: 4 } });
   });
 
+  it("assemblage bois (F08.10) : cotes propres à la pièce, transmis en entier ; un champ ajouté qui situe reste chez l'hôte", () => {
+    const part = {
+      id: "a1", type: "tenon", role: "a", parametres: { epaisseur: 0.012, largeur: 0.048, longueur: 0.04, decalage: 0, jeu: 0.0002, fond: 0.001 },
+      relatif: [0, 1, 0, -0.03, 0, 0, 1, 0, 1, 0, 0, -0.45, 0, 0, 0, 1],
+      usinages: [{ op: "+", contour: [{ x: 0, y: 0.006, z: -0.024 }, { x: 0, y: 0.006, z: 0.024 }, { x: 0, y: -0.006, z: 0.024 }], vecteur: { x: -0.04, y: 0, z: 0 } }],
+      ajout: { axe: 0, bout: -1, valeur: 0.04 },
+    };
+    const poser = (d: DonneesExtensions): Modele => {
+      const m = modeleVide(), g = ajouterRectangle(m, v3(0, 0, 0), v3(3, 0, 0), v3(0, 2, 0)).modele;
+      const c = grouper(g, [...Object.keys(g.racine.faces), ...Object.keys(g.racine.aretes)]).modele;
+      return { ...c, definitions: Object.fromEntries(Object.entries(c.definitions).map(([id, x]) => [id, { ...x, donnees: d }])) };
+    };
+    const donnees = { "bois-assemblages": { format: "bois-assemblages/1", assemblages: [part] } } as DonneesExtensions;
+    expect(Object.values(modelePartage(poser(donnees), null).definitions)[0]!.donnees).toEqual(donnees);
+    const situe = modelePartage(poser({ "bois-assemblages": { ...donnees["bois-assemblages"], adresse: "12 rue Témoin" } }), null);
+    expect(fuites(situe)).toEqual([]);
+  });
+
   it("une opération suit la même règle, et mène au même dessin", () => {
     const vide = modeleVide(), m = dessinHote(), d = differencePlanche(vide, m)!;
     expect(fuites(d)).toEqual(PRIVES);
