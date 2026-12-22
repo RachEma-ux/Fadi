@@ -129,6 +129,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       15: "ecc7f83dd38911fd795b483ed1655c9ff639ee54dcaff9fe33c35c3b2b058499",
       // LOD-S1 : implantations des poteaux P.118 conservées dans la révision, hors SVG, DXF et IFC.
       16: "0e81600af39ff2e62efb6d2b5a9f53821f7bf8c948deb194091c76393d63c526",
+      // LOD-S2 : dalles percées (profil à vides) et épaisseur de représentation sans volume dans Fadi_StudioSlab.
+      17: "754971e944acccb6137ef0a88416361324ed246c2567d85e74ec5586f4bf315b",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

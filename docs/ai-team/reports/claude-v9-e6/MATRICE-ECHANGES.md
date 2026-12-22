@@ -1,8 +1,8 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 16) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 17) : ne pas éditer à la main. -->
 
-Établie le 2026-12-22 (révision 16, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-22 (révision 17, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
@@ -221,7 +221,7 @@ Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 - Jeu de propriétés `Fadi_StudioLadder` : Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants.
 - Jeu de propriétés `Fadi_StudioColumn` : Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé.
 - Jeu de propriétés `Fadi_StudioBeam` : Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé.
-- Jeu de propriétés `Fadi_StudioSlab` : Dalle : identifiant, épaisseur, base, sommets du contour, aire et volume dérivés.
+- Jeu de propriétés `Fadi_StudioSlab` : Dalle : identifiant, épaisseur (ou épaisseur de représentation et son statut, sans volume), base, sommets du contour, nombre de vides (profil percé), aire nette et volume dérivés.
 - Jeu de propriétés `Fadi_StudioComponent` : Définition de composant (portée par le type) : identifiant, nom, nombre de solides.
 - Jeu de propriétés `Fadi_StudioComponentOccurrence` : Occurrence : identifiant, définition désignée, origine et rotation.
 - Jeu de propriétés `Fadi_StudioExport` : Projet : document, révision, repère et effectifs (éléments écrits, objets non extrudés, cotes et annotations non exportées).

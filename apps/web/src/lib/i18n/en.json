@@ -11528,6 +11528,7 @@
 "épaisseur non déclarée": "thickness not declared",
 "type non pris en charge par le métré": "type not supported by the take-off",
 "géométrie illisible": "unreadable geometry",
+"épaisseur de représentation seulement : épaisseur structurelle non évaluée": "representation thickness only: structural thickness not assessed",
 "objet absent du métré": "object missing from the take-off",
 "grandeur sans objet pour cet objet": "quantity not applicable to this object",
 "valeur positive ou nulle attendue": "zero or positive value expected",

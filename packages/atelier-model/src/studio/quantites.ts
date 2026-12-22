@@ -38,7 +38,9 @@ export type MotifNonEvalue =
   /** Polyligne fermée dont le contour se croise : aire non définie. */
   | "contour-non-simple"
   /** Contour discrétisé au-delà de la borne de contrôle de simplicité (`STUDIO_LIMITS.extrudedRing`) : non évaluée. */
-  | "contour-non-controle";
+  | "contour-non-controle"
+  /** Dalle dont l'épaisseur n'est qu'une représentation d'esquisse (LOD-S2) : hauteur et volume non évalués. */
+  | "epaisseur-representation";
 
 export interface ValeurQuantite {
   grandeur: GrandeurQuantite;
@@ -299,7 +301,7 @@ export function quantitesStudio(doc: StudioDocument): QuantitesStudio {
       : it.type === "beam"
       ? { ...base, nature: "poutre", valeurs: s ? [val("longueur", s.longueur ?? null), val("volume", s.volume)] : [val("longueur", null), val("volume", null)] }
       : it.type === "slab"
-      ? { ...base, nature: "dalle", valeurs: s ? [val("perimetre", s.perimetre ?? null), val("surface", s.surface ?? null), val("hauteur", s.hauteur), val("volume", s.volume)] : [val("perimetre", null), val("surface", null), val("hauteur", null), val("volume", null)] }
+      ? { ...base, nature: "dalle", valeurs: s ? [val("perimetre", s.perimetre ?? null), val("surface", s.surface ?? null), val("hauteur", s.hauteur, "epaisseur-representation"), val("volume", s.volume, "epaisseur-representation")] : [val("perimetre", null), val("surface", null), val("hauteur", null), val("volume", null)] }
       : it.type === "ladder"
       ? { ...base, nature: "echelle-acces", valeurs: l?.type === "ladder"
         ? [val("longueur", l.longueurMontants + l.longueurEchelons), val("hauteur", l.hauteur), val("volume", l.volume)]
