@@ -318,20 +318,28 @@
 .sandbox-planche .planche-serveur-refus p {
   margin: 0;
 }
-.sandbox-planche .planche-serveur-refus .planche-serveur-resume {
+.sandbox-planche .planche-serveur-refus button.planche-serveur-resume {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.sandbox-planche .planche-serveur-resume > svg {
+  flex: none;
+}
+.sandbox-planche .planche-serveur-resume[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
 }
 .sandbox-planche .planche-serveur-resume > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sandbox-planche .planche-avis .planche-serveur-resume button {
-  flex: none;
 }
 .sandbox-planche .planche-serveur-explication {
   display: grid;
@@ -349,7 +357,7 @@
   .sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
     border-width: 1px 0 0;
   }
-  .sandbox-planche .planche-avis .planche-serveur-resume button {
+  .sandbox-planche .planche-avis button.planche-serveur-resume {
     min-height: 44px;
   }
 }
@@ -2669,6 +2677,22 @@
   margin: 0 0.7rem 0.4rem;
   color: var(--atelier-doux);
   font-size: 0.85em;
+}
+/* En-tête commun des panneaux : titre à gauche avec sa marge, croix à droite. L'Atelier a la même règle dans sa propre
+   feuille, que la Planche ne charge pas. */
+.sandbox-planche .canevas-panneau-tete {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  background: var(--flottant-fond);
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .canevas-panneau-tete h3 {
+  margin: 0;
 }
 .sandbox-planche .canevas-fermer {
   min-width: 44px;

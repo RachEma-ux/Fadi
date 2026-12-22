@@ -205,7 +205,7 @@ try {
   const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
   await bandeauTaille.waitFor();
   const resume = (await bandeauTaille.locator(".planche-serveur-resume > span").textContent()) ?? "";
-  check("bandeau fermé : le poids et la limite se lisent sans l'ouvrir", /^Non enregistré sur le serveur : 9(,\d+)? Mo sur 8$/.test(resume), resume);
+  check("bandeau fermé : le poids et la limite se lisent sans l'ouvrir", /^Non enregistré sur le serveur : 9(,\d+)? Mo sur 8 Mo$/.test(resume), resume);
   // Une bande dans la mise en page : elle ne recouvre ni un panneau, ni un bouton, au bureau comme au téléphone.
   const taillePage = page.viewportSize();
   for (const [width, height] of [[1280, 800], [390, 844]]) {
