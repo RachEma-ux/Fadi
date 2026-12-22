@@ -123,4 +123,19 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     expect(inconnu.status).toBe(400);
     expect(inconnu.body.motifs).toEqual(["gabarit-introuvable"]);
   });
+
+  it("R1 : un PUT renvoyé tel que lu garde le site d'origine ; la suppression de ce site efface toujours le centre", async () => {
+    const a = await compte("jeu-g@example.com");
+    const siteA = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    expect(j.status).toBe(201);
+    const siteB = await a.post(SITES).send({ nom: "Site B", origine: "dessin", geometrie: carre(7.1, 46.9) });
+    expect((await a.post(`${SITES}/${siteB.body.id}/activer`)).status).toBe(200);
+    const lu = (await a.get(`${JEUX}/${j.body.id}`)).body;
+    const m = await a.put(`${JEUX}/${j.body.id}`).send({ ...lu, revisionAttendue: lu.revision });
+    expect(m.status).toBe(200);
+    expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBe(siteA);
+    expect((await a.delete(`${SITES}/${siteA}`)).status).toBe(204);
+    expect((await a.get(`${JEUX}/${j.body.id}`)).body).toMatchObject({ centre: null, motifCentre: "site-supprime", revision: 3 });
+  });
 });

@@ -13,7 +13,7 @@ import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.j
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
+const { centreRepris, compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -195,5 +195,20 @@ describe("T12-2 · gabarit revalidé sous verrou", () => {
     expect(await motifs(verifierGabarit(ex([ligne("archive", 1000)]) as never, jeu, G))).toBeNull();
     expect(await motifs(verifierGabarit(ex([ligne("actif", 700)]) as never, jeu, undefined))).toEqual(["cote-au-dela-du-gabarit"]);
     expect(await motifs(verifierGabarit(ex([]) as never, { ...jeu, gabaritId: null }, undefined))).toBeNull();
+  });
+});
+
+describe("T12-2 · site d'origine gardé tant que le centre n'est pas repris", () => {
+  const jeu = { nom: "J", gabaritId: null, centre: { repere: "geographic" as const, longitude: 6.6325, latitude: 46.5195 }, origineCentre: "site" as const, coteM: 600, couches: [] };
+  const avant = { origine_centre: "site", site_id: "A", lon: 6.6325, lat: 46.5195 };
+  it("même centre et même origine : site d'origine gardé", () => {
+    expect(centreRepris(avant, jeu)).toBe(false);
+    expect(centreRepris({ ...avant, lon: 6.63250004 }, jeu)).toBe(false);
+  });
+  it("centre déplacé, origine changée, centre effacé ou site absent : centre repris", () => {
+    expect(centreRepris({ ...avant, lon: 6.64 }, jeu)).toBe(true);
+    expect(centreRepris({ ...avant, origine_centre: "vue" }, jeu)).toBe(true);
+    expect(centreRepris({ ...avant, lon: null, lat: null }, jeu)).toBe(true);
+    expect(centreRepris({ ...avant, site_id: null }, jeu)).toBe(true);
   });
 });

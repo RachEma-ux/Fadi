@@ -207,12 +207,27 @@ export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string)
   return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
 }
 
-/** Site d'un jeu d'origine « site » : le site privé actif de l'espace, lu dans la transaction ; sinon refus. */
-async function siteDuJeu(ex: Executeur, espaceId: string, jeu: JeuContexte): Promise<string | null> {
+/**
+ * Site d'un jeu d'origine « site » : le site privé actif de l'espace, lu dans la transaction ; sinon refus. `garde` : le
+ * site d'origine d'un jeu enregistré dont le centre n'est pas repris (même centre, même origine) — un PUT renvoyé tel que
+ * lu ne rattache jamais le jeu au site devenu actif entre-temps : le centre reste celui de l'ancien site, et sa suppression
+ * l'efface toujours.
+ */
+async function siteDuJeu(ex: Executeur, espaceId: string, jeu: JeuContexte, garde?: string): Promise<string | null> {
   if (jeu.origineCentre !== "site") return null;
+  if (garde !== undefined) return garde;
   const [s] = await requete<{ id: string }>("SELECT id FROM geodata_sites WHERE espace_id = $1 AND actif FOR SHARE", [espaceId], ex);
   if (!s) throw new RefusJeu(400, ["site-introuvable"]);
   return s.id;
+}
+
+/**
+ * Le centre est-il repris ? Oui s'il change (au-delà de l'arrondi à 10⁻⁷ degré), si l'origine change, ou si le jeu
+ * n'avait plus de centre (site supprimé). Sinon le site d'origine est gardé.
+ */
+export function centreRepris(avant: { origine_centre: string; site_id: string | null; lon: number | null; lat: number | null }, jeu: JeuContexte): boolean {
+  if (avant.lon === null || avant.lat === null || avant.site_id === null || avant.origine_centre !== jeu.origineCentre) return true;
+  return Math.abs(Number(avant.lon) - jeu.centre.longitude) > 1e-7 || Math.abs(Number(avant.lat) - jeu.centre.latitude) > 1e-7;
 }
 
 export class RefusJeu extends Error {
@@ -328,11 +343,12 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
   try {
     ecrit = await transaction(async (client) => {
       // « Avant » relu sous verrou : le gabarit qu'il désignait décide seul si un gabarit archivé peut rester rattaché.
-      const [ligne] = await requete<{ gabarit_id: string | null; revision: number }>(
-        "SELECT gabarit_id, revision FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id.data, espaceId], client);
+      const [ligne] = await requete<{ gabarit_id: string | null; revision: number; origine_centre: string; site_id: string | null; lon: number | null; lat: number | null }>(
+        `SELECT gabarit_id, revision, origine_centre, site_id, ST_X(centre) AS lon, ST_Y(centre) AS lat
+           FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE`, [id.data, espaceId], client);
       if (!ligne || Number(ligne.revision) !== r.data) return false;
       await verifierGabarit(client, j, ligne.gabarit_id);
-      const siteId = await siteDuJeu(client, espaceId, j);
+      const siteId = await siteDuJeu(client, espaceId, j, centreRepris(ligne, j) ? undefined : ligne.site_id ?? undefined);
       await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326), motif_centre = NULL,
           origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
