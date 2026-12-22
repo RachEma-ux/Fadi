@@ -15,6 +15,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -148,6 +149,7 @@ await page.screenshot({ path: `${OUT}/1-escalier.png` });
 // --- Info entité ----------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "escalier");
 await info.locator("[data-planche-info-escalier-contremarches]").waitFor();
 const hauteur = Number(await info.locator("[data-planche-info-escalier-hauteur]").getAttribute("data-planche-info-escalier-hauteur"));
 const giron = Number(await info.locator("[data-planche-info-escalier-giron]").getAttribute("data-planche-info-escalier-giron"));

@@ -174,6 +174,14 @@ export function RappelSysteme({ point, reference, qualite }: { point: PointDeBas
 }
 
 /** Altitudes basse et haute et encombrement d'une sélection de la racine (n° 45 ; même panneau sur tablette, n° 18). */
+/** Altitudes basse et haute en une ligne ; `null` sans encombrement. */
+export function resumeAltitudes(modele: Modele, ids: readonly Id[]): string | null {
+  const e = encombrement(modele, ids);
+  if (!e) return null;
+  const basse = signe(e.basse), haute = signe(e.haute);
+  return basse === haute ? t("planche.info.resume.altitude", { basse }) : t("planche.info.resume.altitudes", { basse, haute });
+}
+
 export function SectionAltitudes({ modele, ids, reference, systemeVertical }: { modele: Modele; ids: readonly Id[]; reference: number | null; systemeVertical?: string }) {
   const e = encombrement(modele, ids);
   if (!e) return null;

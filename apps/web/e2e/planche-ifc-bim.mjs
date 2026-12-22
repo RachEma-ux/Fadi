@@ -20,6 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-ifc-bim";
@@ -148,6 +149,7 @@ await page.keyboard.press("c");
 const rubrique = page.locator("[data-planche-info-bim]");
 await rubrique.waitFor();
 check("Ctrl+Maj+Espace, Maj+I, C ouvre Info entité sur la rubrique BIM", (await page.evaluate(() => window.fadiPlanche.panneau())) === "info-entite" && (await rubrique.getAttribute("data-planche-info-bim")) === "generique");
+check("la commande déplie la rubrique BIM et place le clavier sur la liste", await page.evaluate(() => document.querySelector("[data-section-pliable='bim']")?.open === true && document.activeElement?.matches("[data-planche-info-bim-choix]") === true));
 const titre = (await rubrique.textContent()) ?? "";
 check("titre BIM et raccourci montré", titre.includes("BIM") && titre.includes("Maj+I"), titre);
 const choix = page.locator("[data-planche-info-bim-choix]");
@@ -170,10 +172,12 @@ await page.waitForFunction((id) => {
   return m.definitions[m.racine.occurrences[id].definition].classeIfc?.type === "Poteau 30×30";
 }, poteau);
 check("type posé en un pas", (await pas()) === pas0 + 2);
+const resumeBim = (await page.locator("[data-section-pliable='bim'] > summary .planche-section-resume").textContent()) ?? "";
+check("résumé plié : la classe en clair, « Poteau (IfcColumn) »", resumeBim === "Poteau (IfcColumn)", resumeBim);
 const note = (await page.locator("[data-planche-info-bim-composant]").textContent()) ?? "";
 check("note : les 2 occurrences du composant changent ensemble", note.includes("ses 2 occurrences changent ensemble"), note);
 const blocs = await page.locator("[data-planche-info-bim-proprietes] summary, [data-planche-info-bim-donnees] summary").allTextContents();
-check("propriétés et données attachées repliées, « aucune »", blocs.length === 2 && blocs.every((b) => b.includes("aucune")), blocs.join(" | "));
+check("propriétés et données attachées repliées, « Aucune »", blocs.length === 2 && blocs.every((b) => b.includes("Aucune")), blocs.join(" | "));
 const largeurs = await page.evaluate(() => {
   const r = document.querySelector("[data-planche-info-bim]");
   let p = r?.parentElement;
@@ -185,7 +189,7 @@ check("la rubrique tient dans la largeur d'Info entité (aucune ligne ne débord
 await page.screenshot({ path: `${OUT}/01-rubrique-composant.png` });
 
 // --- (Lot 2) Propriétés en jeux nommés, sur le composant ------------------------------------------------------------------------
-await page.locator("[data-planche-info-bim-proprietes] > summary").click();
+await page.locator("[data-planche-info-bim-proprietes] summary").click();
 const ajout = page.locator("[data-planche-info-bim-ajout]");
 await ajout.waitFor();
 const ajouterPropriete = async (jeu, nom, valeur, genre) => {
@@ -207,8 +211,8 @@ const jeuxDef = await page.evaluate((id) => {
   return m.definitions[m.racine.occurrences[id].definition].proprietesIfc;
 }, poteau);
 check("le jeu va sur la définition du composant", JSON.stringify(jeuxDef) === JSON.stringify([{ nom: "Pset_ColumnCommon", proprietes: [{ nom: "Reference", genre: "texte", valeur: "P-30" }, { nom: "LoadBearing", genre: "booleen", valeur: true }, { nom: "FireRating", genre: "texte", valeur: null }] }]), JSON.stringify(jeuxDef));
-const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] > summary").textContent()) ?? "";
-check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu(x), 3 propriété(s)"), resumeProps);
+const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] summary").textContent()) ?? "";
+check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu, 3 propriétés"), resumeProps);
 const nonEvaluee = (await page.locator("[data-planche-info-bim-propriete='FireRating']").textContent()) ?? "";
 check("valeur vide montrée « non évaluée »", nonEvaluee.includes("non évaluée"), nonEvaluee);
 check("jeu marqué « saisi »", (await page.locator("[data-planche-info-bim-origine]").first().textContent())?.trim() === "saisi");
@@ -238,9 +242,45 @@ await page.evaluate((id) => window.fadiPlanche.choisir([id]), w.occurrence);
 await page.waitForFunction(() => document.querySelector("[data-planche-info-bim]")?.getAttribute("data-planche-info-bim") === "mur");
 const classeMur = (await page.locator("[data-planche-info-bim-classe]").textContent()) ?? "";
 check("mur : IfcWall (d'après le mur, fixe), sans liste", classeMur.includes("IfcWall") && classeMur.includes("(d'après le mur, fixe)") && (await page.locator("[data-planche-info-bim-choix]").count()) === 0, classeMur);
+const resumeMur = (await page.locator("[data-section-pliable='bim'] > summary .planche-section-resume").textContent()) ?? "";
+check("résumé plié du mur : « Mur (IfcWall) »", resumeMur.startsWith("Mur (IfcWall"), resumeMur);
 const baies = (await page.locator("[data-planche-info-bim-baies]").textContent()) ?? "";
 check("baies du mur dépliées : F1 IfcWindow, 1,20 × …", baies.includes("F1") && baies.includes("IfcWindow, 1,20 ×"), baies);
 await page.screenshot({ path: `${OUT}/02-rubrique-mur.png` });
+
+// --- Sections pliées : saisie gardée au repli, ouverture retenue par genre d'objet, cases à gauche ----------------------------
+const autrePoteau = Object.keys((await modele()).racine.occurrences).find((o) => o !== poteau && o !== w.occurrence);
+const sectionInfo = (nom) => page.locator(`[data-planche-panneau="info-entite"] [data-section-pliable="${nom}"]`);
+const ouverte = (nom) => sectionInfo(nom).evaluate((e) => e.open);
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), poteau);
+await page.locator('[data-planche-info="composant"]').waitFor();
+check("composant : Position, Niveau, Affichage et Accrochage pliés d'abord", !(await ouverte("position")) && !(await ouverte("niveau")) && !(await ouverte("affichage")) && !(await ouverte("accrochage")));
+await deplierInfo(page, "position");
+const axeX = page.locator("[data-planche-transformation-axe='x']");
+const pasSaisie = await pas();
+await axeX.fill("12,5");
+await sectionInfo("position").locator("summary").click();
+await page.waitForFunction(() => !document.querySelector('[data-section-pliable="position"]').open);
+await sectionInfo("position").locator("summary").click();
+await axeX.waitFor();
+check("saisie en cours gardée quand la section se replie, rien d'écrit", (await axeX.inputValue()) === "12,5" && (await pas()) === pasSaisie);
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), autrePoteau);
+await page.waitForFunction(() => document.querySelector("[data-planche-transformation-axe='x']")?.value !== "12,5");
+check("autre objet du même genre : Position reste ouverte", await ouverte("position"));
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), w.occurrence);
+await page.locator("[data-planche-info-mur]").waitFor({ state: "attached" });
+check("autre genre : Position est pliée", !(await ouverte("position")));
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), poteau);
+await page.locator('[data-planche-info="composant"]').waitFor();
+check("retour au premier genre : Position ouverte", await ouverte("position"));
+await deplierInfo(page, "affichage");
+const casesAffichage = await sectionInfo("affichage").locator("label").evaluateAll((ls) => ls.map((l) => {
+  const c = l.querySelector("input").getBoundingClientRect(), r = document.createRange();
+  r.selectNodeContents(l.lastChild);
+  const x = r.getBoundingClientRect();
+  return c.right <= x.left && c.top < x.bottom && x.top < c.bottom;
+}));
+check("Verrouillé et Masqué : case à gauche, libellé à côté", casesAffichage.length === 2 && casesAffichage.every(Boolean), JSON.stringify(casesAffichage));
 
 // --- IFC structuré et export ---------------------------------------------------------------------------------------------------
 await deuxTemps("u");

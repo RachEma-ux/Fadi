@@ -37,9 +37,9 @@ const petit = dessin(4), grand = dessin(150);
 
 const TEXTES = {
   fr: { groupe: "Escalier et rampe", pieces: ["Volée d'escalier", "Palier", "Rampe entière", "Volée de rampe"], vide: "Non évalué",
-    ensemble: "La classe choisie s'applique à 150 objets en une fois ; chacun garde son nom de type.", fixe: "1 objet(s) à classe fixe (outil ou fichier importé), non modifié(s)." },
+    ensemble: "La classe choisie s'applique à 150 objets en une fois ; chacun garde son nom de type.", fixe: "1 objet n'est pas modifié : sa classe vient de son outil ou du fichier importé." },
   en: { groupe: "Stair and ramp", pieces: ["Stair flight", "Landing", "Whole ramp", "Ramp flight"], vide: "Not assessed",
-    ensemble: "The chosen class applies to 150 objects at once; each keeps its type name.", fixe: "1 object(s) with a fixed class (tool or imported file), not modified." },
+    ensemble: "The chosen class applies to 150 objects at once; each keeps its type name.", fixe: "1 object is not modified: its class comes from its tool or the imported file." },
 };
 const CODES = { IfcStairFlight: "IfcStairFlight", "IfcSlab.LANDING": "IfcSlab, LANDING", IfcRamp: "IfcRamp", IfcRampFlight: "IfcRampFlight" };
 
@@ -99,7 +99,7 @@ try {
       const depart = await pas();
       for (const [i, [valeur, code]] of Object.entries(CODES).entries()) {
         await choix.selectOption(valeur);
-        await page.getByText(code, { exact: true }).waitFor();
+        await page.locator("small[data-planche-info-bim-code]").getByText(code, { exact: true }).waitFor();
         assert.equal(await page.locator("[data-planche-info-bim-code]").textContent(), code);
         assert.equal(await pas(), depart + i + 1, "un pas par choix");
         const volee = valeur === "IfcStairFlight";
