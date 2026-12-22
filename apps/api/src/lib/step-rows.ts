@@ -36,6 +36,15 @@ export async function lockProject(tx: Tx, projectId: string): Promise<void> {
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("no key update");
 }
 
+/**
+ * Verrou de la suppression du projet : complet dès le départ. Supprimer la ligne exige ce verrou ; l'obtenir après coup
+ * interbloque avec une écriture qui a déjà ajouté une ligne liée puis met le projet à jour (dépôt d'un fichier d'étape).
+ */
+export async function lockProjectPourSupprimer(tx: Tx, projectId: string): Promise<void> {
+  await bornerAttenteVerrou(tx);
+  await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
+}
+
 /** Les lignes écrites avant l'ajout des champs `fields`/`harmonie` sont lues avec leurs valeurs vides. */
 export function normalizeContent(raw: Record<string, unknown>): ParcoursStepContent {
   const content = { ...EMPTY_STEP_CONTENT, ...(raw as Partial<ParcoursStepContent>) } as ParcoursStepContent;
