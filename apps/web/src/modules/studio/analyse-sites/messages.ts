@@ -241,6 +241,8 @@ export const MComparaison = {
     choisies: "{0} choisies, 3 au plus",
     choisie: "1 choisie, 3 au plus",
     aCorriger: "À corriger : {0}",
+    zoneRevisee: "Zone révisée : 1",
+    zonesRevisees: "Zones révisées : {0}",
     zoneAbsente: "Zone d’étude non choisie",
     zoneAide: "Les variantes se comparent sur une même zone d’étude. Choisissez-la dans Cadrer, puis enregistrez l’étude.",
     ouvrirCadrer: "Ouvrir Cadrer",

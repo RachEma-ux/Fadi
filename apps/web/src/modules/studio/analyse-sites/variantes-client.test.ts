@@ -67,6 +67,10 @@ it("résume ce qui manque avant le nombre de variantes", () => {
   expect(resumeVariantes([], [], perimetre)).toBe("Aucune variante choisie");
   expect(resumeVariantes(saisie.variantes, [null, null], null)).toBe("Zone d’étude non choisie");
   expect(resumeVariantes(saisie.variantes, [null, { motif: "absente" }], perimetre)).toBe("À corriger : 1");
+  const revisee = { motif: "revisee", courante: 2 } as const;
+  expect(resumeVariantes(saisie.variantes, [revisee, null], perimetre)).toBe("Zone révisée : 1");
+  expect(resumeVariantes(saisie.variantes, [revisee, revisee], perimetre)).toBe("Zones révisées : 2");
+  expect(resumeVariantes(saisie.variantes, [revisee, { motif: "absente" }], perimetre)).toBe("À corriger : 1");
   expect(resumeVariantes(saisie.variantes, [null, null], perimetre)).toBe("2 choisies, 3 au plus");
 });
 

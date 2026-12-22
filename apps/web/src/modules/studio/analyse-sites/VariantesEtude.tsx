@@ -17,8 +17,11 @@ const avecNombre = (message: string, n: number) => message.replace("{0}", entier
 export function resumeVariantes(
   variantes: SaisieCriteres["variantes"], erreurs: readonly (ErreurVariante | null)[], zoneEtude: ZoneEtude | null,
 ): string {
-  const aCorriger = erreurs.filter(erreur => erreur !== null).length;
+  // Une zone révisée depuis ne rend rien faux dans la comparaison gardée : elle se dit à part des vraies corrections.
+  const revisees = erreurs.filter(erreur => erreur?.motif === "revisee").length;
+  const aCorriger = erreurs.filter(erreur => erreur !== null).length - revisees;
   if (aCorriger) return avecNombre(M.aCorriger, aCorriger);
+  if (revisees) return revisees === 1 ? M.zoneRevisee : avecNombre(M.zonesRevisees, revisees);
   if (!zoneEtude) return M.zoneAbsente;
   if (!variantes.length) return M.aucune;
   return variantes.length === 1 ? M.choisie : avecNombre(M.choisies, variantes.length);

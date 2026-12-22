@@ -1060,7 +1060,7 @@ try {
     // Une zone révisée se signale ; sa nouvelle révision n'est prise que sur demande.
     zones[1] = zoneGeoData("z-ouest", 2, "Implantation d’exemple ouest");
     await relire();
-    await exact(resumeDe(variantes), "À corriger : 2");
+    await exact(resumeDe(variantes), "À corriger : 1");
     // La comparaison scellée reste telle quelle, et dit la révision qui a servi.
     const carteOuest = cartes.locator("article").filter({ hasText: "Implantation d’exemple ouest" });
     await carteOuest.getByText("Zone révisée depuis. Comparaison enregistrée avec sa révision 1.", { exact: true }).waitFor();
@@ -1085,6 +1085,7 @@ try {
     zones[1] = zoneGeoData("z-ouest", 3, "Implantation d’exemple ouest");
     await relire();
     await actuelle.waitFor();
+    await exact(resumeDe(variantes), "Zone révisée : 1");
     await sansDebord();
     await photos("16-zone-actuelle");
     envois.length = 0;
