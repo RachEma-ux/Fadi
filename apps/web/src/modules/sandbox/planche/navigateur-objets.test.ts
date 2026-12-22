@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, baliserOccurrences, copier, deplacer, deplacerVersContexte, grouper, matriceMonde, modeleVide, modifierAnnotations, tourner, v3, verrouillerOccurrences } from "@parcours/sandbox-planche-model";
-import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, motifRemonteeNavigateur, parcoursNavigateur, SANS_BALISE_NAVIGATEUR } from "./navigateur-objets";
+import { ajouterRectangle, baliserOccurrences, copier, deplacer, deplacerVersContexte, grouper, matriceMonde, modeleVide, modifierAnnotations, tourner, v3, verrouillerOccurrences, type Modele } from "@parcours/sandbox-planche-model";
+import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, LIMITE_LIGNES_NAVIGATEUR, motifRemonteeNavigateur, parcoursNavigateur, resultatNavigateur, SANS_BALISE_NAVIGATEUR } from "./navigateur-objets";
 
 function scene() {
   const surface = ajouterRectangle(modeleVide(), v3(1, 2, 0), v3(2, 0, 0), v3(0, 1, 0)).modele;
@@ -69,5 +69,57 @@ describe("F05.2, Navigateur par chemin d'occurrence", () => {
     expect(contenu.occurrences[o]).toBeDefined();
     expect(apres.definitions[contenu.occurrences[p]!.definition]!.contenu.occurrences[o]).toBeUndefined();
     matriceMonde(apres,o)!.forEach((x,i) => expect(x).toBeCloseTo(avant![i]!, 10));
+  });
+});
+
+describe("Navigateur sur un très gros dessin (O40)", () => {
+  /** `n` poses du même composant à la racine, nommées Pièce 0 à Pièce n-1. */
+  const repetee = (n: number): Modele => {
+    const { m, g } = scene();
+    const o = m.racine.occurrences[g]!;
+    const occurrences = Object.fromEntries(Array.from({ length: n }, (_, i) => [`x${i}`, { ...o, id: `x${i}`, nom: `Pièce ${i}` }]));
+    return { ...m, racine: { ...m.racine, occurrences } };
+  };
+
+  it("montre 800 lignes au plus et compte toutes les autres", () => {
+    const r = resultatNavigateur(repetee(2000), FILTRES_VIDES, new Set(), "Objet");
+    expect([r.lignes.length, r.total, r.correspondances]).toEqual([LIMITE_LIGNES_NAVIGATEUR, 2000, 2000]);
+    expect(resultatNavigateur(repetee(800), FILTRES_VIDES, new Set(), "Objet")).toMatchObject({ total: 800 });
+    // Un nom tapé retrouve une ligne que la limite cachait ; ses parents seuls s'ajoutent au total.
+    const trouve = resultatNavigateur(repetee(2000), { ...FILTRES_VIDES, texte: "piece 1999" }, new Set(), "Objet");
+    expect([trouve.lignes.map((n) => n.id), trouve.total]).toEqual([["x1999"], 1]);
+    const etabli = resultatNavigateur(repetee(2000), { ...FILTRES_VIDES, texte: "etabli" }, new Set(), "Objet");
+    expect([etabli.lignes.length, etabli.total, etabli.correspondances]).toEqual([LIMITE_LIGNES_NAVIGATEUR, 6000, 2000]);
+  });
+
+  it("garde la ligne choisie et ses parents dans la liste, sans dépasser la limite", () => {
+    const { p, o } = scene();
+    const m = repetee(2000);
+    const cles = [["x1999"], ["x1999", p], ["x1999", p, o]].map(cleCheminNavigateur);
+    const libre = resultatNavigateur(m, FILTRES_VIDES, new Set(cles.slice(0, 2)), "Objet", new Set(cles));
+    expect(libre.lignes).toHaveLength(LIMITE_LIGNES_NAVIGATEUR);
+    expect(libre.lignes.slice(-3).map((n) => cleCheminNavigateur(n.chemin))).toEqual(cles);
+    expect(libre.total).toBe(2002);
+    const filtre = resultatNavigateur(m, { ...FILTRES_VIDES, texte: "etabli" }, new Set(), "Objet", new Set(cles));
+    expect(filtre.lignes.slice(-3).map((n) => cleCheminNavigateur(n.chemin))).toEqual(cles);
+    expect([filtre.lignes.length, filtre.total]).toEqual([LIMITE_LIGNES_NAVIGATEUR, 6000]);
+  });
+
+  it("lit une seule fois chaque définition partagée, même posée des millions de fois", () => {
+    const { m, g } = scene();
+    const o = m.racine.occurrences[g]!, exemple = m.definitions[o.definition]!;
+    const visites = new Map<string, number>();
+    const definitions: Record<string, Modele["definitions"][string]> = {};
+    for (let i = 0; i <= 24; i++) {
+      const id = `d${i}`;
+      const occurrences = i === 24 ? {} : Object.fromEntries(["a", "b"].map((l) => [`${l}${i}`, { ...o, id: `${l}${i}`, definition: `d${i + 1}` }]));
+      const contenu = { ...exemple.contenu, occurrences: new Proxy(occurrences, { ownKeys: (c) => { visites.set(id, (visites.get(id) ?? 0) + 1); return Reflect.ownKeys(c); } }) };
+      definitions[id] = { ...exemple, id, nom: `Composant ${i}`, contenu };
+    }
+    const partage: Modele = { ...m, definitions, racine: { ...m.racine, occurrences: { [g]: { ...o, nom: undefined, definition: "d0" } } } };
+    expect(parcoursNavigateur(partage, { ...FILTRES_VIDES, texte: "introuvable" }, new Set(), "Objet")).toEqual([]);
+    expect([...visites.values()]).toEqual(Array(25).fill(1));
+    const r = resultatNavigateur(partage, { ...FILTRES_VIDES, genre: "composant" }, new Set(), "Objet");
+    expect([r.lignes.length, r.total]).toEqual([LIMITE_LIGNES_NAVIGATEUR, 2 ** 25 - 1]);
   });
 });
