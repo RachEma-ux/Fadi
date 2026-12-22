@@ -25,7 +25,7 @@ import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche } from "./representation.js";
-import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur } from "./altitude-zero.js";
+import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccordVertical, systemeVerticalPlanche } from "./altitude-zero.js";
 import { axesQuadrillage, type PointDeBase } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
@@ -532,7 +532,7 @@ export function pointDeBaseDepuisIfc(g: GeoreferencementIfc): PointDeBase | null
   const r = (Math.atan2(g.xOrdonnee, g.xAbscisse) * 180) / Math.PI;
   const rotation = ((r % 360) + 360) % 360;
   const vertical = g.systemeVertical.trim().slice(0, SYSTEME_VERTICAL_MAX);
-  return { e: g.e, n: g.n, systeme: g.systeme.trim().slice(0, 40), ...(vertical ? { systemeVertical: vertical } : {}), rotation: (Math.round(rotation * 1e9) / 1e9) % 360, ...(g.statutNord === "estimee" ? { rotationStatut: "estimee" as const } : {}) };
+  return { e: g.e, n: g.n, systeme: g.systeme.trim().slice(0, 40), ...(vertical ? { systemeVertical: vertical } : {}), rotation: (Math.round(rotation * 1e9) / 1e9) % 360, ...(g.statutNord ? { rotationStatut: g.statutNord } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1550,7 +1550,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "reference-absente" | "vertical-absent" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1568,9 +1568,9 @@ export interface ConstatIfc {
 function qualiteGeoref(m: Modele, o: Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): { readonly systemeVertical: string; readonly statutAltitude: StatutValeur | null; readonly statutNord: StatutValeur | null } {
   const pb = m.annotations?.reglages?.pointDeBase;
   return {
-    systemeVertical: (o.qualiteReference?.systemeVertical.trim() || pb?.systemeVertical?.trim()) ?? "",
+    systemeVertical: systemeVerticalPlanche(o.qualiteReference, pb),
     statutAltitude: o.qualiteReference?.statut ?? null,
-    statutNord: pb ? pb.rotationStatut ?? "declaree" : o.pointDeBaseSite?.statutNord ?? null,
+    statutNord: pb ? pb.rotationStatut ?? null : o.pointDeBaseSite?.statutNord ?? null,
   };
 }
 
@@ -1586,9 +1586,11 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   const pb = pbPlanche ?? o.pointDeBaseSite?.point;
   if (o.georef) {
     const q = qualiteGeoref(m, o);
+    const desaccord = desaccordVertical(o.qualiteReference, pbPlanche);
     const possible = !!pb && o.reference !== null && q.systemeVertical !== "";
     if (!pb) r.push({ cle: o.empechementSite ?? "georef-absent", niveau: "attention" });
     else if (o.reference === null) r.push({ cle: "reference-absente", niveau: "attention" });
+    else if (desaccord) r.push({ cle: "vertical-desaccord", niveau: "attention", noms: `${desaccord.zero} / ${desaccord.point}` });
     else if (!q.systemeVertical) r.push({ cle: "vertical-absent", niveau: "attention" });
     else r.push(pbPlanche ? { cle: "georef-declare", niveau: "ok" } : { cle: "georef-site", niveau: "ok", noms: o.pointDeBaseSite!.site });
     for (const [cle, statut] of [["valeurs-estimees", "estimee"], ["statuts-non-precises", null]] as const) {

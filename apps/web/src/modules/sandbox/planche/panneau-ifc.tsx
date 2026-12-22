@@ -7,7 +7,7 @@
 import type { ConstatIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
-import { SectionPliable } from "./SectionPliable";
+import { SectionPliable } from "./section-pliable";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -127,7 +127,7 @@ export function PanneauIfcStructure({
           {constats.map((c) => (
             <li key={c.cle} className={`est-${c.niveau}`} data-planche-ifc-constat={c.cle}>
               {c.motifs ? (
-                <SectionPliable titre={<><IconeSandbox nom="constatAttention" /> {t("planche.ifc.controle.baies-modifiees", { nombre: String(c.nombre ?? 0) })}</>} data-planche-ifc-baies-modifiees={c.nombre}>
+                <SectionPliable nom="baies-modifiees" titre={t("planche.ifc.controle.baies-modifiees")} resume={<span data-planche-ifc-baies-modifiees={c.nombre}>{c.nombre}</span>} alerte>
                   <p>{t("planche.ifc.controle.baies-modifiees.texte")}</p>
                   <ul>{c.motifs.map(({ motif, nombre }) => <li key={motif} data-planche-ifc-baie-motif={motif}>{t(`planche.ifc.baie-modifiee.${motif}`, { nombre: String(nombre) })}</li>)}</ul>
                 </SectionPliable>

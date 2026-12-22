@@ -47,3 +47,17 @@ export function texteAltitudeZero(v: number, separateur: "," | "."): string {
   const decimales = String(v).split(".")[1]?.length ?? 0;
   return `${(decimales < 2 ? v.toFixed(2) : String(v)).replace(".", separateur)} m`;
 }
+
+type PorteSystemeVertical = { readonly systemeVertical?: string } | null | undefined;
+
+/** Projet ancien : le ±0,00 et le point de base portent deux systèmes verticaux différents ; `null` = aucun désaccord. */
+export function desaccordVertical(qualite: PorteSystemeVertical, point: PorteSystemeVertical): { readonly zero: string; readonly point: string } | null {
+  const zero = qualite?.systemeVertical?.trim() ?? "";
+  const duPoint = point?.systemeVertical?.trim() ?? "";
+  return zero !== "" && duPoint !== "" && zero !== duPoint ? { zero, point: duPoint } : null;
+}
+
+/** Système vertical de la Planche : une seule valeur, celle du ±0,00, sinon celle d'un point de base plus ancien ; en désaccord, aucune n'est choisie (« »). */
+export function systemeVerticalPlanche(qualite: PorteSystemeVertical, point: PorteSystemeVertical): string {
+  return desaccordVertical(qualite, point) ? "" : qualite?.systemeVertical?.trim() || point?.systemeVertical?.trim() || "";
+}

@@ -11,6 +11,7 @@
  */
 import { estStatutValeur, type StatutValeur } from "./altitude-zero.js";
 import type { Repere } from "./annotations.js";
+import { normaliserNord } from "./emplacement.js";
 import { lireNombreSaisi } from "./saisies-extensions.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -28,7 +29,7 @@ export interface PointDeBase {
   readonly systemeVertical?: string;
   /** Nord du quadrillage : angle en degrés depuis +y, sens horaire vu de dessus, dans [0, 360). */
   readonly rotation: number;
-  /** Statut de la rotation repris d'un IFC lu ; absent = saisie ici, donc déclarée. */
+  /** Statut de la rotation, saisi ici ou repris d'un IFC lu ; absent = non précisé, jamais présenté comme déclaré. */
   readonly rotationStatut?: StatutValeur;
 }
 
@@ -40,6 +41,8 @@ export interface SaisiePointDeBase {
   readonly systeme: string;
   readonly systemeVertical: string;
   readonly rotation: string;
+  /** « » ou absent = statut non précisé. */
+  readonly rotationStatut?: StatutValeur | "";
 }
 
 export interface CoordonneesProjetees {
@@ -51,7 +54,6 @@ export interface CoordonneesProjetees {
 
 const RAD = Math.PI / 180;
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const normaliser = (a: number): number => ((a % 360) + 360) % 360;
 
 /** Point de base lu d'une saisie ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
 export function lirePointDeBase(s: SaisiePointDeBase): { readonly point: PointDeBase } | { readonly erreur: ChampPointDeBase } {
@@ -65,7 +67,7 @@ export function lirePointDeBase(s: SaisiePointDeBase): { readonly point: PointDe
   if (systemeVertical.length > SYSTEME_MAX) return { erreur: "systemeVertical" };
   const rotation = s.rotation.trim() === "" ? 0 : lireNombreSaisi(s.rotation);
   if (rotation === null) return { erreur: "rotation" };
-  return { point: { e, n, systeme, ...(systemeVertical ? { systemeVertical } : {}), rotation: normaliser(rotation) } };
+  return { point: { e, n, systeme, ...(systemeVertical ? { systemeVertical } : {}), rotation: normaliserNord(rotation), ...(s.rotationStatut ? { rotationStatut: s.rotationStatut } : {}) } };
 }
 
 /** Point de base reçu (document, delta) : jamais cru sur parole. */

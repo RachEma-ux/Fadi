@@ -36,8 +36,8 @@ export const estNomFuseau = (v: unknown): v is string => typeof v === "string" &
 export type ChampEmplacement = "latitude" | "longitude" | "altitude" | "nord";
 const RAD = Math.PI / 180;
 
-/** Angle ramené dans [0, 360). */
-export const normaliserNord = (angle: number): number => ((angle % 360) + 360) % 360;
+/** Angle ramené dans [0, 360) ; un angle déjà dedans est gardé tel que saisi (1,054 ne devient pas 1,0539999999999736). */
+export const normaliserNord = (angle: number): number => (angle >= 0 && angle < 360 ? angle : (Math.round((((angle % 360) + 360) % 360) * 1e9) / 1e9) % 360);
 
 const lireNombre = (s: string): number | null => {
   const n = Number(s.trim().replace(",", "."));

@@ -832,7 +832,7 @@ import {
   supprimerRepere,
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
-import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
+import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type ResultatCourseSolaire, desaccordVertical, systemeVerticalPlanche } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
@@ -5941,7 +5941,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const planTerrain = planTerrainSite(emplacement, parametresTerrain());
   const terrainCharge = terrainSiteDe(hist.present.modele);
   const zeroTerrain = (): number | null => plancheDe(indexRef.current).altitudeRef ?? null;
-  const systemeVerticalTerrain = annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase?.systemeVertical ?? null;
+  const systemeVerticalTerrain = systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null;
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
   const messageErreurTerrain = (e: unknown): string => {
@@ -5992,6 +5992,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!plan.ok) return setErreurTerrain(t(`planche.terrain.erreur.${plan.erreur}`, { n: String(plan.points ?? 0), max: String(PLAFOND_POINTS_TERRAIN_SITE) }));
     const zero = zeroTerrain();
     if (zero === null) return setErreurTerrain(t("planche.terrain.erreur.zero"));
+    if (desaccordVerticalZero) return setErreurTerrain(t("planche.l5.zero.desaccord", desaccordVerticalZero));
     if (!systemeVerticalTerrain?.trim()) return setErreurTerrain(t("planche.terrain.erreur.vertical-absent"));
     setErreurTerrain(null);
     setNoteTerrain(null);
@@ -7133,6 +7134,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       };
     });
   };
+  /** Système vertical et statut du ±0,00 : le point de base garde la même valeur, il n'en a pas une à lui. */
+  const poserQualiteZero = (q: QualiteAltitude) => {
+    if (readOnly) return;
+    enregistrerAltitudeRef({ altitudeQualite: q });
+    if (!pointDeBase || (pointDeBase.systemeVertical ?? "") === q.systemeVertical) return;
+    const { systemeVertical: _ancien, ...reste } = pointDeBase;
+    poserPointDeBase({ ...reste, ...(q.systemeVertical ? { systemeVertical: q.systemeVertical } : {}) });
+  };
   // Menu « Sites » (27 novembre 2026) : site de projet de la base dédiée, rattaché à la Planche courante. Sauvegarder y
   // écrit l'Emplacement (position, nord, altitude, lieu, source « Emplacement de la Planche ») ; Ouvrir et Importer posent
   // la position du site comme Emplacement (un pas d'historique : Annuler le retire) et activent l'extension au besoin.
@@ -7378,8 +7387,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSelection([]);
     operationVariante(t("planche.variantes.operation.activer"), activerVariante(histRef.current.present.modele, id));
   };
-  const { altitudeRef: referenceNiveaux, altitudeQualite: qualiteReference = null } = plancheDe(indexPlanches);
-  const systemeVerticalZero = qualiteReference?.systemeVertical || undefined;
+  const { altitudeRef: referenceNiveaux, altitudeQualite: qualiteEnregistree = null } = plancheDe(indexPlanches);
+  const systemeVerticalZero = systemeVerticalPlanche(qualiteEnregistree, hist.present.modele.annotations?.reglages?.pointDeBase) || undefined;
+  const desaccordVerticalZero = desaccordVertical(qualiteEnregistree, hist.present.modele.annotations?.reglages?.pointDeBase);
+  // Un point de base plus ancien peut seul porter le système vertical : la section ±0,00 le montre, sans statut supposé.
+  const qualiteReference: QualiteAltitude | null = referenceNiveaux !== null && (qualiteEnregistree || systemeVerticalZero) ? { systemeVertical: systemeVerticalZero ?? "", statut: qualiteEnregistree?.statut ?? null } : null;
   const nomNiveau = (id: string): string => niveaux.find((n) => n.id === id)?.nom ?? "";
   const ajouterUnNiveau = (saisie: SaisieNiveau | null) => {
     const v = saisie ? lireSaisieNiveau(saisie) : null;
@@ -10567,7 +10579,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         : choix === "source"
           ? t("planche.export.coordonnees.source", { unite: c.unite })
           : choix === "projete"
-            ? t("planche.export.coordonnees.projete", { systeme: [pb?.systeme, pb?.systemeVertical].filter(Boolean).join(" / ") })
+            ? t("planche.export.coordonnees.projete", { systeme: [pb?.systeme, systemeVerticalZero].filter(Boolean).join(" / ") })
             : t("planche.export.coordonnees.modele");
     // F15, lot 4b : glTF binaire (octets) ; les autres formats sont du texte.
     const g = formatExport === "glb" ? exporterGltf(p.modele, nom) : null;
@@ -10579,7 +10591,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const unite = c.unite === "m" || c.unite === "cm" || c.unite === "mm" ? t(`planche.echange.unite.${c.unite}`) : c.unite;
     const ecrit: EcritExport =
       choix === "projete" && pb
-        ? { unite, repere: [pb.systeme, pb.systemeVertical].filter(Boolean).join(" / ") || t("planche.echange.repere.non-declare"), origine: `${texteCoordonnee(pb.e)} ; ${texteCoordonnee(pb.n)} ; ${texteCoordonnee(referenceNiveaux ?? 0)}` }
+        ? { unite, repere: [pb.systeme, systemeVerticalZero].filter(Boolean).join(" / ") || t("planche.echange.repere.non-declare"), origine: `${texteCoordonnee(pb.e)} ; ${texteCoordonnee(pb.n)} ; ${texteCoordonnee(referenceNiveaux ?? 0)}` }
         : choix === "travail" && o
           ? { unite, repere: t("planche.echange.repere.travail"), origine: `${texteCoordonnee(o.x)} ; ${texteCoordonnee(o.y)} ; ${texteCoordonnee(o.z)}` }
           : { unite, repere: t(choix === "source" ? "planche.echange.repere.source" : "planche.echange.repere.modele"), origine: null };
@@ -12797,7 +12809,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const pointDeBaseIfc = hist.present.modele.annotations?.reglages?.pointDeBase ?? null;
   // IFC-GEO : sans point de base déclaré, le géoréférencement est tiré du site rattaché (système de sa parcelle, origine
   // du dessin à l'emplacement, projetée par Fadi). Le ±0,00 vient de la Planche, sinon du site ; sinon H non évaluée.
-  const altitudeIfc = altitudeZeroIfc({ altitude: referenceNiveaux, qualite: qualiteReference }, pointDeBaseIfc ? null : siteRattache?.observations.altitudeReference);
+  const altitudeIfc = altitudeZeroIfc({ altitude: referenceNiveaux, qualite: qualiteEnregistree }, pointDeBaseIfc ? null : siteRattache?.observations.altitudeReference);
   const referenceIfc = altitudeIfc.h;
   const crsSiteIfc = (!pointDeBaseIfc && siteRattache?.parcelle?.crs.trim()) || "";
   const nomSiteIfc = siteRattache?.fiche.nom ?? "";
@@ -19211,10 +19223,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
-                zero={<SectionZeroProjet reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly} erreur={erreurZero} onReference={poserZero} onQualite={(q) => enregistrerAltitudeRef({ altitudeQualite: q })} />}
-                systemes={<SectionSystemes point={pointDeBase} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
+                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
+                systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
             )}
-            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
+            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
             {panneau === "niveaux" && (
               <PanneauNiveaux
                 niveaux={niveaux}

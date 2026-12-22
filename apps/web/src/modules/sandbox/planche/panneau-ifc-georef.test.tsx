@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { classesAExporter, modeleVide, type ConstatIfc } from "@parcours/sandbox-planche-model";
+import { classesAExporter, modeleVide, systemeVerticalPlanche, type ConstatIfc } from "@parcours/sandbox-planche-model";
 import { PanneauIfcStructure } from "./panneau-ifc";
+import { SectionPointDeBase } from "./panneau-point-de-base";
 import { SectionZeroProjet } from "./panneaux-l5";
 
 const rien = () => undefined;
@@ -12,13 +13,14 @@ const panneau = (constats: readonly ConstatIfc[]) => renderToStaticMarkup(<Panne
 } as unknown as ComponentProps<typeof PanneauIfcStructure>)} />);
 const zero = (reference: number | null, qualite: ComponentProps<typeof SectionZeroProjet>["qualite"]) =>
   renderToStaticMarkup(<SectionZeroProjet reference={reference} qualite={qualite} lecture={false} erreur={false} onReference={rien} onQualite={rien} />);
-const resume = (html: string) => (/<summary>(.*?)<\/summary>/s.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+const resume = (html: string) => (/<summary>(.*?)<\/summary>/s.exec(html)?.[1] ?? "").replace(/<(?!\/?span)[^>]+>/g, "").replace(/<span class[^>]*>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
 describe("Panneau IFC : ce qui manque se voit", () => {
   it("les baies modifiées sont pliées, leur nombre reste visible, chaque motif est compté", () => {
     const html = panneau([{ cle: "baies-modifiees", niveau: "attention", nombre: 4, motifs: [{ motif: "position-modifiee", nombre: 2 }, { motif: "mur-modifie", nombre: 1 }, { motif: "dimensions-modifiees", nombre: 1 }] }]);
-    expect(html).toMatch(/<details(?![^>]* open)[^>]*data-planche-ifc-baies-modifiees="4"/);
-    expect(resume(html)).toBe("Baies importées puis modifiées : 4");
+    expect(html).toMatch(/<details(?![^>]* open)[^>]*data-section-pliable="baies-modifiees"/);
+    expect(html).toContain('data-planche-ifc-baies-modifiees="4"');
+    expect(resume(html)).toBe("Baies importées puis modifiées 4");
     expect(html).toContain("Lien avec le mur non écrit, baie déplacée : 2");
     expect(html).toContain("Largeur et hauteur non écrites, baie modifiée : 1");
   });
@@ -47,5 +49,30 @@ describe("±0,00 du projet", () => {
     expect(html).toMatch(/<option value="" selected="">Non précisé/);
     expect(html).not.toContain("NGF");
     expect(resume(zero(null, null))).toBe("±0,00 du projet non déclarée");
+  });
+});
+
+describe("un seul système vertical", () => {
+  it("celui du ±0,00 ; celui d'un point de base plus ancien n'est lu qu'à défaut", () => {
+    expect(systemeVerticalPlanche({ systemeVertical: " EGM2008 " }, { systemeVertical: "EGM2008" })).toBe("EGM2008");
+    expect(systemeVerticalPlanche(null, { systemeVertical: "NGF-IGN69" })).toBe("NGF-IGN69");
+    expect(systemeVerticalPlanche(null, null)).toBe("");
+  });
+
+  it("le point de base le montre sans pouvoir en saisir un autre", () => {
+    const rendu = (systemeVertical: string) => renderToStaticMarkup(<SectionPointDeBase point={{ e: 1, n: 2, systeme: "EPSG:26191", systemeVertical: "ancien", rotation: 0 }} systemeVertical={systemeVertical} reference={42.84} lecture={false} onEnregistrer={rien} note={null} />);
+    expect(rendu("EGM2008")).toMatch(/data-planche-point-de-base-vertical="EGM2008"[^>]*><span translate="no">EGM2008</);
+    expect(rendu("EGM2008")).not.toMatch(/champ="systemeVertical"|ancien/);
+    expect(rendu("")).toContain("non déclaré (à saisir dans « ±0,00 du projet »)");
+  });
+
+  it("en désaccord, les deux systèmes sont nommés, section pliée comprise, et aucun n'est affiché comme retenu", () => {
+    const deux = { zero: "EGM2008", point: "NGF-IGN69" };
+    expect(systemeVerticalPlanche({ systemeVertical: deux.zero }, { systemeVertical: deux.point })).toBe("");
+    const html = renderToStaticMarkup(<SectionZeroProjet desaccord={deux} reference={42.84} qualite={{ systemeVertical: "", statut: "estimee" }} lecture={false} erreur={false} onReference={rien} onQualite={rien} />);
+    expect(resume(html)).toBe("±0,00 du projet 42,84 m, deux systèmes verticaux, estimée");
+    expect(html).toContain("est-alerte");
+    expect(html).toContain("EGM2008 pour le ±0,00, NGF-IGN69 pour le point de base");
+    expect(renderToStaticMarkup(<SectionPointDeBase point={null} systemeVertical="" desaccord={deux} reference={42.84} lecture={false} onEnregistrer={rien} note={null} />)).toContain("en désaccord : NGF-IGN69 ici, EGM2008 pour le ±0,00");
   });
 });

@@ -57,3 +57,13 @@
 .planche-section-corps {
   padding: 0 0.45rem 0.45rem;
 }
+
+.planche-section-resume.est-alerte {
+  align-items: center;
+  opacity: 1;
+}
+
+.planche-section-resume.est-alerte > svg {
+  margin-right: 0.3rem;
+  color: rgba(178, 106, 0, 1);
+}

@@ -16,6 +16,9 @@ const avecPoint = (m: Modele, p: PointDeBase): Modele => modifierAnnotations(m, 
 describe("point de base du projet", () => {
   it("lit la saisie (virgule, espaces de groupement) et nomme le premier champ refusé", () => {
     expect(lirePointDeBase({ e: "652 410,250", n: "6 862 175.8", systeme: " EPSG:2154 ", systemeVertical: "", rotation: "-10" })).toEqual({ point: { e: 652410.25, n: 6862175.8, systeme: "EPSG:2154", rotation: 350 } });
+    const p118 = { e: "1", n: "2", systeme: "EPSG:26191", systemeVertical: "", rotation: "1,054" };
+    expect(lirePointDeBase(p118)).toEqual({ point: { e: 1, n: 2, systeme: "EPSG:26191", rotation: 1.054 } });
+    expect(lirePointDeBase({ ...p118, rotationStatut: "estimee" })).toMatchObject({ point: { rotationStatut: "estimee" } });
     expect(lirePointDeBase({ e: "", n: "1", systeme: "EPSG:2154", systemeVertical: "", rotation: "" })).toEqual({ erreur: "e" });
     expect(lirePointDeBase({ e: "1", n: "x", systeme: "EPSG:2154", systemeVertical: "", rotation: "" })).toEqual({ erreur: "n" });
     expect(lirePointDeBase({ e: "1", n: "2", systeme: " ", systemeVertical: "", rotation: "" })).toEqual({ erreur: "systeme" });

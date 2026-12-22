@@ -155,6 +155,27 @@ describe("IFC-GEO : point de base tiré du site", () => {
     expect(controlerAvantEmissionIfc(modele, { ...sansSite, empechementSite: "nord-non-evalue" })).toContainEqual({ cle: "nord-non-evalue", niveau: "attention" });
   });
 
+  it("la rotation du point de base déclaré n'est dite déclarée que si son statut est choisi", () => {
+    const pointDeBase = { e: 1, n: 2, systeme: SYSTEME, rotation: 0 };
+    const avec = (rotationStatut: "declaree" | "estimee" | undefined): Modele => ({ ...modele, annotations: { ...annotationsDe(modele.annotations), reglages: { ...REGLAGES_DEFAUT, ...modele.annotations?.reglages, pointDeBase: { ...pointDeBase, ...(rotationStatut ? { rotationStatut } : {}) } } } });
+    for (const statut of [undefined, "estimee", "declaree"] as const) {
+      expect(lireIfcStructure(exporter("IFC4", 42.84, avec(statut)).contenu).georef?.statutNord).toBe(statut ?? null);
+      const cles = controlerAvantEmissionIfc(avec(statut), { schema: "IFC4", georef: true, reference: 42.84, qualiteReference: { systemeVertical: "EGM2008", statut: "declaree" } }).map((c) => c.cle);
+      expect(cles.includes("statuts-non-precises")).toBe(statut === undefined);
+    }
+  });
+
+  it("projet ancien : deux systèmes verticaux en désaccord, aucun n'est choisi et rien n'est géoréférencé", () => {
+    const avec = (systemeVertical: string): Modele => ({ ...modele, annotations: { ...annotationsDe(modele.annotations), reglages: { ...REGLAGES_DEFAUT, pointDeBase: { e: 1, n: 2, systeme: SYSTEME, systemeVertical, rotation: 0 } } } });
+    const x = exporter("IFC4", 42.84, avec("NGF-IGN69"));
+    expect(x.georef).toBeNull();
+    expect(x.contenu).not.toMatch(/IFCMAPCONVERSION|Fadi_Georeferencement|EGM2008|NGF-IGN69/);
+    const options = { schema: "IFC4" as const, georef: true, reference: 42.84, qualiteReference: QUALITE };
+    expect(controlerAvantEmissionIfc(avec("NGF-IGN69"), options)).toContainEqual({ cle: "vertical-desaccord", niveau: "attention", noms: "EGM2008 / NGF-IGN69" });
+    // Désaccord levé : la valeur commune est écrite.
+    expect(exporter("IFC4", 42.84, avec("EGM2008")).georef?.systemeVertical).toBe("EGM2008");
+  });
+
   it("P.118 : la convergence saisie comme nord vrai n'est retirée qu'une fois, le dessin reste sur le quadrillage", () => {
     const natif = JSON.parse(readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url), "utf8")) as { domains: { nativeParcel: { crs: string; centroid: [number, number] } } };
     const { crs, centroid } = natif.domains.nativeParcel;

@@ -2,7 +2,7 @@
  * IFC-GEO : géoréférencement de l'export IFC, tel que le panneau le dit. Le point de base déclaré dans la Planche prime ;
  * à défaut, il est tiré du site rattaché, et chaque empêchement a son motif (nord non évalué, projection impossible).
  */
-import { pointDeBaseDepuisSite, pointsAProjeterSite, texteAltitudeZero, texteCoordonnee, type AltitudeZero, type EmpechementSiteIfc, type Emplacement, type PointDeBase, type StatutValeur } from "@parcours/sandbox-planche-model";
+import { pointDeBaseDepuisSite, pointsAProjeterSite, desaccordVertical, systemeVerticalPlanche, texteAltitudeZero, texteCoordonnee, type AltitudeZero, type EmpechementSiteIfc, type Emplacement, type PointDeBase, type StatutValeur } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import type { projeterVersSysteme } from "./projections-client";
 
@@ -56,12 +56,14 @@ export function texteGeorefIfc(declare: PointDeBase | null, altitude: AltitudeZe
     if (georef.etat === "nord-non-evalue") return non(t("planche.ifc.georef.site-sans-nord", { site: nom }));
     if (georef.etat !== "pret") return non(t("planche.ifc.georef.site-projection", { site: nom, systeme }));
   }
-  const vertical = altitude.systemeVertical || declare?.systemeVertical?.trim();
+  const vertical = systemeVerticalPlanche(altitude, declare);
+  const desaccord = desaccordVertical(altitude, declare);
   if (altitude.h === null) return non(declare ? t("planche.ifc.georef.sans-reference") : t("planche.ifc.georef.site-sans-altitude", { site: nom }));
+  if (desaccord) return non(t("planche.ifc.georef.vertical-desaccord", desaccord));
   if (!vertical) return non(t("planche.ifc.georef.sans-vertical"));
   const h = `${texteAltitudeZero(altitude.h, separateur)} (${vertical}, ${t(`planche.statut-valeur.altitude.${altitude.statut ?? "non-precise"}`)})`;
   const angle = (x: number, statut: StatutValeur | null) => `${String(Math.round(x * 1000) / 1000).replace(".", separateur)}° (${t(`planche.statut-valeur.nord.${statut ?? "non-precise"}`)})`;
-  if (declare) return { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: declare.systeme, e: nombre(declare.e), n: nombre(declare.n), h, rotation: angle(declare.rotation, declare.rotationStatut ?? "declaree") }) };
+  if (declare) return { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: declare.systeme, e: nombre(declare.e), n: nombre(declare.n), h, rotation: angle(declare.rotation, declare.rotationStatut ?? null) }) };
   const { point } = georef as Extract<GeorefSite, { etat: "pret" }>;
   const texte = t("planche.ifc.georef.site", { site: nom, systeme: point.systeme, e: nombre(point.e), n: nombre(point.n), h, rotation: angle(point.rotation, site.statutNord) });
   return { possible: true, texte: altitude.source === "site" ? `${texte} ${t("planche.ifc.georef.site-altitude")}` : texte };

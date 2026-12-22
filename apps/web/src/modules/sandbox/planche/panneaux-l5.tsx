@@ -9,10 +9,10 @@
  * - diagramme de la course solaire et des masques depuis un point (n° 110).
  * Interface ≠ base de données : aucune valeur n'est fournie par le code ; une valeur absente est « non évaluée ».
  */
-import { type Id, type Modele, type PointDeBase, type ResultatCourseSolaire, type QualiteAltitude, type StatutValeur, encombrement, estStatutValeur, lireAltitude, STATUTS_VALEUR, SYSTEME_VERTICAL_MAX, texteAltitudeZero, texteHeure, versNGF } from "@parcours/sandbox-planche-model";
+import { type Id, type Modele, type PointDeBase, type ResultatCourseSolaire, type QualiteAltitude, type StatutValeur, encombrement, estStatutValeur, lireAltitude, STATUTS_VALEUR, SYSTEME_VERTICAL_MAX, type desaccordVertical, systemeVerticalPlanche, texteAltitudeZero, texteHeure, versNGF } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import { SectionPliable } from "./SectionPliable";
+import { SectionPliable } from "./section-pliable";
 import type { SystemesConnus } from "./projections-client";
 import { couleurCourse, nomDateF17 } from "./panneaux-f17";
 
@@ -25,6 +25,9 @@ const signe = (v: number): string => {
 };
 
 const altitudeSaisieTexte = (v: number): string => texteAltitudeZero(v, separateur());
+
+/** Deux systèmes verticaux d'un projet ancien ; `null` = aucun désaccord. */
+export type DesaccordVertical = ReturnType<typeof desaccordVertical>;
 
 /** Statut d'une valeur au féminin (« altitude ») ; l'absence de choix est « statut non précisé ». */
 const libelleStatut = (s: StatutValeur | null): string => t(`planche.statut-valeur.altitude.${s ?? "non-precise"}`);
@@ -40,7 +43,7 @@ export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut
 }
 
 /** ±0,00 du projet (n° 5) : valeur cliquée puis tapée en place. */
-export function SectionZeroProjet({ reference, qualite, lecture, erreur, onReference, onQualite }: { reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
+export function SectionZeroProjet({ desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
   const [saisie, setSaisie] = useState<string | null>(null);
   const systeme = qualite?.systemeVertical ?? "";
   const statut = qualite?.statut ?? null;
@@ -52,12 +55,12 @@ export function SectionZeroProjet({ reference, qualite, lecture, erreur, onRefer
   useEffect(() => setSaisie(null), [reference]);
   const texte = reference === null ? t("planche.l5.zero.non-declare") : altitudeSaisieTexte(reference);
   return (
+    <div className="planche-l5-zero" data-planche-zero={reference === null ? "non-declare" : reference}>
     <SectionPliable
+      nom="zero"
       titre={t("planche.l5.zero.titre")}
-      resume={reference === null ? texte : `${texte}, ${systeme || t("planche.l5.zero.sans-systeme")}, ${libelleStatut(statut)}`}
+      resume={reference === null ? <span>{texte}</span> : <><span>{texte}, </span><span>{desaccord ? t("planche.l5.zero.desaccord-resume") : systeme || t("planche.l5.zero.sans-systeme")}, </span><span>{libelleStatut(statut)}</span></>}
       alerte={reference !== null && (systeme === "" || statut === null)}
-      className="planche-l5-zero"
-      data-planche-zero={reference === null ? "non-declare" : reference}
     >
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
@@ -100,15 +103,17 @@ export function SectionZeroProjet({ reference, qualite, lecture, erreur, onRefer
           <ChoixStatut statut={statut} disabled={lecture || reference === null} onStatut={(x) => onQualite({ systemeVertical: systemeSaisi.trim(), statut: x })} data-planche-zero-statut="" />
         </label>
       </div>
+      {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
       <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
     </SectionPliable>
+    </div>
   );
 }
 
 /** Système de coordonnées et d'altitudes (n° 92) : liste fermée ; il s'enregistre avec le point de base. */
-export function SectionSystemes({ point, systemes, lecture, onSysteme }: { point: PointDeBase | null; systemes: SystemesConnus | null; lecture: boolean; onSysteme: (horizontal: string) => void }) {
+export function SectionSystemes({ point, vertical, systemes, lecture, onSysteme }: { point: PointDeBase | null; vertical: string; systemes: SystemesConnus | null; lecture: boolean; onSysteme: (horizontal: string) => void }) {
   const horizontaux = systemes?.horizontaux ?? [];
   const courant = point?.systeme ?? "";
   const horsListe = courant !== "" && !horizontaux.some((s) => s.code === courant);
@@ -128,12 +133,12 @@ export function SectionSystemes({ point, systemes, lecture, onSysteme }: { point
         </label>
         <label className="planche-debit-champ">
           <span>{t("planche.l5.systemes.vertical")}</span>
-          <select value={point?.systemeVertical ?? ""} disabled data-planche-systeme-vertical>
+          <select value={vertical} disabled data-planche-systeme-vertical>
             <option value="">{t("planche.l5.systemes.non-declare")}</option>
             {(systemes?.verticaux ?? []).map((s) => (
               <option key={s.code} value={s.code} translate="no">{s.code}</option>
             ))}
-            {point?.systemeVertical && !(systemes?.verticaux ?? []).some((s) => s.code === point.systemeVertical) && <option value={point.systemeVertical} translate="no">{point.systemeVertical}</option>}
+            {vertical && !(systemes?.verticaux ?? []).some((s) => s.code === vertical) && <option value={vertical} translate="no">{vertical}</option>}
           </select>
         </label>
       </div>
@@ -151,7 +156,7 @@ export function RappelSysteme({ point, reference, qualite }: { point: PointDeBas
         <dt>{t("planche.l5.systemes.horizontal")}</dt>
         <dd translate="no">{point?.systeme || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.systemes.vertical")}</dt>
-        <dd translate="no">{qualite?.systemeVertical || point?.systemeVertical || t("planche.l5.systemes.non-declare")}</dd>
+        <dd translate="no">{systemeVerticalPlanche(qualite, point) || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.zero.libelle")}</dt>
         <dd data-planche-rappel-zero>{reference === null ? t("planche.l5.zero.non-declare") : `${altitudeSaisieTexte(reference)}, ${libelleStatut(qualite?.statut ?? null)}`}</dd>
       </dl>
