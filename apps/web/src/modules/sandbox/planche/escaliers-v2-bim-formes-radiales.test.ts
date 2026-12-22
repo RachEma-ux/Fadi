@@ -29,13 +29,12 @@ const actions = (c: CibleBimEscalier, extra: Partial<CapacitesBimEscalier> = {})
 const commande = (a: ReturnType<typeof actions>, id: string) => a.carte.commandes.find((x) => x.id === id);
 
 describe("F07.4 P2 · bloc Forme", () => {
-  it("hélicoïdal : paramètres enregistrés, giron sur foulée du calcul de conception", () => {
+  it("hélicoïdal : giron sur foulée du calcul seulement si la distance de foulée est déclarée", () => {
+    const commun = { type: "helicoidal", largeurM: 1, contremarches: 24, hauteurM: 4.8, sens: "droite", rayonInterieurM: 0.35, degagementEntreToursM: 2, gironDeclareM: 0.32 };
     const c = poser(helicoidal, 2);
-    const conception = ok(concevoirEscalierV2(helicoidal)).conception;
-    expect(lireFormeRadiale(c.modele, c.occurrence)).toEqual({
-      type: "helicoidal", largeurM: 1, contremarches: 24, hauteurM: 4.8, sens: "droite", rayonInterieurM: 0.35, fouleeM: null,
-      degagementEntreToursM: 2, gironFouleeM: conception.gironFouleeM ?? null,
-    });
+    expect(lireFormeRadiale(c.modele, c.occurrence)).toEqual({ ...commun, fouleeM: null, gironFouleeM: null });
+    const declare = { ...helicoidal, fouleeM: 0.4 } as ParametresTypologieEscalierV2, d = poser(declare, 2);
+    expect(lireFormeRadiale(d.modele, d.occurrence)).toEqual({ ...commun, fouleeM: 0.4, gironFouleeM: ok(concevoirEscalierV2(declare)).conception.gironFouleeM });
   });
   it("courbe sur tracé : instantané du tracé, sans lien vivant", () => {
     const c = poser(trace, 2);
@@ -50,14 +49,16 @@ describe("F07.4 P2 · bloc Forme", () => {
 });
 
 describe("F07.4 P2 · projection et réédition", () => {
-  it.each([["hélicoïdal", helicoidal], ["courbe sur tracé", trace]] as const)("%s : projection en plan, coupe non évaluée", (_, p) => {
+  it.each([["hélicoïdal", helicoidal], ["courbe sur tracé", trace]] as const)("%s : plan F10, coupe non évaluée avec son motif, aucune coupe calculable", (_, p) => {
     const a = actions(poser(p, 2));
     expect(commande(a, "plans-coupes")).toMatchObject({ action: "bim-plans-coupes" });
-    expect(a.executer("bim-plans-coupes")).toMatchObject({ etat: "plans-coupes", donnees: { genre: "projection-etude" } });
+    expect(a.executer("bim-plans-coupes")).toMatchObject({ etat: "plans-coupes", donnees: { genre: "plan-f10", ok: true,
+      coupeNonEvaluee: "coupe des formes courbe et hélicoïdale non qualifiée" } });
+    expect(a.couper("section")).toEqual({ etat: "refusee", raison: "indisponible" });
   });
-  it("forme historique L : plans et coupes restent indisponibles, aucune réédition dans la carte", () => {
+  it("forme historique L : plan F10 disponible, aucune réédition dans la carte", () => {
     const a = actions(poser(l, 2), { modifierFormeNative: async () => true });
-    expect(commande(a, "plans-coupes")).toMatchObject({ motif: "Mesures de géométrie indisponibles." });
+    expect(a.executer("bim-plans-coupes")).toMatchObject({ etat: "plans-coupes", donnees: { genre: "plan-f10", ok: true, coupes: [], foulee: { ok: true } } });
     expect(commande(a, "modifier-forme")).toBeUndefined();
     expect(a.carte.commandes.map((x) => x.id)).toEqual(["modele-3d", "plans-coupes", "quantitatifs", "tremies", "ifc-json", "controles"]);
   });

@@ -1,6 +1,9 @@
 /** Décomposition d'un escalier natif. Les noms et l'ordre des sous-groupes ne sont jamais des preuves. */
 import { guidIfc } from "./echanges-ifc.js";
+import { niveauFini } from "./escaliers.js";
 import { isolerEscalier } from "./escaliers-f10.js";
+import { lireFouleeEscalier } from "./escaliers-foulee.js";
+import { mesurerFouleesIfc, type MesureFouleeIfc } from "./escaliers-foulee-ifc.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { enumDe, lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
 import type { LectureIfcStructure } from "./ifc-structure.js";
@@ -12,6 +15,8 @@ interface Partie {
   readonly nom: string;
   readonly occurrences: readonly Id[];
   readonly maillages: readonly Maillage[];
+  /** Valeurs propres d'une volée, avec ce qui n'a pas pu être écrit ; absent pour les autres pièces. */
+  readonly mesure?: MesureFouleeIfc;
 }
 export interface DecompositionEscalier {
   readonly occurrence: Id;
@@ -71,6 +76,19 @@ export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonl
       limites.push("Support " + piece.id + " hors décomposition volées et paliers, non exporté.");
     }
   }
+  const declares = new Map<string, { contremarches: number; marches: number }>();
+  if (lu.genre === "droit") declares.set(parties[0]!.globalId, { contremarches: lu.objet.contremarches, marches: lu.objet.contremarches - 1 });
+  else {
+    const { declaration, surfaces } = lu.objet.liaison!;
+    declaration.volees.forEach((v, i) => declares.set(parties[i]!.globalId, {
+      contremarches: declaration.source.volees.find((s) => s.id === v.source)!.contremarches,
+      marches: surfaces.filter((s) => s.role === "marche" && v.rangs.includes(s.rang)).length }));
+  }
+  const foulee = lireFouleeEscalier(m, occurrence);
+  const surfaces = parties.filter((p) => p.classe !== "IfcMember");
+  const mesures = mesurerFouleesIfc(surfaces.map((p) => ({ palier: p.classe === "IfcSlab", maillages: p.maillages, declare: declares.get(p.globalId) ?? null })),
+    niveauFini(m.annotations?.niveaux?.[depart]), niveauFini(m.annotations?.niveaux?.[arrivee]), foulee.ok ? foulee : null);
+  for (const [i, p] of surfaces.entries()) if (p.classe === "IfcStairFlight") parties[parties.indexOf(p)] = { ...p, mesure: mesures[i]! };
   if (restants.size || new Set([globalId,...parties.map(p => p.globalId)]).size !== parties.length+1)
     return { ok: false, motif: "pièce non attribuée ou identité IFC ambiguë" };
   return { ok: true, escalier: { occurrence, globalId, nom, depart, arrivee, parties, limites } };

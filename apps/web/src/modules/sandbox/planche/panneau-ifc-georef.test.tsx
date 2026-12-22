@@ -25,6 +25,20 @@ describe("Panneau IFC : ce qui manque se voit", () => {
     expect(html).toContain("Largeur et hauteur non écrites, baie modifiée : 1");
   });
 
+  it("un escalier modifié après import est annoncé plié, avec la pièce concernée et son motif", () => {
+    const html = panneau([{ cle: "escaliers-modifies", niveau: "attention", nombre: 1, pieces: [{ motif: "piece-deplacee", nom: "Volée 2" }, { motif: "piece-absente", nom: "Palier 5" }] }]);
+    expect(html).toMatch(/<details(?![^>]* open)[^>]*data-section-pliable="escaliers-modifies"/);
+    expect(resume(html)).toBe("Escaliers importés non réunis 1 escalier");
+    expect(html).toContain("Escalier modifié après import : pièce «\u00a0Volée 2\u00a0» déplacée seule");
+    expect(html).toContain("Escalier modifié après import : pièce «\u00a0Palier 5\u00a0» absente de l&#x27;export");
+  });
+
+  it("des pièces sans escalier connu ne sont pas comptées comme des escaliers", () => {
+    const html = (nombre: number, isolees: number) => resume(panneau([{ cle: "escaliers-modifies", niveau: "attention", nombre, isolees, pieces: [{ motif: "identite-reservee", nom: "E" }] }]));
+    expect(html(0, 2)).toBe("Escaliers importés non réunis 2 pièces isolées");
+    expect(html(2, 1)).toBe("Escaliers importés non réunis 2 escaliers, 1 pièce isolée");
+  });
+
   it("un export non géoréférencé, une estimation et un statut absent ont chacun leur ligne d'avertissement", () => {
     const html = panneau([{ cle: "vertical-absent", niveau: "attention" }, { cle: "valeurs-estimees", niveau: "attention", champs: ["altitude", "nord"] }, { cle: "statuts-non-precises", niveau: "attention", champs: ["nord"] }]);
     expect(html).toContain("Export non géoréférencé : système vertical non déclaré");
