@@ -24,6 +24,7 @@ import { IDENTIFIANT_PLANCHE, lireModelePlanche } from "@parcours/sandbox-planch
 import { db, pool } from "../db/client.js";
 import { studioRevisions } from "../db/schema.js";
 import { compterObjets, CONVERTISSEUR_PLANCHE, convertirPlanche, GENRES_COMMANDES, type ElementsAVerifier } from "./planche-vers-studio.js";
+import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess } from "./owned-project.js";
 import type { Querier } from "./step-rows.js";
 import { ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite } from "./studio-commands.js";
 import { empreinteCorps, grapheEtude } from "./studio-fusion.js";
@@ -217,6 +218,9 @@ async function comparer(q: Querier, p: Aujourdhui, studyId: string, tete: string
 export async function apercuMajPlanche(plancheId: string, compte: string, corps: unknown) {
   const { prendre: choix, aVerifier: tous, ...scope } = lire(apercuSchema, corps), p = await plancheConvertie(plancheId, compte);
   const lu = await readStudioContext(db, scope, compte);
+  // La réponse nomme des objets du projet et leurs valeurs, hors des routes du projet et de leur garde.
+  const acces = await loadProjectAccess(scope.projectId, compte);
+  if (!acces || !accessAllows(acces, "export")) throw new StudioRequestError(403, { error: EXPORT_DE_LA_SOURCE.erreur, message: "La comparaison montre le contenu du projet : elle demande le droit d’export." });
   const { source, sources, nonCopies, manquants, maj: { document: _document, ...maj } } = await comparer(db, p, lu.study.id, lu.revision.id, lu.revision.document, choix, tous);
   return {
     planche: { id: p.planche.id, nom: p.planche.nom, version: p.planche.version, enregistreeLe: p.planche.modifie_le.toISOString() }, copieLe: source?.recuLe ?? null,

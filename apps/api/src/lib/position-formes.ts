@@ -27,7 +27,7 @@ export interface Forme {
  * la zone dans GeoData.
  */
 export const RETIRES = mots(`
-  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
+  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement empriseCouverte
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
   parcoursPresentation sourceFile sourceFilename zoneId zoningGeographic
 `);
@@ -254,22 +254,23 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       absents actorEmail actorRole aireContour aireNette ajoute apparences approche assignable assignedToMe
-      assigneeEmail assigneeId available axe axisEnd axisStart baseRevisionId bcfRefs blocs calques canManage cascade
-      changedKeys cles commands comments comptes conditionCloture contrainte contrat conventions conversion converties
-      convertis convertisseur copies cotes cotesFaces created creerTache dalles decider decisions declaration
-      deletedAt deplace deplacement derive3d derivedFrom difference dimensions distance domainesInvalides effects
-      elementsSurCalquesMasques enregistreeLe epaisseurDeclaree epaisseurRepresentation
-      epaisseursStructurellesNonEvaluees etape event eventId exact exacts exemple face factor fenetres fichierSha256
-      flux from fromRevisionId fromStatut fromVariantId graphismes guid haut hauteursDeclarees hauteursNonEvaluees
-      identique identiques identites ids includeVolumes inconnus initialVariantId insertion insertions jobId
-      journalDecisions keepSource layers liaison lier masques materiauxNonEvalues me modifie modifier murs newId
-      nomExporte nomsLocaux nonCouvert nonNatifs noteId number occurrences parcelles parentRevisionId phase planSeul
-      planche polylignes portes possibles poteaux prefix proposer recontroles redefinir referencesBcf refus refusees
-      refuses renommes reperes resoudre responsableEmail responsableId resume retirees reviewPackageId revisionSortie
-      revisions revisionsExaminees schemaVersion sectionsNonEvaluees sourceId sourcesControle steps studies
-      studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches textes to toStatut toolId totaux
-      traitementMasques transactionId transformations valideLe validePar variants verrouilles vides videsConvertis
-      workflowPhase written xactId
+      assigneeEmail assigneeId available axe axisEnd axisStart baieId baseRevisionId bcfRefs blocs calques canManage
+      cascade changedKeys cle cles commands comments comptes conditionCloture conflitsRampe contrainte contrat
+      conventions conversion converties convertis convertisseur copies cotes cotesFaces created creerTache croisements
+      dalles decider decisions declaration deletedAt deplace deplacement derive3d derivedFrom difference dimensions
+      distance distanceBord distanceCentre domainesInvalides effects elementsSurCalquesMasques enregistreeLe
+      epaisseurDeclaree epaisseurRepresentation epaisseursStructurellesNonEvaluees etape event eventId exact exacts
+      exemple facade face factor fenetres fichierSha256 flux from fromRevisionId fromStatut fromVariantId graphismes
+      guid haut hauteursDeclarees hauteursNonEvaluees identique identiques identites ids includeVolumes inconnus
+      initialVariantId insertion insertions jobId journalDecisions keepSource layers liaison lier masques
+      materiauxNonEvalues me modifie modifier murHoteId murs newId niveauDepart nomExporte nomsLocaux nonCouvert
+      nonLus nonNatifs nonRepresentes noteId number occurrences par parcelles parentRevisionId phase planSeul planche
+      polylignes portes possibles poteaux prefix prochesFosse proposer proposition rampe rampeId recontroles redefinir
+      referencesBcf refus refusees refuses renommes reperes resoudre responsableEmail responsableId resume retirees
+      reviewPackageId revisionSortie revisions revisionsExaminees rubrique schemaVersion sectionsNonEvaluees sourceId
+      sourcesControle steps studies studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches
+      textes to toStatut toolId totaux traitementMasques transactionId transformations valideLe validePar variants
+      verrouilles vides videsConvertis workflowPhase written xactId
     `),
     dictionnaires: mots("identites"),
   },
@@ -485,11 +486,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       aFusionner ancetre ancetreRevisionId apercu appliques blocs changementsCible changementsSource cle cles
-      contrainte convertisseur cotesFaces derivedFrom dimensions domainesInvalides effects enregistreeLe etats eventId
-      exacts fusion graphismes identites insertions layers nonNatifs nonResolus occurrences parentRevisionId path
-      planche propriete provisoire resolutions resolutionsInconnues retirees revisionAnnulee revisionRendue
-      revisionSortie schemaVersion sourceRevisionId sourceVariantId subdivisions supprimeDans surfaces systemeProjet
-      valeurs valide
+      contrainte convertisseur cotesFaces derivedFrom desaccords dimensions domainesInvalides effects empreinteSource
+      enregistreeLe etats eventId exacts fusion graphismes identites insertions layers nonNatifs nonResolus
+      occurrences parentRevisionId path planche plancheId prendre propriete provisoire resolutions
+      resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId
+      sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
