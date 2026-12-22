@@ -935,6 +935,11 @@
     border: 1px solid var(--atelier-ligne, #dce5df);
     border-radius: 6px;
   }
+  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
+     dépasse en bas) : la rangée ne s'élargit pas. */
+  .sandbox-planche .planche-saisie .planche-choix-icone > label {
+    inset: -7px -2px -3px;
+  }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
   .sandbox-planche .planche-ok {
@@ -4810,11 +4815,56 @@
   width: 100%;
   min-width: 0;
 }
-.sandbox-planche .planche-etiquette.planche-etiquette-niveau {
-  transform: translate(0, -100%);
+.sandbox-planche .planche-etiquette.planche-etiquette-niveau,
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  left: 0;
+  top: 0;
+  transform: none;
   color: #ffffff;
   background: #1a5fd6;
   font-weight: 700;
+}
+/* « N niveaux » : la pile repliée, vue de très loin. Le seul repère qui prend un clic ; les autres laissent choisir dessous. */
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  min-height: 0;
+  color: #1a5fd6;
+  background: #ffffff;
+  border: 1px solid #1a5fd6;
+  border-radius: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-niveaux-pile.planche-etiquette[hidden] {
+  display: none;
+}
+.sandbox-planche .planche-niveaux-pile[aria-expanded="true"]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .sandbox-planche .planche-niveaux-pile::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+.sandbox-planche .planche-niveaux-traits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #1a5fd6;
+  stroke-width: 1.5;
+}
+.sandbox-planche .planche-niveaux-traits path:last-child {
+  fill: #1a5fd6;
+  stroke: none;
 }
 .sandbox-planche .planche-niveaux .planche-debit-barre button.est-principal:not(:disabled) {
   color: #ffffff;

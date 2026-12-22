@@ -14,7 +14,7 @@
 # Règle sudoers proposée (NON installée ; seulement après revue indépendante), qui borne aussi les sous-commandes :
 #   Cmnd_Alias FADI_PREPROD_OP = /usr/local/sbin/fadi-preprod garde, /usr/local/sbin/fadi-preprod build, \
 #     /usr/local/sbin/fadi-preprod up-db, /usr/local/sbin/fadi-preprod up, /usr/local/sbin/fadi-preprod migrate, \
-#     /usr/local/sbin/fadi-preprod nettoyer, /usr/local/sbin/fadi-preprod smoke, /usr/local/sbin/fadi-preprod check, /usr/local/sbin/fadi-preprod e2e, \
+#     /usr/local/sbin/fadi-preprod nettoyer, /usr/local/sbin/fadi-preprod place, /usr/local/sbin/fadi-preprod smoke, /usr/local/sbin/fadi-preprod check, /usr/local/sbin/fadi-preprod e2e, \
 #     /usr/local/sbin/fadi-preprod e2e *, /usr/local/sbin/fadi-preprod backup, /usr/local/sbin/fadi-preprod restore-check, \
 #     /usr/local/sbin/fadi-preprod show, /usr/local/sbin/fadi-preprod show *, /usr/local/sbin/fadi-preprod status, \
 #     /usr/local/sbin/fadi-preprod logs, /usr/local/sbin/fadi-preprod logs *, /usr/local/sbin/fadi-preprod down, \
@@ -47,13 +47,21 @@ if [ "$(id -u)" -eq 0 ]; then
   BASE=/opt/fadi-preprod
   UNITES=/etc/systemd/system
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  PLACE_MIN_MO=2048
+  RACINE_DOCKER=/var/lib/docker
 else
   BASE=${FADI_PREPROD_BASE:-/opt/fadi-preprod}
   UNITES=${FADI_PREPROD_UNITES:-$BASE/systemd}   # tests : jamais les unités de l'hôte
   REPO_URL=${FADI_PREPROD_REPO:-$REPO_URL}
   PATH=${FADI_PREPROD_TEST_BIN:+$FADI_PREPROD_TEST_BIN:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  PLACE_MIN_MO=${FADI_PREPROD_PLACE_MIN_MO:-2048}
+  RACINE_DOCKER=${FADI_PREPROD_RACINE_DOCKER:-/var/lib/docker}
 fi
 export PATH
+# Place disque (22.12.2026 : disque de la préproduction à 84 %, 3,0 Go libres sur 19). Une construction ne démarre pas
+# sous PLACE_MIN_MO Mo libres dans le répertoire de Docker : refus motivé, la version en ligne reste intacte (un build
+# raté ne remplace rien). Après un déploiement réussi, `nettoyer` borne le cache de construction à CACHE_MAX.
+CACHE_MAX=3gb
 SRC=$BASE/src
 ENVF=$BASE/env/.env.preprod
 OUTROOT=$BASE/out
@@ -119,9 +127,10 @@ Administrateur :
   edge on|off         rattache (ou non) l'application au réseau fadi-preprod-edge (phase 4, proxy partagé)
 Opérateur (code approuvé seulement) :
   garde               rend la configuration et vérifie l'isolation (aucune action Docker)
+  place               place libre sous le répertoire de Docker : 0 suffisante, 2 sous le seuil, 1 illisible
   build               construit les images fadi-preprod-app et fadi-preprod-recette (qui reprend les builds de app)
   nettoyer [<sha>…]   supprime les images fadi-preprod-app / fadi-preprod-recette des anciens commits ; garde le commit
-                      approuvé et les commits donnés (version de retour arrière)
+                      approuvé et les commits donnés (version de retour arrière) ; borne le cache de construction
   up-db | up          démarre la base seule | base + application (fadi_app, MIGRATE_ON_START=0, sans migration)
   migrate             service à usage unique `migrate` (D-7) : schéma et rôles sur la base de la préproduction, puis
                       démarrage de l'application en fadi_app
@@ -215,6 +224,29 @@ construire_app() {
   FADI_BUILD_COMMIT=$c FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu} docker buildx build --load --progress plain \
     --cgroup-parent fadi-build.slice -t "fadi-preprod-app:${c:0:12}" -f "$SRC/Dockerfile" \
     --build-arg "FADI_COMMIT=$c" --build-arg "FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu}" "$SRC"
+}
+
+# Place libre (Mo) du système de fichiers qui porte les données de Docker ; vide si illisible.
+# Le chemin mesuré est écrit sur la sortie d'erreur (journal) : repli sur RACINE_DOCKER si docker info échoue.
+place_libre_mo() {
+  local racine
+  racine=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || racine=""
+  if [ -z "$racine" ] || [ ! -d "$racine" ]; then
+    echo "── docker info sans répertoire de données : place mesurée sur $RACINE_DOCKER" >&2
+    racine=$RACINE_DOCKER
+  fi
+  df -Pm -- "$racine" 2> /dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'
+}
+# Code 0 : place suffisante ; 2 : sous le seuil ; 1 : illisible. Aucune action.
+mesurer_place() {
+  local libre
+  libre=$(place_libre_mo)
+  [ -n "$libre" ] || { echo "fadi-preprod : place libre illisible (docker info, df)" >&2; return 1; }
+  log "place libre : $libre Mo (seuil $PLACE_MIN_MO Mo)"
+  [ "$libre" -ge "$PLACE_MIN_MO" ] || { echo "fadi-preprod : place disque insuffisante : $libre Mo libres, $PLACE_MIN_MO Mo exigés" >&2; return 2; }
+}
+controler_place() {
+  mesurer_place || die "construction refusée, version en ligne inchangée (fadi-preprod nettoyer <version en ligne>, puis place à libérer par l'administrateur)"
 }
 
 # ── exécutions et journaux ───────────────────────────────────────────────────────────────────────────────────────────
@@ -527,7 +559,7 @@ cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   ""|-h|--help|help) usage; exit 0 ;;
   sync|init-env|edge) admin_seulement "$cmd" ;;
-  garde|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|show|ps|status|logs|down) ;;
+  garde|place|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|show|ps|status|logs|down) ;;
   # Terrain : lecture (--etat) ouverte à l'opérateur ; toute écriture (téléchargement depuis l'extérieur, import qui
   # consomme le disque partagé avec la production, levée de quarantaine = décision de publication TER-D13) choisit des
   # données comme sync choisit du code : réservée à l'administrateur.
@@ -622,8 +654,10 @@ case "$cmd" in
     [ -f "$r" ] && [ ! -L "$d/$f" ] || die "pas un fichier ordinaire : $f"
     cat -- "$r" ;;
   garde) verifier_disposition; garde ;;
+  place) mesurer_place ;;
   build)
     verifier_disposition; nouveau_run build; garde
+    journal build.log controler_place
     # Dans cet ordre : la recette copie les builds de l'image applicative du même commit (FROM ${APP_IMAGE}), aucun
     # second `npm run build`.
     export FADI_BUILD_DATE; FADI_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -632,7 +666,9 @@ case "$cmd" in
   nettoyer)
     # Images par commit (étiquette = 12 premiers caractères) : sans nettoyage, chaque déploiement en ajoute deux et le
     # disque du VPS se remplit. Seuls les dépôts fadi-preprod-app et fadi-preprod-recette sont touchés, jamais la
-    # production ni le cache de construction ; une image utilisée par un conteneur n'est pas supprimée (docker refuse).
+    # production ; une image utilisée par un conteneur n'est pas supprimée (docker refuse). Le cache de construction
+    # n'est pas vidé, il est BORNÉ (CACHE_MAX) : il évite de refaire npm ci et les couches inchangées à chaque commit,
+    # mais il n'avait aucune limite. `builder prune` ne touche que le cache : ni image (de base comprise) ni conteneur.
     verifier_disposition
     garder=" $(commit | cut -c1-12) "
     for g in "$@"; do
@@ -641,13 +677,25 @@ case "$cmd" in
     done
     n=0
     for depot in fadi-preprod-app fadi-preprod-recette; do
+      # Liste illisible : erreur, jamais « 0 image supprimée ».
+      etiquettes=$(docker image ls "$depot" --format '{{.Tag}}') || die "liste des images $depot illisible (docker image ls) : rien n'est supprimé"
       while read -r etiquette; do
         [[ $etiquette =~ ^[0-9a-f]{12}$ ]] || continue
         [[ $garder == *" $etiquette "* ]] && continue
         if docker image rm "$depot:$etiquette" > /dev/null; then n=$((n + 1)); else log "⚠ $depot:$etiquette conservée (en usage ?)"; fi
-      done < <(docker image ls "$depot" --format '{{.Tag}}')
+      done <<< "$etiquettes"
     done
-    log "nettoyage : $n image(s) supprimée(s) ; conservées :$garder" ;;
+    log "nettoyage : $n image(s) supprimée(s) ; conservées :$garder"
+    # Option nouvelle (buildx ≥ 0.17) puis ancienne ; un échec n'en est pas un pour le déploiement.
+    # Sortie de builder prune journalisée (version de buildx, cause d'un refus).
+    if docker builder prune -f --max-used-space "$CACHE_MAX" 2>&1 \
+      || { log "repli sur --keep-storage (buildx ancien ?)"; docker builder prune -f --keep-storage "$CACHE_MAX" 2>&1; }; then
+      log "cache de construction borné à $CACHE_MAX"
+    else
+      log "⚠ cache de construction non borné (docker builder prune en échec, sortie ci-dessus)"
+    fi
+    libre=$(place_libre_mo || true)
+    log "place libre après nettoyage : ${libre:-illisible}${libre:+ Mo}" ;;
   up-db)
     verifier_disposition; garde; dc up -d db; attendre_sante db 120 ;;
   migrate)

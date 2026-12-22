@@ -380,6 +380,14 @@ async function doigt(largeur) {
   const { c, page, erreurs } = await ouvrir(largeur, true);
   const l = `${largeur} px`;
   await charger(page);
+  const zones = await page.locator(".planche-choix-icone select").evaluateAll((l) => l.map((e) => {
+    const r = e.closest(".planche-choix-icone").getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    let n = 0;
+    for (let y = Math.round(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y) === e) n++;
+    return n;
+  }));
+  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 44), zones.join(", "));
   check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
   check(`${l} : rangée du bas sans chevauchement`, await rangeeLibre(page));
   const [langue, peripherique] = [page.locator(".planche-saisie").getByRole("combobox", { name: "Langue de l'interface" }), page.locator(".planche-saisie").getByRole("combobox", { name: "Périphérique de navigation" })];

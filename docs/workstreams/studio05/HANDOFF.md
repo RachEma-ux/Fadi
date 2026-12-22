@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
@@ -25,6 +25,10 @@ La parité visuelle complète reste à vérifier. Le correctif du témoin Terrai
 ## Arrêt sûr
 
 Les branches de lots et les références d’origine sont conservées pour relecture.
+
+## Reprise GDE-L12 b à d (22.12.2026)
+
+Les fiches [L12b](GDE-L12/GDE-L12b.md), [L12c](GDE-L12/GDE-L12c.md) et [L12d](GDE-L12/GDE-L12d.md) partent avec le groupe A. Fusion après CI verte et relectures favorables ; la suite Studio 05 (groupe B) se reporte ensuite sur ce groupe.
 
 ## Reprise ASP-L14 (21.12.2026)
 

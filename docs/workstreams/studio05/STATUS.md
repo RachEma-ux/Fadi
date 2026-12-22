@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
@@ -21,6 +21,10 @@ Issue #692 pour le plan d’exécution et les visas du lot L06. Issue #788 pour 
 ## Préconditions de clôture
 
 Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la préproduction.
+
+## GDE-L12 b à d (22.12.2026), groupe A
+
+Diagramme GeoData publié dans Présenter › Vues (L12b), transmis au Portfolio sans recalcul (L12c) et ouvert par une adresse directe (L12d) : [L12b](GDE-L12/GDE-L12b.md), [L12c](GDE-L12/GDE-L12c.md), [L12d](GDE-L12/GDE-L12d.md). Intégrés avec T12 et GDE-L11/L13 dans la branche du groupe A (`claude/project-thread-1sgn9b-suite-911`). Vérifié localement : types et tests web Studio, GeoData et i18n. Non vérifié : CI complète et suites DB-3 (CI seulement).
 
 ## ASP-L14 (21.12.2026), tranches a à e
 
