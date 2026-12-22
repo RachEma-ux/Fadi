@@ -287,7 +287,7 @@ garde() {
   dc --profile recette --profile terrain config --format json > "$cfg" || { rm -f "$cfg"; die "configuration invalide"; }
   local c12; c12=$(commit) || c12=
   python3 -I - "$cfg" "$SRC" "${c12:0:12}" <<'PY' || rc=$?
-import json, sys
+import json, re, sys
 cfg_path, src, c12 = sys.argv[1:4]
 c = json.load(open(cfg_path))
 errs = []
@@ -372,6 +372,7 @@ if tw:
     for k in ("DATABASE_MIGRATION_URL", "SMTP_PASS", "MIGRATE_ONLY"):
         if k in env: err(f"{p} : {k} interdit")
     if str(tw.get("restart")) != "no": err(f"{p} : restart {tw.get('restart')!r} (attendu \"no\")")
+    if not (tw.get("healthcheck") or {}).get("disable"): err(f"{p} : sonde de santé désactivée exigée (aucun serveur HTTP ; celle de l'image vise l'API sur 3001)")
 # TER-02 : terrain-import, seul à écrire dans le volume terrain et à sortir vers les adresses des fiches livrées.
 ti = svcs.get("terrain-import")
 if not ti: err("service terrain-import absent (profil terrain)")
@@ -395,6 +396,7 @@ else:
     for k in ("DATABASE_MIGRATION_URL", "SMTP_PASS", "MIGRATE_ONLY"):
         if k in env: err(f"{p} : {k} interdit")
     if str(ti.get("restart")) != "no": err(f"{p} : restart {ti.get('restart')!r} (attendu \"no\")")
+    if not (ti.get("healthcheck") or {}).get("disable"): err(f"{p} : sonde de santé désactivée exigée (aucun serveur HTTP ; celle de l'image vise l'API sur 3001)")
 # TER-09 : terrain-distant, seul à lire les sources distantes (réseau front) ; mêmes exigences que terrain-import, et
 # en plus : point d'entrée fixé (le service ne fait que servir le cache), aucune base, aucun secret, environnement fermé.
 td = svcs.get("terrain-distant")
@@ -424,6 +426,15 @@ if td:
         if not (0 < cq <= vq <= 30): err(f"{p} : quota du cache {cq} Go hors du quota du volume terrain ({vq} Go, 30 au plus)")
     except ValueError: err(f"{p} : quotas illisibles")
     if str(td.get("restart")) != "no": err(f"{p} : restart {td.get('restart')!r} (attendu \"no\")")
+    # Sonde propre : celle de l'image vise l'API (localhost:3001/health) et marquerait le service « unhealthy » à tort.
+    # Contrôle structuré : forme exacte de la commande, port lu (littéral ou variable du service) égal au port d'écoute.
+    hc = td.get("healthcheck") or {}
+    t = hc.get("test")
+    m = (re.fullmatch(r"fetch\('http://127\.0\.0\.1:(?:(\d+)|' \+ process\.env\.([A-Z_]+) \+ ')/sante'\)\.then\(\(r\) => process\.exit\(r\.ok \? 0 : 1\), \(\) => process\.exit\(1\)\)", t[3])
+         if isinstance(t, list) and len(t) == 4 and t[:3] == ["CMD", "node", "-e"] and isinstance(t[3], str) else None)
+    port_sonde = (m.group(1) or (str(env[m.group(2)]) if m.group(2) in env else None)) if m else None
+    if hc.get("disable") or port_sonde is None or port_sonde != str(env.get("GEODATA_TERRAIN_DISTANT_PORT")):
+        err(f"{p} : sonde de santé attendue sur GET /sante au port GEODATA_TERRAIN_DISTANT_PORT (celle de l'image vise l'API sur 3001)")
     if app:
         u = (app.get("environment") or {}).get("GEODATA_TERRAIN_DISTANT_URL")
         if u not in (None, "http://fadi-preprod-terrain-distant:3002"): err(f"service app : GEODATA_TERRAIN_DISTANT_URL {u!r} (attendu http://fadi-preprod-terrain-distant:3002)")
