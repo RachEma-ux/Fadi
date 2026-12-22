@@ -6,9 +6,9 @@
  */
 import {
   type AttributLongueur, type ErreurDynamique, type LongueursDynamiques, ATTRIBUTS_LONGUEUR, aLongueurs, boiteDefinition, boucleDe, detacher, ErreurFormule,
-  erreur, gesteNeuf, longueurRecue, nomDynamique, poserLongueurs, remplacerOccurrence,
+  erreur, gesteNeuf, longueurRecue, nomDynamique, poserLongueurs, remplacerOccurrence, verifierNombre, ecrireLongueurs,
 } from "./composants-dynamiques.js";
-import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, type OptionsEchelle, type Resultat, appliquer, contexte, inverserMatrice, mettreAEchelle, nombreOccurrences, rapportEntre } from "./geometrie-libre.js";
+import { type ComposantDynamique, type Definition, type Id, type Matrice4, type Modele, type Occurrence, type OptionsEchelle, type Resultat, appliquer, contexte, inverserMatrice, mettreAEchelle, nombreOccurrences, rapportEntre } from "./geometrie-libre.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
 
 const COTES = ["x", "y", "z"] as const;
@@ -34,7 +34,14 @@ function contientRecepteur(m: Modele, definition: Id, vues = new Set<Id>()): boo
     ATTRIBUTS_LONGUEUR.some((a) => longueurRecue(m.definitions[o.definition]?.dynamique, a) !== undefined) || contientRecepteur(m, o.definition, vues));
 }
 
-export function mettreAEchelleDynamique(m: Modele, entites: readonly Id[], origine: Vec3, facteurs: Vec3 | number, o: OptionsEchelle = {}): Resultat & { readonly avis: readonly ErreurDynamique[] } {
+export interface OptionsEchelleDynamique extends OptionsEchelle {
+  /**
+   * Session partagée : la copie étirée prend toujours sa propre définition, même quand elle est la seule du composant. Un
+   * autre participant peut annuler et ramener sa copie à la définition d'origine : elle doit y retrouver sa taille.
+   */
+  readonly enSession?: boolean;
+}
+export function mettreAEchelleDynamique(m: Modele, entites: readonly Id[], origine: Vec3, facteurs: Vec3 | number, o: OptionsEchelleDynamique = {}): Resultat & { readonly avis: readonly ErreurDynamique[] } {
   const brut = mettreAEchelle(m, entites, origine, facteurs, o);
   const avant = contexte(m, o.dans).occurrences;
   const ou = porteur(brut.modele, o.dans);
@@ -88,6 +95,23 @@ export function mettreAEchelleDynamique(m: Modele, entites: readonly Id[], origi
     g.cibles.push({ occurrence: occ, axes: voulus, longueurs, tenue });
     groupes.set(cle, g);
   }
+  const separer = (g: { definition: Id; cibles: readonly Cible[] }): boolean => o.enSession === true || nombreOccurrences(modele, g.definition) > g.cibles.length;
+  // Un geste trop lourd est refusé avant le premier recalcul.
+  const demandes = [...groupes.values()].flatMap((g) => {
+    const dyn = (modele.definitions[g.definition] as Definition).dynamique as ComposantDynamique;
+    if (aLongueurs(dyn, g.longueurs) || boucleDe(modele, g.definition)) return [];
+    try {
+      return [{ definition: g.definition, dyn: ecrireLongueurs(modele, dyn, g.longueurs), neuf: separer(g) }];
+    } catch {
+      return []; // Longueur refusée par l'option : dite plus bas.
+    }
+  });
+  try {
+    verifierNombre(modele, demandes);
+  } catch (e) {
+    if (e instanceof ErreurFormule) throw new RangeError(e.message);
+    throw e;
+  }
   const geste = gesteNeuf();
   for (const g of groupes.values()) {
     const def = modele.definitions[g.definition] as Definition;
@@ -98,7 +122,7 @@ export function mettreAEchelleDynamique(m: Modele, entites: readonly Id[], origi
       const chaine = boucleDe(modele, g.definition);
       if (chaine) throw new ErreurFormule("boucle", { chaine });
       if (!aLongueurs(def.dynamique, g.longueurs)) {
-        if (nombreOccurrences(modele, g.definition) > g.cibles.length) {
+        if (separer(g)) {
           const r = detacher(modele, g.definition);
           modele = r.modele;
           cible = r.definition;

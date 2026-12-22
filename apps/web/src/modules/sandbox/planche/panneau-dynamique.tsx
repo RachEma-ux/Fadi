@@ -13,7 +13,7 @@ import { ChampFormuleDynamique,GrapheFormules } from "./aide-formule-dynamique";
 import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
 import { type ReactNode, useMemo, useState } from "react";
 import { NOMBRES } from "../../../lib/i18n";
-import { type CleMessage, t } from "../messages";
+import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DYNAMIQUE, type Disponibilite, type IdCommandeDynamique } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -30,7 +30,7 @@ export interface AffichageLongueur {
 }
 
 /** Valeur d'un paramètre telle qu'affichée : une longueur dans l'unité du projet, sinon telle quelle. */
-function afficherValeur(p: Pick<ParametreDynamique, "valeur">, v: ValeurDynamique | undefined, a: AffichageLongueur): string {
+export function afficherValeur(p: Pick<ParametreDynamique, "valeur">, v: ValeurDynamique | undefined, a: AffichageLongueur): string {
   if (v === undefined) return "—";
   if (typeof v === "number") return estParametreLongueur(p) ? formaterLongueurUnite(v, a.unite, a.separateur) : v.toLocaleString(NOMBRES, { maximumFractionDigits: 4 });
   return v;
@@ -43,7 +43,8 @@ function afficherValeur(p: Pick<ParametreDynamique, "valeur">, v: ValeurDynamiqu
 export function saisieOption(p: Pick<ParametreDynamique, "valeur">, saisie: string, a: AffichageLongueur): string {
   const s = saisie.trim();
   if (s.startsWith("=") || !estParametreLongueur(p)) return saisie;
-  const m = lireLongueurUnite(s, a.unite, a.separateur);
+  // Virgule et point se lisent tous deux, quelle que soit la langue de l'écran.
+  const m = lireLongueurUnite(s, a.unite, a.separateur) ?? lireLongueurUnite(s, a.unite, a.separateur === "." ? "," : ".");
   return m === null ? saisie : `${Number(m.toFixed(6))} m`;
 }
 
@@ -145,7 +146,7 @@ function ListeRefus({ erreurs }: { erreurs: readonly ErreurDynamique[] }) {
     <div role="alert" data-planche-dynamique-erreurs>
       <h4>{t("planche.dynamique.erreurs")}</h4>
       <ul className="planche-dynamique-erreurs">
-        {erreurs.map((e, i) => <li key={i} data-planche-dynamique-erreur={e.cle}><strong>{e.ou}</strong> : {t(`planche.dynamique.erreur.${e.cle}` as CleMessage, e.args)}</li>)}
+        {erreurs.map((e, i) => <li key={i} data-planche-dynamique-erreur={e.cle}><strong>{e.ou}</strong> : {phraseDynamique(e)}</li>)}
       </ul>
     </div>
   );
