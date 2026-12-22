@@ -2,7 +2,7 @@
  * Mesure du verrou de projet de l'Atelier (chantier bases-de-donnees, BD-9 ; décision du maître d'ouvrage du
  * 3 novembre 2026 : mesurer d'abord, ne rien changer à l'Atelier tant que la mesure ne montre pas de gêne).
  *
- * Chaque écriture de l'Atelier prend le verrou du projet (`lockProject`, SELECT … FOR UPDATE) : les écritures d'un même
+ * Chaque écriture de l'Atelier prend le verrou du projet (`lockProject`, SELECT … FOR NO KEY UPDATE) : les écritures d'un même
  * projet s'enchaînent dans un ordre unique. On mesure, sans rien changer à ce comportement :
  * - l'attente : temps passé à obtenir le verrou (un autre écrivain le tenait) ;
  * - la tenue : temps entre l'obtention du verrou et la validation de la transaction (le verrou est rendu à ce moment).
@@ -35,12 +35,9 @@ function consigner(projectId: string, nature: NatureVerrou, commandes: number, a
     .catch(() => undefined);
 }
 
-/** Attente au plus du verrou de la base, ensuite refusée (`55P03`) : moins que l'attente d'une connexion, que les autres comptes partagent. S'ajoute à celle de la file (`ATTENTE_MAX_MS`). */
-const ATTENTE_VERROU_MS = 8_000;
-
 /**
  * Transaction sous le verrou du projet, mesurée. Même comportement que `db.transaction` + `lockProject` : le verrou est
- * pris en premier, la fonction s'exécute, la transaction est validée (ou annulée si la fonction lève).
+ * pris en premier (attente bornée, en plus de celle de la file : `ATTENTE_MAX_MS`), la fonction s'exécute, la transaction est validée (ou annulée si la fonction lève).
  */
 export async function sousVerrouProjet<T>(projectId: string, nature: NatureVerrou, commandes: number, f: (tx: Tx) => Promise<T>, estRefus: (e: unknown) => boolean = () => false): Promise<T> {
   const mesurer = actif();
@@ -48,7 +45,7 @@ export async function sousVerrouProjet<T>(projectId: string, nature: NatureVerro
   let t1 = t0;
   try {
     const r = await aTourDeRole(projectId, () => db.transaction(async (tx) => {
-      await lockProject(tx, projectId, ATTENTE_VERROU_MS);
+      await lockProject(tx, projectId);
       t1 = performance.now();
       return f(tx);
     }));

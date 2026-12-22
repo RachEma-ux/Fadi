@@ -45,6 +45,7 @@ import {
   programmeStateOf,
 } from "../lib/programme-case.js";
 import { loadModelAnalysis } from "../lib/model-context.js";
+import { verrouOccupe } from "../lib/rendre-la-main.js";
 import { lockProject } from "../lib/step-rows.js";
 
 export const programmeRouter = Router({ mergeParams: true });
@@ -216,7 +217,7 @@ programmeRouter.patch("/case/spaces/:spaceId", async (req, res) => {
   try {
     await db.transaction(async (tx) => (await lockProject(tx, project.id), editProgrammeCaseSpace(tx, project, req.params["spaceId"] as string, key, value, new Date().toISOString())));
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Modification refusée." });
     return;
   }
@@ -257,7 +258,7 @@ programmeRouter.post("/case/links", async (req, res) => {
       await linkProgrammeCaseRoom(tx, project, parsed.data.spaceId, parsed.data.roomId, false, model?.rooms ?? [], new Date().toISOString());
     });
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Liaison refusée." });
     return;
   }
@@ -274,7 +275,7 @@ programmeRouter.delete("/case/links/:spaceId/:roomId", async (req, res) => {
       await linkProgrammeCaseRoom(tx, project, req.params["spaceId"] as string, req.params["roomId"] as string, true, model?.rooms ?? [], new Date().toISOString());
     });
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Liaison refusée." });
     return;
   }
@@ -299,7 +300,7 @@ programmeRouter.patch("/case/hypotheses/:hypothesisId", async (req, res) => {
     );
     res.json({ hypotheses: next.hypotheses, revision: next.revision });
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Modification refusée." });
   }
 });
@@ -324,7 +325,7 @@ programmeRouter.post("/case/transfer/preview", async (req, res) => {
   try {
     res.json(previewSurfaceTransfer(a, project.id, parsed.data.from, parsed.data.to, parsed.data.amount, parsed.data.reason, fnv1a));
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Transfert refusé." });
   }
 });
@@ -354,7 +355,7 @@ programmeRouter.post("/case/transfer", async (req, res) => {
     const refreshed = await loadOwnedProject(project.id, req.user!.id, "write");
     res.json({ ...(await repartitionView(refreshed ?? project)), transfer: { total: result.total, revision: result.programmeCase.revision } });
   } catch (err) {
-    if (estCatalogueNonCharge(err)) throw err;
+    if (estCatalogueNonCharge(err) || verrouOccupe(err)) throw err;
     res.status(422).json({ error: "programme_rule", message: err instanceof Error ? err.message : "Transfert refusé." });
   }
 });

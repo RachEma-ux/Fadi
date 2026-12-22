@@ -2725,6 +2725,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Étude occupée » — verrou du projet tenu, quatorze écritures à la fois, aucune erreur 500, un autre compte sert toujours (apps/web/e2e/atelier-verrou-concurrence.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-verrou-concurrence.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
