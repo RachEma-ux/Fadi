@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { diagnosticVide } from "@parcours/domain-model";
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
-import { DonneesEtude } from "./DonneesEtude";
+import { DELAI_RETRAIT_MS, DonneesEtude, retraitTropProche } from "./DonneesEtude";
 import {
   appliquerRefus, droitsAffiches, lireDonneesRetenues, lireSourcesVues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument,
   type SourceVue,
@@ -56,5 +56,14 @@ describe("ECO-L02 : sources de l'étude et données retenues", () => {
     const vide = renderToStaticMarkup(createElement(DonneesEtude, { sources: [], modifier: vi.fn(), actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
     expect(vide).toContain("Aucune source retenue pour cette étude.");
     expect(vide).not.toContain("role=\"alert\"");
+  });
+});
+
+describe("Données · « Retirer » au double appui", () => {
+  it("ignore le second appui rapproché : la ligne suivante, remontée sous le doigt, reste", () => {
+    expect(retraitTropProche(null, 1000)).toBe(false);
+    expect(retraitTropProche(1000, 1000 + 120)).toBe(true);
+    expect(retraitTropProche(1000, 1000 + DELAI_RETRAIT_MS - 1)).toBe(true);
+    expect(retraitTropProche(1000, 1000 + DELAI_RETRAIT_MS)).toBe(false);
   });
 });

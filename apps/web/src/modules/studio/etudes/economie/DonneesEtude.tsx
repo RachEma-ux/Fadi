@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cheminOnglet } from "@parcours/geodata-model";
 import { evaluerDemande, type DiagnosticTerritorial } from "@parcours/domain-model";
 import { apiRequest } from "../../../../lib/api";
@@ -49,7 +49,22 @@ function Lignes({ haut, bas, fort = false }: { haut: string | null; bas: string 
   return <>{fort ? <strong>{valeur(haut)}</strong> : valeur(haut)}<br />{valeur(bas)}</>;
 }
 
+/** Délai pendant lequel un nouvel appui sur « Retirer » est ignoré : la ligne suivante remonte sous le doigt. */
+export const DELAI_RETRAIT_MS = 600;
+
+/** Vrai si un appui sur « Retirer » arrive trop tôt après le précédent pour être un second retrait voulu. */
+export function retraitTropProche(precedent: number | null, maintenant: number): boolean {
+  return precedent !== null && maintenant - precedent < DELAI_RETRAIT_MS;
+}
+
 function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; retirer: (id: string) => void }) {
+  // Un double appui ne retire qu'une source : le second appui tombe sur la ligne qui a pris la place de la première.
+  const dernierRetrait = useRef<number | null>(null);
+  const retirerUne = (id: string, maintenant: number) => {
+    if (retraitTropProche(dernierRetrait.current, maintenant)) return;
+    dernierRetrait.current = maintenant;
+    retirer(id);
+  };
   return (
     <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.sources}>
       <table className="studio-economie-table">
@@ -70,7 +85,7 @@ function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; ret
                 </ul>
               </td>
               <td>
-                <button type="button" onClick={() => retirer(s.id)} data-studio-source-retirer={s.id}>
+                <button type="button" onClick={(e) => retirerUne(s.id, e.timeStamp)} data-studio-source-retirer={s.id}>
                   <IconeAnalyse nom="trash" taille={18} />{M.retirer}
                 </button>
               </td>

@@ -77,8 +77,10 @@ const etude = (perimetre) => ({
       valorisation: { mode: "unitaire", quantite: hyp(1200, "m3"), prixUnitaire: hyp(420, "XTS/m3") } },
   ] }],
 });
+// Seconde source, seulement dans l'étude (pas parmi les données retenues), pour le double appui sur « Retirer ».
+const SOURCE_B = { ...RETENUES[0], cle: "k-b", titre: "Source de recette B", source: { id: "v-b", revision: "e-b" } };
 const sourceLue = (s) => {
-  const r = RETENUES.find((x) => x.source?.id === s.id);
+  const r = [...RETENUES, SOURCE_B].find((x) => x.source?.id === s.id);
   return { id: s.id, revision: s.revision, titre: r?.titre ?? null, fournisseur: r?.fournisseur ?? null, version: r?.version ?? null,
     periode: r?.periode ?? null, licence: r?.licence ?? null, attribution: r?.attribution ?? null, droits: r?.droits ?? null,
     disponible: true, motif: null, usage: null };
@@ -372,6 +374,24 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.deepEqual(ecritures().at(-1).corps.etude.rattachement, { type: "projet", projectId: "r01" }, "L'envoi suivant porte le projet affiché.");
   await cadrer.locator('[data-studio-rattachement="rattachee"]').waitFor();
 
+  // « Retirer » au double appui : la ligne suivante remonte sous le doigt, mais une seule source est retirée.
+  etat.versions.push({ etude: { ...structuredClone(etat.versions.at(-1).etude), sources: [
+    { id: "v-a", revision: "e-a", titre: "Source de recette A" }, { id: "v-b", revision: "e-b", titre: "Source de recette B" },
+  ] }, le: "2026-12-22T12:00:00Z" });
+  await page.goto(new URL(url, base).href);
+  await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.locator(`[data-studio-revision="${etat.versions.length}"]`).waitFor();
+  await page.getByRole("tab", { name: T.donnees, exact: true }).click();
+  const premiere = donnees.locator('[data-studio-source-retirer="v-a"]');
+  await premiere.scrollIntoViewIfNeeded();
+  const boite = await premiere.boundingBox();
+  await page.mouse.dblclick(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  await donnees.locator('[data-studio-etude-source="v-a"]').waitFor({ state: "detached" });
+  await page.waitForTimeout(800);
+  assert.equal(await donnees.locator('[data-studio-etude-source="v-b"]').count(), 1, "Le second appui ne retire pas la ligne remontée.");
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.deepEqual(ecritures().at(-1).corps.etude.sources, [{ id: "v-b", revision: "e-b", titre: "Source de recette B" }]);
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -399,7 +419,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }
