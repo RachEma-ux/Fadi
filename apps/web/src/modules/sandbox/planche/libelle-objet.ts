@@ -10,3 +10,13 @@ export function libelleObjet(d: DesignationObjet | null, secours = 1): string {
   if (d.nom && (d.type === "groupe" || d.type === "composant")) return t(`planche.objet.${d.type}.nomme`, { nom: d.nom });
   return t(`planche.objet.${d.type}`, { n: String(d.rang) });
 }
+
+const TYPES = ["composant", "groupe", "face", "arete", "courbe", "sommet", "balise", "autre"] as const;
+
+/** Compte par type, « 2 faces, 8 arêtes », déjà dans la langue de l'interface. */
+export function compterObjets(objets: readonly (DesignationObjet | null)[]): string {
+  return TYPES.flatMap((type) => {
+    const n = objets.filter((d) => (d?.type ?? "autre") === type).length;
+    return n ? [t(`planche.objet.compte.${type}.${n === 1 ? "un" : "plusieurs"}`, { n: String(n) })] : [];
+  }).join(", ");
+}

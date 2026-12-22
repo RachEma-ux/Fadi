@@ -2,7 +2,7 @@ import { useEffect,useMemo,useRef,useState } from "react";
 import { entreeOutil,type DesignationObjet } from "@parcours/sandbox-planche-model";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
-import { libelleObjet } from "./libelle-objet";
+import { compterObjets,libelleObjet } from "./libelle-objet";
 import { SectionPliable } from "./section-pliable";
 import { apiAgentsPlanche,RefusAgents,type ChoixC5,type VerdictC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
@@ -20,6 +20,8 @@ export interface PropsPropositionsAgents {
   /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
+/** Nombre d'objets nommés un par un ; au-delà, un compte par type. */
+const NOMMES=3;
 const nombre=(cle:"hypotheses"|"historique",n:number)=>
   n===1?t(`planche.agents.proposition.${cle}.une`):t(`planche.agents.proposition.${cle}.nombre`,{n:String(n)});
 export function PanneauPropositionsAgents({planche,verifier,surbrillance,selectionDisponible,designer,appliquer,rejouer,reconcilier,revisionExterne}:PropsPropositionsAgents){
@@ -102,14 +104,17 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const element=p?.ensembles?.find(e=>String(e.indice)===selection);
   const empreinte=p?.empreinte,id=p?.id;
   // Les noms suivent la proposition et son reliquat, pas chaque relecture périodique.
-  const nommer=useMemo(()=>{
-    if(!p)return (_:string)=>"";
+  const {nommer,compter}=useMemo(()=>{
+    if(!p)return {nommer:(_:string)=>"",compter:(_:readonly string[])=>""};
     const trouver=designer?.(p),portee=p.demande.portee;
     const rangs=new Map([...new Set([...(portee.genre==="selection"?portee.ids:[]),...p.bilan.crees,...p.bilan.modifies,...p.bilan.effaces,
       ...(p.ensembles??[]).flatMap(e=>e.elements)])].map((x,i)=>[x,i+1]));
-    return (x:string)=>libelleObjet(trouver?.(x)??null,rangs.get(x));
+    return {nommer:(x:string)=>libelleObjet(trouver?.(x)??null,rangs.get(x)),
+      compter:(ids:readonly string[])=>compterObjets(ids.map(x=>trouver?.(x)??null))};
   },[id,empreinte,restant,raison,designer]); // eslint-disable-line react-hooks/exhaustive-deps
-  const enumerer=(ids:readonly string[])=>ids.slice(0,150).map(nommer).join(", ")+(ids.length>150?"…":"");
+  // Quelques objets se nomment ; au-delà, un compte par type suffit, le détail reste plié.
+  const enumerer=(ids:readonly string[])=>ids.length>NOMMES?compter(ids):ids.map(nommer).join(", ");
+  const boutons=(ids:readonly string[])=>ids.slice(0,150).map(id=><button type="button" disabled={!visible} key={id} translate="no" onClick={()=>surbrillance(p??null,id)}>{nommer(id)}</button>);
   const [masquee,masquer]=useState<string|null>(null);
   const couche=!!p&&!p.indeterminee&&!raison&&p.demande.script===undefined&&
     !!(p.bilan.crees.length||p.bilan.modifies.length||p.bilan.effaces.length);
@@ -208,7 +213,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
       </SectionPliable>
       {p.demande.script!==undefined?<pre data-planche-agent-script tabIndex={0} aria-label={t("planche.agents.script.source")}>{p.demande.script}</pre>:<dl>{(["crees","modifies","effaces"] as const).map(k=>
         <div key={k}><dt>{t(`planche.agents.proposition.${k}`)} : {p.bilan[k].length}</dt>
-        <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!visible} key={id} translate="no" onClick={()=>surbrillance(p,id)}>{nommer(id)}</button>)}</dd></div>)}
+        <dd>{p.bilan[k].length>NOMMES
+          ?<SectionPliable nom={`objets-${k}`} titre={t("planche.agents.proposition.detail")} resume={<span translate="no">{compter(p.bilan[k])}</span>}>{boutons(p.bilan[k])}</SectionPliable>
+          :boutons(p.bilan[k])}</dd></div>)}
       </dl>}
       <SectionPliable nom="references-proposition" titre={t("planche.agents.proposition.references")} resume={t("planche.agents.proposition.references.resume")}>
         <p>{t("planche.agents.proposition.empreinte")} : <code translate="no">{p.empreinte}</code></p>
