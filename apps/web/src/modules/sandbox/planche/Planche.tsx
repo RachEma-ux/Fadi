@@ -6,6 +6,7 @@
  * cette interface ne fait que traduire pointeur et clavier en `EvenementOutil`, appeler `traiter`, puis afficher
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
+import { ChampNombre } from "./champ-nombre";
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -1077,6 +1078,7 @@ import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
 import { BarreCalerTexture, lireSaisieCalage, saisieDeReglagesCalage, type SaisieCalage } from "./barre-caler-texture";
 import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
+import { signalerPointPose, TeteOptions, useOptionsPliables } from "./tete-options";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type ModeToitureBarre, type SaisieLucarneBarre, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
@@ -1095,7 +1097,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, nombreEcran, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1277,6 +1279,8 @@ export interface PropsPlanche {
   readOnly?: boolean;
 }
 
+/** Boutons du tracé en cours au téléphone (Terminer, Retirer un point…) : des gestes, pas des réglages ; ils restent quand la barre se plie. */
+const ACTIONS_TRACE: ReadonlySet<string> = new Set(["trace", "edition"]);
 /** Locale française du champ Mesures : virgule décimale, point-virgule de liste (proposition P-3, cahier §5.3). */
 const SEPARATEUR_DECIMAL = "," as const;
 /** Date du jour « AAAA-MM-JJ », heure locale de l'appareil (réserves de chantier). */
@@ -1839,7 +1843,48 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
   // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») et ceux de « Modifier la courbe » (F03 lot 2,
   // « Angle / lisse », « Retirer le point », « Terminer ») ne s'affichent qu'au téléphone.
-  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? (o.valeurs.some((v) => v.disponible) || o.champ?.disponible === true) : o.id !== "trace" && o.id !== "edition"));
+  const pliable = useOptionsPliables();
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? (o.valeurs.some((v) => v.disponible) || o.champ?.disponible === true) : !ACTIONS_TRACE.has(o.id)));
+  /** Options de l'outil actif : dans leur barre ou, au téléphone, dans le panneau Profilé. */
+  const groupesOptions = optionsAffichees.map((o) => (
+        <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id} data-options-actions={ACTIONS_TRACE.has(o.id) || undefined}>
+          {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
+          {!ACTIONS_TRACE.has(o.id) && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
+          {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
+          {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
+          {o.id === "pas-objet" ? (
+            <select
+              aria-label={libelleOption(outilId, o.id)}
+              value={o.valeur}
+              disabled={!o.valeurs.some(v => v.disponible)}
+              onChange={e => configurerOutil(o.id, e.currentTarget.value)}
+            >
+              {o.valeurs.map(v => (
+                <option key={v.id} value={v.id} disabled={!v.disponible}>
+                  {libelleOption(outilId, o.id, v.id)}
+                </option>
+              ))}
+            </select>
+          ) : o.valeurs.map((v) => {
+            const nom = libelleOption(outilId, o.id, v.id);
+            const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
+            return (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={o.valeur === v.id}
+                disabled={!v.disponible}
+                title={titre}
+                data-planche-option-valeur={`${o.id}:${v.id}`}
+                onClick={() => configurerOutil(o.id, v.id)}
+              >
+                {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
+                {nom}
+              </button>
+            );
+          })}
+        </span>
+      ));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -2452,6 +2497,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (emis && emis !== (avant as EtatOutilExtension | null)?.emis) transmettreOutilRef.current(outilRef.current, emis.nom, emis.donnees);
       }
       let change = tr.etat !== avant;
+      if (change && (ev.genre === "clic" || ev.genre === "relache")) signalerPointPose();
       if (tr.modele && tr.modele !== ctx.modele && !readOnly) {
         // Cas 4, lot C1, étape 3 : la saisie validée telle que le tir l'a remplie donne aux arêtes créées la provenance
         // « mesurée au télémètre », dans le même pas d'annulation.
@@ -21789,8 +21835,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           erreur={erreurSection}
           onFace={sectionDeLaFace}
           lecture={readOnly}
+          outil={outilId}
           {...(outilId === "profiles-aretes" ? { onPoser: () => void envoyer({ genre: "saisie", texte: "" }) } : {})}
-        />
+        >
+          {pliable && groupesOptions}
+        </PanneauProfiles>
       )}
       {outilId !== "profile" && outilId !== "profiles-aretes" && pieceSelectionnee() !== null && (
         <div className="planche-piece-edition" role="group" aria-label={t("planche.piece.titre")} data-planche-piece-edition>
@@ -21807,7 +21856,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             })}
             <label className="planche-piece-angle">
               <span>{t("planche.piece.angle")}</span>
-              <input inputMode="decimal" value={angleRotation} disabled={readOnly} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setAngleRotation(e.target.value)} data-planche-piece-angle />
+              <ChampNombre inputMode="decimal" value={angleRotation} disabled={readOnly} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setAngleRotation(e.target.value)} data-planche-piece-angle />
             </label>
           </div>
           <PanneauProfiles
@@ -21953,47 +22002,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && !(pliable && (outilId === "profile" || outilId === "profiles-aretes")) && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
-          {optionsAffichees.map((o) => (
-            <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
-              {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
-              {o.id !== "trace" && o.id !== "edition" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
-              {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
-              {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
-              {o.id === "pas-objet" ? (
-                <select
-                  aria-label={libelleOption(outilId, o.id)}
-                  value={o.valeur}
-                  disabled={!o.valeurs.some(v => v.disponible)}
-                  onChange={e => configurerOutil(o.id, e.currentTarget.value)}
-                >
-                  {o.valeurs.map(v => (
-                    <option key={v.id} value={v.id} disabled={!v.disponible}>
-                      {libelleOption(outilId, o.id, v.id)}
-                    </option>
-                  ))}
-                </select>
-              ) : o.valeurs.map((v) => {
-                const nom = libelleOption(outilId, o.id, v.id);
-                const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    aria-pressed={o.valeur === v.id}
-                    disabled={!v.disponible}
-                    title={titre}
-                    data-planche-option-valeur={`${o.id}:${v.id}`}
-                    onClick={() => configurerOutil(o.id, v.id)}
-                  >
-                    {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
-                    {nom}
-                  </button>
-                );
-              })}
-            </span>
-          ))}
+          {optionsAffichees.some((o) => !ACTIONS_TRACE.has(o.id)) && <TeteOptions key={outilId} outil={outilId} seulementPliable mesure={outilId === "pousser-tirer" ? nombreEcran(valeurMesures) : ""} />}
+          {groupesOptions}
         </div>
       )}
       <div className="planche-saisie">
@@ -22071,7 +22083,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           }}
         >
           <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : attenteNomExtrait ? t("planche.references.planche.extraire.nom") : attenteFabActive ? t(attenteFabActive.genre === "ecart" ? "planche.fabrication.ecart" : "planche.fabrication.profondeur") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
-          <input
+          <ChampNombre
             id="planche-mesures"
             ref={champMesures}
             inputMode={attenteNomJalon || attenteNomExtrait ? "text" : "decimal"}
@@ -22244,7 +22256,7 @@ function ChampOption({ id, valeur, unite, disponible, libelle, valider }: { id: 
   };
   return (
     <span className="planche-option-champ">
-      <input
+      <ChampNombre
         type="text"
         inputMode="decimal"
         size={4}
@@ -22528,14 +22540,14 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
         <div className="planche-texte3d-champs">
           <label>
             {t("planche.texte3d.hauteur")}
-            <input inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} data-planche-texte3d-hauteur />
+            <ChampNombre inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} data-planche-texte3d-hauteur />
           </label>
           <label>
             <input type="checkbox" checked={plein} onChange={(e) => setPlein(e.target.checked)} data-planche-texte3d-plein /> {t("planche.texte3d.plein")}
           </label>
           <label>
             {t("planche.texte3d.extrusion")}
-            <input inputMode="decimal" value={extrusion} onChange={(e) => setExtrusion(e.target.value)} data-planche-texte3d-extrusion />
+            <ChampNombre inputMode="decimal" value={extrusion} onChange={(e) => setExtrusion(e.target.value)} data-planche-texte3d-extrusion />
           </label>
         </div>
         <p className="inspecteur-aide">{t("planche.texte3d.police")}</p>

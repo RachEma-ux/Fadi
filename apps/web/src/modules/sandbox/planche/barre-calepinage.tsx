@@ -8,11 +8,12 @@
  * Aucune dimension n'est proposée : tant que l'élément n'est pas saisi, rien n'est calculé (« Interface ≠ base de
  * données »). La conversion saisie → réglages est pure (`lireSaisieCalepinage`) et testée.
  */
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
 import { entreeCommande, lireNombreSaisi, MOTIFS_CALEPINAGE, REPARTITIONS_CALEPINAGE, type MetadonneesCalepinage, type MotifCalepinage, type ReglagesCalepinage, type RepartitionCalepinage, type Vec3 } from "@parcours/sandbox-planche-model";
 import { t, tn } from "../messages";
 import { PliableInfo } from "./section-info";
-import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci } from "./outils-planche";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./barre-calepinage.css";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -189,7 +190,7 @@ export function BarreCalepinage({
   const champ = (c: ChampCalepinage, unite: string | null, attributs: { readonly libelle?: string; readonly mode?: "decimal" | "text" } = {}) => (
     <label className="planche-mur-champ">
       {attributs.libelle !== undefined && <span>{attributs.libelle}</span>}
-      <input
+      <ChampNombre
         value={saisie[c]}
         inputMode={attributs.mode ?? "decimal"}
         disabled={lecture}
@@ -207,9 +208,7 @@ export function BarreCalepinage({
   return (
     <div className="planche-options-outil planche-mur-barre planche-calepinage-barre" role="toolbar" aria-label={t("planche.calepinage.barre")} data-planche-options data-planche-calepinage-barre>
       <div className="planche-calepinage-ligne">
-        <b className="planche-mur-nom">
-          <Pictogramme picto={commande.pictogramme} /> <span>{t("planche.calepinage.titre")}</span> <span translate="no" className="planche-calepinage-raccourci">{`(${afficherRaccourci(commande.raccourci ?? "")})`}</span>
-        </b>
+        <TeteOptions outil="calepinage" nom={t("planche.calepinage.titre")} picto={commande.pictogramme} raccourci={commande.raccourci ?? ""} />
         <span data-planche-calepinage-face>{t("planche.calepinage.face", { nom: nomFace })}</span>
         <span className="planche-option planche-calepinage-motifs" role="group" aria-label={t("planche.calepinage.motif")}>
           {MOTIFS_CALEPINAGE.map((m) => (

@@ -1,0 +1,103 @@
+/* Tête commune des options d'un outil ; au téléphone elle plie la barre en une ligne (même condition que ECRAN_PLIABLE). */
+.sandbox-planche .planche-options-tete[hidden] {
+  display: none;
+}
+@media (max-width: 760px), (max-height: 500px) {
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] > :not(.planche-options-tete, :has(> .planche-options-tete), [data-options-actions]),
+  .sandbox-planche [data-options-pliees][data-options-pliees="oui"] > :has(> .planche-options-tete) > :not(.planche-options-tete) {
+    display: none;
+  }
+  .sandbox-planche .planche-options-tete.est-pliable {
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: 1rem;
+    min-width: 0;
+  }
+  .sandbox-planche .planche-options-tete.est-pliable > button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 0.25rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sandbox-planche .planche-options-tete > button:focus-visible {
+    outline: 2px solid var(--atelier-accent, #1f5f46);
+  }
+  .sandbox-planche .planche-options-tete > button > svg {
+    flex: none;
+  }
+  .sandbox-planche .planche-options-tete > button[aria-expanded="true"] > svg[data-tabler] {
+    transform: rotate(90deg);
+  }
+  .sandbox-planche .planche-options-nom {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sandbox-planche .planche-options-resume {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--atelier-doux, #5b7468);
+  }
+  .sandbox-planche .planche-options-manque {
+    color: rgba(180, 35, 24, 1);
+  }
+}
+@media (max-height: 500px) {
+  /* Téléphone couché : dépliées, les options laissent la moitié de la hauteur à la vue. */
+  .sandbox-planche .planche-options-outil,
+  .sandbox-planche .planche-profiles[data-options-pliees] {
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+}
+@media (min-width: 761px) and (max-height: 500px) {
+  /* Le panneau d'un outil suit la règle des barres : en bas, 40 % au plus, à gauche du bouton Agents. */
+  .sandbox-planche .planche-panneau.planche-f02 {
+    align-self: end;
+    justify-self: start;
+    margin: 0 0 calc(var(--pied-h, 2.5rem) + 0.75rem) 4.5rem;
+    width: 22rem;
+    max-height: 40vh;
+  }
+}
+@media (min-width: 761px) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  /* Les deux colonnes s'arrêtent entre deux boutons (44 px et 2 px d'écart), jamais au milieu d'une icône : mêmes hauteurs
+     que leurs règles du téléphone couché (sandbox.css), arrondies au bouton entier. */
+  .sandbox-planche .planche .planche-outils {
+    max-height: calc(round(down, 100% - var(--pied-h, 5.5rem) - 54px - 2.15rem - 8px, 46px) + 8px);
+  }
+  .sandbox-planche .planche .planche-colonne {
+    max-height: calc(round(down, 100% - var(--pied-h, 2.5rem) - (0.5rem + 54px + 0.5rem + 0.25rem + 36px - 1px) - 1rem + 2px, 46px) - 2px);
+  }
+}
+@media (max-width: 760px) {
+  /* Panneaux d'un outil (famille F02, Profilé) : à la place des options, au-dessus du volet. */
+  .sandbox-planche .planche-panneau.planche-f02,
+  .sandbox-planche .planche-profiles[data-options-pliees] {
+    position: absolute;
+    left: calc(var(--colonne-l) + 1.25rem);
+    right: 0.5rem;
+    top: auto;
+    bottom: calc(var(--volet-h, 10rem) + 0.5rem);
+    width: auto;
+    z-index: 7;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+}

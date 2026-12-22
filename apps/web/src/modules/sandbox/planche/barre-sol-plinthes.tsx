@@ -4,10 +4,9 @@
  * fini du niveau du local survolé, lu), hauteur par épaisseur de la plinthe, puis la consigne. Un champ vide = élément
  * non généré ; les valeurs sont contrôlées au clic.
  */
-import { entreeOutil, outilParId } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -16,19 +15,16 @@ export type ChampSolPlinthes = (typeof CHAMPS_SOL_PLINTHES)[number];
 export type SaisieSolPlinthesBarre = Readonly<Record<ChampSolPlinthes, string>>;
 
 export function BarreSolPlinthes({ saisie, onSaisie, lecture, solFini }: { saisie: SaisieSolPlinthesBarre; onSaisie: (s: SaisieSolPlinthesBarre) => void; lecture: boolean; solFini: string | null }) {
-  const outil = entreeOutil("sol-plinthes");
   const champ = (c: ChampSolPlinthes, libelle?: string) => (
     <label className="planche-mur-champ">
       {libelle && <span>{libelle}</span>}
-      <input value={saisie[c]} inputMode="decimal" size={5} disabled={lecture} aria-label={t(`planche.sol-plinthes.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-sol-plinthes-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" size={5} disabled={lecture} aria-label={t(`planche.sol-plinthes.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-sol-plinthes-champ={c} />
       <span aria-hidden="true">m</span>
     </label>
   );
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.sol-plinthes.barre")} data-planche-options data-planche-sol-plinthes-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("sol-plinthes")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="sol-plinthes" />
       {champ("sol", `${t("planche.sol-plinthes.sol")} ${t("planche.sol-plinthes.epaisseur")}`)}
       {solFini !== null && <span className="planche-rampe-aide" data-planche-sol-plinthes-solfini>{solFini}</span>}
       {champ("hauteur", `${t("planche.sol-plinthes.plinthe")} ${t("planche.sol-plinthes.hauteur")}`)}

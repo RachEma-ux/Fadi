@@ -1,6 +1,6 @@
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
 import { entreeOutil, MOTIFS_CHARPENTE, type ParametresCharpente, type RefusCharpente, type Toiture } from "@parcours/sandbox-planche-model";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci } from "./outils-planche";
 import { t } from "../messages";
 
 const champs = { entraxe:"Entraxe des chevrons (mm)", largeurChev:"Largeur du chevron (mm)", hauteurChev:"Hauteur du chevron (mm)",
@@ -28,12 +28,12 @@ interface Props {
 export function BarreCharpenteBois({s,changer,toiture,niveau,erreur,lecture,valide,apercu,configurer}:Props){
   const o=entreeOutil("charpente-bois");
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label="Charpente" data-planche-charpente>
-    <b className="planche-mur-nom"><Pictogramme picto={o.pictogramme}/><span>Charpente ({afficherRaccourci(o.raccourci??"")})</span></b>
+    <TeteOptions outil="charpente-bois" nom="Charpente" picto={o.pictogramme} raccourci={o.raccourci ?? ""} manque={!valide || !toiture} />
     <output data-planche-charpente-toiture={toiture?.id??""}>
       {toiture ? <><span>Toiture</span> {toiture.id} · <span>{t(`planche.toiture.type.${toiture.type}`)}</span> ·
         <span>Niveau</span> {niveau??<span>Non rattaché</span>} · <span>Côté d’égout</span> {toiture.egout+1}</> : "Aucune toiture sélectionnée"}
     </output>
-    {(Object.keys(champs) as Champ[]).map(k=><label key={k}>{champs[k]} <input data-planche-charpente-champ={k} value={s[k]}
+    {(Object.keys(champs) as Champ[]).map(k=><label key={k}>{champs[k]} <ChampNombre data-planche-charpente-champ={k} value={s[k]}
       inputMode={k==="provenance"?"text":"decimal"} maxLength={k==="provenance"?250:28}
       disabled={lecture} onChange={e=>changer({...s,[k]:e.target.value})} onKeyDown={e=>e.stopPropagation()}/></label>)}
     <button type="button" disabled={lecture||!valide||!toiture} onClick={()=>configurer("apercu","")} data-planche-charpente-apercu>Aperçu</button>

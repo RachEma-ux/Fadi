@@ -79,7 +79,7 @@ check("Ctrl+Maj+Espace, Maj+B, B choisit l'outil Baie", (await page.evaluate(() 
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre d'options : nom et raccourci, Fenêtre, 1,20, 1,35, 0,95 du niveau fini, 2 vantaux",
-  texteBarre.includes("Baie (Ctrl+Maj+Espace, Maj+B, B)") &&
+  (await barre.locator('.planche-options-tete[title="Baie (Ctrl+Maj+Espace, Maj+B, B)"]').count()) === 1 &&
     (await barre.locator("[data-planche-option-valeur='genre:fenetre']").getAttribute("aria-pressed")) === "true" &&
     (await barre.locator("[data-planche-option-valeur^='genre:']").count()) === 4 &&
     (await barre.locator("[data-planche-baie-champ='largeur']").inputValue()) === "1,20" &&

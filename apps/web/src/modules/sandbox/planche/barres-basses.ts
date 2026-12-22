@@ -1,8 +1,8 @@
 /**
- * Téléphone : options de l'outil, fil d'Ariane et isolement flottent au-dessus du volet bas. Leur hauteur varie avec l'outil ;
+ * Téléphone : options de l'outil (barre ou panneau), fil d'Ariane et isolement flottent au-dessus du volet bas. Leur hauteur varie avec l'outil ;
  * le bouton Agents et la colonne de panneaux s'arrêtent au-dessus d'elles, comme au-dessus du volet, sans passer dessous.
  */
-export const BARRES_BASSES = ".planche-options-outil, .planche-fil, .planche-isolement";
+export const BARRES_BASSES = ".planche-options-outil, .planche-f02, .planche-profiles[data-options-pliees], .planche-fil, .planche-isolement";
 
 /** Hauteur prise au-dessus du volet par les barres qui flottent (px), 0 sans barre. */
 export function hauteurBarres(hautVolet: number, barres: readonly { readonly top: number; readonly height: number }[]): number {

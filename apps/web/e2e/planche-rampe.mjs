@@ -99,7 +99,7 @@ check("Ctrl+Maj+Espace, Maj+B, Maj+R choisit l'outil Rampe", (await page.evaluat
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre : nom et raccourci, De Rez au niveau suivant, valeurs vides et signalées, Garde-corps : aucun",
-  texteBarre.includes("Rampe (Ctrl+Maj+Espace, Maj+B, Maj+R)") &&
+  (await barre.locator('.planche-options-tete[title="Rampe (Ctrl+Maj+Espace, Maj+B, Maj+R)"]').count()) === 1 &&
     (await barre.locator("[data-planche-rampe-niveau='depart']").inputValue()) === rez.id &&
     (await barre.locator("[data-planche-rampe-niveau='arrivee']").inputValue()) === entree.id &&
     (await barre.locator("[data-planche-rampe-champ][aria-invalid='true']").count()) === 4 &&

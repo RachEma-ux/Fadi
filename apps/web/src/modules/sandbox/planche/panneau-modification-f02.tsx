@@ -6,40 +6,20 @@
  * mode choisi dans le panneau, cible par deux coins opposés, mur étiré par son axe) ; lot 3 « Copier le long d'un chemin » ;
  * lot 5 « Projeter sur une face » et « Déformer » (point 85). Tout l'état vient de la vue de l'outil.
  */
-import { AXES_CIBLE, dixieme, entreeOutil, MODES_ETIRER, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { AXES_CIBLE, dixieme, MODES_ETIRER, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { t, type CleMessage } from "../messages";
-import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./panneau-modification-f02.css";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
 function Tete({ id }: { id: string }) {
-  const outil = entreeOutil(id);
-  const touches = afficherRaccourci(outil.raccourci ?? "")
-    .split(", ")
-    .map((temps) => temps.split("+"));
   return (
     <header className="canevas-panneau-tete planche-f02-tete">
-      <h3>
-        <Pictogramme picto={outil.pictogramme} /> {nomOutil(outilParId(id)!)}{" "}
-        <span className="planche-f02-raccourci" translate="no" aria-label={afficherRaccourci(outil.raccourci ?? "")}>
-          (
-          {touches.map((temps, i) => (
-            <span key={i}>
-              {i > 0 && ", "}
-              {temps.map((k, j) => (
-                <span key={j}>
-                  {j > 0 && "+"}
-                  <kbd>{k}</kbd>
-                </span>
-              ))}
-            </span>
-          ))}
-          )
-        </span>
-      </h3>
+      <TeteOptions outil={id} titrePanneau />
     </header>
   );
 }
@@ -123,7 +103,7 @@ export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }:
             {ligne(
               "altitude",
               <label className="planche-f02-altitude">
-                <input
+                <ChampNombre
                   value={c.altitude}
                   inputMode="decimal"
                   disabled={lecture}
@@ -181,7 +161,7 @@ export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vu
   if (!e) return null;
   const champ = (unite: string) => (
     <label className="planche-f02-altitude">
-      <input
+      <ChampNombre
         value={e.allongement}
         inputMode="decimal"
         disabled={lecture}
@@ -389,7 +369,7 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
   if (!c) return null;
   const champ = (unite: string | null) => (
     <label className="planche-f02-altitude">
-      <input
+      <ChampNombre
         value={c.valeur}
         inputMode={c.repartition === "nombre" ? "numeric" : "decimal"}
         disabled={lecture}

@@ -8,10 +8,10 @@
  * La conversion saisie → réglages est pure (`lireSaisieCalage`) et testée. Aucune valeur n'est proposée : la taille par
  * défaut est la taille réelle lue dans le fichier de la bibliothèque.
  */
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
 import { entreeCommande, type ProjectionTexture, type ReglagesCalage } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci } from "./outils-planche";
 import "./barre-calepinage.css";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -94,7 +94,7 @@ export function BarreCalerTexture({
   const champ = (c: ChampCalage, unite: string | null, libelle?: string) => (
     <label className="planche-mur-champ">
       {libelle !== undefined && <span>{libelle}</span>}
-      <input
+      <ChampNombre
         value={saisie[c]}
         inputMode="decimal"
         size={6}
@@ -111,9 +111,7 @@ export function BarreCalerTexture({
   return (
     <div className="planche-options-outil planche-mur-barre planche-calepinage-barre planche-caler-barre" role="toolbar" aria-label={t("planche.caler.barre")} data-planche-options data-planche-caler-barre>
       <div className="planche-calepinage-ligne">
-        <b className="planche-mur-nom">
-          <Pictogramme picto={commande.pictogramme} /> <span>{t("planche.caler.titre")}</span> <span translate="no" className="planche-calepinage-raccourci">{`(${afficherRaccourci(commande.raccourci ?? "")})`}</span>
-        </b>
+        <TeteOptions outil="caler-texture" nom={t("planche.caler.titre")} picto={commande.pictogramme} raccourci={commande.raccourci ?? ""} />
         <span data-planche-caler-face>{t("planche.caler.face", { nom: nomFace })}</span>
       </div>
       <div className="planche-calepinage-ligne">
