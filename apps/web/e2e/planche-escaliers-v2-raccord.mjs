@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { lacherPaquets, retirerPaquet, tenirPaquets } from "./lib-paquet-partage.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { verifierCarte } from "./planche-escaliers-documents.mjs";
 import { verifierPersistance } from "./planche-escaliers-persistance.mjs";
@@ -25,8 +26,6 @@ const PAQUET = JSON.parse(readFileSync(new URL("../extensions/escaliers/escalier
 const canonique = (v) => Array.isArray(v) ? `[${v.map(canonique).join(",")}]`
   : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonique(v[k])}`).join(",")}}` : JSON.stringify(v ?? null);
 const EMPREINTE = createHash("sha256").update(canonique(PAQUET), "utf8").digest("hex");
-/** Verrou consultatif PostgreSQL du paquet inséré : partagé pendant chaque recette, exclusif pour le retirer. */
-const VERROU_PAQUET = 740_074;
 const BOUCLE = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export async function avecPaquetLivré(base, page, verifier) {
@@ -46,7 +45,7 @@ export async function avecPaquetLivré(base, page, verifier) {
       sql = new Client({ connectionString: process.env.DATABASE_URL });
       await sql.connect();
       // Pris avant de lire le catalogue : le paquet vu présent ne peut plus être retiré pendant la recette.
-      await sql.query("SELECT pg_advisory_lock_shared($1)", [VERROU_PAQUET]);
+      await tenirPaquets(sql, ["escaliers"]);
     }
     let catalogue = await lireCatalogue();
     assert.equal(catalogue.status(), 200, "la recette native a ouvert le vrai compte");
@@ -73,16 +72,11 @@ export async function avecPaquetLivré(base, page, verifier) {
     await verifier();
   } finally {
     try {
-      if (sql) await sql.query("SELECT pg_advisory_unlock_shared($1)", [VERROU_PAQUET]);
-      if (estampille) {
-        // Attend les recettes en cours ; au-delà de cinq minutes, l'échec est dit plutôt que de leur retirer le paquet.
-        await sql.query("SET lock_timeout = '5min'");
-        await sql.query("SELECT pg_advisory_lock($1)", [VERROU_PAQUET]);
-        await sql.query(
-          "DELETE FROM addon_packages WHERE addon_id = $1 AND version = $2 AND package = $3::jsonb AND imported_at = $4::timestamptz AND imported_by IS NULL AND NOT default_active AND state = 'disponible'",
-          ["escaliers", PAQUET.fiche.version, fichier, estampille],
-        );
-      }
+      if (sql) await lacherPaquets(sql, ["escaliers"]);
+      if (estampille) await retirerPaquet(sql, "escaliers", () => sql.query(
+        "DELETE FROM addon_packages WHERE addon_id = $1 AND version = $2 AND package = $3::jsonb AND imported_at = $4::timestamptz AND imported_by IS NULL AND NOT default_active AND state = 'disponible'",
+        ["escaliers", PAQUET.fiche.version, fichier, estampille],
+      ));
     } finally {
       if (sql) await sql.end();
     }

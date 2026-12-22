@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { lacherPaquets, retirerPaquet, tenirPaquets } from "./lib-paquet-partage.mjs";
 import { deplierExtensions, teteExtension } from "./lib-extensions-liste.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -36,6 +37,7 @@ if (enBase) {
   const pg = (await import("pg")).default;
   sql = new pg.Client({ connectionString: dbUrl });
   await sql.connect();
+  await tenirPaquets(sql, [ID]); // paquet partagé avec extensions-evenements
   await sql.query("INSERT INTO addon_packages (addon_id, version, package) VALUES ($1, $2, $3::jsonb) ON CONFLICT (addon_id) DO UPDATE SET version = EXCLUDED.version, package = EXCLUDED.package", [ID, paquet.fiche.version, JSON.stringify(paquet)]);
   console.log("· extension d'essai installée en base (addon_packages)");
 } else console.log("· DATABASE_URL absent ou distant : la liste des extensions installées est fournie par la recette");
@@ -256,7 +258,8 @@ const commande = (page, id) => page.locator(`[data-outils-commande="extension:${
 }
 
 if (sql) {
-  await sql.query("DELETE FROM addon_packages WHERE addon_id = $1", [ID]);
+  await lacherPaquets(sql, [ID]);
+  await retirerPaquet(sql, ID);
   await sql.end();
 }
 await browser.close();
