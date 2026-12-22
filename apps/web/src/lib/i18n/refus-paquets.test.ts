@@ -21,11 +21,11 @@ export function textesErreurs(source: string): string[] {
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       // `${test ? "a" : "b"}` compte pour sa première branche ; les phrases composées (`${nom} invalide.`, `Image source : …`, nombres accordés) sont contrôlées en entier plus bas.
-      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$|\$\{(?:accord|ARITE|quoi)\b|^\$\{nom\} (?:de 1 000 000 m|non vide attendu|sans espace de bord attendu)|^(?:mur|contrainte) \$\{[^}]*\} : \$\{[^}]*\}$/.test(m[2] ?? "")) continue;
+      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$|\$\{(?:accord|ARITE|quoi)\b|n'est pas \$\{classe |^\$\{nom\} (?:de 1 000 000 m|non vide attendu|sans espace de bord attendu)|^(?:mur|contrainte) \$\{[^}]*\} : \$\{[^}]*\}$/.test(m[2] ?? "")) continue;
       const lit = (m[1] ?? m[2])!.replace(/\$\{[^{}"?]*(?:"[^"]*")?[^{}"?]*\? "([^"]*)" : "[^"]*"\}/g, "$1").replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
       // Reste d'un gabarit imbriqué : du code, pas un texte. La phrase entière est contrôlée plus bas.
       if (/^\)\.|^\}|\$\{|^ : \(|^ : ""/.test(lit)) continue;
-      if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit);
+      if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit.replace(/\\(["'`])/g, "$1"));
     }
   }
   return out;
@@ -41,6 +41,19 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["atelier-model/src/commandes/transformer.ts", 60],
     ["atelier-model/src/commandes/objets.ts", 10],
     ["atelier-model/src/commandes/planches.ts", 8],
+    ["atelier-model/src/automatisation/graphes-validation.ts", 1],
+    ["atelier-model/src/automatisation/scripts.ts", 1],
+    ["atelier-model/src/automatisation/gabarits.ts", 1],
+    ["atelier-model/src/echanges/nuage.ts", 1],
+    ["atelier-model/src/esquisse/conversion.ts", 1],
+    ["atelier-model/src/ontologies/mechanical/index.ts", 1],
+    ["atelier-model/src/ontologies/mep/index.ts", 1],
+    ["atelier-model/src/ontologies/structure/index.ts", 1],
+    ["atelier-model/src/ontologies/timber/index.ts", 1],
+    ["atelier-model/src/ontologies/sheetmetal/index.ts", 1],
+    ["atelier-model/src/profils-verticaux.ts", 1],
+    ["atelier-model/src/documents/vues.ts", 1],
+    ["atelier-model/src/catalogues/csv-source.ts", 1],
     ["atelier-model/src/studio/batiment/composants.ts", 4],
     ["atelier-model/src/studio/blocs/blocs.ts", 4],
     ["atelier-model/src/studio/objets-3d/subdivisions.ts", 4],
@@ -146,6 +159,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["exigences[0].libelle : libellé non vide attendu", "exigences[0].libelle: enter a label"],
     ["exigences[0].unite : unité sans espace de bord attendu", "exigences[0].unite: remove the space at the start or end of the unit"],
     ["champ « Surface » : valeur de 40 caractères au plus", "field “Surface”: enter a value of 40 characters at most"],
+    ["Fusionner deux pièces refusé : l'assemblage a1 contient 2 pièces : indiquer avecPieces = true pour les supprimer avec lui", "Merge two rooms refused: assembly a1 contains 2 parts: set avecPieces = true to delete them as well"],
+    ["Approbation refusée : vous avez produit 2 révisions de ce dossier et vous l'avez soumis, et l'auto-contrôle n'est pas autorisé pour votre compte. Demandez à un autre approbateur du projet.", "Approval refused: you produced 2 revisions of this set and submitted it, and self-checking is not allowed for your account. Ask another approver of the project."],
+    ["p1 n'est pas une armature", "p1 is not a reinforcement"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
   });
