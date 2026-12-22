@@ -430,9 +430,9 @@ export async function positionReservee(req: Request, res: Response, next: NextFu
   else next();
 }
 
-/** Projet dont parle un objet d'une réponse hors projet : `projectId`, `project.id`, ou un couple code et nom. */
+/** Projet dont parle un objet d'une réponse hors projet : `projectId`, `project.id`, un couple code et nom, ou la cible d'un événement du journal. */
 function projetCite(o: Json, cle: string): string | null {
-  const id = o["projectId"] ?? objet(o["project"])["id"] ?? ("code" in o && "name" in o ? o["id"] ?? cle : null);
+  const id = o["projectId"] ?? objet(o["project"])["id"] ?? ("code" in o && "name" in o ? o["id"] ?? cle : o["targetType"] === "project" ? o["targetId"] : null);
   return typeof id === "string" && id !== "" ? id : null;
 }
 
