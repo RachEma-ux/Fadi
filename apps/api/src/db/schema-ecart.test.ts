@@ -75,6 +75,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_fonds_originaux",
   "public.sandbox_planches",
   "public.sandbox_planches_jalons",
+  // P.118 bis (migration 0143) : Planches retirées, contre une publication concurrente.
+  "public.sandbox_planches_retirees",
   "public.sandbox_planches_versions",
   "public.sandbox_presentations",
   "public.sandbox_profils_impression",

@@ -980,7 +980,7 @@ import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
-import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, revoquerPresentationsPlanche, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
@@ -1932,6 +1932,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const remplacerRef = useRef(false);
   /** Conflit résolu en faveur d'une version du serveur : le dialogue reste « occupé » jusqu'à ce que ce dessin soit posé. */
   const apresRemplacementRef = useRef<(() => void) | null>(null);
+  /** (P.118 bis, revue B) Planche dont le dessin est affiché : posée à la fin du chargement, jamais à la bascule de l'index. */
+  const plancheAfficheeRef = useRef<string | null>(null);
   /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original dès qu'il est rechargé. */
   const appliquerApresRef = useRef<Modele | null>(null);
   /** Cas 2, lot 7 (n° 62) : note chaque fichier émis ou partagé au registre de la Planche (posé plus bas). */
@@ -4436,6 +4438,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
         // Contexte de travail de cette Planche : celui de ce navigateur, sinon l'ancien repère du document (AX-D4).
         poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)));
+        plancheAfficheeRef.current = idx.courante;
         setBrouillonCharge(true);
         const { id, brouillonDe } = plancheDe(idx);
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
@@ -4745,6 +4748,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
           // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
           await poserIndex(idx);
+          // Revue de B (P2) : sans rechargement, le dessin affiché est désormais celui de la copie ; Publier la publie.
+          plancheAfficheeRef.current = idx.courante;
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
           setMessage(t("planche.sb.copiee", { nom }));
@@ -4777,10 +4782,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await supprimerVersions(id);
           // Lot 7 : retirée aussi du serveur, à la version connue (une version plus récente ailleurs y reste).
           const versionServeur = await synchro.oublierPlanche(id);
-          if (versionServeur > 0) void retirerPlancheServeur(id, versionServeur);
+          // P.118 bis : le serveur révoque les liens de présentation avec la Planche qu'il retire ; une Planche qu'il n'a
+          // jamais reçue fait révoquer les siens ici (refusé, sans effet, si une Planche du même identifiant y est).
+          // Revue B : la réponse est attendue ; la suppression n'est annoncée qu'une fois confirmée par le serveur.
+          // Arbitrage du coordinateur : un 409 planche_presente (la Planche est sur le serveur, enregistrée ailleurs) est
+          // un échec, ses liens restent actifs ; jamais le message de succès.
+          // Après un retrait du serveur (204, ou 404 déjà absente), la révocation par l'identifiant passe aussi : elle
+          // consigne le retrait et couvre une Planche que le serveur n'avait plus.
+          const revoquer = () => revoquerPresentationsPlanche(id).then(() => "confirme" as const, (e: unknown) => (e instanceof ErreurPresentation && e.code === "planche_presente" ? "presente" as const : "sans-serveur" as const));
+          const retrait: "confirme" | "presente" | "sans-serveur" = versionServeur > 0
+            ? await retirerPlancheServeur(id, versionServeur).then((ok) => (ok ? revoquer() : "sans-serveur" as const), () => "sans-serveur" as const)
+            : await revoquer();
           setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
           await basculerVers(sansPlanche(indexRef.current, id));
-          setMessage(t("planche.sb.supprimee", { nom }));
+          setMessage(retrait === "confirme" ? t("planche.sb.supprimee", { nom }) : retrait === "presente" ? t("planche.sb.supprimee-liens-actifs", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom }));
         } catch (e) {
           echec(e);
         }
@@ -14162,7 +14177,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurPub(null);
     void (async () => {
       try {
+        // Revue B, arbitrage du coordinateur : la Planche d'où part la publication est celle dont le dessin est affiché au
+        // clic ; une ouverture en cours (index déjà basculé, dessin pas encore chargé) ou un changement de Planche pendant
+        // le calcul refuse la publication, au lieu de rattacher les scènes d'une Planche à une autre.
+        const plancheId = plancheAfficheeRef.current;
+        if (plancheId === null) return setErreurPub(t("planche.publication.erreur.planche_changee"));
+        const inchangee = () => !remplacerRef.current && plancheAfficheeRef.current === plancheId && indexRef.current.courante === plancheId;
+        if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));
+        const plancheVersion = await synchro.versionConnue(plancheId);
         const p = await construirePublication();
+        if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
@@ -14173,14 +14197,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null);
+        const publiee = await publierPresentation(p, echeancePub || null, plancheId, plancheVersion);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t("planche.publication.message.publiee"));
         await rafraichirPubliees();
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
-        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "planche_absente" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);
       }

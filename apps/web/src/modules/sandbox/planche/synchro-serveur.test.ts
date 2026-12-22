@@ -169,8 +169,12 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
 
   it("Planche supprimée : plus d'envoi, sa version est rendue pour la retirer du serveur", async () => {
     const b = banc([{ genre: "enregistre", version: 3, modifieLe: "t" }]);
+    expect(await b.s.versionConnue("p")).toBe(0);
     await b.s.enregistre("p", "P", m);
+    // P.118 bis (revue B) : la version connue part avec la publication, pour qu'un lien ne vise pas une Planche retirée.
+    expect(await b.s.versionConnue("p")).toBe(3);
     expect(await b.s.oublierPlanche("p")).toBe(3);
+    expect(await b.s.versionConnue("p")).toBe(0);
     expect(b.versions()).toEqual({});
     await b.s.reprendre();
     expect(b.envois).toHaveLength(1);

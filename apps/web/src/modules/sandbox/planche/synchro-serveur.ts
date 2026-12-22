@@ -153,6 +153,10 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       for (const id of [...enAttente.keys()]) void planifier(id);
       return file;
     },
+    /** Version de la Planche que ce navigateur sait sur le serveur (0 : jamais envoyée), P.118 bis. */
+    async versionConnue(id: string) {
+      return (await lesVersions())[id] ?? 0;
+    },
     /** Planche supprimée de ce navigateur : plus rien n'est envoyé pour elle ; rend la version connue (0 = aucune). */
     async oublierPlanche(id: string) {
       // Plus rien ne part ; l'envoi déjà en cours se termine d'abord (revue Codex de #568) : la version rendue est celle

@@ -24,6 +24,8 @@
  *   POST   /admin/addons/classifications     import d'une table de classification sourcée (routes/admin/classifications.ts)
  *   POST   /admin/addons/exigences           import d'un ensemble d'exigences BIM sourcé (routes/admin/exigences.ts)
  *   GET    /admin/fournisseurs-carte         fournisseurs de fonds de carte et secrets scellés (routes/admin/fournisseurs-carte.ts, T11-2)
+ *   GET    /admin/addons/presentations/provenance  liens de présentation de provenance non évaluée (routes/admin/presentations.ts)
+ *   POST   /admin/addons/presentations/:jeton/revoquer  révocation manuelle d'un de ces liens, journalisée
  *   GET    /admin/surveillance               règles d'alerte et consommation des noyaux (routes/admin/surveillance.ts, R.5-03)
  *   GET    /admin/invitations                filtres `status`, `hideTest` (UM-31) · DELETE /admin/invitations/:id
  *   « Renvoyer » une invitation de compte = POST /admin/users/invitations sur la même adresse : nouveau jeton (seule
@@ -58,6 +60,7 @@ import { adminNuanciersRouter } from "./nuanciers.js";
 import { adminClassificationsRouter } from "./classifications.js";
 import { adminExigencesRouter } from "./exigences.js";
 import { adminFournisseursCarteRouter } from "./fournisseurs-carte.js";
+import { adminPresentationsRouter } from "./presentations.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
@@ -77,6 +80,8 @@ adminRouter.use(adminClassificationsRouter);
 adminRouter.use(adminExigencesRouter);
 // Fournisseurs de fonds de carte et leurs secrets scellés (T11-2, routes/admin/fournisseurs-carte.ts).
 adminRouter.use(adminFournisseursCarteRouter);
+// P.118 bis : liens de présentation de provenance non évaluée, révocation manuelle (routes/admin/presentations.ts).
+adminRouter.use(adminPresentationsRouter);
 
 const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 

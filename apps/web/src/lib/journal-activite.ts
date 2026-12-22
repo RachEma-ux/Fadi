@@ -110,6 +110,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.fournisseur_carte.secret_set": "Clé d’un fournisseur de cartes posée",
   "admin.fournisseur_carte.secret_removed": "Clé d’un fournisseur de cartes retirée",
   "admin.fournisseur_carte.tested": "Fournisseur de cartes essayé",
+  "admin.presentation.revoked": "Lien de présentation de provenance non évaluée révoqué",
   "platform.addon.package.deposited": "Extension du dépôt déposée par la livraison",
   "invitation.created": "Invitation envoyée",
   "invitation.resent": "Invitation renouvelée",
