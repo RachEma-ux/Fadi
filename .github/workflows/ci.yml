@@ -2413,6 +2413,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Zone d'étude publiée » — application réelle et sa base, compte inscrit par le courriel, zone synthétique, aperçu de ce que liront les membres (nom et surface, ni forme ni position), motif d'une zone de contexte visible et Publier inactif, publication au nom et à la surface figés, FR et EN à 1280 et 390 (apps/web/e2e/studio05-zone-etude.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-zone-etude.mjs 2>&1 | tee -a e2e.log
       - name: Recette GDE-L12b « Diagramme publié dans Présenter › Vues » — étude enregistrée et sa zone, révisions publiées de la zone seules proposées, rendu D6 en lecture seule après relecture, sections pliées, retrait et brouillon identique octet pour octet, vue courante du Récit, motif d'indisponibilité sans image, aucun calcul ni écriture GeoData, FR 1280 et EN 390 tactile (apps/web/e2e/studio-gde.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
