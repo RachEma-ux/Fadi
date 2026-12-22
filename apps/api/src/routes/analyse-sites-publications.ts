@@ -66,7 +66,8 @@ import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-
 import { nomDeProjetPour, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
+import { verifierSources } from "../lib/studio05-reference.js";
+import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration } from "./analyse-sites-etudes.js";
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 

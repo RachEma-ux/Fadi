@@ -1292,6 +1292,17 @@ export interface StudioStudySteps {
   available: { number: number; title: string; phase: string }[];
   canWrite: boolean;
 }
+/** Site de l'étude : référence de site GeoData reprise d'une étude d'analyse du projet (copie figée, serveur seul juge). */
+export interface StudioEtudeSite {
+  revision: number;
+  site: {
+    /** Vides (null) sans le droit d'export : le serveur ne montre pas la position. */
+    referenceGeoData: unknown; empreinteGeoData: string | null; origine: { etudeId: string; revision: number };
+    reprisLe: string; reprisPar: string | null; reprisParNom: string | null;
+  } | null;
+  canWrite: boolean;
+  choices: { id: string; nom: string | null; revision: number }[];
+}
 /** Publication Studio d'une révision de variante (statuts, approbation liée, paquet figé ; le serveur fait autorité). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
 export type StudioPublicationTransition = "soumettre" | "approuver" | "refuser" | "diffuser" | "retirer" | "actualiser";
@@ -1507,6 +1518,14 @@ export const api = {
   studioStudySteps: (p: string, s: string) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`),
   /** Remplace la liste complète des étapes rattachées (idempotent) ; droit de modification requis. */
   setStudioStudySteps: (p: string, s: string, steps: number[]) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`, { method: "PUT", body: JSON.stringify({ steps }) }),
+  /** Site de l'étude (référence GeoData reprise) et études d'analyse dont la reprendre. */
+  studioEtudeSite: (p: string, s: string) => request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`),
+  /** Reprend (ou remplace) la référence de site d'une étude d'analyse rattachée, à la révision attendue. */
+  reprendreStudioEtudeSite: (p: string, s: string, corps: { etudeAnalyseId: string; revisionAnalyse: number; expectedRevision: number }) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "PUT", body: JSON.stringify(corps) }),
+  /** Retire la référence reprise, à la révision attendue. */
+  retirerStudioEtudeSite: (p: string, s: string, expectedRevision: number) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "DELETE", body: JSON.stringify({ expectedRevision }) }),
   /** Études Studio rattachées à une étape du Parcours. */
   studioStudiesOfStep: (p: string, step: number) => request<{ studies: { id: string; name: string }[] }>(`/projects/${encodeURIComponent(p)}/studio/steps/${step}/studies`),
   /** Publications d'une étude (tous statuts, plus récentes d'abord). */

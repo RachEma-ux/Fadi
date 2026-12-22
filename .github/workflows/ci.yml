@@ -1042,6 +1042,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
+      # V02 : chaîne GeoData → Analyse de sites → étude Studio → Parcours sur un site FICTIF ; compte et projet créés : base
+      # jetable seulement, hors préproduction (E2E_HORS).
+      - name: Recette V02 sur base jetable uniquement — chaîne GeoData → Studio → Parcours sur un site fictif, français et anglais, 1 280 et 390 px (apps/web/e2e/v02-chaine-site.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/v02-chaine-site node apps/web/e2e/v02-chaine-site.mjs 2>&1 | tee -a e2e.log
       # K1-R : MNT SYNTHÉTIQUE « test seulement » publié par l'API (lib-k1-mnt.mjs), donc GDAL et un dossier terrain partagé
       # avec l'API ; l'API est relancée avec GEODATA_TERRAIN_DIR. Base jetable exigée : jamais en préproduction (E2E_HORS).
       - name: Recette K1-R sur base jetable uniquement — relief GeoData raccordé à la Planche et à l'Atelier, retrait sur refus, consultation historique, français et anglais (apps/web/e2e/k1-raccord.mjs)

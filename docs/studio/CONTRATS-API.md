@@ -5,7 +5,7 @@ Fichier **généré et vérifié** par `apps/api/src/testing/studio-contrats.tes
 `apps/api/src/lib/studio-contrats-routes.ts` (un contrat par constante) et `apps/api/src/lib/studio-contrats.ts`
 (mécanisme). Réserve G1 de l'ADR-STUDIO-PILOTE-01 (P-11) : chaque route de l'API Studio a un contrat versionné.
 
-118 contrats servent les 124 routes déclarées par `apps/api/src/routes/studio*.ts` (sous `/projects/:projectId/studio`).
+121 contrats servent les 127 routes déclarées par `apps/api/src/routes/studio*.ts` (sous `/projects/:projectId/studio`).
 
 ## Règles
 
@@ -62,6 +62,9 @@ version incompatible sans écriture, inventaire à l'exécution) et `apps/api/sr
 | `studio-api-etapes-lire/1` | `GET /studies/:studyId/steps` | Étapes du Parcours rattachées à l'étude, et étapes proposées. | Aucune. | — | 200 | JSON : `steps`, `available`, `canWrite` |
 | `studio-api-etapes-remplacer/1` | `PUT /studies/:studyId/steps` | Remplacement de la liste des étapes rattachées (idempotent). | Corps : `{ steps: number[] }` (schéma `studioStudyStepsSchema`). | `studioStudyStepsSchema` | 200 | JSON : `steps`, `available`, `canWrite` |
 | `studio-api-etape-etudes/1` | `GET /steps/:stepNumber/studies` | Études Studio rattachées à une étape du Parcours. | Adresse : `stepNumber` entier positif. | — | 200 | JSON : `studies` |
+| `studio-api-site-lire/1` | `GET /studies/:studyId/site` | Site de l'étude : référence de site GeoData reprise, et études d'analyse dont la reprendre. | Aucune. | — | 200 | JSON : `revision`, `site`, `canWrite`, `choices` |
+| `studio-api-site-reprendre/1` | `PUT /studies/:studyId/site` | Reprise (ou remplacement) de la référence de site d'une étude d'analyse rattachée au projet. | Corps : `{ etudeAnalyseId, revisionAnalyse, expectedRevision }` (schéma `studioEtudeSiteRepriseSchema`) ; 409 `site_revision_conflict` / `analysis_study_conflict`, 404 `analysis_study_not_found`, 422 `invalid_reference` / `source_reference_unavailable`. | `ReferenceSiteV2Schema`, `RevisionEtudeSchema`, `studioEtudeSiteRepriseSchema` | 200 | JSON : `revision`, `site`, `canWrite`, `choices` |
+| `studio-api-site-retirer/1` | `DELETE /studies/:studyId/site` | Retrait de la référence de site reprise. | Corps : `{ expectedRevision }` (schéma `studioEtudeSiteRetraitSchema`) ; 409 `site_revision_conflict`. | `studioEtudeSiteRetraitSchema` | 200 | JSON : `revision`, `site`, `canWrite`, `choices` |
 
 ## `apps/api/src/routes/studio-preferences.ts`
 

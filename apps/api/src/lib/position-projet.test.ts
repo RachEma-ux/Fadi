@@ -37,6 +37,11 @@ describe("réponse sans la position du terrain", () => {
     expect(publication).toEqual(avant);
   });
 
+  it("site d'une étude Studio (V02) : la référence GeoData et son empreinte, qui confirmerait un point, ne sont pas servies", () => {
+    const vue = { revision: 1, canWrite: false, choices: [], site: { referenceGeoData: ANCIENNE, empreinteGeoData: "a".repeat(64), origine: { etudeId: "4", revision: 2 }, reprisLe: "2026-12-22T10:00:00.000Z", reprisPar: null, reprisParNom: null } };
+    expect(filtrer(vue, [], FORMES["studio.ts"])).toEqual({ ...vue, site: { ...vue.site, referenceGeoData: null, empreinteGeoData: null } });
+  });
+
   it("« (estimé) » reste à côté d'un nom masqué", () => {
     const lu = (nom: string) => filtrer({ nom }, []) as { nom: string };
     for (const n of ["Borne X 111111.25 Y 222222.75 (estimé)", "Hauteur ESTIMÉE X 111111.25 Y 222222.75"]) expect(lu(n).nom, n).toBe(`${NOM_MASQUE} (estimé)`);
