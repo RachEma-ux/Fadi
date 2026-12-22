@@ -278,6 +278,7 @@ describe("/admin/trash/closed", () => {
       expect(r.body.tablesNonLues).toBe(0);
       expect(Object.keys(r.body).sort()).toEqual(["aEffacer", "comptesFermes", "garde", "releveLe", "suppressionsEnAttente", "tablesNonLues"]);
       expect(JSON.stringify(r.body)).not.toContain(a.email);
+      expect((await a.client.get("/admin/trash")).body.closedAccounts).toBe(r.body.comptesFermes);
     } finally {
       if (drapeau === undefined) delete process.env["FADI_ADMIN_ENABLED"];
       else process.env["FADI_ADMIN_ENABLED"] = drapeau;

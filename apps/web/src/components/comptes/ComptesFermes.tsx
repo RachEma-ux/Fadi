@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { accountApi, type ReleveComptesFermes } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
+import { SectionPliee } from "../SectionPliee";
 import { apiMessage } from "./ComptesUI";
 
 const A_EFFACER: readonly [keyof ReleveComptesFermes["aEffacer"], string][] = [
@@ -26,28 +27,28 @@ const pluriel = (n: number, un: string, plusieurs: string) => `${nombre(n)} ${n 
 const somme = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
 export function ComptesFermes() {
+  const corbeille = useQuery({ queryKey: ["admin", "trash"], queryFn: accountApi.adminTrash, retry: false }).data;
   const [ouvert, setOuvert] = useState(false);
   const q = useQuery({ queryKey: ["admin", "closed-accounts"], queryFn: accountApi.adminClosedAccounts, enabled: ouvert, retry: false });
   const r = q.data;
   return (
     <section className="panel" data-comptes-fermes>
-      <details onToggle={(e) => setOuvert(e.currentTarget.open)}>
-        <summary><strong>Comptes fermés : données restantes</strong></summary>
+      <SectionPliee titre="Comptes fermés : données restantes" onOuverture={setOuvert}
+        resume={corbeille ? `${pluriel(corbeille.closedAccounts, "compte fermé", "comptes fermés")} · ${pluriel(corbeille.items.length, "suppression en attente", "suppressions en attente")}` : ""}>
         <p className="panel-sub">Des nombres seulement, sans adresse, nom ni contenu. Rien ne s’efface d’ici.</p>
         {q.isLoading && <p role="status">Lecture en cours…</p>}
         {q.isError && <p role="alert">{apiMessage(q.error, "Relevé indisponible.")}</p>}
         {r && (
           <>
             {r.tablesNonLues > 0 && <p role="alert">{r.tablesNonLues > 1 ? `Relevé incomplet : ${nombre(r.tablesNonLues)} tables n’ont pas pu être lues.` : "Relevé incomplet : une table n’a pas pu être lue."}</p>}
-            <p>{pluriel(r.comptesFermes, "compte fermé", "comptes fermés")}{", "}{pluriel(r.suppressionsEnAttente, "suppression en attente", "suppressions en attente")}{"."}</p>
-            <h3>{`À effacer : ${pluriel(somme(r.aEffacer), "ligne", "lignes")}`}</h3>
+            <h3>{`Encore en base : ${pluriel(somme(r.aEffacer), "ligne", "lignes")}`}</h3>
             <ul>{A_EFFACER.map(([cle, titre]) => <li key={cle}>{`${titre} : ${nombre(r.aEffacer[cle])}`}</li>)}</ul>
             <h3>{`Gardé : ${pluriel(somme(r.garde), "ligne", "lignes")}`}</h3>
             <ul>{GARDE.map(([cle, titre]) => <li key={cle}>{`${titre} : ${nombre(r.garde[cle])}`}</li>)}</ul>
             <p><small className="h7-muted">{`Nombres relevés le ${new Date(r.releveLe).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}.`}</small></p>
           </>
         )}
-      </details>
+      </SectionPliee>
     </section>
   );
 }

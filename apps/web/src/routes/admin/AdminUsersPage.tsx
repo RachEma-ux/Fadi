@@ -242,7 +242,7 @@ function Corbeille() {
         </ConfirmDialog>
       )}
       {action?.kind === "anonymize" && (
-        <ConfirmDialog title="Anonymiser maintenant ce compte ?" confirmLabel="Anonymiser définitivement" danger busy={act.isPending} confirmDisabled={!emailOk}
+        <ConfirmDialog title={action.item.effacementComplet ? "Effacer maintenant ce compte ?" : "Anonymiser maintenant ce compte ?"} confirmLabel={action.item.effacementComplet ? "Effacer définitivement" : "Anonymiser définitivement"} danger busy={act.isPending} confirmDisabled={!emailOk}
           onClose={() => setAction(null)} onConfirm={() => { if (!emailOk) return; if (online) act.mutate(action); else setMsg({ ok: false, text: OFFLINE }); }}>
           {action.item.effacementComplet ? (
             <>
