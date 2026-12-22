@@ -124,25 +124,45 @@ jobs:
           # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
           # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
           # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
-          manque() { find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x -exec ldd {} + 2>/dev/null | grep -q "not found"; }
+          # Contrôle fermé par défaut : aucun binaire trouvé (cache ailleurs, nom changé) = paquets apt installés.
+          complet() {
+            local bins
+            bins=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x 2>/dev/null)
+            [ -n "$bins" ] || return 1
+            ! printf '%s\n' "$bins" | xargs -d '\n' ldd 2>/dev/null | grep -q "not found"
+          }
           for essai in 1 2 3; do
             if timeout 300 npx playwright install chromium; then
-              manque || { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
-              echo "::warning::Bibliothèques manquantes pour Chromium : installation des paquets système."
+              complet && { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Chromium introuvable ou bibliothèques manquantes : installation des paquets système."
               break
             fi
             echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
           done
+          # Descendants d'un processus, relevés avant tout arrêt (après, sudo et apt-get seraient rattachés à init).
+          # On suit les parents et non la session : sudo (use_pty) ouvre sa propre session pour apt-get.
+          descendants() { local p; for p in $(pgrep -P "$1"); do echo "$p"; descendants "$p"; done; }
           for essai in 1 2 3; do
-            avant=" $(pgrep -x apt-get | tr '\n' ' ') "
-            timeout 600 npx playwright install --with-deps chromium && exit 0
-            echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : l'apt-get lancé par CET essai (absent avant lui) continuerait de télécharger et
-            # garderait le verrou dpkg (22.12, #908). On l'arrête, lui seul ; un dpkg en train d'écrire finit (2 min au
-            # plus), puis dpkg est réparé avant l'essai suivant.
-            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -TERM "$pid" || true ;; esac; done
-            for attente in $(seq 1 24); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -KILL "$pid" || true ;; esac; done
+            npx playwright install --with-deps chromium & racine=$!
+            for seconde in $(seq 1 600); do kill -0 "$racine" 2>/dev/null || break; sleep 1; done
+            if ! kill -0 "$racine" 2>/dev/null; then
+              wait "$racine" && exit 0
+              echo "::warning::Installation de Chromium en échec (essai $essai sur 3) : nouvel essai."
+              continue
+            fi
+            echo "::warning::Installation de Chromium interrompue après 10 min (essai $essai sur 3) : nouvel essai."
+            # (/proc plutôt que kill -0 : apt-get tourne en root, kill -0 échouerait sur lui.) Seul l'arbre de CET essai est arrêté (npx, sudo, apt-get, dpkg qu'il a lancés) : un apt-get étranger,
+            # même lancé pendant l'essai, n'est jamais visé (22.12, #908 : l'apt-get de l'essai gardait le verrou).
+            arbre="$racine $(descendants "$racine" | tr '\n' ' ')"
+            # shellcheck disable=SC2086
+            sudo kill -TERM $arbre 2> /dev/null || true
+            for attente in $(seq 1 24); do
+              vivants=""; for pid in $arbre; do [ -e "/proc/$pid" ] && vivants="$vivants $pid"; done
+              [ -z "$vivants" ] && break; sleep 5
+            done
+            # shellcheck disable=SC2086
+            [ -n "$vivants" ] && sudo kill -KILL $vivants 2> /dev/null || true
+            wait "$racine" 2>/dev/null || true
             sudo dpkg --configure -a || true
           done
           exit 1
@@ -533,25 +553,45 @@ jobs:
           # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
           # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
           # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
-          manque() { find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x -exec ldd {} + 2>/dev/null | grep -q "not found"; }
+          # Contrôle fermé par défaut : aucun binaire trouvé (cache ailleurs, nom changé) = paquets apt installés.
+          complet() {
+            local bins
+            bins=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x 2>/dev/null)
+            [ -n "$bins" ] || return 1
+            ! printf '%s\n' "$bins" | xargs -d '\n' ldd 2>/dev/null | grep -q "not found"
+          }
           for essai in 1 2 3; do
             if timeout 300 npx playwright install chromium; then
-              manque || { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
-              echo "::warning::Bibliothèques manquantes pour Chromium : installation des paquets système."
+              complet && { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Chromium introuvable ou bibliothèques manquantes : installation des paquets système."
               break
             fi
             echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
           done
+          # Descendants d'un processus, relevés avant tout arrêt (après, sudo et apt-get seraient rattachés à init).
+          # On suit les parents et non la session : sudo (use_pty) ouvre sa propre session pour apt-get.
+          descendants() { local p; for p in $(pgrep -P "$1"); do echo "$p"; descendants "$p"; done; }
           for essai in 1 2 3; do
-            avant=" $(pgrep -x apt-get | tr '\n' ' ') "
-            timeout 600 npx playwright install --with-deps chromium && exit 0
-            echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : l'apt-get lancé par CET essai (absent avant lui) continuerait de télécharger et
-            # garderait le verrou dpkg (22.12, #908). On l'arrête, lui seul ; un dpkg en train d'écrire finit (2 min au
-            # plus), puis dpkg est réparé avant l'essai suivant.
-            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -TERM "$pid" || true ;; esac; done
-            for attente in $(seq 1 24); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            for pid in $(pgrep -x apt-get); do case "$avant" in *" $pid "*) ;; *) sudo kill -KILL "$pid" || true ;; esac; done
+            npx playwright install --with-deps chromium & racine=$!
+            for seconde in $(seq 1 600); do kill -0 "$racine" 2>/dev/null || break; sleep 1; done
+            if ! kill -0 "$racine" 2>/dev/null; then
+              wait "$racine" && exit 0
+              echo "::warning::Installation de Chromium en échec (essai $essai sur 3) : nouvel essai."
+              continue
+            fi
+            echo "::warning::Installation de Chromium interrompue après 10 min (essai $essai sur 3) : nouvel essai."
+            # (/proc plutôt que kill -0 : apt-get tourne en root, kill -0 échouerait sur lui.) Seul l'arbre de CET essai est arrêté (npx, sudo, apt-get, dpkg qu'il a lancés) : un apt-get étranger,
+            # même lancé pendant l'essai, n'est jamais visé (22.12, #908 : l'apt-get de l'essai gardait le verrou).
+            arbre="$racine $(descendants "$racine" | tr '\n' ' ')"
+            # shellcheck disable=SC2086
+            sudo kill -TERM $arbre 2> /dev/null || true
+            for attente in $(seq 1 24); do
+              vivants=""; for pid in $arbre; do [ -e "/proc/$pid" ] && vivants="$vivants $pid"; done
+              [ -z "$vivants" ] && break; sleep 5
+            done
+            # shellcheck disable=SC2086
+            [ -n "$vivants" ] && sudo kill -KILL $vivants 2> /dev/null || true
+            wait "$racine" 2>/dev/null || true
             sudo dpkg --configure -a || true
           done
           exit 1
