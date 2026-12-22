@@ -77,7 +77,7 @@ OWNER_UID=$(id -u)
 # sans les scénarios de E2E_HORS ni ceux qui lisent les courriels (lib-invitations, MAILPIT, API_LOG). Une recette
 # ajoutée à la CI entre donc d'elle-même dans la recette complète, sans changer ce script (tests/run.sh vérifie l'égalité
 # avec la référence calculée en Python).
-E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e studio-exemple-p118 extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies planche-site-dispersion atelier-sous-sections"
+E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e studio-exemple-p118 studio-exemple-p118-dalles extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies planche-site-dispersion atelier-sous-sections"
 e2e_defaut() {
   local ci=$SRC/.github/workflows/ci.yml s
   [ -f "$ci" ] || die "liste e2e : $ci absent"

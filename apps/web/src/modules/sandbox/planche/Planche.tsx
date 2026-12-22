@@ -1033,14 +1033,14 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { avecPositionDe,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, cleZeroSession, estInvite, positionPartagee, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, positionPartagee, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -2701,9 +2701,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null) => {
       if (readOnly) return false;
       try {
-        const r = fn(histRef.current.present.modele, dansRef.current);
+        const avant = histRef.current.present.modele;
+        let r = fn(avant, dansRef.current);
         if (!r) return false;
-        const change = r.modele !== histRef.current.present.modele;
+        // Le point de base et l'Emplacement sont ceux de l'hôte : l'opération d'un invité (import, fiche de calage…) garde
+        // le reste, jamais une autre position. Le serveur refuse la même chose.
+        if (r.modele !== avant && estInvite(sessionUiRef.current) && !memePositionPartagee(avant, r.modele)) {
+          const garde = avecPositionDe(avant, r.modele);
+          r = { ...r, modele: differencePlanche(avant, garde) ? garde : avant, message: `${r.message ? `${r.message} ` : ""}${t("planche.session.position.hote")}` };
+        }
+        const change = r.modele !== avant;
         if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -7294,7 +7301,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const M = dans !== undefined ? matriceMonde(hist.present.modele, dans) : null;
     return nordDepuisArete(M ? appliquerMatrice(M, p) : p, M ? appliquerMatrice(M, q) : q, emplacement?.nord ?? 0);
   };
-  const disponibiliteCommandeEmplacement = (id: IdCommandeEmplacement) => disponibiliteEmplacement(id, { arete: id === "nord-arete" && nordDeLaSelection() !== null, position: emplacement !== null, lecture: readOnly });
+  /** En session, le point de base et l'Emplacement d'un invité sont ceux de l'hôte (le serveur le vérifie aussi). */
+  const positionFigee = readOnly || estInvite(sessionUi);
+  const disponibiliteCommandeEmplacement = (id: IdCommandeEmplacement) => disponibiliteEmplacement(id, { arete: id === "nord-arete" && nordDeLaSelection() !== null, position: emplacement !== null, lecture: positionFigee });
   const executerEmplacement = (id: IdCommandeEmplacement) => {
     if (!disponibiliteCommandeEmplacement(id).disponible) return;
     if (id === "emplacement") {
@@ -8528,7 +8537,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = appliquerFiche(hist.present.modele, ficheRecue.fiche);
       if (!r.ok) return setErreurFond(t(`planche.fonds.erreur.${r.erreur}`));
       const fige = sessionUiRef.current ? systemeVerticalFige(hist.present.modele, r.modele) : null;
-      const message = t("planche.fonds.note.fiche-appliquee", { pdb: t(r.pointDeBase ? "planche.fonds.note.pdb-repris" : "planche.fonds.note.pdb-inchange"), niveaux: String(r.niveauxAjoutes) }) + (fige?.ecarte ? ` ${t("planche.l5.zero.session.systeme-ecarte")}` : "");
+      const invite = estInvite(sessionUiRef.current);
+      const message = t("planche.fonds.note.fiche-appliquee", { pdb: t(r.pointDeBase && !invite ? "planche.fonds.note.pdb-repris" : "planche.fonds.note.pdb-inchange"), niveaux: String(r.niveauxAjoutes) }) + (fige?.ecarte ? ` ${t("planche.l5.zero.session.systeme-ecarte")}` : "");
       operer(t("planche.fonds.appliquer-fiche"), () => ({ modele: fige?.modele ?? r.modele, message }));
       setFicheRecue(null);
       setErreurFond(null);
@@ -12949,7 +12959,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurImportIfc(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
     }
     const l = luIfc.lecture;
-    const choix = { ...choixImportIfc, georef: choixImportIfc.georef && !histRef.current.present.modele.annotations?.reglages?.pointDeBase };
+    const choix = { ...choixImportIfc, georef: choixImportIfc.georef && !estInvite(sessionUiRef.current) && !histRef.current.present.modele.annotations?.reglages?.pointDeBase };
     let resultat: ReturnType<typeof importerIfcStructure> | null = null;
     let ecarteZero = "";
     operer(t("planche.ifc.import.nom"), (m) => {
@@ -16200,7 +16210,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
 
   /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
-  const poserDessinSession = (modele: Modele, nouvelles: readonly OperationSession[]) => {
+  const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[]) => {
+    // Adresse, parcelle, lieu et données qui situent le terrain ne passent pas par la session : elles restent d'ici.
+    const modele = rendreReserve(transmis, histRef.current.present.modele);
     const moi = sessionUiRef.current?.moi;
     for (const o of nouvelles) {
       if (o.auteurId === moi) continue;
@@ -16375,7 +16387,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     suiviSessionRef.current?.arreter();
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
-    setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale, zero });
+    setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: r.valeur.moi ?? null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale, zero });
     setReservationsSession(lireReservations(r.valeur.reservations));
     canalSessionRef.current?.quitter();
     const canal = new CanalDessin((m) => recevoirCanalRef.current(m), (e) => {
@@ -16647,7 +16659,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const nom = nomAffiche(plancheDe(indexRef.current));
       const zero = zeroCourant();
-      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: { altitude: zero.altitudeRef, systemeVertical: zero.altitudeQualite?.systemeVertical ?? "", statut: zero.altitudeQualite?.statut ?? null } });
+      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
       if (await entrerSession(projet, r.valeur.session.id, false)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
@@ -19271,12 +19283,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauPlanDecoupe decoupes={decoupes} lignes={lignesPanneaux} nomMatiere={nomMatiereDecoupe} reglages={reglagesDecoupe} onReglages={setReglagesDecoupe} portee={reglagesDebit.portee} onPortee={(p) => setReglagesDebit({ ...reglagesDebit, portee: p })} executer={executerDecoupe} disponibilite={disponibiliteCommandeDecoupe} />
             )}
             {panneau === "emplacement" && (
-              <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
+              <PanneauEmplacement emplacement={emplacement} lecture={positionFigee} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
                 zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
-                systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
+                systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={positionFigee} onSysteme={poserSysteme} />} />
             )}
-            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
+            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={positionFigee} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
             {panneau === "niveaux" && (
               <PanneauNiveaux
                 niveaux={niveaux}

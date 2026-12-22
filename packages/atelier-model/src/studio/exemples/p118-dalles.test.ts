@@ -177,6 +177,9 @@ describe("LOD-S2 · refus d'une dalle : identifiant, motif, trace lisible", () =
     const motif = (over: Brut) => niveau(dalle(over)).rapport.absents.find((x) => x.famille === "paths · floor-slab · thickness")!.raison;
     expect(motif({})).toMatch(/elle diffère de la hauteur dessinée/);
     for (const o of [{ thickness: 0.25 }, { height: undefined }]) expect(motif(o)).not.toMatch(/diffère/);
+    // Sans hauteur, aucune hauteur n'est reprise : le motif le dit, sans contredire « en plan seul ».
+    expect(motif({ height: undefined })).toContain("dessinée en plan seul");
+    expect(motif({ height: undefined })).not.toContain("seule est reprise");
     expect(niveau(dalle({ cadSolid: true })).rapport.absents).toContainEqual(expect.objectContaining({ famille: "paths · floor-slab · cadSolid", raison: expect.stringMatching(/non lu/) }));
   });
 

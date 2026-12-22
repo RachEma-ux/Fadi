@@ -4,8 +4,8 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, reporterOperation, v3, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
-import { ApiSessionsDessin, SuiviSession, couleursParticipants, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
+import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, v3, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
 const json = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -136,6 +136,39 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     // Une opération nouvelle efface ce qu'on pouvait rétablir.
     expect(operationARetablirSession([...apres, o(6, "moi")], "moi")).toBeNull();
     expect(operationAAnnulerSession([o(1, "lea")], "moi")).toBeNull();
+  });
+
+  it("ce que l'hôte garde pour lui ne part ni à l'ouverture ni avec une opération", async () => {
+    const fiche = (m: Modele, client: string, adresse: string) => modifierAnnotations(m, (a) => { a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), ficheProjet: { maitreOuvrage: client, adresse } }; }).modele;
+    const corps: string[] = [];
+    const ouverture = new ApiSessionsDessin(async (_a, init) => { corps.push(String(init?.body)); return new Response("{}", { status: 201 }); });
+    const avant = fiche(modeleVide(), "Client", "ADRESSE-1");
+    await ouverture.ouvrir("p1", { plancheId: "a", nom: "A", modele: avant, requestId: "r", zero: zeroAEnvoyer(null, null) });
+    expect(corps[0]).toContain("Client");
+    expect(corps[0]).not.toContain("ADRESSE");
+
+    const base = json(modelePartage(avant)), s = serveur(base), { sv, refus } = suivi(base, s);
+    sv.operer("Adresse", avant, fiche(avant, "Client", "ADRESSE-2")); // rien à transmettre : aucune opération
+    sv.operer("Fiche", avant, fiche(avant, "Autre", "ADRESSE-2"));
+    await attendre(() => sv.enAttente === 0 && s.ops.length > 0);
+    expect(refus).toEqual([]);
+    expect(s.ops.map((o) => o.libelle)).toEqual(["Fiche"]);
+    expect(JSON.stringify(s.ops)).toContain("Autre");
+    expect(JSON.stringify(s.ops)).not.toContain("ADRESSE");
+  });
+
+  it("un compte pas encore connu n'est pas pris pour l'hôte", () => {
+    const session = { hoteId: "hote" } as Parameters<typeof estInvite>[0] extends infer S ? NonNullable<S> extends { session: infer F } ? F : never : never;
+    expect(estInvite(null)).toBe(false);
+    expect(estInvite({ moi: null, session })).toBe(true);
+    expect(estInvite({ moi: "lea", session })).toBe(true);
+    expect(estInvite({ moi: "hote", session })).toBe(false);
+  });
+
+  it("±0,00 envoyé : sans altitude, ni système ni statut (le serveur refuserait l'ouverture)", () => {
+    expect(zeroAEnvoyer(null, { systemeVertical: "", statut: "estimee" })).toEqual({ altitude: null, systemeVertical: "", statut: null });
+    expect(zeroAEnvoyer(0, { systemeVertical: "NGM", statut: "estimee" })).toEqual({ altitude: 0, systemeVertical: "NGM", statut: "estimee" });
+    expect(zeroAEnvoyer(4, undefined)).toEqual({ altitude: 4, systemeVertical: "", statut: null });
   });
 
   it("couleurs : une par autre participant, la sienne exclue, stables dans l'ordre de la liste", () => {

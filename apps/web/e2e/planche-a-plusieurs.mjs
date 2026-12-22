@@ -189,6 +189,19 @@ for (const [q, nom] of [[hote, "hote"], [lea, "invitee"]]) {
   check(`session : contrôle avant export géoréférencé (${nom})`, c.constats.includes("georef-declare"), JSON.stringify(c));
 }
 check("l'hôte et l'invitée exporteraient le même géoréférencement", georefs[0] === georefs[1] && georefs[0].includes("EGM2008"), georefs.join(" | "));
+// La position est celle de l'hôte : champs en lecture seule chez l'invitée, et refus du serveur si la route est appelée.
+await ouvrirEmplacement(lea);
+check("chez l'invitée, le point de base se lit sans se modifier ni se retirer", (await lea.page.locator("[data-planche-point-de-base-champ='e']").isDisabled()) && !(await lea.page.locator("[data-planche-point-de-base-retirer]:enabled").count()));
+await lea.page.locator("[data-planche-panneau-icone='niveaux']").click();
+const adresseSessions = `/projects/${pid}/sessions-dessin`;
+const idSession = (await lea.appel("GET", adresseSessions)).body.sessions[0].id;
+const reglagesHote = await hote.page.evaluate(() => window.fadiPlanche.modele().annotations.reglages);
+const { pointDeBase: pointHote, ...sansPoint } = reglagesHote;
+for (const [quoi, reglages] of [["modifier", { ...reglagesHote, pointDeBase: { ...pointHote, e: 1 } }], ["retirer", sansPoint], ["poser un Emplacement", { ...reglagesHote, emplacement: { latitude: 1, longitude: 1, nord: 0 } }]]) {
+  const r = await lea.appel("POST", `${adresseSessions}/${idSession}/operations`, { baseSeq: 0, delta: { annotations: { reglages } }, libelle: "Position", requestId: `recette-position-${quoi.slice(0, 6)}` });
+  check(`serveur : une invitée ne peut pas ${quoi} (position de l'hôte)`, r.status === 403 && r.body?.error === "position_hote", `${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
+}
+check("après ces refus, aucune opération n'est enregistrée", (await lea.appel("GET", `${adresseSessions}/${idSession}`)).body.operations.length === 0);
 await commandeSession(hote);
 await lea.page.locator("[data-planche-panneau-icone='niveaux']").click();
 await lea.page.keyboard.press("Escape");
@@ -282,6 +295,19 @@ check("±0,00 non déclaré chez l'hôte : « Non évalué » chez l'invitée, j
 const sansPosition = await controleIfc(lea, "position-non-transmise");
 check("contrôle avant export : non géoréférencé, position non transmise", sansPosition.constats.includes("position-non-transmise") && sansPosition.georef.includes("n’est pas transmise aux invités"), JSON.stringify(sansPosition));
 await lea.page.locator("[data-planche-ifc]").screenshot({ path: `${OUT}/export-invitee-sans-position.png` });
+
+// --- Ce que l'hôte garde pour lui : jamais rendu à une invitée, quel que soit le client --------------------------------
+const reserve = await hote.page.evaluate(() => {
+  const m = structuredClone(window.fadiPlanche.modele()), r = m.annotations.reglages;
+  m.annotations.reglages = { ...r, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN", parcelle: "PARCELLE-TEMOIN" }, emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" }, donneesExtensions: { tierce: { note: "EXTENSION-TEMOIN" } } };
+  return m;
+});
+const adresseReserve = await hote.appel("POST", adresseSessions, { plancheId: "recette-reserve", nom: "Réserve", modele: reserve, requestId: "recette-reserve" });
+const urlReserve = `${adresseSessions}/${adresseReserve.body?.session?.id}`;
+await hote.appel("POST", `${urlReserve}/participants`, { userId: optionLea });
+await hote.appel("POST", `${urlReserve}/operations`, { baseSeq: 0, delta: { annotations: { reglages: { ...reserve.annotations.reglages, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN-2" } } } }, libelle: "Fiche", requestId: "recette-reserve-op" });
+const vuReserve = await lea.appel("GET", urlReserve), texteReserve = JSON.stringify(vuReserve.body);
+check("serveur : adresse, parcelle, lieu et données d'extension ne sont jamais rendus à une invitée", vuReserve.status === 200 && vuReserve.body.operations.length === 1 && texteReserve.includes("Client visible") && !texteReserve.includes("-TEMOIN"), `${adresseReserve.status} ${vuReserve.status} ${(texteReserve.match(/[A-Z]+-TEMOIN/g) ?? []).join(" ")}`);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

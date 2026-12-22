@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { empreintePlanche,lireModelePlanche,simulerPropositionAgent,type Modele } from "@parcours/sandbox-planche-model";
+import { empreintePlanche,lireModelePlanche,modelePartage,simulerPropositionAgent,type Modele } from "@parcours/sandbox-planche-model";
 import { propositionsAgents } from "./sandbox-agents.js";
 
 import { z } from "zod";
@@ -24,9 +24,10 @@ export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"que
     [d.compte,d.planche,d.jeton]);
   const b=q.rows[0];if(!b||!r.courante())return {ok:false,motif:"indisponible"};
   const source=lireModelePlanche(b.modele);
-  const courant=modele??source;
-  if(!source||!courant||(d.incarnation!==undefined&&b.incarnation!==d.incarnation)||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base||empreintePlanche(courant)!==d.base)return {ok:false,motif:"perimee"};
-  const a=simulerPropositionAgent(courant,b.version,d.demande);
+  // En session, le dessin transmis n'a pas ce que l'hôte garde pour lui (adresse, parcelle…) : il est comparé sans, et la
+  // proposition s'applique à la Planche enregistrée de l'hôte, celle dont l'empreinte a été examinée.
+  if(!source||(modele&&empreintePlanche(modelePartage(modele))!==empreintePlanche(modelePartage(source)))||(d.incarnation!==undefined&&b.incarnation!==d.incarnation)||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base)return {ok:false,motif:"perimee"};
+  const a=simulerPropositionAgent(source,b.version,d.demande);
   if(!a.ok)return {ok:false,motif:a.raison==="portee"?"portee":"perimee"};
   if(d.demande.script!==undefined){
     // Ce résultat est un contrôle d'identité, pas une attestation : le serveur garde son propre modèle recalculé.

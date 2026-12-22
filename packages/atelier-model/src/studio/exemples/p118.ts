@@ -789,8 +789,10 @@ const metres = (v: number) => `${String(v).replace(".", ",")} m`;
 function raisonEpaisseurDalle(dalles: readonly Brut[]): string {
   const valeurs = (cle: string) => [...new Set(dalles.map((d) => nombre(d[cle])).filter((v): v is number => v !== null))].sort((a, b) => a - b).map(metres).join(", ");
   const h = valeurs("height");
+  // Sans hauteur, rien n'est repris de la hauteur : la dalle reste en plan seul.
+  if (!h) return `épaisseur déclarée ${valeurs("thickness") || "illisible"} non reprise : height absente, dalle dessinée en plan seul, sans épaisseur de représentation ; l'épaisseur structurelle (BET) reste non évaluée`;
   const differe = dalles.some((d) => nombre(d["thickness"]) !== null && nombre(d["height"]) !== null && nombre(d["thickness"]) !== nombre(d["height"]));
-  return `épaisseur déclarée ${valeurs("thickness") || "illisible"} non reprise : ${differe ? "elle diffère de la hauteur dessinée" : "seule est reprise la hauteur dessinée"} (height${h ? ` = ${h}` : " absente"})${differe ? ", seule reprise" : ""}, comme épaisseur de représentation ; l'épaisseur structurelle (BET) reste non évaluée`;
+  return `épaisseur déclarée ${valeurs("thickness") || "illisible"} non reprise : ${differe ? "elle diffère de la hauteur dessinée" : "seule est reprise la hauteur dessinée"} (height = ${h})${differe ? ", seule reprise" : ""}, comme épaisseur de représentation ; l'épaisseur structurelle (BET) reste non évaluée`;
 }
 
 /** Motif de refus d'un niveau entier de `floorDesign.levels`, ou null s'il est convertible. */
