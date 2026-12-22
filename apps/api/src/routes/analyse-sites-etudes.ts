@@ -21,6 +21,7 @@ import {
   scellerComparaisonStudio05,
   type SceauComparaisonStudio05,
 } from "../lib/studio05-comparaison.js";
+import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -35,6 +36,7 @@ studio05Router.use(requireAuth);
 // ASP-L11 : reçus de scénarios Sandbox et Dessin d’une révision enregistrée (/:id/scenarios).
 studio05Router.use(scenariosEtudesStudio05);
 
+const autoriteVariantes = autoriteVariantesStudio05();
 const schemaRevisionComparaison = "studio05-revision-comparaison/1";
 const configuration = z.custom<ConfigurationStudio05>(value => {
   try {
@@ -221,7 +223,7 @@ async function ecrireRevision(
     schemaBrouillon: contenu.configuration.schema,
     comparaison: await scellerComparaisonStudio05(ex, utilisateur, {
       etudeId: id, revision, configuration: contenu.configuration, sources: contenu.sources,
-    }, intention),
+    }, intention, autoriteVariantes),
   };
   await ex.query(
     `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
@@ -380,7 +382,7 @@ async function lireEtude(
     }
     const projectionComparaison = stockee.comparaison === null
       ? {}
-      : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage) };
+      : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
     // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
     const configurationLue = usage === "export" && configuration.contexteSite
       ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }

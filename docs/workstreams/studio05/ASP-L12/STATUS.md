@@ -22,8 +22,9 @@ Limites : ni les variantes ni les contraintes ne se définissent encore dans l�
 
 - **Étape 1, emprise couverte (0129).** L’administrateur GeoData déclare, à la publication, la zone que la source renseigne et ce qui la fonde. Rien par défaut.
 - **Étape 2, mesure par variante (0130).** `POST /studio05/api/studies/:id/versions/:revision/mesures-variantes` reçoit les seules entrées : zone d’étude de la révision courante, variante (zone GeoData du compte), version exacte de couche. Le serveur mesure la part de la variante couverte par la couche (`emprise-couche-sur-variante`, révision 1) et écrit une ligne figée. La couverture est la part de la zone d’étude comprise dans l’emprise déclarée, ou nulle. Une variante qui sort de la zone d’étude est refusée. Aucune représentation n’est créée : ce résultat ne se cite pas dans un récit.
+- **Étape 3, autorité (sans migration).** À l’enregistrement d’une révision, `studio05-autorite-variantes.ts` cherche la mesure enregistrée de chaque variante, la recalcule, puis la scelle avec sa zone d’étude, sa version de couche, sa période et son emprise. Un critère sans mesure, une variante révisée ou supprimée, une valeur non reproduite ou une source qui ne renseigne pas toute la zone d’étude reste « Non évalué » avec son motif. Une comparaison scellée reste lisible après la révision d’une zone ; elle est occultée si un droit manque.
+- `METHODES_ADMISES` est vide : aucune mesure ne départage encore de variantes dans l’application. L’admission ajoute une ligne à cette liste, avec sa décision.
 - Le contexte de site n’admet qu’une zone par rôle. Les variantes sont donc portées par l’intention de comparaison, avec l’identifiant et la révision de leur zone.
-- La méthode n’est pas encore admise : une décision écrite suivra la relecture et les essais sur des formes connues.
 
 ## Preuves
 

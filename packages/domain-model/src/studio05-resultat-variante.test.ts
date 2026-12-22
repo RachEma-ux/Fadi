@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mesureDuResultat, resultatDepuisRatio } from "./studio05-resultat.js";
 import {
-  EntreesRatioVarianteSchema, entreesVarianteCanoniques, mesureDeVariante, METHODE_RATIO_VARIANTE, resultatDepuisRatioVariante,
+  choixDeVariante, coucheDuCritere, definitionDeCritere, EntreesRatioVarianteSchema, entreesVarianteCanoniques, mesureDeVariante, METHODE_RATIO_VARIANTE, resultatDepuisRatioVariante,
 } from "./studio05-resultat-variante.js";
 
 const empreinte = "a".repeat(64);
@@ -39,6 +39,15 @@ describe("résultat mesuré sur une variante", () => {
   it("refuse une mesure incohérente ou une couverture hors de 0 à 1", () => {
     expect(() => resultatDepuisRatioVariante({ ...demande, mesure: { ...mesure, pourcentage: 70 } })).toThrow(/cohérente/);
     expect(() => resultatDepuisRatioVariante({ ...demande, mesure: { ...mesure, couverture: 1.01 } })).toThrow();
+  });
+
+  it("relie une variante et un critère à des révisions exactes", () => {
+    expect(choixDeVariante(entrees.variante)).toEqual({ scenario: { id: "va", revision: "3" }, definition: { id: "va", revision: "3" } });
+    const definition = definitionDeCritere(entrees.couche);
+    expect(definition).toEqual({ id: "emprise-couche-sur-variante/1:c1", revision: empreinte });
+    expect(coucheDuCritere(definition)).toEqual({ id: "c1", empreinte });
+    for (const autre of [{ id: "emprise-couche-sur-perimetre/1:c1", revision: empreinte }, { ...definition, revision: "x" },
+      { id: "emprise-couche-sur-variante/1:", revision: empreinte }]) expect(coucheDuCritere(autre)).toBeNull();
   });
 
   it("ne confond pas les deux méthodes", () => {

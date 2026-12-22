@@ -64,3 +64,25 @@ export function mesureDeVariante(resultat: ResultatEtude): MesureRatioVariante |
   });
   return lue.success ? lue.data : null;
 }
+
+const methodeCanonique = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}`;
+
+/** Une variante est une zone GeoData à sa révision : la même référence la désigne et la définit. */
+export function choixDeVariante({ id, revision }: EntreesRatioVariante["variante"]) {
+  const reference = { id, revision: String(revision) };
+  return { scenario: reference, definition: reference };
+}
+
+/** Relie un critère à la mesure d'une couche exacte. La couche fixe sa version, l'empreinte fixe son contenu. */
+export function definitionDeCritere({ id, empreinte }: Pick<EntreesRatioVariante["couche"], "id" | "empreinte">): RevisionEtude {
+  return { id: `${methodeCanonique}:${id}`, revision: empreinte };
+}
+
+/** Couche désignée par la définition d'un critère, ou `null` si elle relève d'une autre méthode. */
+export function coucheDuCritere(definition: RevisionEtude): Pick<EntreesRatioVariante["couche"], "id" | "empreinte"> | null {
+  const prefixe = `${methodeCanonique}:`;
+  if (!definition.id.startsWith(prefixe)) return null;
+  const lue = couche.pick({ id: true, empreinte: true })
+    .safeParse({ id: definition.id.slice(prefixe.length), empreinte: definition.revision });
+  return lue.success ? lue.data : null;
+}

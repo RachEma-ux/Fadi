@@ -12,5 +12,5 @@ export async function calculerRatioVariante(ex: Executeur, utilisateur: string, 
   const [aires] = await requete<AiresVariante>(sqlRatioVariante,
     [entrees.espaceId, perimetre.id, perimetre.revision, variante.id, variante.revision, couche.id], ex);
   if (!aires) return { statut: 404 } as const;
-  return { statut: 200, mesure: qualifierRatioVariante(aires) } as const;
+  return { statut: 200, mesure: qualifierRatioVariante(aires), couche: entrees.couche } as const;
 }

@@ -136,7 +136,7 @@ export async function scellerComparaisonStudio05(
   autorite?: AutoriteComparaisonStudio05,
 ): Promise<SceauComparaisonStudio05> {
   const saisie = IntentionComparaisonSchema.parse(intention);
-  // Aucun producteur qualifié de Studio 05 n'est raccordé sur cette base.
+  // Sans autorité raccordée, aucune preuve : les variantes restent « non évaluées ».
   const capture = autorite ? PreuvesComparaisonSchema.parse(await autorite.capturer(ex, utilisateur, contexte, saisie)) : [];
   if (!preuvesDansIntention(saisie, capture)) throw new Error("Preuves hors intention de comparaison Studio 05.");
   const preuves: PreuvesComparaison = [];
