@@ -30,15 +30,11 @@ export const BORNES_EXTENSION = {
   delaiCommandeMs: 5000,
   delaiEvenementMs: 1000,
   /**
-   * Plafond en temps réel d'un appel, en nombre de délais : 10 s pour un événement, 50 s pour une commande. Le délai ne
-   * compte que l'extension ; le plafond arrête celle qui occupe la Planche par ses demandes. `docs/planche/extensions-limites.md`.
+   * Plafond d'occupation, tous appels confondus : temps de travail que l'extension peut prendre à la page sur une fenêtre
+   * glissante. Au-delà, elle est arrêtée jusqu'à ce que la personne la relance. `docs/planche/extensions-limites.md`.
    */
-  plafondDelais: 10,
-  /**
-   * Plafond par extension, tous appels confondus : elle ne prend pas à la Planche plus du plafond d'un événement (10 s)
-   * sur une fenêtre glissante de ce nombre de plafonds (20 s).
-   */
-  fenetrePlafond: 2,
+  plafondOccupationMs: 36_000,
+  fenetreOccupationMs: 40_000,
   commandes: 40,
   outils: 20,
   panneaux: 10,
