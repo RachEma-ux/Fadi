@@ -124,10 +124,11 @@ export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const resume = poids ? t("planche.serveur.refus.resume.taille", poids) : t("planche.serveur.refus.resume");
   return (
     <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={poids ? "taille" : op?.motif ?? "champ"}>
-      <p className="planche-serveur-resume">
+      <button type="button" className="planche-serveur-resume" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>
+        <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>
         <span>{resume}</span>
-        <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>{t("planche.serveur.refus.details")}</button>
-      </p>
+      </button>
       {details && (
         <div className="planche-serveur-explication" tabIndex={0} role="region" aria-label={t("planche.serveur.refus.details")}>
           <p>{texte}</p>
