@@ -135,6 +135,8 @@ interface AppelEnCours {
   readonly id: number | "demarrage";
   readonly sorte: "demande" | "evenement" | "demarrage";
   readonly clore: (i: IssueAppelExtension | DemarrageRendu) => void;
+  /** Compte au plafond commun : tout ce qui peut se répéter sans la personne (événement, minuterie, action d'un panneau). */
+  readonly commun: boolean;
   readonly echeance: boolean;
   readonly suspendre: (attente?: boolean) => void;
   /** Fin d'une attente : le délai reste suspendu, le temps réel recourt. */
@@ -163,7 +165,8 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   let w: WorkerExtension | null = null;
   /**
    * Plafond par extension, tous appels confondus : le temps qu'elle prend à la Planche sur une fenêtre glissante. Une
-   * commande a son propre plafond et n'y compte pas, sauf pendant qu'elle attend (fenêtre ouverte, schéma, module).
+   * commande ou un geste d'outil, lancé par la personne, a son propre plafond et n'y compte pas, sauf pendant qu'il
+   * attend (fenêtre ouverte, schéma, module). L'action d'un panneau y compte : la page peut la relancer seule.
    */
   const plafondFenetre = delais.evenement * BORNES_EXTENSION.plafondDelais;
   const dureeCase = (plafondFenetre * BORNES_EXTENSION.fenetrePlafond) / CASES_FENETRE;
@@ -175,7 +178,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     dernier = maintenant();
   };
   const compter = (ms: number) => {
-    if (enCours && enCours.sorte !== "evenement" && !enCours.attend()) return;
+    if (enCours && !enCours.commun && !enCours.attend()) return;
     const rang = Math.floor(maintenant() / dureeCase);
     const derniere = cases[cases.length - 1];
     if (derniere?.rang === rang) derniere.ms += ms;
@@ -487,7 +490,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   };
 
   /** Attend une issue du Worker, bornée par `delai` ; au dépassement ou à la panne, l'espace isolé est arrêté. */
-  const attendre = <T extends IssueAppelExtension | DemarrageRendu>(id: number | "demarrage", sorte: "demande" | "evenement" | "demarrage", delai: number, envoyer: () => void, echeance = false): Promise<T | IssueAppelExtension> =>
+  const attendre = <T extends IssueAppelExtension | DemarrageRendu>(id: number | "demarrage", sorte: "demande" | "evenement" | "demarrage", delai: number, envoyer: () => void, nom = ""): Promise<T | IssueAppelExtension> =>
     new Promise((resolve) => {
       let fini = false;
       const clore = (i: T | IssueAppelExtension) => {
@@ -550,7 +553,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         minuterie = armer();
       };
       dernier = maintenant();
-      enCours = { id, sorte, echeance, clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, finirAttente, attend, reprendre, epuise, depasser };
+      enCours = { id, sorte, commun: sorte === "evenement" || nom.startsWith("panneau."), echeance: nom === "minuterie.echeance", clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, finirAttente, attend, reprendre, epuise, depasser };
       try {
         envoyer();
       } catch {
@@ -592,7 +595,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       // l'utilisateur ; l'échéance d'une minuterie, qui arrive plus tard, fait son propre pas.
       services?.debutAppel(libelle, { discrete: sorte === "evenement" && nom !== "minuterie.echeance", marque });
       marqueEnCours = marque;
-      const issue = await attendre<IssueAppelExtension>(id, sorte, delaiMs ?? delais[sorte], () => w!.postMessage(sorte === "demande" ? demandeProtocole(id, nom, donnees) : evenementProtocole(id, nom, donnees)), nom === "minuterie.echeance");
+      const issue = await attendre<IssueAppelExtension>(id, sorte, delaiMs ?? delais[sorte], () => w!.postMessage(sorte === "demande" ? demandeProtocole(id, nom, donnees) : evenementProtocole(id, nom, donnees)), nom);
       // Fin de l'appel : l'opération automatique est validée s'il a réussi, toute opération est abandonnée sinon.
       marqueEnCours = undefined;
       if (services && !services.finAppel(issue.genre === "fini")) return { genre: "erreur", nom: "operation_refusee", detail: "le dessin a changé pendant la commande" };

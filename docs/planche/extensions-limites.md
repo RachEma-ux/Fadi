@@ -26,7 +26,7 @@ cours. Le calcul géométrique lui-même compte. Au-delà, la demande suivante a
 ## Plafond de l'extension
 
 Tous appels confondus, une extension ne prend pas à la Planche plus de 10 s sur 20 s glissantes. Comptent : les
-événements, les minuteries, les messages envoyés hors de tout appel (`planche.afficher` compris) et les demandes servies
+événements, les minuteries, les actions d'un panneau (la page peut les relancer seule), les messages envoyés hors de tout appel (`planche.afficher` compris) et les demandes servies
 pendant qu'une commande attend (fenêtre ouverte, schéma en cours). Le temps que la personne prend pour répondre ne compte
 pas, ni le travail d'une commande ou d'un geste d'outil, qui a son propre plafond.
 
