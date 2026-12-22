@@ -4,6 +4,7 @@
  * catalogues sourcés. Réducteurs purs, mêmes dans le navigateur et sur le serveur. Une ontologie n'importe jamais une
  * autre ontologie directement : tout passe par le modèle typé (`modele.ts`, `objets.ts`).
  */
+import { objetsSuivis } from "../../suivis.js";
 import type { Definition, ModeleAtelier, Occurrence, OccurrenceQuelconque, ParamsLiaison, ParamsPieceMecanique, Pose3 } from "../../modele.js";
 import { CLASSES, LIBELLES_ONTOLOGIE, ONTOLOGIES_ACTIVABLES, estClasse, estOntologie, ontologiesActives, type Ontologie } from "../../ontologie.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
@@ -373,8 +374,7 @@ function rattacherPieces(etat: ModeleAtelier, assemblageId: string, pieces: read
  */
 export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
   let effets = effetsVides();
-  for (const a of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (!estAssemblage(a)) continue;
+  for (const a of objetsSuivis(etat.objets).assemblages) {
     const prec = avant.objets[a.id];
     if (!prec || !estAssemblage(prec)) continue;
     const q = prec.params, r = a.params;
@@ -384,8 +384,7 @@ export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx
     effets = fusionnerEffets(effets, rp.effets);
   }
   let problemes = etat.problemes;
-  for (const l of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (!estLiaison(l)) continue;
+  for (const l of objetsSuivis(etat.objets).liaisons) {
     const a = etat.objets[l.params.a], b = etat.objets[l.params.b];
     const anciens = Object.entries(problemes).filter(([, pb]) => pb.objetId === l.id && pb.type === "reference-a-reparer");
     if (estPiece(a) && estPiece(b) && a.params.assemblageId === b.params.assemblageId) {

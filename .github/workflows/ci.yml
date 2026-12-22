@@ -1814,6 +1814,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette barre d'état au téléphone — saisie sans recouvrement, consigne sur une ligne, Réglages dans le menu, 320 à 430 px, FR et EN ; 761 et 1 280 px inchangés (apps/web/e2e/planche-barre-telephone.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-barre-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2184,6 +2189,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fiche-calage node apps/web/e2e/planche-fiche-calage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la cote d'altitude (IFC-GEO) — cote posée à la main, ±0,00 du projet lu avec son système et son statut, suivi des changements, rechargement (apps/web/e2e/planche-cote-altitude.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cote-altitude node apps/web/e2e/planche-cote-altitude.mjs 2>&1 | tee -a e2e.log
       - name: Recette des références verrouillées (cas 4, lot C4, étape 3) — raccourcis en deux temps, maquette reçue archivée, verrou, récolement, rechargement (apps/web/e2e/planche-references.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2589,6 +2599,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-jalons-compte node apps/web/e2e/planche-jalons-compte.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « ±0,00 gardé sur le compte » (22.12.2026) — lecture en échec, lecture lente, deux onglets, le ±0,00 du compte n'est jamais effacé sans geste, effacement voulu tracé, écran prévenu puis reprise (apps/web/e2e/planche-zero-compte.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-zero-compte node apps/web/e2e/planche-zero-compte.mjs 2>&1 | tee -a e2e.log
       - name: Recette Axes et repères du Sandbox — repère de travail hors historique, origine saisie, points alignés refusés, aligner sur une face, plan de travail et verrou, vue normale, Précédent ≠ Annuler, inspecteur, clavier et téléphone (apps/web/e2e/sandbox-axes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

@@ -5,6 +5,7 @@
  * références vers un objet supprimé passent « à réparer » (R12). Les alias `mur.tracer`, `ouverture.poser`,
  * `dalle.creer`, `esquisse.ligne`… sont enregistrés dans `index.ts`.
  */
+import { avecObjetAjoute } from "../suivis.js";
 import { longueurAxeMur } from "../geometrie.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque, Propriete, Reference } from "../modele.js";
 import { ouverturesDuMur, referencesVers } from "../modele.js";
@@ -74,7 +75,7 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
   const effets = effetsVides();
   effets.crees.push(id);
   if (niveauId) effets.niveauxTouches.push(niveauId);
-  return { etat: { ...etat, objets: { ...etat.objets, [id]: occurrence } }, effets };
+  return { etat: { ...etat, objets: avecObjetAjoute(etat.objets, occurrence, ctx.table) }, effets };
 }
 
 /** Modification : fusion du patch avec les paramètres existants, puis validation complète de la classe. */

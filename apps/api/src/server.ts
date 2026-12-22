@@ -123,6 +123,8 @@ Promise.resolve()
     // réutilise une connexion au moment où le serveur la ferme recevrait sinon un ECONNRESET.
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
+    // Un gros fichier envoyé par un réseau faible dépasse les 5 minutes par défaut de Node ; 15 minutes au plus.
+    server.requestTimeout = 900_000;
     // Temps réel (Issue #283) : canal WebSocket sur le même serveur, drapeau FADI_TEMPS_REEL ; mêmes origines que la garde CSRF.
     const arreterTempsReel = attacherTempsReel(server, { origines: (process.env["WEB_ORIGIN"] ?? "http://localhost:5173").split(",") });
     // Arrêt (déploiement) : les clients du temps réel sont prévenus (1001), le serveur cesse d'accepter des requêtes et

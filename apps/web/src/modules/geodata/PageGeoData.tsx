@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
+import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
@@ -67,6 +67,8 @@ import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
 import type { TraceSaisi } from "./etat/outils-ops";
 import { usePanneaux } from "./etat/usePanneaux";
 import { AideRaccourcis } from "./panneaux/AideRaccourcis";
+import { garderVuePage, lireVuePage, pageGardee } from "./vue-session";
+import { CopierAdresse } from "./panneaux/CopierAdresse";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
@@ -179,6 +181,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Site de projet (SU-3) : garde de confidentialité (un site privé actif), site montré sur la carte, dessin du contour.
   const [siteSource, setSiteSource] = useState<SitePriveRecu | null>(null);
   // Premier affichage de la Carte avec un site privé actif (T10) : cadrage unique sur son emprise.
+  const [copieAdresse, setCopieAdresse] = useState(false);
   const [vueInitiale, setVueInitiale] = useState<VueInitiale>("attente");
   // Un site demandé par l'adresse décide de la vue : le site privé actif ne la reprend pas ensuite.
   const cadrageInitialFait = useRef(siteDeLAdresse() !== null);
@@ -335,8 +338,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     chargerCatalogue();
     void chargerRangement();
     chargerZones();
-    // Adresse d'une vue (D-GD-40) : elle prime sur la dernière carte ouverte dans ce navigateur.
-    const adresse = lireAdresseVue(window.location.hash);
+    // Adresse d'une vue (D-GD-40) : elle prime sur la dernière carte ouverte dans ce navigateur. Sa caméra éventuelle quitte
+    // aussitôt l'adresse pour la session de l'onglet (D-GD-61) ; sans caméra, la session rend celle de cette page.
+    const adresse = lireVueArrivee();
     if (adresse) { setVueInitiale("adresse"); void ouvrirAdresse(adresse); }
     else {
       const derniere = lireLocal(CLE_DERNIERE_CARTE);
@@ -811,9 +815,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const carteCourante = useRef(carte);
   carteCourante.current = carte;
   const etat: EtatEnregistrement = etatForce ?? etatDepuis(composition, carte?.composition ?? null);
-  // État de la carte dans l'adresse (D-GD-40) : caméra, carte ouverte, couches et indicateur actif, réécrits sans ajouter
+  // État de la carte dans l'adresse (D-GD-40) : carte ouverte, couches et indicateur actif, réécrits sans ajouter
   // d'entrée à l'historique ; seulement sur l'onglet de la carte, une fois la page initialisée (le fragment d'arrivée
-  // est lu d'abord).
+  // est lu d'abord). La caméra n'y entre jamais (D-GD-61) : elle reste dans la session de l'onglet.
   // GDE-L12d : diagramme publié arrivé par l'adresse directe (lu à l'ouverture, gardé dans l'adresse tant qu'il est ouvert).
   const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const zoneDiagrammeIllisible = !!diagrammeAdresse && zonesLues && !zones.some((z) => z.id === diagrammeAdresse.zoneId && z.nature === "zone");
@@ -821,18 +825,69 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => {
     if (ongletPage !== "cartes") return;
     if (!adresseLue.current) { adresseLue.current = true; if (window.location.hash && composition === COMPOSITION_INITIALE) return; }
-    const fragment = ecrireAdresseVue({
-      camera: composition.camera, carteId: carte?.id ?? null, indicateur: indicateurActif, zoneId: zoneFiltre,
+    const fragment = ecrireAdresseVue(etatAdresse(null));
+    const adresse = `${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`;
+    // Tant que l'adresse d'arrivée s'ouvre, la caméra gardée n'est pas remplacée par celle du départ.
+    garderVuePage(adresse, composition === COMPOSITION_INITIALE ? null : { carteId: carte?.id ?? null, camera: composition.camera });
+  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse, zoneDiagrammeIllisible]);
+
+  /** Ce que l'adresse dit de la vue ; `camera` seulement pour une adresse copiée « avec la position ». */
+  function etatAdresse(camera: Camera | null): EtatAdresse {
+    return {
+      camera, carteId: carte?.id ?? null, indicateur: indicateurActif, zoneId: zoneFiltre,
       couches: carte ? [] : composition.couches.map((k) => ({ coucheId: k.coucheId, versionId: k.versionId, visible: k.visible, regrouper: !!k.regrouper })),
       // GDE-L12d r1 : diagramme arrivé par l'adresse, gardé tant que sa zone filtre la carte (page rechargée).
       // Relecture E-27 (P2-2) : zone illisible pour ce lecteur (filtre retiré), l'avis reste affiché ; l'adresse garde
       // zone, diagramme et retour, sans position, pour qu'un rechargement redise l'avis et rende le retour.
       ...(diagrammeAdresse && zoneFiltre === diagrammeAdresse.zoneId ? { diagramme: diagrammeAdresse }
         : diagrammeAdresse && !zoneFiltre && zoneDiagrammeIllisible ? { diagramme: diagrammeAdresse, zoneId: diagrammeAdresse.zoneId } : {}),
-    });
-    const adresse = `${window.location.pathname}${window.location.search}#${fragment}`;
-    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== adresse) window.history.replaceState(window.history.state, "", adresse);
-  }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse, zoneDiagrammeIllisible]);
+    };
+  }
+
+  /** Vue à ouvrir : adresse d'arrivée, complétée par la caméra gardée pour cette page ; une vue libre sans couche n'a que la caméra. */
+  function lireVueArrivee(): EtatAdresse | null {
+    const adresse = lireAdresseVue(window.location.hash);
+    if (adresse?.camera) {
+      const fragment = sansPosition(window.location.hash);
+      garderVuePage(`${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`, { carteId: adresse.carteId, camera: adresse.camera });
+      return adresse;
+    }
+    // Un diagramme s'ouvre sans position, y compris celle de la session.
+    if (adresse?.diagramme) return adresse;
+    const camera = lireVuePage(adresse?.carteId ?? null);
+    if (adresse) return { ...adresse, camera };
+    return camera ? { camera, carteId: null, couches: [], indicateur: null } : null;
+  }
+  // Un ancien lien avec position collé dans l'onglet déjà ouvert : la page n'est pas rechargée, seul le fragment change. Fadi
+  // n'écrit jamais `v` dans l'adresse : un fragment qui la porte vient toujours d'un lien.
+  const ouvrirLienColle = useRef(() => {});
+  ouvrirLienColle.current = () => {
+    if (!lireAdresseVue(window.location.hash)?.camera) return;
+    const vue = lireVueArrivee();
+    if (vue) void ouvrirAdresse(vue);
+  };
+  useEffect(() => {
+    const lire = () => ouvrirLienColle.current();
+    window.addEventListener("hashchange", lire);
+    return () => window.removeEventListener("hashchange", lire);
+  }, []);
+  // « Précédent » ou « Suivant » entre deux vues de la même page : elle n'est pas rechargée non plus. Les deux adresses peuvent
+  // être identiques, seule la caméra gardée change ; la composition en cours n'est remplacée que si l'adresse en décrit une
+  // autre. Le retour depuis un autre onglet de GeoData ne touche à rien : la carte y est restée ouverte.
+  const revenirAVue = useRef(() => {});
+  revenirAVue.current = () => {
+    if (ongletPage !== "cartes" || ongletDeChemin(window.location.pathname) !== "cartes" || !pageGardee()) return;
+    const vue = lireVueArrivee();
+    if (!vue) return;
+    const memeVue = sansPosition(window.location.hash) === ecrireAdresseVue(etatAdresse(null));
+    if (!memeVue) void ouvrirAdresse(vue);
+    else if (vue.camera) placerCamera(vue.camera);
+  };
+  useEffect(() => {
+    const lire = () => revenirAVue.current();
+    window.addEventListener("popstate", lire);
+    return () => window.removeEventListener("popstate", lire);
+  }, []);
 
   async function ouvrirValeur(coucheId: string, titre: string, p: { lon: number; lat: number }) {
     setVolet("valeur");
@@ -865,6 +920,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     }
   }
 
+  function placerCamera(camera: Camera) {
+    setComposition((c) => ({ ...c, camera }));
+    moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap });
+  }
+
   /**
    * Vue rouverte depuis son adresse (D-GD-40) : carte enregistrée (ses couches et styles font foi, la caméra du lien
    * s'applique), sinon couches du lien avec leur version figée et le style par défaut de la couche ; caméra et indicateur
@@ -875,9 +935,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // GDE-L12d : diagramme publié de l'adresse, ouvert dans Études ; la zone filtre la carte comme `z`.
     if (a.diagramme && a.zoneId) { setDiagrammeAdresse({ ...a.diagramme, zoneId: a.zoneId });
       panneaux((e) => e.volet === "etudes" ? e : basculerVolet(e, "etudes", estTelephone())); }
-    const placer = () => { if (camera) { setComposition((c) => ({ ...c, camera })); moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap }); } };
-    if (a.indicateur) setIndicateurActif(a.indicateur);
-    if (a.zoneId) { derniereZone.current = a.zoneId; setZoneFiltre(a.zoneId); }
+    const placer = () => { if (camera) placerCamera(camera); };
+    // La zone et l'indicateur de la vue quittée ne restent pas quand l'adresse n'en porte pas.
+    setIndicateurActif(a.indicateur ?? null);
+    if (a.zoneId) derniereZone.current = a.zoneId;
+    setZoneFiltre(a.zoneId ?? null);
     if (a.carteId) { await ouvrirCarte(a.carteId); placer(); return; }
     let c = compositionNeuve(camera ?? undefined);
     const recues = await Promise.all(a.couches.map((k) => api.couche(k.coucheId).catch(() => null)));
@@ -1091,7 +1153,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       libelles: basculerLibelles,
       synthese: basculerSynthese,
       regrouper: basculerRegroupements,
-      lien: () => void copierLien(),
+      lien: () => setCopieAdresse((v) => !v),
       "carte-seule": afficherCarteSeule,
       couches: basculerCouches,
       enregistrer: () => { if (!enregistrementImpossible) void enregistrer(); },
@@ -1434,11 +1496,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setComposition((c) => basculerTousRegroupements(c, couchesPoints));
     setAnnonce(avant ? "Chaque point est affiché seul" : "Points regroupés");
   };
-  /** Copie l'adresse de la vue (D-GD-40) ; si le presse-papiers est refusé, l'adresse est annoncée pour être copiée à la main. */
-  const copierLien = async () => {
-    const adresse = window.location.href;
-    try { await navigator.clipboard.writeText(adresse); setAnnonce("Adresse de la vue copiée. Elle ne donne accès qu'aux couches que son destinataire peut déjà consulter."); }
-    catch { setAnnonce(`Copiez l'adresse de la vue : ${adresse}`); }
+  /** Adresse à copier (D-GD-40, D-GD-61) : la position n'y entre que si elle est choisie. */
+  const adresseACopier = (avecPosition: boolean) => {
+    const fragment = ecrireAdresseVue(etatAdresse(avecPosition ? composition.camera : null));
+    return `${window.location.origin}${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`;
   };
   const basculerMiniCarte = () => setMiniCarte((v) => { ecrireLocal("geodata.mini-carte", v ? null : "1"); setAnnonce(v ? "Mini-carte masquée" : "Mini-carte affichée"); return !v; });
   // Couche des contours de la mini-carte : la limite administrative la plus haute (région) visible, sinon la première
@@ -1716,7 +1777,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           <BarreOutilsCarte outil={outil} pleinEcran={pleinEcran} legendeOuverte={panneauOuvert && onglet === "legende"} carteDisponible={!erreurCarte}
             etiquettes={composition.couches.some((k) => k.visible && vectorielles.has(k.coucheId)) ? etiquettesToutesAffichees(composition, vectorielles) : null} onEtiquettes={basculerLibelles}
             miniCarte={miniCarte} onMiniCarte={basculerMiniCarte} onImprimer={imprimerCarte}
-            synthese={syntheseOuverte} onSynthese={basculerSynthese} onCopierLien={() => void copierLien()}
+            synthese={syntheseOuverte} onSynthese={basculerSynthese} onCopierLien={() => setCopieAdresse((v) => !v)}
             regroupement={composition.couches.some((k) => k.visible && couchesPoints.has(k.coucheId)) ? regroupementsTousActifs(composition, couchesPoints) : null} onRegroupement={basculerRegroupements}
             site={volet === "site"} onSite={basculerSite}
             colorgram={colorgram ? {
@@ -1757,6 +1818,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
             decalee={panneauOuvert} onFermer={() => setConsigneEcartee(true)}
             onCatalogue={() => { setConsigneEcartee(true); ouvrirOnglet("catalogue"); }} onChercher={() => { setConsigneEcartee(true); basculerRecherche(true); }} />}
+          {copieAdresse && <CopierAdresse carteEnregistree={!!carte} adresse={adresseACopier} onFermer={() => setCopieAdresse(false)} />}
           {aideRaccourcis && <AideRaccourcis onFermer={() => setAideRaccourcis(false)} />}
           {etatMoteur.cas === "chargement" && etatMoteur.animation && <p role="status" className="gd-sur-carte">Chargement de la carte…</p>}
           {avisCouches.size > 0 && <div role="status" className="gd-sur-carte gd-alerte gd-avis-couches" data-gd-avis-couches={[...avisCouches.keys()].join(" ")}>

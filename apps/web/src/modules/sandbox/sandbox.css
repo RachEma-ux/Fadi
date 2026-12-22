@@ -295,6 +295,18 @@
   padding: 0 0.6rem;
   font: inherit;
 }
+/* Alerte qui reste jusqu'à la reprise : au téléphone, au-dessus du bouton Agents, entre les deux colonnes d'outils, pour ne
+   pas couvrir la barre d'actions pendant ce temps. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-infos-non-lues {
+    top: auto;
+    bottom: 7.5rem;
+    left: 4.4rem;
+    right: 4rem;
+    max-width: none;
+    transform: none;
+  }
+}
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
 .sandbox-planche .planche-serveur-refus {
   flex-direction: column;
@@ -863,12 +875,19 @@
     box-shadow: none;
     padding: 0;
   }
+  /* La consigne tient sur une ligne au-dessus de la rangée de saisie, coupée par des points de suspension ; le texte entier
+     et les flèches restent dans le panneau « ? ». Les autres éléments de la barre restent hors écran, comme avant. */
   .sandbox-planche .planche-bas {
+    min-height: 24px;
+    margin: 0;
+    padding: 0 4px;
+  }
+  .sandbox-planche .planche-bas > :not(.planche-etat) {
     position: absolute;
     width: 1px;
     height: 1px;
+    min-width: 0;
     min-height: 0;
-    margin: 0;
     padding: 0;
     overflow: hidden;
     clip: rect(0 0 0 0);
@@ -925,9 +944,9 @@
     min-height: 44px;
   }
   .sandbox-planche .planche-saisie {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 2px;
   }
   .sandbox-planche .planche-modificateurs {
     display: flex;
@@ -964,46 +983,76 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
+  /* Rangée de saisie : aide, Maj, Ctrl, Alt, OK (44 px chacun) et un champ de 96 px au moins, soit 326 px : la largeur
+     utile d'un écran de 360 px. Plus étroit, le champ et OK passent à la ligne ; rien ne se recouvre. */
+  .sandbox-planche .planche-saisie .planche-mesures {
+    flex: 1 1 142px;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
   .sandbox-planche .planche-mesures input {
-    flex: 1 1 3rem;
-    width: 3rem;
-    min-width: 0;
-    min-height: 36px;
+    flex: 1 1 96px;
+    width: 96px;
+    min-width: 96px;
+    min-height: 44px;
     padding: 0 0.4rem;
+    /* Sous 16 px, un iPhone agrandit la page à la saisie. */
+    font-size: 16px;
   }
   .sandbox-planche .planche-pied {
-    padding: 2px 0.3rem;
-  }
-  .sandbox-planche .planche-saisie {
-    gap: 3px;
+    padding: 2px;
   }
   .sandbox-planche .planche-saisie .canevas-bas {
     flex: none;
     gap: 3px;
   }
-  .sandbox-planche .planche-saisie .planche-choix-icone {
-    width: 36px;
-    height: 36px;
-    box-sizing: border-box;
-    border: 1px solid var(--atelier-ligne, #dce5df);
-    border-radius: 6px;
-  }
-  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
-     dépasse en bas) : la rangée ne s'élargit pas. */
-  .sandbox-planche .planche-saisie .planche-choix-icone > label {
-    inset: -7px -2px -3px;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
   .sandbox-planche .planche-ok {
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0 0.3rem;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.2rem;
     font-size: 0.9rem;
     line-height: 1;
   }
+  .sandbox-planche .planche-saisie > .canevas-bas {
+    flex: none;
+  }
   .sandbox-planche .planche-modificateurs {
-    gap: 3px;
+    gap: 2px;
+  }
+  /* Flèches du tirage d'arête : leur propre rangée, sous la rangée de saisie. */
+  .sandbox-planche .planche-modificateurs:has(.planche-fleches.au-toucher) {
+    display: contents;
+  }
+  .sandbox-planche .planche-modificateurs .planche-fleches.au-toucher {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .sandbox-planche .planche-menu-reglages {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.85rem;
+  }
+  .sandbox-planche .planche-menu-reglages label {
+    display: grid;
+    color: inherit;
+    gap: 0.2rem;
+  }
+  .sandbox-planche .planche-menu-reglages .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+  .sandbox-planche .planche-menu-reglages label select {
+    width: 100%;
+    min-height: 44px;
   }
   .sandbox-planche .planche-recherche-carte {
     position: absolute;
@@ -3783,6 +3832,76 @@
     overflow-y: auto;
   }
 }
+/* Au toucher, la réponse à une saisie (refus surtout) se lit en entier : elle remplace la consigne et grandit vers le haut,
+   par-dessus le dessin, sans déplacer la rangée. */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-bas[data-planche-avis] {
+    position: relative;
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-etat {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    max-height: 40vh;
+    padding: 4px 8px;
+    overflow: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: var(--flottant-fond);
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-consigne,
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-message-separateur {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  /* Téléphone couché : même règle qu'en dessous de 760 px, un iPhone n'agrandit pas la page à la saisie. */
+  .sandbox-planche .planche-pied .planche-mesures input {
+    font-size: 16px;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) {
+    position: relative;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] {
+    position: static;
+  }
+  .sandbox-planche .planche-pied:not([data-clavier]) > .planche-bas[data-planche-avis] .planche-etat {
+    inset: auto 0 100%;
+  }
+}
+/* Clavier du téléphone ouvert pendant la saisie (clavier-virtuel.ts) : la rangée se pose juste au-dessus de lui ; la consigne
+   s'efface, une réponse à la saisie reste. */
+.sandbox-planche .planche-pied[data-clavier] {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--clavier-bord));
+  z-index: 1000;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
+  background: var(--flottant-fond);
+  border-top: 1px solid var(--atelier-ligne);
+  border-radius: 8px 8px 0 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] {
+  display: block;
+  flex: none;
+  min-height: 0;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] .planche-etat {
+  position: static;
+}
+.sandbox-planche .planche-pied[data-clavier] > .planche-bas[data-planche-avis] > :not(.planche-etat) {
+  display: none;
+}
+.sandbox-planche .planche-pied[data-clavier] .planche-mesures {
+  flex: 1 1 142px;
+}
 @media (min-width: 761px) and (hover: none) and (pointer: coarse) {
   .sandbox-planche .planche-pied .planche-ok {
     display: inline-block;
@@ -5821,6 +5940,14 @@
 .sandbox-planche .planche-import-barre i.planche-import-indetermine {
   animation: planche-import-va-et-vient 1.2s ease-in-out infinite alternate;
 }
+.sandbox-planche .planche-avis-copies-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-planche .planche-avis-copies-choix button {
+  min-height: 44px;
+}
 @keyframes planche-import-va-et-vient {
   from { margin-left: 0; }
   to { margin-left: 70%; }
@@ -6939,6 +7066,21 @@
   /* (F16, lot 0) La colonne tient « IfcBuildingElementProxy » (23 caractères à chasse fixe) sans chevaucher le compte. */
   grid-template-columns: 14.5em minmax(0, 1fr);
 }
+/* (LOD-V) Objets reçus dont un vide n'est pas percé : un par ligne, liste bornée en hauteur. */
+.sandbox-planche .planche-ifc-vides ul {
+  max-height: 12em;
+  margin: 4px 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sandbox-planche .planche-ifc-vides li {
+  padding: 4px 0;
+  border-top: 1px solid rgba(27, 77, 66, 0.2);
+}
+.sandbox-planche .planche-ifc-vides small {
+  display: block;
+}
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {
   margin: 0 0 6px;
@@ -7249,6 +7391,9 @@
 .sandbox-planche .planche-versions-ligne small {
   display: block;
   color: #6b7672;
+}
+.sandbox-planche .planche-versions-ligne .planche-versions-sort {
+  color: var(--atelier-attention, #7a5a00);
 }
 .sandbox-planche .planche-versions-choisi .planche-versions-ligne {
   background: #eef4f0;

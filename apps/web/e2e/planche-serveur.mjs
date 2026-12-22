@@ -13,12 +13,15 @@
  * - (22.12.2026) page rechargée pendant l'envoi : le serveur a écrit, la réponse est perdue ; au retour la page reconnaît
  *   son dessin et reprend, sans dialogue ; si un autre appareil a écrit entre-temps, le dialogue s'ouvre ;
  * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
- *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT.
+ *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT ;
+ * - un dessin de plus de 8 Mo : le bandeau dit sa taille et la limite, rien ne part ; rechargé, le dessin est toujours
+ *   là, et son export .planche se rouvre à l'identique.
  *
  * Écrit dans la base (Planches du compte de la recette) :
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs
  */
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -136,6 +139,10 @@ try {
   check("le titre a le focus, puis Tab va au premier choix", (await dialogue.locator("h2").evaluate((b) => b === document.activeElement)) && (await page.keyboard.press("Tab"), await dialogue.locator("[data-planche-serveur-choix='deux']").evaluate((b) => b === document.activeElement)));
   await page.screenshot({ path: `${OUT}/3-conflit.png` });
   const facesLocales = await faces();
+  // Écritures du brouillon par cette page : la version du serveur qu'elle rouvre n'y repart jamais sans geste.
+  const envoisBrouillon = [];
+  const noterEnvoiBrouillon = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/brouillon$/.test(r.url())) envoisBrouillon.push(r.url()); };
+  page.on("request", noterEnvoiBrouillon);
   await dialogue.locator("[data-planche-serveur-choix='deux']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
   await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, facesServeur);
@@ -146,6 +153,9 @@ try {
   const dessinCopie = await page.evaluate(async (id) => (await (await fetch(`/sandbox/planches/${id}`, { credentials: "include" })).json()).modele, copie.id);
   check("la copie garde votre dessin", Object.keys(dessinCopie.racine.faces).length === facesLocales, `${Object.keys(dessinCopie.racine.faces).length} faces`);
   check("la Planche ouverte prend le nom du serveur", ((await page.locator("body").textContent()) ?? "").includes("Version d'ailleurs"));
+  await page.waitForTimeout(1000);
+  page.off("request", noterEnvoiBrouillon);
+  check("garder les deux : la version du serveur rouverte ne repart pas au serveur sans geste", envoisBrouillon.length === 0, `${envoisBrouillon.length} écriture(s)`);
 
   // ——— 4. Refus du serveur : opération d'une extension non installée.
   await page.route("**/sandbox/planches/*", (route) =>
@@ -167,7 +177,55 @@ try {
   await bandeau.waitFor({ state: "detached" });
   check("le dessin suivant accepté retire le bandeau", (await bandeau.count()) === 0);
 
-  // ——— 5. Navigateur neuf, même compte : la feuille vide jamais touchée ne remplace jamais le dessin du compte.
+  // ——— 5. Dessin de plus de 8 Mo : taille et limite dites, rien ne part, rien n'est perdu.
+  const panneauNatif = async () => {
+    if (await page.locator("[data-planche-natif-exporter]").count()) return;
+    await vue.focus();
+    await page.keyboard.press("Alt+F1");
+    await page.locator("[data-planche-natif-exporter]").waitFor();
+  };
+  const exporter = async () => {
+    await panneauNatif();
+    const [d] = await Promise.all([page.waitForEvent("download"), page.locator("[data-planche-natif-exporter]").click()]);
+    return JSON.parse(readFileSync(await d.path(), "utf8"));
+  };
+  const sha = (x) => createHash("sha256").update(x, "utf8").digest("hex");
+  const leger = await exporter();
+  const lourd = JSON.parse(leger.modele);
+  const m = lourd.modele;
+  const vide = Object.fromEntries(Object.keys(m.racine).map((k) => [k, {}]));
+  m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: "x".repeat(9 * 1024 * 1024) } };
+  const texteLourd = JSON.stringify(lourd);
+  // Les Planches déjà connues peuvent encore finir un envoi : seul celui de la Planche lourde est en cause.
+  const connues = new Set((await serveur()).map((x) => x.id));
+  const envois = [];
+  const noterEnvoi = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url()) && !connues.has(r.url().split("/").at(-1))) envois.push(r.url()); };
+  page.on("request", noterEnvoi);
+  const [choixLourd] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
+  await choixLourd.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom: "Relevé lourd", empreinte: sha(texteLourd), modele: texteLourd }), "utf8") });
+  const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
+  await bandeauTaille.waitFor();
+  const tt = ((await bandeauTaille.textContent()) ?? "").replace(/\s+/g, " ");
+  check("dessin de plus de 8 Mo : sa taille, la limite, où il reste et comment le garder", /Ce dessin pèse 9(,\d+)? Mo et le serveur en accepte 8 : il n'y est pas enregistré\. Rien n'est perdu : il reste ouvert dans cet onglet et enregistré dans ce navigateur\. Gardez-en une copie avec « Exporter la Planche \(\.planche\) » ; en navigation privée, c'est la seule qui reste\./.test(tt), tt);
+  await page.screenshot({ path: `${OUT}/8-trop-lourd.png` });
+  check("rien n'est monté ni écrit sur le serveur pour ce dessin", (await serveur()).every((x) => connues.has(x.id)) && envois.length === 0, envois.join(" "));
+  const facesLourd = await faces();
+  await page.reload();
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n && window.fadiPlanche.modele().definitions.releve?.description?.length === 9 * 1024 * 1024, facesLourd);
+  check("page rechargée : le dessin lourd est toujours là, en entier", true, `${facesLourd} faces`);
+  const relu = await exporter();
+  check("export .planche du dessin lourd : contenu identique, empreinte juste", sha(relu.modele) === relu.empreinte && JSON.stringify(JSON.parse(relu.modele).modele) === JSON.stringify(m), `${Math.round(relu.modele.length / 1048576)} Mo`);
+  page.off("request", noterEnvoi);
+  // Stockage du navigateur plein : ne plus dire que le dessin y est enregistré.
+  await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("plein", "QuotaExceededError"); }; });
+  await rectangle(0.45, 0.7);
+  const echecLocal = page.locator("[data-planche-sauvegarde-erreur]");
+  await echecLocal.waitFor();
+  const te = (await echecLocal.textContent()) ?? "";
+  check("stockage du navigateur plein : seule la copie exportée garde le dessin, plus aucune mention d'un enregistrement ici", te.includes("seule une copie exportée le garde") && (await bandeauTaille.count()) === 0, te);
+
+  // ——— 6. Navigateur neuf, même compte : la feuille vide jamais touchée ne remplace jamais le dessin du compte.
   await page.waitForTimeout(800);
   const lireDuCompte = () => page.evaluate(async () => (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json());
   const avant = await lireDuCompte();
@@ -186,7 +244,7 @@ try {
   check("navigateur neuf : aucune écriture d'une feuille vide ; le nom suit", (await lireDuCompte()).version >= avant.version && Object.keys((await lireDuCompte()).modele.racine.faces).length === nbCompte && ecritures.length === 0 && (await p2.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom")) === avant.nom, `${ecritures.length} écriture(s)`);
   await p2.screenshot({ path: `${OUT}/5-navigateur-neuf.png` });
 
-  // ——— 6. Contenu de chaque version ; celle qui n'est pas gardée se retrouve dans « Versions et jalons ».
+  // ——— 7. Contenu de chaque version ; celle qui n'est pas gardée se retrouve dans « Versions et jalons ».
   const VIDE = { racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} }, definitions: {}, prochainId: 1 };
   const ecrireAilleurs = async (modele) => page.evaluate(async (m) => {
     const g = await (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json();
@@ -197,13 +255,29 @@ try {
     const n = await p2.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
     await p2.locator("[data-planche-vue]").focus();
     await p2.keyboard.press("r");
+    const journalTrace = [`après r : ${await p2.evaluate(() => window.fadiPlanche.outil())}`];
     const c = await p2.locator("[data-planche-vue] canvas").boundingBox();
     await p2.mouse.move(c.x + c.width * fx, c.y + c.height * fy, { steps: 4 });
     await p2.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+    journalTrace.push(`après clic : ${await p2.evaluate(() => window.fadiPlanche.outil())}`);
     await p2.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
     await p2.keyboard.type("2;1");
     await p2.keyboard.press("Enter");
-    await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    // Diagnostic du rouge de #914 (trait qui ne s'inscrit pas après « prendre celle du serveur ») : même attente,
+    // mais en cas d'échec l'état de la page est relevé dans le journal (outil, faces, dialogue, focus, barre d'état).
+    await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n).catch(async (e) => {
+      const etat = await p2.evaluate(() => ({
+        outil: window.fadiPlanche.outil(),
+        faces: Object.keys(window.fadiPlanche.modele().racine.faces).length,
+        conflit: !!document.querySelector("[data-planche-serveur-conflit]"),
+        focus: document.activeElement?.outerHTML.slice(0, 160) ?? null,
+        etat: document.querySelector(".planche-etat, [data-planche-etat]")?.textContent?.slice(0, 200) ?? null,
+        dialogues: [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].map((d) => d.getAttribute("aria-label") ?? d.textContent?.slice(0, 80)),
+      })).catch((x) => ({ lecture: String(x) }));
+      console.log(`diagnostic tracer (${fx}, ${fy}) : ${n} faces avant, ${journalTrace.join(" ; ")} ; ${JSON.stringify(etat)}`);
+      await p2.screenshot({ path: `${OUT}/echec-tracer-${fx}.png` }).catch(() => undefined);
+      throw e;
+    });
     await p2.keyboard.press("Space");
     await p2.keyboard.press("Escape");
   };
@@ -226,10 +300,32 @@ try {
   check("version vide du serveur annoncée « vide », la vôtre par son contenu, chacune datée", /^vide, enregistrée le \d\d\.\d\d\.\d{4} à \d\d:\d\d$/.test(((await ligne("serveur")) ?? "").trim()) && /^\d+ faces? hors objet, enregistrée le /.test(((await ligne("ici")) ?? "").trim()), `${await ligne("ici")} | ${await ligne("serveur")}`);
   await p2.screenshot({ path: `${OUT}/6-conflit-vide.png` });
   const nbIci = await p2.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  // À chaque image, entre le choix et l'ouverture de la version du serveur : la Planche n'est jamais offerte au dessin
+  // (dialogue fermé) tant que l'ancien dessin est encore là, sinon un trait posé dans l'intervalle serait remplacé.
+  await p2.evaluate((k) => {
+    window.__intervalle = [];
+    const suivre = () => {
+      const n = Object.keys(window.fadiPlanche.modele().racine.faces).length;
+      window.__intervalle.push({ dialogue: !!document.querySelector("[data-planche-serveur-conflit]"), n });
+      if (n !== 0) requestAnimationFrame(suivre);
+    };
+    requestAnimationFrame(suivre);
+  }, nbIci);
+  const envoisP2 = [];
+  const noterEnvoiP2 = (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/brouillon$/.test(r.url())) envoisP2.push(r.url()); };
+  p2.on("request", noterEnvoiP2);
   await d2.locator("[data-planche-serveur-choix='serveur']").click();
   await p2.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 0);
+  const intervalle = await p2.evaluate(() => window.__intervalle);
+  const offerte = intervalle.filter((x) => !x.dialogue && x.n !== 0).length;
+  check("prendre celle du serveur : le dialogue reste ouvert, occupé, jusqu'à ce que la version du serveur soit posée", offerte === 0, `${intervalle.length} images, ${offerte} avec l'ancien dessin offert au trait`);
   const liste1 = (await jalons()) ?? "";
   check("prendre celle du serveur : la vôtre est rangée dans « Versions et jalons »", liste1.includes("Version de ce navigateur, mise de côté"), liste1);
+  // Sans geste, le dessin rechargé ne repart pas : une écriture d'ailleurs arrivée entre-temps le ferait tomber en conflit
+  // et rouvrirait le dialogue seul (rouge intermittent de #914). Le trait qui suit, lui, part (conflit attendu plus bas).
+  await p2.waitForTimeout(1000);
+  p2.off("request", noterEnvoiP2);
+  check("prendre celle du serveur : la version reprise ne repart pas au serveur sans geste", envoisP2.length === 0, `${envoisP2.length} écriture(s)`);
 
   await ecrireAilleurs(avant.modele);
   await tracer(0.4, 0.4);

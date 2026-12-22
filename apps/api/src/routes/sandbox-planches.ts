@@ -22,17 +22,20 @@
  * F19, jalons sur le compte (suite du lot 1, 30.11.2026) : ce qui suit la Planche en plus de son dessin. Planche absente
  * du compte → 404 (le navigateur renvoie après le premier enregistrement du dessin).
  *
- *   GET    /:id/versions → { infos, registre, jalons: [identifiants des contenus rangés] } ; rien encore → infos `null`,
- *                  registre vide ;
- *   PUT    /:id/versions { infos, registre } → même réponse : informations remplacées, registre **réuni** avec celui du
- *                  serveur (`fusionnerRegistres`, l'envoi l'emporte pour une même entrée) ; forme fautive → 400 ;
+ *   GET    /:id/versions → { infos, registre, jalons: [identifiants des contenus rangés], historique } ; rien encore →
+ *                  infos `null`, registre vide ; contenu rangé illisible → 409 illisible (« non lu » n'est pas « vide ») ;
+ *   PUT    /:id/versions { infos, registre, base } → même réponse : registre **réuni** avec celui du serveur
+ *                  (`fusionnerRegistres`, l'envoi l'emporte pour une même entrée), informations réunies champ par champ
+ *                  (`reunirInfosCompte`) : `base` = ce que le navigateur avait lu du compte, `null` ou absente = rien lu.
+ *                  Une valeur connue ne s'efface que si elle a changé depuis cette base ; elle laisse alors sa trace dans
+ *                  `historique` ; forme fautive → 400 ; contenu rangé illisible → 409 illisible, rien n'est écrit ;
  *   PUT    /:id/jalons/:jalon { contenu } → 201 rangé, 200 déjà rangé ; jalon absent du registre du serveur → 404 ;
  *                  contenu dont l'empreinte n'est pas celle du jalon, ou dessin illisible → 400 ; jamais réécrit ;
  *   GET    /:id/jalons/:jalon → { contenu } ; absent → 404.
  */
 import { pontAgents } from "../lib/sandbox-agents-pont.js";
 import express, { Router, type Response } from "express";
-import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, lireTracesInfos, registreCompte, registreVide, reunirInfosCompte, tracerInfos, type InfosPlancheCompte, type RegistreVersions, type TraceInfosCompte } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
@@ -42,7 +45,9 @@ import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
-export const LIMITE_PLANCHE = "8mb";
+export const LIMITE_PLANCHE = BORNES_PLANCHE_SERVEUR.octets;
+/** Un jalon porte le dessin entier en texte : chaque guillemet y compte double dans l'envoi. Le dessin garde sa limite. */
+const LIMITE_CORPS_JALON = 2 * LIMITE_PLANCHE + 1024;
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -63,6 +68,7 @@ const COLONNES = "id, nom, version, modifie_le, incarnation, taille";
 export const sandboxPlanchesRouter = Router();
 sandboxPlanchesRouter.use(requireAuth);
 sandboxPlanchesRouter.use(prive);
+sandboxPlanchesRouter.use("/:id/jalons/:jalon", express.json({ limit: LIMITE_CORPS_JALON }));
 sandboxPlanchesRouter.use(express.json({ limit: LIMITE_PLANCHE }));
 sandboxPlanchesRouter.use(sandboxEditionsFeuillesRouter);
 sandboxPlanchesRouter.use(emissionsC5);
@@ -174,17 +180,32 @@ sandboxPlanchesRouter.delete("/:id", async (req, res) => {
 const presente = async (proprietaire: string, id: string): Promise<boolean> =>
   IDENTIFIANT_PLANCHE.test(id) && (await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [proprietaire, id])).rowCount === 1;
 
-async function etatVersions(proprietaire: string, id: string): Promise<{ infos: unknown; registre: RegistreVersions; jalons: string[] }> {
+interface VersionsRangees { infos: InfosPlancheCompte | null; registre: RegistreVersions; historique: TraceInfosCompte[] }
+/** Ligne rangée relue ; absente → rien encore ; `null` = rangée mais illisible, jamais prise pour vide. L'historique est rangé avec les informations. */
+function relireVersions(v: { infos: unknown; registre: unknown } | undefined): VersionsRangees | null {
+  if (!v) return { infos: null, registre: registreVide(), historique: [] };
+  const infos = lireInfosPlancheCompte(v.infos);
+  const registre = lireRegistreCompte(v.registre);
+  return infos && registre ? { infos, registre, historique: lireTracesInfos((v.infos as Record<string, unknown>)["historique"]) } : null;
+}
+const illisible = (res: Response) => void res.status(409).json({ error: "illisible", message: "Les informations rangées de la Planche sont illisibles ; rien n'est écrit." });
+
+async function etatVersions(proprietaire: string, id: string): Promise<(VersionsRangees & { jalons: string[] }) | null> {
   const v = (await pool.query<{ infos: unknown; registre: unknown }>("SELECT infos, registre FROM sandbox_planches_versions WHERE proprietaire_id = $1 AND planche_id = $2", [proprietaire, id])).rows[0];
   const j = await pool.query<{ jalon_id: string }>("SELECT jalon_id FROM sandbox_planches_jalons WHERE proprietaire_id = $1 AND planche_id = $2 ORDER BY jalon_id", [proprietaire, id]);
-  return { infos: v ? lireInfosPlancheCompte(v.infos) : null, registre: (v && lireRegistreCompte(v.registre)) ?? registreVide(), jalons: j.rows.map((x) => x.jalon_id) };
+  const lu = relireVersions(v);
+  return lu && { ...lu, jalons: j.rows.map((x) => x.jalon_id) };
 }
-const reponseVersions = (e: { infos: unknown; registre: RegistreVersions; jalons: string[] }) => ({ infos: e.infos, registre: registreCompte(e.registre), jalons: e.jalons });
+async function repondreVersions(res: Response, proprietaire: string, id: string): Promise<void> {
+  const e = await etatVersions(proprietaire, id);
+  if (!e) return illisible(res);
+  res.json({ infos: e.infos, registre: registreCompte(e.registre), jalons: e.jalons, historique: e.historique });
+}
 
 sandboxPlanchesRouter.get("/:id/versions", async (req, res) => {
   const id = String(req.params["id"]);
   if (!(await presente(req.user!.id, id))) return introuvable(res);
-  res.json(reponseVersions(await etatVersions(req.user!.id, id)));
+  await repondreVersions(res, req.user!.id, id);
 });
 
 sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
@@ -193,6 +214,8 @@ sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
   const b = typeof corps === "object" && corps !== null ? (corps as Record<string, unknown>) : {};
   const infos = lireInfosPlancheCompte(b["infos"]);
   if (!infos) return void res.status(400).json({ error: "invalid_input", message: "Champ invalide : infos.", champs: ["infos"] });
+  const base = b["base"] == null ? null : lireInfosPlancheCompte(b["base"]);
+  if (b["base"] != null && !base) return void res.status(400).json({ error: "invalid_input", message: "Champ invalide : base.", champs: ["base"] });
   const registre = lireRegistreCompte(b["registre"]);
   if (!registre) return void res.status(400).json({ error: "invalid_input", message: "Champ invalide : registre.", champs: ["registre"] });
   const client = await pool.connect();
@@ -203,12 +226,18 @@ sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
       await client.query("ROLLBACK");
       return introuvable(res);
     }
-    const avant = (await client.query<{ registre: unknown }>("SELECT registre FROM sandbox_planches_versions WHERE proprietaire_id = $1 AND planche_id = $2", [req.user!.id, id])).rows[0];
-    const reuni = fusionnerRegistres(registre, (avant && lireRegistreCompte(avant.registre)) ?? registreVide());
+    const avant = relireVersions((await client.query<{ infos: unknown; registre: unknown }>("SELECT infos, registre FROM sandbox_planches_versions WHERE proprietaire_id = $1 AND planche_id = $2", [req.user!.id, id])).rows[0]);
+    if (!avant) {
+      await client.query("ROLLBACK");
+      return illisible(res);
+    }
+    const reuni = fusionnerRegistres(registre, avant.registre);
+    const reunies = reunirInfosCompte(avant.infos, infos, base);
+    const historique = tracerInfos(avant.historique, avant.infos, reunies, new Date().toISOString());
     await client.query(
       `INSERT INTO sandbox_planches_versions (proprietaire_id, planche_id, infos, registre) VALUES ($1, $2, $3::jsonb, $4::jsonb)
        ON CONFLICT (proprietaire_id, planche_id) DO UPDATE SET infos = EXCLUDED.infos, registre = EXCLUDED.registre, modifie_le = now()`,
-      [req.user!.id, id, JSON.stringify(infos), JSON.stringify(registreCompte(reuni))],
+      [req.user!.id, id, JSON.stringify({ ...reunies, ...(historique.length ? { historique } : {}) }), JSON.stringify(registreCompte(reuni))],
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -217,17 +246,19 @@ sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
   } finally {
     client.release();
   }
-  res.json(reponseVersions(await etatVersions(req.user!.id, id)));
+  await repondreVersions(res, req.user!.id, id);
 });
 
 sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
   const id = String(req.params["id"]);
   const jalonId = String(req.params["jalon"]);
   if (!(await presente(req.user!.id, id)) || !IDENTIFIANT_PLANCHE.test(jalonId)) return introuvable(res);
-  const { registre } = await etatVersions(req.user!.id, id);
-  const jalon = registre.jalons.find((j) => j.id === jalonId);
+  const rangees = await etatVersions(req.user!.id, id);
+  if (!rangees) return illisible(res);
+  const jalon = rangees.registre.jalons.find((j) => j.id === jalonId);
   if (!jalon) return void res.status(404).json({ error: "not_found", message: "Jalon absent du registre." });
   const contenu = (req.body as Record<string, unknown> | null)?.["contenu"];
+  if (typeof contenu === "string" && Buffer.byteLength(contenu) > LIMITE_PLANCHE) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
   const modele = typeof contenu === "string" ? lireContenuJalon(jalon, contenu) : null;
   if (typeof contenu !== "string" || !modele || !lireModelePlanche(modele)) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
   const r = await pool.query(

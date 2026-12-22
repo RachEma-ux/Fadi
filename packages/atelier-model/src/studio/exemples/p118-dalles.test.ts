@@ -164,6 +164,25 @@ describe("LOD-S2 · refus d'une dalle : identifiant, motif, trace lisible", () =
     expect(sansHauteur.rapport.absents).toContainEqual(expect.objectContaining({ famille: "paths · floor-slab", nombre: 1, raison: expect.stringMatching(/plan seulement/) }));
   });
 
+  it("reprises, refusées et plan seul font toujours le compte des sources ; aucun vide n'est oublié", () => {
+    const vide = { id: "V1", kind: "poly", poly: [[1, 1], [3, 1], [3, 3], [1, 3]] };
+    const cas = [dalle({ holes: [vide] }), dalle({ id: undefined, holes: [vide] }), dalle({ id: "S2", kind: "wall" }), dalle({ id: "S3", points: [["a", 0]] }), dalle({ id: "S4", closed: false }), dalle({ id: "S5", height: undefined })];
+    const d = niveau(...cas).rapport.dalles!;
+    expect(d).toMatchObject({ source: 6, converties: 1, refusees: 4, planSeul: 1, vides: 2, videsConvertis: 1 });
+    expect(d.converties + d.refusees + d.planSeul).toBe(d.source);
+    expect(niveau(dalle({ closed: false })).rapport.refus).toContainEqual(expect.objectContaining({ famille: "paths · floor-slab", id: "S1", code: "contour-invalide", raison: expect.stringMatching(/ouvert/) }));
+  });
+
+  it("le motif de l'épaisseur ne dit « diffère » que si elle diffère ; cadSolid, non lu, est déclaré", () => {
+    const motif = (over: Brut) => niveau(dalle(over)).rapport.absents.find((x) => x.famille === "paths · floor-slab · thickness")!.raison;
+    expect(motif({})).toMatch(/elle diffère de la hauteur dessinée/);
+    for (const o of [{ thickness: 0.25 }, { height: undefined }]) expect(motif(o)).not.toMatch(/diffère/);
+    // Sans hauteur, aucune hauteur n'est reprise : le motif le dit, sans contredire « en plan seul ».
+    expect(motif({ height: undefined })).toContain("dessinée en plan seul");
+    expect(motif({ height: undefined })).not.toContain("seule est reprise");
+    expect(niveau(dalle({ cadSolid: true })).rapport.absents).toContainEqual(expect.objectContaining({ famille: "paths · floor-slab · cadSolid", raison: expect.stringMatching(/non lu/) }));
+  });
+
   it("niveau refusé : chaque dalle l'est avec son identifiant", () => {
     const r = convertirExempleP118({ levels: [{ id: "a" }], floorDesign: { levels: { a: { id: "a", name: "A", paths: [dalle(), dalle({ id: "S2" })] } } } });
     expect(r.niveaux).toEqual([]);

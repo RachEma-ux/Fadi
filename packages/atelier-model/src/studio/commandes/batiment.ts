@@ -24,7 +24,7 @@ import { accord } from "../../accord.js";
 const rattache = (x: StudioArchitectureItem): x is Exclude<StudioArchitectureItem, { type: "opening" }> => x.type !== "opening";
 const pur = (v: number) => (Object.is(v, -0) ? 0 : v);
 
-function niveauConnu(state: Etat, niveauId: string | undefined, path: string): void {
+export function niveauConnu(state: Etat, niveauId: string | undefined, path: string): void {
   if (niveauId !== undefined && !state.niveaux.some((n) => n.id === niveauId)) fail(`${path}.niveauId`, `niveau introuvable : ${niveauId}`);
 }
 
@@ -58,6 +58,11 @@ export const definirNiveau: Gestionnaire = (state, params, path) => {
     if (o.niveauId !== n.id) return o;
     editable(state, o, `${path} (occurrence ${o.id} du niveau ${n.id})`);
     return { ...o, placement: { ...o.placement, origin: { ...o.placement.origin, z: pur(o.placement.origin.z + dz) } } };
+  });
+  state.subdivisions = state.subdivisions.map((s) => {
+    if (s.niveauId !== n.id) return s;
+    editable(state, s, `${path} (forme ${s.id} du niveau ${n.id})`);
+    return { ...s, sommets: s.sommets.map((p) => ({ ...p, z: pur(p.z + dz) })) };
   });
   controlerMurs(state.architecture, murs, path);
 };
@@ -137,6 +142,12 @@ export function avecBatiment(base: Gestionnaire): Gestionnaire {
         if (o.niveauId === undefined || !niveauxRetires.has(o.niveauId)) return o;
         editable(state, o, `${path} (occurrence ${o.id} détachée)`);
         const { niveauId: _n, ...reste } = o;
+        return reste;
+      });
+      state.subdivisions = state.subdivisions.map((s) => {
+        if (s.niveauId === undefined || !niveauxRetires.has(s.niveauId)) return s;
+        editable(state, s, `${path} (forme ${s.id} détachée)`);
+        const { niveauId: _n, ...reste } = s;
         return reste;
       });
       state.niveaux = state.niveaux.filter((n) => !niveauxRetires.has(n.id));

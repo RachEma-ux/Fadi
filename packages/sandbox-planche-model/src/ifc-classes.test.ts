@@ -315,18 +315,21 @@ describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
     const { m, armoire, mur } = maison();
     const type = ok(classerObjetIfc(m, armoire, "IfcColumn", "Type A")).modele;
     const avant = new Set(Object.keys(type.racine.occurrences));
-    const deux = copier(type, [armoire], v3(5, 0, 0)).modele;
-    const copie = Object.keys(deux.racine.occurrences).find((id) => !avant.has(id))! as Id;
+    // Un second objet, de définition et de nom de type différents : chacun doit garder le sien.
+    const carre = ajouterRectangle(type, v3(20, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const seul = grouper(carre, [...Object.keys(carre.racine.faces), ...Object.keys(carre.racine.aretes)] as Id[]).modele;
+    const copie = Object.keys(seul.racine.occurrences).find((id) => !avant.has(id))! as Id;
+    const deux = ok(classerObjetIfc(seul, copie, "IfcColumn", "Type B")).modele;
     const ids = [armoire, copie, mur];
     expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0, classes: expect.arrayContaining([{ classe: "IfcColumn", origine: "choisie", nombre: 2 }]) });
     const r = ok(classerObjetsIfc(deux, ids, "IfcRampFlight"));
     expect(r.classes).toBe(2);
-    expect([armoire, copie].map((id) => classeurIfc(r.modele)(id))).toEqual(Array(2).fill({ classe: "IfcRampFlight", origine: "choisie", ramenee: false, type: "Type A" }));
+    expect([armoire, copie].map((id) => classeurIfc(r.modele)(id))).toEqual(["Type A", "Type B"].map((type) => ({ classe: "IfcRampFlight", origine: "choisie", ramenee: false, type })));
     expect(classeurIfc(r.modele)(mur).classe).toBe("IfcWall");
     expect(classerObjetsIfc(deux, [mur], "IfcRampFlight")).toEqual({ ok: false, erreur: "fixe" });
     expect(classerObjetsIfc(deux, ids, "IfcWall")).toEqual({ ok: false, erreur: "classe" });
     // Une occurrence d'un composant classée seule : l'autre est annoncée.
-    if (deux.racine.occurrences[copie]!.definition === deux.racine.occurrences[armoire]!.definition) expect(selectionAClasser(deux, [armoire]).liees).toBe(1);
+    expect(selectionAClasser(copier(deux, [armoire], v3(5, 0, 0)).modele, [armoire]).liees).toBe(1);
   });
 
   it("le pinceau recopie un palier déclaré", () => {

@@ -6,12 +6,13 @@
  */
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { appliquerLot, clesReservation, CONTRAT_COMMANDES, ErreurCommande, identifiantsCibles, type Commande, type Effets, type Enveloppe, type ModeleAtelier } from "@parcours/atelier-model";
+import { etapesLot, clesReservation, CONTRAT_COMMANDES, ErreurCommande, identifiantsCibles, type Commande, type Effets, type Enveloppe, type ModeleAtelier } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
 import { atelierCommands, atelierLocks, projects, users, type JournalKind } from "../db/schema.js";
 import { EVENEMENT_COMMANDE_VALIDEE, enregistrerEvenement } from "./atelier-events.js";
 import { chargerModele, creerModeleVide, persisterDifferentiel } from "./atelier-modele.js";
 import { controlerRattachements } from "./atelier-refexterne.js";
+import { parEtapes } from "./rendre-la-main.js";
 import { revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
 import { lockProject } from "./step-rows.js";
 import { controlerCheminEcriture } from "./studio-journal.js";
@@ -112,7 +113,7 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
   }
   let resultat;
   try {
-    resultat = appliquerLot(charge.etat, enveloppe);
+    resultat = await parEtapes(etapesLot(charge.etat, enveloppe));
   } catch (err) {
     if (err instanceof ErreurCommande) {
       throw new EchecLot({

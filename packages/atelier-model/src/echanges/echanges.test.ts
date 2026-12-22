@@ -133,6 +133,13 @@ describe("import IFC (représentations importées)", () => {
     expect(r2.rapport.remarques.some((t) => t.includes("différent") && t.includes("à recaler"))).toBe(true);
   });
 
+  it("une annotation de très nombreux points se pose en entier", () => {
+    const n = 150_000, trait = Array.from({ length: n }, (_, i) => ({ x: i, y: i % 2, z: 0 }));
+    const r = commandesImportIfc(base(), { ...lecture([]), annotations: [{ globalId: "T", nom: null, etageGlobalId: null, textes: [], polylignes: [trait] }] }, { source: "t.ifc" });
+    const e = appliquer(base(), r.lots);
+    expect((Object.values(e.objets).find((o) => o.id.startsWith("ifc-ann-T")) as unknown as { params: { points: unknown[] } }).params.points).toHaveLength(n);
+  });
+
   it("lots bornés (≤ 500 commandes) ; un espace importé n'est pas de la matière dans les vues ; réexport avec le GlobalId d'origine", () => {
     const produits = Array.from({ length: 30 }, (_, i) => cube(`G${String(i).padStart(2, "0")}`, i * 2, 0, 0, "E0"));
     produits.push(cube("S", 0, 5, 0, "E0", "IfcSpace"));

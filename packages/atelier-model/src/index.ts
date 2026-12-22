@@ -28,6 +28,7 @@ export * from "./studio/sources/sources.js";
 export * from "./studio/blocs/blocs.js";
 export * from "./studio/contraintes/contraintes.js";
 export * from "./studio/quantites.js";
+export * from "./studio/quantites-ouvrages.js";
 export * from "./studio/quantites-ajustements.js";
 export * from "./studio/bilan-quantites.js";
 export * from "./studio/empreinte-sha256.js";
