@@ -13,7 +13,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## GDE-L13, fin du démonstrateur P.118 (22.12.2026)
 
-- **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés, sections du récit pliées par défaut (visa). Recette `gde-p118.mjs` sur base jetable locale : 14 vérifiés, 3 partiels (L06, L08, L09), 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
+- **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés, sections du récit et légende pliées par défaut (visa). Recette `gde-p118.mjs` sur base jetable locale : 14 vérifiés, 3 partiels (L06, L08, L09), 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
 
 ## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
 

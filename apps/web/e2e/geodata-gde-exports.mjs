@@ -2,6 +2,7 @@
 // Zone de l'exemple du dépôt et deux couches de test, sans compte ni base réelle. Le serveur simulé rend les fichiers
 // produits par le vrai module pur (ssrLoadModule) : le SVG est relu par DOMParser, le PDF et le DXF par leur en-tête.
 // Le verdict réel (droits, révision, remise) est testé sur PostGIS par la suite DB-3 geodata-diagrammes-exports.test.ts (T04).
+import { deplierSection } from "./lib-gde-sections.mjs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -123,6 +124,7 @@ try {
     const d = page.getByRole("dialog");
     const btn = (fr2,en2) => d.getByRole("button",{name:t(fr2,en2),exact:true});
     const exporter = d.locator("[data-gd-exporter-diagramme]");
+    await deplierSection(d, "legende");
     await d.locator("[data-gd-legende-couche]").first().waitFor();
     // Aucun export d'un diagramme jamais enregistré : bouton inactif, Alt+N sans effet.
     assert.equal(await exporter.isDisabled(), true);

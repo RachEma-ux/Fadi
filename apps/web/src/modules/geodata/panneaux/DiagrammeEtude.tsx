@@ -7,8 +7,8 @@ import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
-import { legendesEffectives } from "../etat/legende-effective";
-import { PanneauLegende } from "./consultation";
+import { legendesEffectives, totalEntrees } from "../etat/legende-effective";
+import { PanneauLegende, texteEntrees } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
 import { useAnnotations, PanneauAnnotations, LegendeAnnotations } from "./AnnotationsPlan";
 import { CatalogueThematique } from "./CatalogueThematique";
@@ -19,7 +19,7 @@ import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
 import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "../raccourcis";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
-import { useSections } from "./diagramme/SectionPliable";
+import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
@@ -121,6 +121,9 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     : undefined;
   const valide = !etat.feuille || (!!plan.actif && !!dessin);
   const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
+  const resumeLegende = `${legendes?.length ?? 0} ${(legendes?.length ?? 0) > 1 ? "calques" : "calque"} · ${texteEntrees(totalEntrees(legendes || []))}`;
+  // La légende pliée ne cache jamais qui a produit les données.
+  const attributions = [...new Set((legendes ?? []).flatMap(k => lu?.couches.get(k.coucheId)?.version.attribution?.trim() || []))];
   const lignes = [...carte.couches].reverse();
   // Noms déjà lus, par couche et version : une couche masquée n'est pas relue (seules les visibles le sont) et garde le
   // nom lu quand elle était visible ; jamais lue, elle est dite « Couche masquée ».
@@ -146,7 +149,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     diagrammeId: string; revision: number; presentation: PresentationCalquesEclates;
   }>();
   // Gardées ici : masquer un calque ou passer en Plan recrée la vue 3D sans replier ses sections.
-  const sections3D = useSections();
+  const sections = useSections();
   const demander3D = modeApercu === "axonometrie";
   const diagrammeId = r.lecture?.id;
   const revision3D = r.lecture?.revision;
@@ -360,7 +363,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
             </div>
-            {afficher3D && presentation && <Vue3D vue={scene3D} sections={sections3D} selection={selection?.objetId ?? null}
+            {afficher3D && presentation && <Vue3D vue={scene3D} sections={sections} selection={selection?.objetId ?? null}
               nomDe={id => nomCouche(lu.couches.get(id)?.titre, id, true)}
               presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
@@ -373,14 +376,17 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               <span>{axono.objet}</span> <span translate="no">{selection.sourceObjetId}</span>
             </p>}
             <div hidden={!valide && !afficher3D}>
-            <h3>Légende</h3>
             {!afficher3D&&!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
+            <SectionPliable nom="legende" sections={sections} avant={<IconeTabler nom="list-details"/>} titre="Légende" resume={resumeLegende}>
             <div className="gd-diagramme-legende">
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
             </div>
-            {!!legendes?.length && <PanneauLegende couches={lu.couches} legendes={legendes}
+            {!!legendes?.length && <PanneauLegende plierAuDela={6} couches={lu.couches} legendes={legendes}
               onRetour={id=>{afficher("calques");cibler(id);}} />}
             {!!plan.primitives?.terrain.length && plan.terrain && !afficher3D && <LegendeRelief terrain={plan.terrain}/>}
+            </SectionPliable>
+            {!!attributions.length && !(plan.actif && !afficher3D) && <p className="gd-discret" data-gd-attributions>
+              <span>Attributions</span>{" : "}<span translate="no">{attributions.join(" ; ")}</span></p>}
             {plan.actif && !afficher3D && <CreditsPlan couches={plan.primitives?.couches??[]} lu={lu} terrain={plan.terrain}/>}
             </div></div>
           </>}

@@ -1,4 +1,4 @@
-/** Déplie une section du diagramme (pliée par défaut) : revisions, progression, chapitres, calques-visibles, presentation. */
+/** Déplie une section du diagramme (pliée par défaut) : revisions, progression, chapitres, calques-visibles, presentation, legende. */
 export async function deplierSection(racine, ...noms) {
   for (const nom of noms) {
     const section = racine.locator(`details[data-gd-section="${nom}"]`);

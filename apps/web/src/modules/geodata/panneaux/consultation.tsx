@@ -8,11 +8,12 @@ import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
-import type { legendesEffectives } from "../etat/legende-effective";
+import { nombreEntrees, type legendesEffectives } from "../etat/legende-effective";
 import type { Color } from "./colorgram/Colorgram";
 import { IconeTabler } from "./IconeTabler";
 import { PaletteCouche } from "./PaletteCouche";
 import { PanneauPrix } from "./PrixImmobiliers";
+import { SommairePliable } from "./SommairePliable";
 import { THEME_PRIX } from "./prix-ops";
 
 /** Valeur de l'option « une couleur par entité » de la liste « Coloration ». */
@@ -390,10 +391,15 @@ function Pastille({ couleur, absente = false }: { couleur: string; absente?: boo
   );
 }
 
+/** « 12 entrées », écrit comme tout nombre d'interface. */
+export const texteEntrees = (n: number | null) => n === null ? "Entrées non évaluées" : `${formatNombre(n, 0)} ${n > 1 ? "entrées" : "entrée"}`;
+
 export function PanneauLegende(p: {
   legendes: ReturnType<typeof legendesEffectives<ColorationLegende>>;
   couches: ReadonlyMap<string, CoucheRecue>;
   onRetour(id: string): void;
+  /** Au-delà de ce nombre d'entrées, un calque est replié sous son titre ; absent : tout est montré. */
+  plierAuDela?: number;
 }) {
   if (!p.legendes.length) return <p className="gd-etat">Aucune couche visible.</p>;
   return (
@@ -401,10 +407,9 @@ export function PanneauLegende(p: {
       {p.legendes.map(k => {
         const c = p.couches.get(k.coucheId);
         const r = k.mode === "raster" ? k.raster : null;
-        return (
-          <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
-            data-gd-legende-raster={r ? "" : undefined}>
-            <h3 translate="no">{c?.titre ?? k.coucheId}</h3>
+        const nombre = nombreEntrees(k), plie = p.plierAuDela !== undefined && nombre !== null && nombre > p.plierAuDela;
+        const titre = <span translate="no">{c?.titre ?? k.coucheId}</span>;
+        const contenu = <>
             {k.mode === "version-indisponible" || (k.mode === "raster" && !r)
               ? <p role="status">Légende non évaluée pour cette version.</p>
               : k.mode === "indicateur"
@@ -437,6 +442,14 @@ export function PanneauLegende(p: {
             <button type="button" className="gd-action-style" onClick={() => p.onRetour(k.coucheId)}>
               <IconeTabler nom="arrow-left" />Retour à la couche
             </button>
+        </>;
+        return (
+          <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
+            data-gd-legende-raster={r ? "" : undefined}>
+            {plie ? <details className="gd-section-diagramme" data-gd-legende-pliee>
+              <SommairePliable titre={titre} resume={texteEntrees(nombre)} />
+              {contenu}
+            </details> : <><h3>{titre}</h3>{contenu}</>}
           </section>
         );
       })}

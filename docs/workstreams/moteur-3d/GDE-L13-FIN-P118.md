@@ -47,6 +47,9 @@ Seules deux égalités sont exigées, vues cadrées : écarter les calques ne ch
    refuse, le dit même section pliée, garde la vue et reprend avec une valeur admise. Le récit est joué au toucher sur un
    écran tactile de 390 px : chapitre, début, progression, lecture et pause.
 
+9. **Légende pliée** (visa) : une ligne donne le nombre de calques et d'entrées, un calque de plus de six entrées est replié
+   dedans. Les attributions des données restent visibles, légende pliée. Une légende inconnue s'écrit « non évaluées ».
+
 ## Ce qui reste non évalué
 
 - L06 : brouillon analytique créé depuis l'écran (il est créé par l'API puis rouvert).

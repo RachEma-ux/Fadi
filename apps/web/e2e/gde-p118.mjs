@@ -92,7 +92,7 @@ function ecrireRapport() {
  * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
  * aplat posé en style, car le masque de Playwright passe sous une boîte de dialogue modale ; seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
  */
-const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille h3 > [translate=no], canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille > section > h3 > [translate=no], canvas, .maplibregl-map, [data-gd-apercu-3d]";
 const capturer = async (page, path) => {
   const style = await page.addStyleTag({ content: `:is(${MASQUE_CAPTURE}){filter:brightness(0) invert(.6)!important;background:#000!important}
     :is(${MASQUE_CAPTURE}) *{visibility:hidden!important}` });
@@ -874,6 +874,16 @@ try {
     await recit.waitFor();
     // Sections pliées par défaut, avec leur résumé ; les boutons de lecture restent visibles.
     assert.equal(await d.locator("[data-gd-axonometrie] details[data-gd-section][open]").count(), 0, "sections du récit pliées par défaut");
+    // Légende pliée, avec son compte ; les attributions des données restent visibles ; un long calque reste replié dedans.
+    const legende = d.locator('[data-gd-section="legende"]');
+    assert.match(await legende.locator(":scope > summary").innerText(), /\d calques · [\d\s]+ entrées/, "légende résumée");
+    assert.ok(await d.locator("[data-gd-attributions]").isVisible(), "attributions visibles, légende pliée");
+    await deplierSection(d, "legende");
+    assert.ok(await legende.locator("[data-gd-legende-pliee]").count() > 0, "un calque de plus de six entrées est replié");
+    assert.equal(await legende.locator("[data-gd-legende-pliee][open]").count(), 0, "calques longs pliés par défaut");
+    await legende.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-legende.png"));
+    await legende.locator(":scope > summary").click();
     assert.ok(await recit.locator("[data-gd-lecture]").isVisible(), "lecture visible, sections pliées");
     await capturer(page, join(OUT, "gde-p118-fr1280-recit-plie.png"));
     await deplierSection(d, "progression", "chapitres", "calques-visibles");
@@ -1044,6 +1054,9 @@ try {
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit : aucun débordement à 390 px");
     await recit.scrollIntoViewIfNeeded();
     await capturer(page, join(OUT, "gde-p118-en390-recit-plie.png"));
+    await deplierSection(d, "legende");
+    await d.locator('[data-gd-section="legende"]').scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-legende.png"));
     await deplierSection(d, "progression", "chapitres", "calques-visibles", "presentation");
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit déplié : aucun débordement à 390 px");
     await recit.scrollIntoViewIfNeeded();
