@@ -4,7 +4,7 @@
  * échéance dépassée laisse la demande ouverte, signalée « en retard ». Règle d'or : chaque commande porte son icône,
  * son raccourci et son gestionnaire clavier.
  */
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, comApi, type CommentAudience, type Demande } from "../../../lib/api";
 import { useProjectAccess } from "../../../lib/access";
@@ -78,13 +78,16 @@ function NouvelleDemande({ projectId, membres, lecteur, onFin }: { projectId: st
 function DemandeLigne({ projectId, d, membres, onChange }: { projectId: string; d: Demande; membres: { id: string; email: string; role: string }[]; onChange: () => void }) {
   const [saisie, setSaisie] = useState<null | "repondre" | "cloturer" | "rouvrir" | "reattribuer">(null);
   const [texte, setTexte] = useState("");
+  const texteCourant = useRef(texte);
+  texteCourant.current = texte;
   const [cible, setCible] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [journal, setJournal] = useState(false);
   const detail = useQuery({ queryKey: ["com", projectId, "demande", d.id], queryFn: () => comApi.demande(projectId, d.id), enabled: journal });
   const passer = useMutation({
-    mutationFn: () => comApi.transitionDemande(projectId, d.id, { action: saisie!, ...(texte.trim() ? { body: texte.trim() } : {}), ...(saisie === "reattribuer" ? { responderId: cible } : {}) }),
-    onSuccess: () => { setSaisie(null); setTexte(""); setError(null); onChange(); },
+    mutationFn: (texte: string) => comApi.transitionDemande(projectId, d.id, { action: saisie!, ...(texte.trim() ? { body: texte.trim() } : {}), ...(saisie === "reattribuer" ? { responderId: cible } : {}) }),
+    // Le texte commencé pendant l'envoi reste à l'écran.
+    onSuccess: (_r, envoye) => { if (texteCourant.current === envoye) { setSaisie(null); setTexte(""); } setError(null); onChange(); },
     onError: (err) => setError(erreur(err, "Le passage a été refusé.")),
   });
   const ouvrir = (a: NonNullable<typeof saisie>) => { setSaisie(a); setTexte(""); setCible(""); };
@@ -119,7 +122,7 @@ function DemandeLigne({ projectId, d, membres, onChange }: { projectId: string; 
         <button type="button" className="link-button" aria-expanded={journal} onClick={() => setJournal((v) => !v)}>{journal ? "Masquer le journal" : "Voir le journal"}</button>
       </div>
       {saisie && (
-        <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); passer.mutate(); }}>
+        <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); passer.mutate(texte); }}>
           {saisie === "reattribuer" && (
             <label>Nouveau répondant
               <select value={cible} onChange={(e) => setCible(e.target.value)} required><option value="">—</option>{candidats.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select>

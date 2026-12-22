@@ -7,7 +7,7 @@
 import { Router, type Request } from "express";
 import { validerEmplacementGeoData } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete } from "../../lib/geodata/acces.js";
-import { newId } from "../../lib/ids.js";
+import { idDeDemande } from "../../lib/ids.js";
 
 export const emplacementsRouter = Router();
 
@@ -41,14 +41,18 @@ emplacementsRouter.post("/emplacements", async (req, res) => {
   const espaceId = await espaceDe(req);
   const v = validerEmplacementGeoData(req.body);
   if (!v.ok) return erreur(res, 400, "invalid_input", MESSAGES[v.champ], { champs: [v.champ] });
-  const id = newId("gdempl");
+  const id = idDeDemande("gdempl", espaceId, req.get("idempotency-key"));
   const e = v.emplacement;
   const [l] = await requete(
-    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le`,
+    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING RETURNING id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le`,
     [id, espaceId, req.user!.id, e.lieu, e.latitude, e.longitude, e.altitude, e.nord],
   );
+  if (!l) {
+    const [cree] = await requete(`SELECT id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le FROM geodata_emplacements WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    return cree ? void res.json(vue(cree)) : introuvable(res);
+  }
   await journal(req.user!.id, "emplacement.cree", id, "succes");
-  res.status(201).json(vue(l!));
+  res.status(201).json(vue(l));
 });
 
 emplacementsRouter.put("/emplacements/:id", async (req, res) => {

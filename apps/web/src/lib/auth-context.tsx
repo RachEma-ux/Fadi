@@ -5,6 +5,7 @@ import { localStore } from "./local-store";
 import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
+import { oublierSaisies } from "./saisie-gardee";
 import { oublierStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
 
 interface AuthState {
@@ -66,6 +67,8 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   conflictsStore.clearAll();
   // Brouillons de la Communication : jamais relus ni envoyés par un autre compte du même appareil.
   oublierBrouillons();
+  // Saisies non enregistrées gardées en mémoire : jamais montrées ni envoyées par le compte suivant.
+  oublierSaisies();
   writeLastUser(null);
   localStore.setOwner(null);
   await localStore.removeValue(QUERY_CACHE_VERSION);

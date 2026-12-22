@@ -99,8 +99,9 @@ export async function revaliderBooleensStudio(document: StudioDocument, commands
  * écrire (l'appelant refuse, jamais un fichier vide).
  */
 export async function exportStudioStep(document: StudioDocument, horodatage: string, nomFichier: string): Promise<string | null> {
-  const { pieces } = studioPiecesStep(document);
+  const { pieces, bilan } = studioPiecesStep(document);
   if (!pieces.length) return null;
   const M = await moteurExact();
-  return M.exporterStepPieces(pieces, { horodatage, nomFichier });
+  // IP-1a : remarques au lecteur (dalle percée en prismes juxtaposés) dans la description de l'en-tête STEP.
+  return M.exporterStepPieces(pieces, { horodatage, nomFichier, ...(bilan.remarques ? { description: bilan.remarques } : {}) });
 }

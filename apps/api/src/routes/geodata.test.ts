@@ -515,6 +515,41 @@ describe("GEO 13 — modifications concurrentes", () => {
     expect(copie.body.composition.camera).toEqual({ lon: 1, lat: 2, zoom: 3, cap: 0 });
     expect((await alice.client.put(`${API}/cartes/${c.body.id}`).send({ nom: "sans révision" })).status).toBe(400);
   });
+  it("la même demande renvoyée (Idempotency-Key) ne crée pas deux zones, deux collections ni deux copies de carte", async () => {
+    const alice = await compte("gd-cle@example.com");
+    const carte = await alice.client.post(`${API}/cartes`).send({ nom: "Source" });
+    const demandes: [string, object][] = [
+      ["/zones", { nature: "zone", nom: "Zone", geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } }],
+      ["/collections", { nom: "Études", cartes: [carte.body.id] }],
+      [`/cartes/${carte.body.id}/dupliquer`, {}],
+    ];
+    for (const [chemin, corps] of demandes) {
+      const envoyer = () => alice.client.post(`${API}${chemin}`).set("Idempotency-Key", "demande-0001").send(corps);
+      const [un, deux] = await Promise.all([envoyer(), envoyer()]);
+      expect([un.status, deux.status].sort(), chemin).toEqual([200, 201]);
+      expect(deux.body, chemin).toEqual(un.body);
+    }
+    expect((await alice.client.get(`${API}/zones`)).body.zones).toHaveLength(1);
+    expect((await alice.client.get(`${API}/collections`)).body.collections).toHaveLength(1);
+    expect((await alice.client.get(`${API}/cartes`)).body.cartes).toHaveLength(2);
+  });
+  it("« Dupliquer » renvoyé après une modification de la source crée la copie à jour, jamais l'ancienne rendue comme une réussite", async () => {
+    const alice = await compte("gd-cle-revision@example.com");
+    const source = (await alice.client.post(`${API}/cartes`).send({ nom: "Source" })).body;
+    const dupliquer = () => alice.client.post(`${API}/cartes/${source.id}/dupliquer`).set("Idempotency-Key", "demande-0001").send({});
+    const ancienne = await dupliquer();
+    expect(ancienne.status).toBe(201);
+    const composition = { ...source.composition, camera: { lon: 1, lat: 2, zoom: 3, cap: 0 } };
+    expect((await alice.client.put(`${API}/cartes/${source.id}`).send({ revisionAttendue: source.revision, composition })).status).toBe(200);
+    const nouvelle = await dupliquer();
+    expect(nouvelle.status).toBe(201);
+    expect(nouvelle.body.id).not.toBe(ancienne.body.id);
+    expect(nouvelle.body.composition.camera).toEqual(composition.camera);
+    // La même demande, source inchangée : toujours une seule copie.
+    const renvoi = await dupliquer();
+    expect([renvoi.status, renvoi.body.id]).toEqual([200, nouvelle.body.id]);
+    expect((await alice.client.get(`${API}/cartes`)).body.cartes).toHaveLength(3);
+  });
   it("collections : une carte ne se classe que dans une collection de son espace", async () => {
     const alice = await compte("gd-col@example.com");
     const bob = await compte("gd-col-b@example.com");

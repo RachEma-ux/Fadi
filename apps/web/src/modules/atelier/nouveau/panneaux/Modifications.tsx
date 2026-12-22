@@ -4,7 +4,7 @@
  * réparer, ouvertures sans hôte, écarts d'import), et le bilan du serveur (réserves Harmonie, revue périmée,
  * documents à régénérer). Les problèmes ne sont jamais corrigés en silence : chaque ligne mène à l'objet.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme } from "@parcours/atelier-model";
 import { api, type ProjectComment } from "../../../../lib/api";
@@ -13,6 +13,7 @@ import { declenche, propsRaccourci } from "../../../collaboration/commandes-coll
 import { IconeCollaboration, RaccourciCollaboration } from "../../../collaboration/IconeCollaboration";
 import type { InstantaneClient } from "../../bus/atelier-client";
 import { LOCALE } from "../../../../lib/i18n";
+import { viderSiInchange } from "../../../../lib/saisie-gardee";
 
 export interface PropsModifications {
   projectId: string;
@@ -179,6 +180,8 @@ function FilEntree({ projectId, revision, commentaires }: { projectId: string; r
   const acces = useProjectAccess(projectId);
   const equipe = acces.known && (acces.role === "proprietaire" || acces.role === "editeur");
   const [lecteurs, setLecteurs] = useState(false);
+  const texteCourant = useRef(texte);
+  texteCourant.current = texte;
   const envoyer = async () => {
     const corps = texte.trim();
     if (!corps) return;
@@ -186,8 +189,7 @@ function FilEntree({ projectId, revision, commentaires }: { projectId: string; r
     setErreur(null);
     try {
       await api.addComment(projectId, corps, null, null, revision, equipe && lecteurs ? "projet" : undefined);
-      setTexte("");
-      setLecteurs(false);
+      if (viderSiInchange(corps)(texteCourant.current) === "") { setTexte(""); setLecteurs(false); }
       await queryClient.invalidateQueries({ queryKey: ["comments", projectId] });
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Commentaire non enregistré.");

@@ -62,9 +62,9 @@
    },
    "vue3d": {
     "fichier": "S4-vue3d.png",
-    "sha256": "ae4ab15c6fae65ae5f2f0a0b845f8eaa61a77018614884b234167d84d77c56db",
+    "sha256": "2388f9ff559499f3344f4de7e104f3c67c47bf17abc293416c10e90de0dbaf94",
     "largeur": 788,
-    "hauteur": 457
+    "hauteur": 429
    }
   },
   "S5": {
@@ -76,9 +76,9 @@
    },
    "vue3d": {
     "fichier": "S5-vue3d.png",
-    "sha256": "ad01de9316f1bb28bba7e31e420010c2ba6e83f4421754706c9133d54f567c29",
+    "sha256": "56ac38ea7a8b9bcd89119978749f5f48a0202a9dea287675df8160fbf49e8216",
     "largeur": 788,
-    "hauteur": 429
+    "hauteur": 457
    }
   },
   "S6": {

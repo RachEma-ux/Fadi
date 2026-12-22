@@ -9,10 +9,12 @@ import { useEffect, useState } from "react";
 import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model";
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
+import { avisEcart } from "../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 
 const nf = new Intl.NumberFormat(LOCALE);
 
-function toInputValue(v: ParcoursFieldValue | undefined): string {
+export function toInputValue(v: ParcoursFieldValue | undefined): string {
   if (v === null || v === undefined) return "";
   return String(v);
 }
@@ -32,18 +34,29 @@ export function lireNombre(saisie: string): number | null {
 const MESSAGE_NOMBRE = "Nombre attendu, par exemple 12,5. La valeur enregistrée n'a pas changé.";
 const MESSAGE_DATE = "Date incomplète ou invalide. La valeur enregistrée n'a pas changé.";
 
+/** Envoi d'un champ : fondé sur `baseline` (la valeur lue), rend la valeur enregistrée telle que le champ l'affiche. */
+export type EnvoyerChamp = (key: string, value: ParcoursFieldValue, baseline: ParcoursFieldValue) => Promise<string>;
+
 function Field({
   field,
   value,
-  onCommit,
+  cle,
+  onEnvoyer,
+  onEchec,
 }: {
   field: ParcoursFormField;
   value: ParcoursFieldValue | undefined;
-  onCommit: (key: string, value: ParcoursFieldValue) => void;
+  /** Identité du champ dans tout le compte (projet, étape, champ) : sa saisie non enregistrée est retrouvée au retour sur l'étape. */
+  cle: string;
+  onEnvoyer: EnvoyerChamp;
+  onEchec: (key: string, echec: boolean) => void;
 }) {
-  const [draft, setDraft] = useState(toInputValue(value));
+  // La réponse du serveur ne remplace jamais ce qui a été tapé depuis l'envoi (`lib/saisie-gardee.ts`).
+  const { etat, controle } = useSaisieGardee(toInputValue(value), { cle });
+  const draft = etat.saisie;
+  const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
-  useEffect(() => { setDraft(toInputValue(value)); setErreur(null); }, [value]);
+  useEffect(() => { onEchec(field.key, etat.echec); }, [field.key, etat.echec, onEchec]);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;
 
@@ -52,22 +65,14 @@ function Field({
   function commit(saisieInvalide = false) {
     if (saisieInvalide) { setErreur(MESSAGE_DATE); return; }
     const trimmed = draft.trim();
-    const current = toInputValue(value);
-    if (trimmed === current) { setErreur(null); return; }
-    if (trimmed === "") {
-      setErreur(null);
-      onCommit(field.key, null);
-      return;
-    }
-    if (field.type === "number") {
-      const n = lireNombre(trimmed);
-      if (n === null) { setErreur(MESSAGE_NOMBRE); return; }
-      setErreur(null);
-      if (toInputValue(n) !== current) onCommit(field.key, n);
-      return;
+    let envoyee: ParcoursFieldValue = trimmed === "" ? null : trimmed;
+    // Une valeur déjà enregistrée telle quelle n'est pas relue : elle reste valable même si elle ne se lit pas comme un nombre.
+    if (field.type === "number" && envoyee !== null && trimmed !== etat.base) {
+      envoyee = lireNombre(trimmed);
+      if (envoyee === null) { setErreur(MESSAGE_NOMBRE); return; }
     }
     setErreur(null);
-    onCommit(field.key, trimmed);
+    void controle.soumettre(toInputValue(envoyee), (base) => onEnvoyer(field.key, envoyee, base === "" ? null : base), { file: true });
   }
 
   const wide = field.type === "textarea";
@@ -97,6 +102,7 @@ function Field({
         />
       )}
       {erreur && <p id={idErreur} className="biz-erreur" role="alert">{erreur}</p>}
+      {etat.autre && <p className="biz-erreur" role="alert" data-biz-autre={field.key}>{avisEcart(field.label, etat.autre.valeur)}</p>}
     </div>
   );
 }
@@ -174,16 +180,24 @@ function DecisionPanel({ value, onChoose, pending }: { value: ParcoursFieldValue
 }
 
 export function StepForm({
+  projectId,
   step,
   allSteps,
   onCommit,
+  onEnvoyer,
+  onEchec,
   pending,
   readOnly = false,
 }: {
+  projectId: string;
   step: ParcoursStep;
   allSteps: ParcoursStep[];
   /** `baseline` : la valeur que l'écran affichait pour chaque champ modifié (contrôle de concurrence côté serveur). */
   onCommit: (fields: Record<string, ParcoursFieldValue>, baseline: Record<string, ParcoursFieldValue>) => void;
+  /** Champs saisis au clavier : un envoi par champ, dans l'ordre. */
+  onEnvoyer: EnvoyerChamp;
+  /** Le dernier envoi d'un champ n'a pas abouti (sa saisie est gardée), ou a fini par aboutir. */
+  onEchec: (key: string, echec: boolean) => void;
   pending: boolean;
   /** Projet partagé en lecture : les champs restent lisibles, aucune saisie n'est envoyée. */
   readOnly?: boolean;
@@ -201,7 +215,7 @@ export function StepForm({
       {readOnly && <p className="h7-muted access-readonly-hint">Lecture seule : les valeurs saisies par le propriétaire ou les éditeurs sont affichées, sans modification possible.</p>}
       <fieldset className="biz-grid" disabled={readOnly}>
         {form.fields.map((f) => (
-          <Field key={f.key} field={f} value={fields[f.key]} onCommit={(key, value) => onCommit({ [key]: value }, { [key]: fields[key] ?? null })} />
+          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} onEchec={onEchec} />
         ))}
       </fieldset>
     </section>

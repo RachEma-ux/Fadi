@@ -1,4 +1,5 @@
 import { studioTriangulate } from "../courbes.js";
+import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import type { StudioPoint, StudioShapeType } from "../noyau/types.js";
 
 /**
@@ -98,25 +99,72 @@ export function studioTrapezesPerces(contour: readonly StudioPoint[], vides: rea
  * Prisme droit d'un contour percé de vides (dalle, LOD-S2). Faces latérales sur chaque anneau (vides tournés en sens
  * horaire : normales vers l'intérieur du vide, donc vers l'extérieur du solide) ; dessus et dessous sur la
  * décomposition `studioTrapezesPerces`. Arêtes : celles des anneaux seulement.
+ *
+ * Maillage conforme (IP-1a) : sommets partagés par position, et chaque côté (d'un anneau ou d'un trapèze) est coupé
+ * aux sommets des autres morceaux qui tombent dessus. Aucun sommet en T : chaque arête orientée a sa jumelle inverse,
+ * le solide est fermé (STL, OBJ, glTF). Un trapèze dont un côté porte un tel sommet est triangulé en éventail depuis
+ * son centre (convexe : aucun triangle dégénéré).
  */
 export function prismeAvecVides(contour: readonly StudioPoint[], vides: readonly (readonly StudioPoint[])[], zMin: number, zMax: number): Geometrie3d {
-  const anneaux = [signedArea(contour) < 0 ? [...contour].reverse() : [...contour], ...vides.map((v) => (signedArea(v) > 0 ? [...v].reverse() : [...v]))];
+  // Vides qui se touchent (IP-1b) : anneaux de la surface nette, sans paroi d'épaisseur nulle entre deux vides.
+  const { anneaux } = surfaceNetteDalle(contour, vides);
+  const morceaux = studioTrapezesPerces(anneaux[0]!, anneaux.slice(1));
   const vertices: StudioPoint3[] = [];
   const triangles: [number, number, number][] = [];
   const edges: [number, number][] = [];
+  const index = new Map<string, number>();
+  const sommet = (p: StudioPoint, z: number): number => {
+    const k = `${p.x},${p.y},${z}`;
+    let i = index.get(k);
+    if (i === undefined) { i = vertices.length; vertices.push(studioLocal2dVers3d(p, z)); index.set(k, i); }
+    return i;
+  };
+  // Points du plan (anneaux et morceaux), dédoublonnés, pour couper les côtés qui les portent.
+  const points = new Map<string, StudioPoint>();
+  for (const r of [...anneaux, ...morceaux]) for (const p of r) points.set(`${p.x},${p.y}`, p);
+  const tous = [...points.values()];
+  /** Côté a → b suivi des points posés strictement dessus, dans l'ordre (b exclu). */
+  const coupe = (a: StudioPoint, b: StudioPoint): StudioPoint[] => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    if (l2 === 0) return [a];
+    const tol = 1e-9 * Math.max(1, Math.sqrt(l2));
+    const xMin = Math.min(a.x, b.x) - tol, xMax = Math.max(a.x, b.x) + tol, yMin = Math.min(a.y, b.y) - tol, yMax = Math.max(a.y, b.y) + tol;
+    const sur: { p: StudioPoint; t: number }[] = [];
+    for (const q of tous) {
+      if (q.x < xMin || q.x > xMax || q.y < yMin || q.y > yMax) continue;
+      if (Math.abs(dx * (q.y - a.y) - dy * (q.x - a.x)) > tol * Math.sqrt(l2)) continue;
+      const t = (dx * (q.x - a.x) + dy * (q.y - a.y)) / l2;
+      if (t * Math.sqrt(l2) > tol && (1 - t) * Math.sqrt(l2) > tol) sur.push({ p: q, t });
+    }
+    return [a, ...sur.sort((u, v) => u.t - v.t).map((s) => s.p)];
+  };
   for (const ring of anneaux) {
-    const o = vertices.length, n = ring.length;
-    vertices.push(...ring.map((p) => studioLocal2dVers3d(p, zMin)), ...ring.map((p) => studioLocal2dVers3d(p, zMax)));
+    const n = ring.length;
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      triangles.push([o + i, o + j, o + n + j], [o + i, o + n + j, o + n + i]);
-      edges.push([o + i, o + j], [o + n + i, o + n + j], [o + i, o + n + i]);
+      const a = ring[i]!, b = ring[(i + 1) % n]!;
+      const chaine = [...coupe(a, b), b];
+      for (let k = 0; k + 1 < chaine.length; k++) {
+        const p = chaine[k]!, q = chaine[k + 1]!;
+        triangles.push([sommet(p, zMin), sommet(q, zMin), sommet(q, zMax)], [sommet(p, zMin), sommet(q, zMax), sommet(p, zMax)]);
+      }
+      edges.push([sommet(a, zMin), sommet(b, zMin)], [sommet(a, zMax), sommet(b, zMax)], [sommet(a, zMin), sommet(a, zMax)]);
     }
   }
-  for (const m of studioTrapezesPerces(contour, vides)) {
-    const o = vertices.length, n = m.length;
-    vertices.push(...m.map((p) => studioLocal2dVers3d(p, zMin)), ...m.map((p) => studioLocal2dVers3d(p, zMax)));
-    for (let i = 1; i < n - 1; i++) triangles.push([o, o + i + 1, o + i], [o + n, o + n + i, o + n + i + 1]);
+  for (const m of morceaux) {
+    const poly = m.flatMap((a, i) => coupe(a, m[(i + 1) % m.length]!));
+    const n = poly.length;
+    if (n === m.length) {
+      const bas = poly.map((p) => sommet(p, zMin)), haut = poly.map((p) => sommet(p, zMax));
+      for (let i = 1; i < n - 1; i++) triangles.push([bas[0]!, bas[i + 1]!, bas[i]!], [haut[0]!, haut[i]!, haut[i + 1]!]);
+      continue;
+    }
+    const c = { x: poly.reduce((s, p) => s + p.x, 0) / n, y: poly.reduce((s, p) => s + p.y, 0) / n };
+    const cb = vertices.length; vertices.push(studioLocal2dVers3d(c, zMin));
+    const ch = vertices.length; vertices.push(studioLocal2dVers3d(c, zMax));
+    for (let i = 0; i < n; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % n]!;
+      triangles.push([cb, sommet(q, zMin), sommet(p, zMin)], [ch, sommet(p, zMax), sommet(q, zMax)]);
+    }
   }
   return { vertices, triangles, edges };
 }
