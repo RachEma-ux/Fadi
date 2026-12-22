@@ -67,7 +67,7 @@ import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
 import type { TraceSaisi } from "./etat/outils-ops";
 import { usePanneaux } from "./etat/usePanneaux";
 import { AideRaccourcis } from "./panneaux/AideRaccourcis";
-import { garderVuePage, lireVuePage } from "./vue-session";
+import { garderVuePage, lireVuePage, pageGardee } from "./vue-session";
 import { CopierAdresse } from "./panneaux/CopierAdresse";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
@@ -871,6 +871,23 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     window.addEventListener("hashchange", lire);
     return () => window.removeEventListener("hashchange", lire);
   }, []);
+  // « Précédent » ou « Suivant » entre deux vues de la même page : elle n'est pas rechargée non plus. Les deux adresses peuvent
+  // être identiques, seule la caméra gardée change ; la composition en cours n'est remplacée que si l'adresse en décrit une
+  // autre. Le retour depuis un autre onglet de GeoData ne touche à rien : la carte y est restée ouverte.
+  const revenirAVue = useRef(() => {});
+  revenirAVue.current = () => {
+    if (ongletPage !== "cartes" || ongletDeChemin(window.location.pathname) !== "cartes" || !pageGardee()) return;
+    const vue = lireVueArrivee();
+    if (!vue) return;
+    const memeVue = sansPosition(window.location.hash) === ecrireAdresseVue(etatAdresse(null));
+    if (!memeVue) void ouvrirAdresse(vue);
+    else if (vue.camera) placerCamera(vue.camera);
+  };
+  useEffect(() => {
+    const lire = () => revenirAVue.current();
+    window.addEventListener("popstate", lire);
+    return () => window.removeEventListener("popstate", lire);
+  }, []);
 
   async function ouvrirValeur(coucheId: string, titre: string, p: { lon: number; lat: number }) {
     setVolet("valeur");
@@ -903,6 +920,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     }
   }
 
+  function placerCamera(camera: Camera) {
+    setComposition((c) => ({ ...c, camera }));
+    moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap });
+  }
+
   /**
    * Vue rouverte depuis son adresse (D-GD-40) : carte enregistrée (ses couches et styles font foi, la caméra du lien
    * s'applique), sinon couches du lien avec leur version figée et le style par défaut de la couche ; caméra et indicateur
@@ -913,7 +935,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // GDE-L12d : diagramme publié de l'adresse, ouvert dans Études ; la zone filtre la carte comme `z`.
     if (a.diagramme && a.zoneId) { setDiagrammeAdresse({ ...a.diagramme, zoneId: a.zoneId });
       panneaux((e) => e.volet === "etudes" ? e : basculerVolet(e, "etudes", estTelephone())); }
-    const placer = () => { if (camera) { setComposition((c) => ({ ...c, camera })); moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap }); } };
+    const placer = () => { if (camera) placerCamera(camera); };
     if (a.indicateur) setIndicateurActif(a.indicateur);
     if (a.zoneId) { derniereZone.current = a.zoneId; setZoneFiltre(a.zoneId); }
     if (a.carteId) { await ouvrirCarte(a.carteId); placer(); return; }

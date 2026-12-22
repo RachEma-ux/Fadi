@@ -539,6 +539,26 @@ check("emprise : le lien reçu avec une position se lit, puis l'adresse ne la po
 await pageLien.reload();
 await pageLien.waitForFunction((z) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === z, Number(cameraVue.split(",")[2]).toFixed(2), { timeout: 15_000 }).catch(() => undefined);
 check("emprise : rechargée, la page reprend la même caméra depuis la session", (await cameraGeoData(pageLien)) === cameraVue, `${await cameraGeoData(pageLien)} / ${cameraVue}`);
+// Un second lien collé dans la même page, puis « Précédent » et « Suivant » : la carte revient à la vue de chaque adresse, et la
+// vue gardée de la première n'est pas remplacée par celle de la seconde (D-GD-61, point 2).
+const zoomLien = (z) => pageLien.waitForFunction((v) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === v, Number(z).toFixed(2), { timeout: 15_000 }).then(() => true, () => false);
+const [lonVue, latVue, zoomVue] = cameraVue.split(",").map(Number);
+const secondeVue = [Number((lonVue + 0.5).toFixed(5)), latVue, Number((zoomVue - 1).toFixed(2)), 0].join(",");
+const secondLien = new URLSearchParams(fragment);
+secondLien.set("v", secondeVue);
+await pageLien.evaluate((h) => { window.location.hash = h; }, secondLien.toString());
+const secondeOuverte = await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+await pageLien.goBack();
+const premiereRevenue = await zoomLien(zoomVue);
+await pageLien.waitForTimeout(600);
+const cameraPrecedente = await cameraGeoData(pageLien);
+check("emprise : « Précédent » dans la même page ramène la première vue, sans position dans l'adresse", secondeOuverte && premiereRevenue && cameraPrecedente === cameraVue && adresseSansPosition(pageLien.url()), `${cameraPrecedente} / ${cameraVue}`);
+await pageLien.goForward();
+const secondeRevenue = await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+const cameraSuivante = await cameraGeoData(pageLien);
+check("emprise : « Suivant » ramène la seconde", secondeRevenue && cameraSuivante === secondeVue, `${cameraSuivante} / ${secondeVue}`);
 await pageLien.close();
 await page.locator("body").press("Alt+v");
 check("emprise : Alt+V referme la synthèse", (await page.locator("[data-gd-synthese]").count()) === 0 && (await boutonSynthese.getAttribute("aria-pressed")) === "false");

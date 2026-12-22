@@ -706,7 +706,7 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      1. L'adresse courante porte des identifiants (`carte`, `c`, `i`, `z`), jamais `v`.
      2. La dernière caméra est gardée par la session de l'onglet (`sessionStorage`, vingt dernières pages), avec
         l'identifiant de la carte ouverte ; l'historique ne porte qu'un numéro sans signification. Rechargement et retour
-        arrière la reprennent ; un nouvel onglet non. La déconnexion efface ces vues avec les données du compte. Elles ne
+        arrière la reprennent, y compris entre deux vues ouvertes dans la même page ; un nouvel onglet non. La déconnexion efface ces vues avec les données du compte. Elles ne
         sont ni envoyées au serveur, ni écrites dans un journal.
      3. Ordre à l'ouverture : caméra du lien, puis caméra de la session pour la même carte, puis vue enregistrée de la carte.
         Un lien qui porte `v` se lit toujours ; l'adresse est aussitôt réécrite sans elle.

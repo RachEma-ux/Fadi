@@ -18,6 +18,9 @@ export function garderVuePage(adresse: string, vue: { carteId: string | null; ca
   if (etat !== history.state || `${location.pathname}${location.search}${location.hash}` !== adresse) history.replaceState(etat, "", adresse);
 }
 
+/** Fadi a-t-il déjà gardé une vue pour cette page d'historique ? Non pour un lien qui vient d'être collé. */
+export const pageGardee = () => numeroVue(window.history.state) !== null;
+
 export function lireVuePage(carteId: string | null): Camera | null {
   try { return vueDeSession(window.sessionStorage.getItem(CLE_VUES_SESSION), numeroVue(window.history.state), carteId); } catch { return null; }
 }
