@@ -143,9 +143,18 @@ try {
   await modes.focus();
   await page.keyboard.press("ArrowRight");
   const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
-  await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
-  assert.equal(await panneauVues.locator("li").count(), 9);
-  assert.equal(await panneauVues.getByRole("button").first().isDisabled(), true);
+  // GDE-L12b : sans zone d'étude retenue, Vues renvoie à Cadrer ; aucune vue ni diagramme n'est proposé, et la
+  // légende analytique n'est pas annoncée sans diagramme (maquette v2 visée le 22.12.2026).
+  await panneauVues.getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  assert.equal(await panneauVues.getByRole("link", { name: "Aller à Cadrer", exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=cadrer");
+  assert.equal(await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
+  assert.equal(await panneauVues.locator("select").count(), 0);
+  assert.equal(await panneauVues.locator("ul.as-presenter-options > li").count(), 9);
+  assert.equal(await panneauVues.locator("ul.as-presenter-options button:not([disabled])").count(), 0);
+  // Mode et vue souhaités : section pliée par défaut, valeurs en résumé.
+  const preferencesVues = panneauVues.locator('details[data-presenter-pli="preferences"]');
+  assert.equal(await preferencesVues.getAttribute("open"), null);
+  await preferencesVues.locator("summary").getByText("Mode et vue souhaités", { exact: true }).waitFor();
   assert.equal(await presenter.getByRole("tab", { name: "Vues", exact: true }).evaluate(el => document.activeElement === el), true);
 
   await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
