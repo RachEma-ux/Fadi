@@ -53,6 +53,7 @@ const { outputFiles } = await build({
       const dalle = boite("Dalle R+1", -0.2, -0.2, 2.6, 11.7, 4.4, 0.25, "IfcSlab");
       m = rattacherOccurrencesNiveau(m, [dalle], r1.id).modele;
       boite("Poutre P1", 0, 3.2, 2.3, 5, 0.3, 0.3, "IfcBeam");
+      boite("Tuyau T1", 2, 3, 0, 0.1, 0.7, 0.1, "IfcPipeSegment");
       boite("Gaine VMC", 5.2, 1, 2.12, 3, 0.4, 0.3, "IfcDuctSegment");
       const plateau = boite("Plateau", 9, 1, 0.72, 1.6, 0.8, 0.03);
       const pied = boite("Pied", 9.7, 1.3, 0, 0.2, 0.2, 0.72);
@@ -129,15 +130,29 @@ try {
     await deplier("hauteurs-controle");
     await ligne("105").waitFor();
     const lu = async n=>(await ligne(n).innerText()).replace(/\s+/g," ");
+    // Un tuyau au sol passe sous la poutre : la hauteur se lit entre les deux, il est nommé. Le réglage change la lecture.
+    const surTuyau = langue==="fr"?/2[,.]20 m Tuyau T1 · au sol, hauteur lue au-dessus/:/2[,.]20 m pipe · Tuyau T1 · on the floor, height read above it/;
+    assert.match(await lu("101"),surTuyau);
+    const reglage = panneau.locator("[data-c3-obstacle-bas]"), origine = panneau.locator("[data-c3-obstacle-bas-origine]");
+    assert.equal(await reglage.inputValue(),langue==="fr"?"0,50":"0.50");
+    assert.match(await origine.innerText(),langue==="fr"?/choix de Fadi, à confirmer/:/Fadi’s choice, to be confirmed/);
+    const regler = async (texte,attendu)=>{ await reglage.fill(texte); await reglage.press("Enter"); await panneau.locator(`[data-c3-obstacle-bas-origine='${attendu}']`).waitFor(); await page.waitForFunction(()=>!/calcul/i.test(document.querySelector("[data-section-pliable='hauteurs-releve'] > summary").innerText)); };
+    await reglage.fill("9"); await reglage.press("Enter");
+    assert.match(await panneau.getByRole("alert").innerText(),langue==="fr"?/de 0 à 2,00 m/:/from 0 to 2[.]00 m/);
+    await regler("0,05","projet");
     assert.match(await lu("101"),langue==="fr"?/2[,.]30 m Poutre P1/:/2[,.]30 m beam · Poutre P1/);
+    await regler("","fadi");
+    assert.match(await lu("101"),surTuyau);
+    await reglage.evaluate(e=>e.scrollIntoView({block:"center"}));
+    await page.screenshot({ path:`${OUT}/obstacle-bas-${width}-${langue}.png` });
     assert.match(await lu("102"),langue==="fr"?/2[,.]12 m Gaine VMC/:/2[,.]12 m duct · Gaine VMC/);
     assert.match(await lu("103"),langue==="fr"?/Non évalué : objet posé au sol sans classe · Table/:/Not evaluated: unclassified object standing on the floor · Table/);
     assert.match(await lu("104"),langue==="fr"?/1[,.]40 m rampant · Toit/:/1[,.]40 m sloping roof · Toit/);
     assert.match(await lu("105"),langue==="fr"?/Non évalué : aucune dalle rattachée/:/Not evaluated: no slab attached/);
     await ligne("102").locator("button").click();
     await panneau.locator("section select").nth(2).selectOption("minimum");
-    await panneau.locator("section input").nth(0).fill("2,2");
-    await panneau.locator("section input").nth(1).fill("Texte d’essai, art. 4");
+    await panneau.locator("[data-section-pliable='hauteurs-controle'] input").nth(0).fill("2,2");
+    await panneau.locator("[data-section-pliable='hauteurs-controle'] input").nth(1).fill("Texte d’essai, art. 4");
     await panneau.locator("[data-c3-enregistrer]").click();
     await panneau.locator("[data-c3-marge]").waitFor();
     assert.match(await panneau.locator("[data-c3-marge]").innerText(),langue==="fr"?/Marge −0,08 m · 1,20 m² sous 2,20 m/:/Margin −0[.]08 m · 1[.]20 m² under 2[.]20 m/);
@@ -179,7 +194,7 @@ try {
     const section = panneau.locator("section");
     await deplier("hauteurs-controle");
     const choisir = (i,valeur)=>section.locator("select").nth(i).selectOption(valeur);
-    const saisir = (i,valeur)=>section.locator("input").nth(i).fill(valeur);
+    const saisir = (i,valeur)=>section.locator("input:not([data-c3-obstacle-bas])").nth(i).fill(valeur);
     const bouton = section.locator("[data-c3-enregistrer]");
     await choisir(0,{index:1});
     await choisir(1,"hauteur");
