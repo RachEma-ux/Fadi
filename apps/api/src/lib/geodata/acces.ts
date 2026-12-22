@@ -20,14 +20,16 @@ export async function requete<T extends QueryResultRow = Record<string, unknown>
 /** Transaction sur une connexion du pool (garde DB-3 comprise en test). */
 export async function transaction<T>(
   f: (client: PoolClient) => Promise<T>,
-  mode?: "lecture-coherente",
+  mode?: "lecture-coherente" | "ecriture-repetable",
 ): Promise<T> {
   const client = await pool.connect();
   try {
     if (mode === "lecture-coherente") {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     } else {
-      await client.query("BEGIN");
+      // Le niveau d'isolement se déclare dans le BEGIN : la garde DB-3 relit l'identité de la session avant chaque
+      // requête, si bien qu'un SET TRANSACTION placé ensuite arriverait après une première lecture et serait refusé.
+      await client.query(mode === "ecriture-repetable" ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN");
       // BD-1.2 : les imports et publications GeoData relèvent le délai pour leur seule transaction.
       await client.query("SET LOCAL statement_timeout = '10min'");
     }
