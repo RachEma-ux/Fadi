@@ -89,6 +89,59 @@ const entier = (page) => page.evaluate(() => {
 });
 const camera = (page) => page.evaluate(() => JSON.stringify(window.fadiPlanche.camera()));
 /** Ouverture : le dessin est cadré ; une vue bougée pendant le chargement, une Planche vide ou un enregistrement ne le sont pas. */
+/** Vue choisie sur un détail : le même dessin rechargé (brouillon, original, version du serveur) ne la reprend jamais. */
+async function vueGardee(page, l) {
+  const toile = page.locator("[data-planche-vue] canvas");
+  const b = await toile.boundingBox();
+  for (let i = 0; i < 8; i++) await toile.dispatchEvent("wheel", { deltaY: -240, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true });
+  await posee(page);
+  const choisie = await camera(page);
+  check(`${l} : vue choisie sur un détail`, !(await entier(page)));
+  /** Attend le dessin rechargé, puis le temps d'un cadrage. */
+  const recharger = async (nom, geste, fini = () => window.fadiPlanche.modele() !== window.__avant) => {
+    await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
+    await geste();
+    await page.waitForFunction(fini);
+    await page.waitForTimeout(500);
+    check(`${l} : ${nom}, la vue choisie reste`, (await camera(page)) === choisie);
+  };
+  const essai = async (bouton) => {
+    if ((await page.locator("[data-planche-panneau=brouillon]").count()) === 0) {
+      await page.locator("[data-planche-vue]").focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.locator("[data-planche-deux-temps]").waitFor();
+      await page.keyboard.press("Shift+V");
+    }
+    await page.locator(`[data-planche-brouillon-${bouton}]`).click();
+  };
+  const bandeau = page.locator("[data-planche-brouillon-bandeau]");
+  await recharger("« Essayer en brouillon »", async () => { await essai("essayer"); await bandeau.waitFor(); });
+  await recharger("« Abandonner »", async () => { await essai("abandonner"); await bandeau.waitFor({ state: "detached" }); });
+  await recharger("« Essayer en brouillon » de nouveau", async () => { await essai("essayer"); await bandeau.waitFor(); });
+  await recharger("« Appliquer »", async () => { await essai("appliquer"); await bandeau.waitFor({ state: "detached" }); }, () => window.fadiPlanche.pas() === 1);
+  // Version plus récente enregistrée ailleurs, prise pour la Planche déjà ouverte.
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  await page.waitForTimeout(500);
+  const nom = await page.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom");
+  const id = await page.evaluate(async (n) => {
+    const lire = async (u, o) => (await fetch(u, { credentials: "include", ...o })).json();
+    const p = (await lire("/sandbox/planches")).planches.find((x) => x.nom === n);
+    const s = await lire(`/sandbox/planches/${p.id}`);
+    s.modele.annotations.niveaux[Object.keys(s.modele.annotations.niveaux)[0]].nom = "Rez";
+    await lire(`/sandbox/planches/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: n, modele: s.modele, versionBase: p.version, operations: [] }) });
+    return p.id;
+  }, nom);
+  await recharger("version plus récente du serveur prise", async () => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    const ligne = page.locator(`[data-planche-ouvrir='${id}']`);
+    if ((await ligne.count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
+    await ligne.locator("[data-planche-plus-recente]").or(page.locator("[data-planche-plus-recente]")).first().waitFor();
+    await ligne.click();
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.niveaux).some((n) => n.nom === "Rez"));
+  });
+  await page.keyboard.press("Escape");
+}
+
 async function ouverture(largeur) {
   const { c, page } = await ouvrir(largeur, largeur < 760);
   const l = `${largeur} px`;
@@ -118,6 +171,7 @@ async function ouverture(largeur) {
   await page.waitForFunction(() => window.__bougee === true);
   await posee(page);
   check(`${l} : vue bougée avant la fin du chargement, elle n'est pas reprise`, !(await entier(page)));
+  await vueGardee(page, l);
   await c.close();
 }
 /** Première image du .zip « série d'images des scènes » (rangée sans compression). */
