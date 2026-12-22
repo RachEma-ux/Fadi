@@ -133,6 +133,8 @@ for (const [champ, valeur] of [["lieu", "Parcelle exemple"], ["latitude", "46,2"
 await lieu.locator("[data-planche-lieu-enregistrer]").click();
 await page.waitForTimeout(400);
 const zero = racine.locator("[data-planche-zero]");
+// Section pliée par défaut : on l'ouvre pour saisir.
+await zero.locator("summary").click();
 check("±0,00 : non déclaré au départ", (await zero.getAttribute("data-planche-zero")) === "non-declare");
 await zero.locator("[data-planche-zero-valeur]").click();
 await zero.locator("[data-planche-zero-saisie]").fill("abc");

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { fusionnerLeve, terrainSiteDe, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { fusionnerLeve, systemeVerticalPlanche, terrainSiteDe, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -214,7 +214,7 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
       const [p,v] = await Promise.all([lirePlancheServeur(id),lireVersionsServeur(id)]);
       const r = p?.modele.annotations?.reglages;
       if (!p || !r?.emplacement) return setEtat("refus");
-      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:r.pointDeBase?.systemeVertical ?? "" }});
+      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v?.infos?.altitudeQualite,r.pointDeBase) }});
     } finally { setOccupe(false); }
   }
   async function valider() {

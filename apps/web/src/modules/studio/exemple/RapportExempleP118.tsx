@@ -124,13 +124,13 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
       <summary>{historique ? messages.rapportHistorique.replace("{0}", String(absents)) : messages.rapport}</summary>
       {!historique && <BilanPoteaux niveaux={rapport.niveaux} />}
       {!historique && <BilanDalles niveaux={rapport.niveaux} />}
-      {rapport.niveaux.map((n) => {
+      {rapport.niveaux.map((n, rang) => {
         const refusPoteaux = historique ? [] : n.rapport.refus.filter((refus) => refus.famille === "columns");
         // Dalles refusées (LOD-S2) : identifiant de la dalle, et celui du vide en cause quand il y en a un.
         const refusDalles = n.rapport.refus.filter((r) => r.famille === FAMILLE_DALLE || r.famille === `${FAMILLE_DALLE} · holes`).map((r) => ({ ...r, sourceId: r.sourceId ?? r.id }));
         const refusAutres = n.rapport.refus.length - refusPoteaux.length - refusDalles.length;
         return (
-          <section key={n.niveauId} data-studio-exemple-niveau={n.niveauId}>
+          <section key={`${rang}-${n.niveauId}`} data-studio-exemple-niveau={n.niveauId}>
             <h4 translate="no">{n.nom}</h4>
             {n.rapport.absents.length ? (
               <ul>
