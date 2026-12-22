@@ -1601,6 +1601,7 @@ check("clics, couches chargées : 2 clics sélectionnent la région de la couche
 await page.waitForTimeout(500);
 await page.mouse.click(xC, yC); await page.mouse.click(xC, yC); await page.mouse.click(xC, yC);
 await page.waitForTimeout(600);
+await attendreSelection("1:1"); // le premier clic repasse par la province ; machine chargée, la région revient après plus de 600 ms
 check("clics, couches chargées : un 3e clic ne change rien (deux niveaux chargés)", (await selectionCourante()) === "1:1", await selectionCourante());
 await page.waitForTimeout(500);
 // Fiche territoriale (lot E) : impression de la fiche seule (bouton et Alt+P) dans une fenêtre d'impression, sections
