@@ -592,6 +592,9 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(etat.versions.length, creee, "La révision a été créée.");
   await relireBouton.waitFor();
   assert.equal(await enregistrer.isDisabled(), true, "Enregistrer est bloqué tant que la reprise n'est pas relue.");
+  assert.equal(await revisionUne.getByRole("button", { name: T.repartir, exact: true }).isDisabled(), true, "Pas de second « Repartir » avant la relecture.");
+  assert.equal(await page.locator('fieldset[data-studio-etude-reprise="a-relire"]').count(), 1, "Les champs paraissent bloqués.");
+  assert.equal(await perimetre.isDisabled(), true);
   const ecritsReprise = ecritures().length;
   await capturer(page, `saisie-reprise-non-relue-${langue}-${largeur}`);
   await relireBouton.click();
@@ -603,6 +606,8 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(await analyser.locator('[data-studio-poste="p2"]').count(), 0, "Les postes de la révision reprise.");
   await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
   assert.equal(ecritures().length, ecritsReprise, "Relire n'écrit rien.");
+  assert.equal(await perimetre.isDisabled(), false, "Les champs se débloquent après la relecture.");
+  assert.equal(await enregistrer.isDisabled(), false);
   await perimetre.fill("Après une reprise relue");
   await enregistrer.click();
   await avis.filter({ hasText: enregistree }).waitFor();

@@ -684,6 +684,8 @@ export function useEtudeEconomique() {
     if (!ouverte) return { ok: false, texte: MV.echecReprise };
     if (modifiee) return { ok: false, texte: MV.modifications };
     if (conflitEnAttente.current) return { ok: false, texte: M.conflitChoix };
+    // Reprise précédente créée mais non relue : l'éditeur ne porte pas encore la tête ; « Relire l'étude » d'abord.
+    if (repriseARelire.current) return { ok: false, texte: M.repriseARelire };
     setOccupe(true);
     enReprise.current = true;
     setReprise(true);
@@ -741,6 +743,8 @@ export function useEtudeEconomique() {
     if (issue.type === "abandon") return resultat;
     setOccupe(false);
     if (issue.type === "enregistree") {
+      // Reprise créée et relue : l'éditeur porte la tête, rien ne reste à relire.
+      setARelire(false);
       // L'édition était bloquée : l'éditeur et ses formulaires (taux, poste, plage) repartent du contenu repris.
       setGeneration((g) => g + 1);
       setAvis({ ton: "info", texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creee, creee, revision) });

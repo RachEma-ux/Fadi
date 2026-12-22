@@ -128,7 +128,7 @@ export default function PageAnalyseEconomique() {
       <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation}
         actions={etude.consultation.etat === "ouverte" && etude.ouverte && (
           <RepartirDeRevision key={etude.consultation.lue.revision} revision={etude.consultation.lue.revision} actuelle={etude.ouverte.revision}
-            modifiee={etude.modifiee} occupe={etude.occupe} repartir={etude.repartir} />
+            modifiee={etude.modifiee} occupe={etude.occupe || etude.aRelire} repartir={etude.repartir} />
         )} />
       <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
         {ONGLETS.map((id) => (
@@ -141,7 +141,7 @@ export default function PageAnalyseEconomique() {
       <FournisseurSections valeur={sections.valeur}>
       <SourcesIndisponibles.Provider value={indisponibles}>
       {/* Reprise d'une révision en cours : tous les champs de l'étude sont bloqués jusqu'à la fin (relecture, P1). */}
-      <fieldset className="studio-economie-verrou" disabled={etude.reprise} data-studio-etude-reprise={etude.reprise ? "en-cours" : undefined}>
+      <fieldset className="studio-economie-verrou" disabled={etude.reprise || etude.aRelire} data-studio-etude-reprise={etude.reprise ? "en-cours" : etude.aRelire ? "a-relire" : undefined}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>

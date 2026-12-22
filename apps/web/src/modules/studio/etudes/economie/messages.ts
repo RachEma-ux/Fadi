@@ -95,6 +95,7 @@ export const MESSAGES_CADRE = {
   enregistreNonRelu: "Étude enregistrée, relecture impossible. Votre saisie est gardée.",
   relectureImpossible: "Relecture impossible. Votre saisie est gardée.",
   enregistreSaisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
+  repriseARelire: "Relisez d’abord l’étude : la reprise créée n’est pas encore relue.",
   relireEtude: "Relire l’étude",
   ouvertureImpossible: "Étude indisponible.",
   motifCadre: "Renseignez la question et le périmètre pour enregistrer l’étude.",
