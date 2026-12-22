@@ -9027,6 +9027,61 @@
   padding: 0 5px;
   margin-left: 6px;
 }
+/* Section « Assistant » du plan de vol (lot AP-2, maquette visée le 22.12.2026). */
+.sandbox-planche .planche-assistant-vol .planche-section-corps {
+  display: grid;
+  gap: 0.6rem;
+}
+.sandbox-planche .planche-assistant-vol p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol-demande {
+  display: grid;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-assistant-vol-demande textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem;
+  resize: vertical;
+}
+.sandbox-planche .planche-assistant-vol fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-assistant-vol legend {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol-changement {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol-barre {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-assistant-vol-barre button {
+  min-height: 44px;
+}
+.sandbox-planche .planche-assistant-vol-barre button.est-principal:not(:disabled) {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-assistant-vol-barre button.est-principal .sandbox-picto[data-teinte] {
+  color: inherit;
+}
 /* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
    liste d'ajout des scènes de « Mes scènes ». */
 .sandbox-planche .planche-plan-de-vol-liste li.est-courant {

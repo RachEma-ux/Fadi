@@ -10,7 +10,7 @@ export interface ClePropositionAgent {
   readonly jeton:string;
   readonly planche:string;
 }
-export interface PropositionEnAttente extends ClePropositionAgent {
+export interface PropositionEnAttente<D=DemandePropositionAgent,B=BilanProposition> extends ClePropositionAgent {
   readonly id:string;
   readonly empreinte:string;
   readonly expiration:number;
@@ -18,8 +18,8 @@ export interface PropositionEnAttente extends ClePropositionAgent {
   readonly base:string;
   /** Incarnation de la Planche lue à la proposition : seule elle permet d'attester l'absence d'une écriture (revue #767). */
   readonly incarnation?:string;
-  readonly demande:DemandePropositionAgent;
-  readonly bilan:BilanProposition;
+  readonly demande:D;
+  readonly bilan:B;
 }
 /**
  * `indeterminee` (revue de #767) : COMMIT envoyé, accusé perdu et relecture impossible. L'issue n'est ni « appliquée » ni
@@ -28,10 +28,10 @@ export interface PropositionEnAttente extends ClePropositionAgent {
  */
 export type VerdictPropositionAgent="attente"|"appliquee"|"refusee"|"perimee"|"indeterminee"|"indisponible";
 const meme=(a:ClePropositionAgent,b:ClePropositionAgent)=>a.compte===b.compte&&a.jeton===b.jeton&&a.planche===b.planche;
-export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>string;programmer:(fn:()=>void,ms:number)=>void}){
+export function creerFilePropositionsAgents<D=DemandePropositionAgent,B=BilanProposition>(o:{maintenant:()=>number;id:()=>string;programmer:(fn:()=>void,ms:number)=>void}){
   // `echeance` : échéance effective. Une issue indéterminée reçoit une échéance de reprise : l'accord humain a été donné
   // avant l'échéance initiale, une absence attestée plus tard doit laisser réessayer (contre-revue #767).
-  type Etat={d:PropositionEnAttente;v:Exclude<VerdictPropositionAgent,"indisponible">;reservation:symbol|null;echeance:number};
+  type Etat={d:PropositionEnAttente<D,B>;v:Exclude<VerdictPropositionAgent,"indisponible">;reservation:symbol|null;echeance:number};
   const demandes=new Map<string,Etat>();
   const nettoyer=()=>{
     const maintenant=o.maintenant();
@@ -39,7 +39,7 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
     for(const [id,e] of demandes)if(!e.reservation&&e.v!=="indeterminee"&&e.echeance<=maintenant)demandes.delete(id);
   };
   return {
-    ajouter(d:Omit<PropositionEnAttente,"id"|"expiration">):PropositionEnAttente|null{
+    ajouter(d:Omit<PropositionEnAttente<D,B>,"id"|"expiration">):PropositionEnAttente<D,B>|null{
       nettoyer();
       if(demandes.size>=MAX_PROPOSITION_EN_ATTENTE_GLOBALE||[...demandes.values()].filter(e=>e.d.compte===d.compte&&e.v==="attente").length>=MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE)return null;
       const id=o.id(),expiration=o.maintenant()+DUREE_PROPOSITION_AGENT_MS;
@@ -50,7 +50,7 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
       return p;
     },
     /** Les issues indéterminées restent listées (marquées) : le panneau garde la proposition et son bouton de reprise. */
-    lister(compte:string,planche:string):(PropositionEnAttente&{readonly indeterminee?:true})[]{
+    lister(compte:string,planche:string):(PropositionEnAttente<D,B>&{readonly indeterminee?:true})[]{
       nettoyer();
       return [...demandes.values()].flatMap(e=>(e.v==="attente"||e.v==="indeterminee")&&!e.reservation&&e.d.compte===compte&&e.d.planche===planche?
         [e.v==="indeterminee"?{...e.d,expiration:e.echeance,indeterminee:true as const}:{...e.d,expiration:e.echeance}]:[]);
@@ -58,6 +58,20 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
     statut(cle:ClePropositionAgent,id:string):VerdictPropositionAgent{
       nettoyer();const e=demandes.get(id);
       return e&&meme(e.d,cle)?(e.v==="indeterminee"?"attente":e.v):"indisponible";
+    },
+    /** Dépôts du jeton sur cette Planche depuis la dernière décision de la personne, parmi ceux que `compter` retient. */
+    essais(cle:ClePropositionAgent,compter:(d:D)=>boolean):number{
+      nettoyer();let n=0;
+      for(const e of demandes.values())if(meme(e.d,cle)&&compter(e.d.demande))n=e.v==="refusee"||e.v==="appliquee"?0:n+1;
+      return n;
+    },
+    /** Retire l'essai précédent du même jeton ; faux si une décision est en cours ou attend sa réconciliation. */
+    remplacer(cle:ClePropositionAgent):boolean{
+      nettoyer();
+      const anciens=[...demandes.values()].filter(e=>meme(e.d,cle)&&(e.v==="attente"||e.v==="indeterminee"));
+      if(anciens.some(e=>e.reservation||e.v==="indeterminee"))return false;
+      for(const e of anciens)e.v="perimee";
+      return true;
     },
     revoquer(compte:string,jeton:string){
       for(const e of demandes.values())if(e.d.compte===compte&&e.d.jeton===jeton&&e.v==="attente")e.v="refusee";

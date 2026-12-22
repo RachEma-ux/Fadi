@@ -1781,14 +1781,18 @@ export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrai
  * et descendre exigent un plan choisi dans la liste (et un voisin pour monter ou descendre). Ces gestes changent le
  * brouillon du panneau, jamais la Planche : seul « Accepter » écrit.
  */
-export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol" | "ajouter-scene-vol" | "retirer-plan-vol" | "monter-plan-vol" | "descendre-plan-vol";
+/** Commandes de la section « Assistant » (AP-2) : leur état vient de `useAssistantVol`. */
+export type IdCommandeAssistantVol = "copier-demande-vol" | "previsualiser-proposition-vol" | "accepter-proposition-vol" | "refuser-proposition-vol";
+export const COMMANDES_ASSISTANT_VOL: readonly IdCommandeAssistantVol[] = ["copier-demande-vol", "previsualiser-proposition-vol", "accepter-proposition-vol", "refuser-proposition-vol"];
+export const estCommandeAssistantVol = (id: string): id is IdCommandeAssistantVol => (COMMANDES_ASSISTANT_VOL as readonly string[]).includes(id);
+export type IdCommandePlanDeVol = IdCommandeAssistantVol | "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol" | "ajouter-scene-vol" | "retirer-plan-vol" | "monter-plan-vol" | "descendre-plan-vol";
 export interface CommandePlanDeVol {
   readonly id: IdCommandePlanDeVol;
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol", "ajouter-scene-vol", "retirer-plan-vol", "monter-plan-vol", "descendre-plan-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol", "ajouter-scene-vol", "retirer-plan-vol", "monter-plan-vol", "descendre-plan-vol", ...COMMANDES_ASSISTANT_VOL] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
 
 export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean; readonly courant?: number | null; readonly scenes?: number }): Disponibilite {
   if (id === "plan-de-vol") return { disponible: true, motif: null };

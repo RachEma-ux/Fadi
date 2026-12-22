@@ -279,6 +279,7 @@ export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
 
 export * from "./agents-script-propose.js";
 export * from "./agents-actions-natives.js";
+export * from "./agents-presentation.js";
 export { preparerFacadesC24 } from "./poser-facades-c24.js";
 export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";
 

@@ -2027,6 +2027,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents-propositions node apps/web/e2e/planche-agents-propositions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'assistant de présentation (AP-1, AP-2 ; 1280 et 390 px, FR/EN) — lecture sans position, refus, prévisualisation, changement décoché, accord en un pas, trois essais, jeton révoqué (apps/web/e2e/planche-assistant-presentation.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-assistant-presentation node apps/web/e2e/planche-assistant-presentation.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Agents » script proposé (F23, lot 4) — texte du script affiché intact, accord par clic avant tout Worker, pose unique, source journalisée, refus hors portée (apps/web/e2e/planche-agents-script.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

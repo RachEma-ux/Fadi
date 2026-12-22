@@ -701,6 +701,11 @@ const commandes: EntreeSandbox[] = [
   c("retirer-plan-vol", "plan-de-vol", "trash", "Ctrl+Maj+Espace, Maj+M, 2", "panneau-plan-de-vol", true),
   c("monter-plan-vol", "plan-de-vol", "arrow-up", "Ctrl+Maj+Espace, Maj+M, 3", "panneau-plan-de-vol", true),
   c("descendre-plan-vol", "plan-de-vol", "arrow-down", "Ctrl+Maj+Espace, Maj+M, 4", "panneau-plan-de-vol", true),
+  // Étape 6 du volet P (lot AP-2) : demande portée à son assistant, puis proposition prévisualisée, acceptée ou refusée.
+  c("copier-demande-vol", "plan-de-vol", "message-circle-share", "Ctrl+Maj+Espace, Maj+M, 7", "panneau-plan-de-vol", true),
+  c("previsualiser-proposition-vol", "plan-de-vol", "message-circle-search", "Ctrl+Maj+Espace, Maj+M, 8", "panneau-plan-de-vol", true),
+  c("accepter-proposition-vol", "plan-de-vol", "message-circle-check", "Ctrl+Maj+Espace, Maj+M, 9", "panneau-plan-de-vol", true),
+  c("refuser-proposition-vol", "plan-de-vol", "message-circle-x", "Ctrl+Maj+Espace, Maj+M, 0", "panneau-plan-de-vol", true),
   // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
   c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
   c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),

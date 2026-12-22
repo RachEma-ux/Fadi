@@ -10,7 +10,7 @@ nommément du contrôle du catalogue dans `registre-sandbox.test.ts`).
 
 - **Plan de vol** : Ctrl+Maj+Espace, Maj+M, F (famille « Matières et rendu » du menu par familles ; icône et entrée dans
   Outils, panneau du même nom). Dans le panneau : **Lire l'aperçu** (Maj+M, J), **Recalculer** (Maj+M, Maj+C),
-  **Accepter le plan de vol** (Maj+M, Maj+F), « Demander à l'assistant » absent jusqu'à l'étape 6.
+  **Accepter le plan de vol** (Maj+M, Maj+F), « Demander à l'assistant » remplacé par la section « Assistant », pliée (AP-2, `docs/sandbox/propositions-agents.md`).
 - **Story-board** calculé par `proposerPlanDeVol` (paquet `sandbox-planche-model`, pur) : Arrivée (3/4 sud-ouest de la
   boîte du dessin), Approche de l'entrée (porte unique, sinon à désigner dans le panneau), un plan par local fermé et
   nommé, niveau par niveau et dans l'ordre des numéros, « Passage au <niveau> » à chaque changement de niveau, Vue

@@ -909,7 +909,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, COMMANDES_VISITE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet, ciblesRangement } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, COMMANDES_VISITE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, estCommandeAssistantVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet, ciblesRangement } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
 import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
@@ -990,7 +990,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
-import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -1039,7 +1039,8 @@ import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, ty
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
-import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
+import { useAssistantVol, type RefusPresentation } from "./assistant-vol";
+import { apiAgentsPlanche,RefusAgents,type PresentationAgentLue,type PropositionAgentAppliquee,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
 import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
@@ -13819,7 +13820,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const viseeVolRef = useRef(0);
   const pauseVolRef = useRef(false);
   const cameraTravailVolRef = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
-  const planVol = brouillonVol?.plan ?? null;
+  /** Proposition de l'assistant en prévisualisation (AP-2) : lue à la place du brouillon, jamais écrite. */
+  const [previsuVol, setPrevisuVol] = useState<PlanDeVol | null>(null);
+  const [rappelVol, setRappelVol] = useState(0);
+  const planVol = previsuVol ?? brouillonVol?.plan ?? null;
   const accepteVol = planDeVolDe(hist.present.modele);
   const proposerVol = (cle: string) => {
     const [mur, baie] = cle.split("|");
@@ -13837,9 +13841,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setCourantVol(null);
     return b;
   };
-  const libellesVol = useMemo(() => {
-    if (!planVol) return [];
-    const m = hist.present.modele;
+  const libellesDuVol = (planVol: PlanDeVol, m: Modele) => {
     const a = m.annotations;
     const portes = portesDuModele(m);
     const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13867,7 +13869,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       return { titre: t(`planche.vol.titre.${p.nature}`), detail: t(`planche.vol.detail.${p.nature}`), plage };
     });
-  }, [planVol, hist.present.modele]);
+  };
+  const libellesVol = useMemo(() => (planVol ? libellesDuVol(planVol, hist.present.modele) : []), [planVol, hist.present.modele]);
+  const titresAcceptesVol = useMemo(() => (panneau === "plan-de-vol" && accepteVol
+    ? libellesDuVol(accepteVol, hist.present.modele).map((l, i) => ({ titre: l.titre, saisi: accepteVol.plans[i]!.nature === "local" || accepteVol.plans[i]!.nature === "scene" })) : []), [panneau, accepteVol, hist.present.modele]);
   const ajoutLignesVol = useMemo(() => {
     if (!ajoutVol || !planVol) return null;
     const lignes = lignesAjoutScenes(hist.present.modele, planVol).map((l) =>
@@ -13911,10 +13916,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return t("planche.vol.sautes", { liste: liste.join(" ; ") });
   }, [brouillonVol, hist.present.modele]);
   const accepteEgalVol = accepteVol !== null && planVol !== null && JSON.stringify(accepteVol) === JSON.stringify(planVol);
+  // Section « Assistant » (AP-2). Les gestes d'accord sont définis plus bas, avec ceux de la boîte « Agents ».
+  // Lu pendant le rendu : à définir avant le hook.
+  const verifierPresentationAgent=(p:PresentationAgentLue):RefusPresentation|null=>
+    sessionUi?"session":readOnly||dansRef.current||Date.now()>=p.expiration?"indisponible":null;
+  const assistantVol = useAssistantVol({
+    actif: panneau === "plan-de-vol" && !readOnly,
+    planche: indexPlanches.courante,
+    modele: hist.present.modele,
+    verifier: verifierPresentationAgent,
+    appliquer: (p, ecartes) => appliquerPresentationAgent(p, ecartes),
+    reconcilier: (p) => reconcilierPresentationAgent(p),
+    previsualiser: (plan) => {
+      setPrevisuVol(plan);
+      setCourantVol(null);
+      lireVol(plan);
+    },
+  });
   const disponibiliteCommandeVol = (id: IdCommandePlanDeVol) =>
+    estCommandeAssistantVol(id) ? (readOnly ? { disponible: false, motif: "planche.vol.motif.lecture" as const } : assistantVol.disponibilite(id)) :
+    previsuVol && id !== "plan-de-vol" ? { disponible: false, motif: "planche.vol.motif.previsualisation" as const } :
     disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : !dessinVide ? 1 : 0, lecture: readOnly, courant: planVol ? courantVol : null, scenes: Object.keys(hist.present.modele.annotations?.scenes ?? {}).length });
   const arreterLectureVol = useCallback(() => {
     setLectureVol(null);
+    setPrevisuVol(null);
     setProgressionVol(null);
     const cam = cameraTravailVolRef.current;
     cameraTravailVolRef.current = null;
@@ -13922,9 +13947,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
     setMessage(t("planche.vol.message.edition"));
   }, []);
-  const lireVol = (b: PropositionPlanDeVol) => {
+  const lireVol = (plan: PlanDeVol) => {
     const v = vueRef.current;
-    if (!v || b.plan.plans.length === 0) return;
+    if (!v || plan.plans.length === 0) return;
     if (!cameraTravailVolRef.current) cameraTravailVolRef.current = v.etatCamera();
     viseeVolRef.current = 0;
     pauseVolRef.current = false;
@@ -13936,6 +13961,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPanneau("plan-de-vol");
     setConfirmRecalculVol(null);
     const b = brouillonVol ?? initialiserVol();
+    if (estCommandeAssistantVol(id)) {
+      if (!readOnly && !previsuVol) assistantVol.executer(id);
+      return;
+    }
+    if (previsuVol && id !== "plan-de-vol") return;
     if (id === "plan-de-vol") {
       setMessage(t("planche.vol.message.edition"));
       return;
@@ -13968,7 +13998,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       recalculerVol();
-    } else if (id === "lire-plan-de-vol") lireVol(b);
+    } else if (id === "lire-plan-de-vol") lireVol(b.plan);
     else if (id === "accepter-plan-de-vol") {
       const n = b.plan.plans.length;
       operer(nomOperation("planche.vol.accepter-plan-de-vol"), (m) => ({ modele: accepterPlanDeVol(m, b.plan), message: t("planche.vol.message.accepte", { n: String(n) }) }));
@@ -14001,17 +14031,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       v.poserPlanDeVol(null);
       return;
     }
+    // Proposition ouverte dans la section « Assistant » : ses stations et visées changées sont montrées, sans se laisser glisser.
+    const propose = assistantVol.apercu;
+    const montre = propose?.plan ?? planVol;
     v.poserPlanDeVol({
-      trajectoire: trajectoirePlanDeVol(planVol),
-      stations: planVol.plans.map((p, i) => ({ position: p.position, cible: p.cible, courant: i === courantVol, titre: t("planche.vol.station", { n: String(i + 1), titre: libellesVol[i]?.titre ?? "" }) })),
+      trajectoire: trajectoirePlanDeVol(montre),
+      stations: montre.plans.map((p, i) => ({ position: p.position, cible: p.cible, courant: propose ? propose.courants.has(i) : i === courantVol, titre: t("planche.vol.station", { n: String(i + 1), titre: libellesVol[i]?.titre ?? "" }) })),
       aide: t("planche.vol.station.aide"),
       surChoisir: (i) => setCourantVol(i),
       surGlisser: (i, genre, p) => {
+        if (propose) {
+          setRappelVol((n) => n + 1);
+          return;
+        }
         setBrouillonVol((b) => (b ? { ...b, plan: genre === "station" ? deplacerStation(b.plan, i, p) : viserStation(b.plan, i, p) } : b));
         setCourantVol(i);
       },
     });
-  }, [panneau, planVol, lectureVol, courantVol, libellesVol]);
+  }, [panneau, planVol, lectureVol, courantVol, libellesVol, assistantVol.apercu, rappelVol]);
   // Vignettes du story-board : recalculées quand le brouillon change (hors lecture), après le rendu courant.
   useEffect(() => {
     if (panneau !== "plan-de-vol" || !planVol || lectureVol) return;
@@ -17171,6 +17208,32 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(p.perimee||p.base!==empreintePropositionPlanche(m))return "perimee";
     return null;
   };
+  /**
+   * Accord envoyé au serveur, puis résultat adopté en un seul pas d'annulation. Seul un dessin déjà enregistré à la
+   * version visée part ; une autre édition locale n'est jamais écrasée par la réponse.
+   */
+  const accepterPuisAdopter=async(id:string,base:Modele,nom:string,versionBase:number,actuelle:()=>boolean,
+    envoyer:()=>Promise<PropositionAgentAppliquee>,adopte?:(m:Modele)=>void):Promise<"perimee"|"portee"|"indisponible"|null>=>{
+    const suivi=await lireSuivi();
+    if(suivi.versions[id]!==versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
+    try{
+      const r=await envoyer();
+      if(!actuelle())return "perimee";
+      const dessin=lireModelePlanche(r.modele);
+      if(!dessin||r.id!==id)return "indisponible";
+      // Une seule transition (contre-revue #767) : contrôle du dessin ouvert, résultat posé et version avancée ensemble.
+      if(!await synchro.adopterSi(id,r.version,()=>{
+        if(!actuelle())return false;
+        poserHistorique(enregistrer(histRef.current,dessin,r.libelle||nomOperation("planche.vol.accepter-proposition-vol"),false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+        adopte?.(dessin);
+        return true;
+      }))return "perimee";
+      const e=await empreinteDessin(dessin,r.nom);
+      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
+      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
+      return null;
+    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+  };
   const appliquerPropositionAgent=async(p:PropositionAgentLue):Promise<"perimee"|"portee"|"indisponible"|null>=>{
     const refuse=verifierPropositionAgent(p);if(refuse)return refuse;
     const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
@@ -17188,29 +17251,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
       return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
     }
-    const suivi=await lireSuivi();
-    if(suivi.versions[id]!==p.demande.versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
-    try{
-      const r=await apiAgentsPlanche.accepterProposition(id,p,resultatScript);
-      if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
-      const dessin=lireModelePlanche(r.modele);
-      if(!dessin||r.id!==id)return "indisponible";
-      // Une seule transition (contre-revue #767) : contrôle du dessin ouvert, résultat posé et version avancée ensemble.
-      if(!await synchro.adopterSi(id,r.version,()=>{
-        if(!actuelle())return false;
-        poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
-        return true;
-      }))return "perimee";
-      const e=await empreinteDessin(dessin,r.nom);
-      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
-      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
-      return null;
-    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+    return accepterPuisAdopter(id,base,nom,p.demande.versionBase,actuelle,()=>apiAgentsPlanche.accepterProposition(id,p,resultatScript));
   };
   // Contre-revue #767 : la réconciliation d'une issue indéterminée ne passe par aucun contrôle du dessin local ni de
   // l'échéance (le dessin a pu être rechargé, déjà appliqué). Appliquée : le résultat du serveur est adopté s'il est
   // plus récent que ce qui est ouvert ; absente : la proposition redevient ordinaire, à relire et accepter.
-  const reconcilierPropositionAgent=async(p:PropositionAgentLue):Promise<"appliquee"|"conservee"|"absente"|"perimee"|"portee"|"indisponible">=>{
+  const reconcilierPropositionAgent=(p:PropositionAgentLue)=>reconcilierAvec(id=>apiAgentsPlanche.reconcilierProposition(id,p));
+  const reconcilierAvec=async(demander:(id:string)=>ReturnType<typeof apiAgentsPlanche.reconcilierProposition>):Promise<"appliquee"|"conservee"|"absente"|"perimee"|"portee"|"indisponible">=>{
     const id=indexRef.current.courante,base=histRef.current.present.modele;
     const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
     // Contre-revue #767 (0bd90c42, point 2) : la vérification n'écrase jamais un dessin local. Le résultat n'est adopté
@@ -17218,7 +17265,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // sinon l'issue est annoncée, le brouillon et son éventuel conflit restent, la synchronisation fait choisir.
     const intact=()=>indexRef.current.courante===id&&histRef.current.present.modele===base;
     try{
-      const r=await apiAgentsPlanche.reconcilierProposition(id,p);
+      const r=await demander(id);
       if(r.etat==="absente")return "absente";
       const a=r.planche,dessin=lireModelePlanche(a.modele);
       if(!dessin||a.id!==id)return "indisponible";
@@ -17231,7 +17278,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // des envois ; un geste fait avant reste sur l'ancienne version et part en conflit, jamais par-dessus le résultat.
       if(!await synchro.adopterSi(id,a.version,()=>{
         if(!intact())return false;
-        poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+        poserHistorique(enregistrer(histRef.current,dessin,a.libelle||nomOperation("planche.vol.accepter-proposition-vol"),false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
       }))return "conservee";
       const e=await empreinteDessin(dessin,a.nom);
@@ -17239,6 +17286,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:a.version,modifieLe:a.modifieLe,...(a.incarnation ? {incarnation:a.incarnation} : {})}}));
       return "appliquee";
     }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+  };
+  const appliquerPresentationAgent=async(p:PresentationAgentLue,ecartes:readonly string[]):Promise<RefusPresentation|null>=>{
+    const refuse=suiviSessionRef.current?"session":verifierPresentationAgent(p);if(refuse)return refuse;
+    const id=indexRef.current.courante,base=histRef.current.present.modele;
+    if(p.perimee||p.base!==empreintePropositionPlanche(base))return "perimee";
+    const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
+    const actuelle=()=>indexRef.current.courante===id&&histRef.current.present.modele===base&&!suiviSessionRef.current&&
+      panneauRef.current==="plan-de-vol"&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
+    const r=await accepterPuisAdopter(id,base,nom,p.demande.versionBase,actuelle,()=>apiAgentsPlanche.accepterPresentation(id,p,ecartes),m=>{
+      // Le brouillon du panneau suit le plan qui vient d'être accepté.
+      const plan=planDeVolDe(m);
+      setBrouillonVol(b=>b&&plan?{...b,plan}:b);setCourantVol(null);
+    });
+    return r==="portee"?"indisponible":r;
+  };
+  const reconcilierPresentationAgent=async(p:PresentationAgentLue)=>{
+    const r=await reconcilierAvec(id=>apiAgentsPlanche.reconcilierPresentation(id,p));
+    return r==="portee"?"indisponible":r;
   };
   const rejouerPropositionAgent=async(p:JournalPropositionAgent)=>{
     try{return (await apiAgentsPlanche.rejouerProposition(indexRef.current.courante,p.id)).ok;}
@@ -20398,6 +20463,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onAjouter={ajouterSceneVol}
                 onFermerAjout={() => setAjoutVol(false)}
                 signalements={signalementsVol}
+                assistant={readOnly ? null : { etat: assistantVol, titres: titresAcceptesVol, ouvrirAgents: { picto: COMMANDES_AGENTS[0]!.picto, executer: () => setPanneau("agents") }, brouillonDifferent: !accepteEgalVol }}
                 confirmationRecalcul={
                   confirmRecalculVol === null
                     ? null

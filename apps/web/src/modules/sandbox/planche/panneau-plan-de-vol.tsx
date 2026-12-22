@@ -9,10 +9,11 @@
  * « Scène » ; sous le plan choisi, Monter, Descendre et Retirer ; « Ajouter une scène » ouvre dans le panneau la liste de
  * « Mes scènes » (dossiers, scène déjà présente ou parallèle désactivée avec son motif), fermée par Échap.
  */
-import { useEffect, useRef, useState } from "react";
-import { t } from "../messages";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { t, type CleMessage } from "../messages";
 import { ConfirmationPanneau } from "./confirmation-panneau";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { SectionAssistantVol } from "./assistant-vol";
 import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
@@ -86,7 +87,7 @@ function ListeAjoutScenes({ titre, lignes, onAjouter, onFermer }: { titre: strin
 const commande = (id: IdCommandePlanDeVol) => COMMANDES_PLAN_DE_VOL.find((c) => c.id === id)!;
 const touche = (id: IdCommandePlanDeVol) => commande(id).raccourci.split(",").pop()!.trim();
 
-function BoutonVol({ id, executer, disponibilite, principal, avecTouche, icone }: { id: IdCommandePlanDeVol; executer: (id: IdCommandePlanDeVol) => void; disponibilite: (id: IdCommandePlanDeVol) => Disponibilite; principal?: boolean; avecTouche?: boolean; icone?: boolean }) {
+function BoutonVol({ id, executer, disponibilite, principal, avecTouche, icone, texte }: { texte?: CleMessage; id: IdCommandePlanDeVol; executer: (id: IdCommandePlanDeVol) => void; disponibilite: (id: IdCommandePlanDeVol) => Disponibilite; principal?: boolean; avecTouche?: boolean; icone?: boolean }) {
   const c = commande(id);
   const d = disponibilite(id);
   return (
@@ -100,7 +101,7 @@ function BoutonVol({ id, executer, disponibilite, principal, avecTouche, icone }
       data-planche-commande={id}
     >
       <Pictogramme picto={c.picto} />
-      {!icone && ` ${t(c.libelle)}`}
+      {!icone && ` ${t(texte ?? c.libelle)}`}
       {avecTouche && <kbd>{afficherRaccourci(`Maj+M, ${touche(id)}`)}</kbd>}
     </button>
   );
@@ -126,7 +127,10 @@ export function PanneauPlanDeVol({
   onFermerAjout,
   signalements = [],
   confirmationRecalcul = null,
+  assistant = null,
 }: {
+  /** Section « Assistant » (AP-2) ; `null` = Planche en lecture seule. */
+  assistant?: Omit<ComponentProps<typeof SectionAssistantVol>, "bouton" | "cachee"> | null;
   lignes: readonly LignePlanDeVol[];
   courant: number | null;
   onChoisir: (i: number) => void;
@@ -230,6 +234,9 @@ export function PanneauPlanDeVol({
         )}
         <BoutonVol id="accepter-plan-de-vol" executer={executer} disponibilite={disponibilite} principal />
       </div>
+      {assistant && (
+        <SectionAssistantVol {...assistant} cachee={lecture} bouton={(id, texte, principal) => <BoutonVol key={id} id={id} texte={texte} principal={principal} executer={executer} disponibilite={disponibilite} />} />
+      )}
     </div>
   );
 }
