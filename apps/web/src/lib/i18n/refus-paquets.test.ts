@@ -1,5 +1,6 @@
 /**
- * Refus des paquets partagés affichés à l'écran (anglais) : géométrie exacte et lecture de fichiers de la Planche. Le paquet
+ * Refus des paquets partagés affichés à l'écran (anglais) : géométrie exacte, lecture de fichiers de
+ * la Planche, commandes de l'Atelier. Le paquet
  * garde son texte français ; la traduction se fait à l'affichage (`en.json`). Une erreur nouvelle sans anglais fait
  * échouer l'essai. Les noms de champs et de colonnes (`epaisseur`, « libellé ») restent tels qu'ils s'écrivent dans le fichier.
  */
@@ -20,6 +21,8 @@ export function textesErreurs(source: string): string[] {
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       const lit = (m[1] ?? m[2])!.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
+      // Reste d'un gabarit imbriqué (`….join(", ")`) : du code, pas un texte.
+      if (/^\)\./.test(lit)) continue;
       if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit);
     }
   }
@@ -32,6 +35,10 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["sandbox-planche-model/src/formats-3d.ts", 20],
     ["sandbox-planche-model/src/gltf-lot.ts", 15],
     ["sandbox-planche-model/src/ifc-step.ts", 8],
+    ["atelier-model/src/commandes/validation.ts", 100],
+    ["atelier-model/src/commandes/transformer.ts", 60],
+    ["atelier-model/src/commandes/objets.ts", 10],
+    ["atelier-model/src/commandes/planches.ts", 8],
   ])("%s : chaque erreur levée a sa traduction", (fichier, minimum) => {
     const textes = textesErreurs(readFileSync(join(PAQUETS, fichier), "utf8"));
     expect(textes.length).toBeGreaterThanOrEqual(minimum);
@@ -46,6 +53,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["resultat : résultat vide : aucun solide", "resultat: empty result: no solid"],
     ["ligne 12 (3/2, 5 h) : rayonnement illisible ou négatif", "line 12 (3/2, 5 h): unreadable or negative radiation"],
     ["Matière inconnue : « Bois clair ». Créez-la dans le panneau Matériaux.", "Unknown material: “Bois clair”. Create it in the Materials panel."],
+    ["Fusionner deux pièces refusé : catalogue inconnu : bois-1", "Merge two rooms refused: unknown catalogue: bois-1"],
+    ["Fusionner deux pièces refusé : mur-12 : échelle d'une ossature refusée (entraxe typé)", "Merge two rooms refused: mur-12: framing cannot be scaled; change its spacing"],
+    ["Générer la trame Bloc A refusé : port « a » : système requis (soufflage | reprise) — aucun système n'est supposé", "Generate the grid Bloc A refused: port “a”: choose a system (soufflage | reprise); none is assumed"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toBe(en);
   });
