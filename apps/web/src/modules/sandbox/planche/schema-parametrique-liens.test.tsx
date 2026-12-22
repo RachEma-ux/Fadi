@@ -132,10 +132,10 @@ describe("M1 · dessin et visée", () => {
     expect(html).toContain("data-planche-schema-aide-toucher");
     expect(Object.keys(CATALOGUE.fr)).not.toContain("planche.schemas.formation");
   });
-  it("les touches ne sont arrêtées que dans les champs et le graphe : Ctrl+Z après « Appliquer » reste à la Planche", async () => {
+  it("Suppr et les lettres ne quittent pas le panneau, les autres touches ne sont arrêtées que dans les champs et le graphe : Ctrl+Z après « Appliquer » reste à la Planche", async () => {
     const { readFileSync } = await import("node:fs");
     const panneau = readFileSync(new URL("./panneau-schemas.tsx", import.meta.url), "utf8");
-    expect(panneau).toMatch(/const couper=[^\n]*\n[^\n]*\n\s*if\(e\.target\.closest\("input,select,textarea,summary"\)/);
+    expect(panneau).toMatch(/const couper=[^\n]*\n[^\n]*\n\s*if\(toucheRetenueSchema\(e\)\)return e\.stopPropagation\(\);\n\s*if\(e\.target\.closest\("input,select,textarea,summary"\)/);
     const graphe = readFileSync(new URL("./schema-parametrique-graphe.tsx", import.meta.url), "utf8");
     expect(graphe).toContain('cible.closest("[data-planche-schema-graphe]") && e.key !== "Tab") || toucheRetenueSchema(e)');
   });
