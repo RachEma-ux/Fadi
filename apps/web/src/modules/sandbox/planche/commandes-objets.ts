@@ -1503,7 +1503,7 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
  */
 export interface CommandeReseaux {
   /** (Lot 1) « Trame de luminaires » (Maj+B, Maj+G) ouvre le panneau en mode trame. */
-  readonly id: "reseaux-electriques" | "trame-luminaires";
+  readonly id: "reseaux-electriques" | "trame-luminaires" | "controle-fluides";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1523,6 +1523,7 @@ export interface CommandeFabrication {
 }
 export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
   { id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" },
+  { id: "controle-fluides", ...depuisRegistre("controle-fluides"), libelle: "planche.fluides.controle.commande" },
   { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
 ];
 

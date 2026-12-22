@@ -7,6 +7,7 @@
  * Le panneau ne calcule rien : lignes, places et aperçus viennent du paquet `sandbox-planche-model` ; une valeur absente
  * s'affiche « non évaluée ».
  */
+import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { useEffect, useState, type ReactNode } from "react";
 import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
@@ -318,7 +319,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
         </>
       )}
       {p.onglet === "fluides" && <>{p.fluides}{p.controleFluides}</>}
-      {p.onglet === "nomenclature" && <><Nomenclature {...p} />{p.nomenclatureFluides}</>}
+      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
 }
@@ -686,10 +687,12 @@ function FormulaireSolaire(p: PropsPanneauReseaux & { readonly pose: SolaireVue 
 /** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
 function Nomenclature(p: PropsPanneauReseaux) {
   const n = p.nomenclature ?? { appareils: [], cables: [] };
-  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const electrique = n.appareils.length > 0 || n.cables.length > 0;
+  if (!electrique && !p.nomenclatureFluides) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
   const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
   return (
     <div data-planche-reseaux-nomenclature>
+      {electrique && <>
       <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
       <table className="planche-reseaux-table">
         <thead>
@@ -743,12 +746,15 @@ function Nomenclature(p: PropsPanneauReseaux) {
           ))}
         </tbody>
       </table>
+      </>}
+      {p.nomenclatureFluides}
       <div className="planche-reseaux-boutons">
         <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
-          {t("planche.reseaux.nomenclature.exporter")}
+          <Pictogramme picto={{ source: "tabler", nom: "download", teinte: "info" }} />
+          {t(p.nomenclatureFluides ? "planche.fluides.controle.export" : "planche.reseaux.nomenclature.exporter")}
         </button>
       </div>
-      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
+      {electrique && <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>}
     </div>
   );
 }

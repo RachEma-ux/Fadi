@@ -1,3 +1,4 @@
+import { controleFluides } from "./controle-fluides.js";
 import { appliquerCommandeFluide, preparerEquipementFluide } from "./commandes-fluides.js";
 import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { modeleVide, modifierAnnotations } from "./geometrie-libre.js";
@@ -53,6 +54,11 @@ describe("F21.5 · fluides", () => {
     ] };
     const b = bilanFluides(f, null);
     expect(b.tes.get("r")).toBe(1);
+    expect(lignesCsvFluides(f)).toContain('"Fluides";"R [r]";"Té";"t";1;;"piquage"');
+    const fluides = {...f, conduits:f.conduits.map(c => c.id === "d" ? {...c,section:{...section,diametre:null}} : c)};
+    const m = modifierAnnotations(modeleVide(), a => { a.fluides = fluides; }).modele;
+    expect(controleFluides(m).filter(c => "bout" in c && "piquage" in c.bout).map(c => c.genre))
+      .toEqual(["sections-differentes","section-inconnue"]);
     expect(b.lignes).toMatchObject([{ nombre: 2, longueur: null }, { nombre: 1, longueur: 3 }]);
     expect(b.constats).toEqual([{ genre: "sections-differentes", bout: t }]);
     expect(bilanFluides({ ...f, conduits: f.conduits.map(c => c.id === "e" ? { ...c, section: { ...section, diametre: null } } : c) }, null).constats).toEqual([]);
@@ -68,7 +74,7 @@ describe("F21.5 · fluides", () => {
 it("exporte sept colonnes, protège les noms saisis et garde les valeurs absentes", () => {
   const f = { ...modele, reseaux: modele.reseaux.map(r => ({ ...r, nom: '=A;"B"' })),
     conduits: [{ ...conduit, pente: null, section: { ...section, diametre: null } }] };
-  expect(lignesCsvFluides(f)).toEqual(['"Fluides";"\'=A;""B""";"Tuyau Ø non évaluée";;1;"non évaluée";"tracé"']);
+  expect(lignesCsvFluides(f)).toEqual(['"Fluides";"\'=A;""B"" [r]";"Tuyau Ø non évaluée";"c";1;"non évaluée";"tracé"']);
 });
 
 it("scinde au piquage explicite sans déplacer la conduite ni inventer l’altitude de la branche", () => {
@@ -132,4 +138,12 @@ it("conserve les ports sourcés après rotation et laisse une altitude absente n
   expect(e.ports).toEqual([{ id: "p", x: 2, y: 4, z: null, section: null }]);
   expect(e.origine).toMatchObject({ element: "eq", source: "Fichier test", version: 2 });
   expect(preparerEquipementFluide(element, { x: 2, y: 3, z: 0 }, 0).ports[0]?.z).toBe(0.5);
+});
+
+it("distingue les réseaux homonymes et ne cite que les conduits coudés sur la ligne des coudes", () => {
+  const lignes = lignesCsvFluides({...modele, reseaux:[...modele.reseaux,{...modele.reseaux[0]!,id:"bis"}],
+    conduits:[conduit,{...conduit,id:"d",coins:[{x:2,y:1}]},{...conduit,id:"e",reseau:"bis"}]});
+  expect(lignes[0]).toContain('"R [r]";"Tuyau Ø 42 mm";"c, d";2;');
+  expect(lignes[1]).toContain('"R [r]";"Coude Tuyau Ø 42 mm";"d";1;');
+  expect(lignes[2]).toContain('"R [bis]";"Tuyau Ø 42 mm";"e";1;');
 });

@@ -132,6 +132,13 @@ export function axeFluide(points: readonly PointFluide[], altitude: number | nul
 
 /** Les traversées sont celles constatées par Coordination. L'absence de bilan reste distincte d'un bilan vide. */
 export function bilanFluides(f: Fluides, traversees: readonly { conduit: string; porteur: string }[] | null) {
+  const { lignes, tes, constats, coordinationEvaluee } = calculerBilan(f, traversees);
+  return { lignes, tes, constats, coordinationEvaluee };
+}
+
+function calculerBilan(f: Fluides, traversees: readonly { conduit: string; porteur: string }[] | null) {
+  const reperes = new Map<string, { conduits: string[]; coudes: string[] }>();
+  const piquages = new Map<string, string[]>();
   const constats: ConstatFluide[] = [];
   const lignes = new Map<string, LigneFluide>();
   const reseaux = new Map(f.reseaux.map(r => [r.id, r]));
@@ -179,6 +186,10 @@ export function bilanFluides(f: Fluides, traversees: readonly { conduit: string;
     const axe = axeFluide([raccorder(c.depart), ...c.coins, raccorder(c.arrivee)], coteDepart(f, c), c.pente);
     if (r.ecoulement && c.pente !== null && c.pente > 0) constats.push({ genre: "contre-pente", conduit: c.id });
     const cle = JSON.stringify([r.id, cleSection(c.section)]);
+    const ids = reperes.get(cle) ?? { conduits: [], coudes: [] };
+    ids.conduits.push(c.id);
+    if (axe.coudes) ids.coudes.push(c.id);
+    reperes.set(cle, ids);
     const precedent = lignes.get(cle);
     const longueur = axe.longueur === null || precedent?.longueur === null ? null : (precedent?.longueur ?? 0) + axe.longueur;
     lignes.set(cle, { reseau: r.id, section: c.section, nombre: (precedent?.nombre ?? 0) + 1, longueur, coudes: (precedent?.coudes ?? 0) + axe.coudes });
@@ -191,6 +202,9 @@ export function bilanFluides(f: Fluides, traversees: readonly { conduit: string;
     } else {
       const reseau = liaisons[0];
       valide(reseau && liaisons.length === 3 && liaisons.every(id => id === reseau));
+      const ids = piquages.get(reseau) ?? [];
+      ids.push(bout.piquage);
+      piquages.set(reseau, ids);
       tes.set(reseau, (tes.get(reseau) ?? 0) + 1);
     }
     const connues = new Set(sections.map(s => {
@@ -203,26 +217,27 @@ export function bilanFluides(f: Fluides, traversees: readonly { conduit: string;
     valide(conduits.has(t.conduit) && t.porteur.trim());
     constats.push({ genre: "traversee", conduit: t.conduit, porteur: t.porteur });
   }
-  return { lignes: [...lignes.values()], tes, constats, coordinationEvaluee: traversees !== null };
+  return { reperes, piquages, lignes: [...lignes.values()], tes, constats, coordinationEvaluee: traversees !== null };
 }
 
 /** Lignes de la section Fluides dans le CSV à sept colonnes de la nomenclature F21.3. */
 export function lignesCsvFluides(f: Fluides): string[] {
-  const { lignes, tes } = bilanFluides(f, null);
-  const noms = new Map(f.reseaux.map(r => [r.id, r.nom]));
+  const { lignes, tes, reperes, piquages } = calculerBilan(f, null);
+  const noms = new Map(f.reseaux.map(r => [r.id, r.nom + " [" + r.id + "]"]));
   const texte = (s: string) => '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"';
   const mesure = (n: number | null) => n === null ? "non évaluée" : String(n).replace(".", ",") + " mm";
   const resultat: string[] = [];
   for (const l of lignes) {
     const s = l.section;
+    const ids = reperes.get(JSON.stringify([l.reseau, cleSection(s)]))!;
     const designation = s.forme === "tuyau" ? "Tuyau Ø " + mesure(s.diametre) : "Gaine " + mesure(s.largeur) + " × " + mesure(s.hauteur);
     const longueur = l.longueur === null ? texte("non évaluée") : l.longueur.toFixed(3).replace(".", ",");
     const debut = [texte("Fluides"), texte(noms.get(l.reseau)!)];
-    resultat.push([...debut, texte(designation), "", l.nombre, longueur, texte("tracé")].join(";"));
-    if (l.coudes) resultat.push([...debut, texte("Coude"), texte(designation), l.coudes, "", texte("tracé")].join(";"));
+    resultat.push([...debut, texte(designation), texte(ids.conduits.join(", ")), l.nombre, longueur, texte("tracé")].join(";"));
+    if (l.coudes) resultat.push([...debut, texte("Coude " + designation), texte(ids.coudes.join(", ")), l.coudes, "", texte("tracé")].join(";"));
   }
   for (const [id, nombre] of tes) {
-    resultat.push([texte("Fluides"), texte(noms.get(id)!), texte("Té"), "", nombre, "", texte("piquage")].join(";"));
+    resultat.push([texte("Fluides"), texte(noms.get(id)!), texte("Té"), texte(piquages.get(id)!.join(", ")), nombre, "", texte("piquage")].join(";"));
   }
   return resultat;
 }
