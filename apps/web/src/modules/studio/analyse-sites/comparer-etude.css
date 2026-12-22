@@ -151,6 +151,17 @@
   font-weight: 600;
 }
 
+.as-comparer-etude .as-comparaison-provenance > dl {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 16px;
+}
+
+.as-comparer-etude .as-comparaison-provenance dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .as-comparer-etude .as-comparaison-provenance > h3 {
   padding-block-start: 8px;
   border-block-start: 1px solid var(--line);

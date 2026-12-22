@@ -17,6 +17,9 @@ export interface CoucheMesurable {
   empreinte: string;
   /** Emprise couverte déclarée à la publication ; sans elle, la couverture n'est pas évaluée. */
   couverte: boolean;
+  /** Titre de la source et licence déclarés dans GeoData ; `null` si rien n'est déclaré. */
+  source: string | null;
+  licence: string | null;
 }
 
 export type ZoneChoisissable = Pick<ZoneGeoData, "id" | "revision" | "nom">;
@@ -32,13 +35,17 @@ export type LectureSources = { etat: "chargement" | "erreur" } | { etat: "prete"
 
 const objet = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const texte = (v: unknown): v is string => typeof v === "string" && v !== "";
+const declare = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
 
 function lireCouche(v: unknown): CoucheMesurable | null {
   if (!objet(v) || !objet(v.version) || v.typeGeometrie !== "polygone" || !texte(v.id) || !texte(v.titre)) return null;
-  const { id, libelle, empreinte, etat, qualification, empriseCouverte } = v.version;
+  const { id, libelle, empreinte, etat, qualification, empriseCouverte, source, licence } = v.version;
   if (!texte(id) || !texte(libelle) || !texte(empreinte) || etat !== "publiee"
       || !objet(qualification) || qualification.etat !== "qualifiee") return null;
-  return { id: v.id, titre: v.titre, version: id, libelle, empreinte, couverte: objet(empriseCouverte) };
+  return {
+    id: v.id, titre: v.titre, version: id, libelle, empreinte, couverte: objet(empriseCouverte),
+    source: objet(source) ? declare(source.titre) : null, licence: declare(licence),
+  };
 }
 
 async function lireCouches(signal: AbortSignal): Promise<CoucheMesurable[]> {

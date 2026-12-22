@@ -49,3 +49,9 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 - **Plafonds.** Par couche : 5 000 objets et 200 000 sommets lus, 5 000 sommets dessinés, trois couches au plus. Au-delà, la couche n’est pas dessinée du tout et la légende le dit.
 - **Portée.** L’aperçu illustre la comparaison : il ne sert à aucun calcul, n’est ni enregistré, ni publié, ni exporté. Une description textuelle donne les dimensions et la place de chaque variante.
 - **Limite.** GeoData ne garde que la géométrie de la révision courante d’une zone : une variante révisée depuis n’est plus dessinée, et l’écran le dit.
+
+## Reprise après visa (22.12, étape 7b)
+
+- **Base commune lisible.** « Détails de la base commune » nomme la zone d’étude, la méthode, le système de surface, la couche, sa source et sa licence. Une donnée absente est « Non déclaré » ; un nom que le compte ne peut plus lire est « Nom indisponible ». Les identifiants et les empreintes restent dans l’export de l’étude.
+- **Sans contrainte saisie**, la carte écrit « Contraintes dures : aucune saisie ». « Admissibilité : Non évaluée » ne reste que pour une contrainte saisie et non tranchée.
+- **Dessin et mesure.** Un essai PostGIS recalcule la part couverte sur les seules géométries envoyées au dessin et la compare à la mesure, dans l’écart du pas de dessin. La recette relit la même part sur les tracés affichés.

@@ -12,7 +12,7 @@ import {
 import { resumeVariantes } from "./VariantesEtude";
 
 const zone = (id: string, revision = 1) => ({ id, revision, nom: `Zone ${id}` });
-const couche = { id: "c1", titre: "Couche d’exemple", version: "v1", libelle: "2025", empreinte: "a".repeat(64), couverte: true };
+const couche = { id: "c1", titre: "Couche d’exemple", version: "v1", libelle: "2025", empreinte: "a".repeat(64), couverte: true, source: null, licence: null };
 const sources: SourcesVariantes = { zones: [zone("va"), zone("vb", 3)], couches: [couche], methodes: [METHODE_PART_COUVERTE] };
 const perimetre = { id: "p", revision: 2 };
 const saisie = {

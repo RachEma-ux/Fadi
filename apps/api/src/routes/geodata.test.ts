@@ -19,6 +19,7 @@ import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { calculerRatioVariante } from "./geodata/ratio-variante.js";
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
@@ -440,6 +441,22 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const { rows: [mesure] } = await pool.query<{ m: number }>(`SELECT ST_Distance(ST_SetSRID(ST_MakePoint(ST_XMin(geom), ST_YMin(geom)), 4326)::geography,
       ST_SetSRID(ST_MakePoint(ST_XMax(geom), ST_YMin(geom)), 4326)::geography) AS m FROM geodata_zones WHERE id = $1`, [ouest.id]);
     expect(Math.abs(etendue(a.traces, 0).max - etendue(a.traces, 0).min - mesure!.m) < 0.5).toBe(true);
+
+    // Le dessin et la mesure disent la même part : elle est recalculée ici sur les seules géométries envoyées au dessin.
+    const lignes = (traces: number[][][]) => JSON.stringify({ type: "MultiLineString", coordinates: traces });
+    for (const [zone, traces, attendue] of [[ouest, a.traces, 25], [est, b.traces, 1]] as const) {
+      const calcul = await transaction(ex => calculerRatioVariante(ex, auteur.id,
+        { perimetre: etude, variante: zone, couche: { id: v.coucheId, versionId: v.versionId, empreinte } }));
+      if (calcul.statut !== 200 || calcul.mesure.etat !== "mesure") throw new Error("Mesure attendue.");
+      const { rows: [dessin] } = await pool.query<{ part: number; ecart: number }>(`
+        WITH d AS (SELECT ST_BuildArea(ST_SetSRID(ST_GeomFromGeoJSON($1), 0)) AS variante, ST_BuildArea(ST_SetSRID(ST_GeomFromGeoJSON($2), 0)) AS couche)
+        SELECT 100 * ST_Area(ST_Intersection(variante, couche)) / ST_Area(variante) AS part,
+          -- Chaque sommet dessiné bouge d'au plus une demi-diagonale du pas : l'aire suit la longueur des contours.
+          100 * $3::float8 / 2000 / sqrt(2) * (ST_Perimeter(variante) + ST_Perimeter(ST_Intersection(variante, couche))) / ST_Area(variante) AS ecart
+        FROM d`, [lignes(traces), lignes(couche.traces), apercu.largeurM]);
+      expect(calcul.mesure.pourcentage).toBeCloseTo(attendue, 3);
+      expect([dessin!.ecart < 1.5, Math.abs(dessin!.part - calcul.mesure.pourcentage) <= dessin!.ecart]).toEqual([true, true]);
+    }
 
     // Témoin : aucun nombre de la réponse n'est une longitude, une latitude ni une coordonnée projetée de la base.
     const texte = JSON.stringify(apercu);
