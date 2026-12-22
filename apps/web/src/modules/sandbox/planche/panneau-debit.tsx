@@ -189,7 +189,8 @@ export function PanneauDebit({
   ouvrirImpression?: OuvrirFenetre;
 }) {
   const [impressionBloquee, setImpressionBloquee] = useState(false);
-  const imprimable = tableauDebitImprimable(reglages.onglet, lignes, panneaux);
+  // Assemblages (F08.10) : pas de tableau imprimable pour cet onglet, le bouton reste désactivé.
+  const imprimable = reglages.onglet === "assemblages" ? null : tableauDebitImprimable(reglages.onglet, lignes, panneaux);
   const champ = (cle: keyof ReglagesDebit, libelle: string, attrs: Record<string, string> = {}) => (
     <label className="planche-debit-champ">
       <span>{libelle}</span>

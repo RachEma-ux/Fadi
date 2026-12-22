@@ -93,7 +93,7 @@ describe("Skrine · débit imprimable", () => {
   });
   it("bouton Imprimer avec son icône dans la barre des deux onglets, désactivé sans ligne", () => {
     const rendre = (onglet: "profiles" | "panneaux", l: readonly LignePanneau[], p: readonly LigneDebit[] = []) => renderToStaticMarkup(createElement(PanneauDebit, {
-      lignes: p, panneaux: { lignes: l, totaux: [], chants: [], nomMatiere, onMatiere: vi.fn() }, reglages: { ...REGLAGES_DEBIT_DEFAUT, onglet },
+      lignes: p, panneaux: { lignes: l, totaux: [], chants: [], nomMatiere, onMatiere: vi.fn() }, assemblages: { lignes: [], onSelection: vi.fn(), onModifier: vi.fn(), onRetirer: vi.fn() }, reglages: { ...REGLAGES_DEBIT_DEFAUT, onglet },
       onReglages: vi.fn(), onLigne: vi.fn(), executer: vi.fn(), disponibilite: () => ({ disponible: true, motif: null }), lecture: false, note: null,
     }));
     expect(rendre("panneaux", lignes)).toMatch(/<button type="button" title="Imprimer le débit"[^>]*data-planche-debit-imprimer[^>]*>[\s\S]*?printer[\s\S]*?Imprimer</);
