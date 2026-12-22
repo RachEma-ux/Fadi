@@ -24,7 +24,7 @@ import {
   formaterLongueurUnite,
   repartition,
 } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ACCROCHAGE, GENRE_FORCE, type Disponibilite, type IdCommandeAccrochage } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -317,6 +317,8 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
   onLongueur: (l: number) => void;
   onSommet: (id: Id, p: Vec3) => void;
 }) {
+  // La lecture admet le point et la virgule ; seul l'affichage suit la langue de l'interface.
+  const affiche = LANGUE_INTERFACE === "en" ? "." : separateur;
   const a = debut.position;
   const b = fin.position;
   const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
@@ -326,19 +328,19 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
     <>
       <dt>{t("planche.info.longueur")}</dt>
       <dd>
-        <ChampValide valeur={formaterLongueurUnite(L, unite, separateur, 3)} lecture={lecture} nom={t("planche.info.longueur")} donnee="arete-longueur" onValider={(s) => { const v = lireLongueurUnite(s, unite, separateur); if (v !== null) onLongueur(v); }} />
+        <ChampValide valeur={formaterLongueurUnite(L, unite, affiche, 3)} lecture={lecture} nom={t("planche.info.longueur")} donnee="arete-longueur" onValider={(s) => { const v = lireLongueurUnite(s, unite, separateur); if (v !== null) onLongueur(v); }} />
       </dd>
       <dt>{t("planche.arete.direction")}</dt>
       <dd data-planche-arete-direction>{axe ? t("planche.arete.axe", { axe: axe.toUpperCase() }) : t("planche.arete.oblique")}</dd>
       <dd className="inspecteur-aide planche-info-large">{t("planche.arete.aide")}</dd>
-      <SectionInfo nom="sommets" titre={t("planche.arete.sommets")} resume={<><span>{`${textePoint(a, separateur)} – `}</span><span>{textePoint(b, separateur)}</span></>}>
+      <SectionInfo nom="sommets" titre={t("planche.arete.sommets")} resume={<><span>{`${textePoint(a, affiche)} – `}</span><span>{textePoint(b, affiche)}</span></>}>
       <dt>{t("planche.arete.debut")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(a, separateur)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
+        <ChampValide valeur={textePoint(a, affiche)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
       </dd>
       <dt>{t("planche.arete.fin")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(b, separateur)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
+        <ChampValide valeur={textePoint(b, affiche)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
       </dd>
       </SectionInfo>
     </>

@@ -7,9 +7,9 @@ import { PanneauInfoEntite, type ActionsInfoEntite, type NomExtension } from "./
 const vide = () => ({ sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} });
 const pose = (id: string, definition: string) => ({ id, definition, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
 const definition = (id: string, x: object = {}) => ({ id, nom: id, genre: "composant", contenu: vide(), ...x });
-function rendu(selection: string[], definitions: Record<string, object>, objet: object = {}, props: { nomExtension?: NomExtension } = {}) {
+function rendu(selection: string[], definitions: Record<string, object>, objet: object = {}, props: { nomExtension?: NomExtension } = {}, annotations?: object) {
   const occurrences = Object.fromEntries(Object.keys(definitions).map((d, i) => [`o${i + 1}`, { ...pose(`o${i + 1}`, d), ...objet }]));
-  const modele = lireModelePlanche({ racine: { ...vide(), occurrences }, definitions, prochainId: 50 });
+  const modele = lireModelePlanche({ racine: { ...vide(), occurrences }, definitions, prochainId: 50, ...(annotations ? { annotations } : {}) });
   if (!modele) throw Error("fixture");
   const actions = { classerIfc: () => undefined, classerPlusieursIfc: () => undefined } as unknown as ActionsInfoEntite;
   return renderToStaticMarkup(<PanneauInfoEntite modele={modele} selection={selection} dans={undefined} lecture={false} separateur="," actions={actions} {...props} />);
@@ -37,6 +37,12 @@ describe("Info entité : sections pliées", () => {
     }) });
     expect(resume(html, "bim")).toBe("Palier (IfcSlab, LANDING) · B 2.1 · 2 propriétés");
     expect(resume(rendu(["o1"], { d1: definition("d1") }), "bim")).toBe("Générique (IfcBuildingElementProxy)");
+  });
+
+  it("un nom de niveau saisi n'est jamais traduit dans un résumé", () => {
+    const html = rendu(["o1"], { d1: definition("d1") }, { niveau: "n1" }, {}, { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {}, niveaux: { n1: { id: "n1", nom: "Toiture", altitude: 0, hauteur: 3 } } });
+    expect(html).toContain('<span class="est-abregeable" translate="no">Toiture</span>');
+    expect(resume(html, "niveau")).toMatch(/^Toiture/);
   });
 
   it("chaque rubrique a son propre terme pour un lecteur d'écran", () => {

@@ -410,10 +410,19 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
 const texteCouches = (couches: readonly { readonly nom: string | null; readonly epaisseur: number }[] | undefined, separateur: "." | ","): string =>
   (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
 
+/** Niveau, puis altitudes : « Étage 1 · de +3,00 à +5,80 ». */
+function ResumeNiveau({ nom, altitudes }: { nom: string | undefined; altitudes: string | null }) {
+  return <>{nom ? nomSaisi(nom) : <span>{t("planche.info.sans-niveau")}</span>}{altitudes && <span>{` · ${altitudes}`}</span>}</>;
+}
+
+/** Nom saisi par la personne, cité dans un résumé : jamais traduit. */
+const nomSaisi = (nom: string) => <span className="est-abregeable" translate="no">{nom}</span>;
+
 /** Nom du type commun aux murs, « Sans type » ou « Multiple ». */
-function typeDesMurs(modele: Modele, murs: readonly Mur[]): string {
+function typeDesMurs(modele: Modele, murs: readonly Mur[]): ReactNode {
   const noms = new Set(murs.map((w) => (w.type ? modele.annotations?.typesMurs?.[w.type]?.nom : undefined) ?? ""));
-  return noms.size > 1 ? t("planche.info.multiple") : [...noms][0] || majuscule(t("planche.types-murs.sans-type"));
+  const [nom] = noms;
+  return noms.size > 1 ? t("planche.info.multiple") : nom ? nomSaisi(nom) : majuscule(t("planche.types-murs.sans-type"));
 }
 
 /**
@@ -493,7 +502,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   const xy = (v: number) => v.toFixed(2).replace(".", separateur);
   const base = baseDesBaies(modele, w);
   return (
-    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={[typeDesMurs(modele, [w]), m(w.epaisseur), tn("planche.info.resume.baies", w.baies?.length ?? 0)].join(" · ")}>
+    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={<>{typeDesMurs(modele, [w])}<span>{` · ${m(w.epaisseur)} · ${tn("planche.info.resume.baies", w.baies?.length ?? 0)}`}</span></>}>
       <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
       <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
@@ -1231,7 +1240,7 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
     };
   };
   return (
-    <SectionInfo nom="escalier" titre={t("planche.info.escalier")} alerte={!intact} resume={`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)} · ${tn("planche.info.resume.contremarches", es.contremarches)}`}>
+    <SectionInfo nom="escalier" titre={t("planche.info.escalier")} alerte={!intact} resume={<>{nomSaisi(`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)}`)}<span>{` · ${tn("planche.info.resume.contremarches", es.contremarches)}`}</span></>}>
       <dd data-planche-info-escalier={intact ? "intact" : "modifie"}>{intact ? "" : t("planche.info.escalier.modifie")}</dd>
       <dt>{t("planche.info.escalier.niveaux")}</dt>
       <dd data-planche-info-escalier-niveaux translate="no">{`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)}`}</dd>
@@ -1640,7 +1649,7 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
         {decoupe?.(id)}
         {(dans === undefined || chemin.length > 0) && <InfoTransformationObjet key={JSON.stringify([chemin,id])} modele={modele} id={id} chemin={chemin} lecture={lecture} separateur={separateur} appliquer={actions.poserPositionObjet} />}
         {dans === undefined && (
-          <SectionInfo nom="niveau" titre={t("planche.info.section.niveau")} resume={[(occ.niveau && modele.annotations?.niveaux?.[occ.niveau]?.nom) || t("planche.info.sans-niveau"), resumeAltitudes(modele, [id])].filter(Boolean).join(" · ")}>
+          <SectionInfo nom="niveau" titre={t("planche.info.section.niveau")} resume={<ResumeNiveau nom={occ.niveau ? modele.annotations?.niveaux?.[occ.niveau]?.nom : undefined} altitudes={resumeAltitudes(modele, [id])} />}>
             <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} systemeVertical={systemeVertical} onNiveau={(v) => actions.niveau(id, v)} />
             <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />
           </SectionInfo>

@@ -6475,6 +6475,12 @@
 .sandbox-planche .planche-info .planche-info-section .planche-section-pliable {
   margin: 0;
 }
+/* Une liste ou un champ de saisie seul dans sa ligne ne sort jamais du panneau ni du cadre de sa section. */
+.sandbox-planche .planche-info dd > select,
+.sandbox-planche .planche-info dd > input:not([type="checkbox"], [type="radio"]) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
 .sandbox-planche .planche-info .planche-info-section div + div > .planche-section-pliable {
   margin-top: 0.4rem;
 }
