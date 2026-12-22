@@ -11017,6 +11017,32 @@
 .sandbox-planche .planche-schema-graphe text { fill: currentColor; font-size: 11px; }
 .sandbox-planche .planche-schema-graphe .planche-schema-id { opacity: .72; }
 .sandbox-planche .planche-schema-graphe circle { fill: currentColor; }
+/* M1 : édition directe du graphe. Tous les traits gardent leur épaisseur quand le graphe est cadré (non-scaling-stroke). */
+.sandbox-planche .planche-schema-graphe svg { touch-action: pan-y; user-select: none; }
+.sandbox-planche .planche-schema-graphe[data-cadre="true"] { overflow-x: hidden; }
+.sandbox-planche .planche-schema-graphe[data-cadre="true"] svg { height: auto; }
+.sandbox-planche .planche-schema-graphe rect,
+.sandbox-planche .planche-schema-graphe path { vector-effect: non-scaling-stroke; }
+.sandbox-planche .planche-schema-graphe .planche-schema-lien { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .68; }
+.sandbox-planche .planche-schema-graphe .planche-schema-lien[data-choisi] { stroke: var(--atelier-accent, currentColor); stroke-width: 3.5; opacity: 1; }
+.sandbox-planche .planche-schema-graphe .planche-schema-lien-provisoire { fill: none; stroke: var(--atelier-accent, currentColor); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.sandbox-planche .planche-schema-graphe .planche-schema-port-nom { font-size: 9px; opacity: .8; pointer-events: none; }
+.sandbox-planche .planche-schema-graphe[data-lien-en-cours] [data-compatible="false"] { opacity: .3; }
+.sandbox-planche .planche-schema-graphe [data-compatible="true"] circle,
+.sandbox-planche .planche-schema-graphe [data-source] circle { fill: var(--atelier-accent, currentColor); }
+.sandbox-planche .planche-schema-graphe [data-vise] circle { stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sandbox-planche .planche-schema-graphe .planche-schema-actif-cadre { fill: none; stroke: var(--atelier-accent, currentColor); stroke-width: 1.5; pointer-events: none; }
+/* Repère de focus tracé dans le dessin (le contour CSS se dilaterait avec le graphe cadré). */
+.sandbox-planche .planche-schema-graphe g:focus,
+.sandbox-planche .planche-schema-graphe:focus { outline: none; }
+.sandbox-planche .planche-schema-graphe .planche-schema-noeud:focus-visible rect { stroke: var(--atelier-accent, currentColor); stroke-width: 3; }
+.sandbox-planche .planche-schema-graphe .planche-schema-port:focus-visible circle { stroke: var(--atelier-accent, currentColor); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.sandbox-planche .planche-schema-lien-en-cours { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .35rem 0; }
+@media (max-width: 760px), (pointer: coarse) {
+  .sandbox-planche .planche-schema-graphe-barre button,
+  .sandbox-planche .planche-schema-lien-en-cours button,
+  .sandbox-planche .planche-schema-fiche > summary { min-height: 44px; }
+}
 .sandbox-planche .planche-schema-onglets [aria-pressed="true"] { text-decoration: underline; }
 .sandbox-planche .planche-schemas pre { max-height: 13rem; overflow: auto; }
 /* Les champs gardent la largeur du panneau à 412 px (marge native du curseur, case à cocher élargie par la règle commune = débordement de 4 px). */

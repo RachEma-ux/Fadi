@@ -142,6 +142,8 @@ try{
   await ouvrir();await ouvrirSchemas();
   await panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true}).selectOption(entree.schema.id);
   await p.setViewportSize({width:412,height:860});
+  // M1 : sur téléphone, la fiche du nœud est une section pliée sous le graphe.
+  await panneau.locator("[data-planche-schema-fiche]").evaluate(d=>{d.open=true;});
   await noeud.selectOption("hauteur");
   await curseur.waitFor();
   assert.equal(await curseur.inputValue(),"3");
