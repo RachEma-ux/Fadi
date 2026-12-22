@@ -41,13 +41,15 @@ export function choisirLangue(l: Langue): void {
 }
 
 let anglais: Promise<import("./traduire").Traducteur> | undefined;
+/** Traducteur chargé, pour une traduction immédiate à l'affichage (null tant que le dictionnaire n'est pas lu). */
+let pret: import("./traduire").Traducteur | null = null;
 
 /** Traduit un libellé hors du DOM principal, par exemple une réponse envoyée à un panneau isolé. */
 export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE): Promise<string> {
   if (langue !== "en") return texte;
   try {
     anglais ??= Promise.all([import("./traduire"), import("./en.json")])
-      .then(([{ Traducteur }, { default: dictionnaire }]) => new Traducteur(dictionnaire));
+      .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire)));
     return (await anglais).traduire(texte);
   } catch {
     // Une traduction indisponible ne doit pas masquer la réponse d’origine.
@@ -55,3 +57,20 @@ export async function traduireTexteInterface(texte: string, langue: Langue = LAN
     return texte;
   }
 }
+
+/**
+ * Traduit tout de suite un libellé français à afficher (nom d'opération de l'historique, par exemple) ; le libellé
+ * enregistré, lui, ne change pas. Tant que le dictionnaire n'est pas lu, le français s'affiche et la lecture démarre.
+ * Une valeur entre guillemets (nom saisi) reste telle quelle.
+ */
+export function traduireAffichage(texte: string, langue: Langue = LANGUE): string {
+  if (langue !== "en" || !texte) return texte;
+  if (!pret) {
+    void traduireTexteInterface("", langue);
+    return texte;
+  }
+  return pret.traduire(texte);
+}
+
+// En anglais, le dictionnaire se lit dès le chargement : les libellés traduits à l'affichage le sont du premier coup.
+if (LANGUE === "en" && typeof window !== "undefined") void traduireTexteInterface("");

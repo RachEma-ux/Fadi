@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { LIBELLES, LIBELLES_MODE_ALT, LIBELLE_DEPUIS_POINT, LIBELLE_LIGNE_CONTRAINTE, LIBELLE_PLAN_CONTRAINT, OUTILS } from "@parcours/sandbox-planche-model";
 import { readFileSync, readdirSync } from "node:fs";
-import { estCite, Traducteur } from "./traduire";
+import { estCite, GABARITS_CHOIX_FADI, Traducteur } from "./traduire";
 import en from "./en.json";
 
 const dico = en as Record<string, string>;
@@ -98,3 +98,54 @@ describe("Planche en anglais, lot 2", () => {
     expect(Object.entries(dico).filter(([fr, en]) => /^Onglets? de /.test(fr) && /Mitre|Miter/.test(en))).toEqual([]);
   });
 });
+
+describe("Planche en anglais, lot 3 : choix de Fadi entre guillemets", () => {
+  it("un libellé fourni par Fadi entre guillemets se traduit dans les gabarits déclarés (thèmes GeoData)", () => {
+    for (const g of GABARITS_CHOIX_FADI) expect(dico[g], g).toBeTruthy();
+    expect(tr.traduire("Thème « Porte » affiché")).toBe("“Door” theme shown");
+    // Un nom saisi, lui, reste tel quel.
+    expect(tr.traduire("Calque « Porte » verrouillé.")).not.toMatch(/Door/);
+  });
+  it("Planche : toute valeur mise entre guillemets dans un texte français est un nom, un identifiant ou une saisie (relevé revu)", () => {
+    // Relevé du 22.12.2026 : aucune n'est un choix de liste de Fadi. Une nouvelle valeur entre guillemets doit être revue
+    // ici : nom saisi (reste tel quel) ou choix de Fadi (à passer par t() ou par GABARITS_CHOIX_FADI).
+    const revues = new Set<string>(["FORMAT_GABARIT", "FORMAT_PAQUET_EXTENSION", "String(a.action)", "String(e)", "String(p)", "String(v)", "autre", "b[\"nom\"]", "balise.nom", "c[\"valeur\"]", "cle", "cle.slice(0, 40)", "d[champ]", "depuisSite", "e.id", "e.ref", "e.valeurs[e.repartition]", "etat.texte", "etat.texte.replace(/\\s+/g, \" \").trim()", "ev.texte", "f.nom", "fmt ?? \"absent\"", "g", "hors", "horsFiche", "horsP", "id", "k", "ligne", "lu.id", "modele.attributs[\"unit\"]", "modele.type", "n", "nom", "nomCourant", "occ.nom", "p", "p.fiche.id", "p.nom", "pa", "pid", "propre(o.jeu)", "propre(o.planche)", "q.nom", "r", "r.type", "s", "t", "texte", "texte.slice(i, i + 30)", "type", "uri", "v", "version || \"absente\"", "x.fiche.id", "x.id"]);
+    const dossiers = ["../../modules/sandbox/", "../../../../../packages/sandbox-planche-model/src/"].map((d) => new URL(d, import.meta.url));
+    const trouvees = new Set<string>();
+    const parcourir = (u: URL) => {
+      for (const e of readdirSync(u, { withFileTypes: true })) {
+        if (e.isDirectory()) parcourir(new URL(`${e.name}/`, u));
+        else if (/\.tsx?$/.test(e.name) && !e.name.includes(".test.")) for (const m of readFileSync(new URL(e.name, u), "utf8").matchAll(/[«“] ?\$\{([^}]{1,80})\}/g)) trouvees.add(m[1]!);
+      }
+    };
+    dossiers.forEach(parcourir);
+    expect([...trouvees].filter((x) => !revues.has(x)).sort()).toEqual([]);
+  });
+});
+
+describe("Planche en anglais, lot 3 : panneau Instructeur, noms d'opération, interface web", () => {
+  const instructeur = [...new Set(OUTILS.flatMap((o) => [o.apresFin, ...o.modificateurs.map((m) => m.effet)]).filter((x): x is string => !!x))];
+  it("chaque effet de touche et chaque texte « après la fin » du panneau Instructeur a sa traduction", () => {
+    expect(instructeur.length).toBeGreaterThanOrEqual(180);
+    expect(instructeur.filter((x) => !traduit(x))).toEqual([]);
+  });
+  it("le panneau Instructeur ne renvoie plus aux outils, commandes ou offres de l'autre logiciel", () => {
+    const renvois = /\b(Select|Move|Subtract|Undo|Look Around|autofold)\b|offre gratuite|documentation officielle/;
+    expect(instructeur.filter((x) => renvois.test(x))).toEqual([]);
+  });
+  it("noms d'opération : traduits à l'affichage, enregistrés et envoyés en session tels quels (français)", () => {
+    const planche = readFileSync(new URL("../../modules/sandbox/planche/Planche.tsx", import.meta.url), "utf8");
+    for (const x of ["traduireAffichage(l.operation)", "operation: traduireAffichage(derniere.libelle)", "operation: traduireAffichage(opAnnuler)", "operation: traduireAffichage(opRetablir)", "const libelle = traduireAffichage(libelleEnregistre);"]) expect(planche).toContain(x);
+    // L'historique et la session reçoivent le libellé d'origine.
+    expect(planche).toContain('poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }) });');
+    expect(planche).toContain('t(retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee", { operation: origine })');
+    // Un nom saisi dans un nom d'opération reste tel quel ; le reste se traduit.
+    const t2 = new Traducteur({ ...dico, "Renommer « {0} »": "Rename “{0}”" });
+    expect(t2.traduire("Renommer « Béton »")).toBe("Rename “Béton”");
+    expect(tr.traduire("Déplacer")).toBe("Move");
+  });
+  it("textes de l'interface web de la Planche relevés : traduits", () => {
+    for (const x of ["Échec du réseau.", "Décodeur LAZ indisponible.", "Choisissez exactement un fichier .gltf ou .glb et ses compagnons.", "Au plus 50 Planches dans ce navigateur.", "Aucun objet avec une représentation dans ce fichier IFC.", "à chaque appui", "épaisseur d'aile", "12 lignes de débit"]) expect(traduit(x), x).toBe(true);
+  });
+});
+
