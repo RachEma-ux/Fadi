@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { Executeur } from "./acces.js";
 
@@ -53,5 +54,9 @@ describe("seuil-emprise-couche-sur-variante/1", () => {
     expect(sqlBordVariante).toContain(`ST_Expand(v.g, ${2 * ECART})`);
     // Quatre bornes exactes en plus de l'index : `&&` seul verrait des objets plus lointains que ne le dit la définition.
     expect(sqlBordVariante.match(new RegExp(`[+-] ${2 * ECART}\\b`, "g"))).toHaveLength(4);
+  });
+  it("garde la définition admise telle quelle : la modifier demande une révision 2 et une nouvelle décision", () => {
+    // Décision : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
+    expect(createHash("sha256").update(JSON.stringify(definitionContrainteVariante)).digest("hex")).toBe("b979175bd182b9ee7fe90ae684b9c500cf041e25669338245694f559ce788f84");
   });
 });

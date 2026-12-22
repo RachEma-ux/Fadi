@@ -38,7 +38,7 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 
 - **Saisie (étape 6, sans migration).** La section « Contraintes dures » déclare une couche, « Au plus » ou « Au moins », et un seuil en %. Rien n’est proposé. Une contrainte d’une autre nature se relit sans changement et peut seulement être retirée.
 - **Règle.** `seuil-emprise-couche-sur-variante/1` (`apps/api/src/lib/geodata/contrainte-variante.ts`) tranche quand l’écart entre la mesure et le seuil dépasse la précision ; sinon « Non évaluée ». Au bord de l’échelle, la distance tranche : à plus de l’écart de position de la couche, la part est exactement 0 % ; contenue à plus de cet écart du bord, elle est exactement 100 % ; au contact ou plus près, « Non évaluée ». La valeur scellée reste celle de la mesure.
-- **Admission à part.** Le contrôle n’est pas dans `METHODES_ADMISES` : l’écran l’annonce, l’ajout est désactivé et le serveur rend « Méthode indisponible ». L’admission de la mesure ne suffit pas.
+- **Admission à part.** Le contrôle est admis depuis le 22.12 ([décision](ADMISSION.md)), séparément de la mesure. Sans lui dans `METHODES_ADMISES`, l’écran l’annonce, l’ajout est désactivé et le serveur rend « Méthode indisponible ».
 - **Mesures.** Un critère et une contrainte sur la même couche partagent la même mesure, lancée une fois par variante.
 
 ## Aperçu géométrique (22.12)

@@ -29,8 +29,9 @@ const CONTROLE_SEUIL = `${METHODE_SEUIL_VARIANTE.id}/${METHODE_SEUIL_VARIANTE.re
  * Une méthode absente rend ses critères « non évalués » avec le motif « méthode indisponible ».
  */
 export const METHODES_ADMISES: ReadonlySet<string> = new Set([
-  // Décision du coordinateur du projet, 22.12.2026 : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
+  // Décisions du coordinateur du projet, 22.12.2026 : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
   "emprise-couche-sur-variante/1",
+  "seuil-emprise-couche-sur-variante/1",
 ]);
 
 const memeRevision = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
