@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   canonique, controlerDiagnostic, controlerSensibilites, diagnosticVide, lireEtudeEconomique, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique,
   type Sensibilite,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
+import { EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../../../lib/use-saisie-gardee";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { gabarit as gabaritValeurs } from "./gabarit";
@@ -286,15 +288,64 @@ function lireOuverte(brut: unknown): { ouverte: EtudeOuverte; etude: EtudeEconom
  * Onglet Cadrer et enregistrement. La liste est lue à l'ouverture de la page, sans autre requête :
  * aucun projet n'est lu ni créé. Chaque enregistrement crée une révision immuable côté serveur.
  */
+/** Contenu de l'éditeur : ce que la personne modifie, gardé pendant un enregistrement (`lib/saisie-gardee`). */
+export interface Editeur {
+  saisie: SaisieCadre; sources: SourceVue[]; scenarios: ScenarioEconomique[]; sensibilites: Sensibilite[]; diagnostic: DiagnosticTerritorial;
+  /**
+   * Seulement dans la valeur envoyée : identifiant du clic. Chaque clic sur « Enregistrer » crée une révision, même
+   * identique à la précédente (comme avant) ; sans lui, la saisie gardée ne renverrait pas un contenu déjà enregistré.
+   */
+  demande?: string;
+}
+const editeurVide = (): Editeur => ({ saisie: nouvelleSaisieCadre(), sources: [], scenarios: [], sensibilites: [], diagnostic: diagnosticVide() });
+const editeurDe = (etude: EtudeEconomique, lues: SourceVue[]): Editeur => ({
+  saisie: saisieDeDocument(etude, LANGUE), sources: lues, scenarios: etude.scenarios, sensibilites: etude.sensibilites ?? [], diagnostic: etude.diagnostic ?? diagnosticVide(),
+});
+const empreinteDe = (e: Editeur) => empreinteEditeur(e.saisie, e.sources, e.scenarios, e.sensibilites, e.diagnostic);
+/** Clé de la saisie gardée : l'étude ouverte, ou une session neuve tant qu'elle n'a pas été rouverte. */
+const cleEtude = (id: string | null) => `studio06:etude:${id ?? `session-${crypto.randomUUID()}`}:contenu`;
+type Maj<T> = T | ((courant: T) => T);
+/** Issue d'un envoi, lue une fois la saisie gardée à jour (l'envoi part dans sa file, après le précédent). */
+type Issue =
+  | { type: "enregistree"; o: EtudeOuverte; projet: ProjetEnregistre; editeur: Editeur }
+  | { type: "conflit"; o: EtudeOuverte | null; projet: ProjetEnregistre; editeur: Editeur | null }
+  | { type: "refus"; erreur: unknown }
+  | { type: "abandon" };
+/** Levée dans un envoi pour une issue qui n'écrit rien : la saisie est gardée, l'écran dit pourquoi. */
+class EnvoiRefuse extends Error {}
+
+/**
+ * Onglet Cadrer et enregistrement. La liste est lue à l'ouverture de la page, sans autre requête :
+ * aucun projet n'est lu ni créé. Chaque enregistrement crée une révision immuable côté serveur.
+ *
+ * Saisie gardée : la réponse d'un enregistrement (ou d'une reprise) ne remplace que ce qui n'a pas bougé depuis
+ * l'envoi ; ce qui a été saisi pendant l'envoi reste, et l'écran dit que l'étude a des changements non enregistrés.
+ * Ouvrir une étude, ou en commencer une nouvelle, repart de ce que porte le serveur.
+ */
 export function useEtudeEconomique() {
-  const [saisie, setSaisie] = useState<SaisieCadre>(nouvelleSaisieCadre);
-  const [sources, setSources] = useState<SourceVue[]>([]);
-  const [scenarios, setScenarios] = useState<ScenarioEconomique[]>([]);
+  const [relue, setRelue] = useState<{ cle: string; editeur: Editeur }>(() => ({ cle: cleEtude(null), editeur: editeurVide() }));
+  const { etat, controle } = useSaisieGardee(relue.editeur, { cle: relue.cle, egal: memeContenu });
+  const { saisie, sources, scenarios, sensibilites, diagnostic } = etat.saisie;
+  /**
+   * Change quand l'éditeur repart du serveur (étude ouverte, nouvelle étude) : les formulaires en cours (poste,
+   * étape, plage) repartent avec lui. Un enregistrement ou une reprise ne le change pas : ce qui s'y saisit reste.
+   */
+  const [generation, setGeneration] = useState(0);
   /** ECO-L04c : scénarios tels qu'enregistrés, pour dire ce qui a changé depuis la révision lue. */
-  const [enregistres, setEnregistres] = useState<ScenarioEconomique[]>([]);
-  const [sensibilites, setSensibilites] = useState<Sensibilite[]>([]);
-  const [diagnostic, setDiagnostic] = useState<DiagnosticTerritorial>(diagnosticVide);
+  const enregistres = etat.base.scenarios;
+  const changer = useCallback(<K extends keyof Editeur>(cle: K) => (maj: Maj<Editeur[K]>) => {
+    const e = controle.etat().saisie;
+    const v = typeof maj === "function" ? (maj as (c: Editeur[K]) => Editeur[K])(e[cle]) : maj;
+    if (v !== e[cle]) controle.taper({ ...e, [cle]: v });
+  }, [controle]);
+  const setSaisie = useMemo(() => changer("saisie"), [changer]);
+  const setSources = useMemo(() => changer("sources"), [changer]);
+  const setScenarios = useMemo(() => changer("scenarios"), [changer]);
+  const setSensibilites = useMemo(() => changer("sensibilites"), [changer]);
+  const setDiagnostic = useMemo(() => changer("diagnostic"), [changer]);
   const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
+  /** Révision sur laquelle le prochain envoi se fonde, lue au départ de cet envoi. */
+  const teteLue = useRef<EtudeOuverte | null>(null);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
   const [occupe, setOccupe] = useState(false);
@@ -305,28 +356,24 @@ export function useEtudeEconomique() {
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
   const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
   const lecteur = useRef<AbortController | null>(null);
-  /** Empreinte de l'éditeur à la dernière lecture ou au dernier enregistrement (null : étude nouvelle). */
-  const [chargee, setChargee] = useState<string | null>(null);
   const fermerConsultation = useCallback(() => {
     lecteur.current?.abort();
     setConsultation({ etat: "fermee" });
   }, []);
 
-  /** Applique une étude relue (ouverture, enregistrement, reprise) : identité, contenu et empreinte changent ensemble. */
-  const appliquer = useCallback((o: EtudeOuverte, etude: EtudeEconomique, lues: SourceVue[], projet: ProjetEnregistre) => {
-    const s = saisieDeDocument(etude, LANGUE);
+  /** Identité de l'étude relue (ouverture, enregistrement, reprise). */
+  const identifier = useCallback((o: EtudeOuverte, projet: ProjetEnregistre) => {
+    teteLue.current = o;
     setOuverte(o);
-    setSaisie(s);
-    setSources(lues);
-    setScenarios(etude.scenarios);
-    setEnregistres(etude.scenarios);
-    setSensibilites(etude.sensibilites ?? []);
-    const d = etude.diagnostic ?? diagnosticVide();
-    setDiagnostic(d);
     setProjetEnregistre(projet);
     setChoix({ etat: "ferme" });
     setRefusProjet(false);
-    setChargee(empreinteEditeur(s, lues, etude.scenarios, etude.sensibilites ?? [], d));
+  }, []);
+  /** Repart de ce que porte le serveur, sans rien garder (ouvrir une étude). */
+  const repartirDe = useCallback((cle: string, editeur: Editeur) => {
+    saisiePour(cle, editeur, memeContenu).reprendre(editeur);
+    setRelue({ cle, editeur });
+    setGeneration((g) => g + 1);
   }, []);
 
   const charger = useCallback(async () => {
@@ -351,29 +398,26 @@ export function useEtudeEconomique() {
       // changent ensemble ; aucun rendu ne mêle l'étude précédente et les scénarios de la suivante.
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
-      appliquer(o, etude, lues, projet);
+      identifier(o, projet);
+      repartirDe(cleEtude(o.id), editeurDe(etude, lues));
       setAvis(null);
     } catch {
       if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.ouvertureImpossible });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [fermerConsultation, appliquer]);
+  }, [fermerConsultation, identifier, repartirDe]);
 
   const nouvelle = useCallback(() => {
     fermerConsultation();
     controleur.current?.abort();
-    setSaisie(nouvelleSaisieCadre());
-    setSources([]);
-    setScenarios([]);
-    setEnregistres([]);
-    setSensibilites([]);
-    setDiagnostic(diagnosticVide());
+    setRelue({ cle: cleEtude(null), editeur: editeurVide() });
+    setGeneration((g) => g + 1);
     setChoix({ etat: "ferme" });
     setProjetEnregistre(null);
     setRefusProjet(false);
     setOuverte(null);
-    setChargee(null);
+    teteLue.current = null;
     setAvis(null);
     setOccupe(false);
   }, [fermerConsultation]);
@@ -408,10 +452,66 @@ export function useEtudeEconomique() {
     }
   }, [ouverte]);
 
+  /** Relit la tête de l'étude `id` : identité, projet et contenu. */
+  const lireTete = useCallback(async (id: string, signal: AbortSignal) => {
+    const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}`, { cache: "no-store", signal }));
+    return { o, projet: await lireProjetEnregistre(o, signal), editeur: editeurDe(etude, lues) };
+  }, []);
+
+  /**
+   * Envoie `attendu` par la saisie gardée : `ecrire` fait l'écriture (révision lue au départ) et rend la tête relue.
+   * Un conflit (409) relit la tête : la saisie reste, la valeur de l'autre membre est montrée. Rend l'issue.
+   */
+  const envoyer = useCallback(async (attendu: Editeur, ecrire: (tete: EtudeOuverte | null, signal: AbortSignal) => Promise<Issue>): Promise<Issue> => {
+    const c = new AbortController();
+    controleur.current = c;
+    let issue: Issue = { type: "abandon" };
+    await controle.soumettre(attendu, async () => {
+      // Révision lue au départ de l'envoi : un envoi en file se fonde sur ce que le précédent a écrit.
+      const tete = teteLue.current;
+      try {
+        issue = await ecrire(tete, c.signal);
+      } catch (e) {
+        if (c.signal.aborted) { issue = { type: "abandon" }; throw e; }
+        if (e instanceof ApiError && e.status === 409 && tete) {
+          let relu: Awaited<ReturnType<typeof lireTete>> | null = null;
+          try { relu = await lireTete(tete.id, c.signal); } catch { /* tête illisible : le conflit est dit sans elle */ }
+          issue = { type: "conflit", o: relu?.o ?? null, projet: relu?.projet ?? null, editeur: relu?.editeur ?? null };
+          if (relu) throw new EcartServeur(relu.editeur);
+          throw e;
+        }
+        // Refus dit par l'écriture elle-même (EnvoiRefuse) ou erreur du serveur : l'appelant en donne le texte.
+        issue = { type: "refus", erreur: e };
+        throw e;
+      }
+      if (issue.type === "enregistree") {
+        teteLue.current = issue.o;
+        return issue.editeur;
+      }
+      throw new EnvoiRefuse();
+    });
+    if (!c.signal.aborted) {
+      const fin = issue as Issue;
+      if (fin.type === "enregistree") {
+        identifier(fin.o, fin.projet);
+        setRelue((r) => ({ cle: r.cle, editeur: fin.editeur }));
+      } else if (fin.type === "conflit" && fin.o && fin.editeur) {
+        // La tête relue devient la base : enregistrer de nouveau la remplace, décision de la personne.
+        identifier(fin.o, fin.projet);
+        setRelue((r) => ({ cle: r.cle, editeur: fin.editeur! }));
+      }
+    }
+    return issue as Issue;
+  }, [controle, identifier, lireTete]);
+
+  /** Rien de saisi depuis la dernière réponse : sinon l'écran dit que des changements ne sont pas enregistrés. */
+  const intacte = () => controle.etat().envois.length === 0 && empreinteDe(controle.etat().saisie) === empreinteDe(controle.etat().base);
+
   const enregistrer = useCallback(async () => {
-    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic,
+    const e0 = controle.etat().saisie;
+    const doc = documentDeSaisie(e0.saisie, LANGUE, sourcesDuDocument(e0.sources), e0.scenarios, e0.sensibilites, e0.diagnostic,
       ouverte?.projet ? { type: "projet", projectId: ouverte.projet.id } : { type: "autonome" });
-    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(saisie, LANGUE) }); return; }
+    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(e0.saisie, LANGUE) }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree, champ: CHAMPS_ERREUR.sources }); return; }
     const plages = controlerSensibilites(doc.etude);
     if (plages.length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, plages[0]!.index) }); return; }
@@ -420,52 +520,49 @@ export function useEtudeEconomique() {
       setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent, champ: CHAMPS_ERREUR.diagnostic });
       return;
     }
-    controleur.current?.abort();
-    const c = new AbortController();
-    controleur.current = c;
     setOccupe(true);
     setAvis({ ton: "info", texte: M.enregistrement });
-    try {
-      const corps = ouverte
-        ? { requestId: crypto.randomUUID(), expectedRevision: ouverte.revision, etude: doc.etude }
+    const issue = await envoyer({ ...e0, demande: crypto.randomUUID() }, async (tete, signal) => {
+      const corps = tete
+        ? { requestId: crypto.randomUUID(), expectedRevision: tete.revision, etude: doc.etude }
         : { creationId: crypto.randomUUID(), etude: doc.etude };
-      const r = await apiRequest<{ id: string }>(ouverte ? `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}` : API_ETUDES_ECONOMIQUES, {
-        method: ouverte ? "PUT" : "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, signal: c.signal,
+      const r = await apiRequest<{ id: string }>(tete ? `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(tete.id)}` : API_ETUDES_ECONOMIQUES, {
+        method: tete ? "PUT" : "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, signal,
       });
-      const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(r.id)}`, { cache: "no-store", signal: c.signal }));
-      const projet = await lireProjetEnregistre(o, c.signal);
-      if (c.signal.aborted) return;
-      appliquer(o, etude, lues, projet);
-      setAvis({ ton: "info", texte: M.enregistre });
+      return { type: "enregistree", ...await lireTete(r.id, signal) };
+    });
+    if (issue.type === "abandon") return;
+    setOccupe(false);
+    if (issue.type === "enregistree") {
+      setAvis({ ton: "info", texte: intacte() ? M.enregistre : M.enregistreChangements });
       // La révision actuelle a changé : une comparaison ouverte ne vaudrait plus.
       fermerConsultation();
       void charger();
-    } catch (e) {
-      if (c.signal.aborted) return;
-      if (e instanceof ApiError && e.status === 422 && e.code === "source_reference_unavailable") {
-        setSources((courantes) => appliquerRefus(courantes, e.body));
-        setAvis({ ton: "erreur", texte: MD.refusEnregistrement, champ: CHAMPS_ERREUR.sources });
-        return;
-      }
-      if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") {
-        setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, indexRefus(e.body)) });
-        return;
-      }
-      if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return; }
-      if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return; }
-      setAvis({ ton: "erreur", texte: e instanceof ApiError && e.status === 409 ? M.conflit : e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echec });
-    } finally {
-      if (!c.signal.aborted) setOccupe(false);
+      return;
     }
-  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger, fermerConsultation, appliquer]);
+    if (issue.type === "conflit") { setAvis({ ton: "erreur", texte: issue.editeur ? M.conflitGarde : M.conflit }); return; }
+    const e = issue.erreur;
+    if (e instanceof ApiError && e.status === 422 && e.code === "source_reference_unavailable") {
+      setSources((courantes) => appliquerRefus(courantes, e.body));
+      setAvis({ ton: "erreur", texte: MD.refusEnregistrement, champ: CHAMPS_ERREUR.sources });
+      return;
+    }
+    if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") {
+      setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, indexRefus(e.body)) });
+      return;
+    }
+    if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return; }
+    if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return; }
+    setAvis({ ton: "erreur", texte: e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echecGarde });
+  }, [controle, ouverte, envoyer, charger, fermerConsultation, setSources]);
 
-  /** Modifications non enregistrées : l'éditeur diffère de ce qui a été lu ou enregistré en dernier. */
-  const modifiee = ouverte !== null && chargee !== empreinteEditeur(saisie, sources, scenarios, sensibilites, diagnostic);
+  /** Modifications non enregistrées : l'éditeur diffère de ce qui a été lu ou enregistré en dernier, ou part encore. */
+  const modifiee = ouverte !== null && (etat.envois.length > 0 || empreinteDe(etat.saisie) !== empreinteDe(etat.base));
 
   /**
    * Studio 06 · révisions : « Repartir de cette révision ». Crée une révision qui reprend le contenu de `revision` ; la
    * révision actuelle est gardée. Refusé sans requête si l'éditeur a des modifications non enregistrées. Après succès,
-   * l'étude est relue (nouvelle révision actuelle) et la consultation se ferme.
+   * l'étude est relue (nouvelle révision actuelle) et la consultation se ferme ; ce qui a été saisi pendant la reprise reste.
    */
   /**
    * Identifiant de la demande de reprise en cours, gardé jusqu'à une réponse du serveur : un nouvel essai après une
@@ -475,58 +572,59 @@ export function useEtudeEconomique() {
   const repartir = useCallback(async (revision: number): Promise<IssueReprise> => {
     if (!ouverte) return { ok: false, texte: MV.echecReprise };
     if (modifiee) return { ok: false, texte: MV.modifications };
-    controleur.current?.abort();
-    const c = new AbortController();
-    controleur.current = c;
     setOccupe(true);
     const base = `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}`;
     const cle = `${ouverte.id}:${revision}:${ouverte.revision}`;
     if (demandeReprise.current?.cle !== cle) demandeReprise.current = { cle, requestId: crypto.randomUUID() };
     const { requestId } = demandeReprise.current;
-    const relire = async (creee: number | null) => {
-      const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(base, { cache: "no-store", signal: c.signal }));
-      const projet = await lireProjetEnregistre(o, c.signal);
-      return { o, etude, lues, projet, creee };
-    };
-    const montrer = (l: Awaited<ReturnType<typeof relire>>, creee: number) => {
-      appliquer(l.o, l.etude, l.lues, l.projet);
-      setAvis({ ton: "info", texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creee, creee, revision) });
-      fermerConsultation();
-      void charger();
-    };
-    try {
+    let resultat: IssueReprise = { ok: false, texte: MV.resultatInconnu };
+    let creee = revision;
+    const refuser = (texte: string): never => { resultat = { ok: false, texte }; throw new EnvoiRefuse(); };
+    const issue = await envoyer({ ...controle.etat().saisie, demande: requestId }, async (tete, signal) => {
+      const attendue = tete?.revision ?? ouverte.revision;
+      const relire = () => lireTete(ouverte.id, signal);
       let r: { revision: number };
       try {
         r = await apiRequest<{ revision: number }>(`${base}/versions/${revision}/repartir`, {
-          method: "POST", body: JSON.stringify({ requestId, expectedRevision: ouverte.revision }),
-          headers: { "Content-Type": "application/json" }, signal: c.signal,
+          method: "POST", body: JSON.stringify({ requestId, expectedRevision: attendue }),
+          headers: { "Content-Type": "application/json" }, signal,
         });
       } catch (e) {
-        if (c.signal.aborted) return { ok: false, texte: MV.resultatInconnu };
+        if (signal.aborted) throw e;
         const refus = texteRefusReprise(e);
-        if (refus !== null) { demandeReprise.current = null; return { ok: false, texte: refus }; }
+        if (refus !== null) { demandeReprise.current = null; return refuser(refus); }
         // Réponse perdue : ce que le serveur a fait se relit ; la demande gardée se rejoue sans rien créer deux fois.
         let l: Awaited<ReturnType<typeof relire>>;
-        try { l = await relire(null); } catch { return { ok: false, texte: MV.resultatInconnu }; }
-        if (c.signal.aborted) return { ok: false, texte: MV.resultatInconnu };
-        const issue = issueRelue(ouverte.revision, revision, l.o);
-        if (issue === "non-creee") return { ok: false, texte: MV.nonCreee };
+        try { l = await relire(); } catch { return refuser(MV.resultatInconnu); }
+        const suite = issueRelue(attendue, revision, l.o);
+        if (suite === "non-creee") return refuser(MV.nonCreee);
         demandeReprise.current = null;
-        if (issue === "autre") return { ok: false, texte: M.conflit };
-        montrer(l, l.o.revision);
-        return { ok: true };
+        if (suite === "autre") return refuser(M.conflit);
+        creee = l.o.revision;
+        return { type: "enregistree", ...l };
       }
       demandeReprise.current = null;
-      let l: Awaited<ReturnType<typeof relire>>;
+      creee = r.revision;
       // Révision créée : si sa relecture échoue, l'écran le dit, sans prétendre le contraire.
-      try { l = await relire(r.revision); } catch { return { ok: false, texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creeeNonRelue, r.revision) }; }
-      if (c.signal.aborted) return { ok: false, texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creeeNonRelue, r.revision) };
-      montrer(l, r.revision);
+      try { return { type: "enregistree", ...await relire() }; } catch {
+        return refuser(gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creeeNonRelue, r.revision));
+      }
+    });
+    if (issue.type === "abandon") return resultat;
+    setOccupe(false);
+    if (issue.type === "enregistree") {
+      const textes = TEXTES_REVISION_STUDIO06[LANGUE];
+      // Rien saisi pendant la reprise : les formulaires repartent du contenu repris (taux, poste, plage).
+      if (intacte()) setGeneration((g) => g + 1);
+      setAvis({ ton: "info", texte: gabaritValeurs(intacte() ? textes.creee : textes.creeeChangements, creee, revision) });
+      fermerConsultation();
+      void charger();
       return { ok: true };
-    } finally {
-      if (!c.signal.aborted) setOccupe(false);
     }
-  }, [ouverte, modifiee, appliquer, fermerConsultation, charger]);
+    if (issue.type === "conflit") return { ok: false, texte: M.conflit };
+    if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu };
+    return resultat;
+  }, [ouverte, modifiee, controle, envoyer, lireTete, fermerConsultation, charger]);
 
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });
@@ -540,18 +638,18 @@ export function useEtudeEconomique() {
     setSaisie((s) => ({ ...s, projet: "" }));
     setChoix({ etat: "ferme" });
     setRefusProjet(false);
-  }, []);
+  }, [setSaisie]);
   const choisirSaisie = useCallback((s: SaisieCadre) => {
     // Un autre projet choisi efface le refus du précédent.
     if (s.projet !== saisie.projet) setRefusProjet(false);
     setSaisie(s);
-  }, [saisie.projet]);
+  }, [saisie.projet, setSaisie]);
   const rattachement: Rattachement = { choix, enregistre: projetEnregistre, refus: refusProjet, proposer: () => void proposer(), rester };
 
   return {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
-    modifiee, repartir,
+    modifiee, repartir, version: `${relue.cle}#${generation}`,
   };
 }
 

@@ -88,7 +88,8 @@ export default function PageAnalyseEconomique() {
   }, [scenarios, setSensibilites, setDiagnostic]);
   const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
   const devise = deviseDeclaree(conventions.devise);
-  const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
+  // Change seulement quand l'éditeur repart du serveur : un enregistrement ne vide pas un formulaire en cours.
+  const { version } = etude;
   const indisponibles = useMemo(() => indisponiblesDe(etude.sources), [etude.sources]);
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -141,7 +142,7 @@ export default function PageAnalyseEconomique() {
         </div>
       </div>
       <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
-        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"}
+        <DonneesEtude sources={etude.sources} modifier={etude.setSources} actif={onglet === "donnees"}
           diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>

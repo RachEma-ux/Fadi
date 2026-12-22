@@ -49,7 +49,7 @@ function Lignes({ haut, bas, fort = false }: { haut: string | null; bas: string 
   return <>{fort ? <strong>{valeur(haut)}</strong> : valeur(haut)}<br />{valeur(bas)}</>;
 }
 
-function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVue[]; retirer: (id: string) => void; occupe: boolean }) {
+function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; retirer: (id: string) => void }) {
   return (
     <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.sources}>
       <table className="studio-economie-table">
@@ -70,7 +70,7 @@ function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVu
                 </ul>
               </td>
               <td>
-                <button type="button" disabled={occupe} onClick={() => retirer(s.id)} data-studio-source-retirer={s.id}>
+                <button type="button" onClick={() => retirer(s.id)} data-studio-source-retirer={s.id}>
                   <IconeAnalyse nom="trash" taille={18} />{M.retirer}
                 </button>
               </td>
@@ -86,13 +86,12 @@ function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVu
  * Onglet Données (ECO-L02) : sources de l'étude, rubriques non évaluées et données retenues dans GeoData.
  * Les données retenues sont lues une fois à l'ouverture de l'onglet ; aucune n'est retenue ni publiée ici.
  */
-export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, modifierDiagnostic }: {
+export function DonneesEtude({ sources, modifier, actif, diagnostic, modifierDiagnostic }: {
   sources: readonly SourceVue[];
   modifier: (f: (courantes: SourceVue[]) => SourceVue[]) => void;
   /** ECO-L05 : diagnostic territorial déclaré dans l'étude. */
   diagnostic: DiagnosticTerritorial;
   modifierDiagnostic: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
-  occupe: boolean;
   actif: boolean;
 }) {
   const [retenues, setRetenues] = useState<Retenues>({ etat: "chargement" });
@@ -129,7 +128,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
             </p>
           ))}
           {sources.length === 0 ? <p>{M.aucune}</p>
-            : <TableSources sources={sources} occupe={occupe} retirer={(id) => modifier((c) => c.filter((s) => s.id !== id))} />}
+            : <TableSources sources={sources} retirer={(id) => modifier((c) => c.filter((s) => s.id !== id))} />}
           </SectionPliee>
         </section>
         <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-rubriques>
@@ -162,7 +161,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
                         <small translate="no">{[d.fournisseur, d.version, d.periode].filter((v) => v !== null).join(", ")}</small>
                         {note && <small>{note}</small>}
                       </div>
-                      <button type="button" disabled={occupe || source === null || deja}
+                      <button type="button" disabled={source === null || deja}
                         onClick={() => source && modifier((c) => (c.some((s) => s.id === source.id) ? c : [...c, source]))}
                         data-studio-donnee-utiliser={d.cle}>
                         <IconeAnalyse nom="plus" taille={18} />{deja ? M.dejaUtilisee : M.utiliser}
