@@ -46,7 +46,7 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     const etats: string[] = [];
     const x = lancerImport(demande, (e) => etats.push(e.phase), env(w));
     await tour();
-    expect(w.recus[0]).toEqual({ id: expect.any(Number), nature: NATURE_ETALONNER, charge: {} });
+    expect(w.recus[0]).toEqual({ id: 1, nature: NATURE_ETALONNER, charge: {} });
     w.repondre({ genre: "etalon", trianglesParSeconde: 5000 });
     await tour();
     expect(lireDebit()?.trianglesParSeconde).toBe(5000);
