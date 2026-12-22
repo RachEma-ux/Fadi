@@ -76,8 +76,8 @@ describe("historiques accessibles par dossier et par plateforme", () => {
       expect(result.body.events).toHaveLength(300);
       expect(result.body.coverage.truncated).toBe(true);
       expect(result.body.events[0].project.id).toBe("history-305");
-      // Session + deux sources ; cette borne protège contre une future boucle par projet.
-      expect(countTestOperations(pool) - avant).toBeLessThanOrEqual(4);
+      // Session + deux sources + droits d'export lus en une fois ; cette borne protège contre une future boucle par projet.
+      expect(countTestOperations(pool) - avant).toBeLessThanOrEqual(5);
     }
   });
 });
