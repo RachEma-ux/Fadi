@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth-context";
 import { LOCALE } from "../lib/i18n";
 import { useOnline } from "../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink, PasswordField } from "../components/comptes/ComptesUI";
+import { ListeEffacement } from "../components/comptes/ListeEffacement";
 import { PASSWORD_MIN } from "../lib/password-strength";
 import { MonHistorique } from "./MonHistorique";
 
@@ -269,7 +270,7 @@ function DeleteAccount() {
   return (
     <div className="account-subsection" data-account-delete>
       <h3>Supprimer mon compte</h3>
-      <p>La suppression est programmée à 30 jours : la connexion est bloquée aussitôt, un lien d’annulation vous est envoyé. Ensuite, vos données personnelles sont anonymisées de façon irréversible ; vos commentaires et révisions restent attribués à « Compte supprimé ». Exportez vos données avant.</p>
+      <p>La suppression est programmée à 30 jours : la connexion est bloquée et vos liens de partage se ferment aussitôt, un lien d’annulation vous est envoyé. Ensuite, votre travail est effacé de façon irréversible ; la confirmation dit ce qui reste. Exportez vos données avant.</p>
       <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); setOpen(true); }}>
         <label htmlFor="delete-password">Mot de passe</label>
         <input id="delete-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -288,7 +289,9 @@ function DeleteAccount() {
       )}
       {open && (
         <ConfirmDialog title="Supprimer votre compte ?" confirmLabel="Programmer la suppression" danger busy={m.isPending} onClose={() => setOpen(false)} onConfirm={() => m.mutate()}>
-          <p>Votre compte sera bloqué dès maintenant et anonymisé dans 30 jours, sauf annulation par le lien reçu par courriel.</p>
+          <p>Dès maintenant : votre connexion est bloquée et vos liens de partage se ferment. Dans 30 jours, sauf annulation par le lien reçu par courriel :</p>
+          <ListeEffacement pour="titulaire" />
+          <p>Exportez vos données avant.</p>
         </ConfirmDialog>
       )}
     </div>

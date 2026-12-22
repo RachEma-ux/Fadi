@@ -22,6 +22,8 @@ const ACCEPTE: Record<string, number> = {
   // SELECT sans verrou propre, quel que soit l'appelant : GET Portfolio (transaction READ ONLY) et POST /versions
   // (transaction d'écriture déjà sous verrous projet, accès et FOR SHARE de la décision, pris hors de ce fragment).
   "lib/autorite-portfolio-studio06.ts": 1,
+  // Suppression d'un compte : table et condition lues dans `effacement-registre.ts` (constantes du code) ; compte en paramètre lié.
+  "lib/donnees-compte/effacement.ts": 2,
   // Pile Studio 05 (#896) : `executeurDeTransaction` découpe un texte SQL écrit dans le code aux marques `$n` ; les
   // valeurs passent par `sql.param`, seuls les morceaux de texte constants passent par `sql.raw`.
   "lib/executeur-transaction.ts": 1,

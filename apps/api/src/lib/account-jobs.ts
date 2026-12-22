@@ -6,6 +6,8 @@
  * du mot de passe rendu inutilisable, double authentification, codes de secours, sessions et jetons supprimés ;
  * projets possédés **non partagés** supprimés ; participations retirées ; commentaires et révisions conservés sous
  * « Compte supprimé ». Le journal d'audit garde l'identifiant, jamais l'adresse (il n'en contient pas).
+ * Le travail personnel du compte (Planches, sites, cartes, études, réglages) est effacé dans la même transaction quand la
+ * suppression a été programmée depuis un écran qui l'annonce (`donnees-compte/effacement.ts`, migration 0134).
  * « Anonymiser maintenant » de la corbeille d'administration (UM-27) appelle la même `anonymiseAccountIn`.
  * La même boucle horaire efface les contacts sans compte dus (Issue #262, OP-2 : 2 ans après la clôture de tous leurs
  * projets, `runContactRetentionJob`).
@@ -26,6 +28,7 @@ import { purgerOsm } from "./geodata/osm-retention.js";
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
 import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
+import { effacerCompte } from "./donnees-compte/effacement.js";
 import { purgerEtudesStudio05 } from "./studio05-purge.js";
 import { effacerAuteurScenarios } from "./studio05-scenarios-auteur.js";
 import { purgerEtudesStudio06 } from "./studio06-purge.js";
@@ -80,9 +83,12 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
     totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, notificationPreferences: null, atelierEnsembles: null, atelierEnsemblesAt: null,
     platformRole: "user", failedLoginCount: 0, lockedUntil: null,
   }).where(eq(users.id, userId));
+  // Suppression programmée avant l'annonce de l'effacement complet : traitement précédent, rien de plus n'est effacé.
+  const effacementComplet = !!user.effacementAnnonceLe && user.effacementAnnonceLe >= user.deletionRequestedAt;
+  const lignesEffacees = effacementComplet ? await effacerCompte(tx, userId) : 0;
   await audit(tx, {
     actorId: by.actorId, action: by.action, target: { type: "user", id: userId }, ip: by.ip ?? null,
-    metadata: { deletedProjects: deletedProjects.length, ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
+    metadata: { deletedProjects: deletedProjects.length, effacementComplet, lignesEffacees, ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
   });
   return true;
 }
@@ -92,7 +98,12 @@ export async function runDeletionJob(now = new Date()): Promise<{ anonymised: nu
   const due = await db.select({ id: users.id }).from(users)
     .where(and(isNotNull(users.deletionRequestedAt), ne(users.status, "closed"), lte(users.deletionRequestedAt, new Date(now.getTime() - DELETION_GRACE_DAYS * 24 * 3_600_000))));
   let anonymised = 0, blocked = 0;
-  for (const { id } of due) (await anonymiseAccount(id)) ? anonymised++ : blocked++;
+  const echecs: unknown[] = [];
+  // Un compte qui échoue reste entier et sera repris au passage suivant ; il n'arrête pas les autres.
+  for (const { id } of due) {
+    try { (await anonymiseAccount(id)) ? anonymised++ : blocked++; } catch (err) { echecs.push(err); }
+  }
+  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length}`, { cause: echecs[0] });
   return { anonymised, blocked };
 }
 
