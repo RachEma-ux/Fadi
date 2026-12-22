@@ -12,14 +12,18 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
-import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import { uniteAffichee, uniteEnregistree } from "./unites";
+import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_MESURES_STUDIO06 } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
 
 export interface SaisieValeur {
   readonly etat: EtatSaisi;
   readonly valeur: string;
+  /** Unité telle qu'elle se lit à l'écran (« XTS/m³ »). */
   readonly unite: string;
+  /** Unité enregistrée d'une valeur relue (« XTS/m3 »). */
+  readonly uniteLue?: string;
   readonly justification: string;
   /** Identifiant de version de la source de l'étude (observée). */
   readonly source: string;
@@ -47,6 +51,8 @@ export interface SaisiePoste {
   readonly echeancier: readonly { readonly periode: string; readonly part: string }[];
   /** Sens d'un ajustement ; vide : non déclaré. */
   readonly sens: "" | "sortie" | "entree";
+  /** QA-29 : origine de la quantité reprise de Studio 05 ; perdue dès que la quantité est remplacée. */
+  readonly mesure?: PosteEconomique["mesure"];
 }
 
 const valeurVide = (): SaisieValeur => ({ etat: "hypothese", valeur: "", unite: "", justification: "", source: "", motif: "" });
@@ -89,7 +95,9 @@ export function valeurDeSaisie(s: SaisieValeur, sources: readonly SourceEconomiq
   }
   const valeur = nombreHypothese(s.valeur);
   if (valeur === null) return { ok: false, motif: M.motifValeur };
-  const unite = (forfait ? s.unite.trim().toUpperCase() : s.unite.trim());
+  // Une unité relue et laissée telle quelle garde son écriture enregistrée.
+  const saisie = s.unite.trim();
+  const unite = forfait ? saisie.toUpperCase() : s.uniteLue !== undefined && saisie === uniteAffichee(s.uniteLue) ? s.uniteLue : uniteEnregistree(saisie);
   if (!/^[\p{L}\p{N}_./:%-]{1,64}$/u.test(unite)) return { ok: false, motif: forfait ? M.motifDevise : M.motifUnite };
   if (s.etat === "hypothese") {
     if (!s.justification.trim()) return { ok: false, motif: M.motifJustification };
@@ -103,8 +111,8 @@ export function valeurDeSaisie(s: SaisieValeur, sources: readonly SourceEconomiq
 export function saisieDeValeur(v: ValeurEconomique): SaisieValeur {
   const vide = valeurVide();
   switch (v.etat) {
-    case "hypothese": return { ...vide, etat: "hypothese", valeur: String(v.valeur), unite: v.unite, justification: v.justification };
-    case "observee": return { ...vide, etat: "observee", valeur: String(v.valeur), unite: v.unite, source: v.source.id };
+    case "hypothese": return { ...vide, etat: "hypothese", valeur: String(v.valeur), unite: uniteAffichee(v.unite), uniteLue: v.unite, justification: v.justification };
+    case "observee": return { ...vide, etat: "observee", valeur: String(v.valeur), unite: uniteAffichee(v.unite), uniteLue: v.unite, source: v.source.id };
     case "manquante": return { ...vide, etat: "manquante", motif: v.motif };
     // États que ce formulaire ne saisit pas : gardés tels quels jusqu'à un remplacement explicite. La saisie
     // proposée en cas de remplacement part d'un formulaire vide, jamais d'une conversion de l'état.
@@ -114,7 +122,19 @@ export function saisieDeValeur(v: ValeurEconomique): SaisieValeur {
 
 export type DocumentPoste = { ok: true; poste: PosteEconomique } | { ok: false; motif: string };
 
-export function posteDeSaisie(s: SaisiePoste, sources: readonly SourceEconomique[]): DocumentPoste {
+/**
+ * Une mesure reprise de Studio 05 ne reste que dans un poste de la même unité : rien n'est converti (le serveur le refuse
+ * aussi). Motif lisible tant que le prix saisi porte sur une autre unité, sinon `null`.
+ */
+export function motifUniteDifferente(s: SaisiePoste, langue: keyof typeof TEXTES_MESURES_STUDIO06): string | null {
+  const q = s.quantite.conserve;
+  if (s.mode !== "unitaire" || !s.mesure || q?.etat !== "calculee" || s.prix.conserve || s.prix.etat === "manquante" || !s.prix.unite.trim()) return null;
+  const attendue = uniteEnregistree(s.prix.unite.trim()).split("/")[1] ?? "";
+  if (attendue === q.unite) return null;
+  return gabarit(TEXTES_MESURES_STUDIO06[langue].uniteDifferente, uniteAffichee(q.unite), uniteAffichee(attendue || s.prix.unite.trim()));
+}
+
+export function posteDeSaisie(s: SaisiePoste, sources: readonly SourceEconomique[], langue: keyof typeof TEXTES_MESURES_STUDIO06 = "fr"): DocumentPoste {
   if (!s.libelle.trim()) return { ok: false, motif: M.motifLibelle };
   if (!s.categorie || !CATEGORIES_POSTE.includes(s.categorie)) return { ok: false, motif: M.motifCategorie };
   let couverture: CouverturePoste;
@@ -139,7 +159,11 @@ export function posteDeSaisie(s: SaisiePoste, sources: readonly SourceEconomique
   if (!q.ok) return { ok: false, motif: `${M.quantite} : ${q.motif}` };
   const p = valeurDeSaisie(s.prix, sources);
   if (!p.ok) return { ok: false, motif: `${M.prixUnitaire} : ${p.motif}` };
-  return { ok: true, poste: { ...base, valorisation: { mode: "unitaire", quantite: q.valeur, prixUnitaire: p.valeur } } };
+  // Le lien vers la mesure ne survit qu'avec sa quantité : une valeur ressaisie est celle de la personne.
+  const mesure = s.mesure && s.quantite.conserve?.etat === "calculee" ? { mesure: s.mesure } : {};
+  const unites = motifUniteDifferente(s, langue);
+  if (unites) return { ok: false, motif: unites };
+  return { ok: true, poste: { ...base, ...mesure, valorisation: { mode: "unitaire", quantite: q.valeur, prixUnitaire: p.valeur } } };
 }
 
 type Echeancier = NonNullable<PosteEconomique["echeancier"]>;
@@ -182,7 +206,7 @@ export function saisieDePoste(p: PosteEconomique): SaisiePoste {
     motifExclusion: c.relation === "exclu" ? c.motif : "",
     // Part relue en % sans bruit binaire (0,7 × 100 = 70.00000000000001).
     echeancier: (p.echeancier ?? []).map((e) => ({ periode: String(e.periode), part: String(Number((e.part * 100).toPrecision(12))) })),
-    sens: p.sens ?? "",
+    sens: p.sens ?? "", ...(p.mesure ? { mesure: p.mesure } : {}),
   };
 }
 
@@ -240,7 +264,7 @@ export function ligneAffichee(l: LignePoste, relation: CouverturePoste["relation
         "montant-absent": M.motifMontantAbsent.replace("{0}", () => detail),
         "devise-non-declaree": M.motifDeviseNonDeclaree,
         "devise-differente": M.motifDeviseDifferente.replace("{0}", () => detail),
-        "unites-incompatibles": M.motifUnites.replace("{0}", () => detail.replace("|", " / ")),
+        "unites-incompatibles": M.motifUnites.replace("{0}", () => uniteAffichee(detail).replace("|", " / ")),
         "hors-plage": M.motifHorsPlage,
       }[l.motif];
       return { etat: "non-evalue", motif };

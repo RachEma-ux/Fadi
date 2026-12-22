@@ -2769,6 +2769,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-vers-06 node apps/web/e2e/studio05-vers-06.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 vers Studio 06, écrans (QA-29) — vraie API, envoi depuis Livrer, reprise dans un poste, unités différentes dites, nouvelle révision adoptée puis valeur d'avant rendue, source retirée et transmission empêchée avec leur motif, FR 1280 et EN 390 (apps/web/e2e/studio05-vers-06-ecran.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-vers-06-ecran node apps/web/e2e/studio05-vers-06-ecran.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

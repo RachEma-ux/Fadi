@@ -3,7 +3,7 @@
  *
  * Projet (rattachement immuable), Publier (révision liée, conclusion et limites de l'auteur), Publications (voir,
  * imprimer, exporter en HTML une publication figée relue par le serveur) et Destinataires (proposition au Parcours ;
- * les autres Studios sont « Non qualifié » avec leur motif). Aucun raccourci clavier propre : boutons seuls, chacun
+ * mesures envoyées à Studio 06 ; 00 / 01 et 04 : « Pas encore disponible »). Aucun raccourci clavier propre : boutons seuls, chacun
  * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
@@ -19,7 +19,9 @@ import {
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
-import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
+import { EnvoiStudio06 } from "./EnvoiStudio06";
+import { lireEnvois, ouvrirEnvoi, resumeEnvoi, type EnvoisLus } from "./envoi-mesures";
+import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { remplir } from "./messages-recit";
 import { erreurProjet, limiteEnAttente, resumeLimites } from "./etats-sections";
 import "./livrer-etude.css";
@@ -31,6 +33,8 @@ interface Etat {
   revisionCourante: number | null;
   publications: PublicationListee[];
   transmissions: Transmission[];
+  /** Envois de la dernière publication vers Studio 06 ; `null` sans publication, ou si la réponse n'a pas pu être lue. */
+  envois: EnvoisLus | null;
   /** Ce que la publication de la révision donnerait, lu avant l'envoi ; `null` si l'aperçu n'a pas pu être lu. */
   apercu: ApercuPublication | null;
   suspension: Suspension | null;
@@ -87,6 +91,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [vue, setVue] = useState<PublicationLue | null>(null);
   const [impression, setImpression] = useState(false);
   const controleur = useRef<AbortController | null>(null);
+  const demandeEnvoi = useRef<{ cle: string; requestId: string } | null>(null);
   const chemin = etude ? API_ETUDES + "/" + encodeURIComponent(etude.id) : null;
   const revisionEtude = etude?.revision ?? null;
 
@@ -103,6 +108,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         let publications: ReturnType<typeof lirePublications> = { revisionCourante: null, publications: [] };
         let transmissions: Transmission[] = [];
         let suspension: Suspension | null = null;
+        let envois: EnvoisLus | null = null;
         if (rattachement.rattachee && rattachement.lecture) {
           publications = lirePublications(await apiRequest<unknown>(chemin + "/publications", { cache: "no-store", signal: c.signal }));
           const cible = publications.publications[0];
@@ -111,6 +117,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal });
             transmissions = lireTransmissions(lues);
             suspension = lireSuspension(lues);
+            // Une lecture manquée des envois se dit dans leur section ; le reste de l'onglet marche.
+            envois = await apiRequest<unknown>(chemin + "/publications/" + cible.id + "/envois", { cache: "no-store", signal: c.signal }).then(lireEnvois, () => null);
           }
         }
         // Aperçu de la publication : un motif connu avant l'envoi. Sa lecture manquée n'empêche rien (le serveur
@@ -123,7 +131,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             apercu = null;
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, suspension, apercu });
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, suspension, envois, apercu });
       } catch {
         if (!c.signal.aborted) setLecture({ etat: "erreur" });
       }
@@ -199,7 +207,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     );
   }
 
-  const { rattachement: r, publications, transmissions, suspension, apercu: apercuPublication } = lecture;
+  const { rattachement: r, publications, transmissions, suspension, envois, apercu: apercuPublication } = lecture;
   const motifPublication = apercuPublication && !apercuPublication.publiable ? messageRefus(apercuPublication.motif) : null;
   // Retour d'un geste, affiché dans le panneau où il a été fait.
   const retour = (zone: Zone) => (
@@ -229,6 +237,27 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     });
   };
   const badge = BADGES[remise?.etat ?? "aucune"];
+  // Seuls les envois sont relus : la section garde son ouverture et le focus reste où il est.
+  const relireEnvois = async (publication: string) => {
+    const lus = await apiRequest<unknown>(chemin + "/publications/" + publication + "/envois", { cache: "no-store" }).then(lireEnvois, () => null);
+    setLecture((l) => (l.etat === "pret" && l.publications[0]?.id === publication ? { ...l, envois: lus } : l));
+  };
+  const envoyerMesures = (publication: string, etude06: string) => geste("destinataires", async () => {
+    const cle = publication + "/" + etude06;
+    // Même demande tant que l'envoi n'a pas abouti : un second essai rend le même reçu.
+    if (demandeEnvoi.current?.cle !== cle) demandeEnvoi.current = { cle, requestId: crypto.randomUUID() };
+    try {
+      await apiRequest(chemin + "/publications/" + publication + "/envois", {
+        method: "POST", body: JSON.stringify({ requestId: demandeEnvoi.current.requestId, etude: etude06 }),
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) { demandeEnvoi.current = null; await relireEnvois(publication); }
+      throw e;
+    }
+    demandeEnvoi.current = null;
+    await relireEnvois(publication);
+    setStatut(MESSAGES_ENVOI.envoyee);
+  });
   const remiseVivante = remise !== null && remise.etat !== "retiree";
   const projetTexte = r.nomme ? projetAffiche(r.nomme) : r.projet ?? "";
 
@@ -375,8 +404,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         </SectionPliee>
 
         <SectionPliee data-livrer-section="destinataires" titre={<><Icon name="arrow-right" size={18} />{M.destinataires}</>} entier
-          ouvrirSi={refus?.zone === "destinataires" || remise?.etat === "retiree"}
-          resume={refus?.zone === "destinataires" ? M.resumeRefus : RESUME_PARCOURS[remise?.etat ?? "aucune"]}>
+          ouvrirSi={refus?.zone === "destinataires" || remise?.etat === "retiree" || ouvrirEnvoi(envois)}
+          resume={refus?.zone === "destinataires" ? M.resumeRefus : <>
+            <span>{RESUME_PARCOURS[remise?.etat ?? "aucune"]}</span>{cible && <>. <span>{resumeEnvoi(envois, cible.revision)}</span></>}.
+          </>}>
           <div className="as-destinataire">
             <p><strong>{M.parcours}</strong> <span className={"as-badge " + badge.classe}>{badge.texte}</span></p>
             {!cible ? <p className="as-aide">{M.choisirPublication}</p> : (
@@ -409,9 +440,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               </p>
             )}
           </div>
-          {[[M.studio06, M.studio06Motif], [M.studio0001, M.studio0001Motif], [M.studio04, M.studio04Motif]].map(([nom, motif]) => (
+          {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={enCours}
+            envoyer={(id) => void envoyerMesures(cible.id, id)} recharger={() => void relireEnvois(cible.id)} />}
+          {[[M.studio0001, M.studio0001Motif], [M.studio04, M.studio04Motif]].map(([nom, motif]) => (
             <div className="as-destinataire" key={nom}>
-              <p><strong>{nom}</strong> <span className="as-badge neutre">{M.nonQualifie}</span></p>
+              <p><strong>{nom}</strong> <span className="as-badge neutre">{M.pasEncoreDisponible}</span></p>
               <p className="as-aide">{motif}</p>
             </div>
           ))}

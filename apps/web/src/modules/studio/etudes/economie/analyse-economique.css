@@ -290,3 +290,21 @@
 .studio-economie-conflit h2 { font-size: 1rem; margin: 0 0 6px; }
 .studio-economie-conflit p { margin: 0 0 6px; }
 .studio-economie-conflit .studio-economie-actions { margin: 10px 0 0; flex-wrap: wrap; }
+
+/* QA-29 : quantités reçues de Studio 05 (maquette visée le 22.12.2026). Un nombre ne se sépare jamais de son unité. */
+.studio-economie-mesure > div > h3 { margin: 16px 0 2px; font-size: 14px; }
+.studio-economie-mesure p { margin: 0 0 8px; }
+.studio-economie-grandeurs { margin: 8px 0 14px; font-size: 13px; }
+.studio-economie-grandeurs > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px; border-bottom: 1px solid #d5e1e4; }
+.studio-economie-grandeurs dt { min-width: 0; overflow-wrap: anywhere; }
+.studio-economie-grandeurs dt small { display: block; color: #4f666d; }
+.studio-economie-grandeurs dd { flex: 0 0 auto; margin: 0; font-weight: 600; white-space: nowrap; }
+.studio-economie-reprise { margin: 10px 0; padding: 12px; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-reprise p { margin: 0; }
+.studio-economie-message .studio-economie-actions { margin: 14px 0 0; }
+.studio-economie-avis + .studio-economie-actions { margin-top: 14px; }
+.studio-economie-message > p { margin: 0 0 8px; }
+.studio-economie-message > p:last-child { margin-bottom: 0; }
+@media (max-width: 540px) {
+  .studio-economie-grandeurs > div { margin-bottom: 8px; border: 1px solid #d5e1e4; border-radius: 8px; }
+}

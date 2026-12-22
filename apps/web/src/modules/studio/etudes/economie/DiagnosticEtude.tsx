@@ -7,6 +7,7 @@ import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { compter, resumeDiagnostic } from "./resumes-sections";
 import { useRefus, useSection } from "./sections-etude";
+import { uniteAffichee } from "./unites";
 import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
@@ -35,7 +36,7 @@ export function StatutValeur({ v, sources }: { v: ValeurEconomique; sources: rea
 
 /** Valeur déclarée hors traduction (nombre et unité), ou « Non évaluée ». */
 export function ValeurDeclaree({ v }: { v: ValeurEconomique }) {
-  return "valeur" in v ? <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span> : <>{M.nonEvaluee}</>;
+  return "valeur" in v ? <span translate="no">{NOMBRE.format(v.valeur)} {uniteAffichee(v.unite)}</span> : <>{M.nonEvaluee}</>;
 }
 
 function Tableau({ colonnes, lignes, etiquette }: { colonnes: ReactNode[]; lignes: ReactNode[][]; etiquette: string }) {
@@ -242,7 +243,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
                 <div key={a.id} data-studio-agregation={a.id} data-etat={r.ok ? "evaluee" : "refusee"}>
                   <dt><span translate="no">{a.nom}</span><br /><span>{METHODES[a.methode]}</span></dt>
                   <dd>
-                    {r.ok ? <strong translate="no" data-studio-agregation-valeur>{NOMBRE.format(r.valeur)} {r.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+                    {r.ok ? <strong translate="no" data-studio-agregation-valeur>{NOMBRE.format(r.valeur)} {uniteAffichee(r.unite)}</strong> : <strong>{M.nonEvaluee}</strong>}
                     {r.ok && r.transformation && <span className="studio-economie-etat" data-studio-agregation-transformee>{M.avecTransformation}</span>}
                     <small>{r.ok ? (r.transformation ? M.calculeeTransformee : M.calculee) : motifAgregation(r)}</small>
                     <Retirer cible={a.id} action={() => retirer("agregation", a.id, a.nom)} />

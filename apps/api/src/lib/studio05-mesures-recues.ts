@@ -50,9 +50,10 @@ export async function mesuresRecues(ex: Executeur, utilisateur: string, etude06:
   return recues;
 }
 
-const postesDe = (e: EtudeEconomique): PosteEconomique[] => e.scenarios.flatMap((s) => s.postes);
-const cleReprise = (p: PosteEconomique) =>
-  canonique({ mesure: p.mesure, quantite: p.valorisation.mode === "unitaire" ? p.valorisation.quantite : null });
+interface Reprise { readonly poste: PosteEconomique; readonly cle: string }
+/** Reprises d'un document : la clé porte le scénario et le poste, une reprise ne vaut que pour le poste qui l'a reçue. */
+const reprisesDe = (e: EtudeEconomique): Reprise[] => e.scenarios.flatMap((s) => s.postes.filter((p) => p.mesure).map((p) => ({
+  poste: p, cle: canonique({ scenario: s.id, poste: p.id, mesure: p.mesure, quantite: p.valorisation.mode === "unitaire" ? p.valorisation.quantite : null }) })));
 
 export const MESSAGES_MESURE = {
   measure_link_invalid: "Un poste cite une mesure de Studio 05 sans en porter la quantité.",
@@ -67,15 +68,18 @@ export const refusFormeMesure = (e: EtudeEconomique): RefusMesureRecue | null =>
   liensMesureIncoherents(e.scenarios).length > 0 ? "measure_link_invalid" : null;
 
 /**
- * Vérifie les reprises nouvelles d'un document. Une reprise déjà enregistrée dans `connus` (même lien, même quantité) a
- * été vérifiée alors : elle reste, même si sa source est retirée depuis. Toute autre est relue dans la publication.
+ * Vérifie les reprises nouvelles d'un document. Une reprise déjà enregistrée dans `connus` (même poste, même lien,
+ * même quantité) a été vérifiée alors : elle reste, même si sa source est retirée depuis. Toute autre est relue dans la
+ * publication. L'unité du poste se contrôle toujours : le prix d'un poste peut changer après la reprise.
  */
 export async function refusMesures(ex: Executeur, utilisateur: string, etude06: string | null, etude: EtudeEconomique, connus: readonly unknown[]):
   Promise<RefusMesureRecue | null> {
-  const postes = postesDe(etude).filter((p) => p.mesure);
-  if (postes.length === 0) return null;
-  const vues = new Set(connus.flatMap((d) => postesDe(d as EtudeEconomique).filter((p) => p.mesure).map(cleReprise)));
-  const nouvelles = postes.filter((p) => !vues.has(cleReprise(p)));
+  const reprises = reprisesDe(etude);
+  if (reprises.length === 0) return null;
+  const vues = new Set(connus.flatMap((d) => reprisesDe(d as EtudeEconomique).map((r) => r.cle)));
+  if (reprises.some(({ poste: p }) => p.valorisation.mode === "unitaire" && "unite" in p.valorisation.quantite
+    && refusPourPoste(p, p.valorisation.quantite.unite) !== null)) return "measure_unit_mismatch";
+  const nouvelles = reprises.filter((r) => !vues.has(r.cle)).map((r) => r.poste);
   if (nouvelles.length === 0) return null;
   if (etude06 === null) return "measure_not_received";
   const recues = new Map((await mesuresRecues(ex, utilisateur, etude06)).map((r) => [r.publication.id, r.resultat]));

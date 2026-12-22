@@ -10,6 +10,7 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
+import { uniteAffichee } from "./unites";
 import { MESSAGES_COMPARER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 type Langue = keyof typeof TEXTES_CHIFFRES_STUDIO06;
@@ -95,7 +96,7 @@ export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: numb
     case "bornes-inversees": return { texte: M.motifInversees, chiffre: false };
     case "valeur-non-numerique": return { texte: M.motifNonNumerique, chiffre: false };
     case "plage-en-double": return { texte: M.motifDouble, chiffre: false };
-    case "unite-differente": return { texte: gabarit(M.motifUnite, r.declaree, r.actuelle), chiffre: false };
+    case "unite-differente": return { texte: gabarit(M.motifUnite, uniteAffichee(r.declaree), uniteAffichee(r.actuelle)), chiffre: false };
     case "scenario-inconnu": case "poste-inconnu": return { texte: M.motifPosteInconnu, chiffre: false };
   }
 }
@@ -108,8 +109,8 @@ export function libelleValeur(v: ValeurVariable, nomScenario: string, langue: La
 
 /** Origine d'un écart en texte ; celle qui porte des valeurs est rendue dans la langue (hors traduction). */
 export function origineAffichee(o: OrigineEcart, langue: Langue, format: (n: number) => string): { texte: string; chiffre: boolean } {
-  const valeur = (v: ValeurNumerique) => `${format(v.valeur)} ${v.unite}`;
-  // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 1 200 à 1 080 m2 »).
+  const valeur = (v: ValeurNumerique) => `${format(v.valeur)} ${uniteAffichee(v.unite)}`;
+  // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 1 200 à 1 080 m² »).
   const de = (x: ValeurNumerique, y: ValeurNumerique) => (x.unite === y.unite ? format(x.valeur) : valeur(x));
   const T = TEXTES_CHIFFRES_STUDIO06[langue];
   switch (o.code) {

@@ -95,6 +95,11 @@ try {
   assert.equal(await code(api("POST", "/studio06/api/etudes", { creationId: randomUUID(), etude: avec("p1", bonne) }, 422)), "measure_not_received");
   const adopte = avec("p1", bonne);
   assert.equal((await enregistrer(etude, 1, adopte)).revision, 2);
+  // Une reprise ne vaut que pour son poste, et l'unité se contrôle à chaque enregistrement : rien n'est converti.
+  assert.equal(await code(enregistrer(etude, 2, avec("p2", bonne, adopte), 422)), "measure_unit_mismatch");
+  const prixAuM3 = { ...adopte, scenarios: adopte.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1"
+    ? { ...p, valorisation: { ...p.valorisation, prixUnitaire: { ...p.valorisation.prixUnitaire, unite: p.valorisation.prixUnitaire.unite.replace("/m2", "/m3") } } } : p)) })) };
+  assert.equal(await code(enregistrer(etude, 2, prixAuM3, 422)), "measure_unit_mismatch");
   const posteLu = (await api("GET", `/studio06/api/etudes/${etude}`)).etude.scenarios[0].postes[0];
   assert.equal(posteLu.valorisation.quantite.valeur, p1.emprise, "valeur de la mesure, sans arrondi");
   assert.equal(posteLu.valorisation.prixUnitaire.valeur, 3, "prix inchangé");
@@ -117,6 +122,8 @@ try {
   await api("POST", envois, { requestId: randomUUID(), etude }, 404);
   assert.equal((await enregistrer(etude, 3, { ...adopte2, question: "Étude économique fictive, suite" })).revision, 4);
   assert.equal(await code(enregistrer(etude, 4, avec("p1", bonne, adopte2), 422)), "measure_not_received");
+  const copie = { ...adopte2, scenarios: adopte2.scenarios.map((s) => ({ ...s, postes: [...s.postes, { ...s.postes.find((p) => p.id === "p1"), id: "p9", libelle: "Copie" }] })) };
+  assert.equal(await code(enregistrer(etude, 4, copie, 422)), "measure_not_received");
   // Repartir d'une révision passée garde la reprise vérifiée alors.
   const reprisDe2 = await api("POST", `/studio06/api/etudes/${etude}/versions/2/repartir`, { requestId: randomUUID(), expectedRevision: 4 });
   assert.equal(reprisDe2.revision, 5);

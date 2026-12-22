@@ -3,10 +3,10 @@ import { apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
-import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06, TEXTES_MESURES_STUDIO06 } from "./messages";
 import {
-  cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
-  redactionDe, sourcesRefusees, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type SourceRefusee,
+  cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios, sourcesRefusees,
+  redactionDe, SOURCE_STUDIO05, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type SourceRefusee,
 } from "./publication";
 import { gabarit } from "./gabarit";
 import { messageErreur, type AvisPublication, type PublicationsEnCours } from "./publications-en-cours";
@@ -20,12 +20,20 @@ import { useSection } from "./sections-etude";
  * lu ni transmis ici. Numéros, dates et textes de l'auteur sont rendus hors traduction.
  */
 const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
+const TM = TEXTES_MESURES_STUDIO06[LANGUE];
+
+/** Pourquoi une source empêche la transmission, et quoi faire. */
+function RaisonsRefus({ sources }: { sources: readonly SourceRefusee[] }) {
+  return sources.map((s) => (s.id === SOURCE_STUDIO05
+    ? <li key={s.id} translate="no"><strong>{TM.refusTransmission}</strong><br />{TM.resoudreTransmission}</li>
+    : <li key={s.id}>{s.titre && <><strong translate="no">{s.titre}</strong>{" · "}</>}<span>{s.export ? M.refusExport : M.refusSource}</span></li>));
+}
 
 function Message({ avis }: { avis: AvisPublication }) {
   if (!avis) return null;
   if (avis.sources?.length) return (
     <ul className="studio-economie-message studio-economie-refus" role="alert" data-ton="erreur" data-studio-publier-avis>
-      {avis.sources.map((s) => <li key={s.id}>{s.titre && <><strong translate="no">{s.titre}</strong>{" · "}</>}<span>{s.export ? M.refusExport : M.refusSource}</span></li>)}
+      <RaisonsRefus sources={avis.sources} />
     </ul>
   );
   return <p className="studio-economie-message" role={avis.ton === "erreur" ? "alert" : "status"} data-ton={avis.ton} data-studio-publier-avis>{avis.texte}</p>;
@@ -33,10 +41,11 @@ function Message({ avis }: { avis: AvisPublication }) {
 
 /** Transmission dont les sources ne permettent plus la remise : l'auteur sait pourquoi elle n'est pas servie. */
 function Suspension({ sources }: { sources: readonly SourceRefusee[] }) {
+  const mesure = sources.some((x) => x.id === SOURCE_STUDIO05);
   const couches = sources.flatMap((x) => (x.export && x.titre ? [x.titre] : []));
   return (
     <p className="studio-economie-message studio-economie-suspension" data-ton="erreur" role="status" data-studio-transmission-suspendue>
-      {couches.length > 0 ? <span translate="no">{gabarit(T.transmissionSuspendue, couches.join(", "))}</span> : M.transmissionSuspendue}
+      {mesure ? <span translate="no">{TM.suspendue}</span> : couches.length > 0 ? <span translate="no">{gabarit(T.transmissionSuspendue, couches.join(", "))}</span> : M.transmissionSuspendue}
     </p>
   );
 }
@@ -205,6 +214,8 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
       setAvis({ ton: "info", texte: M.proposee });
       setGeneration((g) => g + 1);
     } catch (e) {
+      // Un droit retiré depuis l'ouverture : l'état est relu, et le motif reste sous le bouton.
+      if (e instanceof ApiError && e.code === "source_reference_unavailable") setGeneration((g) => g + 1);
       setAvis({ ton: "erreur", texte: messageErreur(e, M.echec),
         sources: e instanceof ApiError && e.code === "source_reference_unavailable" ? sourcesRefusees(e.body) : [] });
     } finally {
@@ -214,6 +225,8 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
 
   const autonome = ouverte.projet === null;
   const projet = transmissions?.projet ?? ouverte.projet;
+  // Motif connu avant le geste : le bouton reste inactif tant qu'une source ne permet pas la transmission.
+  const empechements = autonome || !detail || detail === "erreur" || detail.suspendue ? [] : transmissions?.suspendues ?? [];
   return (
     <div className="studio-economie-publication" data-studio-publication-detail={id}>
       <div className="studio-economie-actions">
@@ -252,12 +265,17 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
                 </>
               )}
               <div className="studio-economie-actions">
-                <button type="button" className="studio-bouton-principal" disabled={autonome || occupe || detail.suspendue}
+                <button type="button" className="studio-bouton-principal" disabled={autonome || occupe || detail.suspendue || empechements.length > 0}
+                  aria-describedby={empechements.length > 0 ? "studio-economie-empechements" : undefined}
                   onClick={() => void proposer(detail.conclusion !== null && joindre)} data-studio-transmettre-proposer>
                   <IconeAnalyse nom="send" taille={18} />{M.proposer}
                 </button>
               </div>
-              <Message avis={avis} />
+              {empechements.length > 0 ? (
+                <ul className="studio-economie-message studio-economie-refus" id="studio-economie-empechements" data-ton="erreur" data-studio-transmettre-empechement>
+                  <RaisonsRefus sources={empechements} />
+                </ul>
+              ) : <Message avis={avis} />}
             </section>
             <section className="studio-economie-bloc" data-studio-transmissions>
               <h2>{M.transmissions}</h2>

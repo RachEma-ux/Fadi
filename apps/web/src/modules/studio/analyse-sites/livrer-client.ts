@@ -5,7 +5,7 @@
  * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
-import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
+import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
 
 export interface Rattachement {
@@ -134,7 +134,7 @@ function lireRecit(v: unknown): CarteCitee[] | null {
 }
 
 const revisionLue = (v: unknown): v is { id: string; revision: string } => objet(v) && texte(v.id) && texte(v.revision);
-const majuscule = (t: string) => t.charAt(0).toLocaleUpperCase("fr-FR") + t.slice(1);
+export const majuscule = (t: string) => t.charAt(0).toLocaleUpperCase("fr-FR") + t.slice(1);
 
 /** Mesures figées : absentes d'une publication antérieure (liste vide), refusées (`null`) si l'une est mal formée. */
 function lireMesures(v: unknown): MesurePubliee[] | null {
@@ -250,6 +250,9 @@ export function messageRefus(code: string): string {
     conclusion_absente: M.refusConclusion,
     "conclusion-absente": M.refusConclusion,
     request_conflict: M.refusDemande,
+    destination_not_accessible: MESSAGES_ENVOI.destinationPerdue,
+    export_not_allowed: MESSAGES_ENVOI.refusExport,
+    no_measure: MESSAGES_ENVOI.sansMesure,
   };
   return messages[code] ?? M.refusGenerique;
 }

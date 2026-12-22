@@ -50,13 +50,13 @@ describe("onglet Comparer (ECO-L06)", () => {
 
   it("rend les origines et le refus hors bornes dans la langue, sans traduire le nombre", () => {
     const o = { code: "quantite" as const, de: { valeur: 1200, unite: "m2" }, a: { valeur: 1080, unite: "m2" } };
-    expect(origineAffichee(o, "fr", fr)).toEqual({ texte: "Quantité : de 1 200 à 1 080 m2", chiffre: true });
-    expect(origineAffichee(o, "en", en)).toEqual({ texte: "Quantity: from 1,200 to 1,080 m2", chiffre: true });
-    expect(origineAffichee({ ...o, a: { valeur: 1, unite: "u" } }, "fr", fr).texte).toBe("Quantité : de 1 200 m2 à 1 u");
+    expect(origineAffichee(o, "fr", fr)).toEqual({ texte: "Quantité : de 1 200 à 1 080 m²", chiffre: true });
+    expect(origineAffichee(o, "en", en)).toEqual({ texte: "Quantity: from 1,200 to 1,080 m²", chiffre: true });
+    expect(origineAffichee({ ...o, a: { valeur: 1, unite: "u" } }, "fr", fr).texte).toBe("Quantité : de 1 200 m² à 1 u");
     expect(origineAffichee({ code: "non-evalue-des-deux-cotes" }, "fr", fr)).toEqual({ texte: "Montant manquant des deux côtés", chiffre: false });
     expect(motifRefus({ code: "hors-bornes", actuelle: 2000 }, "fr", fr).texte).toBe("La valeur actuelle (2 000) doit être comprise entre les bornes.");
     expect(motifRefus({ code: "unite-differente", declaree: "XTS/m2", actuelle: "XTS/m3" }, "fr", fr).texte)
-      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de XTS/m2 à XTS/m3. Déclarez de nouvelles bornes.");
+      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de XTS/m² à XTS/m³. Déclarez de nouvelles bornes.");
     expect(motifRefus({ code: "hors-bornes", actuelle: 2000 }, "en", en).texte).toBe("The current value (2,000) must lie between the bounds.");
     expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Travaux", actuelle: 2000, unite: "XTS/m2" }, "A", "fr"))
       .toBe("Prix unitaire de « Travaux » (A)");
@@ -67,7 +67,7 @@ describe("onglet Comparer (ECO-L06)", () => {
     expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Lot {1}", actuelle: 2000, unite: "XTS/m2" }, "Nord", "fr"))
       .toBe("Prix unitaire de « Lot {1} » (Nord)");
     expect(motifRefus({ code: "unite-differente", declaree: "u {1}", actuelle: "m2" }, "fr", fr).texte)
-      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de u {1} à m2. Déclarez de nouvelles bornes.");
+      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de u {1} à m². Déclarez de nouvelles bornes.");
   });
 
   it("écrit l'écart de couverture en postes valorisés, ou non comparable", () => {

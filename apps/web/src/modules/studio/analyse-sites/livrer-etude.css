@@ -104,10 +104,31 @@
   margin-top: 0;
   padding-top: 0;
 }
-.analyse-sites label.as-case {
+/* Case et libellé sur une ligne, à gauche ; la portée .as-livrer passe devant la colonne des libellés de .studio-shell. */
+.analyse-sites .as-livrer label.as-case {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
+  margin: 0;
+}
+.analyse-sites .as-livrer label.as-case input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.as-mesure-publiee > div { display: contents; }
+.analyse-sites .as-lien-bouton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
 }
 .as-recu {
   border-left: 3px solid var(--acc);

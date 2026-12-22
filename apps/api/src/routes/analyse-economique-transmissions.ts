@@ -227,9 +227,8 @@ studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions", async (r
   // L08c : projet de rattachement de l'étude (code et nom), lu sous le droit de lecture déjà vérifié.
   const [projet] = await requete<{ id: string; projet_code: string; projet_nom: string }>(`
     SELECT pr.id, pr.code AS projet_code, pr.name AS projet_nom FROM studio06_etudes e JOIN projects pr ON pr.id = e.projet_id WHERE e.id = $1`, [id]);
-  // Transmission proposée ou approuvée dont les sources ne permettent pas la remise : l'auteur en lit la raison.
-  const vivante = lignes.some((d) => d.etat !== "retiree");
-  const p = vivante ? await publicationFigee(id, pid) : null;
+  // Sources qui ne permettent pas la remise, proposée ou à proposer : l'auteur en lit la raison avant le geste.
+  const p = await publicationFigee(id, pid);
   const refusees = p ? await transaction((ex) => refusTransmission(ex, req.user!.id, p)) : [];
   res.json({
     projet: projet ? await identiteDeProjet(req.user!.id, { id: projet.id, code: projet.projet_code, nom: projet.projet_nom }) : null,

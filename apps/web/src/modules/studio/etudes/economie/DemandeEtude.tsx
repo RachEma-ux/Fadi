@@ -14,6 +14,7 @@ import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumeDemande } from "./resumes-sections";
 import { useSection } from "./sections-etude";
+import { uniteAffichee } from "./unites";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** Pourcentage typographié selon la langue (espace fine insécable en français). */
@@ -87,7 +88,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
   const libelleBase = bases.find((b) => b.cle === cleBase)?.libelle ?? demande?.base.id ?? "";
 
   return bloc(e === null ? "vide" : e.resultat === null ? "non-evaluee" : "evaluee", demande?.etapes.length ?? 0,
-    e?.resultat == null ? null : `${NOMBRE.format(e.resultat)} ${e.unite}`, (
+    e?.resultat == null ? null : `${NOMBRE.format(e.resultat)} ${uniteAffichee(e.unite ?? "")}`, (
     <>
       <div className="studio-economie-champs">
         {!pilote && scenarios.length > 1 && (
@@ -113,7 +114,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
               <tr data-studio-demande-etape="base">
                 <td><Etiquette texte={M.etape} /><span>{M.baseChaine}</span><span translate="no">{DEUX_POINTS}{libelleBase}</span></td>
                 <td><Etiquette texte={M.tauxRetenu} />{M.sansObjet}</td>
-                <td><Etiquette texte={M.resultat} />{e.base === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(e.base)} {e.unite}</span>}</td>
+                <td><Etiquette texte={M.resultat} />{e.base === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(e.base)} {uniteAffichee(e.unite ?? "")}</span>}</td>
                 <td><Etiquette texte={M.origine} />{demande.base.type === "agregation" ? M.agregationDeclaree : M.indicateurDeclare}</td>
                 <td />
               </tr>
@@ -123,7 +124,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
                   <tr key={x.id} data-studio-demande-etape={x.id}>
                     <td><Etiquette texte={M.etape} /><span>{NATURES_ETAPE[x.nature]}</span><span translate="no">{DEUX_POINTS}{x.enonce}</span></td>
                     <td><Etiquette texte={M.tauxRetenu} />{ev.taux === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(ev.taux)}{POURCENT}</span>}</td>
-                    <td><Etiquette texte={M.resultat} />{ev.resultat === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(ev.resultat)} {e.unite}</span>}</td>
+                    <td><Etiquette texte={M.resultat} />{ev.resultat === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(ev.resultat)} {uniteAffichee(e.unite ?? "")}</span>}</td>
                     <td><Etiquette texte={M.origine} /><StatutValeur v={x.taux} sources={sources} /></td>
                     <td>
                       <div className="studio-economie-actions">
@@ -169,7 +170,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
           <div data-studio-demande-resultat>
             <dt>{M.demandeTitre}</dt>
             <dd>
-              {e.resultat === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(e.resultat)} {e.unite}</strong>}
+              {e.resultat === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(e.resultat)} {uniteAffichee(e.unite ?? "")}</strong>}
               <small>{motifChaine ?? M.demandeAvertissement}</small>
             </dd>
           </div>

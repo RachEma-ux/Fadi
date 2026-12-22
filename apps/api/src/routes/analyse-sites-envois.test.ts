@@ -181,6 +181,19 @@ describe("QA-29 · mesures de Studio 05 vers Studio 06 (DB-3)", () => {
     const mettre = (expectedRevision: number, d: EtudeEconomique) => a.client.put(`/studio06/api/etudes/${etude}`).send({ requestId: randomUUID(), expectedRevision, etude: d });
     expect((await mettre(1, avecMesure(pa, resultat, 41))).body.error).toBe("measure_value_mismatch");
     expect((await mettre(1, avecMesure(pa, resultat))).body.revision).toBe(2);
+    // Une reprise ne vaut que pour son poste, et l'unité se contrôle à chaque enregistrement.
+    const change = (f: (p: EtudeEconomique["scenarios"][number]["postes"][number]) => EtudeEconomique["scenarios"][number]["postes"]) => {
+      const d = avecMesure(pa, resultat);
+      d.scenarios[0]!.postes = d.scenarios[0]!.postes.flatMap((p, i) => (i === 0 ? f(p) : [p]));
+      return d;
+    };
+    const auM3 = (p: EtudeEconomique["scenarios"][number]["postes"][number]) => {
+      const c = structuredClone(p);
+      if (c.valorisation.mode === "unitaire" && "unite" in c.valorisation.prixUnitaire) c.valorisation.prixUnitaire.unite = c.valorisation.prixUnitaire.unite.replace("/m2", "/m3");
+      return c;
+    };
+    expect((await mettre(2, change((p) => [auM3(p)]))).body.error).toBe("measure_unit_mismatch");
+    expect((await mettre(2, change((p) => [p, { ...auM3(p), id: "p9" }]))).body.error).toBe("measure_unit_mismatch");
 
     await suspendre(source.id, true);
     expect((await lire())[0]!.resultat).toBeNull();
@@ -188,6 +201,7 @@ describe("QA-29 · mesures de Studio 05 vers Studio 06 (DB-3)", () => {
     expect([refus.status, refus.body.error]).toEqual([422, "source_reference_unavailable"]);
     // La reprise vérifiée reste enregistrable ; une reprise nouvelle ne l'est plus.
     expect((await mettre(2, avecMesure(pa, resultat, undefined, "Recette, suite"))).body.revision).toBe(3);
+    expect((await mettre(3, change((p) => [p, { ...structuredClone(p), id: "p9" }]))).body.error).toBe("measure_not_received");
     expect((await mettre(3, document(pa))).body.revision).toBe(4);
     expect((await mettre(4, avecMesure(pa, resultat))).body.error).toBe("measure_not_received");
 
@@ -197,7 +211,27 @@ describe("QA-29 · mesures de Studio 05 vers Studio 06 (DB-3)", () => {
     const proposer = () => a.client.post(`/studio06/api/etudes/${etude}/publications/${p6.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true });
     expect((await proposer()).body.error).toBe("source_reference_unavailable");
     await suspendre(source.id, false);
-    expect((await proposer()).status).toBe(201);
+    const demande = await proposer();
+    expect(demande.status).toBe(201);
+
+    // Portfolio du projet : la remise approuvée y paraît, se suspend avec la source, puis revient. La demande reste datée.
+    await pool.query("UPDATE studio06_decisions_k5 SET etat = 'approuvee', decide_par = $2, decide_le = now() WHERE id = $1", [demande.body.id, a.id]);
+    const portfolio = async () => {
+      const r = await a.client.get(`/projects/${pa}/portfolio/validations`);
+      expect(r.status).toBe(200);
+      return (r.body.elements as unknown[]).length;
+    };
+    const suivies = async () => (await a.client.get(`/studio06/api/etudes/${etude}/publications/${p6.body.id}/transmissions`)).body;
+    expect(await portfolio()).toBe(1);
+    const avant = await suivies();
+    expect([avant.sources, avant.transmissions[0].etat]).toEqual([[], "approuvee"]);
+    await suspendre(source.id, true);
+    expect(await portfolio()).toBe(0);
+    const pendant = await suivies();
+    expect(pendant.transmissions).toEqual(avant.transmissions);
+    expect(pendant.sources).toEqual([{ id: "studio05", titre: null, motif: "usage_refuse", usage: "export" }]);
+    await suspendre(source.id, false);
+    expect(await portfolio()).toBe(1);
   });
 
   it("refuse une couche sans export ou de droit inconnu, une publication sans mesure et un compte sans export", async () => {
