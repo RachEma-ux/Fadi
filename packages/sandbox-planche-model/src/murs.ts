@@ -923,6 +923,7 @@ export function estMur(id: Id, v: unknown): v is Mur {
     (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur" || k === "materiau")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
     (w["type"] === undefined || (typeof w["type"] === "string" && w["type"].length > 0 && w["type"].length <= 40)) &&
     (w["profilToiture"] === undefined || estProfilMurSousToiture(w["profilToiture"])) &&
+    (w["provenance"] === undefined || w["provenance"] === "dxf") &&
     (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
   );
 }

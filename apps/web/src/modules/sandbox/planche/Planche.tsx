@@ -1051,6 +1051,7 @@ import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
 import { PanneauConge, type SaisieConge } from "./panneau-conge";
 import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { PanneauMursDxf } from "./panneau-murs-dxf";
 import { PanneauArmoire } from "./panneau-armoire";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, recalculVolumeHorsFilRequis, recalculerVolumeHorsFil, type IssueReduction } from "./reduction-hors-fil";
@@ -1331,7 +1332,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "armoire" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "murs-dxf" | "armoire" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1344,7 +1345,7 @@ const COLONNE: readonly { readonly id: Panneau; readonly picto: DescriptionPicto
 /** Pictogramme d'un panneau, lu au registre. */
 const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).pictogramme;
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
-const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures", "armoire"]);
+const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures", "murs-dxf", "armoire"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
 const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
@@ -4733,6 +4734,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setPanneau("import-fabricant");
         importStepRef.current?.click();
       },
+      // Extension plomada (M3) : Importer > Murs depuis un DXF… ; le panneau choisit son fichier.
+      importerMursDxf: () => setPanneau("murs-dxf"),
       importer: async (format: FormatEchange, fichier: File, unite: UniteFichier) => {
         if (annulerImportRef.current) return;
         try {
@@ -15616,6 +15619,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (panneau === "murs-dxf") return; // le panneau « Murs depuis un DXF » dessine ses propres propositions
     if (panneau !== "murs-scan" || !propositionsScan || !fondScanLu || "erreur" in fondScanLu) return v.poserPropositionsMurs(null);
     const f = fondScanLu;
     const z = f.altitude + 0.005;
@@ -19898,6 +19902,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ) : (
               <p className="inspecteur-aide" data-planche-armoire-inactif>{t("planche.armoire.inactif")}</p>
             ))}
+            {panneau === "murs-dxf" && (
+              <PanneauMursDxf
+                lecture={readOnly}
+                modele={hist.present.modele}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                reglagesScan={scanReglages}
+                altitude={niveauDeTravail?.altitude ?? 0}
+                niveau={niveauTravailValide}
+                mobile={etroit}
+                poser={(m, libelle, message) => {
+                  operer(libelle, () => ({ modele: m, message }));
+                }}
+                montrer={(d) => vueRef.current?.poserPropositionsMurs(d)}
+                cadrer={(min, max) => vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current))}
+                onFermer={() => setPanneau(null)}
+              />
+            )}
             {panneau === "conge" && (
               <PanneauConge
                 mode={modeConge}

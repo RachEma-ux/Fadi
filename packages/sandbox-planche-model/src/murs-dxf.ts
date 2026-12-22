@@ -1,0 +1,587 @@
+/**
+ * Murs depuis un DXF vectoriel (extension plomada, maquette M3 visée le 22.12.2026, décisions D-M3-1 à 4). Pur : ni React,
+ * ni DOM.
+ *
+ * Même démarche que les murs depuis un plan scanné (`murs-scan.ts`), sur des segments au lieu de pixels :
+ * - lecture d'un DXF ASCII : lignes, polylignes (segments droits) et arcs, par calque ; textes, blocs, segments courbes
+ *   et autres entités sont comptés et ignorés ; l'unité vient de `$INSUNITS`, jamais supposée ;
+ * - un mur est une paire de segments parallèles des calques cochés, d'écart dans la plage d'épaisseur cherchée, dont les
+ *   distances aux deux bouts du recouvrement ne diffèrent pas de plus de l'écart admis, recouvrant au moins la longueur
+ *   cherchée ; les paires sont cherchées par direction puis par position (tri et recherche dichotomique), jamais en
+ *   comparant tous les segments entre eux ;
+ * - deux tronçons alignés de même épaisseur (au mm) sont un seul mur : sans baie quand une de leurs faces continue entre
+ *   eux (jonction en T), séparés quand un autre mur traverse l'interruption, avec une baie sinon — porte si un arc de
+ *   battant part d'un tableau, fenêtre si des traits parallèles couvrent au moins la moitié du vide, « non qualifiée »
+ *   sinon ;
+ * - chaque bout de mur va jusqu'à l'axe du mur non parallèle qu'il touche ;
+ * - les murs courbes ne sont pas proposés (D-M3-4).
+ * Rien n'est posé ici : chaque proposition est acceptée une à une (`poserPropositionDxf`), ou les restantes en un pas.
+ */
+import type { Id, Modele } from "./geometrie-libre.js";
+import { rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { modifierAnnotations } from "./geometrie-libre.js";
+import { poserMurs } from "./murs.js";
+import { poserBaie } from "./baies.js";
+
+export interface PointDxfMurs {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Taille maximale d'un fichier lu (octets). */
+export const MAX_OCTETS_DXF_MURS = 32 * 1024 * 1024;
+/** D-M3-3 : entités au plus sur les calques cochés. */
+export const MAX_ENTITES_DXF_MURS = 20_000;
+
+/** Unités de `$INSUNITS` reconnues, en mètres par unité. */
+export const UNITES_DXF_MURS = { in: 0.0254, ft: 0.3048, mm: 0.001, cm: 0.01, m: 1 } as const;
+export type UniteDxfMurs = keyof typeof UNITES_DXF_MURS;
+const INSUNITS: Readonly<Record<string, UniteDxfMurs>> = { "1": "in", "2": "ft", "4": "mm", "5": "cm", "6": "m" };
+
+export interface SegmentDxf {
+  readonly a: PointDxfMurs;
+  readonly b: PointDxfMurs;
+  readonly calque: string;
+}
+export interface ArcDxf {
+  readonly centre: PointDxfMurs;
+  readonly rayon: number;
+  readonly calque: string;
+}
+/** Entités d'un calque : segments droits retenus, arcs (qui ne qualifient que les portes) et entités ignorées. */
+export interface CalqueDxfMurs {
+  readonly nom: string;
+  readonly segments: number;
+  readonly arcs: number;
+  readonly textes: number;
+  readonly blocs: number;
+  readonly autres: number;
+}
+export interface LectureDxfMurs {
+  /** Unité déclarée par `$INSUNITS`, `null` si elle manque ou n'est pas une longueur reconnue. */
+  readonly unite: UniteDxfMurs | null;
+  readonly calques: readonly CalqueDxfMurs[];
+  readonly segments: readonly SegmentDxf[];
+  readonly arcs: readonly ArcDxf[];
+}
+export type RefusLectureDxfMurs = "binaire" | "taille" | "illisible" | "vide";
+
+const entitesDuCalque = (c: CalqueDxfMurs) => c.segments + c.arcs + c.textes + c.blocs + c.autres;
+
+/** Lit un DXF ASCII ; un fichier binaire, trop lourd, illisible ou sans entité est refusé avec son motif. */
+export function lireDxfMurs(texte: string): { readonly ok: true; readonly lecture: LectureDxfMurs } | { readonly ok: false; readonly raison: RefusLectureDxfMurs } {
+  if (texte.length > MAX_OCTETS_DXF_MURS) return { ok: false, raison: "taille" };
+  if (texte.startsWith("AutoCAD Binary DXF")) return { ok: false, raison: "binaire" };
+  const l = texte.split(/\r?\n/);
+  if (l.length < 4) return { ok: false, raison: "illisible" };
+  const paires: (readonly [number, string])[] = [];
+  for (let i = 0; i + 1 < l.length; i += 2) {
+    const code = Number(l[i]!.trim());
+    if (!Number.isInteger(code)) return { ok: false, raison: "illisible" };
+    paires.push([code, l[i + 1]!.trim()]);
+  }
+  let unite: UniteDxfMurs | null = null;
+  const calques = new Map<string, { segments: number; arcs: number; textes: number; blocs: number; autres: number }>();
+  const compter = (nom: string, genre: "segments" | "arcs" | "textes" | "blocs" | "autres", n = 1) => {
+    let c = calques.get(nom);
+    if (!c) calques.set(nom, (c = { segments: 0, arcs: 0, textes: 0, blocs: 0, autres: 0 }));
+    c[genre] += n;
+  };
+  const segments: SegmentDxf[] = [];
+  const arcs: ArcDxf[] = [];
+  let section = "";
+  let dansEntites = false;
+  const fini = (x: number) => Number.isFinite(x);
+  for (let i = 0; i < paires.length; i++) {
+    const [code, val] = paires[i]!;
+    if (code === 9 && val === "$INSUNITS") {
+      const v = paires.slice(i + 1, i + 3).find(([c]) => c === 70)?.[1];
+      unite = v !== undefined ? (INSUNITS[v] ?? null) : null;
+    }
+    if (code === 0 && val === "SECTION") section = paires[i + 1]?.[0] === 2 ? paires[i + 1]![1] : "";
+    dansEntites = section === "ENTITIES";
+    if (code === 0 && val === "ENDSEC") section = "";
+    if (!dansEntites || code !== 0 || val === "SECTION" || val === "ENDSEC") continue;
+    const g: (readonly [number, string])[] = [];
+    let k = i + 1;
+    for (; k < paires.length && paires[k]![0] !== 0; k++) g.push(paires[k]!);
+    const num = (c: number) => Number(g.find(([x]) => x === c)?.[1]);
+    const calque = g.find(([x]) => x === 8)?.[1] ?? "0";
+    if (val === "LINE") {
+      const a = { x: num(10), y: num(20) };
+      const b = { x: num(11), y: num(21) };
+      if ([a.x, a.y, b.x, b.y].every(fini)) {
+        segments.push({ a, b, calque });
+        compter(calque, "segments");
+      } else compter(calque, "autres");
+    } else if (val === "LWPOLYLINE" || val === "POLYLINE") {
+      // Sommets (10, 20) et renflements (42) ; un segment renflé est un arc : compté, ignoré (D-M3-4).
+      const sommets: { p: PointDxfMurs; renfle: number }[] = [];
+      let ferme = (Number(g.find(([x]) => x === 70)?.[1] ?? 0) & 1) === 1;
+      if (val === "LWPOLYLINE") {
+        for (let j = 0; j < g.length; j++) {
+          if (g[j]![0] !== 10) continue;
+          const y = g.slice(j + 1).find(([x]) => x === 20);
+          const suivant = g.slice(j + 1).findIndex(([x]) => x === 10);
+          const bloc = suivant < 0 ? g.slice(j + 1) : g.slice(j + 1, j + 1 + suivant);
+          sommets.push({ p: { x: Number(g[j]![1]), y: Number(y?.[1]) }, renfle: Number(bloc.find(([x]) => x === 42)?.[1] ?? 0) });
+        }
+      } else {
+        // POLYLINE : sommets VERTEX jusqu'à SEQEND.
+        for (let v = k; v < paires.length && !(paires[v]![0] === 0 && paires[v]![1] === "SEQEND"); v++) {
+          if (!(paires[v]![0] === 0 && paires[v]![1] === "VERTEX")) continue;
+          const h: (readonly [number, string])[] = [];
+          for (let w = v + 1; w < paires.length && paires[w]![0] !== 0; w++) h.push(paires[w]!);
+          const n = (c: number) => Number(h.find(([x]) => x === c)?.[1] ?? (c === 42 ? 0 : NaN));
+          sommets.push({ p: { x: n(10), y: n(20) }, renfle: n(42) });
+        }
+        ferme = ferme || false;
+      }
+      const n = sommets.length;
+      for (let j = 0; j < (ferme ? n : n - 1); j++) {
+        const s = sommets[j]!;
+        const t = sommets[(j + 1) % n]!;
+        if (![s.p.x, s.p.y, t.p.x, t.p.y, s.renfle].every(fini)) compter(calque, "autres");
+        else if (s.renfle !== 0) compter(calque, "arcs");
+        else {
+          segments.push({ a: s.p, b: t.p, calque });
+          compter(calque, "segments");
+        }
+      }
+      if (n < 2) compter(calque, "autres");
+    } else if (val === "ARC" || val === "CIRCLE") {
+      const centre = { x: num(10), y: num(20) };
+      const rayon = num(40);
+      if (fini(centre.x) && fini(centre.y) && fini(rayon) && rayon > 0) arcs.push({ centre, rayon, calque });
+      compter(calque, "arcs");
+    } else if (val === "TEXT" || val === "MTEXT" || val === "ATTRIB" || val === "ATTDEF") compter(calque, "textes");
+    else if (val === "INSERT") compter(calque, "blocs");
+    else if (val !== "VERTEX" && val !== "SEQEND") compter(calque, "autres");
+    i = k - 1;
+  }
+  if (calques.size === 0) return { ok: false, raison: "vide" };
+  const liste = [...calques].map(([nom, c]) => ({ nom, ...c })).sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }));
+  return { ok: true, lecture: { unite, calques: liste, segments, arcs } };
+}
+
+/** Entités des calques cochés (D-M3-3) et entités ignorées par genre. */
+export function resumeCalquesDxf(l: LectureDxfMurs, coches: readonly string[]): { readonly entites: number; readonly segments: number; readonly ignorees: { readonly arcs: number; readonly textes: number; readonly blocs: number; readonly autres: number } } {
+  const pris = l.calques.filter((c) => coches.includes(c.nom));
+  const somme = (k: "segments" | "arcs" | "textes" | "blocs" | "autres") => pris.reduce((s, c) => s + c[k], 0);
+  return { entites: pris.reduce((s, c) => s + entitesDuCalque(c), 0), segments: somme("segments"), ignorees: { arcs: somme("arcs"), textes: somme("textes"), blocs: somme("blocs"), autres: somme("autres") } };
+}
+
+export interface ReglagesDxfMurs {
+  /** Plage d'épaisseur des murs cherchés (m). */
+  readonly epaisseurMin: number;
+  readonly epaisseurMax: number;
+  /** Écart admis entre les distances des deux bouts d'une paire (m) : tolérance de parallélisme. */
+  readonly ecartMax: number;
+  /** Recouvrement au moins (m). */
+  readonly longueurMin: number;
+}
+export type GenreBaieDxf = "porte" | "fenetre" | "non-qualifiee";
+export interface BaieDxf {
+  readonly genre: GenreBaieDxf;
+  /** Distance du début de l'axe au bord de la baie (m). */
+  readonly distance: number;
+  readonly largeur: number;
+}
+export interface PropositionDxf {
+  readonly id: string;
+  /** Bouts de l'axe dans le repère du fichier, en mètres. */
+  readonly a: PointDxfMurs;
+  readonly b: PointDxfMurs;
+  /** Épaisseur relevée, arrondie au mm. */
+  readonly epaisseur: number;
+  readonly longueur: number;
+  /** Plus grand écart relevé entre les distances aux bouts des paires du mur (m). */
+  readonly ecart: number;
+  readonly baies: readonly BaieDxf[];
+}
+export type ErreurDxfMurs = "reglage" | "unite" | "calques" | "trop" | "aucun" | "annule";
+
+interface Seg {
+  readonly a: PointDxfMurs;
+  readonly u: PointDxfMurs;
+  readonly n: PointDxfMurs;
+  readonly L: number;
+  readonly angle: number;
+}
+interface Troncon {
+  u: PointDxfMurs;
+  n: PointDxfMurs;
+  /** Axe : p(s) = u·s + n·c. */
+  c: number;
+  s0: number;
+  s1: number;
+  t: number;
+  ecart: number;
+  baies: { s0: number; s1: number; genre: GenreBaieDxf }[];
+}
+
+const dot = (a: PointDxfMurs, b: PointDxfMurs) => a.x * b.x + a.y * b.y;
+const sub = (a: PointDxfMurs, b: PointDxfMurs): PointDxfMurs => ({ x: a.x - b.x, y: a.y - b.y });
+const pt = (w: Troncon, s: number): PointDxfMurs => ({ x: w.u.x * s + w.n.x * w.c, y: w.u.y * s + w.n.y * w.c });
+const SECTEURS = 180;
+const ARRONDI = 1000;
+
+/** Interrompt un calcul long : appelée régulièrement, elle rend `true` pour arrêter (travailleur annulé). */
+export type ArretDxfMurs = () => boolean;
+
+/** Propositions de murs sur les calques cochés. `metresParUnite` : unité du fichier ou unité saisie à défaut. */
+export function detecterMursDxf(
+  l: LectureDxfMurs,
+  coches: readonly string[],
+  metresParUnite: number,
+  r: ReglagesDxfMurs,
+  arret: ArretDxfMurs = () => false,
+): { readonly ok: true; readonly propositions: readonly PropositionDxf[] } | { readonly ok: false; readonly erreur: ErreurDxfMurs } {
+  const { epaisseurMin: eMin, epaisseurMax: eMax, ecartMax, longueurMin } = r;
+  if (![eMin, eMax, ecartMax, longueurMin].every(Number.isFinite) || eMin <= 0 || eMax < eMin || ecartMax < 0 || longueurMin <= 0) return { ok: false, erreur: "reglage" };
+  if (!Number.isFinite(metresParUnite) || metresParUnite <= 0) return { ok: false, erreur: "unite" };
+  if (coches.length === 0) return { ok: false, erreur: "calques" };
+  if (resumeCalquesDxf(l, coches).entites > MAX_ENTITES_DXF_MURS) return { ok: false, erreur: "trop" };
+  const pris = new Set(coches);
+  const k = metresParUnite;
+  const segs: Seg[] = [];
+  for (const s of l.segments) {
+    if (!pris.has(s.calque)) continue;
+    let a = { x: s.a.x * k, y: s.a.y * k };
+    let b = { x: s.b.x * k, y: s.b.y * k };
+    let angle = Math.atan2(b.y - a.y, b.x - a.x);
+    if (angle < 0) angle += Math.PI;
+    if (angle >= Math.PI) angle -= Math.PI;
+    // Sens canonique : angle dans [0, π).
+    if (dot(sub(b, a), { x: Math.cos(angle), y: Math.sin(angle) }) < 0) [a, b] = [b, a];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(L > 1e-9)) continue;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    segs.push({ a, u, n: { x: -u.y, y: u.x }, L, angle });
+  }
+  const arcs = l.arcs.filter((x) => pris.has(x.calque)).map((x) => ({ centre: { x: x.centre.x * k, y: x.centre.y * k }, rayon: x.rayon * k }));
+  if (arret()) return { ok: false, erreur: "annule" };
+
+  // 1. Paires : par secteur de direction (1°), puis par position perpendiculaire triée.
+  const secteurs: number[][] = Array.from({ length: SECTEURS }, () => []);
+  segs.forEach((s, i) => secteurs[Math.min(SECTEURS - 1, Math.floor((s.angle / Math.PI) * SECTEURS))]!.push(i));
+  const vues = new Set<string>();
+  const candidats: { i: number; j: number; s0: number; s1: number; d0: number; d1: number }[] = [];
+  for (let q = 0; q < SECTEURS; q++) {
+    if (q % 30 === 0 && arret()) return { ok: false, erreur: "annule" };
+    const ids = [...secteurs[q]!, ...secteurs[(q + 1) % SECTEURS]!];
+    if (ids.length < 2) continue;
+    const ref = ((q + 0.5) / SECTEURS) * Math.PI;
+    const nr = { x: -Math.sin(ref), y: Math.cos(ref) };
+    const tri = ids.map((i) => ({ i, c: dot(nr, segs[i]!.a) })).sort((x, y) => x.c - y.c);
+    for (let p = 0; p < tri.length; p++) {
+      const { i, c } = tri[p]!;
+      const haut = c + eMax + ecartMax + segs[i]!.L * 0.02;
+      for (let o = p + 1; o < tri.length && tri[o]!.c <= haut; o++) {
+        const j = tri[o]!.i;
+        const cle = i < j ? `${i}|${j}` : `${j}|${i}`;
+        if (vues.has(cle)) continue;
+        vues.add(cle);
+        const x = paire(segs[i]!, segs[j]!);
+        if (x) candidats.push({ i, j, ...x });
+      }
+    }
+  }
+  function paire(A: Seg, B: Seg): { s0: number; s1: number; d0: number; d1: number } | null {
+    // Recouvrement de B sur A, distances de B à la droite de A aux deux bouts du recouvrement.
+    const pa = dot(sub(B.a, A.a), A.u);
+    const pb = pa + B.L * dot(B.u, A.u);
+    const s0 = Math.max(0, Math.min(pa, pb));
+    const s1 = Math.min(A.L, Math.max(pa, pb));
+    if (s1 - s0 < longueurMin) return null;
+    const da = dot(sub(B.a, A.a), A.n);
+    const db = da + B.L * dot(B.u, A.n);
+    const at = (s: number) => (pb === pa ? da : da + ((s - pa) / (pb - pa)) * (db - da));
+    const d0 = at(s0);
+    const d1 = at(s1);
+    if (Math.sign(d0) !== Math.sign(d1) || d0 === 0) return null;
+    const e0 = Math.abs(d0);
+    const e1 = Math.abs(d1);
+    if (e0 < eMin - ecartMax / 2 || e0 > eMax + ecartMax / 2 || e1 < eMin - ecartMax / 2 || e1 > eMax + ecartMax / 2) return null;
+    if (Math.abs(e0 - e1) > ecartMax) return null;
+    const e = (e0 + e1) / 2;
+    if (e < eMin || e > eMax) return null;
+    return { s0, s1, d0, d1 };
+  }
+  if (arret()) return { ok: false, erreur: "annule" };
+  // Plus proche partenaire d'abord (la face d'en face), puis le plus long recouvrement.
+  candidats.sort((x, y) => Math.abs(x.d0 + x.d1) - Math.abs(y.d0 + y.d1) || y.s1 - y.s0 - (x.s1 - x.s0));
+  const pris2: [number, number][][] = segs.map(() => []);
+  const restes = (a: number, b: number, occupes: readonly [number, number][]): [number, number][] => {
+    let r: [number, number][] = [[a, b]];
+    for (const [x, y] of occupes) r = r.flatMap(([p, q]) => (y <= p || x >= q ? [[p, q] as [number, number]] : [...(x > p ? [[p, x] as [number, number]] : []), ...(y < q ? [[y, q] as [number, number]] : [])]));
+    return r;
+  };
+  const troncons: Troncon[] = [];
+  for (const c of candidats) {
+    const A = segs[c.i]!;
+    const B = segs[c.j]!;
+    // Intervalles déjà pris sur B, ramenés sur A.
+    const pa = dot(sub(B.a, A.a), A.u);
+    const sens = dot(B.u, A.u);
+    const surA = pris2[c.j]!.map(([x, y]) => [pa + x * sens, pa + y * sens].sort((m, n) => m - n) as [number, number]);
+    for (const [s0, s1] of restes(c.s0, c.s1, [...pris2[c.i]!, ...surA])) {
+      if (s1 - s0 < longueurMin) continue;
+      const d = (s: number) => c.d0 + ((s - c.s0) / (c.s1 - c.s0 || 1)) * (c.d1 - c.d0);
+      const e0 = d(s0);
+      const e1 = d(s1);
+      const t = (Math.abs(e0) + Math.abs(e1)) / 2;
+      // Axe au milieu des deux faces, dans le sens de A.
+      const p0 = { x: A.a.x + A.u.x * s0 + A.n.x * (e0 / 2), y: A.a.y + A.u.y * s0 + A.n.y * (e0 / 2) };
+      troncons.push({ u: A.u, n: A.n, c: dot(A.n, p0), s0: dot(A.u, p0), s1: dot(A.u, p0) + (s1 - s0), t: Math.round(t * ARRONDI) / ARRONDI, ecart: Math.abs(Math.abs(e0) - Math.abs(e1)), baies: [] });
+      pris2[c.i]!.push([s0, s1]);
+      pris2[c.j]!.push([(s0 - pa) / (sens || 1), (s1 - pa) / (sens || 1)].sort((m, n) => m - n) as [number, number]);
+    }
+  }
+  if (arret()) return { ok: false, erreur: "annule" };
+  if (troncons.length === 0) return { ok: false, erreur: "aucun" };
+
+  // 2. Tronçons alignés de même épaisseur : un mur, avec ou sans baie. Recherches par grille et par position triée.
+  const maille = Math.max(eMax * 2, 1e-3);
+  const bout = (s: Seg): PointDxfMurs => ({ x: s.a.x + s.u.x * s.L, y: s.a.y + s.u.y * s.L });
+  const grilleSegs = new Grille(maille);
+  segs.forEach((s, i) => grilleSegs.ajouter(i, s.a, bout(s)));
+  const grilleArcs = new Grille(maille);
+  arcs.forEach((x, i) => grilleArcs.ajouter(i, x.centre, x.centre));
+  const grilleTr = new Grille(maille);
+  troncons.forEach((w, i) => grilleTr.ajouter(i, pt(w, w.s0), pt(w, w.s1)));
+  const PARALLELE = Math.sin(Math.PI / SECTEURS);
+  const traverse = (w: Troncon, g0: number, g1: number) => [...grilleTr.autour(pt(w, g0), pt(w, g1))].some((i) => {
+    const x = troncons[i]!;
+    if (Math.abs(dot(x.u, w.n)) < PARALLELE * 2) return false;
+    // Intersection des axes : sur l'interruption de w, et sur x prolongé de l'épaisseur de w.
+    const den = x.u.x * w.u.y - x.u.y * w.u.x;
+    if (Math.abs(den) < 1e-12) return false;
+    const q = pt(x, x.s0);
+    const ow = pt(w, 0);
+    const t = ((ow.x - q.x) * w.u.y - (ow.y - q.y) * w.u.x) / den;
+    const sx = x.s0 + t;
+    const P = { x: q.x + x.u.x * t, y: q.y + x.u.y * t };
+    const sw = dot(sub(P, ow), w.u);
+    return sw > g0 + 1e-6 && sw < g1 - 1e-6 && sx >= x.s0 - w.t && sx <= x.s1 + w.t;
+  });
+  /** Segments parallèles à w, dans sa bande, et leur étendue le long de w. */
+  const parallelesDans = (w: Troncon, g0: number, g1: number, garder: (decalage: number) => boolean): [number, number][] => {
+    const r: [number, number][] = [];
+    for (const i of grilleSegs.autour(pt(w, g0), pt(w, g1))) {
+      const s = segs[i]!;
+      if (Math.abs(dot(s.u, w.n)) > PARALLELE || !garder(dot(w.n, s.a) - w.c)) continue;
+      const a = dot(s.a, w.u);
+      const b = a + s.L * dot(s.u, w.u);
+      r.push([Math.min(a, b), Math.max(a, b)]);
+    }
+    return r;
+  };
+  const faceContinue = (w: Troncon, g0: number, g1: number) =>
+    parallelesDans(w, g0, g1, (d) => Math.abs(Math.abs(d) - w.t / 2) <= Math.max(ecartMax, 1e-6)).some(([a, b]) => a <= g0 + 1e-6 && b >= g1 - 1e-6);
+  const qualifier = (w: Troncon, g0: number, g1: number): GenreBaieDxf => {
+    const largeur = g1 - g0;
+    for (const j of [pt(w, g0), pt(w, g1)])
+      for (const i of grilleArcs.autour(j, j)) {
+        const x = arcs[i]!;
+        if (Math.hypot(x.centre.x - j.x, x.centre.y - j.y) <= w.t / 2 + ecartMax && x.rayon >= largeur / 2 - w.t && x.rayon <= largeur + w.t) return "porte";
+      }
+    const couvert = parallelesDans(w, g0, g1, (d) => Math.abs(d) <= w.t / 2).reduce((m, [a, b]) => Math.max(m, Math.min(b, g1) - Math.max(a, g0)), 0);
+    return couvert >= largeur / 2 ? "fenetre" : "non-qualifiee";
+  };
+  function projection(w: Troncon, x: Troncon): [number, number] {
+    const a = dot(pt(x, x.s0), w.u);
+    const b = dot(pt(x, x.s1), w.u);
+    return [Math.min(a, b), Math.max(a, b)];
+  }
+  // Index des tronçons par secteur de direction, triés par position perpendiculaire dans le repère du secteur.
+  const secteurDe = (u: PointDxfMurs) => {
+    let a = Math.atan2(u.y, u.x);
+    if (a < 0) a += Math.PI;
+    return Math.min(SECTEURS - 1, Math.floor((a / Math.PI) * SECTEURS)) % SECTEURS;
+  };
+  const normaleSecteur = (q: number): PointDxfMurs => {
+    const ref = ((q + 0.5) / SECTEURS) * Math.PI;
+    return { x: -Math.sin(ref), y: Math.cos(ref) };
+  };
+  const milieu = (w: Troncon) => pt(w, (w.s0 + w.s1) / 2);
+  const parSecteur = new Map<number, { i: number; c: number }[]>();
+  troncons.forEach((w, i) => {
+    const q = secteurDe(w.u);
+    const liste = parSecteur.get(q) ?? [];
+    liste.push({ i, c: dot(normaleSecteur(q), milieu(w)) });
+    parSecteur.set(q, liste);
+  });
+  for (const l2 of parSecteur.values()) l2.sort((a, b) => a.c - b.c);
+  let etendue = 0;
+  for (const w of troncons) etendue = Math.max(etendue, Math.hypot(pt(w, w.s0).x, pt(w, w.s0).y), Math.hypot(pt(w, w.s1).x, pt(w, w.s1).y));
+  const premierAuMoins = (l2: readonly { c: number }[], c: number) => {
+    let lo = 0;
+    let hi = l2.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (l2[m]!.c < c) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  };
+  const fait = new Set<number>();
+  const murs: Troncon[] = [];
+  const ordre = troncons.map((_, i) => i).sort((a, b) => troncons[a]!.s0 - troncons[b]!.s0);
+  for (const w0 of ordre) {
+    if (fait.has(w0)) continue;
+    fait.add(w0);
+    const w = troncons[w0]!;
+    let cur: Troncon = { ...w, baies: [...w.baies] };
+    for (;;) {
+      const q = secteurDe(cur.u);
+      // Fenêtre perpendiculaire : tolérance du mur, plus l'écart d'un degré sur l'étendue du dessin.
+      const tol = Math.max(ecartMax, cur.t / 2) + 2 * etendue * PARALLELE + 1e-6;
+      let suivant: number | null = null;
+      let debut = Infinity;
+      for (const dq of [-1, 0, 1]) {
+        const q2 = (q + dq + SECTEURS) % SECTEURS;
+        const l2 = parSecteur.get(q2);
+        if (!l2) continue;
+        const c = dot(normaleSecteur(q2), milieu(cur));
+        for (let k = premierAuMoins(l2, c - tol); k < l2.length && l2[k]!.c <= c + tol; k++) {
+          const i = l2[k]!.i;
+          if (fait.has(i)) continue;
+          const x = troncons[i]!;
+          if (Math.abs(dot(x.u, cur.n)) >= PARALLELE || Math.abs(x.t - cur.t) >= 0.5 / ARRONDI || Math.abs(dot(cur.n, milieu(x)) - cur.c) > Math.max(ecartMax, cur.t / 2)) continue;
+          const [x0] = projection(cur, x);
+          if (x0 >= cur.s0 - 1e-6 && x0 < debut) {
+            debut = x0;
+            suivant = i;
+          }
+        }
+      }
+      if (suivant === null) break;
+      const sv = troncons[suivant]!;
+      const [x0, x1] = projection(cur, sv);
+      let baie: Troncon["baies"][number] | null = null;
+      if (x0 > cur.s1 + 1e-6 && !faceContinue(cur, cur.s1, x0)) {
+        if (traverse(cur, cur.s1, x0)) break;
+        baie = { s0: cur.s1, s1: x0, genre: qualifier(cur, cur.s1, x0) };
+      }
+      fait.add(suivant);
+      const lc = cur.s1 - cur.s0;
+      const ls = x1 - x0;
+      const cs = dot(cur.n, milieu(sv));
+      cur = { ...cur, c: (cur.c * lc + cs * ls) / (lc + ls), s1: Math.max(cur.s1, x1), ecart: Math.max(cur.ecart, sv.ecart), baies: [...cur.baies, ...(baie ? [baie] : []), ...sv.baies.map((b) => ({ ...b, s0: b.s0 - sv.s0 + x0, s1: b.s1 - sv.s0 + x0 }))] };
+    }
+    murs.push(cur);
+  }
+  if (arret()) return { ok: false, erreur: "annule" };
+
+  // 3. Bouts jusqu'à l'axe du mur non parallèle touché (grille des murs, même maille).
+  const grilleMurs = new Grille(maille);
+  murs.forEach((w, i) => grilleMurs.ajouter(i, pt(w, w.s0), pt(w, w.s1)));
+  const voisins = (p: PointDxfMurs): Set<number> => grilleMurs.autour(p, p);
+  const bouts = murs.map((w, i) => {
+    const prolonger = (s: number, dehors: 1 | -1): number => {
+      const E = pt(w, s);
+      let meilleur = s;
+      let d = Infinity;
+      for (const j of voisins(E)) {
+        if (j === i) continue;
+        const x = murs[j]!;
+        const den = w.u.x * x.u.y - w.u.y * x.u.x;
+        if (Math.abs(den) < Math.sin((Math.PI / SECTEURS) * 2)) continue;
+        const q = pt(x, x.s0);
+        const t = ((q.x - E.x) * x.u.y - (q.y - E.y) * x.u.x) / den;
+        const sx = dot(sub({ x: E.x + w.u.x * t, y: E.y + w.u.y * t }, pt(x, 0)), x.u);
+        if (t * dehors < -1e-6 || Math.abs(t) > x.t + ecartMax || sx < x.s0 - w.t - ecartMax || sx > x.s1 + w.t + ecartMax) continue;
+        if (Math.abs(t) < d) {
+          d = Math.abs(t);
+          meilleur = s + t;
+        }
+      }
+      return meilleur;
+    };
+    return { s0: prolonger(w.s0, -1), s1: prolonger(w.s1, 1) };
+  });
+
+  const propositions = murs
+    .map((w, i) => {
+      const { s0, s1 } = bouts[i]!;
+      return {
+        a: pt(w, s0),
+        b: pt(w, s1),
+        epaisseur: w.t,
+        longueur: s1 - s0,
+        ecart: w.ecart,
+        baies: w.baies.map((b) => ({ genre: b.genre, distance: b.s0 - s0, largeur: b.s1 - b.s0 })),
+      };
+    })
+    .sort((p, q) => Math.max(q.a.y, q.b.y) - Math.max(p.a.y, p.b.y) || Math.min(p.a.x, p.b.x) - Math.min(q.a.x, q.b.x))
+    .map((p, i) => ({ id: `d${i + 1}`, ...p }));
+  return { ok: true, propositions };
+}
+
+export interface ParametresAcceptationDxf {
+  /** Hauteur des murs (m), saisie dans le panneau. */
+  readonly hauteur: number;
+  /** Hauteur des baies et allège des fenêtres (m) ; exigées seulement pour une proposition qui a des baies. */
+  readonly baie: { readonly hauteur: number; readonly allege: number } | null;
+  /** Altitude de pose (m) : celle du niveau de travail, 0 sans niveau. */
+  readonly altitude: number;
+  readonly niveau: Id | null;
+}
+export type ErreurAcceptationDxf = "hauteur" | "baie-saisie" | "mur" | "baie";
+
+/**
+ * Pose une proposition acceptée : un mur dans l'axe relevé (repère du fichier = repère du modèle, origine commune), marqué
+ * « proposé depuis un DXF », et ses baies : porte, fenêtre, ou ouverture pour une baie non qualifiée.
+ */
+export function poserPropositionDxf(m: Modele, p: PropositionDxf, q: ParametresAcceptationDxf): { readonly ok: true; readonly modele: Modele; readonly mur: Id; readonly baies: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurAcceptationDxf; readonly detail?: string } {
+  if (!(Number.isFinite(q.hauteur) && q.hauteur > 0)) return { ok: false, erreur: "hauteur" };
+  if (p.baies.length && !(q.baie && Number.isFinite(q.baie.hauteur) && q.baie.hauteur > 0 && Number.isFinite(q.baie.allege) && q.baie.allege >= 0)) return { ok: false, erreur: "baie-saisie" };
+  const z = q.altitude;
+  const w = poserMurs(m, [[{ x: p.a.x, y: p.a.y, z }, { x: p.b.x, y: p.b.y, z }]], { epaisseur: p.epaisseur, hauteur: q.hauteur, reference: "axe" });
+  if (!w.ok) return { ok: false, erreur: "mur", detail: w.erreur };
+  const mur = w.ids[0]!;
+  let modele = modifierAnnotations(w.modele, (a) => {
+    a.murs![mur] = { ...a.murs![mur]!, provenance: "dxf" };
+  }).modele;
+  const baies: Id[] = [];
+  for (const x of p.baies) {
+    const b = q.baie!;
+    const linteau = b.allege + b.hauteur;
+    const fenetre = x.genre === "fenetre";
+    const r = poserBaie(modele, mur, { genre: x.genre === "porte" ? "porte" : fenetre ? "fenetre" : "ouverture", distance: x.distance, largeur: x.largeur, hauteur: fenetre ? b.hauteur : linteau, allege: fenetre ? b.allege : 0, vantaux: 1, main: "gauche", cote: "gauche" });
+    if (!r.ok) return { ok: false, erreur: "baie", detail: r.erreur };
+    modele = r.modele;
+    baies.push(r.id);
+  }
+  if (q.niveau) modele = rattacherOccurrencesNiveau(modele, [modele.annotations!.murs![mur]!.occurrence], q.niveau).modele;
+  return { ok: true, modele, mur, baies };
+}
+
+/** Grille de mailles carrées : chaque objet est inscrit dans les mailles le long de son segment. */
+class Grille {
+  private readonly mailles = new Map<string, number[]>();
+  constructor(private readonly maille: number) {}
+  private cles(a: PointDxfMurs, b: PointDxfMurs): string[] {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / this.maille));
+    const r = new Set<string>();
+    for (let k = 0; k <= n; k++) r.add(`${Math.floor((a.x + ((b.x - a.x) * k) / n) / this.maille)},${Math.floor((a.y + ((b.y - a.y) * k) / n) / this.maille)}`);
+    return [...r];
+  }
+  ajouter(id: number, a: PointDxfMurs, b: PointDxfMurs): void {
+    for (const k of this.cles(a, b)) {
+      const l = this.mailles.get(k);
+      if (l) l.push(id);
+      else this.mailles.set(k, [id]);
+    }
+  }
+  /** Objets des mailles traversées par le segment [a, b] et de leurs voisines. */
+  autour(a: PointDxfMurs, b: PointDxfMurs): Set<number> {
+    const r = new Set<number>();
+    for (const k of this.cles(a, b)) {
+      const [gx, gy] = k.split(",").map(Number) as [number, number];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const i of this.mailles.get(`${gx + dx},${gy + dy}`) ?? []) r.add(i);
+    }
+    return r;
+  }
+}

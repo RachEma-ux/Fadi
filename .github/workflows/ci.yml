@@ -867,6 +867,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-schema-graphe-edition node apps/web/e2e/planche-schema-graphe-edition.mjs 2>&1 | tee -a e2e.log
+      - name: Recette M3, murs depuis un DXF — calques cochés à la main, champs vides bloquants, un pas par mur, annulation, restantes, 390 px (apps/web/e2e/planche-murs-dxf.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-murs-dxf node apps/web/e2e/planche-murs-dxf.mjs 2>&1 | tee -a e2e.log
       - name: Recette du repli WebGL2 sans adaptateur GPU — case WebGPU, contexte vivant, P.118 dessiné, retour WebGL2 (apps/web/e2e/moteur-3d-sans-gpu.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

@@ -492,6 +492,8 @@ export interface Mur {
   readonly type?: Id;
   /** Sous-face maîtresse du pignon, enregistrée pour toute régénération native des couches et des baies. */
   readonly profilToiture?: ProfilMurSousToiture;
+  /** (Extension plomada, M3) Mur proposé depuis un DXF puis accepté : l'indication reste sur le mur. */
+  readonly provenance?: "dxf";
 }
 
 /**

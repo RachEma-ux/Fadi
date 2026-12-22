@@ -47,6 +47,8 @@ export interface ActionsMenuPlanche {
   importerSvg?(): Promise<void>;
   /** F15.3 : le panneau des fabricants demande confirmation de l’unité du STEP. */
   importerStep?(): Promise<void>;
+  /** Extension plomada (M3) : ouvre le panneau « Murs depuis un DXF », qui choisit son fichier. */
+  importerMursDxf?(): void;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
 }
@@ -494,6 +496,11 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
                   {actions.importerStep && (
                     <li role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer="step" onClick={() => void executer(async () => actions.importerStep?.())}>{t("planche.sb.format-importer", { format: "STEP" })}</button>
+                    </li>
+                  )}
+                  {actions.importerMursDxf && (
+                    <li role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer="murs-dxf" onClick={() => void executer(async () => actions.importerMursDxf?.())}>{t("planche.murs-dxf.menu")}</button>
                     </li>
                   )}
                   {formatsDxf?.importer.map((x) => (
