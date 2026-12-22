@@ -18,13 +18,16 @@ const { outputFiles } = await build({
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
     import { useState } from "react";
-    import { ajouterRectangle, creerLocal, modeleVide, v3, figerDossierConsultation, saisirSurface } from "@parcours/sandbox-planche-model";
+    import { ajouterRectangle, creerLocal, modeleVide, v3, figerDossierConsultation, saisirUrbanisme, saisirSurface } from "@parcours/sandbox-planche-model";
     import { MemoryRouter,Routes,Route } from "react-router-dom";
     import { PageConsultation } from "./modules/sandbox/consultation/PageConsultation";
     import { ChoisirDossier, RetourDossier } from "./modules/sandbox/planche/planche-c3-consultation";
     const sol = ajouterRectangle(modeleVide(),v3(0,0,0),v3(5,0,0),v3(0,4,0)).modele;
     const local = creerLocal(sol,Object.keys(sol.racine.faces)[0],{numero:"1",nom:"Essai"});
-    const m = saisirSurface(local.modele,"p",{genre:"part",local:local.id,categorie:"SU",source:"Convention",pourcentage:75});
+    const surfaces = saisirSurface(local.modele,"p",{genre:"part",local:local.id,categorie:"SU",source:"Convention",pourcentage:75});
+    // F09.R, reprendre les témoins synthétiques de planche-c3-urbanisme.test.ts.
+    const regle = saisirUrbanisme(surfaces,"r",{genre:"regle",grandeur:"Hauteur",sens:"maximum",valeur:5,unite:"m",source:"Essai art. A"});
+    const m = saisirUrbanisme(regle,"v",{genre:"variante",nom:"Variante témoin",grandeur:"Hauteur",unite:"m",mesure:6,source:"Essai",regle:"r"});
     const lien = {jeton:"copie-essai",creeLe:"2026-01-02T12:00:00Z",nom:"Test",mesure:false,echeance:null,revoqueLe:null};
     function Essai(){
       const [modele,appliquer] = useState(m);
@@ -122,6 +125,10 @@ try {
     const dossier=page.locator(".c3-public");
     await dossier.locator("article").first().waitFor();
     assert.match(await dossier.innerText(),/15 m²/);
+    const capacite = dossier.locator("article").filter({hasText:"Variante témoin"});
+    assert.match(await capacite.innerText(), /6 m · Essai/);
+    assert.match(await capacite.innerText(), /5 m · Essai art\. A/);
+    assert.equal(await capacite.locator("input,button,select,textarea").count(),0);
     const decision=dossier.locator("section").last();
     assert.ok(await decision.locator("button").isDisabled());
     await decision.locator("input").nth(0).fill("Essai MO");
