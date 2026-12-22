@@ -1,10 +1,11 @@
 import { t } from "../messages";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { csvHauteurs, lireNombreSaisi, lireExigences, saisirExigence, tableauLocaux, verifierProgramme,
+import { csvHauteurs, lireNombreSaisi, lireExigences, saisirExigence, tableauLocauxGarde, verifierProgramme,
   type MesureLocal, type Modele, type Vec3, type LigneProgramme, type CritereLocal, type EtatControleLocal } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
+import { useHauteurs } from "./hauteurs-progressives";
 import { SectionPliable } from "./section-pliable";
 
 export type CommandeProgramme = "hauteurs-libres" | "fiche-programme";
@@ -43,14 +44,15 @@ const signe = (n:number)=>(n>0?"+":n<0?"−":"")+metres(Math.abs(n));
 export const obstacleDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?t(`planche.c3.obstacle.${b.nature}`):"";
 export const motifDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?"":t(`planche.c3.motif.${b.motif}`);
 
-function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter}:{locaux:readonly MesureLocal[];choisi:string;choisir:(id:string)=>void;montrer:Props["montrer"];exporter:(()=>void)|undefined}) {
-  const bas = locaux.find(l=>l.local.id===choisi)?.plusBasse;
+function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter,lu,calcul}:{lu:(l:MesureLocal)=>boolean;calcul:string;locaux:readonly MesureLocal[];choisi:string;choisir:(id:string)=>void;montrer:Props["montrer"];exporter:(()=>void)|undefined}) {
+  const ligneChoisie = locaux.find(l=>l.local.id===choisi && lu(l));
+  const bas = ligneChoisie?.plusBasse;
   const marque = useMemo(()=>{
-    const l = locaux.find(l=>l.local.id===choisi);
+    const l = ligneChoisie;
     if (!l?.plusBasse.point) return null;
     return {point:l.plusBasse.point,titre:l.plusBasse.etat==="evaluee"
       ? t("planche.c3.hauteurs.marque",{hauteur:metres(l.plusBasse.hauteur),obstacle:obstacleDe(l)}) : t("planche.c3.hauteurs.marque-verifier")};
-  },[locaux,choisi]);
+  },[ligneChoisie]);
   const montrerRef = useRef(montrer);
   montrerRef.current = montrer;
   useEffect(()=>{ montrerRef.current?.(marque,false); },[marque]);
@@ -61,14 +63,14 @@ function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter}:{locaux:reado
       <thead><tr>{(["local","plus-basse","sous"] as const).map(c=><th key={c} scope="col">{t(`planche.c3.hauteurs.${c}`)}</th>)}</tr></thead>
       <tbody>{locaux.map(l=><tr key={l.local.id} data-c3-hauteur-local={l.local.numero} aria-current={l.local.id===choisi || undefined}>
         <td><button type="button" aria-pressed={l.local.id===choisi} onClick={()=>choisir(l.local.id)} translate="no">{l.local.numero} · {l.local.nom}</button></td>
-        {l.plusBasse.etat==="evaluee"
+        {!lu(l) ? <td colSpan={2}>{t("planche.c3.hauteurs.a-lire")}</td> : l.plusBasse.etat==="evaluee"
           ? <><td className="c3-valeur">{metres(l.plusBasse.hauteur)} m</td><td><Sous ligne={l}/></td></>
           : <td colSpan={2} className="c3-non-evalue">{t("planche.c3.hauteurs.non-evalue",{motif:motifDe(l)})}{l.plusBasse.nom && <> · <span translate="no">{l.plusBasse.nom}</span></>}</td>}
       </tr>)}</tbody>
     </table>
     {montrer && <button type="button" className="est-principal" data-c3-hauteur-aller disabled={!marque} onClick={()=>montrer(marque,true)}>
       {t(bas?.etat==="non-evaluee" && marque?"planche.c3.hauteurs.verifier":"planche.c3.hauteurs.aller")}</button>}
-    {exporter && <button type="button" data-c3-hauteurs-csv disabled={locaux.length===0} onClick={exporter}>{t("planche.c3.hauteurs.exporter")}</button>}
+    {<button type="button" data-c3-hauteurs-csv disabled={locaux.length===0 || !exporter} onClick={exporter}>{t("planche.c3.hauteurs.exporter")}</button>}
   </>;
 }
 
@@ -95,15 +97,19 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
   const [texte,saisir] = useState("");
   const [source,citer] = useState("");
   const [erreur,alerter] = useState(false);
-  const locaux = useMemo(()=>tableauLocaux(modele).lignes,[modele]);
+  const locaux = tableauLocauxGarde(modele).lignes;
+  const {lu,lus,pret} = useHauteurs(modele,locaux);
   const ligne = locaux.find(l=>l.local.id===local);
   const entrees = useMemo(()=>lireExigences(modele)?.filter(e=>e.fiche===fiche),[modele,fiche]);
   const valeur = lireNombreSaisi(texte);
   const nom = hauteurs?libelles[grandeur]:libelle.trim();
   const exigence:LigneProgramme|null = ligne && nom && sens && valeur!==null && source.trim()
     ? {local,grandeur,libelle:nom,fiche,critere:{sens,valeur,source:source.trim()}} : null;
+  // Les contrôles attendent les hauteurs : jamais un résultat sur un relevé incomplet.
+  const gardes = useMemo(()=>pret && entrees?verifierProgramme(modele,entrees):null,[modele,entrees,pret]);
   if (!entrees) return <p role="alert">Exigences illisibles</p>;
-  const bilans = verifierProgramme(modele,exigence?[...entrees,exigence]:entrees);
+  const calcul = t("planche.c3.hauteurs.calcul",{lus:String(lus),nombre:String(locaux.length)});
+  const essai = pret && exigence ? verifierProgramme(modele,[exigence])[0]! : null;
   function enregistrer(cle:string,e:LigneProgramme|null) {
     if (lecture) return;
     const m = saisirExigence(modele,cle,e);
@@ -113,15 +119,16 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
       if (e) { nommer(""); saisir(""); citer(""); orienter(""); }
     }
   }
-  const exporterReleve = exporter && (()=>exporter(csvHauteurs(modele,entrees,{
+  const exporterReleve = exporter && pret ? ()=>exporter(csvHauteurs(modele,entrees,{
     entetes:(["numero","local","niveau","hauteur","sous","motif","source","seuil","marge","surface","etat"] as const).map(c=>c==="local"||c==="sous"?t(`planche.c3.hauteurs.${c}`):t(`planche.c3.csv.${c}`)),
     obstacle:obstacleDe,motif:motifDe,nonEvalue:t("planche.c3.absent"),
     etats:resultatCsv,
-  }),t("planche.c3.hauteurs.fichier")));
+  }),t("planche.c3.hauteurs.fichier")) : undefined;
   const enregistres = <>
     {entrees.length>0 && <h4>{hauteurs?"Critères enregistrés":"Exigences enregistrées"}</h4>}
-    {entrees.map((e,i)=>{
-      const b = bilans[i]!;
+    {!gardes && <p data-c3-calcul>{calcul}</p>}
+    {gardes && entrees.map((e,i)=>{
+      const b = gardes[i]!;
       return <article key={e.cle}>
         <strong>{b.numero ?? "Local absent"} · <span translate="no">{e.libelle}</span></strong>
         <p>{libelles[e.grandeur]} · {nombre(b.mesure)} {sensCritere[e.critere.sens]} {nombre(e.critere.valeur)} · {resultat[b.etat]}</p>
@@ -142,7 +149,7 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     </select></label>
     {hauteurs ? <>
       <div>Hauteur sous plafond (m)<span>{nombre(ligne?.hauteur)}{ligne?.origineHauteur && ` · ${t(ligne.origineHauteur==="mesuree"?"planche.c3.hauteurs.au-centre":"planche.c3.hauteurs.declaree")}`}</span></div>
-      <div>Hauteur libre (m)<span>{nombre(ligne?.hauteurLibre)}</span></div>
+      <div>Hauteur libre (m)<span>{ligne && !lu(ligne)?calcul:nombre(ligne?.hauteurLibre)}</span></div>
     </> : <label>Exigence du programme<input value={libelle} onChange={e=>nommer(e.target.value)}/></label>}
     <label>Grandeur à contrôler<select value={grandeur} onChange={e=>mesurer(e.target.value as Grandeur)}>
       {grandeurs.map(g=><option key={g} value={g}>{libelles[g]}</option>)}
@@ -153,30 +160,30 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     </select></label>
     <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
     <label>Source du critère<input value={source} onChange={e=>citer(e.target.value)} placeholder={hauteurs?"Pièce et référence":"Fiche programme et version"}/></label>
-    <div>Mesure / résultat<span>{nombre(ligne?.[grandeur])} · {exigence?resultat[bilans[entrees.length]!.etat]:"critère à compléter"}</span></div>
-    {bilans[entrees.length]?.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${bilans[entrees.length]!.reserve!}`)}</p>}
+    <div>Mesure / résultat<span>{ligne && !lu(ligne)?calcul:nombre(ligne?.[grandeur])} · {essai?resultat[essai.etat]:exigence?calcul:"critère à compléter"}</span></div>
+    {essai?.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${essai.reserve}`)}</p>}
     <p>Une mesure ou une source manquante laisse le contrôle non évalué.</p>
     <button data-c3-enregistrer disabled={lecture || !exigence} onClick={()=>exigence && enregistrer("exigence-"+crypto.randomUUID(),exigence)}>
       {hauteurs?"Contrôler les hauteurs":"Ajouter l’exigence"}</button>
     {erreur && <p role="alert">Enregistrement impossible</p>}
   </>;
   if (!hauteurs) return <section><h3>Fiche programme du local</h3>{controle}</section>;
-  const lues = locaux.flatMap(l=>l.plusBasse.etat==="evaluee"?[l.plusBasse.hauteur]:[]);
-  const bilansGardes = bilans.slice(0,entrees.length);
+  const lues = !pret?[]:locaux.flatMap(l=>l.plusBasse.etat==="evaluee"?[l.plusBasse.hauteur]:[]);
+  const bilansGardes = gardes ?? [];
   const compte = (e:EtatControleLocal)=>bilansGardes.filter(b=>b.etat===e).length;
   const [seul] = entrees;
-  const resumeReleve = locaux.length===0 ? t("planche.c3.hauteurs.resume.vide") : [
+  const resumeReleve = !pret ? calcul : locaux.length===0 ? t("planche.c3.hauteurs.resume.vide") : [
     t(locaux.length>1?"planche.c3.hauteurs.resume.locaux":"planche.c3.hauteurs.resume.local",{nombre:String(locaux.length)}),
     ...(lues.length?[t("planche.c3.hauteurs.resume.bas",{hauteur:metres(Math.min(...lues))})]:[]),
     ...(lues.length<locaux.length?[t(locaux.length-lues.length>1?"planche.c3.hauteurs.resume.non-evalues":"planche.c3.hauteurs.resume.non-evalue",{nombre:String(locaux.length-lues.length)})]:[]),
   ].join(", ");
-  const resumeControle = !seul ? t("planche.c3.hauteurs.resume.sans-critere")
+  const resumeControle = seul && !gardes ? calcul : !seul ? t("planche.c3.hauteurs.resume.sans-critere")
     : entrees.length===1 ? `${bilansGardes[0]!.numero ?? "—"} · ${sensCritere[seul.critere.sens]} ${metres(seul.critere.valeur!)} m · ${resultatCsv[bilansGardes[0]!.etat]}`
     : t("planche.c3.hauteurs.resume.criteres",{nombre:String(entrees.length),ecarts:String(compte("ecart")),inconnus:String(compte("non-evalue"))});
   return <section>
     <h3>Hauteurs libres</h3>
     <SectionPliable nom="hauteurs-releve" titre={t("planche.c3.hauteurs.releve")} resume={<span>{resumeReleve}</span>}>
-      <RelevePlusBasses locaux={locaux} choisi={local} choisir={choisir} montrer={montrer} exporter={exporterReleve}/>
+      <RelevePlusBasses lu={lu} calcul={calcul} locaux={locaux} choisi={local} choisir={choisir} montrer={montrer} exporter={exporterReleve}/>
     </SectionPliable>
     <SectionPliable nom="hauteurs-controle" titre={t("planche.c3.hauteurs.controle")} resume={<span>{resumeControle}</span>} alerte={compte("ecart")>0}>{controle}</SectionPliable>
   </section>;

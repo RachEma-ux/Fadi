@@ -7,7 +7,7 @@ import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
-import { SOMMETS_MAX, csvSommets, limiteLoinDuSite, lireSommetsColles, type Collage, examinerLimite, projectionMetrique, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
+import { SOMMETS_MAX, LIMITE_LOIN, csvSommets, limiteLoinDuSite, lireSommetsColles, type Collage, examinerLimite, projectionMetrique, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
 import { emplacementDepuisSite, type useSitesProjet } from "../../../lib/sites/menu-sites";
 import { lirePlancheServeur, lireVersionsServeur, type PlancheServeur } from "./planches-client";
 import { SectionPliable } from "./section-pliable";
@@ -235,7 +235,7 @@ function Limite({site, modele, lecture, appliquer, exporter}: Props) {
     </SectionPliable>
     <div>Contenance reçue (m²)<span>{nombre(saisie.officialArea)}</span></div>
     <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? nombre(bilan.aire)+" / "+nombre(bilan.ecart) : "Non évalué"}</span></div>
-    {loin && <p data-c3-loin>{t(loin.inversees?"planche.c3.sommets.inversees":"planche.c3.sommets.loin",{distance:nombre(Math.round(loin.distance/100)/10)})}</p>}
+    {loin && <p data-c3-loin>{t(loin.inversees?"planche.c3.sommets.inversees":"planche.c3.sommets.loin",{distance:nombre(Math.round(loin.distance/100)/10),seuil:nombre(LIMITE_LOIN/1000)})}</p>}
     {!verifiable && <p role="alert">{t("planche.c3.repere-non-verifiable")}</p>}
     {changement && <>
       {verifiable && <p role="alert">{t("planche.c3.base-changee", {repere:crs})}</p>}

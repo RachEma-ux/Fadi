@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Modele, ajouterFaceContour, ajouterRectangle, boiteOccurrence, deplacer, grouper, masquerEntites, modeleVide, modifierAnnotations, modifierDefinition, pousserTirer, rattacherOccurrencesNiveau,
 } from "./geometrie-libre.js";
-import { surfaceSousHauteur } from "./hauteur-libre.js";
+import { hauteurDejaLue, surfaceSousHauteur } from "./hauteur-libre.js";
 import { creerLocal, mesurerLocal, modifierFauxPlafond } from "./locaux.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { verifierProgramme } from "./planche-c3-programme.js";
@@ -63,13 +63,19 @@ describe("hauteur libre la plus basse", () => {
     expect(surfaceSousHauteur(p.m, p.m.annotations!.locaux![x.local]!, mesure(p.m, x.local).niveau, mesure(p.m, x.local).dalle, 2.5)).toBeCloseTo(1.5, 6);
   });
 
-  it("une gaine sans classe suspendue compte, même masquée dans la vue", () => {
+  it("une gaine suspendue compte, même masquée dans la vue ; sans classe, la hauteur n'est pas donnée", () => {
     const x = sejour();
-    const g = boite(x.m, [4.5, 3.5, 2.12], [0.3, 0.3, 0.2]);
-    expect(bas(g.m, x.local)).toMatchObject({ hauteur: 2.12, nature: "objet" });
+    const g = boite(x.m, [4.5, 3.5, 2.12], [0.3, 0.3, 0.2], "IfcDuctSegment");
+    expect(bas(g.m, x.local)).toMatchObject({ hauteur: 2.12, nature: "gaine" });
     expect(bas(masquerEntites(g.m, [g.id]).modele, x.local)).toMatchObject({ hauteur: 2.12 });
     // Hors du contour : rien ne change.
     expect(bas(deplacer(g.m, [g.id], v3(3, 0, 0)).modele, x.local)).toMatchObject({ hauteur: 2.6 });
+    // Lampe, tableau ou poutre ? Le dessin ne le dit pas : le lieu est montré, aucun contrôle n'est « satisfait ».
+    const sans = boite(x.m, [4.5, 3.5, 2.12], [0.3, 0.3, 0.2]);
+    expect(bas(sans.m, x.local)).toMatchObject({ etat: "non-evaluee", motif: "objet-suspendu", objet: sans.id });
+    expect(bas(sans.m, x.local).point!.z).toBeCloseTo(2.12, 9);
+    const declare = modifierAnnotations(sans.m, (a) => { a.locaux[x.local] = { ...a.locaux[x.local]!, hauteur: 2.6 }; }).modele;
+    expect(verifierProgramme(declare, [{ ...critere(x.local, 2.5), grandeur: "hauteur" }])[0]).toMatchObject({ etat: "non-evalue", reserve: "suspendu" });
   });
 
   it("le faux plafond saisi descend la dalle, pas une gaine dessinée plus bas", () => {
@@ -195,5 +201,104 @@ describe("conduits de fluides", () => {
     for (const altitude of [-0.5, 5]) expect(bas(conduit(m, { altitude, section: { forme: "tuyau", diametre: null } }), local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
     const detour = conduit(m, { altitude: null, coins: [{ x: -1, y: 9 }, { x: 6, y: 9 }] });
     expect(bas(detour, local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
+  });
+});
+
+describe("vrai bâtiment : portes, faces inversées, maillages fins", () => {
+  /** Retourne toutes les faces d'un groupe : contours et normales, comme un import aux normales inversées. */
+  const inverser = (m: Modele, id: string): Modele => {
+    const n = structuredClone(m) as unknown as { definitions: Record<string, { contenu: { faces: Record<string, { exterieur: string[]; trous: string[][]; normale: { x: number; y: number; z: number } }> } }> };
+    for (const f of Object.values(n.definitions[m.racine.occurrences[id]!.definition]!.contenu.faces)) {
+      f.exterieur.reverse();
+      f.trous.forEach((t) => t.reverse());
+      f.normale = { x: -f.normale.x, y: -f.normale.y, z: -f.normale.z };
+    }
+    return n as unknown as Modele;
+  };
+  /** Tuyau horizontal le long de x, d'axe (y, z), à `n` côtés. */
+  const tuyau = (m: Modele, d: number, n: number, z: number): Modele => {
+    const p = (x: number, i: number) => v3(x, 2 + (d / 2) * Math.cos((2 * Math.PI * i) / n), z + (d / 2) * Math.sin((2 * Math.PI * i) / n));
+    let r = m;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * (i + 0.5)) / n;
+      r = ajouterFaceContour(r, [p(1, i), p(4, i), p(4, i + 1), p(1, i + 1)], v3(0, Math.cos(a), Math.sin(a))).modele;
+    }
+    const g = grouper(r, nouvelles(m, r));
+    return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcPipeSegment" } }).modele;
+  };
+
+  it("le linteau d'un mur en bordure ne compte pas ; un linteau ou une poutre dans le local compte", () => {
+    const x = sejour();
+    // Mur de 20 cm le long de y = 0, dans lequel le contour entre : deux jambages et un linteau à 2,10 m.
+    const mur = (y: number) => {
+      const a = boite(x.m, [0, y, 0], [2, 0.2, 2.6]);
+      const b = boite(a.m, [2.9, y, 0], [2.1, 0.2, 2.6]);
+      const c = boite(b.m, [2, y, 2.1], [0.9, 0.2, 0.5]);
+      const g = grouper(c.m, [a.id, b.id, c.id]);
+      return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcWall" } }).modele;
+    };
+    for (const y of [-0.1, 0]) expect(bas(mur(y), x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
+    expect(bas(mur(1.9), x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.1, nature: "mur" });
+    expect(bas(boite(x.m, [0, 0, 2.1], [5, 0.2, 0.5], "IfcBeam").m, x.local)).toMatchObject({ hauteur: 2.1, nature: "poutre" });
+    expect(bas(boite(x.m, [0, 0, 2.1], [5, 0.2, 0.5], "IfcWall").m, x.local)).toMatchObject({ hauteur: 2.1, nature: "mur" });
+  });
+
+  it("faces inversées, seules ou groupées avec un mur posé au sol : même hauteur, jamais « satisfait » à tort", () => {
+    const x = sejour();
+    for (const inverse of [false, true]) {
+      const p = boite(x.m, [0, 2, 2.1], [5, 0.3, 0.5], "IfcBeam");
+      const poutre = inverse ? inverser(p.m, p.id) : p.m;
+      expect(bas(poutre, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.1, nature: "poutre" });
+      const m = boite(poutre, [-0.2, 0, 0], [0.2, 4, 2.6], "IfcWall");
+      const g = grouper(m.m, [p.id, m.id]).modele;
+      expect(bas(g, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.1, nature: "poutre" });
+      expect(verifierProgramme(g, [critere(x.local, 2.2)])[0]!.etat).toBe("ecart");
+    }
+  });
+
+  it("un obstacle finement maillé compte comme un maillage grossier", () => {
+    const x = sejour();
+    for (const [d, n] of [[0.1, 8], [0.05, 128], [0.02, 64], [0.01, 32]] as const) {
+      const r = bas(tuyau(x.m, d, n, 2), x.local);
+      expect(r).toMatchObject({ etat: "evaluee", nature: "tuyau" });
+      if (r.etat === "evaluee") expect(Math.abs(r.hauteur - (2 - d / 2))).toBeLessThan(0.005);
+    }
+  });
+
+  it("sanitaires suspendus et muret enfoncé dans le sol ne comptent pas ; une volée d'escalier est dite, pas mesurée", () => {
+    const x = sejour();
+    expect(bas(boite(x.m, [1, 1, 0.6], [0.5, 0.4, 0.2], "IfcSanitaryTerminal").m, x.local)).toMatchObject({ hauteur: 2.6 });
+    expect(bas(boite(x.m, [1, 1, -0.05], [2, 0.2, 1.1], "IfcWall").m, x.local)).toMatchObject({ hauteur: 2.6 });
+    const f = ajouterFaceContour(x.m, [v3(1, 1, 0.02), v3(4, 1, 2), v3(4, 2, 2), v3(1, 2, 0.02)], v3(-1.98, 0, 3)).modele;
+    const g = grouper(f, nouvelles(x.m, f));
+    const m = modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcStairFlight" } }).modele;
+    expect(bas(m, x.local)).toMatchObject({ etat: "non-evaluee", motif: "escalier" });
+  });
+
+  it("une dalle très découpée se lit en un temps court, et un trou s'y voit", () => {
+    const x = sejour({ etage: false });
+    // 100 morceaux jointifs de 50 × 40 cm ; un seul retiré laisse un trou.
+    const morceaux = (sauf: number) => {
+      let r = x.m;
+      for (let i = 0; i < 100; i++) if (i !== sauf) r = ajouterFaceContour(r, [[0, 0], [0.5, 0], [0.5, 0.4], [0, 0.4]].map(([a, b]) => v3((i % 10) * 0.5 + a!, Math.floor(i / 10) * 0.4 + b!, 2.6)), v3(0, 0, 1)).modele;
+      const g = grouper(r, nouvelles(x.m, r));
+      return modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe: "IfcSlab" } }).modele;
+    };
+    const pleine = morceaux(-1);
+    const t = performance.now();
+    expect(bas(pleine, x.local)).toMatchObject({ etat: "evaluee", hauteur: 2.6 });
+    expect(performance.now() - t).toBeLessThan(2000);
+    const b = bas(morceaux(52), x.local);
+    expect(b).toMatchObject({ etat: "non-evaluee", motif: "couverture-partielle" });
+    expect([b.point!.x > 1 && b.point!.x < 1.5, b.point!.y > 2 && b.point!.y < 2.4]).toEqual([true, true]);
+  });
+
+  it("la mesure d'un local ne calcule pas sa hauteur libre tant que personne ne la lit, puis la garde", () => {
+    const x = sejour();
+    const l = x.m.annotations!.locaux![x.local]!;
+    const ligne = mesurerLocal(x.m, l);
+    expect([ligne.surface, hauteurDejaLue(x.m, l)]).toEqual([20, false]);
+    expect(ligne.plusBasse).toBe(mesurerLocal(x.m, l).plusBasse);
+    expect(hauteurDejaLue(x.m, l)).toBe(true);
   });
 });

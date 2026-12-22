@@ -21326,6 +21326,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   surValider={validerRechercheLocaux}
                   surAnnuler={annulerRechercheLocaux}
                 />}
+                modele={hist.present.modele}
                 lignes={tableLocaux.lignes}
                 total={tableLocaux.total}
                 evalues={tableLocaux.evalues}
