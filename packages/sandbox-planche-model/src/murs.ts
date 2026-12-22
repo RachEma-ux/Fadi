@@ -379,7 +379,7 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
 }
 
 /** Signature sans la transformation de l'occurrence : ce qui reste quand un mur a seulement été déplacé ou tourné. */
-const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
+export const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
 
 /** Murs du document dont le groupe existe encore (un groupe effacé efface le mur). */
 export function mursDuModele(m: Modele): Mur[] {
@@ -396,7 +396,7 @@ export const formeSignee = (signature: string): string => geometrieSeule(sansTra
 export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.occurrence) === w.signature;
 
 /** Signature réduite à la géométrie : matières et verrou retirés, à chaque niveau de groupe (codex PR #582). */
-const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
+export const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
 
 /**
  * La géométrie du groupe du mur est-elle encore celle qui a été posée ? Un mur seulement verrouillé ou peint garde ses
@@ -830,7 +830,7 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
 }
 
 /** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */
-function deplacementPlan(T: Matrice4): boolean {
+export function deplacementPlan(T: Matrice4): boolean {
   const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
   return e(T[2]!, 0) && e(T[6]!, 0) && e(T[8]!, 0) && e(T[9]!, 0) && e(T[10]!, 1) && e(T[0]!, T[5]!) && e(T[1]!, -T[4]!) && e(T[0]! ** 2 + T[4]! ** 2, 1) && e(T[12]!, 0) && e(T[13]!, 0) && e(T[14]!, 0) && e(T[15]!, 1);
 }

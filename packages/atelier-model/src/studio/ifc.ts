@@ -4,7 +4,7 @@ import { bool, ref, refs, Step, studioIfcGuid, studioStepReal, studioStepString,
 import { typeObjet } from "./objets/index.js";
 import { studioCotesExtrusion } from "./noyau/types.js";
 import { studioLienSolide } from "./commandes/liens-solides.js";
-import { studioIfcSolide } from "./objets-3d/ifc.js";
+import { studioIfcOuvrage, studioIfcSolide } from "./objets-3d/ifc.js";
 import { studioIfcArchitecture } from "./architecture/ifc.js";
 import { studioIfcProprietes } from "./exigences/ifc.js";
 import { studioIfcComposants } from "./batiment/ifc.js";
@@ -41,6 +41,9 @@ export { studioIfcGuid, studioStepReal, studioStepString, type StudioIfcSummary 
  *   ouverte → `IfcBuildingElementProxy` surface verticale (`IfcTriangulatedFaceSet` ouvert le long du tracé discrétisé) ;
  *   les types prédéfinis restent `.NOTDEFINED.` ;
  * - objets non extrudés et cotes : non exportés en 3D, comptés dans le jeu de propriétés `Fadi_StudioExport` du projet ;
+ * - ouvrages (IP-4a) : volume fermé exact (`IfcTriangulatedFaceSet` fermé) dans la classe **déclarée** à la source, dans
+ *   son étage ; classe non déclarée, ou sans équivalent écrit ici → `IfcBuildingElementProxy`, la classe déclarée restant
+ *   dans `Fadi_StudioOuvrage` ; les autres formes ne sont pas exportées, et sont comptées ;
  * - annotations 2D (cotes angulaires, textes) : aucun `IfcAnnotation` n'est écrit (choix explicite : l'IFC de Studio ne
  *   porte que les objets extrudés) ; elles sont comptées (`AnnotationsNotExported`) quand le document en contient ;
  * - calques : `IfcPresentationLayerWithStyle` (nom du calque, identifiant Studio, visibilité `LayerOn`, verrou
@@ -226,6 +229,19 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     built.push(b);
     entitesSolides.push([sol.id, b.element]);
   }
+  // Ouvrages (IP-4a) : volume exact, dans la classe déclarée à la source ; sans classe, un `IfcBuildingElementProxy`.
+  const ouvrages = (doc.subdivisions ?? []).filter((x) => x.ouvrage);
+  for (const o of ouvrages) {
+    const b = studioIfcOuvrage(o, contexte), { nom, classe, type } = o.ouvrage!;
+    pset(`ouvrage|${o.id}`, "Fadi_StudioOuvrage", b.element, [
+      prop("StudioId", label(o.id)), prop("SourceName", label(nom)),
+      ...(classe !== null ? [prop("SourceClass", label(classe))] : []), ...(type !== null ? [prop("SourceType", label(type))] : []),
+    ]);
+    if (hiddenLayers.has(b.layerId)) summary.onHiddenLayers++;
+    built.push(b);
+    entites.set(o.id, b.element);
+  }
+  if (ouvrages.length) summary.ouvrages = ouvrages.length;
   // Objets architecturaux (A.4) : `IfcWall`, `IfcOpeningElement` + `IfcRelVoidsElement`, `IfcDoor` / `IfcWindow` déclarés.
   const remplissages: number[] = [];
   const niveauxRemplissages = new Map<number, string>();
@@ -296,7 +312,8 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     ...(doc.exacts?.length ? [prop("ExactSolidsNotExported", integer(doc.exacts.length))] : []),
     // Surfaces libres NURBS (X.1-05) : non traduites en IFC par Studio ; comptées, jamais omises en silence.
     ...(doc.surfaces?.length ? [prop("FreeSurfacesNotExported", integer(doc.surfaces.length))] : []),
-    ...(doc.subdivisions?.length ? [prop("SubdivisionSurfacesNotExported", integer(doc.subdivisions.length))] : []),
+    ...(ouvrages.length ? [prop("SourceElements", integer(ouvrages.length))] : []),
+    ...((doc.subdivisions?.length ?? 0) > ouvrages.length ? [prop("SubdivisionSurfacesNotExported", integer(doc.subdivisions!.length - ouvrages.length))] : []),
     ...(summary.annotations !== undefined ? [prop("AnnotationsNotExported", integer(summary.annotations))] : []),
     ...(summary.architecture ? [
       prop("ArchitecturalWalls", integer(summary.architecture.walls)), prop("Openings", integer(summary.architecture.openings)),

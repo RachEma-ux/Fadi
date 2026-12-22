@@ -455,6 +455,9 @@ const AJOUTS = {
     "STUDIO_LIBELLES_FORMAT_SOURCE",
     // IP-1b : poids d'un lot d'enregistrement (`noyau/limites.ts`), extension additive.
     "STUDIO_ENVELOPPE_OCTETS_MAX", "octetsCommandeStudio",
+    // IP-4a : ouvrages (`objets-3d/ouvrages.ts`, `superpositions.ts`, `quantites-ouvrages.ts`), extension additive.
+    "SCHEMA_OUVRAGE", "STUDIO_CLASSE_NON_CLASSEE", "STUDIO_LIMITES_OUVRAGES", "validerOuvrage", "STUDIO_SUPERPOSITION", "studioSuperpositions",
+    "studioOuvrageEstime", "studioQuantitesOuvrages",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
