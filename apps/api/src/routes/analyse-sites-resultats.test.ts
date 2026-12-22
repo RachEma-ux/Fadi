@@ -84,8 +84,8 @@ describe("POST /:id/versions/:revision/resultats", () => {
     const ecritures = pilote.query.mock.calls.filter(([sql]) => String(sql).includes("INSERT INTO"));
     expect(ecritures).toHaveLength(2);
     expect(ecritures[0]![1]).toEqual(expect.arrayContaining(["7", 3, requeteId, "z1", 2, "c1", "v1", empreinte, cle]));
-    expect(sqls()[0]).toBe("BEGIN");
-    expect(sqls()).toContain("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    expect(sqls()[0]).toBe("BEGIN ISOLATION LEVEL REPEATABLE READ");
+    expect(sqls()).not.toContain("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     expect(sqls().at(-1)).toBe("COMMIT");
   });
 

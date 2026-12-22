@@ -98,7 +98,6 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
   const empreinte = empreinteEntrees(entreesCanoniques({ zone, couche }));
 
   const enregistrer = () => transaction<Enregistrement>(async ex => {
-    await ex.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     const etude = await etudeDuCompte(ex, id, utilisateur, revision.data);
     if (!etude) return { statut: 404 };
 
@@ -154,7 +153,7 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
       `INSERT INTO studio05_representations (id, resultat_id, representation) VALUES ($1, $2, $3::jsonb)`,
       [representation.representation.id, resultat.resultat.id, JSON.stringify(representation)]);
     return { statut: 201, ligne: { resultat, representation } };
-  });
+  }, "ecriture-repetable");
   // Deux envois concurrents (double clic, nouvel essai) : en REPEATABLE READ, le second INSERT lève 40001 sur la
   // ligne en conflit. Un seul nouvel essai suffit : il voit la ligne et rend le même résultat (revue L15, P2-1).
   let sortie: Enregistrement;
