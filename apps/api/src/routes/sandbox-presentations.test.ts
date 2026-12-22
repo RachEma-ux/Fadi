@@ -168,26 +168,12 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect(await revoque(atelier)).toBe(false);
   });
 
-  it("arbitrage : la migration 0122 rattache par lots, seulement un nom exact porté par une seule Planche du compte", async () => {
-    const a = await compte("pres-h@example.com");
-    const b = await compte("pres-h2@example.com");
-    for (const [id, nom] of [["p1", "Villa"], ["p2", "Atelier"], ["p3", "Atelier"]] as const)
-      expect((await a.client.put(`/sandbox/planches/${id}`).send({ nom, modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
-    expect((await b.client.put("/sandbox/planches/b1").send({ nom: "Grange", modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
-    const villa = await ancien(a.id, "Villa");
-    const villaMaj = await ancien(a.id, "VILLA");
-    const atelier = await ancien(a.id, "Atelier");
-    const grange = await ancien(a.id, "Grange");
+  it("arbitrage : la migration 0122 n'écrit aucune donnée, aucun lien antérieur n'est rattaché par son titre", () => {
     const sql = readFileSync(new URL("../db/migrations/0122_sandbox_presentations_planche.sql", import.meta.url), "utf8");
-    const reprise = sql.slice(sql.indexOf("DO $$"));
-    expect(reprise).toMatch(/LIMIT 5000/);
-    await pool.query(reprise);
-    await pool.query(reprise); // idempotente
-    const de = async (j: string) => (await pool.query<{ p: string | null }>("SELECT planche_id AS p FROM sandbox_presentations WHERE jeton = $1", [j])).rows[0]!.p;
-    expect(await de(villa)).toBe("p1");
-    expect(await de(villaMaj)).toBeNull();
-    expect(await de(atelier)).toBeNull();
-    expect(await de(grange)).toBeNull(); // « Grange » est une Planche d'un autre compte
+    const code = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+    expect(code).not.toMatch(/^\s*(UPDATE\s|DELETE\s+FROM|INSERT\s+INTO)/im);
+    expect(code).not.toMatch(/\bDO\s+\$\$/);
+    expect(code).not.toMatch(/\bnom\b/);
   });
 
   it("arbitrage : publication concurrente d'un retrait refusée, à la version 0 comme aux suivantes", async () => {
@@ -207,6 +193,10 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     // Planche réenvoyée au serveur sous le même identifiant (par un autre navigateur) : publiable de nouveau.
     expect((await a.client.put("/sandbox/planches/p1").send({ nom: "Villa", modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
     expect((await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, plancheId: "p1", plancheVersion: 1 })).status).toBe(201);
+    // Publication partie de l'ancienne Planche, qui en savait la version 3 : la Planche recréée (version 1) ne la reçoit pas.
+    const ancienne = await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, plancheId: "p1", plancheVersion: 3 });
+    expect(ancienne.status).toBe(409);
+    expect(ancienne.body.error).toBe("planche_absente");
     // Retrait et publication lancés ensemble, dans les deux ordres, aux deux versions : jamais de lien actif vers la Planche retirée.
     const issues = new Set<string>();
     for (let i = 0; i < 8; i++) {

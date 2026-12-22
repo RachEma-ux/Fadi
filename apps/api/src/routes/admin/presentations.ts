@@ -1,7 +1,7 @@
 /**
  * Liens de présentation de provenance non évaluée (P.118 bis, arbitrage du coordinateur sur la revue B). Une publication
- * antérieure à la migration 0122, que celle-ci n'a pu rattacher à aucune Planche sans ambiguïté (Planches homonymes,
- * Planche renommée, titre libre), n'est jamais révoquée d'office : elle est signalée ici à l'administrateur de la
+ * antérieure à la migration 0122 n'a pas d'identifiant de Planche (son titre, champ libre, ne prouve pas sa
+ * provenance) : elle n'est jamais révoquée d'office : elle est signalée ici à l'administrateur de la
  * plateforme, qui la révoque à la main s'il le juge utile. Monté dans `adminRouter`, donc derrière
  * `requirePlatformRole("admin")` : 404 pour tout non-administrateur, double authentification exigée.
  *
@@ -13,7 +13,8 @@
  *                                                         propriétaire ; le jeton n'est jamais écrit au journal) ;
  *                                                         lien inconnu, déjà inactif ou rattaché à une Planche → 404.
  *
- * Aucun contenu de présentation n'est lu (ni scène, ni réglages) : seulement son titre, ses dates et sa taille.
+ * Aucun contenu de présentation n'est lu (ni scène, ni réglages) : seulement son titre, ses dates et sa taille. La liste
+ * n'est jamais conservée hors ligne par le navigateur (clé « presentations-admin » de `NON_PERSISTED_QUERIES`).
  */
 import { Router } from "express";
 import { sql } from "drizzle-orm";
@@ -21,7 +22,6 @@ import { db, pool } from "../../db/client.js";
 import { audit, clientIp } from "../../lib/audit.js";
 
 export const PROVENANCE_LISTEE_MAX = 500;
-const ACTIVE = "s.revoque_le IS NULL AND (s.echeance IS NULL OR s.echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)";
 const JETON = /^[A-Za-z0-9_-]{32}$/;
 
 interface Ligne {
@@ -41,8 +41,10 @@ adminPresentationsRouter.get("/addons/presentations/provenance", async (_req, re
   const r = await pool.query<Ligne>(
     `SELECT s.jeton, s.nom, s.cree_le, to_char(s.echeance, 'YYYY-MM-DD') AS echeance, s.taille, s.proprietaire_id, u.email, u.display_name
        FROM sandbox_presentations s JOIN users u ON u.id = s.proprietaire_id
-      WHERE s.planche_id IS NULL AND ${ACTIVE}
-      ORDER BY s.cree_le, s.jeton LIMIT ${PROVENANCE_LISTEE_MAX}`,
+      WHERE s.planche_id IS NULL
+        AND s.revoque_le IS NULL AND (s.echeance IS NULL OR s.echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
+      ORDER BY s.cree_le, s.jeton LIMIT $1`,
+    [PROVENANCE_LISTEE_MAX],
   );
   res.json({
     presentations: r.rows.map((l) => ({
@@ -71,5 +73,6 @@ adminPresentationsRouter.post("/addons/presentations/:jeton/revoquer", async (re
 });
 
 const sqlRevoquer = (jeton: string) => sql`UPDATE sandbox_presentations s SET revoque_le = now()
-  WHERE s.jeton = ${jeton} AND s.planche_id IS NULL AND ${sql.raw(ACTIVE)}
+  WHERE s.jeton = ${jeton} AND s.planche_id IS NULL
+    AND s.revoque_le IS NULL AND (s.echeance IS NULL OR s.echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
   RETURNING s.proprietaire_id, s.nom, s.cree_le, to_char(s.echeance, 'YYYY-MM-DD') AS echeance, s.revoque_le, s.taille`;

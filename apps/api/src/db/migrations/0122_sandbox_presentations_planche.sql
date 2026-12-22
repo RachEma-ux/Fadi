@@ -20,25 +20,7 @@ CREATE TABLE IF NOT EXISTS sandbox_planches_retirees (
   PRIMARY KEY (proprietaire_id, planche_id)
 );
 
--- Rattachement des publications antérieures (arbitrage du coordinateur) : seulement quand le nom de la publication est
--- exactement celui d'une seule Planche du compte. Sinon la provenance reste « non évaluée » (planche_id vide) : rien
--- n'est révoqué d'office, l'administrateur voit ces liens et les révoque un à un.
--- bd: reprise (lots bornés à 5 000 publications non rattachées, répétés jusqu'à épuisement ; idempotent : ne touche que
--- les lignes sans planche_id ; une ligne non rattachable est écartée par son jeton, sans être relue).
-DO $$
-DECLARE
-  dernier text := '';
-  lot text[];
-BEGIN
-  LOOP
-    SELECT array_agg(jeton ORDER BY jeton) INTO lot FROM (
-      SELECT jeton FROM sandbox_presentations WHERE planche_id IS NULL AND jeton > dernier ORDER BY jeton LIMIT 5000
-    ) l;
-    EXIT WHEN lot IS NULL;
-    UPDATE sandbox_presentations s
-       SET planche_id = (SELECT p.id FROM sandbox_planches p WHERE p.proprietaire_id = s.proprietaire_id AND p.nom = s.nom)
-     WHERE s.jeton = ANY (lot)
-       AND (SELECT count(*) FROM sandbox_planches p WHERE p.proprietaire_id = s.proprietaire_id AND p.nom = s.nom) = 1;
-    dernier := lot[array_length(lot, 1)];
-  END LOOP;
-END $$;
+-- Publications antérieures (arbitrage du coordinateur, revue B) : aucun rattachement déduit. Seul l'identifiant de la
+-- Planche, donné à la publication, fait foi ; le titre est un champ libre et ne prouve pas la provenance. Les liens
+-- antérieurs restent donc sans planche_id (« provenance non évaluée ») : rien n'est révoqué d'office, l'administrateur
+-- les voit et les révoque un à un. Aucune écriture de données dans cette migration.

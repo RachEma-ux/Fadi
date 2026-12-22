@@ -42,11 +42,19 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
     expect(bloc.indexOf("planche.sb.supprimee")).toBeGreaterThan(bloc.indexOf("await retirerPlancheServeur"));
     expect(bloc).toContain('retrait === "confirme" ? t("planche.sb.supprimee", { nom }) : retrait === "presente" ? t("planche.sb.supprimee-liens-actifs", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom })');
     expect(planche).not.toContain("void retirerPlancheServeur(id, versionServeur)");
-    // La Planche source est relevée avant le calcul de la publication (revue B).
-    const j = planche.indexOf("const plancheId = indexRef.current.courante;");
+    // La Planche source est celle dont le dessin est affiché au clic ; ouverture en cours ou changement pendant le calcul :
+    // refus (revue B, arbitrage du coordinateur).
+    const j = planche.indexOf("const plancheId = plancheAfficheeRef.current;");
     expect(j).toBeGreaterThan(0);
-    expect(planche.indexOf("const p = await construirePublication();", j)).toBeGreaterThan(j);
-    expect(planche).toContain("publierPresentation(p, echeancePub || null, plancheId, await synchro.versionConnue(plancheId))");
+    const pub = planche.slice(j, j + 2600);
+    expect(pub).toContain("plancheAfficheeRef.current === plancheId && indexRef.current.courante === plancheId");
+    expect(pub).toContain("!remplacerRef.current");
+    const k = pub.indexOf("const p = await construirePublication();");
+    expect(pub.indexOf('if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));')).toBeLessThan(k);
+    expect(pub.indexOf('if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));', k)).toBeGreaterThan(k);
+    expect(pub).toContain("publierPresentation(p, echeancePub || null, plancheId, plancheVersion)");
+    // La Planche affichée n'est posée qu'à la fin du chargement de son dessin.
+    expect(planche).toMatch(/plancheAfficheeRef\.current = idx\.courante;\n\s*setBrouillonCharge\(true\);/);
   });
   it("la publication envoie la version connue de la Planche (0 : jamais envoyée)", async () => {
     repondre(201, { presentation: { jeton: "j" } });

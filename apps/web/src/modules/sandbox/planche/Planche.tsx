@@ -1894,6 +1894,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const indexRef = useRef<IndexPlanches>(indexPlanches);
   /** Le prochain chargement remplace le dessin et l'historique (changement de Planche), au lieu de reprendre le brouillon. */
   const remplacerRef = useRef(false);
+  /** (P.118 bis, revue B) Planche dont le dessin est affiché : posée à la fin du chargement, jamais à la bascule de l'index. */
+  const plancheAfficheeRef = useRef<string | null>(null);
   /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original dès qu'il est rechargé. */
   const appliquerApresRef = useRef<Modele | null>(null);
   /** Cas 2, lot 7 (n° 62) : note chaque fichier émis ou partagé au registre de la Planche (posé plus bas). */
@@ -4289,6 +4291,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
         // Contexte de travail de cette Planche : celui de ce navigateur, sinon l'ancien repère du document (AX-D4).
         poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)));
+        plancheAfficheeRef.current = idx.courante;
         setBrouillonCharge(true);
         setDessinCharge((n) => n + 1);
         rafraichir();
@@ -13792,10 +13795,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurPub(null);
     void (async () => {
       try {
-        // Revue B : la Planche d'où part la publication est relevée avant le calcul (un changement de Planche pendant la
-        // compression ne déplace pas le rattachement).
-        const plancheId = indexRef.current.courante;
+        // Revue B, arbitrage du coordinateur : la Planche d'où part la publication est celle dont le dessin est affiché au
+        // clic ; une ouverture en cours (index déjà basculé, dessin pas encore chargé) ou un changement de Planche pendant
+        // le calcul refuse la publication, au lieu de rattacher les scènes d'une Planche à une autre.
+        const plancheId = plancheAfficheeRef.current;
+        if (plancheId === null) return setErreurPub(t("planche.publication.erreur.planche_changee"));
+        const inchangee = () => !remplacerRef.current && plancheAfficheeRef.current === plancheId && indexRef.current.courante === plancheId;
+        if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));
+        const plancheVersion = await synchro.versionConnue(plancheId);
         const p = await construirePublication();
+        if (!inchangee()) return setErreurPub(t("planche.publication.erreur.planche_changee"));
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
@@ -13806,7 +13815,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null, plancheId, await synchro.versionConnue(plancheId));
+        const publiee = await publierPresentation(p, echeancePub || null, plancheId, plancheVersion);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t("planche.publication.message.publiee"));

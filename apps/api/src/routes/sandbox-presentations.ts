@@ -11,7 +11,8 @@
  *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, plancheId, plancheVersion? } → 201 { presentation }
  *                            — copie figée, relue par `controlerPublication` (jamais crue sur parole), jeton aléatoire ;
  *                            forme fautive ou `plancheId` absent → 400 invalid_input (champ nommé) ; plus de 40 Mo → 413 ;
- *                            Planche absente alors que ce navigateur l'y savait, ou retirée → 409 planche_absente ;
+ *                            Planche absente alors que ce navigateur l'y savait, retirée, ou recréée (version du serveur
+ *                            plus basse que `plancheVersion`) → 409 planche_absente ;
  *                            50 actives déjà → 409 limite ;
  *   POST /:jeton/revoquer  → { presentation } — révoque (définitif) ; publication d'un autre compte ou inconnue → 404.
  *   POST /planches/:planche/revoquer → { revoquees } — (P.118 bis) révoque les publications actives du compte parties
@@ -106,9 +107,13 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
     // concurrent passe avant (la publication trouve la Planche absente et retirée, ou absente alors que ce navigateur
     // l'y savait) ou après (il révoque ce lien) ; à la version 0 comme aux suivantes (arbitrage du coordinateur).
     await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [compte]);
-    const presente = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 FOR UPDATE", [compte, plancheId])).rowCount === 1;
+    const serveur = (await client.query<{ version: number }>("SELECT version FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 FOR UPDATE", [compte, plancheId])).rows[0];
+    const presente = serveur !== undefined;
     const retiree = !presente && (await client.query("SELECT 1 FROM sandbox_planches_retirees WHERE proprietaire_id = $1 AND planche_id = $2", [compte, plancheId])).rowCount === 1;
-    if (!presente && (plancheVersion > 0 || retiree)) {
+    // Revue B : une Planche recréée sous le même identifiant repart à la version 1 ; une publication partie de l'ancienne,
+    // qui en savait une version plus haute, est refusée au lieu de suivre la nouvelle.
+    const recreee = presente && plancheVersion > serveur.version;
+    if ((!presente && (plancheVersion > 0 || retiree)) || recreee) {
       await client.query("ROLLBACK");
       return void res.status(409).json({ error: "planche_absente", message: "La Planche a été retirée : rien n'est publié." });
     }
