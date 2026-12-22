@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition } from "@parcours/geodata-model";
-import { clePreuveEcriture, editerDiagramme, gabaritCompatible, initial, transition, type Historique } from "./revisions-diagramme";
+import { clePreuveEcriture, editerDiagramme, gabaritCompatible, initial, transition, type Etat, type Historique } from "./revisions-diagramme";
+import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme";
 import { valeursDiagramme } from "./diagramme";
 
 describe("T03 historique de présentation",()=>{
@@ -70,6 +71,49 @@ describe("L09-R2 identité analytique",()=>{
     expect(autre.preuveInvalidee).toBe("gabarit");
     const h=transition({present:etat,passe:[],futur:[]},autre);
     expect(transition(h,"annuler").present.definition).toBe(definition);
+  });
+});
+
+describe("récit gardé quand la preuve tombe",()=>{
+  const calque=(coucheId:string)=>({coucheId,versionId:"v1",visible:true,opacite:1,style:{mode:"categories" as const},filtre:null});
+  const carte:Composition={...COMPOSITION_INITIALE,couches:["a","b","c"].map(calque)};
+  const timeline:Recit=[{id:"un",instantMs:0,couches:["a"],titre:"Un"},{id:"deux",instantMs:1000,couches:["a","b"],titre:"Deux"},{id:"trois",instantMs:2000,couches:["c"]}];
+  const definition:DefinitionDiagramme={
+    format:FORMAT_DIAGRAMME,id:"temoin",revision:1,gabarit:{id:"superposition",version:"1"},
+    demande:{format:"geospatial-diagram-reference/1",zone:{zoneId:"z",revision:1,crsSource:"OGC:CRS84"},
+      composition:{carteId:"carte",revision:1},methode:{id:"temoin",version:"1"}},
+    sources:[],decoupage:{mode:"aucun"},disponibilite:{etat:"disponible"},resultats:[],
+    presentation:{carte,legende:[],masque:null,projection:"orthographique",espacementM:0,annotations:[],timeline},
+  };
+  const feuille={gabarit:"superposition",version:"1",orientation:"paysage",legende:"droite",terrain:null} as const;
+  const etat:Etat={...initial(carte),definition,feuille};
+  const sans=(...ids:string[])=>({...carte,couches:carte.couches.filter(k=>!ids.includes(k.coucheId))});
+  it("filtre, version et gabarit gardent le récit entier",()=>{
+    const filtre={propriete:"code",operateur:"egal",valeur:"a"} as const;
+    for(const m of [{carte:{...carte,couches:carte.couches.map(k=>({...k,filtre}))}},
+      {carte:{...carte,couches:carte.couches.map(k=>({...k,versionId:"v2"}))}},{feuille:{...feuille,gabarit:"situation" as const}}]){
+      const suivant=editerDiagramme(etat,m);
+      expect(suivant.definition).toBeUndefined();
+      expect(suivant.recit).toEqual(timeline);
+    }
+  });
+  it("un calque retiré quitte ses chapitres ; seul un chapitre resté sans calque disparaît",()=>{
+    const {recit,perte}=adapterRecit(timeline,sans("b","c"));
+    expect(recit?.map(c=>[c.id,c.couches])).toEqual([["un",["a"]],["deux",["a"]]]);
+    expect(perte).toEqual({retires:["trois"],reduits:["Deux"]});
+    expect(editerDiagramme(etat,{carte:sans("b","c")}).recit).toEqual(recit);
+    expect(adapterRecit(timeline,sans("a","b","c"))).toEqual({perte:{retires:["Un","Deux","trois"],reduits:[]}});
+    expect(adapterRecit(timeline,carte)).toEqual({recit:timeline});
+  });
+  it("suit les retraits suivants, s’annule, et revient avec la preuve nouvelle",()=>{
+    const un=editerDiagramme(etat,{carte:sans("c")}),deux=editerDiagramme(un,{carte:sans("b","c")});
+    expect(deux.recit?.map(c=>c.id)).toEqual(["un","deux"]);
+    expect(deux.recit?.[1]?.couches).toEqual(["a"]);
+    const h=transition(transition({present:etat,passe:[],futur:[]},un),deux);
+    expect(transition(transition(h,"annuler"),"annuler").present.definition?.presentation.timeline).toBe(timeline);
+    const {timeline:_ancien,...presentation}=definition.presentation;
+    expect(avecRecit({...definition,presentation},recitDe(un),sans("c")).presentation.timeline?.map(c=>c.id)).toEqual(["un","deux"]);
+    expect("timeline" in avecRecit({...definition,presentation},undefined,carte).presentation).toBe(false);
   });
 });
 

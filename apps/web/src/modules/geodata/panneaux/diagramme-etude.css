@@ -122,3 +122,6 @@
 .gd-section-diagramme .gd-jeu-sommaire{align-items:center}
 .gd-section-diagramme .gd-jeu-texte{flex:1}
 .gd-section-diagramme .gd-jeu-texte>.gd-discret{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gd-diagramme .gd-perte-recit{display:block;margin:8px 0}
+.gd-diagramme .gd-perte-recit ul{margin:4px 0 8px;padding-left:22px}
+.gd-diagramme .gd-perte-recit p{margin:0}

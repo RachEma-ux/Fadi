@@ -50,6 +50,13 @@ Seules deux égalités sont exigées, vues cadrées : écarter les calques ne ch
 9. **Légende pliée** (visa) : une ligne donne le nombre de calques et d'entrées, un calque de plus de six entrées est replié
    dedans. Les attributions des données restent visibles, légende pliée. Une légende inconnue s'écrit « non évaluées ».
 
+10. **Récit gardé** (relecture) : changer le filtre, la version ou le gabarit effaçait le récit sans le dire. Il est maintenant
+    mis de côté avec la preuve à refaire, puis remis avec la preuve nouvelle. Un calque disparu quitte ses chapitres ; seul un
+    chapitre resté sans calque est retiré. « Actualiser les sources » nomme ces chapitres avant le geste, et s'annule.
+
+11. **« Retour à la couche »** est sorti de la légende pliée : un seul bouton, visible hors de l'onglet Calques, ramène au
+    dernier calque réglé, sinon au premier visible.
+
 ## Ce qui reste non évalué
 
 - L06 : brouillon analytique créé depuis l'écran (il est créé par l'API puis rouvert).

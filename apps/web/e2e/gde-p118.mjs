@@ -529,8 +529,8 @@ try {
     return vue;
   };
   /** Rouvre une révision par son nom dans l'interface (Révisions, Rouvrir). */
-  const rouvrir = async (nom, dans = page) => {
-    const d = await ouvrirDiagramme(carteDiagramme, dans);
+  const rouvrir = async (nom, dans = page, carte = carteDiagramme) => {
+    const d = await ouvrirDiagramme(carte, dans);
     await d.getByRole("button", { name: "Révisions", exact: true }).click();
     await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
@@ -966,7 +966,28 @@ try {
     } finally {
       await contexteTactile.close();
     }
-    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et au toucher, mouvement réduit dans l'écran",
+    // Actualiser les sources avec une composition sans les provinces : les chapitres touchés sont nommés avant le geste, qui
+    // s'annule ; confirmé, il garde le reste du récit. Avec tous ses calques, le récit reste entier et rien n'est annoncé.
+    const complete = await rouvrir(jeu.recit.nom);
+    await complete.getByRole("button", { name: "Actualiser les sources" }).click();
+    await complete.getByRole("button", { name: "Confirmer l’actualisation" }).waitFor();
+    assert.equal(await complete.locator("[data-gd-perte-recit]").count(), 0, "aucune perte annoncée quand les calques restent");
+    const reduite = await ok("POST", "cartes", { nom: "GDE P.118 · sans provinces", composition: { ...carteVectorielle, couches: carteVectorielle.couches.filter((k) => k.coucheId !== prov) } });
+    await page.goto("about:blank");
+    const partielle = await rouvrir(jeu.recit.nom, page, reduite);
+    await partielle.getByRole("button", { name: "Actualiser les sources" }).click();
+    const perte = partielle.locator("[data-gd-perte-recit]");
+    await perte.waitFor();
+    assert.deepEqual(await perte.locator("li").allTextContents(), timeline.map((c) => c.titre), "chapitres touchés, nommés avant le geste");
+    await perte.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-recit-perte.png"));
+    await partielle.getByRole("button", { name: "Ne pas actualiser" }).click();
+    await perte.waitFor({ state: "detached" });
+    assert.ok(await partielle.getByText("Révision ouverte", { exact: true }).isVisible(), "geste annulé : la révision reste ouverte");
+    await partielle.getByRole("button", { name: "Actualiser les sources" }).click();
+    await partielle.getByRole("button", { name: "Confirmer l’actualisation" }).click();
+    await partielle.locator("[data-gd-recit-garde]").waitFor();
+    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et au toucher, mouvement réduit dans l'écran ; chapitres touchés dits avant l'actualisation",
       chapitres: timeline.length };
   });
 

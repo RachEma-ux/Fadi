@@ -76,7 +76,7 @@ export function RecitDiagramme({narration, calques, nomDe, sections, reduit, app
         {position === null ? <span>Non évalué</span> : <strong translate="no">{etat.instantMs.toLocaleString(document.documentElement.lang || "fr", {maximumFractionDigits: 3})} ms</strong>}</p>
     </SectionPliable>
     <SectionPliable nom="chapitres" sections={sections} avant={icone(liste)} titre="Chapitres"
-      resume={position === null ? `${timeline.etapes.length} chapitres` : <span translate="no">{chapitre.titre ?? chapitre.id}</span>}>
+      resume={position === null ? `${timeline.etapes.length} ${timeline.etapes.length > 1 ? "chapitres" : "chapitre"}` : <span translate="no">{chapitre.titre ?? chapitre.id}</span>}>
       <div className="gd-chapitres">{timeline.etapes.map((e, i) =>
         <button key={e.id} type="button" aria-pressed={position !== null && etat.index === i}
           onClick={() => aller(progressionDuChapitre(timeline, e.id))}>

@@ -1,12 +1,13 @@
 import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche";
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
+import { avecRecit, recitDe, type Recit } from "../etat/recit-diagramme";
 import { legendesEffectives, totalEntrees } from "../etat/legende-effective";
 import { PanneauLegende, texteEntrees } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
@@ -40,24 +41,26 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
+  // L'éditeur est recréé quand la zone ou les sources changent : le récit passe de l'un à l'autre.
+  const recitGarde=useRef<Recit>(undefined);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
-    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
+    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
-      fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
+      fermer={() => {memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
-  fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
+function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser, recitGarde }: Props & {
+  fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void; recitGarde: RefObject<Recit | undefined>;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
-  const r=useRevisions(zone,composition,motif);
+  const r=useRevisions(zone,composition,motif,recitGarde.current);
   // GDE-L12d : la révision de l'adresse est relue une fois, comme « Rouvrir » ; refusée, le dialogue le dit.
   const premiere=useRef(revisionInitiale);
   useEffect(()=>{ if(premiere.current) void r.relire(premiere.current); premiere.current=undefined; },[]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -66,10 +69,13 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   const boutonGlb = useRef<HTMLButtonElement>(null);
   const etat=r.h.present;
   const analytique=!!(etat.definition || etat.preuveInvalidee);
+  useLayoutEffect(()=>{ recitGarde.current=recitDe(etat); },[etat,recitGarde]);
   useLayoutEffect(()=>{
     memoriser(analytique?JSON.stringify([zone.id,zone.revision]):undefined);
   },[analytique,zone.id,zone.revision,memoriser]);
   const [retour,cibler]=useState<string>();
+  // « Retour à la couche » ramène au dernier calque réglé, sinon au premier visible.
+  const derniereCouche=useRef<string>(undefined);
   useLayoutEffect(()=>{
     if(!retour || vue!=="calques")return;
     const cible=document.getElementById(titre+retour);
@@ -289,6 +295,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
         <strong>Preuve non évaluée.</strong>{" "}
         <span>{etat.preuveInvalidee==="zone"?"La zone a changé.":etat.preuveInvalidee==="sources"?"Les sources ont changé.":"Le gabarit a changé."}</span>{" "}
         <span>Rouvrez le catalogue thématique pour relire les sources.</span>
+        {!!etat.recit?.length&&<> <span data-gd-recit-garde>Le récit est gardé et reviendra avec la preuve.</span></>}
       </p>}
       {sortie&&<div className="gd-diagramme-avis" role="alert">
         <p>Abandonner les modifications locales ?</p>
@@ -321,8 +328,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           utiliser={async (_, definition) => {
             if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
                 definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
-            const { preuveInvalidee: _motif, ...base } = etat;
-            const suivant: Etat = { ...base, definition, feuille: { gabarit: "superposition", version: "1", terrain: null,
+            const { preuveInvalidee: _motif, recit: _deCote, ...base } = etat;
+            const suivant: Etat = { ...base, definition: avecRecit(definition, recitDe(etat), carte), feuille: { gabarit: "superposition", version: "1", terrain: null,
               orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
             r.modifier(suivant);
             relire(t => t + 1);
@@ -377,12 +384,16 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             </p>}
             <div hidden={!valide && !afficher3D}>
             {!afficher3D&&!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
+            {vue !== "calques" && !!legendes?.length && <button type="button" onClick={() => {
+              const cible = legendes.some(k => k.coucheId === derniereCouche.current) ? derniereCouche.current : legendes[0]!.coucheId;
+              afficher("calques");
+              cibler(cible);
+            }}><IconeTabler nom="arrow-left" /> Retour à la couche</button>}
             <SectionPliable nom="legende" sections={sections} avant={<IconeTabler nom="list-details"/>} titre="Légende" resume={resumeLegende}>
             <div className="gd-diagramme-legende">
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
             </div>
-            {!!legendes?.length && <PanneauLegende plierAuDela={6} couches={lu.couches} legendes={legendes}
-              onRetour={id=>{afficher("calques");cibler(id);}} />}
+            {!!legendes?.length && <PanneauLegende plierAuDela={6} couches={lu.couches} legendes={legendes} />}
             {!!plan.primitives?.terrain.length && plan.terrain && !afficher3D && <LegendeRelief terrain={plan.terrain}/>}
             </SectionPliable>
             {!!attributions.length && !(plan.actif && !afficher3D) && <p className="gd-discret" data-gd-attributions>
@@ -433,7 +444,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           {lignes.map((k, i) => {
             const source = lu?.couches.get(k.coucheId);
             return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomDe(k)} {...k}
-              indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
+              indice={i} total={lignes.length} atteindre={() => { derniereCouche.current = k.coucheId; }} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
               {source&&<ProprietesCalque source={source} k={k} carte={carte} changer={suivante=>{
@@ -467,6 +478,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
 function Reglage(p: {
   nom: string; id?: string; bloque?: boolean; visible: boolean; opacite: number; indice: number; total: number;
   basculer(): void; deplacer(sens: 1 | -1): void; opacifier(valeur: number): void; children: React.ReactNode;
+  /** Le calque reçoit le focus : « Retour à la couche » y ramène. */
+  atteindre?: () => void;
 }) {
   const interrupteur = useRef<HTMLButtonElement>(null);
   const recentrer = useRef(false);
@@ -480,7 +493,7 @@ function Reglage(p: {
     interrupteur.current?.focus();
     interrupteur.current?.scrollIntoView({ block: "nearest" });
   }, [p.indice]);
-  return <fieldset tabIndex={-1} disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
+  return <fieldset tabIndex={-1} disabled={p.bloque} onFocus={p.atteindre} data-gd-reglage={p.id ? "carte" : "zone"}>
     <legend translate={p.id ? "no" : undefined}>{p.nom}</legend>
     <div className="gd-details-calque">{p.children}</div>
     <div className="gd-diagramme-actions">

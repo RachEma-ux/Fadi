@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
+import { adapterRecit, recitDe, type Recit } from "./recit-diagramme";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { /** Récit mis de côté tant que la preuve est à refaire ; il ne s'enregistre qu'avec elle. */ recit?: Recit; preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -49,13 +50,19 @@ export function sourcesDiagramme(carte: Composition) {
 
 export function editerDiagramme(etat: Etat, modification: Partial<Etat>): Etat {
   const suivant = { ...etat, ...modification };
-  if (!etat.definition) return suivant;
+  if (!etat.definition) {
+    if (!etat.recit || modification.carte === undefined) return suivant;
+    const { recit: _ancien, ...sansRecit } = suivant;
+    const { recit } = adapterRecit(etat.recit, suivant.carte);
+    return { ...sansRecit, ...(recit ? { recit } : {}) };
+  }
   const motif = sourcesDiagramme(etat.carte) !== sourcesDiagramme(suivant.carte) ? "sources"
     : suivant.feuille?.gabarit !== etat.definition.gabarit.id ||
       suivant.feuille.version !== etat.definition.gabarit.version ? "gabarit" : null;
   if (!motif) return suivant;
   const { definition: _preuve, ...sansPreuve } = suivant;
-  return { ...sansPreuve, preuveInvalidee: motif };
+  const { recit } = adapterRecit(recitDe(etat), suivant.carte);
+  return { ...sansPreuve, preuveInvalidee: motif, ...(recit ? { recit } : {}) };
 }
 
 // La preuve reste liée au gabarit et à sa version, pas à l’orientation de la feuille.
@@ -74,8 +81,8 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
 }
 const extraire=({carte,traces,mode,feuille,annotations,definition}:Etat):Etat=>({carte,traces,mode,...(annotations?.length?{annotations}:{}),...(definition?{definition}:{}),...(feuille?{feuille}:{})});
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
-export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"]) {
-  const [h,setH]=useState(()=>pile({...initial(composition),...(motif?{preuveInvalidee:motif}:{})}));
+export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"],recitGarde?:Recit) {
+  const [h,setH]=useState(()=>{ const garde=adapterRecit(recitGarde,composition).recit; return pile({...initial(composition),...(motif?{preuveInvalidee:motif,...(garde?{recit:garde}:{})}:{})}); });
   const [nom,nommer]=useState(zone.nom);
   const [detache,marquer]=useState(false);
   const [lecture,ouvrir]=useState<Lecture>();
@@ -124,8 +131,9 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
         setH(h=>{
           const {definition,...reste}=h.present;
           if(!definition && !reste.preuveInvalidee)return h;
+          const recit=recitDe(h.present);
           // Une réponse du serveur invalide aussi les preuves de l’historique.
-          return pile({...reste,preuveInvalidee:perimee.cause==="zone"?"zone":"sources"});
+          return pile({...reste,preuveInvalidee:perimee.cause==="zone"?"zone":"sources",...(recit?{recit}:{})});
         });
       }else if(e instanceof ErreurGeoData && e.statut===409 && e.code==="publie_fige"){
         informer("Publication figée : enregistrez un nouveau brouillon.");
@@ -155,13 +163,14 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const enregistrer=(copie=false)=>executer(async()=>{
     if(h.present.preuveInvalidee)return;
     const {definition,feuille}=h.present;
+    const {recit:_deCote,...envoye}=h.present;
     if(!gabaritCompatible(definition?.gabarit,feuille?.gabarit,feuille?.version)){
       informer("Diagramme indisponible.");
       return;
     }
     const precedent=lecture&&!copie?{id:lecture.id,revision:lecture.revision}:undefined;
     installer(await appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify({
-      ...h.present,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,
+      ...envoye,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,
     })}));
     informer("Brouillon enregistré");lister([]);
   },true);

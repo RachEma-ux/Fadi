@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { Composition } from "@parcours/geodata-model";
 import type { useRevisions } from "../etat/revisions-diagramme";
 import { heureSuisse } from "../contexte-osm-ops";
+import { adapterRecit, recitDe } from "../etat/recit-diagramme";
+import { AvisPerteRecit } from "./diagramme/AvisPerteRecit";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import { IconeTabler } from "./IconeTabler";
 import { RACCOURCI_EXPORT_DIAGRAMME } from "./ExportDiagramme";
@@ -18,6 +20,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
     if(r.modifie||r.conflit)demander(v);
     else void r.relire(v);
   };
+  const { perte }=adapterRecit(recitDe(r.h.present),composition);
   const cible=r.conflit&&r.lecture?{id:r.lecture.id,revision:r.conflit}:null;
   return <fieldset disabled={r.occupe} className="gd-revisions" aria-label="Révisions">
     {demande&&<div role="alert">
@@ -51,7 +54,11 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
         <strong>Sources enregistrées</strong><Versions carte={r.lecture.carte}/>
         <strong>Composition courante</strong><Versions carte={composition}/>
         <p>Reprendre la composition courante dans un nouveau brouillon sans modifier la publication.</p>
-        <button type="button" onClick={()=>{r.detacher(true);voir(false);}}><IconeTabler nom="circle-check"/> Confirmer l’actualisation</button>
+        {perte&&<AvisPerteRecit perte={perte}/>}
+        <div className="gd-diagramme-actions">
+          <button type="button" onClick={()=>voir(false)}><IconeTabler nom="arrow-left"/> Ne pas actualiser</button>
+          <button type="button" onClick={()=>{r.detacher(true);voir(false);}}><IconeTabler nom="circle-check"/> Confirmer l’actualisation</button>
+        </div>
       </div>}
     </>}
     </SectionPliable>

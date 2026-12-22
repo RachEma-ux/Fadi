@@ -397,7 +397,8 @@ export const texteEntrees = (n: number | null) => n === null ? "Entrées non év
 export function PanneauLegende(p: {
   legendes: ReturnType<typeof legendesEffectives<ColorationLegende>>;
   couches: ReadonlyMap<string, CoucheRecue>;
-  onRetour(id: string): void;
+  /** Absent : l'hôte donne lui-même le retour à la couche, hors d'une légende pliée. */
+  onRetour?: (id: string) => void;
   /** Au-delà de ce nombre d'entrées, un calque est replié sous son titre ; absent : tout est montré. */
   plierAuDela?: number;
 }) {
@@ -439,9 +440,9 @@ export function PanneauLegende(p: {
               <p className="gd-discret"><span>Source et version</span>{" "}{c?.version.id === k.versionId && <span translate="no">{c.version.attribution} </span>}{c?.version.id === k.versionId && c.version.libelle?.trim() && c.version.libelle.trim() !== k.versionId
                 ? <span translate="no">{c.version.libelle}</span> : <span>{libelleVersion(c?.version.id === k.versionId ? c.version.libelle : null, k.versionId)}</span>}</p>
             )}
-            <button type="button" className="gd-action-style" onClick={() => p.onRetour(k.coucheId)}>
+            {p.onRetour && <button type="button" className="gd-action-style" onClick={() => p.onRetour?.(k.coucheId)}>
               <IconeTabler nom="arrow-left" />Retour à la couche
-            </button>
+            </button>}
         </>;
         return (
           <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
