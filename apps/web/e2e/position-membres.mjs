@@ -65,6 +65,10 @@ const MUR = [
   { type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0 } },
   { type: "objet.creer", params: { id: "zone-1", classe: "zone", niveauId: "rdc", params: { contour: [POINT(0, 0), POINT(8, 0), POINT(8, 6), POINT(0, 6)], trous: [], nom: "Séjour" } } },
 ];
+/** Propriétés libres, comme un fichier CSV ou IFC les range : le nom peut être quelconque, l'axe seul, l'identifiant court. */
+const LIBRES = { Easting: E, Northing: N, Rue: "Chemin-Fictif 12", NPA: "99887", EGRID: "CH999988887777", "Parcel number": NUMERO, Ville: "Fictiville", Remarque: "Pres-du-Fictif" };
+const CONNUES = { "classification:CFC": "221", "Hauteur sous plafond": 2.6, Visité: true };
+MUR.push(...Object.entries({ ...LIBRES, ...CONNUES }).map(([nom, valeur]) => ({ type: "propriete.definir", params: { id: "zone-1", nom, valeur, ...(typeof valeur === "number" ? { unite: "m" } : {}) } })));
 const rev = ok(await p("GET", "/atelier/model"), "modèle").revision;
 ok(await p("POST", "/atelier/commands", { requestId: `mur-${T}`, baseRevision: rev, contract: "atelier-commands/1", label: `Import de ${NUMERO}.ifc`, commands: MUR }), "mur");
 const version = ok(await p("POST", "/atelier/versions", { nom: "Version témoin" }), "version");
@@ -126,7 +130,7 @@ const deduite = ok(await p("GET", "/steps/1"), "étape 01").site.geo;
 const lonlat = JSON.stringify(deduite).match(/-?\d+\.\d{4,}/g) ?? [];
 check("témoin : le serveur déduit une position géographique de la parcelle", lonlat.length > 0, deduite);
 const tronque = (x) => String(x).slice(0, String(x).indexOf(".") + 4).replace(".", "\\.");
-const MARQUES = [/\b1111\d\d(?:\.\d+)?\b/, /\b2222\d\d(?:\.\d+)?\b/, ...[LON, LAT, ...lonlat].map((x) => new RegExp(tronque(x))), /FICTIF-9041/, /Commune-Fictive/, /Lieu-Fictif-Secret/, /EPSG:26191/];
+const MARQUES = [/\b1111\d\d(?:\.\d+)?\b/, /\b2222\d\d(?:\.\d+)?\b/, ...[LON, LAT, ...lonlat].map((x) => new RegExp(tronque(x))), /FICTIF-9041/, /Commune-Fictive/, /Lieu-Fictif-Secret/, /EPSG:26191/, /Chemin-Fictif/, /\b99887\b/, /CH999988887777/, /Fictiville/, /Pres-du-Fictif/];
 /** Les secondes d'une heure (« 32.526Z ») ne sont pas une coordonnée. */
 const portees = (texte) => {
   const sansHeures = texte.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)/g, "");
@@ -152,6 +156,16 @@ for (const nom of ["lecteur", "support"]) {
 }
 check("lecteur : le nom du projet mis en sourdine est contrôlé, celui du propriétaire reste",
   lues.lecteur.some((x) => x.modele === "/preferences/notifications" && x.texte.includes(projet)) && portees(lues.proprietaire.find((x) => x.modele === "/preferences/notifications")?.texte ?? "").length > 0);
+
+{
+  const proprietes = async (c) => ok(await c.appel("GET", `${P}/atelier/model`), "modèle").modele.objets["zone-1"].proprietes;
+  const a = await proprietes(proprio);
+  check("propriétaire : ses propriétés libres restent entières", Object.entries({ ...LIBRES, ...CONNUES }).every(([k, v]) => a[k].valeur === v), a);
+  for (const [nom, c] of [["lecteur", lecteur], ["support", support]]) {
+    const l = await proprietes(c);
+    check(`${nom} : une propriété libre est masquée avec son motif, une propriété connue reste`, Object.keys(LIBRES).every((k) => l[k].valeur === "masqué : droit d’export requis") && Object.entries(CONNUES).every(([k, v]) => l[k].valeur === v), l);
+  }
+}
 
 // --- Un projet lu depuis un autre : reprise, version nommée, variante. La copie serait au compte, hors de toute garde -------
 for (const [nom, c, attendu] of [["lecteur", lecteur, 403], ["support", support, 403], ["avecExport", avecExport, 200]]) {
@@ -180,6 +194,7 @@ await sql.query("UPDATE project_participations SET status = 'terminee', ends_on 
  */
 const PROPRES_AU_PROPRIETAIRE = [
   /\.parcelTransmission\.signature$/, // empreinte de la parcelle : elle permettrait d'en vérifier une devinée
+  /\.(proprietes\.(Easting|Northing)|commands\[\]\.params)\.unite$/, // l'unité part avec la valeur refusée d'une propriété libre
   /^\/auth\/me\//, // chacun y lit ses propres gestes : rien à comparer
   /\/members \.(voientPosition|invitations|aReattribuer)$/, /\/participants \.invitations$/, // réservés au propriétaire
 ];
@@ -270,6 +285,22 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   const a = await ouvrir(proprio, chemin), b = await ouvrir(lecteur, chemin, `lecteur-${nom}`);
   check(`lecteur, écran ${nom} : aucune erreur`, b.erreurs.length === 0 && !/Une erreur est survenue|Rechargez la page|\b(undefined|NaN|\[object Object\])\b/.test(b.texte), [b.erreurs, b.texte.slice(0, 300)]);
   check(`lecteur, écran ${nom} : rempli comme chez le propriétaire, sans position`, b.texte.length > a.texte.length * (nom === "collaboration" ? 0.3 : 0.6) /* la gestion des membres est au propriétaire */ && portees(b.texte).length === 0, [a.texte.length, b.texte.length, portees(b.texte)]);
+}
+// --- Écrire sans lire la position : le Concepteur d'une seule étude garde ce qui lui est masqué ----------------------------
+{
+  const VARIANTE_STUDIO = `/studio/studies/${studyId}/variants/${variantId}`, NOM_CALQUE = `Calque ${LAT}, ${LON}`;
+  await sql.query("INSERT INTO project_role_assignments (id, participation_id, role, scope_type, scope_id, origin) VALUES ('pra_' || gen_random_uuid(), $1, 'concepteur', 'etude', $2, 'attribution')", [participationId, studyId]);
+  const lu = async (qui) => ok(await qui.appel("GET", P + VARIANTE_STUDIO), "variante Studio");
+  const envoyer = async (qui, toolId, params) => qui.appel("POST", `${P}${VARIANTE_STUDIO}/commands`, { contractVersion: "studio-commands/1", requestId: crypto.randomUUID(), baseRevisionId: (await lu(qui)).variant.headRevisionId, commands: [{ toolId, params }] });
+  const calque = async (qui) => (await lu(qui)).revision.document.layers.find((c) => c.id === "temoin");
+  ok(await envoyer(proprio, "studio.calque.creer", { id: "temoin", name: NOM_CALQUE, visible: true, locked: false }), "calque");
+  const recu = await calque(lecteur);
+  check("Concepteur de l'étude sans export : le nom situé d'un calque lui est masqué", recu.name === "Nom non montré", recu);
+  const r = await envoyer(lecteur, "studio.calque.modifier", { ...recu, visible: false });
+  check("il masque le calque, renvoyé entier : la commande passe, la réponse reste sans position", r.status < 300 && portees(r.texte).length === 0, r.texte.slice(0, 400));
+  const garde = await calque(proprio);
+  check("le nom de l'auteur est resté, le changement est pris", garde.name === NOM_CALQUE && garde.visible === false, garde);
+  check("un nom qu'il écrit lui-même passe", (await envoyer(lecteur, "studio.calque.modifier", { ...recu, name: "Notes" })).status < 300 && (await calque(proprio)).name === "Notes", await calque(proprio));
 }
 // --- Retrait de l'export, onglet ouvert : plus rien de la position dans la page ni dans le navigateur --------------------
 {

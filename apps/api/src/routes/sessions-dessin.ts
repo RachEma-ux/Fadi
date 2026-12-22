@@ -172,6 +172,9 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
 sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
   await exigerParticipant(s.id, userId);
+  // Le dessin entier est dans la réponse : un participant qui n'a plus le droit d'export ne le lit plus.
+  const acces = await loadProjectAccess(projectId, userId);
+  if (!acces || !accessAllows(acces, "export")) throw new Refus(403, "export_requis", "Cette session montre le dessin entier : elle demande le droit d’export sur le projet.");
   const depuis = req.query["depuis"] === undefined ? null : Number(req.query["depuis"]);
   if (depuis !== null && (!Number.isInteger(depuis) || depuis < 0)) throw new Refus(422, "invalid_query", "Numéro d'opération attendu.");
   const ops = await pool.query<{ seq: number; auteur_id: string; libelle: string; delta: DeltaPlanche; annule: number | null; cree_le: Date; proposition_agent_id:string|null }>(

@@ -64,7 +64,15 @@ export function rendreCommandes<T>(commandes: T, garde: unknown, servi: unknown)
     const cites = [v["id"], ...Object.values(v)].flatMap((x) => { const o = typeof x === "string" ? objets.get(x) : undefined; return o ? [o] : []; });
     return [...new Set(cites)].reduce<unknown>((r, [g, s]) => rendreValeurs(r, g, s), profond);
   };
-  return visiter(commandes) as T;
+  return (Array.isArray(commandes) ? commandes.map((c) => visiter(proprieteRendue(c, garde, servi))) : visiter(commandes)) as T;
+}
+
+/** Une propriété n'a pas d'identifiant : elle se retrouve par l'objet qu'elle vise et par son nom. */
+function proprieteRendue(commande: unknown, garde: unknown, servi: unknown): unknown {
+  if (!estObjet(commande) || commande["toolId"] !== "studio.propriete.definir" || !estObjet(commande["params"]) || !estObjet(garde) || !estObjet(servi)) return commande;
+  const p = commande["params"], liste = garde["proprietes"], lues = servi["proprietes"];
+  const i = Array.isArray(liste) ? liste.findIndex((x: unknown) => estObjet(x) && x["cibleId"] === p["cibleId"] && x["nom"] === p["nom"]) : -1;
+  return i < 0 || !Array.isArray(liste) || !Array.isArray(lues) ? commande : { ...commande, params: rendreValeurs(p, liste[i], lues[i]) };
 }
 
 type Acces = Pick<AccessibleProject, "role" | "canExport">;

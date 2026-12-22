@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
+import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
 import { documentSansPosition, NOM_MASQUE, nomSansPosition, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
 
 // Coordonnées fictives.
@@ -65,14 +66,67 @@ describe("réponse sans la position du terrain", () => {
     expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
   });
 
-  it("les clés d'un dictionnaire sont des identifiants ; une propriété nommée par une personne ne dit pas un lieu", () => {
-    expect(sansPosition({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2", Commune: "Lieu", Latitude: "30", SiteAddress: "Lieu" } }, [])).toEqual({ objets: { "mur-1": { epaisseur: 0.2 } }, proprietes: { couleur: "blanc", Etage: "2" } });
+  it("les clés d'un dictionnaire sont des identifiants", () => {
+    expect(sansPosition({ objets: { "mur-1": { epaisseur: 0.2 } } }, [])).toEqual({ objets: { "mur-1": { epaisseur: 0.2 } } });
   });
 
-  it.each(["Latitude", "Coordonnées GPS", "commune", "Numéro de parcelle", "Réf. cadastrale", "Adresse du terrain"])("propriété « %s » écrite en deux champs : sa valeur n'est pas servie", (nom) => {
+  // Valeurs fictives ; « Teinte » n'est pas du catalogue : elle est refusée comme les autres.
+  const LIBRES = { Easting: 7.5, Northing: 222237.75, Rue: "Chemin-Fictif 12", NPA: "9999", EGRID: "CH999988887777", "Parcel number": "FICTIF-3", Ville: "Fictiville", Altitude: 432.1, Teinte: "sable" };
+  const PERMISES = { trame: "A-3", "classification:CFC": "221", "Hauteur sous plafond": 2.6, "natif:topOffsets": [3.35, 3.35], "ifc:Pset_WallCommon.FireRating": "EI 60", "ifc:Qto_WallBaseQuantities.Length": 4.2, Vu: true, Relevé: false };
+  const FORME = { champs: new Set("proprietes valeur unite provenance statut nom source cibleId type toolId params commandes id modele niveaux groupes delta apres definitions".split(" ")), dictionnaires: new Set(["niveaux", "groupes", "definitions"]) };
+  const lire = (v: unknown) => filtrer(v, [O], FORME);
+
+  it("propriétés libres d'un objet, d'un groupe, d'un composant ou d'une version : refusées par défaut, celles du catalogue et les oui ou non passent", () => {
+    const dict = (t: Record<string, unknown>) => Object.fromEntries(Object.entries(t).map(([k, valeur]) => [k, { valeur, unite: "m", provenance: "import", statut: "declaree" }]));
+    const attendu = { ...dict(PERMISES), ...Object.fromEntries(Object.keys(LIBRES).map((k) => [k, { valeur: PROPRIETE_MASQUEE, provenance: "import", statut: "declaree" }])) };
+    const proprietes = { ...dict(PERMISES), ...dict(LIBRES) };
+    expect(lire({ modele: { proprietes, groupes: { g: { proprietes } } }, delta: { apres: { proprietes }, definitions: { d: { params: { proprietes } } } } }))
+      .toEqual({ modele: { proprietes: attendu, groupes: { g: { proprietes: attendu } } }, delta: { apres: { proprietes: attendu }, definitions: { d: { params: { proprietes: attendu } } } } });
+  });
+
+  it.each(Object.entries(LIBRES))("propriété libre « %s » : même refus dans le journal, un lot Studio et un document Studio", (nom, valeur) => {
+    expect(lire({ commandes: [{ type: "propriete.definir", params: { id: "z1", nom, valeur } }, { toolId: "studio.propriete.definir", params: { cibleId: "z1", nom, valeur, unite: "m", source: "Relevé Fictiville" } }] }))
+      .toEqual({ commandes: [{ type: "propriete.definir", params: { id: "z1", nom, valeur: PROPRIETE_MASQUEE } }, { toolId: "studio.propriete.definir", params: { cibleId: "z1", nom, valeur: PROPRIETE_MASQUEE, source: PROPRIETE_MASQUEE } }] });
+    expect(lire({ proprietes: [{ cibleId: "z1", nom, valeur, unite: "m" }, { cibleId: "z1", nom }] })).toEqual({ proprietes: [{ cibleId: "z1", nom, valeur: PROPRIETE_MASQUEE }, { cibleId: "z1", nom }] });
+  });
+
+  it("un nom du catalogue ne sert pas à passer une coordonnée, ni un nom de propriété à porter un numéro", () => {
+    expect(lire({ proprietes: { trame: { valeur: "111131.25" }, "natif:height": { valeur: 111140 }, "Hauteur sous plafond": { valeur: "Fictiville" }, "classification:Fictiville": { valeur: "9041" }, "Borne 9041": { valeur: true } } }))
+      .toEqual({ proprietes: { trame: { valeur: POSITION_MASQUEE }, "natif:height": { valeur: null }, "Hauteur sous plafond": { valeur: PROPRIETE_MASQUEE }, "classification:Fictiville": { valeur: PROPRIETE_MASQUEE } } });
+  });
+
+  it("un classement dans un système inconnu suit la même règle", () => {
+    const champs = new Set("params systeme code id".split(" ")), classer = (systeme: string, code: string) => ({ params: { id: "z1", systeme, code } });
+    expect(filtrer([classer("EGRID", "9041"), classer("CFC", "221")], [], { champs })).toEqual([classer("EGRID", PROPRIETE_MASQUEE), classer("CFC", "221")]);
+  });
+
+  it("répartition libre d'un programme : les seules familles d'espaces connues", () => {
+    expect(filtrer({ custom: { technique: 12, Easting: 111131.25, circulation: "Fictiville" } }, [], { champs: new Set(["custom"]), dictionnaires: new Set(["custom"]) })).toEqual({ custom: { technique: 12 } });
+  });
+
+  it("un seul axe suffit à situer : il est masqué quelle que soit sa clé, un montant ou une surface de même ordre reste", () => {
+    const champs = new Set("largeur texte montant surface value unit sizeBytes".split(" "));
+    const lu = (v: unknown) => filtrer(v, [O], { champs });
+    expect(lu({ largeur: 111140.5, texte: "Axe relevé à 222 240,10", montant: 111140, sizeBytes: 111140, surface: { value: 111140, unit: "DH" } }))
+      .toEqual({ largeur: null, texte: POSITION_MASQUEE, montant: 111140, sizeBytes: 111140, surface: { value: 111140, unit: "DH" } });
+    expect(lu({ largeur: 12.5, texte: "Coût 111 140 DH, lot 12" })).toEqual({ largeur: 12.5, texte: "Coût 111 140 DH, lot 12" });
+  });
+
+  it("un couple en degrés proche du terrain n'est pas servi sous une clé ordinaire ; un point du dessin reste", () => {
+    const connues = [O, [-20.1234567, 30.7654321]] as const, champs = new Set("center points x y camera target texte".split(" "));
+    expect(filtrer({ center: [-20.1234, 30.7654], points: [{ x: 30.7654, y: -20.1234 }, { x: 4.5, y: 3 }], camera: { target: [-20.12, 30.76, 0] }, texte: "vers 30.76543" }, connues, { champs }))
+      .toEqual({ center: null, points: [{ x: null, y: null }, { x: 4.5, y: 3 }], camera: { target: null }, texte: POSITION_MASQUEE });
+  });
+
+  it("un document composé ne garde ni lien vers une carte, ni tuile, ni service cartographique", () => {
+    const lu = documentSansPosition('<svg><a href="https://www.openstreetmap.org/#map=18/30.7654/-20.1234"><text>Séjour</text></a><image xlink:href="//carte.example.test/18/123456/654321.png"/><a href="https://example.test/aide">Aide</a></svg>');
+    expect(lu).toBe('<svg><a href="#"><text>Séjour</text></a><image xlink:href="#"/><a href="https://example.test/aide">Aide</a></svg>');
+  });
+
+  it.each(["Latitude", "Easting", "Rue", "NPA", "EGRID", "Ville", "Parcel number", "parcelID", "code_postal", "X MN95", "Est", "Coordonnées GPS", "commune", "Numéro de parcelle", "Réf. cadastrale", "Adresse du terrain"])("propriété « %s » écrite en deux champs : sa valeur n'est pas servie", (nom) => {
     expect(sansPosition([{ nom, valeur: 30.7654321 }, { label: nom, value: "Lieu-Fictif" }], [])).toEqual([{ nom, valeur: null }, { label: nom, value: POSITION_MASQUEE }]);
   });
-  it.each(["Largeur", "Surface de la parcelle", "Plateau", "Longueur", "Matériau", "Altitude du plancher"])("propriété « %s » : sa valeur reste", (nom) => {
+  it.each(["Largeur", "Façade nord", "Surface de la parcelle", "Plateau", "Longueur", "Matériau", "Altitude du plancher"])("propriété « %s » : sa valeur reste", (nom) => {
     expect(sansPosition({ nom, valeur: 12.5 }, [])).toEqual({ nom, valeur: 12.5 });
   });
 

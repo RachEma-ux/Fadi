@@ -184,6 +184,7 @@ check("aucune position ni nom privé dans ce que le membre reçoit", fuites().le
 
 const sonLu = Buffer.from(pres?.sons["0"]?.donnees.split(",")[1] ?? "", "base64");
 check("membre : le son arrive sans son étiquette, le son illisible n'arrive pas", sonLu.length === 844 && !sonLu.includes(Buffer.from("Secret", "utf16le")) && Object.keys(pres.sons).length === 1, [sonLu.length, Object.keys(pres?.sons ?? {})]);
+check("une présentation à publier de nouveau s'ouvre toujours par son lien", (await proprio.appel("GET", `/presentation/api/${jetonAncien}`)).status === 200);
 check("auteur : le son laissé de côté lui est nommé", JSON.stringify((await proprio.appel("GET", `${C}/${iPres}/apercu`)).body.sonsRetires) === '["vent-inconnu.wav"]');
 
 // Un nom changé après avoir montré est contrôlé à la lecture : le membre ne reçoit ni le nom, ni la donnée.
@@ -223,6 +224,16 @@ check("position ajoutée après avoir montré : lecture refusée avec un motif c
   await page.context().close();
 }
 ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version, modele: modele() }), 200, "Planche rétablie");
+// Terrain chargé puis éclaté : ses cotes sont celles du relief, elles partent avec lui ; une cote posée à la main reste.
+{
+  const m = modele(), niveau = (id, x, plus) => ({ id, genre: "niveau", point: { x, y: 1.5, z: 3.375 }, position: { x, y: 2.5, z: 3.375 }, reference: "projet", ...plus });
+  m.annotations.cotes = Object.fromEntries([...[0, 1, 2, 3].map((i) => niveau(`c${i}`, 77.125 + i, { altitudeZero: 40 })), niveau("main", 2.25, {})].map((c) => [c.id, c]));
+  const ranger = async (x, quoi) => ok(await proprio.appel("PUT", `/sandbox/planches/${PL}`, { nom: NOM, versionBase: (await proprio.appel("GET", `/sandbox/planches/${PL}`)).body.version, modele: x }), 200, quoi);
+  await ranger(m, "Planche au terrain éclaté");
+  const l = await lire(`${C}/${iPl}/planche`);
+  check("terrain éclaté : ses cotes n'arrivent pas chez le membre, celle posée à la main reste", l.status === 200 && JSON.stringify(Object.keys(l.body.modele.annotations.cotes)) === '["main"]' && !l.texte.includes("77.125"), l.texte.slice(0, 600));
+  await ranger(modele(), "Planche rétablie");
+}
 for (const x of [iPlx, iCarteP, iAnc]) ok(await proprio.appel("DELETE", `${C}/${x}`), 204, "détacher");
 
 // --- Interface du membre ----------------------------------------------------------------------------------------------

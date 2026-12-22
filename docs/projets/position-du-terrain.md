@@ -13,6 +13,10 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
   devient son type et sa date. Un nom qui contient des coordonnées devient « Nom non montré », comme tout nom de zone
   d'étude, dont la surface reste lue.
 - **Ce qui reste** : la forme du terrain, ses côtés et ses surfaces, en repère local ; le projet, les plans et les études.
+- **Une propriété libre est refusée par défaut.** Son nom est saisi, ou lu dans un fichier CSV ou IFC : il peut être
+  quelconque. Sans l'export, sa valeur devient « masqué : droit d’export requis », de même dans le modèle, ses niveaux, ses
+  versions, son journal et Studio. Passent un oui ou un non, et les propriétés que l'application connaît, nommées dans
+  `apps/api/src/lib/position-proprietes.ts` ; une propriété nouvelle de l'application s'y ajoute.
 - **Le serveur retire, l'écran l'écrit.** Chaque écran concerné dit « Position non montrée par le propriétaire ».
 - **Refus par défaut.** Un compte sans export ne reçoit que les réponses et les champs déclarés dans
   `apps/api/src/lib/position-formes.ts`. Un champ non déclaré est retiré ; une route ou un format non déclarés sont refusés

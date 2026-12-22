@@ -13285,6 +13285,7 @@
 "Rendre ce fil lisible par les lecteurs du projet": "Make this thread readable by the project's readers",
 "L’audience n’a pas pu être modifiée.": "The audience could not be changed.",
 "Position non montrée par le propriétaire.": "Position not shown by the owner.",
+"masqué : droit d’export requis": "hidden: export permission required",
 "Position non montrée par le propriétaire. (estimé)": "Position not shown by the owner. (estimated)",
 "Position non montrée par le propriétaire. Parcelle {0} m².": "Position not shown by the owner. Parcel {0} m².",
 "Non montrée": "Not shown",

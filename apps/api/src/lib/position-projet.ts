@@ -12,11 +12,13 @@
  */
 import type { NextFunction, Request, Response } from "express";
 import type { QueryResultRow } from "pg";
-import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite } from "@parcours/domain-model";
+import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS } from "@parcours/domain-model";
 import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
+import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
 import { requeteDeProjet } from "./requete-projet.js";
+import { toWgs84 } from "./site-context.js";
 
 export type Origine = readonly [number, number];
 type Json = Record<string, unknown>;
@@ -31,13 +33,14 @@ const PORTEE = 20_000;
 /** Champs retirés dont l'écran attend un texte, vide dans ce cas ; les autres valent `null`. */
 const VIDEES = new Set(["parcelNumber", "commune", "sourceFile", "sourceFilename"]);
 const SYSTEMES = new Set(["crs", "sourceCrs"]);
-/** Dictionnaires dont les clés sont nommées par une personne ou par un fichier lu, jamais des identifiants. */
-const CLES_NOMMEES = new Set(["proprietes", "custom"]);
-const CLE_SITUEE = /lat|lon|lng|gps|coord|adress|address|commune|cadast|parcel|g[eé]o|epsg|crs|lieu|ville|city|quartier|region|pays|country|site/i;
-
-/** Propriété écrite en deux champs, son nom puis sa valeur : la valeur suit ce que le nom annonce. */
-const NOM_SITUE = /(?<!\p{L})(lat|latitude|lon|lng|longitude|gps|wgs ?84|coord\p{L}*|adresses?|address|commune|cadast\p{L}*|epsg|crs|titre foncier|(?:num[eé]ro|n°|r[eé]f\p{L}*)\s*(?:de|du|la|cadastr\p{L}*|\s)*parcelle)(?!\p{L})/iu;
-const PORTE_NOM = ["nom", "name", "cle", "label", "libelle"], PORTE_VALEUR = ["valeur", "value"];
+/** Valeur d'un couple « nom, valeur » : elle suit ce que le nom annonce. */
+const PORTE_NOM = ["nom", "name", "cle", "label", "libelle"], PORTE_VALEUR = ["valeur", "value", "valeurs", "values", "nominalValue", "texte", "text", "description"];
+/** Commande qui déclare une propriété libre, dans l'Atelier comme dans Studio. */
+const DECLARE_PROPRIETE = /(?:^|\.)propriete\.definir$/;
+/** Clés dont le nombre est un poids de fichier ou un montant, jamais une coordonnée. */
+const QUANTITES = /size|bytes|octets|taille|amount|montant|cout|cost|prix|price|budget|total/i;
+const UNITE_DE_QUANTITE = /^(?:m[²³23]|ha|kg|t|l|k?Wh?|DHS?|MAD|€|EUR|CHF|\$|%)(?!\p{L})/iu;
+const GEOGRAPHIQUE = 0.02;
 
 /** Morceau de texte où un nom de fichier peut tenir, puis ce morceau jusqu'à sa dernière extension géographique. */
 const MORCEAU = /[^\\/:*?"<>|\n]+/g;
@@ -53,14 +56,32 @@ const jour = (v: unknown): string | null => {
 const SYSTEME_SEUL = /(?<!\d\s{0,2})\b(NGF|NGM|EGM|Lambert|Merchich|UTM)\b(?!\D{0,4}\d{2})/gi;
 const situe = (t: string): boolean => /[\d:.+]/.test(t) && texteSitue(t.replace(SYSTEME_SEUL, ""));
 
+/** Origine en degrés, rangée à la suite des origines projetées. */
+const enDegres = ([a, b]: Origine): boolean => Math.abs(a) <= 180 && Math.abs(b) <= 90;
+/** Un seul axe suffit à situer : ce nombre est-il à portée de l'un des deux axes d'une origine connue du projet ? */
+const demiCoordonnee = (n: number, connues: readonly Origine[]): boolean =>
+  connues.some((o) => o.some((axe) => Math.abs(axe) > 2 * PORTEE && Math.abs(Math.abs(n) - Math.abs(axe)) < PORTEE));
+/** Couple en degrés proche du terrain, dans un ordre ou dans l'autre. */
+const enDegresProches = (x: number, y: number, connues: readonly Origine[]): boolean => connues.some((o) => enDegres(o)
+  && [[x, y], [y, x]].some(([a, b]) => Math.abs(a! - o[0]) < GEOGRAPHIQUE && Math.abs(b! - o[1]) < GEOGRAPHIQUE));
+/** Nombre à six ou sept chiffres, seul ou par milliers, ou nombre à quatre décimales au moins. Un prix ou une surface n'en est pas. */
+const NOMBRE_ECRIT = /(?<![\w.,-])[-−+]?(\d{1,3}(?:[ '’\u00a0\u202f]\d{3}){1,2}|\d{1,3}(?=[.,]\d{4})|\d{5,7})([.,]\d+)?(?![\w-])(?!\s*(?:m[²³23]|ha\b|kg\b|DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|%))/gi;
+function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
+  if (!connues.length || !/\d{3}/.test(t)) return false;
+  return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
+    const n = Number(m[1]!.replace(/\D/g, "") + (m[2] ?? "").replace(",", "."));
+    return demiCoordonnee(n, connues) || ((m[2]?.length ?? 0) > 4 && connues.some((o) => enDegres(o) && o.some((axe) => Math.abs(n - Math.abs(axe)) < GEOGRAPHIQUE)));
+  });
+}
+
 /** « (estimé) » qualifie une valeur, il ne dit rien du lieu : il reste à côté d'un texte masqué. Ni « non estimé », ni « surestimé ». */
 const ESTIME = /(?<!\p{L})(?<!(?:non|pas|encore|jamais|plus|ni|sous)[\s-]+)estimée?s?(?!\p{L})/iu;
 const masqueDe = (t: string, masque: string): string => ((masque === NOM_MASQUE || masque === POSITION_MASQUEE) && ESTIME.test(t) ? `${masque} (estimé)` : masque);
 
 /** Un nom de fichier géographique dit souvent où est le terrain : il devient son type et sa date. */
-function texteSansPosition(t: string, date: string | null, masque = POSITION_MASQUEE): string {
+function texteSansPosition(t: string, date: string | null, masque = POSITION_MASQUEE, connues: readonly Origine[] = []): string {
   // Un nom de fichier dérivé d'un nom de projet remplace les espaces et les virgules par des traits.
-  if (situe(t) || (t.includes("_") && situe(t.replace(/_+/g, ", ")))) return masqueDe(t, masque);
+  if (situe(t) || (t.includes("_") && situe(t.replace(/_+/g, ", "))) || porteUneCoordonnee(t, connues)) return masqueDe(t, masque);
   return t.replace(MORCEAU, (m) => m.replace(FICHIER_GEOGRAPHIQUE, (_nom, type: string) => `Fichier ${type.toUpperCase()}${date ? ` du ${date}` : ""}`));
 }
 
@@ -70,13 +91,17 @@ export const nomSansPosition = (nom: string): string => texteSansPosition(nom, n
 /** Au-delà, une suite de caractères sans espace est un fichier encodé : sa position éventuelle ne se lit pas. */
 const ENCODE_MAX = 2_000;
 /** Image ou texte composé (SVG, HTML) : ses textes suivent la règle des noms, ses images perdent leurs métadonnées. */
-export function documentSansPosition(t: string): string {
+export function documentSansPosition(t: string, connues: readonly Origine[] = []): string {
+  const texte = (x: string) => texteSansPosition(x, null, NOM_MASQUE, connues);
   return t
     .replace(/<metadata\b[\s\S]*?<\/metadata\s*>|<!--[\s\S]*?-->/gi, "")
     .replace(/data:[\w.+-]+\/[\w.+-]+[^"'()\s<>]*/g, (d) => imageSansMetadonnees(d) ?? "data:,")
-    .replace(/>([^<>]+)</g, (_t, texte: string) => `>${texteSansPosition(texte, null, NOM_MASQUE)}<`)
-    .replace(/\b(aria-label|title|alt|desc|data-[\w-]+)=(["'])(.*?)\2/g, (_t, nom: string, g: string, texte: string) => `${nom}=${g}${texteSansPosition(texte, null, NOM_MASQUE)}${g}`);
+    // Une tuile de carte dit où elle est par son adresse, comme un lien vers une carte.
+    .replace(/(?:https?:)?\/\/[^"'()\s<>]+/gi, (u) => (TUILE.test(u) || situe(u.replace(/%2C/gi, ",")) ? "#" : u))
+    .replace(/>([^<>]+)</g, (_t, x: string) => `>${texte(x)}<`)
+    .replace(/\b(aria-label|title|alt|desc|data-[\w-]+)=(["'])(.*?)\2/g, (_t, nom: string, g: string, x: string) => `${nom}=${g}${texte(x)}${g}`);
 }
+const TUILE = /\/\d{1,2}\/\d+\/\d+(?:@\dx)?(?:\.\w+)?(?:[?#]|$)|[?&](?:bbox|center|centre|ll|q|x|y|z|tilematrix)=/i;
 
 /**
  * Copie de `corps` réduite aux champs déclarés, sans la position. `origines` : origines connues du projet, la première
@@ -91,23 +116,40 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
   const projete = (x: number, y: number) => Math.min(Math.abs(x), Math.abs(y)) > PORTEE;
   const nombre = (v: unknown): number => (typeof v === "string" && /^\s*[-−+]?\d+(?:[.,]\d+)?\s*$/.test(v) ? Number(v.replace("−", "-").replace(",", ".")) : estNombre(v) ? v : NaN);
 
+  /** Propriété déjà relue (`copie`), sans sa valeur si son nom n'est pas de ceux que l'application connaît. */
+  const propriete = (nom: unknown, v: Json, copie: Json): Json => {
+    if (typeof v["source"] === "string" && v["source"] && "source" in copie) copie["source"] = PROPRIETE_MASQUEE;
+    if (proprieteServie(nom, v["valeur"])) return copie;
+    const { unite: _unite, ...reste } = copie;
+    return { ...reste, valeur: PROPRIETE_MASQUEE };
+  };
+  /** Dictionnaire de propriétés : `{ nom: { valeur, unite, provenance } }`, ou `{ nom: valeur }`. */
+  const proprietes = (v: Json, connues: readonly Origine[], date: string | null): Json => Object.fromEntries(Object.entries(v).flatMap(([nom, x]) => {
+    if (situe(nom) || !nomDePropriete(nom)) return [];
+    if (estObjet(x)) return [[nom, propriete(nom, x, visiter(x, connues, "valeur", date) as Json)]];
+    // Compte tenu par l'application sous le même mot (« proprietes: { exported: 3 } »).
+    if (permis(nom) && Number.isInteger(x)) return [[nom, visiter(x, connues, nom, date)]];
+    return [[nom, proprieteServie(nom, x) ? visiter(x, connues, "valeur", date) : PROPRIETE_MASQUEE]];
+  }));
+
   const visiter = (v: unknown, connues: readonly Origine[], cle: string, date: string | null): unknown => {
     if (typeof v === "string") {
       if (v.startsWith("data:")) return imageSansMetadonnees(v);
-      if (v.includes("</")) return documentSansPosition(v);
+      if (v.includes("</")) return documentSansPosition(v, connues);
       if (v.length > ENCODE_MAX && !/\s/.test(v)) return null;
-      return texteSansPosition(v, date, NOMS.has(cle) ? NOM_MASQUE : POSITION_MASQUEE);
+      return texteSansPosition(v, date, NOMS.has(cle) ? NOM_MASQUE : POSITION_MASQUEE, connues);
     }
+    if (estNombre(v)) return !QUANTITES.test(cle) && demiCoordonnee(v, connues) ? null : v;
     if (Array.isArray(v)) {
       if ((v.length === 2 || v.length === 3) && v.every(estNombre)) {
         const o = proche(v[0]!, v[1]!, connues);
         if (o) return [v[0]! - o[0], v[1]! - o[1], ...v.slice(2)];
-        if (projete(v[0]!, v[1]!)) return null;
+        if (projete(v[0]!, v[1]!) || enDegresProches(v[0]!, v[1]!, connues)) return null;
       } else if (v.length > 3 && v.length % 2 === 0 && v.every(estNombre)) {
         // Suite plate `[x1, y1, x2, y2…]` ou emprise `[minx, miny, maxx, maxy]`.
         const o = proche(v[0]!, v[1]!, connues);
         if (o) return v.map((n, i) => n - o[i % 2]!);
-        if (projete(v[0]!, v[1]!)) return null;
+        if (projete(v[0]!, v[1]!) || enDegresProches(v[0]!, v[1]!, connues)) return null;
       }
       return v.map((x) => visiter(x, connues, cle, date));
     }
@@ -120,24 +162,36 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     const origine = v["origineLocale"];
     const ici = estObjet(origine) && estNombre(origine["x"]) && estNombre(origine["y"]) ? [[origine["x"], origine["y"]] as const, ...connues] : connues;
     const ajout = jour(v["addedAt"] ?? v["createdAt"] ?? v["at"]) ?? date;
+    if (cle === "proprietes" && !("nom" in v)) return proprietes(v, connues, date);
+    // Répartition d'un programme : ses parts, par famille d'espaces connue.
+    if (cle === "custom") return Object.fromEntries(Object.entries(v).filter(([k, x]) => k in PROGRAMME_BUCKET_LABELS && estNombre(x)));
     const libre = dictionnaires.has(cle), copie: Json = {};
+    const quantite = [v["unit"], v["unite"], v["devise"]].some((u) => typeof u === "string" && UNITE_DE_QUANTITE.test(u));
     for (const [k, x] of Object.entries(v)) {
       if (RETIRES.has(k)) copie[k] = VIDEES.has(k) ? "" : null;
       else if (SYSTEMES.has(k)) copie[k] = typeof x === "string" && x ? REPERE_LOCAL : null;
-      else if (permis(k) || (libre && !situe(k) && !(CLES_NOMMEES.has(cle) && CLE_SITUEE.test(k)))) copie[k] = visiter(x, ici, k, ajout);
+      else if (permis(k) || (libre && !situe(k))) copie[k] = quantite && estNombre(x) ? x : visiter(x, ici, k, ajout);
     }
     // Un point dit cadastral est toujours ramené au repère local, même sans origine connue.
     const x = nombre(v["x"]), y = nombre(v["y"]);
     if (Number.isFinite(x) && Number.isFinite(y)) {
       const o = proche(x, y, ici) ?? (v["frame"] === "cadastral" ? ici[0] ?? [x, y] as const : undefined);
       if (o) Object.assign(copie, { x: x - o[0], y: y - o[1] });
-      else if (projete(x, y)) Object.assign(copie, { x: null, y: null });
+      else if (projete(x, y) || enDegresProches(x, y, ici)) Object.assign(copie, { x: null, y: null });
     }
-    if (PORTE_NOM.some((k) => typeof v[k] === "string" && NOM_SITUE.test(v[k] as string))) for (const k of PORTE_VALEUR) if (k in copie) copie[k] = typeof v[k] === "string" ? POSITION_MASQUEE : null;
+    // Une propriété libre se reconnaît à sa commande, à l'objet qu'elle vise, ou à sa provenance.
+    if (DECLARE_PROPRIETE.test(String(v["type"] ?? v["toolId"] ?? "")) && estObjet(copie["params"])) copie["params"] = propriete(objet(v["params"])["nom"], objet(v["params"]), copie["params"]);
+    if (typeof v["nom"] === "string" && "valeur" in v && (cle === "proprietes" || "cibleId" in v || "provenance" in v)) return propriete(v["nom"], v, copie);
+    // Classer un objet dans un système saisi librement revient à le nommer : son code suit la règle des propriétés.
+    if (typeof v["systeme"] === "string" && "code" in v && !proprieteServie(`classification:${v["systeme"]}`, v["code"])) for (const k of ["code", "libelle"]) if (typeof copie[k] === "string") copie[k] = PROPRIETE_MASQUEE;
+    const annonce = [...PORTE_NOM.map((k) => v[k]), objet(v["metrique"])["nom"]];
+    if (annonce.some((n) => typeof n === "string" && nomSitue(n))) for (const k of PORTE_VALEUR) if (k in copie && !PORTE_NOM.includes(k)) copie[k] = typeof v[k] === "string" ? POSITION_MASQUEE : null;
     if ("geo" in v) copie["geo"] = estObjet(v["geo"]) && "center" in v["geo"] ? { points: null, center: null, source: POSITION_MASQUEE, hypothesis: true } : null;
     if (estObjet(v["elevation"])) copie["elevation"] = null;
     // Données du site déclarées : la source et la note sont des phrases libres.
     if ("approachStatus" in v && "note" in v) Object.assign(copie, { source: "", note: "" });
+    // Empreinte de la parcelle transmise : elle permettrait d'en vérifier une devinée.
+    if (cle === "transmission" && "signature" in copie) copie["signature"] = null;
     if (cle === "setback") copie["rule"] = "";
     // Une parcelle porte souvent son numéro dans son nom, et une pièce du site son lieu.
     if ("parcelNumber" in v && "boundaryCount" in v) copie["name"] = "Parcelle";
@@ -152,13 +206,14 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
 }
 const objet = (v: unknown): Json => (estObjet(v) ? v : {});
 
-interface Lecture extends QueryResultRow { voit: boolean; origine: { x: unknown; y: unknown } | null; bornes: { x: unknown; y: unknown }[] }
+interface Borne { x: unknown; y: unknown; crs?: unknown }
+interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[] }
 
 /** Droit du compte et repères du projet ; `null` : projet inconnu, la route répond. */
 async function lire(projet: string, compte: string): Promise<{ voit: boolean; origines: Origine[] } | null> {
   const r = await pool.query<Lecture>(
-    `SELECT p.owner_id = $2 OR coalesce(a.role = 'editeur' OR a.can_export, false) AS voit, s.parcelle -> 'origineLocale' AS origine,
-            ARRAY(SELECT pa.data -> 'points' -> 0 FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
+    `SELECT p.owner_id = $2 OR coalesce(a.role = 'editeur' OR a.can_export, false) AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs,
+            ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
        FROM projects p
        LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $2
        LEFT JOIN atelier_site s ON s.project_id = p.id
@@ -169,7 +224,12 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
     const x = Number(String(q?.x ?? "").replace(",", ".")), y = Number(String(q?.y ?? "").replace(",", "."));
     return q && Number.isFinite(x) && Number.isFinite(y) ? [[x, y] as const] : [];
   });
-  return { voit: l.voit, origines };
+  // Les mêmes, en degrés, à la suite : une carte ou un point de repérage peut les porter sous une clé ordinaire.
+  const degres = [l.origine && { ...l.origine, crs: l.crs }, ...l.bornes].flatMap((q) => {
+    const p = q && typeof q.crs === "string" ? toWgs84(q.crs, [Number(String(q.x).replace(",", ".")), Number(String(q.y).replace(",", "."))]) : null;
+    return p ? [[p[0], p[1]] as const] : [];
+  });
+  return { voit: l.voit, origines: [...origines, ...degres] };
 }
 
 /** Repères du projet tels que la garde les emploie : une même réponse, relue ici, rend la même copie. */
@@ -193,7 +253,7 @@ const TEXTES_COMPOSES = /^(image\/svg\+xml|text\/html|text\/csv)\b/i;
  * Remplace les envois d'une réponse par ceux que la route déclarée permet. `json` rend le corps à servir, ou `undefined`
  * si la route n'est pas déclarée ; `document` classe tout autre envoi (absent : refusé).
  */
-function garderEnvois(res: Response, document: Document | undefined, json: ((corps: unknown) => unknown) | null): void {
+function garderEnvois(res: Response, document: Document | undefined, json: ((corps: unknown) => unknown) | null, connues: readonly Origine[] = []): void {
   const origine = { json: res.json.bind(res), send: res.send.bind(res), write: res.write.bind(res), end: res.end.bind(res), writeHead: res.writeHead.bind(res) };
   let relu = false;
   const tel = () => relu || res.locals["exportAccorde"] === true || document === "copie" || document === "partage";
@@ -236,7 +296,7 @@ function garderEnvois(res: Response, document: Document | undefined, json: ((cor
     }
     const type = String(res.getHeader("Content-Type") ?? "");
     if (document !== "compose" || !TEXTES_COMPOSES.test(type)) return refuser(document ? REFUS_FORMAT : REFUS_ROUTE);
-    const lu = octets.toString("utf8"), net = /csv/i.test(type) ? lu.replace(/[^;\t\r\n"]+/g, (c) => texteSansPosition(c, null)) : documentSansPosition(lu);
+    const lu = octets.toString("utf8"), net = /csv/i.test(type) ? lu.replace(/[^;\t\r\n"]+/g, (c) => texteSansPosition(c, null, POSITION_MASQUEE, connues)) : documentSansPosition(lu, connues);
     if (net !== lu) res.removeHeader("X-Content-SHA256");
     return servir(net);
   };
@@ -278,7 +338,7 @@ export async function positionReservee(req: Request, res: Response, next: NextFu
   if (acces && !acces.voit) {
     res.locals["positionMasquee"] = true;
     const route = routeDeclaree(req.method, cheminDe(req));
-    garderEnvois(res, route?.document, route && !route.forme.refuse ? (corps) => sansPosition(corps, acces.origines, route.forme) : null);
+    garderEnvois(res, route?.document, route && !route.forme.refuse ? (corps) => sansPosition(corps, acces.origines, route.forme) : null, acces.origines);
   }
   if (compte && projet) requeteDeProjet.run({ projet, compte }, () => next());
   else next();

@@ -71,6 +71,11 @@ describe("copie d'une Planche sans position", () => {
     expect(r.ok && r.modele.annotations?.cotes).toEqual({});
   });
 
+  it.each(["CH999988887777", "EGRID CH 999988887777", "28RCS1234512345", "28R CS 12345 12345", "///fictif.mer.vague", "geohash eyk0k5q3", "x 111111.25", "30d45m55sN 20d07m24sW"])(
+    "reconnaît l'identifiant de lieu « %s »", (t) => expect(texteSitue(t)).toBe(true));
+  it.each(["CHF 999988", "CH-2026-0118", "Béton C30/37 XC4", "12BA13", "Mur 3D 20 cm", "../../../plan.pdf", "x 12.5", "2d 3 modules"])(
+    "laisse « %s »", (t) => expect(texteSitue(t)).toBe(false));
+
   it("les cotes lues sur le terrain partent avec lui, éclaté, regroupé, copié ou effacé, même posées par une version ancienne", () => {
     const e = { latitude: 10, longitude: 20, altitude: 40, nord: 0, lieu: "Fictif" };
     const plan = planTerrainSite(e, { largeur: 20, profondeur: 20, pas: 5, produit: "MNT" });

@@ -190,6 +190,10 @@ const LIAISON = String.raw`\)?[\s,;:/|–—-]*(?:(?:et|and)\s+)?`;
 const COORDONNEES: readonly RegExp[] = [
   new RegExp(String.raw`${GRAND}[EO]\b${LIAISON}${GRAND}[NS]\b|${GRAND}[NS]\b${LIAISON}${GRAND}[EOW]\b`),
   new RegExp(String.raw`\b(?:easting|northing)\b\s*(?:\(m\)\s*)?[:=]?\s*${GRAND}`, "i"),
+  new RegExp(String.raw`(?<![\p{L}\d])[xyen]\s+(?:\d{6,7}|\d{3}[ '’]\d{3})${DECIMALES}${PAS_UNE_QUANTITE}`, "u"),
+  // Identifiants qui désignent un lieu à eux seuls : parcelle suisse, carroyage militaire, trois mots, geohash.
+  /\bCH ?\d{12}\b/, /\b\d{1,2}[C-HJ-NP-X] ?[A-HJ-NP-Z]{2} ?(?:(?:\d{2}){2,5}|\d{2,5} \d{2,5})\b/, /\/\/\/\p{L}+\.\p{L}+\.\p{L}+/u, /\bgeohash\b/i,
+  /\d{1,3}\s*d\s*\d{1,2}\s*m\s*(?:\d{1,2}(?:[.,]\d+)?\s*s\s*)?[NSEOW]\b/i,
   /\bEPSG\b/i,
   /\b(NGF|NGM|EGM ?\d*|WGS ?84|Lambert|Merchich|UTM)\b/i,
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../db/client.js", () => ({ db: {}, pool: { query: vi.fn() } }));
 import { FORMES } from "./position-formes.js";
 import { NOM_MASQUE, sansPosition } from "./position-projet.js";
+import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
 import { rendreCommandes, rendreValeurs } from "./position-valeurs.js";
 
 const BORNE = "Borne X 111111.25 Y 222222.75", FICHIER = "Villa du lieu.kml";
@@ -47,5 +48,13 @@ describe("un membre sans la position écrit dans Studio", () => {
     expect(rendreValeurs(["Sous-sol", NOM_MASQUE, "Toit"], garde, servi)).toEqual(["Sous-sol", BORNE, "Toit"]);
     expect(rendreValeurs(["Toit", NOM_MASQUE], garde, servi)).toEqual(["Toit", BORNE]);
     expect(rendreValeurs(NOM_MASQUE, BORNE, NOM_MASQUE)).toBe(BORNE);
+  });
+
+  it("une propriété dont la valeur est refusée garde la sienne, avec son unité et sa source", () => {
+    const propriete = { cibleId: "s2", nom: "Teinte", valeur: 7.5, unite: "m", source: "Fiche" }, garde = { proprietes: [propriete] };
+    const servi = sansPosition(garde, [], { champs: new Set("proprietes cibleId nom valeur unite source".split(" ")) });
+    const definir = (params: object) => (rendreCommandes([{ toolId: "studio.propriete.definir", params }], garde, servi) as { params: object }[])[0]!.params;
+    expect(definir({ cibleId: "s2", nom: "Teinte", valeur: PROPRIETE_MASQUEE, source: PROPRIETE_MASQUEE })).toEqual(propriete);
+    expect(definir({ cibleId: "s2", nom: "Teinte", valeur: 9, unite: "m", source: "Relevé" })).toEqual({ cibleId: "s2", nom: "Teinte", valeur: 9, unite: "m", source: "Relevé" });
   });
 });
