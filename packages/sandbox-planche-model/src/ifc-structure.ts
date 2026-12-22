@@ -1014,14 +1014,17 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const l: string[] = [];
   let n = 0;
   const racines = new Set<string>();
-  // `aFixer` : pan de toiture importé, dont l'identité définitive est arrêtée (et inscrite) après toutes les autres racines.
-  const e = (t: string, aFixer = false): number => {
+  // Garde immédiate des GlobalId : seuls les IfcRoot en portent (même registre que le lecteur).
+  // Un pan de toiture lu est différé : sa réallocation (collision avec le site, une relation…) passe avant la garde,
+  // qui le contrôle ensuite avec son identité définitive.
+  const reserver = (gid: string) => {
+    if (racines.has(gid)) throw new Error("GlobalId IFC dupliqué : " + gid);
+    racines.add(gid);
+  };
+  const e = (t: string, differe = false): number => {
     // Toutes les racines émises ont en tête GlobalId et OwnerHistory.
-    const gid = /^IFC[A-Z0-9]+\('([0-9A-Za-z_$]{22})',(?:#\d+|\$),/.exec(t)?.[1];
-    if (gid && !aFixer && !/^IFC(PROPERTYSINGLEVALUE|QUANTITY[A-Z]+|MATERIAL[A-Z]*|CLASSIFICATION[A-Z]*|PERSON|ORGANIZATION|PROJECTEDCRS)\(/.test(t)) {
-      if (racines.has(gid)) throw new Error("GlobalId IFC dupliqué : " + gid);
-      racines.add(gid);
-    }
+    const racine = /^(IFC[A-Z0-9]+)\('([0-9A-Za-z_$]{22})',(?:#\d+|\$),/.exec(t);
+    if (racine && !differe && estIfcRoot(racine[1]!)) reserver(racine[2]!);
     n++;
     l.push(`#${n}=${t};`);
     return n;
@@ -1197,9 +1200,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       const roof = classe === "IfcSlab" && toitures.typesRoof.has(mesh.id) && guid === occ?.ifc?.globalId;
       return `${classe.toUpperCase()}('${guid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${roof ? ",.ROOF." : fin})`;
     };
-    const pan = toitures.pansLus.has(mesh.id);
-    const produit = e(ligne(gid), pan);
-    if (pan) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
+    const produit = e(ligne(gid), toitures.pansLus.has(mesh.id));
+    if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
     if (occ) produits.set(mesh.id, produit);
     const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
@@ -1393,7 +1395,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
         toitures.pertes.push({ pan: original, toit: null, motif: "identite-pan-renouvelee" });
       }
       reserves.add(globalIds[pan.index]!);
-      racines.add(globalIds[pan.index]!);
+      reserver(globalIds[pan.index]!);
     }
     const agreges = new Set<number>();
     for (const { lien, niveau, pans } of toitures.groupes) {
