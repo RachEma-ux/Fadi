@@ -1020,6 +1020,8 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
+import { ID_CONDUIT, suivreConduits, apercuConduit, appliquerCommandeFluide, fluidesDuModele, dessinConduit, type EtatConduit } from "@parcours/sandbox-planche-model";
+import { PanneauFluides } from "./panneau-fluides";
 import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type SolaireVue, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
 const TAILLE_SYMBOLE_APPAREIL = 0.12;
@@ -2330,6 +2332,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       } catch {
         // Un appareil qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
       }
+      try {
+        const suivi = suivreConduits(avantHist.present.modele, h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        setMessage(t("planche.fluides.refus"));
+        return;
+      }
       // F21, lot 2 : chaque câble refait son chemin depuis ses appareils (coins glissés gardés), dans le même pas.
       try {
         const suivi = suivreCables(h.present.modele);
@@ -2554,7 +2563,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   envoyerSeuleRef.current = envoyerSeule;
   const configurerOutil = useCallback(
-    (option: string, valeur: string) => {
+    (option: string, valeur: string, conserverFocus = false) => {
       const m = machineParId(outilRef.current);
       if (!m?.configurer) return;
       const ctx = contexte();
@@ -2567,7 +2576,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
       if (outilRef.current === "metre" && option === "axes") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, axesMesureMetre: lireAxesMesure(valeur) } }));
       rafraichir();
-      hoteRef.current?.focus({ preventScroll: true });
+      if (!conserverFocus) hoteRef.current?.focus({ preventScroll: true });
     },
     [contexte, poserHistorique, rafraichir, readOnly, setSelection],
   );
@@ -2675,6 +2684,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         );
       }
       if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
+      if (id === ID_CONDUIT && outilRef.current === id) {
+        setPanneau("reseaux-electriques");
+        setReseauOnglet("fluides");
+        rafraichir();
+        return;
+      }
       const etatQuitte = etatMachineRef.current;
       const quitte = outilRef.current;
       if (attenteFabRef.current) setAttenteFab(null);
@@ -14629,6 +14644,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // « Nomenclature électrique » (Maj+B, Maj+O) ouvre le panneau ; les circuits se créent, se renomment et se suppriment
   // en un pas chacun. Les appareils et les câbles arrivent aux lots 1 et 2 (onglets déjà présents, vides).
   const [reseauOnglet, setReseauOnglet] = useState<OngletReseaux>("circuits");
+  const etatConduit = outilId === ID_CONDUIT ? etatMachineRef.current as EtatConduit | null : null;
+  useEffect(() => {
+    if (outilId !== ID_CONDUIT) return;
+    setPanneau(etatConduit?.element ? null : "reseaux-electriques");
+    setReseauOnglet("fluides");
+    setReseauMode(null);
+    setReseauErreur(null);
+  }, [outilId, etatConduit?.element, etatConduit?.arrivee]);
   const [reseauChoisi, setReseauChoisi] = useState<string | null>(null);
   const [reseauErreur, setReseauErreur] = useState<string | null>(null);
   const executerReseaux = () => {
@@ -14881,7 +14904,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const cables = Object.values(m.annotations?.cables ?? {})
       .filter((c) => (!c.balise || balises[c.balise]?.visible !== false) && (affiche(c.depart) || affiche(c.arrivee)))
       .map((c) => ({ chemin: c.chemin, choisi: c.id === cableChoisi }));
-    v.poserReseaux(appareils.length || trame.length || cables.length ? { appareils, trame, cables } : null);
+    const f = fluidesDuModele(m);
+    const plan = etageChoisi ? m.annotations?.niveaux?.[etageChoisi]?.altitude ?? 0 : 0;
+    const fluides = f.conduits.filter(c => !c.balise || balises[c.balise]?.visible !== false)
+      .map(c => ({couleur:f.reseaux.find(r=>r.id===c.reseau)!.couleur,lignes:dessinConduit(f,c,plan)}));
+    v.poserReseaux(appareils.length || trame.length || cables.length || fluides.length ? { appareils, trame, cables, fluides } : null);
   }, [hist.present.modele, apercuDeTrame, etageChoisi, cableChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que le panneau affiche en mode pose : lu de l'outil (appareil) ou de la saisie (trame). */
   /** Erreur de l'outil Tracer les câbles : la sienne, sinon le motif du refus de l'aperçu. */
@@ -15051,6 +15078,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
+    p === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil", ID_CONDUIT) :
     p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "solaire" ? entreeSandbox("outil", ID_PANNEAUX_SOLAIRES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
   // Panneau ouvert : chaque clic sur un mur l'ajoute à la liste s'il est raccordé au dernier (trois au plus). Les réglages
@@ -17231,7 +17259,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserElement = (e: ElementLu) => {
     if (readOnly) return;
     const pose = poseDeElement(e);
-    if (pose.outil === "equipement") return; // La pose est raccordée à Fluides en F21.5.2.
+    if (pose.outil === "equipement") {
+      choisirOutil(ID_CONDUIT);
+      configurerOutil("equipement", JSON.stringify(pose.element));
+      setPanneau(null);
+      setReseauOnglet("fluides");
+      return;
+    }
     const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
     if (pose.outil === "mur") {
       const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur), couches: "", type: "" };
@@ -19532,8 +19566,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
             <h3>
-              {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil",ID_CONDUIT)!.pictogramme : pictoPanneau(panneau)} />}
+              {panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? t("planche.fluides.titre") : panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -19741,6 +19775,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 lignes={bilanCircuits(hist.present.modele)}
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
+                fluides={<PanneauFluides f={fluidesDuModele(hist.present.modele)} e={etatConduit}
+                  ap={etatConduit ? apercuConduit(etatConduit, contexte()) : null} lecture={readOnly}
+                  activer={() => choisirOutil(ID_CONDUIT)}
+                  configurer={(k,v) => configurerOutil(k,v,["section","altitude","pente"].includes(k))}
+                  creer={valeur => {
+                    const r = appliquerCommandeFluide(histRef.current.present.modele, {action:"reseau", valeur});
+                    if (!r.ok) return null;
+                    const message = t("planche.fluides.creer");
+                    operer(message, () => ({modele:r.modele, message}));
+                    return r.id;
+                  }}
+                  supprimer={id => {
+                    const r = appliquerCommandeFluide(histRef.current.present.modele, {action:"supprimer-reseau", id});
+                    if (!r.ok) return;
+                    const message = t("planche.fluides.supprimer");
+                    operer(message, () => ({modele:r.modele, message}));
+                    configurerOutil("reseau","");
+                  }}
+                />}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}
                 erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "solaire" && outilId === ID_PANNEAUX_SOLAIRES ? (vueOutilErreurSolaire() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}

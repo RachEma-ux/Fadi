@@ -70,6 +70,8 @@ export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
 export * from "./fluides.js";
 export * from "./commandes-fluides.js";
+export * from "./trace-conduits.js";
+export * from "./outils/conduit-fluide.js";
 export * from "./appareils-electriques.js";
 export * from "./trace-cables.js";
 export * from "./nomenclature-electrique.js";

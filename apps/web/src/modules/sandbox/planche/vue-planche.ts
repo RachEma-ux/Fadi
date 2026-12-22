@@ -1236,7 +1236,7 @@ export class VuePlanche {
    * posés (trait sombre, repère à côté) et aperçu de la trame de luminaires (bleu, rien n'est posé). Les symboles sont
    * dérivés du modèle par `symboleAppareil` ; la vue ne calcule rien. `null` efface.
    */
-  poserReseaux(d: { readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[]; /** (Lot 2) Chemins des câbles posés : le câble choisi en bleu, les autres en gris. */ readonly cables?: readonly { readonly chemin: readonly Vec3[]; readonly choisi: boolean }[] } | null): void {
+  poserReseaux(d: { readonly fluides?: readonly { couleur:string; lignes:readonly (readonly Vec3[])[] }[]; readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[]; /** (Lot 2) Chemins des câbles posés : le câble choisi en bleu, les autres en gris. */ readonly cables?: readonly { readonly chemin: readonly Vec3[]; readonly choisi: boolean }[] } | null): void {
     vider(this.groupeReseaux);
     for (const e of this.etiquettesReseaux) e.el.remove();
     this.etiquettesReseaux = [];
@@ -1255,6 +1255,7 @@ export class VuePlanche {
       };
       lignes(d.appareils.flatMap((a) => a.lignes), "#1f1f1f", "appareils", true);
       lignes(d.trame, "#2f6fed", "trame", false);
+      for (const f of d.fluides ?? []) lignes(f.lignes, f.couleur, "conduits", false);
       const cables = d.cables ?? [];
       if (cables.some((c) => !c.choisi)) lignes(cables.filter((c) => !c.choisi).map((c) => c.chemin), "#7c8b86", "cables", true);
       if (cables.some((c) => c.choisi)) lignes(cables.filter((c) => c.choisi).map((c) => c.chemin), "#2f6fed", "cable-choisi", false);

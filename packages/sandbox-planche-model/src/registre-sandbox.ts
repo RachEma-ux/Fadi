@@ -120,6 +120,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "sol-plinthes": "fadi:sol-plinthes",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "conduit-fluide": "pipeline",
   "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
@@ -243,6 +244,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  "conduit-fluide": "Ctrl+Maj+Espace, Maj+B, Maj+2",
   // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
   "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre

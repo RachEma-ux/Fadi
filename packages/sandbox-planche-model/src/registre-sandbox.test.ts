@@ -11,9 +11,9 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("118 entrées du catalogue : 84 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie et Sol et plinthes, F07 ; Panneau, Caisson et Boîte en caisson, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(118);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(84);
+  it("119 entrées du catalogue : 85 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie et Sol et plinthes, F07 ; Panneau, Caisson et Boîte en caisson, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, Tracer un conduit, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(119);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(85);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(21);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();

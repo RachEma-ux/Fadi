@@ -7,6 +7,9 @@ export function fluidesDuModele(m: Modele): Fluides {
 }
 
 export type CommandeFluide =
+  | { readonly action: "supprimer-reseau"; readonly id: string }
+  | { readonly action: "vers-te"; readonly cible: string; readonly segment: number; readonly fraction: number;
+      readonly valeur: Omit<ConduitFluide, "id" | "arrivee"> }
   | { readonly action: "reseau"; readonly valeur: Omit<ReseauFluide, "id"> }
   | { readonly action: "equipement"; readonly valeur: Omit<EquipementFluide, "id"> }
   | { readonly action: "conduit"; readonly valeur: Omit<ConduitFluide, "id"> }
@@ -19,6 +22,10 @@ export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
     const id = nouvel("fluide");
     let suite: Fluides;
     switch (commande.action) {
+      case "supprimer-reseau":
+        if (f.conduits.some(c => c.reseau === commande.id) || !f.reseaux.some(r => r.id === commande.id)) return null;
+        suite = { ...f, reseaux: f.reseaux.filter(r => r.id !== commande.id) };
+        break;
       case "reseau":
         suite = { ...f, reseaux: [...f.reseaux, { ...commande.valeur, id }] };
         break;
@@ -35,6 +42,18 @@ export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
       case "conduit":
         suite = { ...f, conduits: [...f.conduits, { ...commande.valeur, id }] };
         break;
+      case "vers-te": {
+        const { depart, reseau, ...branche } = commande.valeur;
+        if (!("port" in depart) || !f.conduits.some(c => c.id === commande.cible && c.reseau === reseau)) return null;
+        try {
+          // Deux identifiants neufs : le piquage (té) puis le tronçon aval du conduit coupé ; la branche garde `id`.
+          suite = piquerConduit(f, commande.cible, commande.segment, commande.fraction,
+            nouvel("fluide"), nouvel("fluide"), { ...branche, id, arrivee: depart }, true);
+        } catch {
+          return null;
+        }
+        break;
+      }
       case "piquage":
         try {
           suite = piquerConduit(f, commande.cible, commande.segment, commande.fraction,

@@ -24,6 +24,7 @@ export interface PortFluide extends PointFluide {
 }
 
 export interface EquipementFluide {
+  readonly niveau?: string;
   readonly id: string;
   readonly origine:
     | { readonly genre: "equipement"; readonly element: string; readonly version: number; readonly source: string }
@@ -38,6 +39,7 @@ export type BoutFluide =
   | { readonly piquage: string };
 
 export interface ConduitFluide {
+  readonly balise?: string;
   readonly id: string;
   readonly reseau: string;
   readonly depart: BoutFluide;
@@ -49,10 +51,16 @@ export interface ConduitFluide {
   readonly pente: number | null;
 }
 
+export interface PiquageFluide extends PointFluide {
+  readonly id: string;
+  /** Ancrages du segment initial, indépendants de sa subdivision en tronçons. */
+  readonly suivi?: { readonly a: BoutFluide | PointFluide; readonly b: BoutFluide | PointFluide; readonly fraction: number };
+}
+
 export interface Fluides {
   readonly reseaux: readonly ReseauFluide[];
   readonly equipements: readonly EquipementFluide[];
-  readonly piquages: readonly (PointFluide & { readonly id: string })[];
+  readonly piquages: readonly PiquageFluide[];
   readonly conduits: readonly ConduitFluide[];
 }
 
@@ -145,10 +153,20 @@ export function bilanFluides(f: Fluides, traversees: readonly { conduit: string;
     }
   }
   for (const p of f.piquages) {
+    if (p.suivi !== undefined) {
+      const {a,b,fraction} = p.suivi;
+      valide(fraction > 0 && fraction < 1 && Number.isFinite(fraction));
+      // Aucun cycle possible : seules les jonctions antérieures ont été inscrites.
+      for (const ancre of [a,b]) {
+        if ("x" in ancre) valide(Number.isFinite(ancre.x) && Number.isFinite(ancre.y));
+        else valide(noeuds.has(cleBout(ancre)));
+      }
+    }
     const bout = { piquage: p.id };
     noeuds.set(cleBout(bout), { bout, point: p, sections: [], liaisons: [] });
   }
   for (const c of f.conduits) {
+    valide(c.balise === undefined || (typeof c.balise === "string" && !!c.balise.trim()));
     const r = reseaux.get(c.reseau);
     valide(r && cleBout(c.depart) !== cleBout(c.arrivee));
     function raccorder(b: BoutFluide) {
@@ -158,7 +176,7 @@ export function bilanFluides(f: Fluides, traversees: readonly { conduit: string;
       n.liaisons.push(c.reseau);
       return n.point;
     }
-    const axe = axeFluide([raccorder(c.depart), ...c.coins, raccorder(c.arrivee)], c.altitude, c.pente);
+    const axe = axeFluide([raccorder(c.depart), ...c.coins, raccorder(c.arrivee)], coteDepart(f, c), c.pente);
     if (r.ecoulement && c.pente !== null && c.pente > 0) constats.push({ genre: "contre-pente", conduit: c.id });
     const cle = JSON.stringify([r.id, cleSection(c.section)]);
     const precedent = lignes.get(cle);
@@ -212,9 +230,14 @@ export function lignesCsvFluides(f: Fluides): string[] {
 /** Scinde le tronçon visé au clic et raccorde la dérivation dans une seule opération pure.
  * Le point est fourni par l'accrochage du tracé. Aucun croisement n'est interprété ici.
  */
+export function coteDepart(f: Fluides, c: ConduitFluide) {
+  const d = c.depart;
+  return c.altitude ?? ("port" in d ? f.equipements.find(e => e.id === d.equipement)?.ports.find(p => p.id === d.port)?.z : null) ?? null;
+}
+
 export function piquerConduit(
   f: Fluides, cible: string, segment: number, fraction: number,
-  idPiquage: string, idSuite: string, branche: Omit<ConduitFluide, "depart" | "reseau">,
+  idPiquage: string, idSuite: string, branche: Omit<ConduitFluide, "depart" | "reseau">, versTe = false,
 ): Fluides {
   const c = f.conduits.find(c => c.id === cible);
   valide(c && Number.isInteger(segment) && segment >= 0 && segment <= c.coins.length && fraction > 0 && fraction < 1);
@@ -227,14 +250,18 @@ export function piquerConduit(
   }
   const chemin = [point(c.depart), ...c.coins, point(c.arrivee)];
   const a = chemin[segment]!, b = chemin[segment + 1]!;
-  const p = { id: idPiquage, x: a.x + fraction * (b.x - a.x), y: a.y + fraction * (b.y - a.y) };
-  const amont = axeFluide([...chemin.slice(0, segment + 1), p], c.altitude, c.pente);
+  const suivi = { a: c.coins[segment - 1] ?? c.depart, b: c.coins[segment] ?? c.arrivee, fraction };
+  const p = { id: idPiquage, ...(versTe ? { suivi } : {}), x: a.x + fraction * (b.x - a.x), y: a.y + fraction * (b.y - a.y) };
+  const amont = axeFluide([...chemin.slice(0, segment + 1), p], coteDepart(f, c), c.pente);
   const jonction = { piquage: idPiquage };
   const avant = { ...c, arrivee: jonction, coins: c.coins.slice(0, segment) };
   const apres = { ...c, id: idSuite, depart: jonction, coins: c.coins.slice(segment), altitude: amont.chemin.at(-1)!.z };
+  const ajout = versTe
+    ? { ...branche, reseau: c.reseau, depart: branche.arrivee, arrivee: jonction }
+    : { ...branche, reseau: c.reseau, depart: jonction };
   const resultat = {
     ...f, piquages: [...f.piquages, p],
-    conduits: [...f.conduits.flatMap(x => x.id === cible ? [avant, apres] : [x]), { ...branche, reseau: c.reseau, depart: jonction }],
+    conduits: [...f.conduits.flatMap(x => x.id === cible ? [avant, apres] : [x]), ajout],
   };
   bilanFluides(resultat, null);
   return resultat;
