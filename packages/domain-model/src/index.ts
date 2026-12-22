@@ -27,6 +27,8 @@ export {
 export * from "./studio05-comparaison.js";
 export * from "./studio06-etude.js";
 export * from "./studio06-metres.js";
+export * from "./studio05-envoi.js";
+export * from "./studio06-mesures.js";
 export * from "./studio06-publication.js";
 export * from "./studio06-comparaison.js";
 export * from "./studio06-flux.js";

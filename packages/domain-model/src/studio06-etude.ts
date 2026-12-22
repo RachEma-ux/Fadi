@@ -14,6 +14,7 @@ export const FORMAT_RESULTAT_ECONOMIQUE = "studio06.resultat-economique/1" as co
 export const METHODE_VALORISATION = { id: "studio06.valorisation-postes", version: "1" } as const;
 
 import { dateIso, devise, fini, identifiant, texte, ValeurEconomiqueSchema, SourceEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
+import { LienMesureSchema } from "./studio05-envoi.js";
 import { controlerDiagnostic, DiagnosticTerritorialSchema, type ProblemeDiagnostic } from "./studio06-diagnostic.js";
 
 export { ETATS_NUMERIQUES, SourceEconomiqueSchema, ValeurEconomiqueSchema } from "./studio06-valeur.js";
@@ -87,6 +88,8 @@ export const PosteEconomiqueSchema = z.strictObject({
   sens: z.enum(["sortie", "entree"]).optional(),
   /** Quantité reprise d'un métré F11 (ECO-L04) ; absent : quantité saisie ou issue d'une autre source. */
   metre: LienMetreSchema.optional(),
+  /** Quantité reprise d'une mesure publiée par Studio 05 (QA-29) ; absent : autre origine. */
+  mesure: LienMesureSchema.optional(),
 });
 export type PosteEconomique = z.infer<typeof PosteEconomiqueSchema>;
 

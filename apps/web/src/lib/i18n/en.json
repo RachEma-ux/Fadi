@@ -23446,5 +23446,6 @@
 "Remise suspendue : une source n’autorise plus la consultation ou l’export. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.": "Handoff suspended: a source no longer allows viewing or export. The publication is not served to the Portfolio; the decision stays on record.",
 "Remise suspendue : une carte du récit ne se relit plus. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.": "Handoff suspended: a story map can no longer be read. The publication is not served to the Portfolio; the decision stays on record.",
 "Une source n’est plus autorisée à la consultation ou à l’export.": "A source is no longer authorised for viewing or export.",
-"Une source du rapport n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.": "A report source is no longer authorised for viewing or export: the transmission cannot be approved."
+"Une source du rapport n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.": "A report source is no longer authorised for viewing or export: the transmission cannot be approved.",
+"Mesures d’une étude de site envoyées à une étude économique": "Site study measurements sent to an economic study"
 }

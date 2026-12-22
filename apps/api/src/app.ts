@@ -26,6 +26,7 @@ import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
+import { studio05EnvoisRouter } from "./routes/analyse-sites-envois.js";
 import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
@@ -177,7 +178,7 @@ export function createApp() {
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/catalogues", apiLimiter, studio05CataloguesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter, studio05EnvoisRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
   app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);

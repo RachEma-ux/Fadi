@@ -38,7 +38,7 @@ const demandeEnregistrement = z.strictObject({
 const SERIALISATION_IMPOSSIBLE = "40001";
 
 /** Limites déclarées par la définition L05, recopiées sans ajout. */
-const LIMITES_RATIO = [
+export const LIMITES_RATIO = [
   definitionRatioSpatial.usage, definitionRatioSpatial.exclusions,
   definitionRatioSpatial.territoire, definitionRatioSpatial.periode,
 ];

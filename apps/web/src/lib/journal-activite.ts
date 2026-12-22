@@ -167,6 +167,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   // Studio 05, publication et remise (ASP-L14).
   "studio05.study.attached": "Étude de site rattachée au projet",
   "studio05.publication.created": "Révision d’une étude de site publiée pour le projet",
+  "studio05.measures.sent": "Mesures d’une étude de site envoyées à une étude économique",
   "studio05.transmission.proposed": "Remise d’une étude de site au Parcours proposée",
   "studio05.transmission.decided": "Remise d’une étude de site au Parcours décidée par l’administrateur",
   // Studio 06, publication et remise (ECO-L08b), libellées depuis que le relevé des actions lit les chiffres.

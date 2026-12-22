@@ -32,14 +32,15 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   contenuK5Depuis, lireContenuK5, publierRapport,
-  type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type RapportEconomique, type ReferenceK5,
+  type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type EtudeEconomique, type RapportEconomique, type ReferenceK5,
   lireEtudeEconomique,
 } from "@parcours/domain-model";
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
-import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
+import { mesuresTransmissibles } from "../lib/studio05-mesures-recues.js";
+import { sourcesNonTransmissibles, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { identiteDeProjet, identitesDeProjets, publicationPour } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projetPermis } from "./analyse-economique-etudes.js";
@@ -83,7 +84,19 @@ async function lirePublicationFigee(etude: string, publication: string, ex?: Exe
   const lu = lireEtudeEconomique(l.document);
   if (!lu.ok) return null;
   const fige = publierRapport(lu.etude, l.rapport, String(l.etude_id), l.empreinte, empreinteSha256);
-  return fige.ok ? { publication: fige.publication, projet: l.projet_id } : null;
+  return fige.ok ? { publication: fige.publication, projet: l.projet_id, etude: lu.etude } : null;
+}
+
+/**
+ * Ce qui interdit de transmettre la publication, relu pour son demandeur : ses sources, et les mesures de Studio 05 que
+ * citent les scénarios publiés (QA-29). Une mesure retirée compte comme une source, sans rien dire de la couche.
+ */
+async function refusTransmission(ex: Executeur, demandeur: string, p: { publication: { rapport: RapportEconomique }; etude: EtudeEconomique }):
+  Promise<Pick<SourceEtudeLue, "id" | "titre" | "motif" | "usage">[]> {
+  const { rapport } = p.publication;
+  const refusees = await sourcesNonTransmissibles(ex, demandeur, rapport.sources);
+  if (refusees.length || await mesuresTransmissibles(ex, demandeur, p.etude, rapport.scenarios.map((s) => s.id))) return refusees;
+  return [{ id: "studio05", titre: null, motif: "usage_refuse", usage: "export" }];
 }
 
 async function publicationFigee(etude: string, publication: string, ex?: Executeur) {
@@ -110,7 +123,7 @@ async function droitsK5(d: LigneDecision, lecteur: string): Promise<DroitsRefere
   const sourcesLues = new Map<string, Promise<boolean>>();
   const sourcesUtilisables = (p: NonNullable<Awaited<ReturnType<typeof publicationFigee>>>) => {
     const cle = String(p.publication.etude);
-    if (!sourcesLues.has(cle)) sourcesLues.set(cle, transaction((ex) => sourcesNonTransmissibles(ex, d.demandeur_id, p.publication.rapport.sources))
+    if (!sourcesLues.has(cle)) sourcesLues.set(cle, transaction((ex) => refusTransmission(ex, d.demandeur_id, p))
       .then((refusees) => refusees.length === 0));
     return sourcesLues.get(cle)!;
   };
@@ -173,7 +186,7 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
     if (vivante) return { statut: "vivante" as const, ...vivante };
     // Revue D #881 (concept §9) : une publication dont une source n'est plus disponible ne se transmet plus ; une source
     // sans droit d'export non plus, et le refus la nomme à l'auteur.
-    const retirees = (await sourcesNonTransmissibles(ex, utilisateur, p.publication.rapport.sources))
+    const retirees = (await refusTransmission(ex, utilisateur, p))
       .map((x) => ({ id: x.id, titre: x.titre, motif: x.motif, usage: x.usage }));
     if (retirees.length) return { statut: "sources" as const, sources: retirees };
     const portee = { dossier: p.projet ?? "", projetStudio: p.projet ?? "" };
@@ -217,7 +230,7 @@ studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions", async (r
   // Transmission proposée ou approuvée dont les sources ne permettent pas la remise : l'auteur en lit la raison.
   const vivante = lignes.some((d) => d.etat !== "retiree");
   const p = vivante ? await publicationFigee(id, pid) : null;
-  const refusees = p ? await transaction((ex) => sourcesNonTransmissibles(ex, req.user!.id, p.publication.rapport.sources)) : [];
+  const refusees = p ? await transaction((ex) => refusTransmission(ex, req.user!.id, p)) : [];
   res.json({
     projet: projet ? await identiteDeProjet(req.user!.id, { id: projet.id, code: projet.projet_code, nom: projet.projet_nom }) : null,
     sources: refusees.map((x) => ({ id: x.id, titre: x.titre, motif: x.motif, usage: x.usage })),
@@ -291,7 +304,7 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   // (3e lecture) : une étude archivée ne se requalifie plus (rapport non relu), son contenu n'est donc plus servi, texte
   // de conclusion compris ; la suspension n'est signalée que par un état, sans identifiant de version GeoData.
   const sourceIndisponible = archivee ? false
-    : (await transaction((ex) => sourcesNonTransmissibles(ex, d.demandeur_id, p.publication.rapport.sources))).length > 0;
+    : (await transaction((ex) => refusTransmission(ex, d.demandeur_id, p))).length > 0;
   const contenu = litProjet && !archivee && !sourceIndisponible;
   const lisible = contenu && !archivee ? await publicationPour(d.projet_id, req.user!.id, p.publication, d.conclusions) : null;
   // Le texte d'une conclusion est un contenu du projet (il peut citer un montant) : sans lecture du projet, seules
@@ -337,7 +350,7 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
       // Seconde lecture #881 (concept §9) : une transmission dont une source n'est plus disponible ne s'approuve
       // pas ; sources relues pour le demandeur, comme la remise K5 et le Portfolio. Le retrait reste permis.
       // Revue B #881 : comme le détail admin, le refus ne dit que l'état, sans référence GeoData du demandeur.
-      const refusees = await sourcesNonTransmissibles(ex, String(d.demandeur_id), p.publication.rapport.sources);
+      const refusees = await refusTransmission(ex, String(d.demandeur_id), p);
       if (refusees.length) return { statut: "sources" as const };
     }
     await ex.query("UPDATE studio06_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",

@@ -121,3 +121,23 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   comparaison est refusée, dans l'API (`studio05-contexte.ts`) et dans Livrer, où le motif se lit avant l'envoi.
 - Comparer (LIV-001) : une source doit renseigner toute la zone d'étude. Une couverture partielle laisse la mesure « Non
   évaluée », motif `couverture_insuffisante` ; il n'y a pas de seuil plus bas.
+
+## QA-29 : envoyer les mesures à Studio 06 (22.12.2026)
+
+- Livrer envoie les mesures d'une publication à une étude économique du même compte et du même projet. Contrat
+  `studio05.resultat-publie/1` (`studio05-envoi.ts`), migration 0142 (reçus), routes `…/publications/:pid/envois`. Le
+  navigateur n'envoie que des références ; un renvoi rend le même reçu.
+- Liste blanche : rang, clé, méthode, date, valeurs, unités et limites de la méthode. Ni couche, ni zone, ni titre, ni
+  période, ni coordonnée. Une mesure se nomme par son rang. Un champ ajouté fait échouer `studio05-envoi.test.ts`.
+- Règle des couches personnelles : « export autorisé, partage refusé » se transmet, parce que l'auteur l'envoie lui-même et
+  que seules des mesures partent, jamais la couche. L'écran d'envoi le dit avant le geste. « Export refusé » ou droit
+  illisible est un refus partout, relu à l'envoi, à chaque lecture et à chaque reprise.
+- Envoyer demande le droit d'export sur le projet. L'étude d'un collègue ne reçoit rien : les études des deux Studios ne sont
+  visibles que de leur auteur (suite hors lot). Studio 04 et 00 / 01 : « Pas encore disponible ».
+- Preuves : `studio05-vers-06.mjs` (vrai serveur, en CI). DB-3 : `analyse-sites-envois.test.ts`, CI seulement.
+
+## Catalogue du globe : mise à jour
+
+Un catalogue se met à jour par le dépôt : modifier `docs/geodata/sources/registre/studio05-catalogue-globe.json` et lui donner
+une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé sous la même révision est refusé et signalé. Aucun
+écran ni aucune route ne modifie un catalogue.
