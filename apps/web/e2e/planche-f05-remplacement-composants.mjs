@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const contexte = (occurrences = {}) => ({ sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences });
@@ -34,6 +35,8 @@ try {
     const diagnostic = await page.locator("body").innerText();
     throw new Error(`Planche non initialisée (${page.url()}) : ${diagnostic.slice(0, 350)} ; erreurs JS : ${erreurs.join("; ")}`, { cause: err });
   });
+  // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+  await attendreSynchroAuRepos(page);
   await page.evaluate((g) => new Promise((reussir, refuser) => {
     const r = indexedDB.open("fadi-local");
     r.onerror = () => refuser(r.error);

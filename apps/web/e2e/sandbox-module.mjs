@@ -20,6 +20,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
@@ -559,6 +560,8 @@ try {
       await fenetre.locator('[data-planche-extension-interrupteur="dynamiques"]').click();
       await p3.waitForTimeout(600);
       const etagere = readFileSync(new URL("./donnees/sandbox-etagere-dynamique.json", import.meta.url), "utf8").trim();
+      // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+      await attendreSynchroAuRepos(p3);
       await p3.evaluate((valeur) => new Promise((ok, ko) => {
         const r = indexedDB.open("fadi-local");
         r.onerror = () => ko(r.error);

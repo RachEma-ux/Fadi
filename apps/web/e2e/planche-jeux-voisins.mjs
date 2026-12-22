@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
 assert.ok(["localhost","127.0.0.1","[::1]"].includes(base.hostname),"Instance locale jetable requise");
 const f = JSON.parse(readFileSync(new URL("../../../packages/sandbox-planche-model/src/fixtures/planche-f11-7-jeux.json",import.meta.url),"utf8"));
@@ -15,6 +16,8 @@ try {
   await page.waitForURL(/\/(accueil|projets)$/);
   await page.goto(new URL("/sandbox",base).href);
   await page.waitForFunction(()=>!!window.fadiPlanche);
+  // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+  await attendreSynchroAuRepos(page);
   await page.evaluate(g=>new Promise((ok,refus)=>{
     const r=indexedDB.open("fadi-local");r.onerror=()=>refus(r.error);
     r.onsuccess=()=>{
