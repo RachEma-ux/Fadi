@@ -113,6 +113,12 @@ async function exigerParticipant(sessionId: string, userId: string, q: Pick<Pool
   return r.rows[0].droit;
 }
 
+/** Une session close à l'instant n'a plus aucun droit : c'est sa clôture qui se dit, pas une lecture seule. */
+async function refusDeDessiner(projectId: string, sessionId: string): Promise<Refus> {
+  if ((await sessionDuProjet(pool, projectId, sessionId)).statut === "close") return new Refus(409, "session_close", "Cette session est close.");
+  return new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+}
+
 const fiche = (s: LigneSession) => ({ id: s.id, plancheId: s.planche_id, nom: s.nom, hoteId: s.hote_id, seq: s.seq, statut: s.statut, creeLe: s.cree_le.toISOString() });
 
 /** Close par un autre que l'hôte : par qui et quand ; `null` sinon (l'hôte, ou une clôture d'avant `close_par`). */
@@ -267,17 +273,20 @@ sessionsDessinRouter.post("/:id/clore", route(async (req, res, projectId, userId
       if (!proprietaire || !sansHote) {
         // Une session où l'on n'est pas invité reste introuvable, y compris pour le propriétaire tant que l'hôte est là.
         await exigerParticipant(s.id, userId, c);
+        if (proprietaire && s.statut === "close") return { ligne: s, faite: false, invite: true };
         throw proprietaire ? new Refus(403, "hote_present", "L’hôte a toujours accès au projet : lui seul arrête sa session.") : reserveHote();
       }
     }
-    if (s.statut === "close") return { ligne: s, faite: false };
+    // Le propriétaire non invité ne reçoit que ce que sa liste lui montrait, et la clôture.
+    const invite = (await c.query("SELECT 1 FROM sandbox_sessions_dessin_participants WHERE session_id = $1 AND user_id = $2", [s.id, userId])).rowCount === 1;
+    if (s.statut === "close") return { ligne: s, faite: false, invite };
     const ligne = (await c.query<LigneSession>(`UPDATE sandbox_sessions_dessin SET statut = 'close', close_le = now(), close_par = $2 WHERE id = $1 RETURNING ${COLONNES}`, [s.id, userId])).rows[0]!;
     await c.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id]);
-    return { ligne, faite: true };
+    return { ligne, faite: true, invite };
   });
   const cloture = await clotureDe(r.ligne);
   if (r.faite) hubDessin()?.close(r.ligne.id, cloture ?? undefined);
-  res.json({ session: { ...fiche(r.ligne), ...(cloture ? { cloture } : {}) } });
+  res.json({ session: { ...(r.invite ? fiche(r.ligne) : { id: r.ligne.id, nom: r.ligne.nom, statut: r.ligne.statut }), ...(cloture ? { cloture } : {}) } });
 }));
 
 sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId, userId) => {
@@ -286,7 +295,7 @@ sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId,
   const sessionId = parametre(req, "id");
   await sessionDuProjet(pool, projectId, sessionId);
   await exigerParticipant(sessionId, userId);
-  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw await refusDeDessiner(projectId, sessionId);
   const r = await enTransaction(async (c) => {
     const s = await sessionDuProjet(c, projectId, sessionId, true);
     if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
@@ -325,7 +334,7 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
   const sessionId = parametre(req, "id");
   await sessionDuProjet(pool, projectId, sessionId);
   await exigerParticipant(sessionId, userId);
-  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw await refusDeDessiner(projectId, sessionId);
   const ref=corps.data.propositionAgent;
   if(ref&&corps.data.annule!==undefined)throw new Refus(422,"invalid_body","Une proposition ne peut pas annuler une opération.");
   let reservationAgent:ReturnType<typeof propositionsAgents.reserver>=null;

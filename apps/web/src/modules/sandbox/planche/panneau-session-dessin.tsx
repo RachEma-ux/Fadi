@@ -76,6 +76,16 @@ function ListePliee({ cle, titre, resume, vide, children }: { readonly cle: stri
   );
 }
 
+/** Ce que garantit une session : replié, son titre dit ce qu'on y trouve. */
+function ReglesSession() {
+  return (
+    <details className="planche-session-liste" data-planche-session-liste="regles">
+      <summary><span className="planche-session-liste-titre">{t("planche.session.regles")}</span> <span className="planche-session-liste-resume">{t("planche.session.regles.resume")}</span></summary>
+      <p className="planche-session-note">{t("planche.session.explication")}</p>
+    </details>
+  );
+}
+
 /** Confirmation sur place : ce que la clôture arrête et ce qui reste. */
 function ConfirmerCloture({ nom, occupe, onClore, onAnnuler }: { readonly nom: string; readonly occupe: boolean; readonly onClore: () => void; readonly onAnnuler: () => void }) {
   return (
@@ -140,7 +150,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
         </ListePliee>
         {p.erreur && <p className="planche-session-erreur" role="alert">{p.erreur}</p>}
         {p.note && <p className="planche-session-note" role="status">{p.note}</p>}
-        <p className="planche-session-note">{t("planche.session.explication")}</p>
+        <ReglesSession />
       </div>
     );
   }
@@ -253,7 +263,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
       )}
       {p.erreur && <p className="planche-session-erreur" role="alert">{p.erreur}</p>}
       {p.note && <p className="planche-session-note" role="status">{p.note}</p>}
-      <p className="planche-session-note">{t("planche.session.explication")}</p>
+      <ReglesSession />
     </div>
   );
 }
