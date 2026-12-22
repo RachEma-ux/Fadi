@@ -388,6 +388,35 @@ describe("plafonds de temps, à l'horloge simulée", () => {
     expect(issues.length).toBeGreaterThan(2);
   });
 
+  it("une page de panneau qui relance son action sans la personne est arrêtée au plafond commun", async () => {
+    const { h, jouer } = horloge();
+    let appel = 0, reste = 0;
+    const e = extension((x, a) => { appel = a.id; reste = 100; x.demander("modele.lire"); }, (x) => (reste-- > 0 ? x.demander("modele.lire") : x.finir(appel)));
+    const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h) });
+    const issues: unknown[] = [];
+    const relancer = (): Promise<unknown> => hote.appeler("demande", "panneau.releve.etat").then((i) => (issues.push(i), i.genre === "fini" ? relancer() : i));
+    void relancer();
+    await jouer(60_000, () => e.etat.termine > 0);
+    expect(h.t).toBeLessThan(11_000);
+    expect(issues.length).toBeGreaterThan(2);
+    expect(issues.at(-1)).toEqual({ genre: "delai", plafond: 10_000 });
+  });
+
+  it("une extension ne lance aucune commande, action ou geste elle-même : la demande est refusée, aucun appel ne part", async () => {
+    const { jouer } = horloge();
+    const recues: unknown[] = [], appels: string[] = [];
+    let appel = 0;
+    const noms = ["commande.essai", "outil.essai.clic", "panneau.releve.etat"];
+    const e = extension((x, a) => { appels.push(a.nom); appel = a.id; for (const n of noms) x.demander(n); }, (x, r) => { if (recues.push((r as { erreur?: unknown }).erreur) === noms.length) x.finir(appel); });
+    const hote = creerHoteExtension(paquet, { creer: e.creer });
+    let issue: unknown;
+    void hote.appeler("demande", "commande.essai").then((i) => (issue = i));
+    await jouer(30_000);
+    expect(issue).toMatchObject({ genre: "fini" });
+    expect(recues).toEqual(noms.map((detail) => ({ nom: "demande_inconnue", detail })));
+    expect(appels).toEqual(["commande.essai"]);
+  });
+
   it("une extension mesurée n'est jamais arrêtée : 200 ms de demandes par seconde, en réaction et en minuterie, pendant cinq minutes", async () => {
     const { h, jouer } = horloge();
     let appel = 0, reste = 0;
