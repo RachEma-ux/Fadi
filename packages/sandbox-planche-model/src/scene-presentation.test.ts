@@ -79,6 +79,26 @@ describe("scène de présentation", () => {
     expect(s.complete.json["cameras"]).toBeUndefined();
   });
 
+  it("face sans matière : blanc mat, jamais le métal par défaut de glTF (faces à l'ombre noires) ; matière posée gardée", () => {
+    const m0 = maison();
+    let chene = "";
+    const a = modifierAnnotations(m0, (an, id) => {
+      chene = id("m");
+      an.materiaux[chene] = { id: chene, nom: "Chêne", couleur: "#b08040" };
+    }).modele;
+    const peint = peindreFacesCote(a, [Object.keys(a.racine.faces)[0]!], "recto", chene).modele;
+    for (const m of [m0, grille(2), peint])
+      for (const v of [preparerScenePresentation(m).complete, preparerScenePresentation(m).allegee]) {
+        const mats = v.json["materials"] as { name?: string; pbrMetallicRoughness: { metallicFactor?: number } }[];
+        for (const mm of v.json["meshes"]) for (const pr of mm["primitives"]) {
+          expect(pr["material"]).toBeTypeOf("number");
+          expect(mats[pr["material"]]!.pbrMetallicRoughness.metallicFactor).toBe(0);
+        }
+      }
+    const mats = preparerScenePresentation(peint).complete.json["materials"] as { name: string }[];
+    expect(mats.map((x) => x.name)).toContain("Chêne");
+  });
+
   it("sous le budget : la version allégée est la complète", () => {
     const s = preparerScenePresentation(grille(3));
     expect(s.rapport.trianglesComplete).toBe(18);
