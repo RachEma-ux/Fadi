@@ -47,6 +47,10 @@ describe("K2 — Atelier/Planche vers Studio", () => {
   it("sépare le zéro mesuré, le volume non évalué et l'absence de capture", () => {
     expect(lireContratK2(paquet(ouvert), droits)).toEqual({ ok: true, contrat: paquet(ouvert) });
     expect(lireContratK2(paquet(vide), droits)).toEqual({ ok: true, contrat: paquet(vide) });
+    // Tous les motifs du métré de la Planche passent ; un motif inconnu, non.
+    const avec = (motifVolume: string) => paquet({ ...ouvert, lignes: [{ ...ouvert.lignes[0]!, motifVolume }] } as MesureF11K2);
+    for (const motif of ["orientation-incoherente", "relation-coques-non-qualifiee"]) expect(lireContratK2(avec(motif), droits)).toMatchObject({ ok: true });
+    expect(lireContratK2(avec("autre"), droits)).toEqual({ ok: false, erreur: "metre-invalide" });
     const sansCapture = { ...paquet(vide), metres: [] };
     expect(lireContratK2(sansCapture, droits)).toEqual({ ok: true, contrat: sansCapture });
   });

@@ -6,7 +6,8 @@ import { calculerMetreClasse, ecrireClassementMetre, type UniteMetreClasse } fro
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserMurs } from "./murs.js";
 import { v3 } from "./vecteur.js";
-import { inventorierOccurrencesMetrees } from "./metres.js";
+import { construireImport, poserImport } from "./echanges-import.js";
+import { inventorierOccurrencesMetrees, metre } from "./metres.js";
 
 function temoin(unite: UniteMetreClasse = "m³") {
   function avecObjet(m: Modele, x: number, nom: string, hauteur?: number) {
@@ -107,7 +108,7 @@ it("exclut la surface sans preuve du mur 4 × 2,5 × 0,20 m, y compris les couch
   }
 });
 
-it("écarte un volume incohérent après une inversion de face, sans prendre 1 m³ pour 3", () => {
+it("rétablit le volume après une inversion de face : 3 m³ au métré ordinaire, au métré classé et à l'estimatif, jamais 1", () => {
   const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
   const p = pousserTirer(r, Object.keys(r.racine.faces)[0]!, 3).modele;
   const g = grouper(p, Object.keys(p.racine.faces), { nom: "Boîte contrôlée" });
@@ -120,11 +121,30 @@ it("écarte un volume incohérent après une inversion de face, sans prendre 1 m
     const classe = classerPourChiffrage(inv, [g.occurrence], "m³");
     const rapport = calculerMetreClasse(classe, { portee: "tout" });
     if (!rapport.ok) throw Error(rapport.motif);
-    expect(rapport.lots[0]?.lignes[0]?.objets[0]).toMatchObject({ quantite: null, motif: "orientation-incoherente" });
-    expect(devisDuTemoin(classe, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
-      { quantite: null, montant: null, motifsQuantite: ["orientation-incoherente"] },
-    ] });
+    expect(rapport.lots[0]?.lignes[0]?.objets[0]?.quantite).toBeCloseTo(3, 9);
+    expect(Number(devisDuTemoin(classe, "m³").total)).toBeCloseTo(30, 9);
+    expect(metre(inv, { portee: "tout" }).total).toMatchObject({ volumesEvalues: 1, nombre: 1 });
+    expect(metre(inv, { portee: "tout" }).total.volume).toBeCloseTo(3, 9);
+    const l = lignesChiffrables(inv, "metres")![0]!;
+    expect(Number(l.grandeurs.find(x => x.unite === "m³")!.quantite)).toBeCloseTo(3, 9);
   }
+  // Toutes les paires de faces à l'envers, voisines ou opposées.
+  const ids = Object.keys(avant.faces);
+  for (const a of ids) for (const b of ids) if (a < b) {
+    const deux = inverserFace(inverserFace(g.modele, a, { dans: g.occurrence }).modele, b, { dans: g.occurrence }).modele;
+    expect(metre(deux, { portee: "tout" }).total.volume).toBeCloseTo(3, 9);
+  }
+});
+
+it("aucune orientation possible (ruban fermé sur lui-même) : volume non évalué, avec son motif, dans l'estimatif aussi", () => {
+  // Plan projectif à six sommets : chaque arête borde deux faces, et aucun côté ne se distingue de l'autre.
+  const p = [v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), v3(1, 1, 2), v3(2, 1, 1)];
+  const triangles = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 5, 1], [1, 2, 4], [2, 3, 5], [3, 4, 1], [4, 5, 2], [5, 1, 3]];
+  const contenu = construireImport([{ nom: "Ruban", positions: p.flatMap(q => [q.x, q.y, q.z]), triangles: triangles.flat() }], 1, "x").contenus;
+  const m = poserImport(modeleVide(), contenu, 0, 1).modele, l = metre(m, { portee: "tout" }).lignes[0]!;
+  expect(l).toMatchObject({ nombreFaces: 10, volume: null, motifVolume: "orientation-incoherente" });
+  const [x] = lignesChiffrables(m, "metres")!, estimer = (unite: string) => chiffrer([x!], [], [{ id: x!.id, unite, code: null, lot: "GO" }], null)!.postes[0];
+  expect(estimer("m³")).toMatchObject({ quantite: null, motif: "quantite", motifsQuantite: ["orientation-incoherente"] });
 });
 
 it.each([false, true])("F11.4-R2 : la provenance du mur survit à suppression, unicité et relecture (couches=%s)", couches => {
@@ -183,21 +203,21 @@ function deuxCoques(ha: number, hb: number, inverser: "aucune" | "seconde" | "de
   return classerPourChiffrage(groupe.modele, [groupe.occurrence], "m³");
 }
 
-it("F11.4-R2 : aucune annulation de coques, même avec volumes inégaux ; positifs disjoints cohérents", () => {
+it("F11.4-R2 : aucune annulation de coques, même avec volumes inégaux et une coque à l'envers", () => {
   for (const [a, b] of [[3, 3], [1, 2]] as const) {
-    for (const positif of ["aucune", "deux"] as const) {
+    for (const positif of ["aucune", "seconde", "deux"] as const) {
       const r = devisDuTemoin(deuxCoques(a, b, positif), "m³");
       expect(r.evalues).toBe(1);
       expect(Number(r.total)).toBeCloseTo(10 * (a + b), 9);
     }
     const opposees = lireModelePlanche(JSON.parse(JSON.stringify(deuxCoques(a, b, "seconde"))))!;
-    expect(devisDuTemoin(opposees, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
-      { quantite: null, montant: null, motifsQuantite: ["relation-coques-non-qualifiee"] },
-    ] });
+    expect(metre(opposees, { portee: "tout" }).total.volume).toBeCloseTo(a + b, 9);
   }
 });
 
 it("F11.4-R2 : ne tranche pas entre inclusion, cavité ou superposition non attestée", () => {
+  for (const sens of ["seconde", "deux"] as const)
+    expect(metre(deuxCoques(3, .5, sens, true), { portee: "tout" }).lignes[0]).toMatchObject({ volume: null, motifVolume: "relation-coques-non-qualifiee" });
   const contexte = deuxCoques(3, .5, "aucune", true);
   expect(devisDuTemoin(contexte, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
     { quantite: null, montant: null, motifsQuantite: ["relation-coques-non-qualifiee"] },

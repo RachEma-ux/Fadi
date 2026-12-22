@@ -11,6 +11,10 @@ export const UNITES_F11_K2 = Object.freeze({ aretes: "m", faces: "m2", volume: "
 type VarianteK2 = { readonly id: string; readonly modele: ReferenceModele };
 type PointMetreK2 = { readonly x: number; readonly y: number; readonly z: number };
 
+/** Motifs du métré de la Planche pour un volume non évalué. */
+const MOTIFS_VOLUME_K2 = ["non-solide", "orientation-incoherente", "relation-coques-non-qualifiee"] as const;
+export type MotifVolumeK2 = typeof MOTIFS_VOLUME_K2[number];
+
 type LigneMetreK2 = {
   readonly cle: string;
   readonly genre: "groupe" | "composant" | "geometrie";
@@ -21,7 +25,7 @@ type LigneMetreK2 = {
   readonly faces: number;
   readonly nombreFaces: number;
   readonly volume: number | null;
-  readonly motifVolume: "non-solide" | null;
+  readonly motifVolume: MotifVolumeK2 | null;
 };
 
 /** Projection à la frontière du métré F11 natif de la Planche. */
@@ -100,7 +104,7 @@ function metreNatifValide(v: unknown): v is MesureF11K2 {
       || !mesureContrat(l["aretes"]) || !mesureContrat(l["faces"])) return false;
     if (l["genre"] === "geometrie" ? l["occurrences"].length !== 0 || l["nombre"] !== 1
       : (l["genre"] !== "groupe" && l["genre"] !== "composant") || l["occurrences"].length !== l["nombre"]) return false;
-    if (l["volume"] === null ? l["motifVolume"] !== "non-solide"
+    if (l["volume"] === null ? !MOTIFS_VOLUME_K2.some((x) => x === l["motifVolume"])
       : !mesureContrat(l["volume"]) || l["motifVolume"] !== null) return false;
     cles.add(l["cle"]);
     return true;

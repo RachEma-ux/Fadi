@@ -115,7 +115,7 @@ export function PanneauMetres({
           )}
           {(nonSolides.length > 0 || partiel) && (
             <p className="inspecteur-aide" data-planche-metres-motifs>
-              {nonSolides.map((l) => <span key={l.cle}>{t("planche.metres.motif.non-solide", { nom: nomLigne(l) })}<br /></span>)}
+              {nonSolides.map((l) => <span key={l.cle}>{t(`planche.metres.motif.${l.motifVolume ?? "non-solide"}`, { nom: nomLigne(l) })}<br /></span>)}
               {partiel && t("planche.metres.motif.partiel", { evalues: String(total.volumesEvalues), nombre: String(total.nombre), noms: total.nonEvalues.map((n) => n || t("planche.metres.geometrie")).join(", ") })}
             </p>
           )}

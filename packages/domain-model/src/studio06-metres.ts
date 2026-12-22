@@ -14,6 +14,7 @@
  * `MetreSource` reprend la forme du `MetreK2` du contrat K2 (champs utilisés seulement) : une capture K2 relue lui
  * est affectable telle quelle.
  */
+import type { MotifVolumeK2 } from "./contrat-atelier-planche-k2.js";
 import {
   UNITES_GRANDEUR_METRE, type GrandeurMetre, type LienMetre, type PosteEconomique, type ScenarioEconomique, type ValeurEconomique,
 } from "./studio06-etude.js";
@@ -26,7 +27,7 @@ export interface LigneMetreSource {
   readonly aretes: number;
   readonly faces: number;
   readonly volume: number | null;
-  readonly motifVolume: "non-solide" | null;
+  readonly motifVolume: MotifVolumeK2 | null;
 }
 
 /** Capture d'un métré F11 (forme du `MetreK2`, champs utilisés). */

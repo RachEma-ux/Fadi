@@ -9,7 +9,8 @@
  * - Arêtes : longueur totale de toutes les arêtes.
  * - Faces : surface nette (trous déduits), nombre de faces.
  * - Volume : un contexte dont les faces forment un solide fermé (chaque arête bordée par exactement deux faces, comme
- *   `estSolide`) donne son volume ; un contexte sans face ne compte que ses objets imbriqués ; sinon le volume est
+ *   `estSolide`) donne son volume, même si certaines regardent à l'envers : l'orientation est rétablie de proche en
+ *   proche, et le volume n'est pas évalué quand elle ne peut pas l'être ; un contexte sans face ne compte que ses objets imbriqués ; sinon le volume est
  *   « non évalué » avec son motif, jamais zéro, jamais supposé.
  * - Un composant posé plusieurs fois tient **une ligne par définition**, avec son nombre (décision du 29.11) ; un
  *   groupe aussi (une définition par groupe). La géométrie nue choisie forme sa propre ligne.
@@ -42,8 +43,8 @@ function engager(budget: BudgetMetre, unites: number): void {
 
 
 export type GenreLigneMetre = "groupe" | "composant" | "geometrie";
-/** Motif d'un volume non évalué : faces qui ne ferment pas un solide. */
-export type MotifVolume = "non-solide";
+/** Motif d'un volume non évalué : faces qui ne ferment pas un solide, qu'aucune orientation n'accorde, ou coques imbriquées. */
+export type MotifVolume = "non-solide" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 
 export interface GrandeursMetre {
   /** Longueur totale des arêtes (m). */
@@ -143,54 +144,66 @@ function facesFermees(c: Contexte): boolean {
   return true;
 }
 
-/** Coques connexes par arêtes ; chaque arête sépare deux faces qui la parcourent en sens opposés. */
-function coquesOrientees(c: Contexte): Face[][] | null {
-  const usages = new Map<string, { face: Id; depart: Id; arrivee: Id; ferme: boolean }>();
-  const voisins = new Map<Id, Id[]>();
+/** Une coque et les faces à retourner pour que toutes regardent du même côté. */
+interface Coque { readonly faces: readonly Face[]; readonly retournees: ReadonlySet<Id> }
+/**
+ * Coques connexes par arêtes, orientation rétablie de proche en proche : deux faces voisines parcourent leur arête
+ * commune en sens opposés, sinon l'une des deux est à l'envers. `null` quand aucune orientation ne convient à toutes.
+ */
+function coquesOrientees(c: Contexte): Coque[] | null {
+  const usages = new Map<string, { face: Id; depart: Id; ferme: boolean }>();
+  const voisins = new Map<Id, { face: Id; oppose: boolean }[]>();
   for (const f of Object.values(c.faces)) {
-    const lesVoisins: Id[] = [];
-    voisins.set(f.id, lesVoisins);
+    voisins.set(f.id, []);
+    const normale = newell(f.exterieur.map(id => c.sommets[id]!.position));
     for (const b of [f.exterieur, ...f.trous]) {
       if (b.length < 3) return null;
       // Le trou retranche son aire : sa frontière induite a le sens inverse
       // de l'extérieur, indépendamment de l'orientation du stockage natif.
-      const inverser = b !== f.exterieur && dot(newell(b.map(id => c.sommets[id]!.position)), f.normale) > 0;
+      const inverser = b !== f.exterieur && dot(newell(b.map(id => c.sommets[id]!.position)), normale) > 0;
       for (let i = 0; i < b.length; i++) {
         const a = b[i]!, z = b[(i + 1) % b.length]!;
         const [depart, arrivee] = inverser ? [z, a] : [a, z];
         if (depart === arrivee) return null;
         const cle = cleArete(depart, arrivee), usage = usages.get(cle);
-        if (!usage) usages.set(cle, { face: f.id, depart, arrivee, ferme: false });
+        if (!usage) usages.set(cle, { face: f.id, depart, ferme: false });
         else {
-          if (usage.ferme || usage.face === f.id || usage.depart !== arrivee || usage.arrivee !== depart) return null;
+          const oppose = usage.depart !== depart;
+          // Une face qui longe deux fois la même arête (fente) la parcourt dans les deux sens, ou ne borde rien.
+          if (usage.ferme || (usage.face === f.id && !oppose)) return null;
           usage.ferme = true;
-          lesVoisins.push(usage.face);
-          voisins.get(usage.face)!.push(f.id);
+          if (usage.face === f.id) continue;
+          voisins.get(f.id)!.push({ face: usage.face, oppose });
+          voisins.get(usage.face)!.push({ face: f.id, oppose });
         }
       }
     }
   }
   for (const u of usages.values()) if (!u.ferme) return null;
-  const vus = new Set<Id>(), coques: Face[][] = [];
+  const retournee = new Map<Id, boolean>(), coques: Coque[] = [];
   for (const id of voisins.keys()) {
-    if (vus.has(id)) continue;
+    if (retournee.has(id)) continue;
     const faces: Face[] = [], pile = [id];
-    vus.add(id);
+    retournee.set(id, false);
     while (pile.length) {
       const f = pile.pop()!;
       faces.push(c.faces[f]!);
-      for (const v of voisins.get(f)!) if (!vus.has(v)) {
-        vus.add(v);
-        pile.push(v);
+      for (const v of voisins.get(f)!) {
+        const attendue = retournee.get(f)! === v.oppose;
+        const connue = retournee.get(v.face);
+        if (connue === undefined) {
+          retournee.set(v.face, attendue);
+          pile.push(v.face);
+        } else if (connue !== attendue) return null;
       }
     }
-    coques.push(faces);
+    coques.push({ faces, retournees: new Set(faces.filter(f => retournee.get(f.id)).map(f => f.id)) });
   }
   return coques;
 }
 
 /** Volume signé ; un repère commun de coque élimine l'effet d'une grande translation géographique. */
-function volumeFacesSigne(c: Contexte, W: Matrice4, faces: readonly Face[]): number {
+function volumeSigne(c: Contexte, W: Matrice4, { faces, retournees }: Coque): number {
   let v = 0;
   let origine: Vec3 | undefined;
   for (const f of faces) {
@@ -203,31 +216,69 @@ function volumeFacesSigne(c: Contexte, W: Matrice4, faces: readonly Face[]): num
     if (ln === 0) continue;
     const u = v3(n.x / ln, n.y / ln, n.z / ln);
     const aire = ln / 2 - p.trous.reduce((s, t) => s + aireBoucle(t, W), 0);
-    v += (dot(u, ecartMonde(W, sub(premier, origine))) * aire) / 3;
+    v += ((retournees.has(f.id) ? -1 : 1) * dot(u, ecartMonde(W, sub(premier, origine))) * aire) / 3;
   }
   return v;
 }
 
-/** Le métré historique reste inchangé. */
-function volumeFaces(c: Contexte, W: Matrice4): number {
-  return Math.abs(volumeFacesSigne(c, W, Object.values(c.faces)));
+/** Contact entre deux coques : en deçà (m), leurs faces se touchent sans se traverser. */
+const CONTACT_COQUES = 1e-6;
+/** Borne technique : au-delà, la relation entre les coques n'est pas jugée. */
+const PAS_COQUES = 2e7;
+/** Le plan d'une face de l'une ou de l'autre laisse-t-il chaque coque de son côté ? Preuve suffisante, jamais nécessaire. */
+function planEntre(c: Contexte, a: Coque, b: Coque, pas: (n: number) => boolean): boolean {
+  const sommets = ({ faces }: Coque) => [...new Set(faces.flatMap(f => f.exterieur))].map(id => c.sommets[id]!.position);
+  const [pa, pb] = [sommets(a), sommets(b)];
+  return [...a.faces, ...b.faces].some(f => {
+    if (!pas(pa.length + pb.length)) return false;
+    const o = c.sommets[f.exterieur[0]!]!.position;
+    const bornes = (pts: readonly Vec3[]) => pts.reduce(([x, y], p) => { const d = dot(f.normale, sub(p, o)); return [Math.min(x, d), Math.max(y, d)] as const; }, [Infinity, -Infinity] as const);
+    const [x, y] = [bornes(pa), bornes(pb)];
+    return x[1] <= y[0] + CONTACT_COQUES || y[1] <= x[0] + CONTACT_COQUES;
+  });
 }
-
-/** Preuve conservatrice : des enveloppes séparées sur un axe commun excluent intersection, contact et cavité. */
-function coquesSeparees(c: Contexte, coques: readonly (readonly Face[])[]): boolean {
+/** Des coques séparées deux à deux par un plan n'ont ni matière commune ni cavité : leurs volumes s'ajoutent. */
+function coquesSeparees(c: Contexte, coques: readonly Coque[]): boolean {
   if (coques.length < 2) return true;
-  const bornes = coques.map(faces => {
+  const bornes = coques.map((coque) => {
+    const { faces } = coque;
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (const f of faces) for (const b of [f.exterieur, ...f.trous]) for (const id of b) {
       const { x, y, z } = c.sommets[id]!.position;
       [x, y, z].forEach((v, i) => { min[i] = Math.min(min[i]!, v); max[i] = Math.max(max[i]!, v); });
     }
-    return { min, max };
-  });
-  return [0, 1, 2].some(i => {
-    const rangees = [...bornes].sort((a, b) => a.min[i]! - b.min[i]!);
-    return rangees.every((v, k) => k === 0 || rangees[k - 1]!.max[i]! < v.min[i]!);
-  });
+    return { min, max, coque };
+  }).sort((a, b) => a.min[0]! - b.min[0]!);
+  let reste = PAS_COQUES;
+  const pas = (n: number) => (reste -= n) > 0;
+  for (const [i, a] of bornes.entries()) for (let j = i + 1; j < bornes.length; j++) {
+    const b = bornes[j]!;
+    if (!pas(1)) return false;
+    if (b.min[0]! >= a.max[0]!) break;
+    if ([1, 2].every(k => a.max[k]! > b.min[k]! && b.max[k]! > a.min[k]!) && !planEntre(c, a.coque, b.coque, pas)) return false;
+  }
+  return true;
+}
+
+type MotifCoques = "orientation-incoherente" | "relation-coques-non-qualifiee";
+/** Ce qui ne dépend pas de la pose : fermeture, coques et leur relation. Un contenu n'est jamais modifié sur place. */
+const coquesLues = new WeakMap<Contexte, readonly Coque[] | "non-solide" | MotifCoques>();
+function lireCoques(c: Contexte): readonly Coque[] | "non-solide" | MotifCoques {
+  let r = coquesLues.get(c);
+  if (r === undefined) {
+    r = !facesFermees(c) ? "non-solide" : coquesOrientees(c) ?? "orientation-incoherente";
+    // Une cavité, une inclusion ou une superposition demanderait une preuve de plus : aucune somme n'est tentée.
+    if (typeof r !== "string" && !coquesSeparees(c, r)) r = "relation-coques-non-qualifiee";
+    coquesLues.set(c, r);
+  }
+  return r;
+}
+/** Volume des faces d'un contexte (m³), quelle que soit l'orientation enregistrée de chacune, ou ce qui empêche de l'évaluer. */
+function volumeCoques(c: Contexte, W: Matrice4): number | "non-solide" | MotifCoques {
+  const coques = lireCoques(c);
+  if (typeof coques === "string") return coques;
+  const volumes = coques.map(x => Math.abs(volumeSigne(c, W, x)));
+  return volumes.some(v => !Number.isFinite(v) || v === 0) ? "orientation-incoherente" : volumes.reduce((total, v) => total + v, 0);
 }
 
 /** Ajoute à `a` une arête, une face (choisies une à une dans un contexte). */
@@ -253,7 +304,7 @@ function ajouterFace(a: Accumulateur, c: Contexte, f: Face, W: Matrice4): void {
 }
 
 /** Une unité par arête, face et boucle, puis une par sommet de chaque boucle (trous inclus). */
-function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre, classer = false): boolean {
+function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre): boolean {
   let present = false;
   let faces = false;
   for (const id in c.aretes) {
@@ -275,25 +326,13 @@ function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: Bu
   }
   // Fermeture et volume ne repassent que sur les arêtes et les boucles déjà comptées, sans expansion.
   if (a.volume !== null && faces) {
-    if (!facesFermees(c)) a.volume = null;
-    else if (classer) {
-      const coques = coquesOrientees(c);
-      if (!coques) {
-        a.volume = null;
-        a.orientationIncoherente = true;
-      } else {
-        const volumes = coques.map(faces => volumeFacesSigne(c, W, faces));
-        if (volumes.some(v => !Number.isFinite(v) || v === 0)) {
-          a.volume = null;
-          a.orientationIncoherente = true;
-        } else if (volumes.some(v => Math.sign(v) !== Math.sign(volumes[0]!)) || !coquesSeparees(c, coques)) {
-          // Pas de somme des valeurs absolues et pas d'annulation forcée : une cavité ou une
-          // autre relation entre enveloppes demanderait une preuve supplémentaire.
-          a.volume = null;
-          a.relationCoquesNonQualifiee = true;
-        } else a.volume += Math.abs(volumes.reduce((total, v) => total + v, 0));
-      }
-    } else a.volume += volumeFaces(c, W);
+    const v = volumeCoques(c, W);
+    if (typeof v === "number") a.volume += v;
+    else {
+      a.volume = null;
+      if (v === "orientation-incoherente") a.orientationIncoherente = true;
+      if (v === "relation-coques-non-qualifiee") a.relationCoquesNonQualifiee = true;
+    }
   }
   return present;
 }
@@ -432,7 +471,7 @@ function contexteEtHeritage(m: Modele, chemin: readonly Id[]): { contenu: Contex
 function ligne(cle: string, genre: GenreLigneMetre, nom: string, occurrences: readonly Id[], nombre: number, a: Accumulateur): LigneMetre {
   // Un objet sans aucune face n'a pas de volume à évaluer : il est « non évalué », jamais zéro.
   const volume = a.nombreFaces === 0 ? null : a.volume;
-  return { cle, genre, nom, occurrences, nombre, aretes: a.aretes, faces: a.faces, nombreFaces: a.nombreFaces, volume, motifVolume: volume === null ? "non-solide" : null };
+  return { cle, genre, nom, occurrences, nombre, aretes: a.aretes, faces: a.faces, nombreFaces: a.nombreFaces, volume, motifVolume: volume !== null ? null : a.orientationIncoherente ? "orientation-incoherente" : a.relationCoquesNonQualifiee ? "relation-coques-non-qualifiee" : "non-solide" };
 }
 
 const totalVide = (): TotalMetre => ({ nombre: 0, aretes: 0, faces: 0, nombreFaces: 0, volume: null, volumesEvalues: 0, nonEvalues: [] });
@@ -565,7 +604,8 @@ export function quantitesGeometrieClassee(m: Modele, c: Contexte, W: Matrice4, e
   else {
     for (const id of Object.keys(c.aretes)) ajouterArete(a, c, id, W);
     for (const f of Object.values(c.faces)) ajouterFace(a, c, f, W);
-    a.volume = a.nombreFaces && facesFermees(c) ? volumeFaces(c, W) : null;
+    const v = a.nombreFaces ? volumeCoques(c, W) : null;
+    a.volume = typeof v === "number" ? v : null;
   }
   return { longueur: Object.keys(c.aretes).length ? a.aretes : null, surface: a.nombreFaces ? a.faces : null,
     volume: a.nombreFaces ? a.volume : null };
@@ -643,7 +683,7 @@ function mesureClassee(c: Contexte, W: Matrice4, budget: BudgetMetre): { readonl
   // Même garde, unité par unité, que sans mesure gardée : un contenu démesuré s'arrête en cours de route.
   const propre: BudgetMetre = { unites: 0, limite: (budget.limite ?? BUDGET_METRE_AGENT) - budget.unites };
   const acc = vide();
-  mesurerGeometrie(c, W, acc, propre, true);
+  mesurerGeometrie(c, W, acc, propre);
   engager(budget, propre.unites);
   if (poses.size >= POSES_GARDEES) poses.clear();
   poses.set(pose, { acc: { ...acc }, unites: propre.unites });
@@ -682,7 +722,7 @@ export function* preparerMesuresClassees(m: Modele, limite: number = BUDGET_METR
   }
 }
 
-/** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
+/** Lecteur du métré classé : une visite, mêmes trous et mêmes transformations monde. */
 export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre, limite: number = BUDGET_METRE_CLASSE): InventaireOccurrencesMetrees {
   const budget: BudgetMetre = { unites: 0, limite };
   const objets: MesureOccurrenceClassee[] = [];

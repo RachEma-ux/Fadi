@@ -28,6 +28,8 @@ export interface LigneChiffrable {
   readonly grandeurs: readonly GrandeurChiffrage[];
   readonly chemins: readonly (readonly string[])[];
   readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
+  /** Ligne de métré : ce qui empêche d'évaluer son volume ; `motifsQuantite` y vaut pour sa surface. */
+  readonly motifsVolume?: readonly MotifQuantiteContractuelle[];
   readonly mursRecouverts?: MursRecouverts;
   /** Murs dont la longueur est déduite de la forme, faute de tracé dans le fichier reçu. */
   readonly mursSansTrace?: number;
@@ -135,9 +137,10 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
       const s = l.occurrences.map(x => surfaces.get(x));
       const surface = s.reduce((t: number | null, x) => t === null || !x || x.quantite === null ? null : t + x.quantite, 0);
       const motifsQuantite = surface === null ? motifsContractuels(s.map(x => x?.motif)) : [];
+      const motifsVolume = motifsContractuels([l.motifVolume ?? undefined]);
       return {
         id: `metres:${i}`, origine: "metres", libelle: l.nom, chemins: l.occurrences.map(x => [x]),
-        ...(motifsQuantite.length ? { motifsQuantite } : {}), ...(surface === null ? {} : avisMurs(s.flatMap(x => x ?? []))),
+        ...(motifsQuantite.length ? { motifsQuantite } : {}), ...(motifsVolume.length ? { motifsVolume } : {}), ...(surface === null ? {} : avisMurs(s.flatMap(x => x ?? []))),
         grandeurs: [g("pièce", l.nombre), g("m", l.aretes), g("m²", surface), g("m³", l.volume)],
       };
     });
@@ -259,9 +262,10 @@ export function chiffrer(
       evalues++;
     }
     lots.set(a.lot, lot);
+    const motifs = l.origine !== "metres" || grandeur.unite === "m²" ? l.motifsQuantite : grandeur.unite === "m³" ? l.motifsVolume : undefined;
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
       code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
-      ...(motif === "quantite" && l.motifsQuantite?.length && (l.origine !== "metres" || grandeur.unite === "m²") ? { motifsQuantite: l.motifsQuantite } : {}),
+      ...(motif === "quantite" && motifs?.length ? { motifsQuantite: motifs } : {}),
       ...(grandeur.unite === "m²" && grandeur.quantite !== null ? { ...(l.mursRecouverts ? { mursRecouverts: l.mursRecouverts } : {}), ...(l.mursSansTrace ? { mursSansTrace: l.mursSansTrace } : {}) } : {}) };
   });
   return {
