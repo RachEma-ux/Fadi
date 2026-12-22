@@ -51,9 +51,10 @@ try {
   // serveur différée (après rechargement) qui tombe dans cette fenêtre enregistre fidèlement ce modèle modifié : la
   // révision avance alors sans que l'export refusé y soit pour rien. On n'ouvre la fenêtre qu'une fois la synchronisation
   // au repos et sans envoi depuis 1,5 s, et on vérifie qu'aucune écriture n'a eu lieu pendant la fenêtre.
-  // À chaque ouverture, les informations et les jalons de la Planche suivent sur le compte 0,4 s après l'état
-  // « enregistre » (`versions-compte.ts`), même quand le dessin, déjà sur le serveur, ne repart pas : on attend cette
-  // réponse avant la première fenêtre, sinon elle y tombe une fois sur trois environ.
+  // Premier rechargement : le compte n'a encore ni informations ni jalons, ils partent 0,4 s après l'état « enregistre »
+  // (`versions-compte.ts`) et on attend cette réponse. Aux suivants, rien n'a changé : seule leur lecture est attendue et
+  // aucune écriture ne doit partir.
+  let premier = true;
   const envois = [];
   page.on("request", (r) => { if (r.method() === "PUT" && r.url().includes("/sandbox/planches/")) envois.push({ date: Date.now(), chemin: new URL(r.url()).pathname }); });
   const synchroCalme = async () => {
@@ -68,11 +69,14 @@ try {
   for (const langue of ["fr","en"]) for (const width of [1280, 390]) {
     await page.evaluate(l => localStorage.setItem("fadi.langue",l), langue);
     await page.setViewportSize({ width, height: 900 });
-    const informations = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/sandbox/planches/lod-escaliers/versions"));
+    const informations = page.waitForResponse((r) => r.request().method() === (premier ? "PUT" : "GET") && r.url().endsWith("/sandbox/planches/lod-escaliers/versions"));
+    const avant = envois.length;
     await page.reload();
     await page.locator("[data-planche-vue] canvas").first().waitFor();
     await verifierRevision();
     assert.equal((await informations).status(), 200);
+    if (!premier) { await synchroCalme(); assert.deepEqual(envois.slice(avant), [], "Ouverture sans changement : rien n'est envoyé."); }
+    premier = false;
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Shift+Space");
     await page.locator("[data-planche-deux-temps]").waitFor();

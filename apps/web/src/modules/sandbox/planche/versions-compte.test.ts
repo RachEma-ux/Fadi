@@ -73,4 +73,27 @@ describe("jalons d'une Planche sur le compte", () => {
     await suivi().tirer("p");
     expect(await dernier(2)).toEqual({ a: "range", b: "ailleurs" });
   });
+  it("à l'ouverture, rien ne part quand le compte a déjà les mêmes informations et le même registre", async () => {
+    const ecrits: string[] = [];
+    let infos: unknown = { altitudeRef: null }, compte = registre;
+    vi.stubGlobal("fetch", async (_adresse: string, o?: RequestInit) => {
+      ecrits.push(o?.method ?? "GET");
+      return Response.json({ infos, registre: registreCompte(compte), jalons: ["a", "b"] });
+    });
+    const s = suivi();
+    // L'écran et la reprise lisent ensemble : une seule lecture.
+    await Promise.all([s.tirer("p"), s.reprendre("p")]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ecrits).toEqual(["GET"]);
+    // Informations jamais reçues ou différentes, registre en retard : l'envoi part.
+    for (const [i, r] of [[null, registre], [{ altitudeRef: 12 }, registre], [{ altitudeRef: null }, { ...registre, jalons: registre.jalons.slice(0, 1) }]] as const) {
+      ecrits.length = 0; infos = i; compte = r;
+      await s.reprendre("p");
+      await vi.waitFor(() => expect(ecrits).toEqual(["GET", "PUT"]));
+    }
+    // Un vrai changement part toujours, sans lecture préalable.
+    infos = { altitudeRef: null }; compte = registre; ecrits.length = 0;
+    s.signaler("p");
+    await vi.waitFor(() => expect(ecrits).toEqual(["PUT"]));
+  });
 });

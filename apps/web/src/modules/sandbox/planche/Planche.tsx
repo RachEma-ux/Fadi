@@ -2080,8 +2080,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Liste légère des Planches du compte (version, date, incarnation, sans dessin) : le moindre écart, ou pas de
         // réponse, et le dessin part comme avant (le serveur ouvre le conflit d'une version plus récente ailleurs).
         const deja = dejaSurServeurSelonSuivi(suivi, id, empreinte, { nom, liste: await listerPlanchesServeur() });
-        // Comme après un envoi : jalons et informations restés ici (hors ligne la dernière fois) rejoignent le compte.
-        if (deja) versionsCompteRef.current?.signaler(id);
+        // Jalons et informations restés ici (hors ligne la dernière fois) rejoignent le compte ; s'il a déjà tout, rien ne part.
+        if (deja) void versionsCompteRef.current?.reprendre(id).catch(() => undefined);
         return deja;
       },
     });
