@@ -17,9 +17,9 @@ import { Router, json, type Request, type RequestHandler, type Response } from "
 import { and, desc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import {
-  appliquerLot,
+  etapesLot,
   collisions,
-  commandesImportIfc,
+  etapesImportIfc,
   etatARevision,
   CONTRAT_COMMANDES, exporterIfc, planches as planchesDe, CONTRATS_ACCEPTES,
   ErreurCommande,
@@ -36,6 +36,7 @@ import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
@@ -281,7 +282,7 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
     }
   }
   try {
-    const r = appliquerLot(etat, enveloppe);
+    const r = await parEtapes(etapesLot(etat, enveloppe));
     res.json({ ok: true, revision: project.modelRevision, effets: r.effets, parCommande: r.parCommande, problemes: r.effets.problemes, referencesAReparer: r.effets.referencesAReparer });
   } catch (err) {
     if (err instanceof ErreurCommande) {
@@ -402,7 +403,7 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
   try {
     const sortie = await sousVerrouProjet(project.id, "import-ifc", 0, async (tx) => {
       const charge = (await chargerModele(tx, project.id)) ?? (await creerModeleVide(tx, project.id, `fadi-${project.id}`));
-      const { lots, rapport } = commandesImportIfc(charge.etat, lecture, { source });
+      const { lots, rapport } = await parEtapes(etapesImportIfc(charge.etat, lecture, { source }));
       if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
       let derniere: ResultatValidation | null = null;
       for (const l of lots) derniere = await appliquerCommandesInternes(tx, project.id, req.user!.id, l.commands, l.label);

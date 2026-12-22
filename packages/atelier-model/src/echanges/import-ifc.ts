@@ -131,6 +131,15 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
 export const idImporte = (prefixe: string, globalId: string) => `${prefixe}-${globalId.replace(/[^A-Za-z0-9_$-]/g, "_")}`;
 
 export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, options: OptionsImportIfc): ResultatImportIfc {
+  const etapes = etapesImportIfc(etat, lecture, options);
+  for (;;) {
+    const e = etapes.next();
+    if (e.done) return e.value;
+  }
+}
+
+/** Les mêmes commandes, préparées un produit par étape : l'appelant peut rendre la main entre deux. */
+export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, options: OptionsImportIfc): Generator<void, ResultatImportIfc, void> {
   const prefixe = options.prefixe ?? "ifc";
   const tailleLot = Math.max(1, Math.min(500, options.tailleLot ?? 500));
   const remarques: string[] = [];
@@ -209,6 +218,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
   let sansEtage = 0;
   const vus = new Set<string>();
   for (const p of [...lecture.produits].sort((a, b) => (a.globalId < b.globalId ? -1 : 1))) {
+    yield;
     if (vus.has(p.globalId)) {
       compter(p.classe, false, "GlobalId en double dans le fichier : seconde occurrence ignorée");
       continue;
@@ -284,6 +294,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
     const calqueAnn = `${prefixe}-calque-annotations`;
     if (!etat.calques[calqueAnn]) commandes.push({ cmd: { type: "calque.creer", params: { id: calqueAnn, nom: `Import IFC · annotations · ${options.source}`.slice(0, 120) } }, label: "annotations" });
     for (const a of [...annotations].sort((x, y) => (x.globalId < y.globalId ? -1 : 1))) {
+      yield;
       const base = idImporte(`${prefixe}-ann`, a.globalId);
       if (dejaImportes.has(a.globalId) || etat.objets[`${base}-0`]) {
         compter("IfcAnnotation", false, "déjà importée (même GlobalId) : non réimportée");
