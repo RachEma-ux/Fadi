@@ -216,7 +216,7 @@ function Corbeille() {
                   <td data-label="E-mail" translate="no">{i.email}</td>
                   <td data-label="Statut antérieur">{STATUS_LABEL[i.status]}</td>
                   <td data-label="Suppression demandée">{date(i.deletionRequestedAt)}</td>
-                  <td data-label="Anonymisation prévue">{date(i.anonymisationAt)}<br /><small data-trash-traitement={i.effacementComplet ? "complet" : i.avisEnAttente ? "attente" : "precedent"}>{i.effacementComplet ? "travail effacé" : i.avisEnAttente ? "avis en cours d’envoi" : "sans avis : travail gardé"}</small></td>
+                  <td data-label="Anonymisation prévue">{date(i.anonymisationAt)}<br /><small data-trash-traitement={i.effacementComplet ? "complet" : i.avisEnAttente ? "attente" : "precedent"}>{i.effacementComplet ? "travail effacé à cette date" : i.avisEnAttente ? "avis en cours d’envoi" : "sans avis : travail gardé"}</small></td>
                   <td data-label="Demandeur" data-trash-requester={i.requestedBy?.kind ?? "inconnu"}>
                     {i.requestedBy?.kind === "user" ? "le titulaire" : i.requestedBy?.kind === "admin" ? <>un administrateur{i.requestedBy.actorEmail ? <small translate="no">{` (${i.requestedBy.actorEmail})`}</small> : null}</> : "inconnu"}
                   </td>

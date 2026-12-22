@@ -364,6 +364,63 @@ describe("suppression d'un compte", () => {
     }
   });
 
+  /** Un administrateur, et des courriels qui partent dans `courriels` au lieu du journal. */
+  async function avecAdministration(f: (admin: Compte, courriels: string[]) => Promise<void>) {
+    const noms = ["FADI_ADMIN_ENABLED", "MAIL_TRANSPORT", "MAIL_ALLOW_RESERVED_DOMAINS"] as const;
+    const avant = noms.map((n) => process.env[n]);
+    const journal = console.log;
+    const courriels: string[] = [];
+    try {
+      const admin = await compte("eff-admin");
+      await pool.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [admin.id]);
+      await pool.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [admin.id]);
+      process.env["FADI_ADMIN_ENABLED"] = "true"; process.env["MAIL_TRANSPORT"] = "console"; process.env["MAIL_ALLOW_RESERVED_DOMAINS"] = "true";
+      resetMailRuntime();
+      console.log = (l: string) => { courriels.push(l); };
+      await f(admin, courriels);
+    } finally {
+      console.log = journal;
+      noms.forEach((n, i) => { if (avant[i] === undefined) delete process.env[n]; else process.env[n] = avant[i]; });
+      resetMailRuntime();
+    }
+  }
+
+  it("fermé plus tôt par un administrateur, efface à J+31 aussi les tables gardées par la base, et rien d'autre", () => avecAdministration(async (admin) => {
+    const [a, b] = [await compte("eff-j"), await compte("eff-k")];
+    await semer(a, b);
+    await programmer(a);
+    expect((await admin.client.post(`/admin/users/${a.id}/anonymize`).send({ confirmEmail: a.email })).status).toBe(200);
+    // Le compte est fermé, son travail est entier : études, découpages et diagrammes compris.
+    const ferme = await contenant("EFFACE");
+    for (const table of ["studio05_etudes_versions", "geodata_decoupages", "geodata_diagrammes", "geodata_zones", "sandbox_planches", "sandbox_feuille_editions", "sites_projet"]) expect(ferme[table], table).toBeGreaterThan(0);
+    const [garde, deB] = [await contenant("RESTE"), await contenant(b.id)];
+    expect(await runDeletionJob(new Date(Date.now() + 29 * JOUR))).toEqual({ anonymised: 0, blocked: 0 });
+    expect(await contenant("EFFACE")).toEqual(ferme);
+    expect(await runDeletionJob(new Date(Date.now() + 31 * JOUR))).toEqual({ anonymised: 0, blocked: 0, erased: 1 });
+    expect(await contenant("EFFACE")).toEqual({});
+    expect(await contenant("RESTE")).toEqual(garde);
+    expect(await contenant(b.id)).toEqual(deB);
+    expect(await un("SELECT compte_a_effacer($1) AS ouverte", [a.id])).toEqual({ ouverte: false });
+  }));
+
+  it("un compte fermé ne reçoit plus l'avis en attente, et un avis déjà en route ne lui promet rien", () => avecAdministration(async (admin, courriels) => {
+    const a = await compte("eff-l");
+    expect((await admin.client.delete(`/admin/users/${a.id}`).send({ effacement: "complet", locale: "fr" })).body.effacementComplet).toBe(true);
+    const avis = (await un("SELECT effacement_avis_id AS id FROM users WHERE id = $1", [a.id])).id as string;
+    expect((await admin.client.post(`/admin/users/${a.id}/anonymize`).send({ confirmEmail: a.email })).status).toBe(200);
+    await processMailOutbox();
+    const suppressions = () => courriels.filter((l) => l.includes("a programmé la suppression de votre compte"));
+    expect(suppressions()).toEqual([]);
+    expect(await un("SELECT status, payload FROM admin.mail_outbox WHERE id = $1", [avis])).toEqual({ status: "skipped", payload: {} });
+    // L'envoi avait commencé avant la fermeture : le lien et l'attente sont remis comme il les aurait laissés.
+    await pool.query("UPDATE admin.mail_outbox SET status = 'pending', next_attempt_at = now(), payload = '{}' WHERE id = $1", [avis]);
+    await pool.query("UPDATE users SET effacement_avis_id = $1 WHERE id = $2", [avis, a.id]);
+    await processMailOutbox();
+    expect((await un("SELECT status FROM admin.mail_outbox WHERE id = $1", [avis])).status).toBe("sent");
+    expect((await un("SELECT effacement_annonce_le AS le FROM users WHERE id = $1", [a.id])).le).toBeNull();
+    expect(await runDeletionJob(new Date(Date.now() + 62 * JOUR))).toEqual({ anonymised: 0, blocked: 0 });
+  }));
+
   it("garde le traitement précédent pour une suppression programmée sans l'annonce, et compte ce qu'il laisse", async () => {
     const [a, b] = [await compte("eff-c"), await compte("eff-d")];
     await semer(a, b);
