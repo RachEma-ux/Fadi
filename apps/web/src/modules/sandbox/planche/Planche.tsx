@@ -2040,7 +2040,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
       envoye: (id, _nom, _modele, empreinte) => {
-        const preuve = empreinte === null ? Promise.resolve() : ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
+        // Sans empreinte, celle du dessin précédent ne doit pas rester à côté de la nouvelle version.
+        const preuve = ecrireSuivi((x) => {
+          const { [id]: _precedente, ...autres } = x.empreintes ?? {};
+          return { ...x, empreintes: empreinte === null ? autres : { ...autres, [id]: empreinte } };
+        });
         empreinteEnCoursRef.current.set(id, preuve);
         const fini = () => { if (empreinteEnCoursRef.current.get(id) === preuve) empreinteEnCoursRef.current.delete(id); };
         void preuve.then(fini, fini);
