@@ -198,7 +198,7 @@ const idSession = (await lea.appel("GET", adresseSessions)).body.sessions[0].id;
 const reglagesHote = await hote.page.evaluate(() => window.fadiPlanche.modele().annotations.reglages);
 const { pointDeBase: pointHote, ...sansPoint } = reglagesHote;
 for (const [quoi, reglages] of [["modifier", { ...reglagesHote, pointDeBase: { ...pointHote, e: 1 } }], ["retirer", sansPoint], ["poser un Emplacement", { ...reglagesHote, emplacement: { latitude: 1, longitude: 1, nord: 0 } }]]) {
-  const r = await lea.appel("POST", `${adresseSessions}/${idSession}/operations`, { baseSeq: 0, delta: { annotations: { reglages } }, libelle: "Position", requestId: `recette-position-${quoi.slice(0, 6)}` });
+  const r = await lea.appel("POST", `${adresseSessions}/${idSession}/operations`, { baseSeq: 0, delta: { annotations: { reglages } }, libelle: "Position", requestId: `recette-position-${quoi.slice(0, 5)}` });
   check(`serveur : une invitée ne peut pas ${quoi} (position de l'hôte)`, r.status === 403 && r.body?.error === "position_hote", `${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
 }
 check("après ces refus, aucune opération n'est enregistrée", (await lea.appel("GET", `${adresseSessions}/${idSession}`)).body.operations.length === 0);
