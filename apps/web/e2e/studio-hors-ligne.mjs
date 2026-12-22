@@ -148,6 +148,8 @@ try {
   const enregistrer = async () => (await atteindre(page.getByRole("toolbar", { name: "Actions de l’espace" }), ':is(button)[aria-label="Enregistrer"], :is(button)[aria-label="Réessayer la sauvegarde"]')).click();
   // Un changement d'état peut suivre une relance différée (retour du réseau, renvoi d'enveloppe) : 40 s au plus.
   const attendreEtat = (code) => page.locator(`[data-studio-hors-ligne="${code}"]`).waitFor({ timeout: 40000 });
+  /** En ligne et plus rien de conservé : état posé par l'application après le retrait du brouillon de l'IndexedDB. */
+  const retireeDeLAppareil = () => page.locator('[data-studio-hors-ligne="en-ligne"][data-studio-conserve="non"]').waitFor({ timeout: 40000 });
   /**
    * Retour du réseau quand une enveloppe en attente doit être refusée (`stale_revision`) : l'attente de la réponse 409
    * du renvoi est posée AVANT de rétablir le réseau, puis on attend cet état observable avant l'interface de conflit
@@ -320,10 +322,9 @@ try {
   const statutRenvoi = await renvoi;
   check("retour du réseau pendant la fin d'un envoi échoué : l'enveloppe repart d'elle-même", statutRenvoi === 200, String(statutRenvoi));
   if (statutRenvoi === 200) {
-    await attendreEtat("en-ligne");
-    // La page ne se quitte qu'une fois l'enveloppe confirmée retirée de l'appareil : sinon la suite la rejouerait.
-    const finRetrait = Date.now() + 20000;
-    while ((await brouillonLocal(page, cle)) !== null && Date.now() < finRetrait) await page.waitForTimeout(100);
+    // La page ne se quitte qu'une fois l'enveloppe confirmée retirée de l'appareil (« conservé : non », posé après le
+    // retrait de l'IndexedDB) : sinon la suite la rejouerait.
+    await retireeDeLAppareil();
     check("retour du réseau pendant la fin d'un envoi échoué : plus rien de conservé sur l'appareil", (await brouillonLocal(page, cle)) === null);
   }
 
@@ -355,9 +356,7 @@ try {
     page.off("response", surAccuse);
     await attendreEtat("hors-ligne");
     await context.setOffline(false);
-    await attendreEtat("en-ligne");
-    const fin = Date.now() + 20000;
-    while ((await brouillonLocal(page, cle)) !== null && Date.now() < fin) await page.waitForTimeout(100);
+    await retireeDeLAppareil();
     const apres = (await revisions()).length;
     check("tête non relue après une enveloppe confirmée : au retour du réseau, l'écran se rétablit seul, rien de conservé, aucune révision en double",
       (await brouillonLocal(page, cle)) === null && apres === avant + 1 && !(await page.getByText("version courante indisponible").count()),
