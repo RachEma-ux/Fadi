@@ -201,6 +201,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       && refus.entrees.variante.id === entrees.variante.id));
   const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
+  // La commande lit la saisie affichée : elle part une fois celle-ci en place.
+  const [saisieAEnregistrer, setSaisieAEnregistrer] = useState<SaisieCriteres | null>(null);
+  useEffect(() => {
+    if (!saisieAEnregistrer) return;
+    setSaisieAEnregistrer(null);
+    if (saisieAEnregistrer === saisieCriteres) commandeEnregistrer.current?.();
+  }, [saisieAEnregistrer, saisieCriteres]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -625,6 +632,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             modifierCriteres={setSaisieCriteres}
             enregistrement={enregistrement}
             enregistrer={() => commandeEnregistrer.current?.()}
+            enregistrerSaisie={saisie => { setSaisieCriteres(saisie); setSaisieAEnregistrer(saisie); }}
             zoneEtude={zoneEtude}
             sources={lectureSources}
             relireSources={relireSources}

@@ -183,6 +183,21 @@ export function controlerVariantes(
 }
 
 export const varianteDeZone = ({ id, revision }: ZoneChoisissable): VarianteChoisie => choixDeVariante({ id, revision });
+
+/** Variantes reprises à la révision courante de leur zone, ou `null` si rien n'est à reprendre ou si autre chose est à corriger. */
+export function variantesActuelles(
+  variantes: SaisieCriteres["variantes"], erreurs: readonly (ErreurVariante | null)[], zones: readonly ZoneChoisissable[] | null,
+): { variantes: SaisieCriteres["variantes"]; revisees: number } | null {
+  const revisees = erreurs.filter(erreur => erreur?.motif === "revisee").length;
+  if (!revisees || !erreurs.every(erreur => erreur === null || erreur.motif === "revisee")) return null;
+  return {
+    revisees,
+    variantes: variantes.map((variante, i) => {
+      const zone = erreurs[i] && zones?.find(({ id }) => id === variante?.scenario.id);
+      return zone ? varianteDeZone(zone) : variante;
+    }),
+  };
+}
 export const definitionDeCouche = ({ id, empreinte }: CoucheMesurable): RevisionEtude => definitionDeCritere({ id, empreinte });
 export const coucheDe = (definition: RevisionEtude | undefined, couches: readonly CoucheMesurable[]) => {
   const cible = definition && coucheDuCritere(definition);

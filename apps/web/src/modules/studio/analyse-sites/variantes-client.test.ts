@@ -6,7 +6,7 @@ import { IntentionComparaisonSchema } from "@parcours/domain-model";
 import { ApiError } from "../../../lib/api";
 import { intentionDeSaisie, ligneVide, METHODE_PART_COUVERTE, ouvrirSaisie, saisieModifiee, saisieValide } from "./saisie-criteres";
 import {
-  controlerVariantes, definitionDeCouche, lancerMesures, mesuresDe, varianteDeZone, zoneEtudeDe, type MesureRefusee, type SourcesVariantes,
+  controlerVariantes, definitionDeCouche, lancerMesures, mesuresDe, varianteDeZone, variantesActuelles, zoneEtudeDe, type MesureRefusee, type SourcesVariantes,
 } from "./variantes-client";
 import { resumeVariantes } from "./VariantesEtude";
 
@@ -52,6 +52,15 @@ it("signale une zone révisée, absente, choisie deux fois ou hors de la zone d'
   // Une autre révision de la zone d'étude rend le refus caduc ; des zones non lues ne signalent rien.
   expect(controlerVariantes([a!], sources.zones, refus, { ...perimetre, revision: 3 })).toEqual([null]);
   expect(controlerVariantes([a!], null)).toEqual([null]);
+});
+
+it("reprend la révision courante des seules zones révisées, et rien si autre chose est à corriger", () => {
+  const zones = [zone("va", 2), zone("vb", 3)];
+  const reprendre = (liste: typeof zones) =>
+    variantesActuelles(saisie.variantes, controlerVariantes(saisie.variantes, liste), liste);
+  expect(reprendre(zones)).toEqual({ revisees: 1, variantes: zones.map(varianteDeZone) });
+  expect(reprendre([...sources.zones])).toBeNull();
+  expect(reprendre([zone("va", 2)])).toBeNull();
 });
 
 it("résume ce qui manque avant le nombre de variantes", () => {

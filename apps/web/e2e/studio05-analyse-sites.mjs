@@ -1075,6 +1075,26 @@ try {
     await variantes.getByRole("button", { name: "Retirer", exact: true }).nth(2).click();
     await exact(resumeDe(variantes), "2 choisies, 3 au plus");
     assert.equal(await enregistrer(variantes).isEnabled(), true);
+    await enregistrer(variantes).click();
+    await panneau.getByText("Révision lue 6", { exact: true }).waitFor();
+
+    // « Comparer avec la zone actuelle » crée une nouvelle comparaison ; l'ancienne révision ne change pas.
+    const actuelle = panneau.getByRole("button", { name: "Comparer avec la zone actuelle", exact: true });
+    assert.equal(await actuelle.count(), 0);
+    const avant = JSON.stringify(etudes.get("79").at(-1));
+    zones[1] = zoneGeoData("z-ouest", 3, "Implantation d’exemple ouest");
+    await relire();
+    await actuelle.waitFor();
+    await sansDebord();
+    await photos("16-zone-actuelle");
+    envois.length = 0;
+    await actuelle.click();
+    await panneau.getByText("Révision lue 7", { exact: true }).waitFor();
+    await actuelle.waitFor({ state: "detached" });
+    assert.deepEqual(envois.map(e => e.mesure ? [e.mesure.variante.id, e.mesure.variante.revision] : "révision"), [["z-ouest", 3], ["z-est", 3], "révision"]);
+    assert.equal(JSON.stringify(etudes.get("79").at(-2)), avant);
+    assert.equal(await cartes.getByText(/^Zone révisée depuis/).count(), 0);
+    zones[1] = zoneGeoData("z-ouest", 4, "Implantation d’exemple ouest");
     console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus et zone révisée vérifiés.");
 
     // Même écran en anglais, sans texte d'interface resté en français.
@@ -1086,7 +1106,8 @@ try {
     await onglet("Compare").click();
     await panneau.getByText("Rank on the criteria: 1, tied", { exact: true }).first().waitFor();
     await panneau.locator("details").evaluateAll(sections => { for (const section of sections) section.open = true; });
-    await variantes.getByText("This area is now at revision 2.", { exact: true }).waitFor();
+    await variantes.getByText("This area is now at revision 4.", { exact: true }).waitFor();
+    await panneau.getByRole("button", { name: "Compare with the current area", exact: true }).waitFor();
     await criteres.getByText("Measurement, optional", { exact: true }).waitFor();
     const interfaceAnglaise = await panneau.evaluate(element => {
       const copie = element.cloneNode(true);

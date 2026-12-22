@@ -55,6 +55,11 @@
   margin-block-start: 22px;
 }
 
+.analyse-sites .as-comparer-etude .as-comparaison-reprise {
+  min-block-size: 44px;
+  margin-block-start: 12px;
+}
+
 .as-comparer-etude .as-comparaison-figure {
   display: grid;
   min-block-size: 92px;

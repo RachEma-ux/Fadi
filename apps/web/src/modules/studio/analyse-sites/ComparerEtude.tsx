@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ComparaisonEvaluee, IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
@@ -6,7 +6,7 @@ import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
 import { ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
-import { controlerVariantes, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude } from "./variantes-client";
+import { controlerVariantes, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude, variantesActuelles } from "./variantes-client";
 import { PiedEnregistrement, VariantesEtude } from "./VariantesEtude";
 import { SectionPliee } from "./SectionPliee";
 import "./comparer-etude.css";
@@ -218,11 +218,13 @@ function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[
   return String(courante.revision) === zone.revision ? null : "revisee";
 }
 
-function Cartes({ colonnes, profil, choisies, zones }: {
+function Cartes({ colonnes, profil, choisies, zones, reprise }: {
   colonnes: Colonne[];
   profil: ProfilEvalue | undefined;
   /** Variantes choisies et pas encore enregistrées, ou `null`. */
   choisies: number | null;
+  /** « Comparer avec la zone actuelle », quand ce geste est possible. */
+  reprise: ReactNode;
   /** Zones courantes du compte, ou `null` tant qu'elles ne sont pas lues. */
   zones: readonly ZoneChoisissable[] | null;
 }) {
@@ -259,6 +261,7 @@ function Cartes({ colonnes, profil, choisies, zones }: {
       );
     })}
   </div>
+  {reprise}
   </>;
 }
 
@@ -334,7 +337,7 @@ function lireCriteres(
   }));
 }
 
-export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer,
+export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer, enregistrerSaisie,
   zoneEtude, sources, relireSources, refus, mesuresManquantes, adresseCadrer }: {
   lecture: EtatLectureComparaison;
   historique?: boolean;
@@ -345,6 +348,8 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   modifierCriteres: (saisie: SaisieCriteres | null) => void;
   enregistrement: EnregistrementEtude;
   enregistrer: () => void;
+  /** Enregistre aussitôt cette saisie dans une nouvelle révision. */
+  enregistrerSaisie: (saisie: SaisieCriteres) => void;
   zoneEtude: ZoneEtude | null;
   sources: LectureSources;
   relireSources: () => void;
@@ -374,6 +379,12 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   const criteresValides = saisieValide(courante);
   const choisies = courante.variantes.filter(variante => variante !== null);
   const variantesModifiees = JSON.stringify(choisies) !== JSON.stringify(courante.base?.variantes ?? []);
+  // La zone d'étude d'une comparaison est celle que ses preuves citent.
+  const perimetreLu = colonnes.flatMap(colonne => colonne.analyse?.criteres ?? []).find(c => "base" in c)?.base.perimetre;
+  const perimetreRevise = perimetreLu && changementDepuis(perimetreLu, zones) === "revisee" ? perimetreLu : null;
+  // Le geste n'est offert que s'il suffit : aucune autre saisie en cours, aucune autre variante à corriger.
+  const actuelles = modifiee || !criteresValides || perimetreRevise ? null
+    : variantesActuelles(courante.variantes, erreursVariantes, zones);
   const pied = (section: "variantes" | "criteres") => {
     const statut = enregistrement.occupe ? MESSAGES_PERSISTANCE.operation
       : modifiee && !variantesValides ? M.choixVariantes.corriger
@@ -386,9 +397,6 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       pret={(modifiee ? variantesValides && criteresValides : mesuresManquantes) && !enregistrement.bloque}
       revenir={() => modifierCriteres(null)} enregistrer={() => { setEnregistre(section); enregistrer(); }} />;
   };
-  // La zone d'étude d'une comparaison est celle que ses preuves citent.
-  const perimetreLu = colonnes.flatMap(colonne => colonne.analyse?.criteres ?? []).find(c => "base" in c)?.base.perimetre;
-  const perimetreRevise = perimetreLu && changementDepuis(perimetreLu, zones) === "revisee" ? perimetreLu : null;
   const visible = lecture.etat === "absente" || lecture.etat === "scellee";
 
   return (
@@ -411,6 +419,11 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       {lecture.etat === "erreur" && <p role="alert">{M.erreurLecture}</p>}
       {visible && <>
         <Cartes colonnes={colonnes} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)}
+          reprise={actuelles && !historique && <button type="button" className="as-comparaison-reprise"
+            disabled={enregistrement.occupe || enregistrement.bloque}
+            onClick={() => enregistrerSaisie({ ...courante, variantes: actuelles.variantes })}>
+            {actuelles.revisees > 1 ? M.comparerActuelles : M.comparerActuelle}
+          </button>}
           zones={zones} choisies={variantesModifiees ? choisies.length || null : null} />
         {perimetreRevise && <p>{texte(M.zoneEtudeRevisee, perimetreRevise.revision)}</p>}
         <div className="as-sections-pliees">

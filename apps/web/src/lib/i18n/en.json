@@ -19530,5 +19530,7 @@
 "± {0} points, précision de la mesure": "± {0} points, measurement precision",
 "Zone révisée depuis. Comparaison enregistrée avec sa révision {0}.": "Area revised since. Comparison saved with its revision {0}.",
 "Zone indisponible depuis. Comparaison enregistrée avec sa révision {0}.": "Area unavailable since. Comparison saved with its revision {0}.",
-"Zone d’étude révisée depuis. Comparaison enregistrée avec sa révision {0}.": "Study area revised since. Comparison saved with its revision {0}."
+"Zone d’étude révisée depuis. Comparaison enregistrée avec sa révision {0}.": "Study area revised since. Comparison saved with its revision {0}.",
+"Comparer avec la zone actuelle": "Compare with the current area",
+"Comparer avec les zones actuelles": "Compare with the current areas"
 }
