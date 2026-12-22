@@ -319,7 +319,50 @@ try {
   await context.setOffline(false);
   const statutRenvoi = await renvoi;
   check("retour du réseau pendant la fin d'un envoi échoué : l'enveloppe repart d'elle-même", statutRenvoi === 200, String(statutRenvoi));
-  if (statutRenvoi === 200) await attendreEtat("en-ligne");
+  if (statutRenvoi === 200) {
+    await attendreEtat("en-ligne");
+    // La page ne se quitte qu'une fois l'enveloppe confirmée retirée de l'appareil : sinon la suite la rejouerait.
+    const finRetrait = Date.now() + 20000;
+    while ((await brouillonLocal(page, cle)) !== null && Date.now() < finRetrait) await page.waitForTimeout(100);
+    check("retour du réseau pendant la fin d'un envoi échoué : plus rien de conservé sur l'appareil", (await brouillonLocal(page, cle)) === null);
+  }
+
+  // 3 bis. Enveloppe confirmée, puis réseau perdu pendant la relecture de la tête : l'écran se rétablit seul au retour
+  // du réseau (tête relue, appareil vidé), sans révision en double.
+  {
+    const avant = (await revisions()).length;
+    await context.setOffline(true);
+    await attendreEtat("hors-ligne");
+    const nb = await rectangles.count();
+    await rectangle(14, 2);
+    await page.waitForFunction((k) => document.querySelectorAll('svg [role="button"][aria-label^="Rectangle "]').length === k, nb + 1);
+    await enregistrer();
+    await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
+    // Le réseau tombe au moment même où la tête est relue, après l'accusé de l'enveloppe (rien d'autre n'est coupé).
+    let accusee = false;
+    const surAccuse = (r) => { if (r.request().method() === "POST" && new URL(r.url()).pathname === `${variantePath}/commands` && r.ok()) accusee = true; };
+    page.on("response", surAccuse);
+    const couperTete = async (route) => {
+      if (!accusee || route.request().method() !== "GET") return route.fallback();
+      await context.setOffline(true);
+      return route.abort("internetdisconnected");
+    };
+    const tete = (u) => u.pathname === variantePath;
+    await page.route(tete, couperTete);
+    await context.setOffline(false);
+    await page.getByText("Sauvegarde reçue, mais version courante indisponible.").first().waitFor();
+    await page.unroute(tete, couperTete);
+    page.off("response", surAccuse);
+    await attendreEtat("hors-ligne");
+    await context.setOffline(false);
+    await attendreEtat("en-ligne");
+    const fin = Date.now() + 20000;
+    while ((await brouillonLocal(page, cle)) !== null && Date.now() < fin) await page.waitForTimeout(100);
+    const apres = (await revisions()).length;
+    check("tête non relue après une enveloppe confirmée : au retour du réseau, l'écran se rétablit seul, rien de conservé, aucune révision en double",
+      (await brouillonLocal(page, cle)) === null && apres === avant + 1 && !(await page.getByText("version courante indisponible").count()),
+      `${avant} → ${apres} révision(s), état ${await etat.getAttribute("data-studio-hors-ligne")}`);
+  }
 
   // 4. Variante jamais lue sur cet appareil : hors ligne, rien n'est affiché ni modifiable.
   const neuve = await api("post", `/projects/${projet.id}/studio/studies/${studyId}/variants`, { name: "Jamais ouverte" });
