@@ -26473,5 +26473,7 @@
 "retirer": "remove",
 "étape {0}": "step {0}",
 "Cette session montre le dessin entier : elle demande le droit d’export sur le projet.": "This session shows the whole drawing: it requires the right to export the project.",
-"depuis": "since"
+"depuis": "since",
+"Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
+"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
 }
