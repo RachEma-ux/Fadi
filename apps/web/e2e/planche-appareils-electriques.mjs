@@ -9,6 +9,8 @@
  * - le mur scindé (Info entité, Scinder) : les appareils suivent la moitié qui porte leur place, rien n'est signalé ;
  * - Ctrl+Maj+Espace, Maj+B, Maj+G : mode trame ; un clic sur le sol choisit le local ; Mesures « 3x2 » ; aperçu bleu ;
  *   « Poser » pose six luminaires L1 à L6 en un pas, sous le plafond déclaré ; Annuler les retire ;
+ * - onglet Appareils (plan de branchement du 22.12.2026) : un appareil choisi change de repère (repère pris refusé) et de
+ *   circuit, un autre est retiré après confirmation, un pas chacun ; Annuler le remet ;
  * - aucune hauteur fournie par la Planche ; aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs
@@ -269,6 +271,47 @@ await page.screenshot({ path: `${OUT}/4-trame-posee.png` });
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.appareils ?? {}).length === 2);
 check("Annuler retire la trame en un pas", (await appareils()).every((a) => a.genre === "prise"));
+
+// --- Changer le repère ou le circuit, retirer un appareil (plan de branchement du 22.12.2026, ligne 1) -----------------------
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
+if (!(await panneau.count())) await batiment("reseaux-electriques", "Shift+O");
+await panneau.waitFor();
+await panneau.locator("[data-planche-reseaux-onglet='appareils']").click();
+const actions = panneau.locator("[data-planche-reseaux-actions-appareil]");
+await actions.waitFor();
+check("onglet Appareils : « Changer le repère ou le circuit » et « Retirer l'appareil » inactifs sans appareil choisi",
+  (await actions.locator("[data-planche-reseaux-appareil-modifier]").isDisabled()) && (await actions.locator("[data-planche-reseaux-appareil-retirer]").isDisabled()));
+const idP1 = (await appareils()).find((a) => a.repere === "P1").id;
+const idP2 = (await appareils()).find((a) => a.repere === "P2").id;
+await panneau.locator(`[data-planche-reseaux-appareil='${idP1}']`).click();
+await actions.locator("[data-planche-reseaux-appareil-modifier]").click();
+const champRepere = panneau.locator("[data-planche-reseaux-appareil-champ='repere']");
+await champRepere.fill("P2");
+await actions.locator("[data-planche-reseaux-appareil-valider]").click();
+const refus = ((await panneau.locator("[data-planche-reseaux-erreur]").textContent().catch(() => "")) ?? "").trim();
+check("repère déjà pris (P2) : refusé par le modèle, message lisible, rien n'est écrit", refus === "Un appareil porte déjà ce repère." && (await appareils()).some((a) => a.id === idP1 && a.repere === "P1"), refus);
+const pasR = await pas();
+await champRepere.fill("PC-SEJ-1");
+await panneau.locator("[data-planche-reseaux-appareil-champ='circuit']").selectOption("");
+await page.screenshot({ path: `${OUT}/5-changer-repere.png` });
+await actions.locator("[data-planche-reseaux-appareil-valider]").click();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations?.appareils?.[id]?.repere === "PC-SEJ-1", idP1);
+const p1r = (await appareils()).find((a) => a.id === idP1);
+check("repère « PC-SEJ-1 » et circuit retiré : un pas, même place, même hauteur", (await pas()) === pasR + 1 && p1r.circuit === null && Math.abs(p1r.hauteur - 0.3) < 1e-9, JSON.stringify(p1r));
+await panneau.locator(`[data-planche-reseaux-appareil='${idP2}']`).click();
+await actions.locator("[data-planche-reseaux-appareil-retirer]").click();
+const question = ((await actions.locator("[data-planche-reseaux-retrait-question]").textContent()) ?? "").trim();
+check("Retirer demande une confirmation et ne retire rien encore", question.includes("P2") && (await appareils()).length === 2, question);
+await page.screenshot({ path: `${OUT}/6-retirer-confirmation.png` });
+await actions.locator("[data-planche-reseaux-appareil-confirmer]").click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.appareils ?? {}).length === 1);
+check("« Retirer définitivement » : P2 retiré en un pas, la liste ne le montre plus", (await pas()) === pasR + 2 && (await panneau.locator(`[data-planche-reseaux-appareil='${idP2}']`).count()) === 0);
+await page.screenshot({ path: `${OUT}/7-appareil-retire.png` });
+await page.locator("[data-planche-annuler]").click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.appareils ?? {}).length === 2);
+check("Annuler remet P2 en place", (await appareils()).some((a) => a.id === idP2 && a.repere === "P2"));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

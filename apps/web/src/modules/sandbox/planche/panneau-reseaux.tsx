@@ -142,6 +142,11 @@ export interface PropsPanneauReseaux {
   readonly onPose?: (champ: string, valeur: string) => void;
   readonly onPoser?: () => void;
   readonly onAnnulerPose?: () => void;
+  /** Appareil choisi dans la liste : changer son repère ou son circuit, ou le retirer (un pas chacun). */
+  readonly appareilChoisi?: string | null;
+  readonly onChoisirAppareil?: (id: string) => void;
+  readonly onModifierAppareil?: (id: string, v: { readonly repere: string; readonly circuit: string | null }) => boolean;
+  readonly onRetirerAppareil?: (id: string) => void;
 }
 
 /** Champ texte validé à Entrée ou à la sortie ; reprend la valeur lue dans la vue quand elle change. */
@@ -191,6 +196,45 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
         data-planche-reseaux-champ={cle}
       />
     );
+  // Appareil choisi : changer son repère ou son circuit (édition dans la ligne), ou le retirer après confirmation.
+  const [editionAppareil, setEditionAppareil] = useState<{ readonly id: string; readonly repere: string; readonly circuit: string } | null>(null);
+  const [retrait, setRetrait] = useState<string | null>(null);
+  const appareilChoisi = p.appareils.find((a) => a.id === p.appareilChoisi) ?? null;
+  const validerAppareil = () => {
+    if (editionAppareil && p.onModifierAppareil?.(editionAppareil.id, { repere: editionAppareil.repere, circuit: editionAppareil.circuit || null })) setEditionAppareil(null);
+  };
+  const champAppareil = editionAppareil && (
+    <input
+      value={editionAppareil.repere}
+      maxLength={60}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        arreter(e);
+        if (e.key === "Enter") validerAppareil();
+        if (e.key === "Escape") setEditionAppareil(null);
+      }}
+      onChange={(e) => setEditionAppareil({ ...editionAppareil, repere: e.target.value })}
+      aria-label={t("planche.reseaux.repere")}
+      data-planche-reseaux-appareil-champ="repere"
+    />
+  );
+  const circuitAppareil = editionAppareil && (
+    <select
+      value={editionAppareil.circuit}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={arreter}
+      onChange={(e) => setEditionAppareil({ ...editionAppareil, circuit: e.target.value })}
+      aria-label={t("planche.reseaux.circuit")}
+      data-planche-reseaux-appareil-champ="circuit"
+    >
+      <option value="">{nonSaisi}</option>
+      {(p.circuits ?? []).map((c) => (
+        <option key={c.id} value={c.id} translate="no">
+          {c.nom}
+        </option>
+      ))}
+    </select>
+  );
   if (p.pose?.mode === "solaire") return <FormulaireSolaire {...p} pose={p.pose} />;
   const pose = p.pose;
   return (
@@ -293,10 +337,10 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           </thead>
           <tbody>
             {p.appareils.map((a) => (
-              <tr key={a.id} data-planche-reseaux-appareil={a.id}>
-                <td>{a.repere}</td>
+              <tr key={a.id} className={p.appareilChoisi === a.id ? "sel" : ""} onClick={() => { setRetrait(null); p.onChoisirAppareil?.(a.id); }} data-planche-reseaux-appareil={a.id}>
+                <td>{editionAppareil?.id === a.id ? champAppareil : a.repere}</td>
                 <td>{t(`planche.reseaux.genre.${a.genre}` as CleMessage)}</td>
-                <td>{nomCircuit(a.circuit) || nonSaisi}</td>
+                <td>{editionAppareil?.id === a.id ? circuitAppareil : nomCircuit(a.circuit) || nonSaisi}</td>
                 <td className="n">{a.hauteur === null ? nonEvaluee : `${texteMetres(a.hauteur, p.separateur)} m`}</td>
               </tr>
             ))}
@@ -307,6 +351,47 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
             )}
           </tbody>
         </table>
+          {p.erreur && <p className="planche-message" role="alert" data-planche-reseaux-erreur>{p.erreur}</p>}
+          {!p.lecture && p.appareils.length > 0 && (
+            <div className="planche-reseaux-boutons" data-planche-reseaux-actions-appareil>
+              {editionAppareil ? (
+                <>
+                  <button type="button" className="primaire" onClick={validerAppareil} data-planche-reseaux-appareil-valider>
+                    {t("planche.reseaux.valider")}
+                  </button>
+                  <button type="button" onClick={() => setEditionAppareil(null)} data-planche-reseaux-appareil-annuler>
+                    {t("planche.reseaux.annuler")}
+                  </button>
+                </>
+              ) : retrait && retrait === appareilChoisi?.id ? (
+                <>
+                  <p className="inspecteur-aide" role="status" data-planche-reseaux-retrait-question>
+                    {t("planche.reseaux.appareil.confirmer-texte", { repere: appareilChoisi.repere })}
+                  </p>
+                  <button type="button" className="primaire" onClick={() => { setRetrait(null); p.onRetirerAppareil?.(appareilChoisi.id); }} data-planche-reseaux-appareil-confirmer>
+                    {t("planche.reseaux.appareil.confirmer")}
+                  </button>
+                  <button type="button" onClick={() => setRetrait(null)} data-planche-reseaux-appareil-garder>
+                    {t("planche.reseaux.annuler")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!appareilChoisi}
+                    onClick={() => appareilChoisi && setEditionAppareil({ id: appareilChoisi.id, repere: appareilChoisi.repere, circuit: appareilChoisi.circuit ?? "" })}
+                    data-planche-reseaux-appareil-modifier
+                  >
+                    {t("planche.reseaux.appareil.modifier")}
+                  </button>
+                  <button type="button" disabled={!appareilChoisi} onClick={() => appareilChoisi && setRetrait(appareilChoisi.id)} data-planche-reseaux-appareil-retirer>
+                    {t("planche.reseaux.appareil.retirer")}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {(p.sansSupport ?? []).length > 0 && (
             <p className="planche-message" role="alert" data-planche-reseaux-sans-support>
               {t("planche.reseaux.sans-support", { reperes: (p.sansSupport ?? []).join(", ") })}

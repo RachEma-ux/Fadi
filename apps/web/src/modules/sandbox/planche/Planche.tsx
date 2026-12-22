@@ -580,6 +580,8 @@ import {
   modifierCircuit,
   nomCircuitSuivant,
   supprimerCircuit,
+  modifierAppareil,
+  retirerAppareil,
   lireNombreSaisi,
   calculerCalepinage,
   calepiner,
@@ -14974,6 +14976,29 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const note = t("planche.reseaux.supprime", { nom });
     operer(note, () => ({ modele: r.modele, message: note }));
   };
+  // Plan de branchement (audit du 22.12.2026, ligne 1) : un appareil posé choisi dans l'onglet Appareils change de repère
+  // ou de circuit, ou est retiré ; un pas chacun (Ctrl+Z le remet). Le modèle refuse un repère déjà pris.
+  const [appareilListe, setAppareilListe] = useState<string | null>(null);
+  const erreurAppareil = (e: string) => setReseauErreur(t(e === "vide" ? "planche.reseaux.erreur.appareil-absent" : (`planche.reseaux.erreur.${e}` as CleMessage)));
+  const modifierAppareilUi = (id: string, v: { readonly repere: string; readonly circuit: string | null }): boolean => {
+    const r = modifierAppareil(hist.present.modele, id, v);
+    if (!r.ok) {
+      erreurAppareil(r.erreur);
+      return false;
+    }
+    setReseauErreur(null);
+    const note = t("planche.reseaux.appareil.modifie", { repere: r.repere });
+    operer(nomOperation("planche.reseaux.appareil.modifier"), () => ({ modele: r.modele, message: note }));
+    return true;
+  };
+  const retirerAppareilUi = (id: string) => {
+    const r = retirerAppareil(hist.present.modele, id);
+    if (!r.ok) return erreurAppareil(r.erreur);
+    setReseauErreur(null);
+    setAppareilListe(null);
+    const note = t("planche.reseaux.appareil.retire", { repere: r.repere });
+    operer(note, () => ({ modele: r.modele, message: note }));
+  };
   // --- Appareils électriques et trame de luminaires (famille F21, lot 1 ; maquettes f21-lot1a et f21-lot1b) -------------
   // L'outil « Poser un appareil électrique » (Maj+B, Maj+E) ouvre le panneau sur l'onglet Appareils, en mode pose ; « Trame
   // de luminaires » (Maj+B, Maj+G) l'ouvre en mode trame : un clic sur la face de sol d'un local le choisit, l'aperçu bleu
@@ -20084,6 +20109,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onNouveau={nouveauCircuit}
                 onModifier={modifierCircuitUi}
                 onSupprimer={supprimerCircuitUi}
+                appareilChoisi={appareilListe && hist.present.modele.annotations?.appareils?.[appareilListe] ? appareilListe : null}
+                onChoisirAppareil={setAppareilListe}
+                onModifierAppareil={modifierAppareilUi}
+                onRetirerAppareil={retirerAppareilUi}
                 pose={poseReseaux}
                 choixAppareils={choixReseaux(reseauMode === "trame" ? ["luminaire", "point-lumineux"] : GENRES_APPAREIL)}
                 circuits={circuits(hist.present.modele).map((c) => ({ id: c.id, nom: c.nom }))}
