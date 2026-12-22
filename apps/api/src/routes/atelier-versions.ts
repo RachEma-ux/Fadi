@@ -49,6 +49,7 @@ import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { cataloguesActuels, commandesLues, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
 import { loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { lockProject } from "../lib/step-rows.js";
 import { etatReferences, modelesPourMiseAJour } from "../lib/atelier-refexterne.js";
@@ -230,7 +231,7 @@ atelierVersionsRouter.get("/variantes", async (req, res) => {
 
 const varianteSchema = z.object({ nom: z.string().trim().min(1).max(80) });
 
-atelierVersionsRouter.post("/variantes", async (req, res) => {
+atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   const p = varianteSchema.safeParse(req.body ?? {});
@@ -238,7 +239,7 @@ atelierVersionsRouter.post("/variantes", async (req, res) => {
   const now = new Date().toISOString();
   // Une photographie cohérente de l'étude suffit à la copier : aucun verrou n'est pris sur elle, sans quoi la copie d'une
   // étude lourde refuserait pendant des dizaines de secondes l'enregistrement de tous ceux qui y travaillent.
-  const created = await db.transaction(async (tx) => {
+  const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
     const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0];
     if (!source) return null;
     const archive = await exportProjectArchive(tx, source, now);
@@ -246,7 +247,13 @@ atelierVersionsRouter.post("/variantes", async (req, res) => {
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
     await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: archive.manifeste!.identites.empreinteModele!, statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
     return { ...copie.project, forkRevision: source.modelRevision };
-  }, { isolationLevel: "repeatable read" });
+  }, { isolationLevel: "repeatable read" }).catch(async (err: unknown) => {
+    // Étude supprimée pendant sa copie : la copie entière est annulée. Toute autre erreur garde son traitement.
+    if (await loadProjectAccess(project.id, req.user!.id)) throw err;
+    return null;
+  }));
+  if (!faite) return;
+  const created = faite.copie;
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
   res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: created.forkRevision });
 });
