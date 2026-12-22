@@ -64,7 +64,9 @@ await page.waitForFunction(quatre);
 await page.waitForFunction(() => {
   if (document.querySelector("[data-planche-serveur-conflit]")) return true;
   const etat = document.querySelector("[data-planche-brouillon][data-sauvegarde]");
-  return etat?.getAttribute("data-sauvegarde") === "enregistre" && ["enregistre", "inconnu"].includes(etat.getAttribute("data-serveur") ?? "");
+  // Envoi de la graine relue accepté (« enregistre »), jamais « inconnu » : sinon l'envoi peut partir après ce contrôle
+  // et un conflit tardif recouvrirait le panneau Métrés (même règle que `envoiAccepte`).
+  return etat?.getAttribute("data-sauvegarde") === "enregistre" && etat.getAttribute("data-serveur") === "enregistre";
 });
 const conflit = page.locator("[data-planche-serveur-conflit]");
 if (await conflit.count()) {

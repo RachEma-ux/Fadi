@@ -113,7 +113,9 @@ describe("étages éclatés", () => {
     if (!baie.ok) throw new Error(baie.erreur);
     const rattache = rattacherAuNiveau(baie.modele, mursDuModele(baie.modele).map((x) => x.occurrence), "n1");
     if (!("modele" in rattache)) throw new Error(rattache.erreur);
-    const lie = rattache.modele;
+    const solFini = 0.1;
+    // Sol fini déclaré : le seuil de la porte s'y pose, ce qui ne doit pas changer quand le mur est mis à part.
+    const lie = modifierAnnotations(rattache.modele, (x) => { x.niveaux["n1"] = { ...x.niveaux["n1"]!, solFini }; }).modele;
     const mur = mursDuModele(lie)[0]!;
     const reel = traceBaie(lie, mur, mur.baies![0]!)!;
     const a = analyserEtages(lie);
@@ -126,7 +128,10 @@ describe("étages éclatés", () => {
       const d = decalages.get(g)!;
       expect(vu.battants[0]![0]).toEqual(v3(reel.battants[0]![0].x + d.x, reel.battants[0]![0].y, reel.battants[0]![0].z + d.z));
       // Le seuil dessiné reste au pied du mur dessiné.
-      expect(vu.trou[0]!.z).toBeCloseTo(boiteMonde(modele, mur.occurrence)!.min.z, 9);
+      expect(vu.trou[0]!.z).toBeCloseTo(boiteMonde(modele, mur.occurrence)!.min.z + solFini, 9);
+      // Contre-épreuve : relu dans la vue éclatée, le seuil se poserait sur le sol fini de l'étage, loin du mur mis à part.
+      const relu = traceBaie(modele, mursDuModele(modele)[0]!, mur.baies![0]!)!;
+      if (traversants === "a-part") expect(Math.abs(relu.trou[0]!.z - vu.trou[0]!.z)).toBeGreaterThan(1);
     }
   });
 

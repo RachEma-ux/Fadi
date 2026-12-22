@@ -10,6 +10,7 @@ import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRa
 import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
+import { entreesCatalogueOsm } from "./osm-emprise.js";
 
 export const consultationRouter = Router();
 
@@ -124,8 +125,11 @@ consultationRouter.get("/catalogue", async (req, res) => {
   const page = lignes.slice(0, 200);
   const ind = await indicateursDe(page.map((l) => l["couche_id"] as string));
   // Versions plus récentes publiées pour une même source : signalées, jamais substituées (INV-07).
+  // GEO-OSM : les couches OpenStreetMap lues à l'emprise (mailles déjà lues) en tête de la première page, sans recherche
+  // ni version demandée ; elles ne sont pas dans les tables des versions (leurs objets vivent dans le cache des mailles).
+  const osm = debut === 0 && q === "" && version === null ? await entreesCatalogueOsm(espaceId) : [];
   res.json({
-    couches: page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] })),
+    couches: [...osm, ...page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] }))],
     suivant: lignes.length > page.length ? debut + page.length : null,
   });
 });

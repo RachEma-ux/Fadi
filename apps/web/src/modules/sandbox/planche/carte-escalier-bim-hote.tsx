@@ -1,10 +1,12 @@
 import { concevoirEscalierV2, lireEscalierNatifParOccurrence, proposerTremieFormeEscalier, type Modele, type Id } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { useEffect, useState } from "react";
-import type { PaquetExtension } from "@parcours/sandbox-planche-model";
-import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
+import type { PaquetExtension, PlanProjete } from "@parcours/sandbox-planche-model";
+import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier, type CoupeF10Escalier, type DiagnosticObstacleEscalier,
+  type ObstacleEscalier, type PlanF10Escalier, type PointFoulee } from "./escaliers-v2-bim-actions";
 import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
-import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
+import { SectionPliable } from "./section-pliable";
+import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_CALCUL_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
 
 /** Icône Tabler de la commande, au trait, couleur du texte du bouton ; décorative, le libellé reste le nom accessible. */
 function IconeEscalier({ nom }: { nom: NomIconeEscalier }) {
@@ -39,10 +41,11 @@ export function lireFormeRadiale(m: Modele, occurrence: Id) {
   const p = e.objet.parametres;
   if (p.type !== "courbe" && p.type !== "helicoidal") return null;
   const conception = concevoirEscalierV2(p);
-  const gironFouleeM = conception.ok ? conception.conception.gironFouleeM ?? null : null;
+  // Sans distance de foulée déclarée, le calcul suppose la mi-largeur : le giron sur foulée n'est alors pas évalué.
+  const gironFouleeM = conception.ok && p.fouleeM !== undefined ? conception.conception.gironFouleeM ?? null : null;
   const commun = { largeurM: p.largeurM, contremarches: p.contremarches, hauteurM: p.hauteurM, gironFouleeM, sens: p.sens };
   if (p.type === "helicoidal") return { type: "helicoidal" as const, ...commun,
-    rayonInterieurM: p.rayonInterieurM, fouleeM: p.fouleeM ?? null, degagementEntreToursM: p.degagementEntreToursM };
+    gironDeclareM: p.gironM, rayonInterieurM: p.rayonInterieurM, fouleeM: p.fouleeM ?? null, degagementEntreToursM: p.degagementEntreToursM };
   return p.trajetM ? { type: "courbe" as const, ...commun, pointsTrace: p.trajetM.length, fouleeM: p.fouleeM } : null;
 }
 
@@ -55,15 +58,122 @@ function BlocForme({ forme, quantite }: { forme: NonNullable<ReturnType<typeof l
     ["Tracé", `instantané de ${forme.pointsTrace} points`], ["Côté intérieur", sens], ["Distance de foulée", quantite(forme.fouleeM, "m")],
   ];
   lignes.push(["Largeur", quantite(forme.largeurM, "m")], ["Contremarches", quantite(forme.contremarches, "")],
-    ["Hauteur déclarée", quantite(forme.hauteurM, "m")], ["Giron sur foulée", quantite(forme.gironFouleeM, "m")], ["Échappée", quantite(null, "m")]);
-  return <div data-escalier-bim-forme={forme.type} style={{ margin: "0.55rem 0 0.2rem", border: "1px solid var(--line, #dce5df)", borderRadius: 5, padding: "0.45rem 0.55rem" }}>
-    <h5 style={{ margin: "0 0 0.25rem" }}>{forme.type === "helicoidal" ? "Forme : hélicoïdal" : "Forme : courbe sur tracé"}</h5>
-    <dl style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "0.1rem 0.7rem", margin: 0 }}>
+    ["Hauteur déclarée", quantite(forme.hauteurM, "m")],
+    ...(forme.type === "helicoidal" && forme.fouleeM === null ? [["Giron déclaré", quantite(forme.gironDeclareM, "m")] as [string, string]] : []), ["Giron sur foulée", quantite(forme.gironFouleeM, "m")], ["Échappée", quantite(null, "m")]);
+  return <SectionPliable nom="forme" titre={"Forme"} resume={<span>{forme.type === "helicoidal" ? `hélicoïdal, ${forme.contremarches} contremarches`
+    : `courbe sur tracé, ${forme.contremarches} contremarches`}</span>}><div data-escalier-bim-forme={forme.type}>
+    <dl style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "0.1rem 0.7rem", margin: 0, overflowWrap: "break-word" }}>
       {lignes.map(([nom, valeur]) => <div key={nom} style={{ display: "contents" }}><dt>{nom}</dt><dd style={{ margin: 0, textAlign: "right" }}>{valeur}</dd></div>)}
     </dl>
     <p><small>{forme.type === "helicoidal" ? "Valeurs de l’objet natif. Ce qui n’est pas calculé reste « Non évalué »."
       : "Le tracé est une copie prise à la pose : modifier la courbe d’origine ne change pas l’escalier."}</small></p>
+  </div></SectionPliable>;
+}
+
+/** Dessin F10 à l'échelle de son cadre : matière coupée pochée, traits vus, foulée et repères de départ et d'arrivée. */
+type PlanF10Lu = Extract<PlanF10Escalier, { ok: true }>;
+function DessinF10({ dessin, titre, foulee, reperes }: { dessin: PlanProjete; titre: string; foulee?: PlanF10Lu["foulee"]; reperes?: PlanF10Lu["reperes"] }) {
+  const c = dessin.cadre;
+  if (!c) return null;
+  const w = c.max.x - c.min.x, h = c.max.y - c.min.y, L = 100, H = 62;
+  const k = Math.min(88 / w, 50 / h);
+  if (!Number.isFinite(k) || k <= 0) return null;
+  const xy = ({ x, y }: { readonly x: number; readonly y: number }) => [L / 2 + (x - c.min.x - w / 2) * k, H / 2 - (y - c.min.y - h / 2) * k] as const;
+  const trace = (points: readonly { readonly x: number; readonly y: number }[]) => points.map((p) => xy(p).map((v) => v.toFixed(3)).join(" ")).join("L");
+  const f = foulee?.ok ? foulee : null;
+  const repere = (nom: string, p: { readonly x: number; readonly y: number }, i = 0) => { const [x, y] = xy(p);
+    return <g key={i} data-escalier-bim-repere={nom}><circle cx={x} cy={y} r="2.6" fill="var(--atelier-accent, currentColor)" />
+      <text x={x} y={y + 1.2} textAnchor="middle" fontSize="3.4" fontWeight="700" fill="#fff">{nom}</text></g>; };
+  return <svg role="img" aria-label={titre} viewBox={`0 0 ${L} ${H}`} style={{ display: "block", width: "100%", maxHeight: 220, background: "var(--plan-fond, transparent)", borderRadius: 4 }}>
+    {dessin.poches.map((p, i) => <path key={i} d={p.boucles.map((b) => `M${trace(b)}Z`).join("")} fillRule="evenodd" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="0.55" />)}
+    {(["vu", "coupe"] as const).map((classe) => <path key={classe} d={dessin.traits.filter((t) => t.classe === classe).map((t) => `M${trace([t.a, t.b])}`).join("")}
+      fill="none" stroke="currentColor" strokeWidth={classe === "coupe" ? 0.55 : 0.25} />)}
+    {f && <path data-escalier-bim-foulee d={`M${trace(f.ligneM)}`} fill="none" stroke="var(--atelier-accent, currentColor)" strokeWidth="0.7" strokeDasharray="2 1.2" />}
+    {reperes && <>{repere("D", reperes.departM)}{reperes.arriveesM.map((p, i) => repere("A", p, i))}</>}
+  </svg>;
+}
+
+const NonEvaluee = ({ motif }: { motif: string }) => <><strong>{"Non évaluée"}</strong>{" · "}<span data-escalier-bim-motif>{motif}</span></>;
+const champ = { display: "grid", gap: "0.2rem", margin: "0.5rem 0" } as const;
+const pleine = { width: "100%", minWidth: 0 } as const;
+
+function BlocPlanF10({ donnees, coupe, occupee, couper }: {
+  donnees: PlanF10Escalier; coupe: CoupeF10Escalier | undefined; occupee: boolean; couper: (planId: string) => (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const [planId, setPlanId] = useState("");
+  const nonEvaluee = <span>{"Non évaluée"}</span>;
+  if (!donnees.ok) return <SectionPliable nom="plan" titre={"Plan de l’escalier"} resume={nonEvaluee} resultat={donnees}>
+    <p data-escalier-bim-f10="non-evaluee"><NonEvaluee motif={donnees.motif} /></p></SectionPliable>;
+  const nomCoupe = coupe?.ok ? donnees.coupes.find((p) => p.id === coupe.planId)?.nom : undefined;
+  return <div data-escalier-bim-f10={donnees.signature}>
+    <SectionPliable nom="plan" titre={"Plan de l’escalier"} resultat={donnees}
+      resume={donnees.foulee.ok ? <span>{"Ligne de foulée tracée"}</span> : <span>{"Ligne de foulée non évaluée"}</span>}>
+    <DessinF10 dessin={donnees.plan} titre={"Plan de l’escalier relu"} foulee={donnees.foulee} reperes={donnees.reperes} />
+    <p><small>{donnees.foulee.ok ? "D : départ. A : arrivée. Pointillé : ligne de foulée." : <><span>{"D : départ. A : arrivée."}</span>{" "}{"Ligne de foulée"}{" : "}<NonEvaluee motif={donnees.foulee.motif} /></>}</small></p>
+    </SectionPliable>
+    <SectionPliable nom="coupe" titre={"Coupe"} resultat={coupe} resume={coupe?.ok ? <span className="est-abregeable" translate="no">{nomCoupe}</span>
+      : coupe || donnees.coupeNonEvaluee || !donnees.coupes.length ? nonEvaluee : <span>{"Aucun plan de coupe choisi"}</span>}>
+    {donnees.coupeNonEvaluee ? <p data-escalier-bim-coupe="non-evaluee"><NonEvaluee motif={donnees.coupeNonEvaluee} /></p>
+    : donnees.coupes.length ? <>
+      <label style={champ}><span>{"Plan de coupe du dessin"}</span>
+        <select data-escalier-bim-choix-coupe value={planId} disabled={occupee} onChange={(e) => setPlanId(e.target.value)} style={pleine}>
+          <option value="">{"Choisir un plan de coupe"}</option>
+          {donnees.coupes.map((p) => <option key={p.id} value={p.id} translate="no">{p.nom}</option>)}
+        </select></label>
+      <button type="button" data-escalier-bim-couper disabled={occupee || !planId} style={avecIcone} onClick={couper(planId)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.couper} />{"Calculer la coupe"}</button>
+    </> : <p data-escalier-bim-coupe="non-evaluee"><NonEvaluee motif="aucun plan de coupe dans le dessin" /></p>}
+    {coupe && (coupe.ok ? <div data-escalier-bim-coupe={coupe.planId}>
+      <p>{"Plan de coupe"}{" : "}<strong translate="no">{nomCoupe}</strong></p>
+      <DessinF10 dessin={coupe.coupe} titre={"Coupe de l’escalier relu"} />
+      <p><small>{"Plan et coupe calculés sur la même révision de l’escalier."}</small></p>
+    </div> : <p role="status" data-escalier-bim-coupe="non-evaluee">{"Coupe"}{" : "}<NonEvaluee motif={coupe.motif} /></p>)}
+    </SectionPliable>
   </div>;
+}
+
+const RAPPORTS = { collision: "Traversée", contact: "Contact", separes: "Séparation" } as const;
+
+function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesure }: {
+  obstacles: readonly ObstacleEscalier[]; points: readonly PointFoulee[]; diagnostic: DiagnosticObstacleEscalier | undefined; occupee: boolean;
+  controler: (obstacle: string, rang: number | null) => (e: React.MouseEvent<HTMLButtonElement>) => void; mesure: (v: number) => string;
+}) {
+  const [obstacle, setObstacle] = useState("");
+  const [rang, setRang] = useState("");
+  const groupe = (aplomb: boolean, titre: string) => {
+    const liste = obstacles.filter((o) => o.aplomb === aplomb);
+    return liste.length ? <optgroup label={titre}>{liste.map((o) => <option key={o.id} value={o.id} translate="no">{o.nom}</option>)}</optgroup> : null;
+  };
+  const e = diagnostic?.echappee;
+  // Une séparation mesurée se résume par sa hauteur ; une traversée, un contact ou une non-évaluation sont toujours dits.
+  const resume = diagnostic ? <><span className="est-abregeable" translate="no">{`${diagnostic.nom}, `}</span>
+    {!(diagnostic.rapport === "separes" && e) && <span>{diagnostic.rapport === "non-evaluee" ? "Non évaluée" : RAPPORTS[diagnostic.rapport]}{e && ", "}</span>}
+    {e && <span>{"échappée locale"}{" "}{e.ok ? mesure(e.hauteurM) : "non évaluée"}</span>}</>
+    : <span>{obstacles.length ? "Aucun objet contrôlé" : "Aucun autre objet visible"}</span>;
+  return <SectionPliable nom="obstacle" titre={"Obstacle désigné"} resume={resume} resultat={diagnostic}><div data-escalier-bim-obstacle>
+    {obstacles.length ? <>
+      <label style={champ}><span>{"Objet à contrôler"}</span>
+        <select data-escalier-bim-choix-obstacle value={obstacle} disabled={occupee} onChange={(x) => setObstacle(x.target.value)} style={pleine}>
+          <option value="">{"Choisir un objet"}</option>
+          {groupe(true, "À l’aplomb de l’escalier")}{groupe(false, "Ailleurs dans le dessin")}
+        </select></label>
+      <label style={champ}><span>{"Échappée mesurée depuis la foulée"}</span>
+        <select data-escalier-bim-choix-marche value={rang} disabled={occupee || !points.length} onChange={(x) => setRang(x.target.value)} style={pleine}>
+          <option value="">{points.length ? "Sans mesure d’échappée" : "Ligne de foulée non évaluée"}</option>
+          {points.map((p) => <option key={p.rang} value={p.rang}>{`${p.role === "palier" ? "Palier" : "Marche"} ${p.rang}`}</option>)}
+        </select></label>
+      <button type="button" data-escalier-bim-controler-obstacle disabled={occupee || !obstacle} style={avecIcone}
+        onClick={controler(obstacle, rang ? Number(rang) : null)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM["controler-obstacle"]} />{"Contrôler l’obstacle"}</button>
+    </> : <p>{"Aucun autre objet visible dans le dessin."}</p>}
+    {diagnostic && <dl role="status" data-escalier-bim-diagnostic={diagnostic.rapport}>
+      <div><dt>{"Objet contrôlé"}</dt><dd translate="no">{diagnostic.nom}</dd></div>
+      <div><dt>{"Rapport avec l’escalier"}</dt><dd>{diagnostic.rapport === "non-evaluee" ? <NonEvaluee motif={diagnostic.motif ?? ""} /> : <strong>{RAPPORTS[diagnostic.rapport]}</strong>}</dd></div>
+      <div><dt>{"Échappée locale"}</dt><dd data-escalier-bim-echappee={e ? (e.ok ? "mesuree" : "non-evaluee") : "non-demandee"}>{!e ? <NonEvaluee motif="aucune marche choisie" />
+        : !e.ok ? <NonEvaluee motif={e.motif} /> : <strong>{mesure(e.hauteurM)}</strong>}</dd></div>
+      {e?.ok && <div><dt>{"Point de mesure"}</dt><dd><span>{`${e.marche.role === "palier" ? "Palier" : "Marche"} ${e.marche.rang}`}</span>
+        <small translate="no">{` (x ${mesure(e.marche.point.x)} ; y ${mesure(e.marche.point.y)} ; z ${mesure(e.marche.point.z)})`}</small></dd></div>}
+    </dl>}
+    <p><small>{"Mesure verticale depuis le dessus de la marche, en un point, contre ce seul objet. Elle ne vaut pas pour toute la volée et ne juge aucune règle."}</small></p>
+  </div></SectionPliable>;
 }
 
 export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue }: {
@@ -136,7 +246,9 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     </div>
     {resultat?.etat === "effectuee" && <p role="status">{"Action effectuée."}</p>}
     {resultat?.etat === "refusee" && <p role="status">{resultat.raison === "non-confirmee" ? "Action annulée." : "Action indisponible sur cette sélection."}</p>}
-    {resultat?.etat === "plans-coupes" && ("genre" in resultat.donnees ? <div data-escalier-bim-projection-etude>
+    {resultat?.etat === "plans-coupes" && "genre" in resultat.donnees && resultat.donnees.genre === "plan-f10" && <BlocPlanF10 donnees={resultat.donnees} coupe={resultat.coupe}
+      occupee={occupee} couper={(planId) => commencer(() => actions.couper(planId))} />}
+    {resultat?.etat === "plans-coupes" && !("genre" in resultat.donnees && resultat.donnees.genre === "plan-f10") && ("genre" in resultat.donnees ? <div data-escalier-bim-projection-etude>
       <p>{"Projection en plan des faces supérieures construites. Coupe non évaluée."}</p>
       <Schema traits={resultat.donnees.traits} titre={"Projection de la géométrie native"} />
     </div> : <div data-escalier-bim-plans>
@@ -147,10 +259,12 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     </div>)}
     {resultat?.etat === "quantitatifs" && <dl data-escalier-bim-quantites>{regles.map(([cle, nom, unite]) =>
       <div key={cle}><dt>{nom}</dt><dd>{quantite(resultat.donnees[cle], unite)}</dd></div>)}</dl>}
-    {resultat?.etat === "controles" && <dl data-escalier-bim-controles>
+    {resultat?.etat === "controles" && <><dl data-escalier-bim-controles>
       <div><dt>{"Signature du solide natif"}</dt><dd>{resultat.donnees.signatureIntacte === true ? "Intacte" : "Géométrie modifiée"}</dd></div>
       <div><dt>{"Tolérances dimensionnelles et conformité réglementaire"}</dt><dd>{ne}</dd></div>
-    </dl>}
+    </dl>
+    {resultat.obstacles && <BlocObstacle obstacles={resultat.obstacles} points={resultat.points ?? []} diagnostic={resultat.diagnostic} occupee={occupee}
+      controler={(obstacle, rang) => commencer(() => actions.controlerObstacle(obstacle, rang))} mesure={(v) => quantite(v, "m")} />}</>}
     {resultat?.etat === "choix-export" && <p>{resultat.formats.map((f) => <button key={f} type="button" disabled={occupee}
       data-escalier-bim-export={f} style={avecIcone} onClick={commencer(() => actions.exporter(f))}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}</button>)}</p>}
     {resultat?.etat === "tremie" && <div data-escalier-bim-tremie>

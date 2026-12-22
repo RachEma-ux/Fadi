@@ -16,6 +16,7 @@ vi.mock("../lib/studio-journal-acces.js", () => ({ runStudioAccessRetentionJob: 
 vi.mock("../lib/participants-db.js", () => ({ runContactRetentionJob: vi.fn() }));
 vi.mock("../lib/project-access-db.js", () => ({ relabelShareInviter: vi.fn(), revokeSharesOfUser: vi.fn() }));
 vi.mock("../lib/audit.js", () => ({ audit: vi.fn() }));
+vi.mock("../lib/geodata/osm-retention.js", () => ({ purgerOsm: vi.fn(async () => ({ requetes: 0, mailles: 0 })) }));
 
 import { PERIODE_COURRIELS_MS, PERIODE_HORAIRE_MS, startAccountWorkers } from "../lib/account-jobs.js";
 import { evaluerAlertes, SurveillanceStudio } from "../lib/studio-surveillance.js";
@@ -34,6 +35,8 @@ describe("R.5-03 — boucles de fond déclarées et comptées par la surveillanc
     const declares = s.observer().workers;
     expect(declares.map((w) => [w.nom, w.periodeMs])).toEqual([
       ["mail_outbox", PERIODE_COURRIELS_MS], ["account_deletion_job", PERIODE_HORAIRE_MS], ["studio_access_retention_job", PERIODE_HORAIRE_MS],
+      // GEO-OSM : journal des requêtes au fournisseur et cache des mailles (durées fixes, migration 0126).
+      ["geodata_osm_retention_job", PERIODE_HORAIRE_MS],
       // D-BD-11 : purge technique active par défaut (30 jours).
       ["retention_technique_job", PERIODE_HORAIRE_MS],
     ]);

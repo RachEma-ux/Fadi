@@ -177,6 +177,8 @@ export interface Occurrence {
 /** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
 export interface IdentiteIfc {
   readonly baie?: import("./qualification-baies-ifc.js").BaiePoseeIfc;
+  /** Volée, palier ou support d'un escalier décomposé lu dans un fichier, avec le lien à son escalier. */
+  readonly escalier?: import("./ifc-escalier-importe.js").PieceEscalierLue | import("./ifc-escalier-importe.js").PieceEscalierPosee;
   readonly classe: string;
   readonly globalId: string;
 }
@@ -4392,7 +4394,7 @@ export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<I
   return operer(m, undefined, (_t, c) => {
     for (const [id, ifc] of Object.entries(identites)) {
       const occ = c.occurrences.get(id);
-      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}) } });
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}) } });
     }
   });
 }
@@ -4936,7 +4938,7 @@ export function matriceMonde(m: Modele, occurrence: Id): Matrice4 | null {
     }
     return null;
   };
-  return chercher(m.racine, IDENTITE, 0);
+  return m.racine.occurrences[occurrence]?.transformation ?? chercher(m.racine, IDENTITE, 0);
 }
 
 /**
@@ -5868,6 +5870,9 @@ export function boiteOccurrence(m: Modele, occurrence: Id, chemin?: readonly Id[
       c = d.contenu;
     }
   }
+  // À la racine, l'occurrence se lit directement : la parcourir coûtait un temps proportionnel au dessin.
+  const directe = trouvee ? undefined : m.racine.occurrences[occurrence];
+  if (directe) trouvee = { M: directe.transformation, occ: directe };
   const chercher = (c: Contexte, M: Matrice4, profondeur: number): void => {
     if (trouvee || profondeur > 32) return;
     for (const o of Object.values(c.occurrences)) {
