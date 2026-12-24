@@ -17,3 +17,18 @@ Fichier lu en début de mission et complété en fin de mission par le PO / agen
   - ne jamais proposer de fusionner une PR rouge ; une montée de version majeure (nodemailer 7 → 11) est le premier suspect d'un e2e rouge ;
   - tester les fonctions sensibles au DOM en environnement node (vitest `environment: node`) en prévoyant un repli sans DOM.
 - Aucune branche ne peut être supprimée avec les outils de l'agent : la suppression des branches de PR revient au propriétaire.
+
+
+## 24.12.2026 — Correction des constats de l'audit
+- Livré en PR, à fusionner par le propriétaire : #938 (0 vulnérabilité, nodemailer 11 validé avec PostGIS et Mailpit sous docker), #937 (ESLint et job CI ; 0 erreur, 2 055 avertissements), #936 (découpage de messages.ts), #934 (8 workflows morts retirés).
+- Erreurs de l'audit initial corrigées :
+  - les « 247 directives » étaient en réalité 7 @ts-ignore ou @ts-expect-error et 240 eslint-disable, soit les traces d'un ESLint jamais configuré ;
+  - la duplication entre planche-model et sandbox-planche-model est **voulue** (indépendance du module Sandbox, docs/architecture.md) ;
+  - #422 « 5 failles » était déjà corrigée par #423, mais restait ouverte.
+  - Leçon : avant de qualifier un constat, chercher la décision d'architecture et l'historique Git.
+- Ce qui a marché : déléguer à des agents en parallèle, chacun dans son répertoire /work/<x> et sur sa branche ; docker est disponible dans le sandbox, ce qui permet de lancer PostGIS et Mailpit, donc les tests API et des recettes e2e.
+- Pièges :
+  - push_files refuse les gros envois (HTTP 400) : découper en plusieurs commits ;
+  - les suites API soumises à la garde DB-3 exigent une clé de signature absente du sandbox ;
+  - npm run build demande aussi NODE_OPTIONS=--max-old-space-size=6144.
+- Un découpage mécanique par tranches de lignes réduit la taille des fichiers, mais pas la mémoire de tsc.
