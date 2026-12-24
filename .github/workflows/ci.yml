@@ -189,6 +189,27 @@ jobs:
             work/studio-v1-proof/existing-atelier-seam.png
           if-no-files-found: error
 
+  # Analyse statique ESLint (eslint.config.js) : sans information de type, indépendante des autres jobs. Les règles
+  # bruyantes sur l'existant sont en avertissement ; seule une erreur fait échouer le job.
+  lint:
+    name: Lint — ESLint
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installer sans script de cycle de vie
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: ESLint
+        run: npm run lint
   mission-docs-pure:
     name: Mission 004 — documentation sans base (intégration non exécutée)
     if: ${{ github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main' }}
