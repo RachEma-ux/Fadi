@@ -196,7 +196,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const plans = liste(fadi["plans"]).map((p) => {
     for (const k of ["texte", "nom"]) texte("plan", p[k]);
     for (const k of ["position", "cible"]) if (loin(Object.values(objet(p[k])) as number[])) eloigne = true;
-    return { ...garder(p, ["nature", "ref", "debut", "fin", "texte", "position", "cible", "duree", "nom", "coupe"]), camera: noeudGarde.get(p["camera"] as number) ?? 0 };
+    return { ...garder(p, ["nature", "ref", "debut", "fin", "texte", "position", "cible", "duree", "verticales", "nom", "coupe"]), camera: noeudGarde.get(p["camera"] as number) ?? 0 };
   });
   texte("presentation", fadi["nom"]);
   if (!lisible) return illisible;

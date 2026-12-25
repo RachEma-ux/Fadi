@@ -1989,7 +1989,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 
 const VUES_STANDARD = ["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const;
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, verticales, onVerticales, incline, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
   /** Sections « Scènes types du projet » et état mémorisé (cas 2, lot 4). */
   scenesTypes?: ReactNode;
   exportImages?: ReactNode;
@@ -2014,6 +2014,10 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
+  verticales: boolean;
+  onVerticales: (v: boolean) => void;
+  /** Regard trop incliné : les verticales ne sont plus droites. */
+  incline: boolean;
   onChampDeVision: (deg: number) => void;
 }) {
   return (
@@ -2032,10 +2036,14 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       )}
         <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
       </SectionPliable>
-      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t("planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
+      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t(verticales ? "planche.scenes.verticales.court" : "planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
       <label>
-        <input type="radio" name="planche-projection" checked={projection === "perspective"} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
+        <input type="radio" name="planche-projection" checked={projection === "perspective" && !verticales} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
       </label>
+      <label>
+        <input type="radio" name="planche-projection" checked={projection === "perspective" && verticales} onChange={() => onVerticales(true)} data-planche-verticales-droites /> {t("planche.scenes.verticales")}
+      </label>
+      {verticales && incline && <p className="inspecteur-aide" data-planche-verticales-incline>{t("planche.scenes.verticales.incline")}</p>}
       <label>
         <input type="radio" name="planche-projection" checked={projection === "parallele"} onChange={() => onProjection("parallele")} data-planche-projection-parallele /> {t("planche.scenes.parallele")}
       </label>

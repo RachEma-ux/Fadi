@@ -62,6 +62,8 @@ export interface PlanScene {
   readonly position: Vec3;
   readonly cible: Vec3;
   readonly duree: number;
+  /** (PL1-221) Verticales droites ; absent = perspective ordinaire. */
+  readonly verticales?: true;
   /** Nom du local (« local »), du niveau (« niveau ») ou de la scène (« scene », A16a) ; absent sinon ou s'il a disparu. */
   readonly nom?: string;
   /** « niveau » : altitude (m) au-dessus de laquelle le lecteur retire le bâtiment (toit et étages supérieurs). */
@@ -291,6 +293,7 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Ta
         position: x.position,
         cible: x.cible,
         duree: x.duree,
+        ...(x.verticales ? { verticales: true as const } : {}),
         ...(nom ? { nom } : {}),
         ...(niveau ? { coupe: coupes.get(niveau.id) ?? niveau.altitude + niveau.hauteur } : {}),
       });

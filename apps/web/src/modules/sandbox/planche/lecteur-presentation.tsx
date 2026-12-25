@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
@@ -209,7 +209,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const exploration = useRef<Exploration | null>(null);
   const retour = useRef<{ mode: Exploration["mode"]; depart: VueLecteur; k: number } | null>(null);
   /** Vue montrée à la dernière image, avec le plan et la progression du récit. */
-  const posee = useRef<(VueLecteur & { rang: number; progression: number }) | null>(null);
+  const posee = useRef<(VueLecteur & { rang: number; progression: number; droites: number }) | null>(null);
+  /** Part des verticales droites de la vue que l'exploration a quittée. */
+  const departDroites = useRef(0);
   const quitter = useRef(onQuitter);
   quitter.current = onQuitter;
   const signaler = useRef(onVersion);
@@ -534,19 +536,24 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
           const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre, distanceEnsemble(r));
           const recul = cadre.facteur;
-          if (cadre.dx || cadre.dy) camera.setViewOffset(r.width, r.height, -cadre.dx, -cadre.dy, r.width, r.height);
-          else if (camera.view?.enabled) camera.clearViewOffset();
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           const recule = brute && reculerCamera(brute, recul);
           const recit = recule && { position: recule.position, cible: recule.cible, champ: s.vol.champDeVision };
+          const droites = brute?.verticales ?? 0;
           const libre = exploration.current, r0 = retour.current;
           if (r0 && recit) {
             r0.k += reduit ? 1 : dt / dureeRetour(r0.depart, recit);
             if (r0.k >= 1) retour.current = null;
           }
           const cam = libre ? { ...cameraExploration(libre), champ: libre.champ } : recit && retour.current ? vueDuRetour(retour.current.mode, retour.current.depart, recit, retour.current.k) : recit;
-          posee.current = cam && { ...cam, rang, progression: courante };
-          const champ = cam?.champ ?? s.vol.champDeVision;
+          // Verticales droites : l'exploration garde celles de la vue qu'elle quitte, le retour rejoint celles du récit.
+          const part = libre ? departDroites.current : retour.current ? departDroites.current + (droites - departDroites.current) * retour.current.k : droites;
+          posee.current = cam && { ...cam, rang, progression: courante, droites: part };
+          const optique = cam && part > 0 ? optiqueRedressee({ position: cam.position, cible: cam.cible, champDeVision: cam.champ }, part) : null;
+          const champ = optique?.champ ?? cam?.champ ?? s.vol.champDeVision;
+          const glisse = cadre.dy + (optique ? (optique.decalage / (2 * Math.tan((champ * Math.PI) / 360))) * r.height : 0);
+          if (cadre.dx || glisse) camera.setViewOffset(r.width, r.height, -cadre.dx, -glisse, r.width, r.height);
+          else if (camera.view?.enabled) camera.clearViewOffset();
           if (camera.fov !== champ) {
             camera.fov = champ;
             camera.updateProjectionMatrix();
@@ -557,7 +564,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           }
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
-            camera.lookAt(...versRepereGltf(cam.cible));
+            camera.lookAt(...versRepereGltf(optique ? add(cam.position, optique.avant) : cam.cible));
             // De loin, la profondeur ne distingue plus deux surfaces à quelques millimètres : le plan proche avance avec la visée.
             const proche = Math.max(0.05, 0.005 * Math.hypot(cam.cible.x - cam.position.x, cam.cible.y - cam.position.y, cam.cible.z - cam.position.z));
             if (Math.abs(proche - camera.near) > 0.02 * camera.near) {
@@ -687,6 +694,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     if (!scene || !vue || !p) return;
     visee.current = vue.progression;
     retour.current = null;
+    departDroites.current = vue.droites;
     exploration.current = ouvrirExploration(vue, p.nature, scene.vol.champDeVision);
     setLibre(exploration.current.mode);
     hote.current?.focus({ preventScroll: true });

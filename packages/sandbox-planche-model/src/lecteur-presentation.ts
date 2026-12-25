@@ -40,7 +40,7 @@ export function lireSceneLecteur(json: Json): SceneLecteur | null {
     nom: typeof f["nom"] === "string" ? f["nom"] : "",
     version: f["version"] === "allegee" ? "allegee" : "complete",
     plans,
-    vol: { champDeVision: typeof f["champDeVision"] === "number" ? f["champDeVision"] : CHAMP_DEFAUT, plans: plans.map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree, ...(p.texte ? { texte: p.texte } : {}) })) },
+    vol: { champDeVision: typeof f["champDeVision"] === "number" ? f["champDeVision"] : CHAMP_DEFAUT, plans: plans.map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree, ...(p.texte ? { texte: p.texte } : {}), ...(p.verticales === true ? { verticales: true as const } : {}) })) },
     etiquettes,
     objets,
   };
@@ -53,7 +53,7 @@ export function objetDuPlan(p: PlanScene | undefined, o: ObjetEtiquete): boolean
 }
 
 /** Caméra et plan courant à la progression `t` ; `null` sans plan. */
-export function cameraLecteur(s: SceneLecteur, t: number): { readonly position: Vec3; readonly cible: Vec3; readonly plan: number } | null {
+export function cameraLecteur(s: SceneLecteur, t: number): ReturnType<typeof cameraALaProgression> {
   return cameraALaProgression(s.vol, t);
 }
 
@@ -102,7 +102,7 @@ export function reculerCamera<C extends { readonly position: Vec3; readonly cibl
 export function cameraLecteurSansTransition(s: SceneLecteur, t: number): ReturnType<typeof cameraLecteur> {
   const i = planCourantLecteur(s, t);
   const p = s.plans[i];
-  return p ? { position: p.position, cible: p.cible, plan: i } : null;
+  return p ? { position: p.position, cible: p.cible, plan: i, ...(p.verticales === true ? { verticales: 1 } : {}) } : null;
 }
 
 export function planCourantLecteur(s: SceneLecteur, t: number): number {

@@ -251,6 +251,8 @@ export interface Scene {
   readonly cible: Vec3;
   readonly champDeVision: number;
   readonly projection: "perspective" | "parallele";
+  /** (PL1-221) Perspective à verticales droites ; absent = perspective ordinaire. Sans objet en projection parallèle. */
+  readonly verticales?: true;
   /** Ombres affichées dans la scène (sinon option d'affichage, R10). */
   readonly ombres?: boolean;
   /**

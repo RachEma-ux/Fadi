@@ -90,6 +90,12 @@ export function apercuPropagationScenes(m: Modele, d: DemandePropagationScenes):
       if (!changees.includes(o)) changees.push(o);
     };
     if (options.has("camera")) for (const k of ["position", "cible", "projection", "champDeVision"] as const) prendre("camera", k);
+    // Verticales droites : absentes de la source, elles se retirent aussi (l'absence dit « perspective ordinaire »).
+    if (options.has("camera") && s.verticales !== source.verticales) {
+      const { verticales: _retirees, ...reste } = s;
+      s = { ...reste, ...(source.verticales ? { verticales: true as const } : {}) };
+      if (!changees.includes("camera")) changees.push("camera");
+    }
     for (const [o,k] of [["balises","balisesVisibles"],["masques","masques"],["coupes","plansActifs"],["style","style"]] as const) {
       if (!options.has(o)) continue;
       const v = source.etat?.[k];

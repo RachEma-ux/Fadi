@@ -1284,6 +1284,8 @@ const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
 /** Étages éclatés : une seule commande, ouverte par le bouton « Étages », le menu « Vues » ou son raccourci. */
 const COMMANDE_ECLATER = COMMANDES_MODELISATION.find((c) => c.id === "eclater-axonometrie")!;
 const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
+/** Réglages de caméra montrés par les menus et les panneaux, lus dans la vue. */
+const cameraDeLaVue = (v: VuePlanche) => ({ projection: v.projection, champDeVision: v.champDeVision, verticales: v.verticalesDroites });
 const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown as { fadiPlanche?: CrochetRecette };
 
 export interface PropsPlanche {
@@ -1690,7 +1692,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** (Protocole 1.3) Précision lue par les extensions à chaque appel (`unites.lire`). */
   const precisionRef = useRef(precision);
   precisionRef.current = precision;
-  const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number }>({ projection: "perspective", champDeVision: 35 });
+  const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number; verticales: boolean }>({ projection: "perspective", champDeVision: 35, verticales: false });
+  /** (PL1-221) Verticales droites demandées, mais regard trop incliné pour les tenir. */
+  const [regardIncline, setRegardIncline] = useState(false);
   // Cas 2, lot 4 : scène rappelée, pas et échelle de la coupe, gabarits d'agence du compte (lus en base à l'ouverture du
   // panneau « Nouvelle Planche »), gabarit choisi. État d'interface.
   const [sceneActive, setSceneActive] = useState<string | null>(null);
@@ -3825,7 +3829,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const cam = v.etatCamera();
         const r = modifierAnnotations(m, (a, id) => {
           const i = id("v");
-          a.scenes[i] = { id: i, nom: t("planche.scenes.nom", { numero: String(Object.keys(a.scenes).length + 1) }), position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ombres: vueRef.current?.lireOptions().ombres ?? false, ...captureScene(), ...captureEtatL4(m) };
+          a.scenes[i] = { id: i, nom: t("planche.scenes.nom", { numero: String(Object.keys(a.scenes).length + 1) }), position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ...(cam.verticales ? { verticales: cam.verticales } : {}), ombres: vueRef.current?.lireOptions().ombres ?? false, ...captureScene(), ...captureEtatL4(m) };
           return i;
         });
         return { modele: r.modele, selection: [r.extra] };
@@ -3841,8 +3845,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!v || !s) return null;
         const cam = v.etatCamera();
         // Chantier Axes (AX-3) : la capture de repère suit l'option ; décochée, la scène ne rappelle plus que la caméra.
-        const { repere: _ancien, ...sansRepere } = s;
-        nouveau = modifierAnnotations(m, (a) => void (a.scenes[id] = { ...sansRepere, position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) })).modele;
+        const { repere: _ancien, verticales: _anciennes, ...sansRepere } = s;
+        nouveau = modifierAnnotations(m, (a) => void (a.scenes[id] = { ...sansRepere, position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ...(cam.verticales ? { verticales: cam.verticales } : {}), ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) })).modele;
         return { modele: nouveau };
       });
       if (change && nouveau) vignettesScenes.recalculerScene(id,nouveau);
@@ -3862,7 +3866,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!v || !Number.isInteger(nombre) || nombre < 1 || nombre > 200) return [];
         const c = v.etatCamera();
         const scene = { nom: t("planche.f14.lot.vue"), position: c.position, cible: c.cible, projection: c.projection,
-          champDeVision: c.champDeVision, ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) };
+          champDeVision: c.champDeVision, ...(c.verticales ? { verticales: c.verticales } : {}), ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) };
         return Array.from({ length: nombre }, () => scene);
       },
       noms: (demande, avant) => operer(nomOperation(`planche.f14.lot.mode.${demande.genre}`), (m) => {
@@ -3923,7 +3927,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (r.perime) setMessage(t("planche.scenes.repere-perime"));
         }
       }
-      setCamera({ projection: s.projection, champDeVision: s.champDeVision });
+      setCamera(cameraDeLaVue(v));
       setSelection([s.id]);
       rafraichir();
     },
@@ -3931,11 +3935,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const vueStandard = useCallback((nom: VueStandard) => {
     vueRef.current?.vueStandard(nom);
-    if (vueRef.current) setCamera({ projection: vueRef.current.projection, champDeVision: vueRef.current.champDeVision });
+    if (vueRef.current) setCamera(cameraDeLaVue(vueRef.current));
   }, []);
   const poserProjection = useCallback((p: "perspective" | "parallele") => {
-    if (vueRef.current) vueRef.current.projection = p;
-    setCamera((c) => ({ ...c, projection: p }));
+    if (!vueRef.current) return;
+    vueRef.current.projection = p;
+    setCamera(cameraDeLaVue(vueRef.current));
+  }, []);
+  const poserVerticales = useCallback((verticales: boolean) => {
+    const v = vueRef.current;
+    if (!v) return;
+    v.verticalesDroites = verticales;
+    setCamera(cameraDeLaVue(v));
   }, []);
   const poserChampDeVision = useCallback(
     (deg: number) => {
@@ -4543,6 +4554,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         prendreEtage: (pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null }),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
+        regardTropIncline: setRegardIncline,
         margesLibres: () => {
           const { cadre } = margesOuverture(racineRef.current);
           return { gauche: cadre.gauche, droite: cadre.droite };
@@ -6872,7 +6884,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const etat = capturerEtatScene(m, o.modeFace);
       const r = ajouterScenes(
         m,
-        nouvelles.map((e) => ({ nom: nomSceneEtude(e.mois, e.jour, e.heure), position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ombres: true, etat, soleil: { jour: e.rang, heure: e.heure, annee: o.annee } })),
+        nouvelles.map((e) => ({ nom: nomSceneEtude(e.mois, e.jour, e.heure), position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ...(cam.verticales ? { verticales: cam.verticales } : {}), ombres: true, etat, soleil: { jour: e.rang, heure: e.heure, annee: o.annee } })),
       );
       const note = t("planche.f17.etude.creees", { n: String(nouvelles.length), g: String(gardees) });
       setNoteEtude(note);
@@ -11970,6 +11982,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     "miroir-lisible": "soustraire",
     "ecreter-enveloppe": "soustraire",
     "vue-ortho": "vues-mesures",
+    "verticales-droites": "vues-mesures",
     "eclater-axonometrie": "vues-mesures",
     "echelle-graphique": "vues-mesures",
     "aire-projetee": "vues-mesures",
@@ -12429,6 +12442,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const p = camera.projection === "parallele" ? "perspective" : "parallele";
         poserProjection(p);
         return setNoteL8(t(p === "parallele" ? "planche.l8.note.ortho" : "planche.l8.note.perspective"));
+      }
+      case "verticales-droites": {
+        const droites = !camera.verticales;
+        poserVerticales(droites);
+        return setNoteL8(t(droites ? "planche.l8.note.verticales" : "planche.l8.note.perspective"));
       }
       case "eclater-axonometrie": {
         if (eclatement) return quitterEclatement();
@@ -14548,7 +14566,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const minuterie = window.setTimeout(() => {
       const v = vueRef.current;
       if (!v) return;
-      setVignettesVol(v.vignettes(planVol.plans.map((p) => ({ position: p.position, cible: p.cible, champDeVision: planVol.champDeVision }))));
+      setVignettesVol(v.vignettes(planVol.plans.map((p) => ({ position: p.position, cible: p.cible, champDeVision: planVol.champDeVision, ...(p.verticales ? { verticales: true } : {}) }))));
     }, 250);
     return () => window.clearTimeout(minuterie);
   }, [panneau, planVol, lectureVol]);
@@ -14559,7 +14577,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const v = vueRef.current;
       if (!v) return;
       const scenes = Object.values(histRef.current.present.modele.annotations?.scenes ?? {}).filter((x) => x.projection === "perspective");
-      const images = v.vignettes(scenes.map((x) => ({ position: x.position, cible: x.cible, champDeVision: x.champDeVision })));
+      const images = v.vignettes(scenes.map((x) => ({ position: x.position, cible: x.cible, champDeVision: x.champDeVision, ...(x.verticales ? { verticales: true } : {}) })));
       setVignettesAjoutVol(Object.fromEntries(scenes.flatMap((x, i) => (images[i] ? [[x.id, images[i]!]] : []))));
     }, 250);
     return () => window.clearTimeout(minuterie);
@@ -14605,7 +14623,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         courante = suivante;
         const cam = cameraALaProgression(planVol, courante);
         if (cam) {
-          v.appliquerScene({ position: cam.position, cible: cam.cible, champDeVision: planVol.champDeVision, projection: "perspective" });
+          v.appliquerScene({ position: cam.position, cible: cam.cible, champDeVision: planVol.champDeVision, projection: "perspective", ...(cam.verticales ? { verticales: cam.verticales } : {}) });
           if (cam.plan !== dernierPlan) {
             dernierPlan = cam.plan;
             setCourantVol(cam.plan);
@@ -19132,7 +19150,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         { genre: "titre", libelle: t("planche.scenes.vues") },
         ...(["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const).map((v) => cmd(`vue-${v}`, t(`planche.scenes.vue.${v}`), () => vueStandard(v))),
         { genre: "separateur" },
-        { genre: "radio", id: "perspective", libelle: t("planche.scenes.perspective"), coche: camera.projection === "perspective", onClick: () => poserProjection("perspective") },
+        { genre: "radio", id: "perspective", libelle: t("planche.scenes.perspective"), coche: camera.projection === "perspective" && !camera.verticales, onClick: () => poserProjection("perspective") },
+        { genre: "radio", id: "verticales-droites", libelle: t("planche.scenes.verticales"), coche: camera.projection === "perspective" && camera.verticales, onClick: () => poserVerticales(true) },
         { genre: "radio", id: "parallele", libelle: t("planche.scenes.parallele"), coche: camera.projection === "parallele", onClick: () => poserProjection("parallele") },
         cmd("champ", `${t("planche.scenes.champ")}…`, () => setPanneau("scenes")),
         { genre: "separateur" },
@@ -19346,6 +19365,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {jeuCourant && <JeuxVoisinsVue key={jeuCourant.id} modele={jeuCourant.modele} mesures={jeuCourant.mesures}
           lecture={readOnly} unite={uniteProjet} separateur={SEPARATEUR_DECIMAL} ecrireVue={ecrireVueJeux}
           prevoir={prevoirJeuVoisin} confirmer={confirmerJeuVoisin} fermer={()=>setDemandeJeu(null)} />}
+        {camera.verticales && regardIncline && <p className="planche-avis-regard" role="status" data-planche-avis-regard>{t("planche.scenes.verticales.incline")}</p>}
         <AvisExtensions avis={avisExtensions} onFermer={(cle) => setAvisExtensions((liste) => liste.filter((a) => a.cle !== cle))} />
         {/* Cas 2, lot 5 (n° 18 et 110) : altitude du point visé ; course solaire depuis le point cliqué. */}
         {vue.inference && <EtiquetteVise z={vue.inference.point.z} reference={referenceNiveaux} systemeVertical={systemeVerticalZero} />}
@@ -22265,7 +22285,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   progression={progressionImagesScenes} erreur={erreurImagesScenes??(planImagesScenes.ok?null:t(`planche.f14.3.refus.${planImagesScenes.motif}`))}
                   exemple={planImagesScenes.ok?planImagesScenes.lignes[0]?.nom??null:null} />}
 
-                modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} active={sceneActive} edition={editionScenes} onEdition={setEditionScenes} actions={actionsListeScenes} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
+                modele={hist.present.modele} lecture={readOnly} projection={camera.projection} verticales={camera.verticales} incline={regardIncline} onVerticales={poserVerticales} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} active={sceneActive} edition={editionScenes} onEdition={setEditionScenes} actions={actionsListeScenes} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
             )}
             {panneau === "reperes" && (
               <PanneauReperes

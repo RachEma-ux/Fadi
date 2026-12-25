@@ -4736,6 +4736,35 @@
   background: #8f6a1f;
   border-radius: 999px;
 }
+/* Verticales droites (PL1-221) : le regard trop incliné se dit dans la vue, même panneau fermé. */
+.sandbox-planche .planche-avis-regard {
+  position: absolute;
+  top: calc(var(--entete-h, 48px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  max-width: min(26rem, calc(100% - 24rem));
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border-left: 4px solid #b5852d;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  /* Entre le rail d'outils et la colonne, au-dessus du bouton des agents. */
+  .sandbox-planche .planche-avis-regard {
+    top: auto;
+    bottom: 112px;
+    left: 76px;
+    max-width: calc(100% - 144px);
+    transform: none;
+  }
+}
 .sandbox-planche .planche-avis-extensions {
   position: absolute;
   /* Le cadre du dessin passe sous le rail d'outils (à gauche) et sous la barre d'état (en bas) : l'avis s'en écarte. */

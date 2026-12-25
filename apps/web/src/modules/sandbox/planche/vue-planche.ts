@@ -1,5 +1,5 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
-import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
+import { appliquerEtatScene, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES } from "@parcours/sandbox-planche-model";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
@@ -140,6 +140,9 @@ const COULEUR_PLAN_DE_VOL = "#b3872f";
 /** Aperçu noir hors inférence ; couleur de l'axe ou de la direction quand une inférence linéaire est active (§5.1). */
 const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "perpendiculaire", "perpendiculaire-face", "prolonger", "tangente"]);
 
+/** Caméra d'une scène ; `verticales` : verticales droites, ou leur part (0 à 1) pendant un vol. */
+export type VueDeScene = Pick<Scene, "position" | "cible" | "champDeVision" | "projection"> & { readonly verticales?: boolean | number };
+
 export interface RappelsVuePlanche {
   /** Événement pointeur destiné à l'outil actif. */
   evenement(ev: EvenementOutil): void;
@@ -150,6 +153,8 @@ export interface RappelsVuePlanche {
   /** Réglages de navigation courants (D-157). */
   navigation(): ReglagesNavigation;
   /** Largeurs couvertes par les panneaux à gauche et à droite de la vue (px) : les repères de niveau les évitent. */
+  /** (PL1-221) Le regard devient trop incliné pour des verticales droites, ou cesse de l'être. */
+  regardTropIncline?(incline: boolean): void;
   margesLibres?(): { readonly gauche: number; readonly droite: number };
   /** « N niveaux » : texte du bouton, et son nom complet une fois la pile fermée ou ouverte. */
   texteNiveaux?(n: number, haut: string, bas: string, ouvert: boolean): { readonly texte: string; readonly nom: string };
@@ -1440,7 +1445,8 @@ export class VuePlanche {
   private ajusterAxes(): void {
     const L = 1000;
     const avant = new THREE.Vector3();
-    this.camera.getWorldDirection(avant);
+    const rendue = this.cameraRendue() as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    rendue.getWorldDirection(avant);
     // Plan avant proche de l'œil : 40 cm au moins ; de loin, juste après lui.
     const marge = Math.max(PROCHE_MINIMAL * 20, this.camera.near * 2);
     const profondeur0 = new THREE.Vector3().sub(this.camera.position).dot(avant);
@@ -3184,7 +3190,7 @@ export class VuePlanche {
    * Vignettes du story-board : la vue rendue depuis chaque caméra, réduite (image JPEG en `data:`), puis la caméra de
    * travail est rendue telle quelle. Synchrone : chaque image est lue juste après son rendu.
    */
-  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }[], largeur = 128, hauteur = 80): string[] {
+  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number; readonly verticales?: boolean }[], largeur = 128, hauteur = 80): string[] {
     const avant = this.etatCamera();
     const trajet = this.transition;
     const toile = document.createElement("canvas");
@@ -3842,7 +3848,15 @@ export class VuePlanche {
         this.planifierResolution();
         this.planifierOccultation();
       });
+      this.signalerRegard();
     });
+  }
+
+  private signalerRegard(): void {
+    const incline = this.regardTropIncline();
+    if (incline === this.inclineeSignalee) return;
+    this.inclineeSignalee = incline;
+    this.rappels.regardTropIncline?.(incline);
   }
 
   /** Affiche ou masque l'échelle graphique (n° 29) ; elle n'a de sens qu'en projection parallèle exacte. */
@@ -3999,7 +4013,7 @@ export class VuePlanche {
   /** Segments courants de la triade (repère de travail ou du modèle, vu par la caméra). */
   private segmentsTriade(): SegmentTriade[] {
     const r = this.triade.prefs.represente === "modele" ? null : this.repereTravail;
-    const inverse = this.camera.quaternion.clone().invert();
+    const inverse = this.cameraRendue().quaternion.clone().invert();
     const axes = r ?? { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
     return segmentsTriade(axes, (d) => {
       const v = new THREE.Vector3(d.x, d.y, d.z).applyQuaternion(inverse);
@@ -4119,10 +4133,56 @@ export class VuePlanche {
     this.camera.updateProjectionMatrix();
   }
 
+  private readonly cameraDroite = new THREE.PerspectiveCamera();
+  /** (PL1-221) Part des verticales droites : 0 = perspective ordinaire, 1 = droites, entre les deux pendant un trajet. */
+  private partVerticales = 0;
+  private inclineeSignalee = false;
+
+  get verticalesDroites(): boolean {
+    return this.partVerticales > 0;
+  }
+
+  set verticalesDroites(v: boolean) {
+    if (v) this.projection = "perspective";
+    this.partVerticales = v ? 1 : 0;
+    this.rendre();
+  }
+
+  private optique(): OptiqueRedressee | null {
+    return this.partVerticales > 0 && !this.projectionParallele ? optiqueRedressee({ position: this.camera.position, cible: this.cible, champDeVision: this.camera.fov }, this.partVerticales) : null;
+  }
+
+  /** Le regard est trop incliné : les verticales ne peuvent plus être droites. */
+  regardTropIncline(): boolean {
+    if (!this.verticalesDroites || this.projectionParallele) return false;
+    const v = this.cible.clone().sub(this.camera.position);
+    return (Math.atan2(Math.abs(v.z), Math.hypot(v.x, v.y)) * 180) / Math.PI > PENTE_VERTICALES_DROITES + 1e-6;
+  }
+
+  /** Caméra à verticales droites : même œil, regard redressé, image décalée ; la cible garde sa place et sa taille. */
+  private cameraRedressee(o: OptiqueRedressee): THREE.PerspectiveCamera {
+    const c = this.camera;
+    const r = this.cameraDroite;
+    r.fov = o.champ;
+    r.aspect = c.aspect;
+    r.near = Math.max(PROCHE_MINIMAL, c.near * o.cosinus);
+    r.far = c.far;
+    r.up.set(0, 0, 1);
+    r.position.copy(c.position);
+    r.lookAt(c.position.x + o.avant.x, c.position.y + o.avant.y, c.position.z + o.avant.z);
+    const vue = c.view?.enabled ? c.view : { fullWidth: this.largeur, fullHeight: this.hauteur, offsetX: 0, offsetY: 0, width: this.largeur, height: this.hauteur };
+    r.setViewOffset(vue.fullWidth, vue.fullHeight, vue.offsetX, vue.offsetY - (o.decalage / (2 * Math.tan((o.champ * Math.PI) / 360))) * vue.fullHeight, vue.width, vue.height);
+    r.updateMatrixWorld();
+    return r;
+  }
+
   /** Caméra du rendu et de la visée : la perspective, ou en projection parallèle l'orthographique recalée sur elle. */
   private cameraRendue(): THREE.Camera {
     this.ajusterProche();
-    if (!this.projectionParallele) return this.camera;
+    if (!this.projectionParallele) {
+      const o = this.optique();
+      return o ? this.cameraRedressee(o) : this.camera;
+    }
     const c = this.camera;
     const o = this.cameraOrtho;
     const demi = this.demiHauteurParallele();
@@ -4162,6 +4222,12 @@ export class VuePlanche {
   private metresParPixel(p: Vec3 | THREE.Vector3): number {
     // Projection parallèle exacte : la même valeur partout, quelle que soit la profondeur du point.
     if (this.projectionParallele) return (2 * this.demiHauteurParallele()) / this.hauteur;
+    const o = this.optique();
+    if (o) {
+      const c = this.camera.position;
+      const profondeur = Math.max(0.01, (p.x - c.x) * o.avant.x + (p.y - c.y) * o.avant.y + (p.z - c.z) * o.avant.z);
+      return (2 * profondeur * Math.tan((o.champ * Math.PI) / 360)) / this.hauteur;
+    }
     const d = Math.max(0.01, this.camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z)));
     return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / this.hauteur;
   }
@@ -4284,8 +4350,9 @@ export class VuePlanche {
   panoramique(dxPx: number, dyPx: number): void {
     const parPixel = this.metresParPixel(this.cible);
     this.camera.updateMatrixWorld();
-    const droite = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const haut = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const rendue = this.cameraRendue().matrixWorld;
+    const droite = new THREE.Vector3().setFromMatrixColumn(rendue, 0);
+    const haut = new THREE.Vector3().setFromMatrixColumn(rendue, 1);
     const v = droite.multiplyScalar(-dxPx * parPixel).add(haut.multiplyScalar(dyPx * parPixel));
     this.camera.position.add(v);
     this.cible.add(v);
@@ -4296,6 +4363,10 @@ export class VuePlanche {
   /** Zoom ancré sur le point visé (facteur > 1 : rapprocher). */
   /** Zoom étendu : cadre l'emprise dans la zone libre du canevas (marges en px : rail à gauche, panneaux à droite). */
   cadrer(boite: { min: Vec3; max: Vec3 }, marges: { gauche: number; droite: number; haut: number; bas: number } = { gauche: 0, droite: 0, haut: 0, bas: 0 }): void {
+    if (this.optique()) {
+      const coins = [boite.min.x, boite.max.x].flatMap((x) => [boite.min.y, boite.max.y].flatMap((y) => [boite.min.z, boite.max.z].map((z) => ({ x, y, z }))));
+      return this.cadrerPoints(coins, marges);
+    }
     const centre = new THREE.Vector3((boite.min.x + boite.max.x) / 2, (boite.min.y + boite.max.y) / 2, (boite.min.z + boite.max.z) / 2);
     const rayon = Math.max(0.5, new THREE.Vector3(boite.max.x - boite.min.x, boite.max.y - boite.min.y, boite.max.z - boite.min.z).length() / 2);
     const libreL = Math.max(50, this.largeur - marges.gauche - marges.droite);
@@ -4325,17 +4396,20 @@ export class VuePlanche {
     if (!this.cible.distanceToSquared(this.camera.position)) return;
     this.camera.updateMatrixWorld();
     const [droite, haut, arriere] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    this.camera.matrixWorld.extractBasis(droite, haut, arriere);
+    const o = this.optique();
+    this.cameraRendue().matrixWorld.extractBasis(droite, haut, arriere);
     const avant = arriere.negate();
-    const tv = Math.tan((this.camera.fov * Math.PI) / 360);
+    const regard = this.cible.clone().sub(this.camera.position).normalize();
+    const tv = Math.tan(((o?.champ ?? this.camera.fov) * Math.PI) / 360);
+    const decalage = o?.decalage ?? 0;
     const th = tv * this.camera.aspect;
     const [l, h] = [Math.max(1, this.largeur), Math.max(1, this.hauteur)];
     const [gl, dl] = zoneLibre(marges.gauche, marges.droite, l);
     const [hl, bl] = zoneLibre(marges.haut, marges.bas, h);
-    const vue = cadrageSerre(points, { droite, haut, avant }, { gauche: gl * th, droite: dl * th, haut: hl * tv, bas: bl * tv });
+    const vue = cadrageSerre(points, { droite, haut, avant }, { gauche: gl * th, droite: dl * th, haut: hl * tv + decalage, bas: bl * tv - decalage });
     if (!vue) return;
     this.camera.position.set(vue.oeil.x, vue.oeil.y, vue.oeil.z);
-    this.cible.copy(this.camera.position).addScaledVector(avant, vue.profondeur);
+    this.cible.copy(this.camera.position).addScaledVector(o ? regard : avant, vue.profondeur / (o?.cosinus ?? 1));
     this.camera.lookAt(this.cible);
     this.camera.updateMatrixWorld();
     this.rendre();
@@ -4438,6 +4512,7 @@ export class VuePlanche {
     const camera = this.camera.clone();
     const cible = this.cible.clone();
     const projectionParallele = this.projectionParallele;
+    const partVerticales = this.partVerticales;
     const fovPerspective = this.fovPerspective;
     const etatTravaux = this.options.etatTravaux === "tout" ? undefined : this.options.etatTravaux;
     return {
@@ -4475,6 +4550,7 @@ export class VuePlanche {
         this.camera.updateProjectionMatrix();
         this.cible.copy(cible);
         this.projectionParallele = projectionParallele;
+        this.partVerticales = partVerticales;
         this.fovPerspective = fovPerspective;
         if (this.modeleSource) this.majModele(this.modeleSource);
         else this.rendre();
@@ -4486,7 +4562,7 @@ export class VuePlanche {
   /** Position de la caméra et champ de vision (instrumentation de la recette). */
   /** Plan de découpe avant de la caméra de la vue (mètres) : l'export vectoriel de la vue courante coupe au même endroit. */
   distanceProche(): number {
-    return this.camera.near;
+    return (this.cameraRendue() as THREE.PerspectiveCamera | THREE.OrthographicCamera).near;
   }
 
   /** Vecteur haut de la caméra de la vue (+Z, ou +Y après Dessus / Dessous) : l'export vectoriel garde la même orientation. */
@@ -4494,7 +4570,7 @@ export class VuePlanche {
     return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
   }
 
-  etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
+  etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele"; verticales?: true } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.
     let p: { x: number; y: number; z: number } = this.camera.position;
@@ -4504,7 +4580,7 @@ export class VuePlanche {
       const d = demiHauteur / Math.tan((this.fovPerspective * Math.PI) / 360);
       p = this.cible.clone().add(direction.normalize().multiplyScalar(d));
     }
-    return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective" };
+    return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective", ...(this.verticalesDroites && !this.projectionParallele ? { verticales: true as const } : {}) };
   }
 
   /** Applique un profil de rendu : l'affichage change, jamais les options de la vue, la caméra ni la sélection. Dit si le modèle est redessiné. */
@@ -4590,6 +4666,7 @@ export class VuePlanche {
   }
 
   set projection(p: "perspective" | "parallele") {
+    this.partVerticales = 0;
     if ((p === "parallele") === this.projectionParallele) return;
     const direction = this.camera.position.clone().sub(this.cible);
     const distance = direction.length();
@@ -4615,7 +4692,7 @@ export class VuePlanche {
   }
 
   /** Applique une scène enregistrée (position, cible, champ de vision, projection). */
-  appliquerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+  appliquerScene(s: VueDeScene): void {
     this.transition = null;
     this.projection = "perspective";
     this.cible.set(s.cible.x, s.cible.y, s.cible.z);
@@ -4625,6 +4702,7 @@ export class VuePlanche {
     this.camera.lookAt(this.cible);
     this.camera.updateProjectionMatrix();
     if (s.projection === "parallele") this.projection = "parallele";
+    else this.partVerticales = Number(s.verticales ?? 0);
     this.rendre();
   }
 
@@ -4632,7 +4710,7 @@ export class VuePlanche {
    * Rappelle une scène en glissant jusqu'à elle (FAB-232). La caméra de travail est posée tout de suite : ce qui
    * l'enregistre, la vise ou la capture lit déjà la scène. Sans trajet si la personne demande moins d'animations.
    */
-  allerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+  allerScene(s: VueDeScene): void {
     const depart = this.transition?.affichee ?? this.poseCamera();
     this.appliquerScene(s);
     if (this.lecteurVisite || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -4647,7 +4725,7 @@ export class VuePlanche {
   }
 
   private poseCamera(): PoseCamera {
-    return { position: this.camera.position.clone(), cible: this.cible.clone(), orientation: this.camera.quaternion.clone(), champ: this.camera.fov, parallele: this.projectionParallele };
+    return { position: this.camera.position.clone(), cible: this.cible.clone(), orientation: this.camera.quaternion.clone(), champ: this.camera.fov, parallele: this.projectionParallele, verticales: this.partVerticales };
   }
 
   private poserPose(p: PoseCamera, lointain: number): void {
@@ -4657,6 +4735,7 @@ export class VuePlanche {
     this.camera.fov = p.champ;
     this.camera.far = lointain;
     this.projectionParallele = p.parallele;
+    this.partVerticales = p.verticales;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
