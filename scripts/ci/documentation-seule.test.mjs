@@ -74,6 +74,10 @@ test("F7R-003 : aucun code, essai, script ni workflow ne cite un chemin de la li
       const code = l.replace(/^[^:]+:\d+:/, "").trim();
       // Commentaires (renvoi à une maquette, à une analyse) : rien n'y est lu.
       if (/^(\/\/|\*|\/\*\*?|#)/.test(code)) continue;
+      // Clés de module des tables d'interface (« "web:analyses/AnalysesModule.tsx" », pluriels-exceptions.ts) : un
+      // fichier sous apps/web/src/modules, pas le dossier analyses/ du dépôt. Une lecture « "$BASE:analyses/…" » reste vue.
+      const sansCles = code.replace(/"(web|api):[A-Za-z0-9_./-]+"/g, '""');
+      if (!new RegExp(`(^|[^A-Za-z0-9_./-])${m.replace(/[.]/g, "\\.")}`).test(sansCles)) continue;
       trouves.push(l.slice(0, 200));
     }
   }
