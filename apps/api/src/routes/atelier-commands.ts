@@ -280,7 +280,7 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
     return;
   }
   if (enveloppe.commands.some((c) => c.type === TYPE_CREER_EXACT)) {
-    const refus = await revaliderSolidesExacts(enveloppe.commands);
+    const refus = await revaliderSolidesExacts(enveloppe.commands, false);
     if (refus) {
       res.status(refus.status).json({ ...refus.reponse, baseRevision: enveloppe.baseRevision, revisionCourante: project.modelRevision });
       return;

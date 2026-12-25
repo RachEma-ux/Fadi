@@ -1,6 +1,7 @@
 import { ErreurExacte, MoteurExact } from "@parcours/geometry-exact";
 import { describe, expect, it } from "vitest";
-import { noyauExact, NoyauExactIndisponible, TROP_LOURD } from "./noyau-exact.js";
+import { spawnSync } from "node:child_process";
+import { CalculTropLourd, noyauExact, NoyauExactIndisponible, TROP_LOURD } from "./noyau-exact.js";
 import { avecPlaceDeCalcul, occupationCalcul, PLACES_CALCUL } from "./places-calcul.js";
 import { surveillanceStudio } from "./studio-surveillance.js";
 
@@ -41,7 +42,7 @@ describe("noyau exact dans son propre processus", () => {
     let pire = 0, dernier = performance.now();
     const battement = setInterval(() => { const t = performance.now(); pire = Math.max(pire, t - dernier); dernier = t; }, 5);
     const debut = performance.now();
-    await expect(noyauExact.executer(lourd, 300)).rejects.toThrow(TROP_LOURD);
+    await expect(noyauExact.executer(lourd, { delai: 300 })).rejects.toThrow(TROP_LOURD);
     const duree = performance.now() - debut;
     clearInterval(battement);
     expect(duree).toBeGreaterThanOrEqual(300);
@@ -57,18 +58,29 @@ describe("noyau exact dans son propre processus", () => {
     const pleins = Array.from({ length: PLACES_CALCUL }, () => avecPlaceDeCalcul(() => fin));
     let exporte = false;
     const envoi = noyauExact.exporterStep(step).then((s) => { exporte = true; return s; });
+    let essaye = false;
+    const essai = noyauExact.executer(union, { enEcriture: false }).then(() => { essaye = true; });
     expect((await noyauExact.executer(union)).solides).toBe(1);
-    expect(exporte).toBe(false);
+    expect([exporte, essaye]).toEqual([false, false]);
     finir();
     expect(await envoi).toContain("ISO-10303-21");
-    await Promise.all(pleins);
+    await Promise.all([...pleins, essai]);
     expect(occupationCalcul()).toEqual({ enCours: 0, enAttente: 0 });
+  }, 60_000);
+
+  it("noyau arrêté du dehors : la demande est à refaire, le solide n'est pas dit trop lourd ; un export trop lourd porte sa raison", async () => {
+    await noyauExact.executer(union);
+    const calcul = noyauExact.executer(lourd).catch((e: unknown) => e);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(spawnSync("pkill", ["-KILL", "-P", String(process.pid), "-f", "noyau-exact"]).status).toBe(0);
+    expect(await calcul).toBeInstanceOf(NoyauExactIndisponible);
+    expect(await noyauExact.executer(lourd, { delai: 300 }).catch((e: unknown) => e)).toBeInstanceOf(CalculTropLourd);
   }, 60_000);
 
   it("trop de demandes ensemble : les dernières sont à refaire, sans rien dire du solide", async () => {
     const issues = await Promise.allSettled(Array.from({ length: 24 }, () => noyauExact.executer(union)));
     const refusees = issues.filter((i) => i.status === "rejected");
-    expect(refusees).toHaveLength(3);
+    expect(refusees).toHaveLength(19);
     for (const r of refusees) expect((r as PromiseRejectedResult).reason).toBeInstanceOf(NoyauExactIndisponible);
     expect(occupationCalcul()).toEqual({ enCours: 0, enAttente: 0 });
   }, 60_000);
