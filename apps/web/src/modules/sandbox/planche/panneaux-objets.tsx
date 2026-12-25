@@ -71,17 +71,22 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
       w.removeEventListener("keydown", clavier, true);
     };
   }, [onFermer]);
-  // Le menu reste en entier dans SA fenêtre (page ou Planche détachée), entre le bandeau et la barre du bas du téléphone : sa taille
+  // Le menu reste en entier dans SA fenêtre (page ou Planche détachée), sous le bandeau de Fadi et celui de la Planche, au-dessus de la barre du bas : sa taille
   // réelle est lue, elle change avec la hauteur des lignes au doigt et l'ouverture d'un sous-menu.
   useLayoutEffect(() => {
     const menu = ref.current;
     const w = menu?.ownerDocument.defaultView;
     if (!menu || !w) return;
+    // D'autres lignes suivent plus bas : un chevron le dit tant que la fin n'est pas atteinte.
+    const suivreSuite = () => menu.toggleAttribute("data-suite", menu.scrollTop + menu.clientHeight < menu.scrollHeight - 4);
+    menu.addEventListener("scroll", suivreSuite, { passive: true });
     const placer = () => {
       const reserve = Number.parseFloat(w.getComputedStyle(menu).getPropertyValue("--fd-barre-bas-reelle")) || 0;
-      const haut = Math.max(0, menu.closest(".sandbox-planche")?.querySelector(".planche-bandeau")?.getBoundingClientRect().bottom ?? 0) + 8;
+      const bandeaux = [menu.ownerDocument.querySelector(".app-topbar"), menu.closest(".sandbox-planche")?.querySelector(".planche-bandeau")];
+      const haut = Math.max(0, ...bandeaux.map((b) => b?.getBoundingClientRect().bottom ?? 0)) + 8;
       menu.style.maxHeight = `${Math.max(120, w.innerHeight - reserve - 8 - haut)}px`;
       const { width, height } = menu.getBoundingClientRect();
+      suivreSuite();
       menu.style.left = `${Math.max(8, Math.min(x, w.innerWidth - width - 8))}px`;
       menu.style.top = `${Math.max(haut, Math.min(y, w.innerHeight - reserve - height - 8))}px`;
     };
@@ -91,6 +96,7 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
     w.addEventListener("resize", placer);
     return () => {
       o?.disconnect();
+      menu.removeEventListener("scroll", suivreSuite);
       w.removeEventListener("resize", placer);
     };
   }, [x, y]);
@@ -128,6 +134,7 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
   return (
     <div ref={ref} className="planche-menu" style={{ left: x, top: y }} role="menu" aria-label={t("planche.menu.selectionner")} data-planche-menu-contextuel>
       <ul role="menu">{entrees.map(rendre)}</ul>
+      <span className="planche-menu-suite" aria-hidden="true"><IconeSandbox nom="sousMenu" /></span>
     </div>
   );
 }

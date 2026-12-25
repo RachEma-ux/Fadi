@@ -94,6 +94,13 @@ async function jouer([largeur, hauteur, langue]) {
   const [couvert, sous] = await menu.evaluate((m) => { const r = m.getBoundingClientRect(); return [[r.top + 6, r.bottom - 6].some((y) => !m.contains(document.elementFromPoint(r.left + 12, y))), m.querySelectorAll(".planche-menu-sous").length]; });
   assert.deepEqual([couvert, sous], [false, 0], `${la} : rien ne couvre le menu, aucun sous-menu ouvert sous le doigt`);
   await page.screenshot({ path: `${OUT}/objet-${largeur}-${langue}.png` });
+  const { recouvre, suite, reste } = await menu.evaluate((m) => ({ recouvre: document.querySelector(".app-topbar").getBoundingClientRect().bottom > m.getBoundingClientRect().top, suite: getComputedStyle(m.querySelector(".planche-menu-suite")).display !== "none", reste: m.scrollTop + m.clientHeight < m.scrollHeight - 4 }));
+  assert.equal(recouvre, false, `${la} : le bandeau de Fadi reste visible au-dessus du menu`);
+  assert.equal(suite, reste, `${la} : le chevron dit s'il reste des lignes plus bas`);
+  if (largeur === 390) assert.ok(suite, `${la} : le menu défile`);
+  await menu.evaluate((m) => m.scrollTo(0, m.scrollHeight));
+  await page.waitForFunction((sel) => getComputedStyle(document.querySelector(sel).querySelector(".planche-menu-suite")).display === "none", MENU);
+  await menu.evaluate((m) => m.scrollTo(0, 0));
   // Un toucher ouvre le sous-menu ; le menu reste entier.
   const sousMenu = menu.locator('[aria-haspopup="menu"]').first(), b = await sousMenu.boundingBox();
   await toucher([b.x + 30, b.y + b.height / 2]);

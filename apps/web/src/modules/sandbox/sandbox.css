@@ -1428,6 +1428,23 @@
   border-radius: 8px;
   box-shadow: var(--flottant-ombre);
 }
+.sandbox-planche .planche-menu-suite {
+  display: none;
+  position: sticky;
+  bottom: -0.25rem;
+  height: 28px;
+  margin-top: -28px;
+  align-items: end;
+  justify-content: center;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--flottant-fond) 60%);
+}
+.sandbox-planche .planche-menu[data-suite] .planche-menu-suite {
+  display: flex;
+}
+.sandbox-planche .planche-menu-suite svg {
+  transform: rotate(90deg);
+}
 .sandbox-planche .planche-menu ul {
   list-style: none;
   margin: 0;
