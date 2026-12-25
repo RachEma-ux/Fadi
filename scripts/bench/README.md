@@ -66,12 +66,13 @@ npx tsx scripts/bench/planche-presentation-bench.mts --planche /hors/depot/planc
 ```
 
 `--planche` lit une Planche (ou `{ modele }`) dont le plan de vol est accepté. Options : `--plans 4` (plans mesurés),
-`--duree 2000` (ms par plan), `--captures 4`. Écrit dans `--out` :
+`--duree 2000` (ms par plan), `--captures 4`, ou `--vues 1,5,10,13` (plans choisis, mesurés et capturés). Écrit dans `--out` :
 
 - `mesures.json` : poids, première image, images par seconde par plan, version du lecteur au début et à la fin ;
 - `mesure-telephone.html` : à ouvrir sur un vrai téléphone, le résultat s'affiche au bout d'une dizaine de secondes ;
 - `fadi-plan-NN.png` : images 1920 × 1080 à cadrage fixe, version complète ;
-- `cameras.json` : positions et visées des plans, en mètres et dans le repère d'Unreal (cm, Y opposé), champ compris.
+- `cameras.json` : positions et visées des plans, en mètres et dans le repère d'Unreal (cm, Y opposé, inclinaison et cap en degrés), champ compris ;
+- `batiment.glb` : la scène complète sans compression, à ouvrir dans un autre logiciel.
 
 Limites : le navigateur sans écran dessine par logiciel (`carteGraphique` le dit) ; ses images par seconde servent à
 comparer deux versions de Fadi, jamais à juger un appareil. Seul le téléphone réel compte pour le seuil de 30 images par

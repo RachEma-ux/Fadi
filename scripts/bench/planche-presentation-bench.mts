@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { chromium, type Browser } from "playwright";
 import {
-  FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, lireSceneLecteur, planDeVolDe,
+  FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, glbDeScene, htmlPresentationHorsLigne, lireSceneLecteur, planDeVolDe,
   preparerScenePresentation, reglagesPresentationDe, type Modele,
 } from "../../packages/sandbox-planche-model/src/index.ts";
 import { compresserScene } from "../../apps/web/src/modules/sandbox/planche/scene-compression.ts";
@@ -25,6 +25,8 @@ const option = (nom: string, defaut: string | null = null): string => {
 };
 const planche = resolve(option("planche")), sortie = resolve(option("out"));
 const plansMax = Number(option("plans", "4")), duree = Number(option("duree", "2000")), captures = Number(option("captures", "4"));
+/** Vues demandées, par leur numéro dans le plan de vol ; vide : réparties sur tout le vol. */
+const vues = option("vues", "").split(",").filter(Boolean).map(Number);
 mkdirSync(sortie, { recursive: true });
 
 // ————— Scène : préparée, compressée et publiée comme le fait la Planche
@@ -33,6 +35,8 @@ const modele = lu.modele ?? lu;
 if (!planDeVolDe(modele)?.plans.length) throw new Error("Aucun plan de vol accepté dans cette Planche : la présentation n'a pas de caméra.");
 const debutPreparation = performance.now();
 const scene = preparerScenePresentation(modele, { nom: "Banc de mesure" });
+const nombreDePlans = lireSceneLecteur(scene.complete.json)!.vol.plans.length;
+if (vues.some((v) => !Number.isInteger(v) || v < 1 || v > nombreDePlans)) throw new Error(`--vues : des numéros de 1 à ${nombreDePlans}, séparés par des virgules.`);
 const [complete, allegee] = await Promise.all([compresserScene(scene.complete), compresserScene(scene.allegee)]);
 const preparationMs = Math.round(performance.now() - debutPreparation);
 const reglages = reglagesPresentationDe(modele);
@@ -46,7 +50,7 @@ const lecteur = (ext: string) => readFileSync(join(RACINE, "apps/web/dist/hors-l
 const script = lecteur("js"), feuille = lecteur("css");
 const page = htmlPresentationHorsLigne({ publication, script, feuille, langue: "fr" });
 const sonde = readFileSync(join(import.meta.dirname, "presentation-sonde.js"), "utf8");
-const avecSonde = (affiche: "oui" | "non") => page.replace(/<\/body><\/html>$/, () => `<script data-plans="${plansMax}" data-duree="${duree}" data-affiche="${affiche}">${sonde}</script></body></html>`);
+const avecSonde = (affiche: "oui" | "non") => page.replace(/<\/body><\/html>$/, () => `<script data-vues="${vues.join(",")}" data-plans="${plansMax}" data-duree="${duree}" data-affiche="${affiche}">${sonde}</script></body></html>`);
 const fichiers = { nue: join(sortie, "presentation.html"), mesure: join(sortie, "mesure.html"), telephone: join(sortie, "mesure-telephone.html") };
 writeFileSync(fichiers.nue, page);
 writeFileSync(fichiers.mesure, avecSonde("non"));
@@ -55,13 +59,21 @@ writeFileSync(fichiers.telephone, avecSonde("oui"));
 // ————— Caméras communes aux deux moteurs
 const vol = lireSceneLecteur(scene.complete.json)!;
 // Unreal : centimètres, Z vers le haut, repère main gauche, donc Y opposé. Champ horizontal pour un cadre 16/9.
+const arrondi = (v: number) => +v.toFixed(1);
+/** Inclinaison et cap (degrés) d'une caméra d'Unreal posée en `p` et tournée vers `c`. */
+const orientation = (p: { x: number; y: number; z: number }, c: { x: number; y: number; z: number }) => ({
+  pitch: arrondi((Math.atan2(c.z - p.z, Math.hypot(c.x - p.x, c.y - p.y)) * 180) / Math.PI),
+  yaw: arrondi((Math.atan2(-(c.y - p.y), c.x - p.x) * 180) / Math.PI),
+});
 const versUnreal = (p: { x: number; y: number; z: number }) => ({ x: +(p.x * 100).toFixed(1), y: +(-p.y * 100).toFixed(1), z: +(p.z * 100).toFixed(1) });
 const champVertical = vol.vol.champDeVision;
 const champHorizontal169 = (2 * Math.atan(Math.tan((champVertical * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI;
 const cameras = vol.plans.map((p, i) => ({
   plan: i + 1, nature: p.nature, nom: p.nom ?? null, position: p.position, cible: p.cible, coupe: p.coupe ?? null,
-  unreal: { position: versUnreal(p.position), cible: versUnreal(p.cible) },
+  unreal: { position: versUnreal(p.position), cible: versUnreal(p.cible), ...orientation(p.position, p.cible) },
 }));
+// Le bâtiment sans compression : un autre logiciel peut ne pas lire l'extension de celle du produit.
+writeFileSync(join(sortie, "batiment.glb"), glbDeScene(scene.complete));
 writeFileSync(join(sortie, "cameras.json"), JSON.stringify({ unite: "m, Z vers le haut", uniteUnreal: "cm, Z vers le haut, Y opposé", champVertical, champHorizontal169: +champHorizontal169.toFixed(2), cameras }, null, 2));
 
 // ————— Mesures : téléphone puis ordinateur, l'un après l'autre
@@ -97,7 +109,7 @@ async function capturer(b: Browser): Promise<string[]> {
   const l = p.locator("[data-planche-lecteur='pret'][data-planche-lecteur-camera]");
   await l.waitFor({ timeout: 120_000 });
   const n = Math.min(captures, cameras.length);
-  const choisis = Array.from({ length: n }, (_, i) => Math.round((i * (cameras.length - 1)) / Math.max(1, n - 1)) + 1);
+  const choisis = vues.length ? vues : Array.from({ length: n }, (_, i) => Math.round((i * (cameras.length - 1)) / Math.max(1, n - 1)) + 1);
   const noms: string[] = [];
   for (const plan of choisis) {
     await p.locator(`[data-planche-lecteur-point='${plan}']`).evaluate((e) => (e as HTMLElement).click());

@@ -4,6 +4,7 @@
 (() => {
   const script = document.currentScript;
   const plansMax = Number(script.dataset.plans), duree = Number(script.dataset.duree);
+  const vues = (script.dataset.vues ?? "").split(",").filter(Boolean).map(Number);
   const attendre = (condition) => new Promise((ok) => {
     const essayer = () => {
       const v = condition();
@@ -34,7 +35,7 @@
   const montrer = (r) => {
     const zone = document.createElement("div");
     zone.style.cssText = "position:fixed;inset:12px;z-index:9999;overflow:auto;padding:16px;background:#fff;color:#111;font:15px/1.5 system-ui";
-    const mesure = (nom, m) => `${nom} : ${String(m.imagesParSeconde).replace(".", ",")} images par seconde`;
+    const mesure = (nom, m) => `${nom} : ${String(m.imagesParSeconde).replace(".", ",")} images par seconde, 95 sur 100 en ${String(m.image95Ms).replace(".", ",")} ms ou moins`;
     zone.textContent = [
       "Mesure terminée", `Première image : ${(r.premiereImageMs / 1000).toFixed(1).replace(".", ",")} s`, mesure("Arrivée", r.arrivee),
       ...r.plans.map((x) => mesure(`Plan ${x.plan}`, x)),
@@ -54,7 +55,7 @@
     const arrivee = await mesurerImages(3000);
     await attendre(() => document.querySelector("[data-planche-lecteur='pret'][data-planche-lecteur-camera]"));
     const total = lecteur.querySelectorAll("[data-planche-lecteur-point]").length;
-    const choisis = [...new Set(Array.from({ length: Math.min(plansMax, total) }, (_, i, l) => Math.round((i * (total - 1)) / Math.max(1, Math.min(plansMax, total) - 1)) + 1))];
+    const choisis = vues.length ? vues : [...new Set(Array.from({ length: Math.min(plansMax, total) }, (_, i, l) => Math.round((i * (total - 1)) / Math.max(1, Math.min(plansMax, total) - 1)) + 1))];
     const plans = [];
     for (const plan of choisis) {
       document.querySelector(`[data-planche-lecteur-point='${plan}']`).click();
