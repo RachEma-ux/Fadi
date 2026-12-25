@@ -665,6 +665,7 @@ import {
   marquerAretesMesurees,
   lireRaccord,
   poserZoneArase,
+  retirerZoneArase,
   modifierRaccord,
   repereDuNiveau,
   supprimerNiveau,
@@ -10510,6 +10511,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setArase({ ...arase, zone: r.id });
     operer(nomOperation("planche.arase.ouvrir"), () => ({ modele: r.modele }));
   };
+  /** Retire la zone choisie, en un pas ; la suivante du niveau est montrée, sinon une nouvelle zone. */
+  const retirerZone = () => {
+    if (!arase || arase.zone === null) return;
+    const zones = hist.present.modele.annotations?.niveaux?.[arase.niveau]?.arase?.zones ?? [];
+    const rang = zones.findIndex((z) => z.id === arase.zone);
+    const r = retirerZoneArase(hist.present.modele, arase.niveau, arase.zone);
+    if (!r.ok) return setErreurArase(r.erreur);
+    setErreurArase(null);
+    const suivante = zones[rang + 1] ?? zones[rang - 1];
+    // Champs vidés : ceux de la zone retirée la recréeraient en quittant le champ.
+    setArase({ ...arase, zone: suivante?.id ?? null, nom: "", source: "", points: "" });
+    operer(nomOperation("planche.arase.retirer"), () => ({ modele: r.modele }));
+    setMessage(t("planche.arase.retiree", { nom: zones[rang]?.nom ?? "" }));
+  };
   const enregistrerRaccord = () => {
     if (!arase) return;
     const v = lireRaccord(arase.raccord);
@@ -20074,6 +20089,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 arase={arase}
                 onArase={setArase}
                 onEnregistrerZone={enregistrerZone}
+                onRetirerZone={retirerZone}
                 onRaccord={enregistrerRaccord}
                 erreurArase={erreurArase}
                 executer={executerNiveau}

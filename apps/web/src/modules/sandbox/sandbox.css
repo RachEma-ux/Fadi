@@ -5091,6 +5091,14 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+.sandbox-planche .planche-niveaux-arase-retirer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  align-self: end;
+  min-height: 44px;
+}
 .sandbox-planche .planche-niveaux-arase-points textarea {
   width: 100%;
   min-width: 0;

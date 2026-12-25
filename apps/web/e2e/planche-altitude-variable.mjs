@@ -134,6 +134,30 @@ await form.locator("[data-planche-arase-champ='source']").focus();
 await form.locator("[data-planche-arase-erreur='nom-pris']").waitFor();
 check("nom déjà pris (casse ignorée) : refus, rien d'écrit", (await pas()) === pasR && (await modele()).annotations.niveaux[niveau.id].arase.zones.length === 1);
 
+// --- Retirer une zone -------------------------------------------------------------------------------------------------
+const retirer = form.locator("[data-planche-arase-retirer]");
+check("nouvelle zone : rien à retirer", (await retirer.count()) === 0);
+await form.locator("[data-planche-arase-champ='nom']").fill("Refend");
+await form.locator("[data-planche-arase-champ='source']").focus();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase.zones.length === 2, niveau.id);
+const zones = () => page.evaluate((id) => (window.fadiPlanche.modele().annotations.niveaux[id].arase?.zones ?? []).map((z) => z.nom).join("|"), niveau.id);
+const pasS = await pas();
+check("« Retirer la zone » : icône et nom de la zone", (await retirer.locator("svg").count()) === 1 && ((await retirer.getAttribute("title")) ?? "").includes("Refend"));
+await page.screenshot({ path: `${OUT}/2-retirer-une-zone.png` });
+await retirer.click();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase.zones.length === 1, niveau.id);
+check("zone retirée en un pas, l'autre zone et le raccord gardés", (await zones()) === "Façade nord" && (await pas()) === pasS + 1 && (await modele()).annotations.niveaux[niveau.id].arase.raccord === 3.005);
+check("la zone restante est montrée, le focus va à la liste", (await form.locator("[data-planche-arase-champ='nom']").inputValue()) === "Façade nord" && (await form.locator("[data-planche-arase-zone]").evaluate((e) => e === document.activeElement)));
+check("le retrait est dit", ((await page.locator("[data-planche-etat]").innerText()) ?? "").includes("Zone « Refend » retirée"));
+await retirer.click();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase.zones.length === 0, niveau.id);
+check("dernière zone retirée : nouvelle zone vide, plus de bouton", (await form.locator("[data-planche-arase-zone]").inputValue()) === "" && (await form.locator("[data-planche-arase-champ='nom']").inputValue()) === "" && (await retirer.count()) === 0);
+await hote.focus();
+await page.keyboard.press("Control+z");
+await page.keyboard.press("Control+z");
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase.zones.length === 2, niveau.id);
+check("Annuler remet les deux zones", (await zones()) === "Façade nord|Refend");
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

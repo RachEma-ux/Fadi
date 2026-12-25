@@ -105,6 +105,7 @@ export function PanneauNiveaux({
   arase,
   onArase,
   onEnregistrerZone,
+  onRetirerZone,
   onRaccord,
   erreurArase,
   executer,
@@ -149,6 +150,7 @@ export function PanneauNiveaux({
   onArase: (s: SaisieArase) => void;
   /** Enregistre la zone saisie (en quittant un champ de la zone). */
   onEnregistrerZone: () => void;
+  onRetirerZone: () => void;
   onRaccord: () => void;
   erreurArase: ErreurArase | null;
   executer: (id: IdCommandeNiveau) => void;
@@ -304,6 +306,16 @@ export function PanneauNiveaux({
               <span>{t("planche.arase.champ.reprise")}</span>
               <output data-planche-arase-reprise={mesure?.reprise ? `${mesure.reprise.min}|${mesure.reprise.max}` : "non-evaluee"}>{plage(mesure?.reprise ?? null, false)}</output>
             </label>
+            {zone && (
+              <button type="button" className="bouton-secondaire planche-niveaux-arase-retirer" disabled={lecture} title={t("planche.arase.retirer.titre", { nom: zone.nom })} onClick={(e) => {
+                const choix = e.currentTarget.parentElement?.querySelector<HTMLSelectElement>("[data-planche-arase-zone]");
+                onRetirerZone();
+                // Le bouton peut disparaître avec la dernière zone : la main passe à la liste des zones.
+                choix?.focus();
+              }} data-planche-arase-retirer>
+                <IconeSandbox nom="menuSupprimer" /> <span>{t("planche.arase.retirer")}</span>
+              </button>
+            )}
             <p className="inspecteur-aide">{t("planche.arase.aide")}</p>
             {erreurArase && <p className="inspecteur-aide" role="alert" data-planche-arase-erreur={erreurArase}>{t(`planche.arase.erreur.${erreurArase}`)}</p>}
           </div>
