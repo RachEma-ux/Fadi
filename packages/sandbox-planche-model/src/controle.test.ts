@@ -132,6 +132,17 @@ describe("Solides ouverts en profondeur (CAP-047)", () => {
     expect(controlerModele(c.modele)).toMatchObject({ objets: 1, objetsNonSolides: 1 });
   });
 
+  it("un objet qui porte des faces et d'autres objets est jugé sur ses seules faces", () => {
+    const a = objet(modeleVide(), 0, true, "Coffre");
+    const complet = grouperVide(a.modele, { dans: a.occurrence, nom: "Vide" });
+    expect(solidesOuvertsProfonds(complet.modele)).toEqual([]);
+    // Le relevé du panneau, lui, garde sa règle : un objet qui en contient d'autres n'y est pas un solide.
+    expect(objetsNonSolides(complet.modele)).toEqual([a.occurrence]);
+    const b = objet(modeleVide(), 0, false, "Tôle");
+    const ouvert = grouperVide(b.modele, { dans: b.occurrence, nom: "Vide" });
+    expect(solidesOuvertsProfonds(ouvert.modele)).toEqual([{ chemin: [b.occurrence], noms: ["Tôle"] }]);
+  });
+
   it("deux occurrences d'une même définition : une ligne par occurrence, chacune avec son chemin", () => {
     const a = objet(modeleVide(), 0, false, "Tôle");
     const b = grouper(a.modele, [a.occurrence], { nom: "Bloc" });

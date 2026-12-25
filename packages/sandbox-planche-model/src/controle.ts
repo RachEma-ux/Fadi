@@ -9,7 +9,7 @@
  * expresse (un trait de construction peut être voulu).
  */
 import { annotationsDe } from "./annotations.js";
-import { type Contexte, type Id, type Modele, contexte, effacerAretes, effacerEntites, estSolide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Id, type Modele, type Occurrence, contexte, effacerAretes, effacerEntites, estSolide, modifierAnnotations } from "./geometrie-libre.js";
 
 /** Ce que le nettoyage peut retirer, dans l'ordre du panneau. */
 export const POINTS_NETTOYAGE = ["objetsVides", "materiauxInutilises", "balisesInutilisees", "aretesIsolees"] as const;
@@ -166,12 +166,19 @@ export interface SolideOuvert {
   readonly noms: readonly string[];
 }
 
+/** Les faces propres d'un objet ferment un solide : `estSolide`, les objets qu'il contient mis à part. */
+function facesFermees(m: Modele, o: Occurrence, d: Definition): boolean {
+  const seul: Modele = { ...m, racine: { ...m.racine, occurrences: { [o.id]: o } }, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences: {} } } } };
+  return estSolide(seul, o.id);
+}
+
 /**
  * (CAP-047) Objets ouverts à toute profondeur : chaque occurrence dont la définition porte ses propres faces sans être un
  * solide fermé (`estSolide`), avec son chemin depuis la racine. Un groupe qui ne contient que des objets n'est pas signalé
- * lui-même : c'est son contenu qui l'est. Comme pour `estSolide`, un objet qui porte à la fois des faces et d'autres objets
- * n'est pas un solide. Une définition posée deux fois donne deux lignes. Seules les branches qui mènent à un objet ouvert
- * sont descendues, et une définition déjà traversée sur le chemin n'est pas reprise (garde contre les cycles).
+ * lui-même : c'est son contenu qui l'est. Un objet qui porte à la fois des faces et d'autres objets est jugé sur ses seules
+ * faces (au contraire du relevé du panneau, qui n'y voit jamais un solide). Une définition posée deux fois donne deux
+ * lignes. Seules les branches qui mènent à un objet ouvert sont descendues, et une définition déjà traversée sur le chemin
+ * n'est pas reprise (garde contre les cycles).
  */
 export function solidesOuvertsProfonds(m: Modele): SolideOuvert[] {
   const ouvertes = new Set<Id>();
@@ -181,7 +188,7 @@ export function solidesOuvertsProfonds(m: Modele): SolideOuvert[] {
       const d = m.definitions[o.definition];
       if (!d || vues.has(d.id)) continue;
       vues.add(d.id);
-      if (Object.keys(d.contenu.faces).length > 0 && !estSolide(m, o.id)) ouvertes.add(d.id);
+      if (Object.keys(d.contenu.faces).length > 0 && !facesFermees(m, o, d)) ouvertes.add(d.id);
     }
   }
   // Définitions qui mènent à un objet ouvert : les ouvertes, puis tout ce qui les contient.
