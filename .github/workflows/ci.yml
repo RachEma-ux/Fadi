@@ -1365,6 +1365,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # GWS-300 : panne, délai, annulation, deux demandes et quota, dits à l'écran avec leur reprise. La recette lance sa
+      # propre API, branchée sur un fournisseur simulé, et tient des verrous en base : hors préproduction (E2E_HORS).
+      - name: Recette GeoData en panne, sur base jetable uniquement (apps/web/e2e/geodata-pannes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-pannes node apps/web/e2e/geodata-pannes.mjs 2>&1 | tee -a e2e.log
       # Deux unités superposées ne comptent qu'une fois dans la couverture d'une analyse (données synthétiques, base jetable).
       - name: Recette Analyse d'une zone — couverture sans double compte (apps/web/e2e/geodata-couverture-analyse.mjs)
         if: ${{ matrix.shard == 'complements' }}

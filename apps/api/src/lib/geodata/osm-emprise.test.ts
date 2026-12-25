@@ -12,7 +12,7 @@ import {
 } from "@parcours/geodata-model";
 import { lireFicheConnecteur } from "./fiche-connecteur.js";
 import {
-  AGENT_OSM, agentOsm, CLE_FICHE_OSM, connexionsOsm, lireCorpsBorne, semaphoreOsm, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
+  AGENT_OSM, agentOsm, CLE_FICHE_OSM, connexionsOsm, lireCorpsBorne, semaphoreOsm, ficheOsm, fournisseurOsm, lireMaillesOsm, RECUL_MS, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
 } from "./osm-emprise.js";
 
 /** Dossier des fiches livrées (dépôt) : la fiche OSM relue en PR. */
@@ -170,6 +170,20 @@ describe("GEO-OSM, lecture des mailles", () => {
     expect(tr.appels).toHaveLength(1);
     expect(r.etats.every((e) => e.etat === "non-evaluee")).toBe(true);
     expect(r.etats.slice(1).every((e) => e.motif === MOTIFS_OSM.recul)).toBe(true);
+  });
+
+  it("un fournisseur muet ou injoignable suspend les requêtes suivantes : un seul délai pour tout le bloc, puis tout se lit", async () => {
+    const st = stockageMemoire();
+    let appels = 0;
+    const muet = (async () => { appels++; throw new DOMException("délai", "TimeoutError"); }) as TransportOsm;
+    const lire = (transport: TransportOsm, quand: number) => lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport, maintenant: () => new Date(T.getTime() + quand) });
+    const r = await lire(muet, 0);
+    expect(appels).toBe(1);
+    expect(r.etats.map((e) => e.motif)).toEqual([MOTIFS_OSM.indisponible, ...BLOC.slice(1).map(() => MOTIFS_OSM.recul)]);
+    const tr = transportSynthetique();
+    await lire(tr, RECUL_MS - 1);
+    expect(tr.appels).toHaveLength(0);
+    expect((await lire(tr, RECUL_MS)).etats.every((e) => e.etat === "lue")).toBe(true);
   });
 
   it("une panne rend la maille non évaluée ; une relecture qui échoue garde la maille lue périmée et le dit", async () => {

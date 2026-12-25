@@ -638,7 +638,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
     apiOsm.mailles(couche, vue, mode)
       .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur: e instanceof Error ? e.message : String(e) } })));
+      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur: e instanceof Error ? e.message : String(e), blocEchoue: blocAnonymise(vue).emprise.join(",") } })));
+  }, []);
+  // Réseau revenu : une lecture qui avait échoué repart seule, une fois.
+  useEffect(() => {
+    const relancer = () => setOsm((o) => (COUCHES_OSM.some((c) => o[c].erreur)
+      ? Object.fromEntries(COUCHES_OSM.map((c) => [c, o[c].erreur ? { ...o[c], erreur: null, blocEchoue: null } : o[c]])) as typeof o : o));
+    window.addEventListener("online", relancer);
+    return () => window.removeEventListener("online", relancer);
   }, []);
   useEffect(() => {
     const vue = moteur.current?.emprise();
