@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { accepterPlanDeVol, ajouterRectangle, modeleVide, proposerPlanDeVol, v3 } from "@parcours/sandbox-planche-model";
 import { bilanProposition, changementsPresentation, planDeVolPropose, type PropositionPresentation } from "@parcours/sandbox-planche-model";
-import { phraseDuree, SectionAssistantVol, texteDemandeAssistant, type EtatAssistantVol } from "./assistant-vol";
+import { insecable, phraseDuree, SectionAssistantVol, texteDemandeAssistant, type EtatAssistantVol } from "./assistant-vol";
 
 const dessin = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(6, 0, 0), v3(0, 4, 0)).modele;
 const modele = accepterPlanDeVol(dessin, proposerPlanDeVol(dessin).plan);
@@ -35,11 +35,17 @@ describe("section « Assistant » du plan de vol", () => {
   it("ne laisse jamais un guillemet seul à la ligne", () => {
     for (const html of [rendu(etat()), rendu(etat({ p: null, lue: null })), rendu(etat({ p: null, lue: null, branche: false }))]) expect(html).not.toMatch(/« | »/);
   });
+  it("garde une valeur et son unité sur la même ligne, à l'affichage seulement", () => {
+    expect(insecable("Séjour de 45 m², porte de 90 cm, 2 045 m³ et 8 %")).toBe("Séjour de 45\u00a0m², porte de 90\u00a0cm, 2\u00a0045\u00a0m³ et 8\u00a0%");
+    expect(insecable("3 murs, 2 baies, 45\nm")).toBe("3 murs, 2 baies, 45\nm");
+  });
   it("dépassée : ni changements ni accord, la demande de la personne à recopier", () => {
     const html = rendu(etat({ raison: "perimee" }));
     expect(html).toContain("Proposition dépassée");
     expect(html).not.toContain("accepter-proposition-vol");
     expect(html).not.toContain("onerror");
+    expect(html).toContain("Fermer");
+    expect(html).not.toContain("Refuser");
   });
   it("la demande copiée porte l'identifiant et les outils, rien du lieu ni du nom du projet", () => {
     expect(texteDemandeAssistant("p1", " Plus calme ")).toBe("Plus calme\n\nPlanche Fadi p1. Lisez la présentation avec planche_presentation_lire, puis déposez votre proposition avec planche_presentation_proposer.");

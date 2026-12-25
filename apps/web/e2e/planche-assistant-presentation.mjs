@@ -26,9 +26,9 @@ function temoin() {
   return accepterPlanDeVol(m, proposerPlanDeVol(m).plan);
 }
 const TEXTES = {
-  fr: { langue: "fr", sansAssistant: "Aucun assistant branché", aucune: "Aucune proposition", depassee: "Proposition dépassée", essai: "1 proposition · 4 changements · essai 2 sur 3", duree: /^Durée\u00a0: \d+\u00a0% de la visite, au lieu de \d+\u00a0%$/,
+  fr: { langue: "fr", sansAssistant: "Aucun assistant branché", aucune: "Aucune proposition", depassee: "Proposition dépassée", essai: "1 proposition · 4 changements · essai 2 sur 3", fermer: "Fermer", visee: /^Visée déplacée de 1\u00a0m, /, duree: /^Durée\u00a0: \d+\u00a0% de la visite, au lieu de \d+\u00a0%$/,
     demande: "Rends la visite plus calme et écris un texte court par pièce.", hypothese: "« plus calme » veut dire des plans plus longs.".replace("« ", "«\u00a0").replace(" »", "\u00a0»"), texte: "Séjour de 45 m², baigné de lumière." },
-  en: { langue: "en", sansAssistant: "No assistant connected", aucune: "No suggestion", depassee: "Outdated suggestion", essai: "1 suggestion · 4 changes · attempt 2 of 3", duree: /^Duration: \d+% of the tour, instead of \d+%$/,
+  en: { langue: "en", sansAssistant: "No assistant connected", aucune: "No suggestion", depassee: "Outdated suggestion", essai: "1 suggestion · 4 changes · attempt 2 of 3", fermer: "Close", visee: /^Aim moved by 1\u00a0m, /, duree: /^Duration: \d+% of the tour, instead of \d+%$/,
     demande: "Make the tour calmer and write a short text for each room.", hypothese: "“Calmer” means longer shots.", texte: "Living room of 45 m², full of light." },
 };
 const PROFILS = [["bureau", 1280, 900, false], ["telephone", 390, 844, true]].flatMap(([nom, width, height, tactile]) => ["fr", "en"].map((l) => ({ nom: `${nom}-${l}`, width, height, tactile, ...TEXTES[l] })));
@@ -119,6 +119,7 @@ async function recette(navigateur, profil) {
     const base = { versionBase: 1, demande: profil.demande, plans: [{ plan: rang, duree: lu.plans[rang].duree * 3 }] };
     // Refus.
     assert.deepEqual((await proposer({ ...base, plans: [{ plan: rang, texte: "Séjour de 70 m²" }] })).problemes, [{ motif: "texte-valeur", plan: rang, detail: "70 m²" }]);
+    assert.deepEqual((await proposer({ ...base, plans: [{ plan: rang, texte: "Séjour de 2 045 m²" }] })).problemes, [{ motif: "texte-valeur", plan: rang, detail: "2 045 m²" }]);
     assert.equal((await proposer({ ...base, plans: [{ plan: 90, duree: 1 }] })).problemes[0].motif, "plan-inconnu");
     assert.equal((await proposer({ ...base, versionBase: 7 })).motif, "perimee");
     assert.match((await outil("planche_presentation_proposer", { lot: { ...base, script: "x" } })).erreur.message, /invalide/);
@@ -139,7 +140,12 @@ async function recette(navigateur, profil) {
     await p.waitForFunction(() => !document.querySelector('[data-section-pliable="assistant-vol"] [data-planche-commande="accepter-proposition-vol"]').disabled);
     const boutons = await section.locator(".planche-assistant-vol-barre button, .planche-assistant-vol-changement").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().height));
     assert(boutons.every((h) => h >= 44), `Cibles d'au moins 44 px : ${boutons}`);
+    assert.match(await section.locator(`[data-planche-assistant-vol-changement="plan:${entree}:visee"]`).textContent(), profil.visee);
+    assert((await section.locator(`[data-planche-assistant-vol-changement="plan:${rang}:texte"]`).textContent()).includes("45\u00a0m²"), "La valeur et son unité restent ensemble");
     await montrer("4-proposition");
+    // Les trois décisions restent à l'écran, où que la liste soit défilée.
+    const visibles = () => section.locator(".planche-assistant-vol-barre button").evaluateAll((l) => l.every((b) => { const r = b.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height - 4); return r.bottom <= innerHeight && !!x && b.contains(x); }));
+    assert(await visibles(), "Refuser, Prévisualiser et Accepter visibles en haut de la liste");
     await section.locator(".planche-assistant-vol-barre").evaluate((e) => e.scrollIntoView({ block: "end" }));
     await p.screenshot({ path: `${OUT}/${profil.nom}-4b-proposition-bas.png` });
     await commande("previsualiser-proposition-vol").click();
@@ -182,6 +188,7 @@ async function recette(navigateur, profil) {
     await attendre(profil.depassee);
     assert.equal(await commande("accepter-proposition-vol").count(), 0);
     assert((await retour).ok());
+    assert.equal((await commande("refuser-proposition-vol").textContent()).trim(), profil.fermer);
     await montrer("6-depassee");
     await commande("refuser-proposition-vol").click();
     await attendre(profil.aucune);

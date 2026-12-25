@@ -94,10 +94,31 @@ describe("changements décochés", () => {
   });
 });
 
+describe("ce que la personne lit", () => {
+  const m = maison(), pv = planDeVolDe(m)!.plans[1]!;
+  it("dit de combien un point de vue ou une visée se déplace", () => {
+    const lire = (x: object) => changementsPresentation(m, { demande: "x", essai: 1, plans: [{ plan: 1, ...x }] }).map((c) => [c.genre, "distance" in c ? Number(c.distance.toFixed(6)) : null]);
+    expect(lire({ position: add(pv.position, v3(3, 4, 0)) })).toEqual([["station", 5]]);
+    expect(lire({ cible: add(pv.cible, v3(0, 0, 2)) })).toEqual([["visee", 2]]);
+    expect(lire({ position: add(pv.position, v3(1e6, 0, 0)) })).toEqual([["station", 1e6]]);
+  });
+  it("refuse un texte qui ne se voit pas ou qui déborde de sa ligne ; garde les accents ordinaires", () => {
+    for (const texte of ["\u3164", "\u2800\u2800", "Sé\u115fjour", "a\ufe0f", "a" + "\u0301".repeat(12), "\u0301\u0301"]) {
+      expect(lireDemandePresentation(lot({ plans: [{ plan: 1, texte }] })), JSON.stringify(texte)).toBeNull();
+      expect(lireDemandePresentation(lot({ demande: texte })), JSON.stringify(texte)).toBeNull();
+    }
+    for (const texte of ["Séjour clair", "Se\u0301jour", "Tiê\u0301ng Việt", "صالون", "客厅", ""]) expect(lireDemandePresentation(lot({ plans: [{ plan: 1, texte }] })), texte).not.toBeNull();
+  });
+  it("l'altitude d'un niveau n'est pas une valeur citable : rien ne la distingue d'un nombre inventé", () => {
+    const haut = maison(v3(0, 0, 612.35));
+    for (const texte of ["Niveau à 612,35 m", "Niveau à 612,36 m"]) expect(simulerPresentationAgent(haut, 1, lot({ plans: [{ plan: 1, texte }] }))).toMatchObject({ ok: false, raison: "refusee", problemes: [{ motif: "texte-valeur" }] });
+  });
+});
+
 describe("file des présentations", () => {
   const k = { compte: "a", jeton: "j1", planche: "p1" };
   const file = () => { let i = 0; return creerFilePropositionsAgents<{ v: number }, null>({ maintenant: () => 0, id: () => String(++i), programmer: () => {} }); };
-  const depot = (f: ReturnType<typeof file>, v = 1) => f.remplacer(k) && f.ajouter({ ...k, empreinte: "e", nomJeton: "A", base: "b", demande: { v }, bilan: null });
+  const depot = (f: ReturnType<typeof file>, v = 1) => f.remplacer({ ...k, empreinte: "e", nomJeton: "A", base: "b", demande: { v }, bilan: null });
   it("un essai remplace le précédent ; le compte repart après une décision ou sur une autre version", () => {
     const f = file();
     const un = depot(f), deux = depot(f), trois = depot(f);
@@ -115,13 +136,30 @@ describe("file des présentations", () => {
     const f = file(), p = depot(f);
     if (!p) throw new Error("dépôt refusé");
     const r = f.reserver("a", "p1", p.id, "e")!;
-    expect(f.remplacer(k)).toBe(false);
+    expect(depot(f)).toBeNull();
     r.fermer("indeterminee");
-    expect(f.remplacer(k)).toBe(false);
+    expect(depot(f)).toBeNull();
+    expect(f.lister("a", "p1").map((x) => x.id)).toEqual([p.id]);
     const g = file(), q = depot(g);
     if (!q) throw new Error("dépôt refusé");
     g.revoquer("a", "j1");
     expect(g.lister("a", "p1")).toEqual([]);
     expect(g.reserver("a", "p1", q.id, "e")).toBeNull();
+  });
+  it("un dépôt refusé ne fait pas perdre le précédent", () => {
+    const f = file(), p = depot(f);
+    if (!p) throw new Error("dépôt refusé");
+    for (const planche of ["p2", "p3", "p4"]) expect(f.ajouter({ ...k, planche, empreinte: "e", nomJeton: "A", base: "b", demande: { v: 1 }, bilan: null })).not.toBeNull();
+    // Limite du compte atteinte : un autre jeton n'entre plus, le même jeton remplace son essai.
+    expect(f.remplacer({ ...k, jeton: "j2", empreinte: "e", nomJeton: "B", base: "b", demande: { v: 1 }, bilan: null })).toBeNull();
+    expect(f.lister("a", "p1").map((x) => x.id)).toEqual([p.id]);
+    const suivante = depot(f);
+    if (!suivante) throw new Error("remplacement refusé");
+    expect(f.lister("a", "p1").map((x) => x.id)).toEqual([suivante.id]);
+    let n = 0;
+    const g = creerFilePropositionsAgents<{ v: number }, null>({ maintenant: () => 0, id: () => (n++ < 2 ? "1" : "2"), programmer: () => {} }), q = depot(g);
+    expect(q).not.toBeNull();
+    expect(depot(g)).toBeNull();
+    expect(g.statut(k, "1")).toBe("attente");
   });
 });

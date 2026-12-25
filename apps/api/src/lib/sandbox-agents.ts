@@ -319,9 +319,9 @@ async function proposerPresentation(ctx:ContexteAgentPlanche,planche:string,brut
   const a=simulerPresentationAgent(m,b.version,brut);
   if(!a.ok)return refus(a.raison,a.problemes?{problemes:a.problemes}:{});
   const demande:DemandePresentationAgent={...a.demande,presentation:{...a.demande.presentation,essai}};
-  // Aucune attente entre le compte, le retrait et le dépôt : deux appels simultanés ne passent pas la limite.
-  const p=presentationsAgents.remplacer(cle)?presentationsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
-    incarnation:b.incarnation,base:a.base,demande,bilan:null}):null;
+  // Aucune attente entre le compte des essais et le dépôt : deux appels simultanés ne passent pas la limite.
+  const p=presentationsAgents.remplacer({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+    incarnation:b.incarnation,base:a.base,demande,bilan:null});
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration,essai,essaisMax:ESSAIS_MAX}:{etat:"indisponible"},erreur:false};
 }
 /** Propositions de présentation de la personne ; un jeton révoqué ou expiré retire les siennes, relu en base à chaque lecture. */

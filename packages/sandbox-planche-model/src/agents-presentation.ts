@@ -15,10 +15,10 @@ import type { Modele } from "./geometrie-libre.js";
 import { planDeVolDe, TEXTE_PLAN_MAX } from "./plan-de-vol.js";
 import { INTERRUPTEURS_AMBIANCE, type InterrupteurAmbiance } from "./presentation.js";
 import {
-  ambianceProposee, appliquerProposition, bilanProposition, chiffresDuModele, controlerProposition, DEMANDE_MAX, ESSAIS_MAX, HYPOTHESE_MAX, HYPOTHESES_MAX,
+  ambianceProposee, appliquerProposition, bilanProposition, chiffresDuModele, controlerProposition, DEMANDE_MAX, ESSAIS_MAX, HYPOTHESE_MAX, HYPOTHESES_MAX, planDeVolPropose,
   type ChangementPlan, type ProblemePropositionPresentation, type PropositionPresentation,
 } from "./proposition-presentation.js";
-import { add, sub, type Vec3 } from "./vecteur.js";
+import { add, dist, sub, type Vec3 } from "./vecteur.js";
 
 /** Bornes techniques de lecture (jamais des valeurs de projet) : elles écartent un nombre démesuré, rien d'autre. */
 export const PLANS_PROPOSES_MAX = 200;
@@ -36,9 +36,11 @@ const objet = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const seulement = (o: Record<string, unknown>, cles: readonly string[]) => Object.keys(o).every((k) => cles.includes(k));
 /**
  * Texte montré à la personne : ni caractère de contrôle, ni caractère invisible ou de sens d'écriture (il ferait lire
- * autre chose que ce qui serait écrit). Le retour à la ligne est admis.
+ * autre chose que ce qui serait écrit), ni signe qui ne se voit pas, ni accents empilés. Le retour à la ligne est admis.
  */
-const texteLisible = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && !/[^\P{C}\n]|[\u2028\u2029]/u.test(v);
+const ILLISIBLE = /[^\P{C}\n]|[\u2028\u2029\u2800]|\p{Default_Ignorable_Code_Point}|\p{M}{4,}/u;
+const texteLisible = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length <= max && !ILLISIBLE.test(v) && (v.trim() === "" || /[\p{L}\p{N}\p{P}\p{S}]/u.test(v));
 const coordonnee = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= COORDONNEE_MAX;
 const lireVec = (v: unknown): Vec3 | null => (objet(v) && Object.keys(v).length === 3 && coordonnee(v["x"]) && coordonnee(v["y"]) && coordonnee(v["z"]) ? { x: v["x"], y: v["y"], z: v["z"] } : null);
 
@@ -117,7 +119,7 @@ export function presentationPourAgent(m: Modele) {
 
 export type ChangementPresentation =
   | { readonly cle: string; readonly genre: "duree"; readonly plan: number }
-  | { readonly cle: string; readonly genre: "station" | "visee"; readonly plan: number }
+  | { readonly cle: string; readonly genre: "station" | "visee"; readonly plan: number; /** Déplacement (m). */ readonly distance: number }
   | { readonly cle: string; readonly genre: "texte"; readonly plan: number; readonly texte: string | null }
   | { readonly cle: string; readonly genre: "ambiance"; readonly interrupteur: InterrupteurAmbiance; readonly allume: boolean };
 
@@ -125,13 +127,15 @@ export type ChangementPresentation =
 export function changementsPresentation(m: Modele, p: PropositionPresentation): ChangementPresentation[] {
   const b = bilanProposition(m, p);
   const r: ChangementPresentation[] = [];
+  const avant = planDeVolDe(m)?.plans, apres = planDeVolPropose(m, p)?.plans;
+  const deplacement = (plan: number, champ: "position" | "cible") => { const a = avant?.[plan], z = apres?.[plan]; return a && z ? dist(a[champ], z[champ]) : 0; };
   for (const x of b.plans) {
     const c = p.plans.find((y) => y.plan === x.plan);
     if (!c) continue;
     if (x.champs.includes("duree")) r.push({ cle: `plan:${x.plan}:duree`, genre: "duree", plan: x.plan });
-    if (c.position && x.champs.includes("station")) r.push({ cle: `plan:${x.plan}:station`, genre: "station", plan: x.plan });
+    if (c.position && x.champs.includes("station")) r.push({ cle: `plan:${x.plan}:station`, genre: "station", plan: x.plan, distance: deplacement(x.plan, "position") });
     // La visée qui suit seulement la station n'est pas un second changement.
-    if (c.cible && x.champs.includes("visee")) r.push({ cle: `plan:${x.plan}:visee`, genre: "visee", plan: x.plan });
+    if (c.cible && x.champs.includes("visee")) r.push({ cle: `plan:${x.plan}:visee`, genre: "visee", plan: x.plan, distance: deplacement(x.plan, "cible") });
     if (x.champs.includes("texte")) r.push({ cle: `plan:${x.plan}:texte`, genre: "texte", plan: x.plan, texte: x.texte });
   }
   for (const x of b.ambiance) r.push({ cle: `ambiance:${x.interrupteur}`, genre: "ambiance", ...x });

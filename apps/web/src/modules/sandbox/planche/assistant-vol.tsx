@@ -14,7 +14,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { apiAgentsPlanche, RefusAgents, type PresentationAgentLue } from "./agents-client";
 import type { Disponibilite, IdCommandeAssistantVol } from "./commandes-objets";
 import { SectionPliable } from "./section-pliable";
@@ -134,7 +134,7 @@ export function useAssistantVol({ actif, planche, modele, verifier, appliquer, r
     return prete === p.id ? { disponible: true, motif: null } : non("planche.vol.assistant.motif.lire");
   };
   /** Une décision à la fois ; la liste est relue après, quelle qu'en soit l'issue. */
-  const decider = async (f: () => Promise<Avis>) => {
+  const decider = async (f: () => Promise<Avis | null>) => {
     if (enCours.current) return;
     enCours.current = true; setOccupe(true); setAvis(null);
     try { setAvis(await f()); } catch (e) { setAvis(e instanceof RefusAgents && e.code === "perimee" ? "perimee" : "indisponible"); }
@@ -148,7 +148,7 @@ export function useAssistantVol({ actif, planche, modele, verifier, appliquer, r
       const ecrire = navigator.clipboard?.writeText(texteDemandeAssistant(planche, demande)) ?? Promise.reject(new Error("presse-papiers"));
       void ecrire.then(() => setAvis("copiee"), () => setAvis("copie-impossible"));
     } else if (c === "previsualiser-proposition-vol") previsualiser(lue!.plan!);
-    else if (c === "refuser-proposition-vol") void decider(async () => { await apiAgentsPlanche.refuserPresentation(planche, p!); oublier(); return "refusee"; });
+    else if (c === "refuser-proposition-vol") void decider(async () => { await apiAgentsPlanche.refuserPresentation(planche, p!); oublier(); return raison === "perimee" ? null : "refusee"; });
     else void decider(async () => { const refus = await appliquer(p!, ecartes); if (!refus) oublier(); return refus ?? "appliquee"; });
   };
   const verifierIssue = () => { if (p) void decider(async () => { const r = await reconcilier(p); if (r === "appliquee" || r === "conservee") oublier(); return r; }); };
@@ -172,16 +172,21 @@ export function phraseDuree(avant: number, apres: number): string {
   return t("planche.vol.assistant.duree.infime");
 }
 
+/** Une valeur et son unité, ou les milliers d'un nombre, ne se séparent pas en fin de ligne ; le texte enregistré ne change pas. */
+export const insecable = (texte: string): string => texte.replace(/(\d) (?=(?:mm|cm|m²|m2|m³|m3|m|%)(?![\p{L}\p{N}])|\d{3}(?!\d))/gu, "$1\u00a0");
+/** « 1,2 m » ; au centimètre, car la personne juge un déplacement, elle ne le mesure pas. */
+const metres = (d: number) => t("planche.vol.assistant.metres", { n: (d < 0.01 ? 0.01 : d).toLocaleString(NOMBRES, { maximumFractionDigits: 2 }) });
+
 function Changement({ c, etat }: { readonly c: ChangementPresentation; readonly etat: EtatAssistantVol }) {
   const parts = c.genre === "duree" ? etat.lue!.parts.get(c.plan) : undefined;
   const texte = c.genre === "duree" ? phraseDuree(parts?.partAvant ?? 0, parts?.partApres ?? 0)
     : c.genre === "ambiance" ? t(c.allume ? "planche.vol.assistant.allume" : "planche.vol.assistant.eteint", { nom: t(`planche.ambiance.${c.interrupteur}`) })
     : c.genre === "texte" ? (c.texte === null ? t("planche.vol.assistant.texte.retire") : null)
-    : t(`planche.vol.assistant.${c.genre}`);
+    : t(`planche.vol.assistant.${c.genre}${c.distance < 0.01 ? ".infime" : ""}`, { distance: metres(c.distance) });
   return (
     <label className="planche-assistant-vol-changement" data-planche-assistant-vol-changement={c.cle}>
       <input type="checkbox" checked={!etat.ecartes.includes(c.cle)} disabled={etat.occupe} onChange={() => etat.basculer(c.cle)} />
-      <span>{texte ?? <>{t("planche.vol.assistant.texte")} <span translate="no">{t("planche.vol.assistant.cite", { texte: c.genre === "texte" ? c.texte ?? "" : "" })}</span></>}</span>
+      <span>{texte ?? <>{t("planche.vol.assistant.texte")} <span translate="no">{t("planche.vol.assistant.cite", { texte: c.genre === "texte" ? insecable(c.texte ?? "") : "" })}</span></>}</span>
     </label>
   );
 }
@@ -234,12 +239,15 @@ export function SectionAssistantVol({ etat, titres, bouton, ouvrirAgents, brouil
           <>
             <p>{t("planche.vol.assistant.perimee.detail")}</p>
             {demander}
-            <div className="planche-assistant-vol-barre">{bouton("refuser-proposition-vol", "planche.vol.assistant.refuser")}{bouton("copier-demande-vol", "planche.vol.assistant.copier", true)}</div>
+            <div className="planche-assistant-vol-barre">
+              <button type="button" disabled={etat.occupe} onClick={() => etat.executer("refuser-proposition-vol")} data-planche-commande="refuser-proposition-vol"><IconeSandbox nom="fermer" /> {t("planche.fermer")}</button>
+              {bouton("copier-demande-vol", "planche.vol.assistant.copier", true)}
+            </div>
           </>
         ) : p && lue ? (
           <>
             <p>{t("planche.vol.assistant.jeton")} <span translate="no">{t("planche.vol.assistant.cite", { texte: p.nomJeton })}</span></p>
-            <p>{t("planche.vol.assistant.demande-recue")} <span translate="no" data-planche-assistant-vol-recue>{t("planche.vol.assistant.cite", { texte: p.demande.presentation.demande })}</span></p>
+            <p>{t("planche.vol.assistant.demande-recue")} <span translate="no" data-planche-assistant-vol-recue>{t("planche.vol.assistant.cite", { texte: insecable(p.demande.presentation.demande) })}</span></p>
             {plans.map((i) => (
               <fieldset key={i} data-planche-assistant-vol-plan={i + 1}>
                 <legend>{i + 1}. <span translate={titres[i]?.saisi ? "no" : undefined}>{titres[i]?.titre ?? ""}</span></legend>
@@ -253,13 +261,13 @@ export function SectionAssistantVol({ etat, titres, bouton, ouvrirAgents, brouil
               </fieldset>
             )}
             {(p.demande.presentation.hypotheses ?? []).map((h, i) => (
-              <p key={i} data-planche-assistant-vol-hypothese><b>{t("planche.vol.assistant.hypothese")}</b> <span translate="no">{h}</span></p>
+              <p key={i} data-planche-assistant-vol-hypothese><b>{t("planche.vol.assistant.hypothese")}</b> <span translate="no">{insecable(h)}</span></p>
             ))}
             <p>{t(raison === "session" ? "planche.vol.assistant.session" : "planche.vol.assistant.rien-ecrit")}</p>
             {brouillonDifferent && <p data-planche-assistant-vol-brouillon>{t("planche.vol.assistant.brouillon")}</p>}
-            <div className="planche-assistant-vol-barre">
-              {bouton("refuser-proposition-vol", "planche.vol.assistant.refuser")}
+            <div className="planche-assistant-vol-barre est-decision">
               {bouton("previsualiser-proposition-vol", "planche.vol.assistant.previsualiser")}
+              {bouton("refuser-proposition-vol", "planche.vol.assistant.refuser")}
               {bouton("accepter-proposition-vol", "planche.vol.assistant.accepter", true)}
             </div>
           </>

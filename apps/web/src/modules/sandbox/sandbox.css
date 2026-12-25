@@ -9065,11 +9065,30 @@
   min-height: 44px;
   overflow-wrap: anywhere;
 }
+/* Les décisions restent à l'écran, la liste défile au-dessus. */
 .sandbox-planche .planche-assistant-vol-barre {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+  background: #fff;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.4rem;
+}
+/* Deux rangées au plus, même au téléphone : regarder, puis décider. */
+.sandbox-planche .planche-assistant-vol-barre.est-decision {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+.sandbox-planche .planche-assistant-vol-barre.est-decision button {
+  padding-inline: 0.45rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-assistant-vol-barre.est-decision button:first-child {
+  grid-column: 1 / -1;
 }
 .sandbox-planche .planche-assistant-vol-barre button {
   min-height: 44px;
@@ -9081,6 +9100,11 @@
 }
 .sandbox-planche .planche-assistant-vol-barre button.est-principal .sandbox-picto[data-teinte] {
   color: inherit;
+}
+@media (max-height: 480px) {
+  .sandbox-planche .planche-assistant-vol-barre {
+    position: static;
+  }
 }
 /* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
    liste d'ajout des scènes de « Mes scènes ». */
