@@ -47,7 +47,7 @@ Essais : `packages/geodata-model/src/archimap.test.ts`, `packages/sandbox-planch
 
 ## Garde
 
-`scripts/validation/v01-matrice.test.mjs`, raccordé à `npm run test:scripts`, refuse : un identifiant ajouté, retiré ou déplacé par rapport à G01 ; un verdict ou un motif hors liste ; une ligne recettée sans test existant, ou dont la recette n'est pas lancée par la CI ; un chemin de preuve introuvable ; un pourcentage ; une parité ArchiMap autre que « non évaluée ».
+`scripts/validation/v01-matrice.test.mjs`, raccordé à `npm run test:scripts`, refuse : un identifiant ajouté, retiré ou déplacé par rapport à G01 ; un verdict ou un motif hors liste ; une ligne recettée sans test existant, dont la recette n'est pas lancée par la CI (étape éteinte, échec avalé et simple mention refusés), ou que sa recette ne constate pas elle-même (`ligne("<identifiant>", "constat"`) ; un chemin de preuve introuvable ; un pourcentage ; une parité ArchiMap autre que « non évaluée ».
 
 ## Suite
 
