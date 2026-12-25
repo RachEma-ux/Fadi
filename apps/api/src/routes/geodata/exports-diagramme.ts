@@ -19,7 +19,7 @@ import { z } from "zod";
 import {
   classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
   lireDroits, POINTS_MAX_EXPORT, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme,
-  type FeuillePlan, type GeometrieExport, type LectureAxonometrie, type ReliefExport,
+  type FeuillePlan, type GeometrieExport, type LectureAxonometrie, type ReliefExport, type RepereExport,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
@@ -120,10 +120,9 @@ export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" |
   return {
     versionId: s.id, equidistance, courbes, pas: s.pas, titre: `${s.produit} / ${s.niveau}`,
     credits: [
-      ...(s.etiquette ? [s.etiquette] : []),
-      `${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
-      ...(s.referenceVerticale.statut === "declaree" ? [s.referenceVerticale.libelle] : []),
+      `${s.etiquette ? `${s.etiquette} / ` : ""}${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
     ],
+    reference: s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.libelle : null,
   };
 }
 
@@ -253,10 +252,18 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
       .map((c) => ({ altitude: Number(c.altitude), maitresse: c.maitresse === true, geometrie: JSON.parse(c.g as string) as GeometrieExport })));
   }
   const feuille: FeuillePlan | undefined = lu.feuille;
+  // Même légende qu'à l'écran : le statut, puis la valeur prouvée, sauf pour un repère illustratif ou sans preuve.
+  const reperes: RepereExport[] = (lu.annotations ?? []).filter((a) => cibles.some((k) => k.coucheId === a.coucheId)).map((a) => {
+    const p = a.repere.preuve;
+    return {
+      coucheId: a.coucheId, texte: a.texte, statut: p?.statut ?? "absent", valeur: p && p.statut !== "illustratif" ? `${p.valeur} ${p.unite}` : null,
+      position: a.position, couleur: a.repere.couleur, angle: a.repere.angle, taille: a.repere.taille,
+    };
+  });
   const demande: DemandePlanDiagramme = {
     diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
     cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
-    ...(feuille ? { feuille: { gabarit: feuille.gabarit, orientation: feuille.orientation, legende: feuille.legende, relief, langue: requete.langue ?? "fr", annotations: lu.annotations?.length ?? 0 } } : {}),
+    ...(feuille ? { feuille: { gabarit: feuille.gabarit, orientation: feuille.orientation, legende: feuille.legende, relief, langue: requete.langue ?? "fr", reperes } } : {}),
   };
   return { etat: "entrees", format: requete.format, demande, calques, attributions, nom: lu.nom };
 }

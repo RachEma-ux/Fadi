@@ -12,7 +12,7 @@ const demande = (entrees: number, langue: "fr" | "en"): DemandePlanDiagramme => 
   traces: [{ type: "contour", visible: true, opacite: 1 }, { type: "sommets", visible: true, opacite: 1 }],
   calques: [{ coucheId: "c", versionId: "v", titre: "Parcelles", opacite: 1, attribution: "Témoin", licence: "Essai", objets: [],
     legende: Array.from({ length: entrees }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) }],
-  feuille: { gabarit: "situation", orientation: "portrait", legende: "droite", relief: null, langue, annotations: 2 },
+  feuille: { gabarit: "situation", orientation: "portrait", legende: "droite", relief: null, langue, reperes: [] },
 });
 const entrees = (d: DemandePlanDiagramme) => ({ etat: "entrees" as const, format: "svg" as const, demande: d, calques: [...d.calques], attributions: [], nom: "Témoin" });
 const empreinteDe = (d: DemandePlanDiagramme) => {

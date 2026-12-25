@@ -5,8 +5,11 @@ La base initiale de L05 était `4b94e4c7`. La reprise R4 part de `b0d49d53`, qui
 **Portée de l’export.** Les trois formats prennent en charge les révisions libres et, depuis le 25 décembre 2026,
 les révisions avec feuille (Situation, Topographie ou Superposition), pour tout le diagramme ou un calque seul.
 La feuille exportée est une page A4 : orientation, titre, position de la légende, courbes de niveau cotées et crédits
-du terrain sont repris. Deux éléments de l’écran ne sont pas vectoriels et le fichier le dit : la teinte d’altitude
-(« Teinte d’altitude non incluse ») et, s’il y en a, les annotations (« Annotations non incluses : n »).
+du terrain sont repris, ainsi que les repères (flèche, texte, statut et valeur prouvée ; un calque seul n’emporte que
+les siens). La teinte d’altitude n’est pas vectorielle et le fichier le dit (« Teinte d’altitude non incluse »).
+La feuille écrit ses unités, la référence des altitudes (« non déclarée par la source » s’il n’y en a pas) et son échelle
+approchée sur A4. La barre d’échelle a une longueur ronde (1, 2 ou 5 suivi de zéros) et s’adapte ; un plan libre garde
+la sienne. Un crédit n’est jamais partagé entre deux colonnes. Dans le DXF, chaque courbe est à son altitude (Z).
 Les mots de Fadi sont écrits dans une seule langue, celle de la personne qui exporte (`langue`, français par défaut) ;
 les noms, crédits et licences des sources ne sont pas traduits. La langue n'est pas rangée : à la remise, l'empreinte
 désigne la version française ou anglaise. Le nord est exact sur toute la feuille (projection de Mercator, méridiens

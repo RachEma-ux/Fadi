@@ -193,12 +193,16 @@ describe("GDE-L05 · encodeurs", () => {
 describe("Feuille L04 exportée (PLA-514)", () => {
   const relief: NonNullable<FeuilleExport["relief"]> = {
     versionId: "terrain-t", equidistance: 5, titre: "Témoin / T03",
-    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai", "Référence fictive"], pas: 0.25,
+    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai"], pas: 0.25, reference: "Référence fictive",
     courbes: [500, 505, 510].map((altitude, i) => ({
       altitude, maitresse: altitude === 500, geometrie: { type: "MultiLineString", coordinates: [[[6.6, 46.502 + i * 0.002], [6.605, 46.503 + i * 0.002], [6.61, 46.502 + i * 0.002]]] },
     })),
   };
-  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, langue: "fr", annotations: 0, ...f });
+  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, langue: "fr", reperes: [], ...f });
+  const reperes: FeuilleExport["reperes"] = [
+    { coucheId: "parcelles", texte: "Borne témoin", statut: "mesure", valeur: "12.5 m", position: [6.605, 46.505], couleur: "#c23b22", angle: 30, taille: 32 },
+    { coucheId: "eau", texte: "Arbre", statut: "absent", valeur: null, position: [6.603, 46.503], couleur: "#1b9e77", angle: 0, taille: 24 },
+  ];
   const texte = (o: Uint8Array) => Buffer.from(o).toString("latin1");
 
   it("le plan libre ne change pas : mêmes octets avec ou sans le champ", () => {
@@ -235,17 +239,17 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     });
 
   it("courbes sous les calques, maîtresses cotées, crédits et mentions écrits ; trois formats déterministes", () => {
-    const p = plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) });
-    expect(p.groupes.map((g) => g.id)).toEqual(["terrain-courbes", "terrain-maitresses", "calque-parcelles", "calque-eau", "zone-contour", "zone-sommets"]);
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief, reperes }) });
+    expect(p.groupes.map((g) => g.id)).toEqual(["terrain-courbes", "terrain-maitresses", "calque-parcelles", "calque-eau", "zone-contour", "zone-sommets", "reperes"]);
     expect(p.groupes[0]!.elements).toHaveLength(2);
     expect(p.groupes[1]!.elements.map((e) => e.genre)).toEqual(["ligne", "texte"]);
     const svg = svgDiagramme(p), dxf = dxfDiagramme(p);
     expect(svg).toContain(">500 m</text>");
     const ecrit = p.cartouche.map((l) => l.texte).join(" ");
-    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, "Pas du terrain 0,25 m / Équidistance 5 m", "Annotations non incluses : 2", "Révision de la zone 3"]) expect(ecrit).toContain(t);
+    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, "Pas du terrain 0,25 m / Équidistance 5 m", "Borne témoin (Mesuré / 12,5 m)", "Arbre (Sans preuve / Non évaluée)", "Longueurs et altitudes en mètres", "Référence des altitudes : Référence fictive", "Révision de la zone 3"]) expect(ecrit).toContain(t);
     expect(dxf).toContain("\nTERRAIN_COURBES\n");
     expect(dxf).toContain("\nFEUILLE\n");
-    for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) }), format).octets);
+    for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, reperes }) }), format).octets);
   });
 
   it.each([["lu", relief], ["non lu par l'hôte", null]] as const)("calque seul, relief %s : la feuille reste, sans le terrain ni les traces", (_, lu) => {
@@ -281,9 +285,9 @@ describe("Feuille L04 exportée (PLA-514)", () => {
   it("la longueur est sous la barre ; un trait pour des lignes, un rond pour des points ; police sans empattements", () => {
     const p = plan({ feuille: feuille() });
     const barre = p.cartouche[0]!;
-    expect(barre.texte).toMatch(/^≈ [\d,]+ k?m$/);
+    expect(barre.texte).toMatch(/^[125]0* k?m$/);
     expect(barre.y).toBeGreaterThan(225 + barre.taille);
-    expect(barre.x! + barre.texte.length * barre.taille * 0.265).toBeCloseTo(35, 1);
+    expect(barre.x! + barre.texte.length * barre.taille * 0.265).toBeCloseTo(10 + p.barreUnites / 2, 1);
     expect(p.cartouche.slice(1).some((l) => l.texte.includes(barre.texte))).toBe(false);
     expect(p.cartouche.find((l) => l.texte === "Sommets de la zone")!.rond).toBe(true);
     const eauSeule = plan({ feuille: feuille(), calqueSeul: "eau" }).cartouche.find((l) => l.nature === "legende" && l.pastille)!;
@@ -293,12 +297,72 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     expect(svg).toMatch(/<svg [^>]*font-family="Helvetica, Arial, [^"]*sans-serif"/);
   });
 
+  it("barre d'échelle : longueur ronde, exacte, qui tient entre 28 et 70 unités, dessinée pareil dans les trois formats", () => {
+    for (const cote of [0.0001, 0.0007, 0.004, 0.02, 0.09, 1, 5]) {
+      const zone = { ...demande().zone, geometrie: { type: "Polygon", coordinates: [[[6.6, 46.5], [6.6 + cote, 46.5], [6.6 + cote, 46.5 + cote], [6.6, 46.5 + cote], [6.6, 46.5]]] } };
+      const p = plan({ zone, calques: [], feuille: feuille() });
+      const [, n, unite] = /^([\d,]+) (k?m)$/.exec(p.cartouche[0]!.texte)!;
+      const metres = Number(n!.replace(",", ".")) * (unite === "km" ? 1000 : 1);
+      expect(String(Number(metres.toPrecision(1)))).toBe(String(metres));
+      expect(p.barreUnites / 50 * p.barreMetres / metres).toBeCloseTo(1, 4);
+      expect(p.barreUnites).toBeGreaterThanOrEqual(27.9);
+      expect(p.barreUnites).toBeLessThanOrEqual(70.1);
+      expect(svgDiagramme(p)).toContain(`h${p.barreUnites}v-5`);
+    }
+    expect(plan().barreUnites).toBe(50);
+  });
+
+  it("échelle du papier : le rapport écrit est celui de la page, à deux chiffres près", () => {
+    const p = plan({ feuille: feuille() });
+    const ecrit = /environ 1:([\d\s]+) sur A4/.exec(p.cartouche.map((l) => l.texte).join(" "))!;
+    expect(texte(pdfDiagramme(p))).toContain(`environ 1:${ecrit[1]!} sur A4`);
+    const vrai = p.barreMetres / 50 / (p.feuille!.largeurMm / p.feuille!.largeur) * 1000;
+    expect(Number(ecrit[1]!.replace(/\s/g, "")) / vrai).toBeCloseTo(1, 1);
+  });
+
+  it("légende dessous : aucun crédit n'est partagé entre deux colonnes, l'étiquette reste avec sa source", () => {
+    const credit = "Exemple / Terrain synthétique de démonstration / terrain-t / Fadi, données d'essai / Licence d'essai réservée aux tests";
+    for (const n of [0, 1, 2, 3, 4, 5, 6]) {
+      const calque = { ...parcelles, legende: Array.from({ length: n }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) };
+      const p = plan({ calques: [calque], feuille: feuille({ gabarit: "topographie", orientation: "portrait", legende: "dessous", relief: { ...relief, credits: [credit] } }) });
+      const debut = p.cartouche.findIndex((l) => l.texte.startsWith("Exemple /"));
+      const lignes = [p.cartouche[debut]!];
+      while (lignes.map((l) => l.texte).join(" ") !== credit) lignes.push(p.cartouche[debut + lignes.length]!);
+      expect(lignes.length).toBeGreaterThan(1);
+      expect(new Set(lignes.map((l) => l.x)).size).toBe(1);
+    }
+  });
+
+  it("repères : flèche sur le plan et dans la légende ; un calque seul n'emporte que les siens", () => {
+    const p = plan({ feuille: feuille({ reperes }), calqueSeul: "eau" });
+    expect(p.groupes.at(-1)).toMatchObject({ id: "reperes", elements: [{ genre: "surface", remplissage: "#1b9e77" }] });
+    const ecrit = p.cartouche.map((l) => l.texte).join(" ");
+    expect(ecrit).toContain("Arbre");
+    expect(ecrit).not.toContain("Borne témoin");
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ reperes: [{ ...reperes[0]!, couleur: "rouge" }] }) }))).toEqual({ ok: false, motif: "entree" });
+  });
+
+  it("DXF : chaque courbe de niveau est à son altitude, le reste au niveau zéro", () => {
+    const lignes = dxfDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief }) })).split("\n");
+    const z = new Map<string, Set<string>>();
+    let calque = "", genre = "";
+    for (let i = 0; i + 1 < lignes.length; i += 2) {
+      const code = lignes[i], v = lignes[i + 1]!;
+      if (code === "0") genre = v;
+      if (code === "8") calque = v;
+      if (code === "30" && genre === "VERTEX") z.set(calque, (z.get(calque) ?? new Set()).add(v));
+    }
+    expect([...z.get("TERRAIN_COURBES")!]).toEqual(["505", "510"]);
+    expect([...z.get("TERRAIN_MAITRESSES")!]).toEqual(["500"]);
+    expect([...z.get("ZONE_CONTOUR")!]).toEqual(["0"]);
+  });
+
   it("une seule langue par feuille, les textes de la source inchangés", () => {
-    const de = (langue: "fr" | "en") => plan({ feuille: feuille({ gabarit: "topographie", relief, langue, annotations: 2 }) });
+    const de = (langue: "fr" | "en") => plan({ feuille: feuille({ gabarit: "topographie", relief, langue, reperes }) });
     const mots = (langue: "fr" | "en") => de(langue).cartouche.map((l) => l.texte).join(" ");
     expect(mots("fr")).not.toMatch(/Basemap|not included|North/);
     expect(mots("en")).not.toMatch(/Fond non|non inclus|Nord|Courbes|Sommets|Contour de|Pas du|Révision/);
-    for (const t of ["Basemap not included", "Elevation tint not included", "Terrain resolution 0.25 m / Contour interval 5 m", "Annotations not included: 2", "Licence d'essai"]) expect(mots("en")).toContain(t);
+    for (const t of ["Basemap not included", "Elevation tint not included", "Terrain resolution 0.25 m / Contour interval 5 m", "Borne témoin (Measured / 12.5 m)", "Arbre (No evidence / Not assessed)", "Lengths and elevations in metres", "Elevation reference: Référence fictive", "Licence d'essai"]) expect(mots("en")).toContain(t);
     expect(svgDiagramme(de("en"))).toContain("Diagram oriented to the north");
   });
 
