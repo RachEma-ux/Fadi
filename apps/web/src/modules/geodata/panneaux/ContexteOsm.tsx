@@ -10,7 +10,7 @@
 import { ChevronPli } from "./ChevronPli";
 import { useLayoutEffect, useRef, useState } from "react";
 import { COUCHES_OSM, COUCHES_OSM_EMPRISE, originalColorgramPalette, resolvePalette, type CoucheOsm, type Role } from "@parcours/geodata-model";
-import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, TEXTE_PARTAGE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
 
 const ICONES: Record<CoucheOsm, "road" | "building" | "tree" | "droplet"> = { voirie: "road", bati: "building", vegetation: "tree", eau: "droplet" };
@@ -125,6 +125,7 @@ export function CarteCoucheOsm(p: {
         <ul className="gd-discret gd-osm-detail" data-gd-osm-detail-ouvert>
           {detailOsm(p.etat.lecture).map((l) => <li key={l}>{l}</li>)}
           <li>{TEXTE_CONFIDENTIALITE_OSM}</li>
+          <li data-gd-osm-partage>{TEXTE_PARTAGE_OSM}</li>
           <li>{`Visible à partir du zoom ${decl.zoomMin}. Données collaboratives, exhaustivité non garantie.`}</li>
         </ul>
       )}

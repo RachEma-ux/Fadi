@@ -184,7 +184,7 @@ export function validerGeoJSON(entree: unknown, limites: LimitesImport = LIMITES
     const perte = documentaire && [...CHAMPS_DOCUMENTAIRES].some(k =>
       Object.hasOwn(brutes, k) && !Object.hasOwn(props, k) && (brutes[k] !== null || k === "non_compensable"));
     for (const k of Object.keys(props)) nomsProprietes.add(k);
-    if (ignorees) avert("proprietes-ignorees", `${ignorees} attribut(s) non primitif(s) ou en surnombre ignoré(s).`, i);
+    if (ignorees) avert("proprietes-ignorees", ignorees > 1 ? `${ignorees} attributs non primitifs ou en surnombre ignorés.` : "1 attribut non primitif ou en surnombre ignoré.", i);
     if (texteCoupe) avert("textes-tronques", "Un ou plusieurs textes dépassent la longueur admise et ont été tronqués.", i);
     types[type] = (types[type] ?? 0) + 1;
     objets.push({ geometrie: { type, coordinates: coordonnees }, proprietes: props,

@@ -30,7 +30,8 @@ function FormulaireGabarit(p: {
     setS({ ...s, couches: s.couches.map((c, j) => (j === i ? { ...c, ...champ } : c)) });
 
   const envoyer = async (etat?: "actif" | "archive") => {
-    const v = corpsDeSaisie(s);
+    // Archiver ou réactiver ne change que l'état : le gabarit part tel qu'il est enregistré, sans la saisie en cours.
+    const v = corpsDeSaisie(etat && p.gabarit ? saisieDeGabarit(p.gabarit) : s);
     if (!v.ok) return setMotifs(v.motifs);
     setMotifs([]); setEnvoi(true);
     try {
@@ -93,6 +94,7 @@ function FormulaireGabarit(p: {
 export function GabaritsContexte(p: { readonly onFermer: () => void }) {
   const [lu, setLu] = useState<Lu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [refuse, setRefuse] = useState(false);
   const [nouveau, setNouveau] = useState(false);
   const [avis, setAvis] = useState<string | null>(null);
   // Clé de remontage d'un formulaire après enregistrement ou conflit : la saisie repart de la version courante.
@@ -102,16 +104,17 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
     try {
       const r = await apiContexte.gabarits();
       setLu(r.administrateur ? { gabarits: r.gabarits, utilisations: r.utilisations ?? {} } : null);
+      setRefuse(!r.administrateur);
       setErreur(null);
     } catch (e) {
-      // Tant que le serveur n'a pas dit le compte administrateur, l'écran reste caché ; après, l'échec d'une relecture est
-      // affiché sans rien inventer (la dernière liste lue reste visible).
+      // Un échec se voit dès l'ouverture, avec de quoi recommencer ; après une lecture, la dernière liste lue reste visible.
       setErreur(e instanceof Error ? e.message : String(e));
     }
   }, []);
   useEffect(() => { void charger(); }, [charger]);
 
-  if (!lu) return null;
+  // Compte que le serveur ne dit pas administrateur : aucun écran.
+  if (refuse) return null;
   const enregistre = (_g: GabaritContexte, texte: string) => { setAvis(texte); setNouveau(false); setGeneration((n) => n + 1); void charger(); };
   const conflit = () => { void charger(); };
 
@@ -127,10 +130,12 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
       <p className="gd-discret">
         Une couche est désignée par une propriété qu'elle expose, jamais par son nom. Un gabarit archivé reste lisible dans les jeux qui l'utilisent.
       </p>
-      {erreur && <p role="alert" className="gd-alerte">{`Gabarits illisibles : ${erreur}`}</p>}
-      {lu.gabarits.length === 0 && <p className="gd-discret">Aucun gabarit.</p>}
+      {erreur && <p role="alert" className="gd-alerte" data-gabarits-erreur>{`Gabarits illisibles : ${erreur}`}</p>}
+      {erreur && <button type="button" onClick={() => void charger()} data-gabarits-relire><IconeTabler nom="rotate-clockwise" /> Réessayer</button>}
+      {!lu && !erreur && <p className="gd-discret" role="status">Lecture des gabarits…</p>}
+      {lu?.gabarits.length === 0 && <p className="gd-discret">Aucun gabarit.</p>}
       <ul className="gd-liste gd-gabarits">
-        {lu.gabarits.map((g) => (
+        {lu?.gabarits.map((g) => (
           <li key={`${g.id}:${generation}`} className="gd-carte-couche" data-gabarit={g.id} data-gabarit-etat={g.etat}>
             <details>
               <summary className="gd-jeu-sommaire">
@@ -143,9 +148,9 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
           </li>
         ))}
       </ul>
-      {!nouveau && <button type="button" onClick={() => { setNouveau(true); setAvis(null); }} data-gabarit-nouveau>
+      {lu && !nouveau && <button type="button" onClick={() => { setNouveau(true); setAvis(null); }} data-gabarit-nouveau>
         <IconeTabler nom="file-plus" /> Nouveau gabarit</button>}
-      {nouveau && (
+      {lu && nouveau && (
         <div className="gd-carte-couche gd-gabarit-nouveau">
           <h3>Nouveau gabarit</h3>
           <FormulaireGabarit initial={SAISIE_VIDE} gabarit={null} onEnregistre={enregistre} onConflit={conflit} />

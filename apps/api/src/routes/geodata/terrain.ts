@@ -437,14 +437,14 @@ const motifLu = (req: Request): string => {
 };
 /** Rôle relu sous verrou dans la transaction du geste : retiré entre-temps, rien n'est écrit. */
 const relirePublication = (req: Request): Autorisation => async (c) => {
-  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
 };
 
 terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => {
   const caps = await capacites(req.user!.id);
   if (!caps.has("publier-version")) {
     await journal(req.user!.id, "terrain.publication.refusee", String(req.params["id"]), "refus");
-    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
   }
   const c = await pool.connect();
   try {
@@ -459,7 +459,7 @@ terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => 
 async function exigerPublication(req: Request, action: string): Promise<void> {
   if ((await capacites(req.user!.id)).has("publier-version")) return;
   await journal(req.user!.id, action, req.params["id"] === undefined ? null : String(req.params["id"]), "refus");
-  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « Responsable de publication » requis.");
 }
 
 /** Reliefs à publier, publiés, remplacés et retirés (Administration GeoData), avec le nombre de diagrammes qui les lisent. */

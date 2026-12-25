@@ -17,6 +17,7 @@ import { enMo, type PlaceOccupee } from "../lib/place-locale";
 import { QUERY_CACHE_VERSION } from "../lib/query-persister";
 import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
 import { lireFondsFournis } from "../lib/fonds-fournis";
+import { ConserverCleMaptiler } from "../components/ConserverCleMaptiler";
 import { IconeFournisseurs } from "../components/comptes/IconeFournisseurs";
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
@@ -115,9 +116,7 @@ export function MaptilerSettings({ fourni }: { fourni: boolean }) {
           Clé API
           <input id="settings-maptiler-key" type="password" autoComplete="off" placeholder="Clé MapTiler" value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
-        <label className="h7-checkbox">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Conserver dans le stockage local du navigateur
-        </label>
+        <ConserverCleMaptiler coche={remember} onChange={setRemember} />
         <div className="h7-actions">
           <button type="submit" className="button-primary">
             Utiliser cette clé

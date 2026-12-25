@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FournisseursCarte } from "./FournisseursCarte";
 import { MaptilerSettings } from "./ParametresPage";
+import { MapTilerKeyDialog } from "../modules/parcours/MapTilerCard";
 import type { FournisseurFourni } from "../lib/fonds-fournis";
 
 const ici = dirname(fileURLToPath(import.meta.url));
@@ -18,6 +19,19 @@ const FOURNIS: FournisseurFourni[] = [
   { id: "maptiler", nom: "MapTiler", styles: ["Satellite", "Rues", "Topo"], mode: "cle-derivee", attribution: "MapTiler, contributeurs OpenStreetMap" },
   { id: "exemple", nom: "Fournisseur d’exemple", styles: ["Orthophoto"], mode: "relais", attribution: "attribution du fournisseur" },
 ];
+
+describe("Conserver la clé MapTiler : avis de poste partagé (F5-023)", () => {
+  const AVIS = "Poste partagé : ne cochez pas. La clé resterait dans ce navigateur après votre déconnexion, à la portée des autres personnes. Pour l’effacer : Paramètres, « Oublier la clé ».";
+  it.each([["Paramètres", <MaptilerSettings fourni={false} />], ["Parcours", <MapTilerKeyDialog onClose={() => {}} onReady={() => {}} />]])("%s : avis sous la case, relié à elle, avant tout enregistrement", (_n, ecran) => {
+    const html = renderToStaticMarkup(ecran);
+    const id = /type="checkbox"[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(id).toBeTruthy();
+    expect(html).toContain(`<p id="${id}" class="cle-poste-partage"`);
+    expect(texte(html)).toContain(AVIS);
+    expect(html.indexOf(AVIS)).toBeLessThan(html.indexOf("Utiliser cette clé"));
+  });
+  it("existe en anglais", () => expect(en[AVIS]).toMatch(/^Shared computer: do not tick\./));
+});
 
 describe("Connexion MapTiler : fond fourni par Fadi", () => {
   it("fourni : encadré avec l'icône cloud-check, puis la clé personnelle en repli (formulaire conservé)", () => {

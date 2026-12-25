@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  anneauxAssembles, blocAnonymise, classeVoirie, coucheOsmDeId, COUCHES_OSM_EMPRISE, decisionLectureOsm, decisionSortie, empriseDesMailles, empriseMaille,
+  anneauxAssembles, blocAnonymise, classeVoirie, coucheOsmDeId, COUCHES_OSM_EMPRISE, debutJourSuisse, decisionLectureOsm, decisionSortie, empriseDesMailles, empriseMaille,
   estBlocAnonymise, lireMaille, lireReponseOverpass, mailleDuPoint, maillesDeEmprise, mailleValide, MOTIFS_OSM, objetsDansEmprise,
   OBJETS_MAX_MAILLE_OSM, OCTETS_MAX_MAILLE_OSM, octetsUtf8, requeteOverpass, SORTIES_RESEAU,
 } from "./index.js";
+
+describe("GEO-OSM, jour du quota (G7-016)", () => {
+  it("part de minuit, heure suisse, en hiver, en été et les jours de changement d'heure", () => {
+    for (const [instant, debut] of [
+      ["2026-12-22T22:59:59Z", "2026-12-21T23:00:00.000Z"], ["2026-12-22T23:00:00Z", "2026-12-22T23:00:00.000Z"],
+      ["2026-07-10T21:59:59Z", "2026-07-09T22:00:00.000Z"], ["2026-07-10T22:00:00Z", "2026-07-10T22:00:00.000Z"],
+      ["2026-03-29T12:00:00Z", "2026-03-28T23:00:00.000Z"], ["2026-10-25T12:00:00Z", "2026-10-24T22:00:00.000Z"],
+    ] as const) expect(debutJourSuisse(new Date(instant)).toISOString(), instant).toBe(debut);
+  });
+});
 
 describe("GEO-OSM, grille des mailles", () => {
   it("rattache un point à sa maille de 0,01° et rend son emprise exacte", () => {

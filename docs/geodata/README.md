@@ -436,6 +436,15 @@ sont pas encore en base (même empreinte = rien n'est refait), puis applique les
 `sources/donnees/retraits-sources.json`. État : `GET /version/donnees` (`desactive`, `en-cours`, `termine` + bilan,
 `echec` + dernière erreur). Les imports manuels (`geodata-reference.js --fiche …`) restent possibles.
 
+## Accord des nombres dans les messages
+
+- **Ce qu'une personne lit à l'écran** (interface, refus d'un import, rapport d'un fichier) : singulier et pluriel
+  écrits (« 1 colonne », « 3 colonnes »), jamais « (s) », avec les deux traductions dans `en.json`.
+- **Journaux d'exploitation** (sortie des scripts, démarrage du serveur, rapport d'import au déploiement) : « (s) »
+  reste admis. Ils ne sont pas traduits, et le début de certaines lignes est relu par l'import automatique
+  (`import-auto.ts`) : ne pas le reformuler sans adapter cette lecture.
+- Un message de journal repris à l'écran suit la première règle.
+
 ## Libellés sur la carte (lot C, D-GD-24)
 
 Case « Libellés » de chaque couche (panneau Couches) ou bouton « Libellés » de la barre d'outils (Alt+L, toutes les

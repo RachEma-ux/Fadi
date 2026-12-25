@@ -1,4 +1,12 @@
 {
+"{0} attributs non primitifs ou en surnombre ignorés.": "{0} non-primitive or excess attributes ignored.",
+"1 attribut non primitif ou en surnombre ignoré.": "1 non-primitive or excess attribute ignored.",
+"Requêtes de votre espace aujourd'hui : {0} (quota commun du fournisseur : {1} par jour, remis à zéro à minuit, heure suisse).": "Requests from your space today: {0} (shared provider quota: {1} per day, reset at midnight, Swiss time).",
+"Rôle GeoData « Responsable de publication » requis.": "The GeoData “Publication manager” role is required.",
+"Le quota du jour et l'attente après saturation du fournisseur sont communs à tous les comptes. Un compte peut apprendre que d'autres lisent des cartes, jamais où ni qui.": "The daily quota and the wait after the provider is overloaded are shared by all accounts. An account may learn that others are reading maps, never where or who.",
+"Poste partagé : ne cochez pas. La clé resterait dans ce navigateur après votre déconnexion, à la portée des autres personnes. Pour l’effacer : Paramètres, « Oublier la clé ».": "Shared computer: do not tick. The key would stay in this browser after you sign out, within reach of other people. To erase it: Settings, “Forget the key”.",
+"Droits à revoir avant le {0}. Sans revue, ces prix ne seront plus affichés à partir de cette date.": "Rights to be reviewed before {0}. Without a review, these prices will no longer be shown from that date.",
+"Lecture des gabarits…": "Reading templates…",
 "Recensement, estimations et leurs sources": "Census, estimates and their sources",
 "Les tables de correspondance du baromètre ne sont pas chargées en base.": "The barometer's correspondence tables are not loaded in the database.",
 "Compléments des douars : non évalués, les libellés ne sont pas disponibles.": "Douar supplements: not assessed, the labels are not available.",

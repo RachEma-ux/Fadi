@@ -4539,6 +4539,9 @@ fieldset.access-fieldset:disabled {
 .settings-fourni { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; background: var(--cream); border: 1px solid var(--line); }
 .settings-fourni > svg { flex: none; color: var(--done); margin-top: 2px; }
 .settings-fourni p { margin: 4px 0 0; }
+/* F5-023 : avis de poste partagé, sous la case qui conserve la clé MapTiler. */
+.cle-poste-partage { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; font-size: 13px; }
+.cle-poste-partage > svg { flex: none; margin-top: 2px; }
 .settings-sous-titre { font-size: 15px; margin: 4px 0 6px; }
 .settings-fournisseurs-groupe { font-size: 15px; margin: 12px 0 8px; }
 .settings-erreurs { margin: 0; padding-left: 18px; color: #9a3412; }

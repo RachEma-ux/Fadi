@@ -40,6 +40,16 @@ aucune requête n'est paramétrée par la vue, seul le cache est servi. Le geste
 demande le bloc entier, maille par maille. Texte affiché : « Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la
 position exacte ni le contour du site. »
 
+**Ce que les comptes ont en commun** (G7-016), déclaré dans la fiche de chaque couche :
+- le quota du jour est celui du fournisseur, commun à tous les comptes. Il se compte de minuit à minuit, **heure
+  suisse** (`debutJourSuisse`), heure d'été comprise ; le motif « Quota du jour vers le fournisseur atteint. » cesse
+  avec lui ;
+- après une saturation (429 ou erreur 5xx), l'attente de 60 s vaut pour tous les comptes.
+
+Un compte peut donc apprendre que d'autres lisent des cartes, jamais où ni qui. Texte affiché : « Le quota du jour et
+l'attente après saturation du fournisseur sont communs à tous les comptes. Un compte peut apprendre que d'autres lisent
+des cartes, jamais où ni qui. »
+
 ## Fournisseur : règles relues à la source
 
 Réglage par l'environnement, **sans aucune valeur par défaut dans le code** : `OSM_OVERPASS_URL` (https),

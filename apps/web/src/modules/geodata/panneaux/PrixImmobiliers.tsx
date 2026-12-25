@@ -19,10 +19,11 @@ import { adresseExportPrix, api, type CellulesPrixRecues, type ComparaisonPrixRe
 import {
   choixComparaison, filtrerLignesPrix, formaterDatePrix, formaterEcartPrix, formaterMontantPrix, formaterNombrePrix, formaterPeriodePrix, formaterTendancePrix, formaterUnitePrix,
   libelleCohorte, libelleDimension, libelleEtatPrix, libelleMotifComparaison, libelleMotifPrix, libelleProduitPrix, libelleStatutSource, libelleTypeBien, LIBELLES_COUCHE_PRIX,
-  LIBELLES_POSITION_FOURCHETTE, LIBELLES_TRANSACTION_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, statutSourceUtilisable, symboleEtatPrix, tonEtatPrix,
+  LIBELLES_POSITION_FOURCHETTE, LIBELLES_TRANSACTION_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, jourSuissePrix, rappelRevuePrix, statutSourceUtilisable, symboleEtatPrix, tonEtatPrix,
   totalExclusions, trierLignesPrix, triSuivant,
   type CleTriPrix, type OrdreTri,
 } from "./prix-ops";
+import { IconeTabler } from "./IconeTabler";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -98,10 +99,12 @@ export function PanneauPrix(p: { catalogue: readonly CoucheRecue[] }) {
 function CoucheDePrix(p: { cle: "annonces" | "officielle"; couche: CouchePrixRecue | null; sources: readonly SourcePrixRecue[]; catalogue: readonly CoucheRecue[] }) {
   const titreId = useId();
   const bloquees = p.sources.filter((s) => !statutSourceUtilisable(s.statut));
+  const rappel = rappelRevuePrix(p.sources, jourSuissePrix());
   return (
     <article className="gd-prix-couche" aria-labelledby={titreId} data-gd-prix-couche={p.cle} data-gd-prix-couche-etat={p.couche?.etat ?? "indisponible"}>
       <h5 id={titreId}>{LIBELLES_COUCHE_PRIX[p.cle]}</h5>
       <EtatPrix etat={p.couche?.etat ?? "indisponible"} />
+      {rappel && <p className="gd-alerte" data-gd-prix-rappel-revue><IconeTabler nom="alert-triangle" /> <span>{rappel}</span></p>}
       {!p.couche && <p className="gd-discret">Couche non déclarée par le serveur.</p>}
       {p.couche && p.couche.motifs.length > 0 && (
         <ul className="gd-prix-motifs" aria-label="Motifs de l'état">{p.couche.motifs.map((m, i) => <li key={i}><Motif m={m} /></li>)}</ul>

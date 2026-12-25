@@ -59,7 +59,8 @@ describe("T12-4 · écran réservé et icônes", () => {
   const ecran = readFileSync(join(ici, "panneaux", "GabaritsContexte.tsx"), "utf8");
   it("l'écran ne s'affiche que si le serveur dit le compte administrateur ; entrée ☰ réservée à la capacité", () => {
     expect(ecran).toMatch(/r\.administrateur \?/);
-    expect(ecran).toMatch(/if \(!lu\) return null;/);
+    expect(ecran).toMatch(/setRefuse\(!r\.administrateur\);/);
+    expect(ecran).toMatch(/if \(refuse\) return null;/);
     const page = readFileSync(join(ici, "PageGeoData.tsx"), "utf8");
     expect(page).toContain('const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;');
     expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "gabarits"/);
@@ -77,7 +78,7 @@ describe("T12-4 · textes de l'écran traduits en anglais (traduire.ts sur en.js
     const t = new Traducteur(en as Record<string, string>);
     const textes = [resumeGabarit(g, undefined), resumeGabarit({ ...g, etat: "archive" }, 3), etatGabarit({ etat: "archive" }, 1), etatGabarit({ etat: "archive" }, undefined),
       ...["saisie-invalide", "plafond-au-dela-de-la-limite", "cote-defaut-au-dela-du-maximum", "cote-au-dela-de-la-limite", "critere-en-double"].map(libelleMotifGabarit),
-      "« Voirie » créé.", "« Voirie » archivé.", "Gabarits illisibles : 503", "Gabarits de contexte", "Administration GeoData", "Retour à la carte",
+      "« Voirie » créé.", "« Voirie » archivé.", "Gabarits illisibles : 503", "Lecture des gabarits…", "Réessayer", "Gabarits de contexte", "Administration GeoData", "Retour à la carte",
       `Réservé à l'administrateur GeoData. Un gabarit préremplit un jeu de contexte ; ses valeurs restent sous les limites du serveur (côté d'environ 2 km, 5${NB}000 objets par couche).`];
     const restes = textes.filter((s) => { const r = t.traduire(s); return r === s || /[éèàùô]|\b(de|le|la|les|du|des|une?|côté)\b/.test(r); });
     expect(restes).toEqual([]);

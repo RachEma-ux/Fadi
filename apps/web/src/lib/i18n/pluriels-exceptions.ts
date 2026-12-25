@@ -18,7 +18,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "packages/domain-model/src/design-review.ts": { textes: 3, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/domain-model/src/documents.ts": { textes: 2, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/geodata-model/src/decoupage.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
-  "packages/geodata-model/src/geojson.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/geometry-exact/src/index.ts": { textes: 2, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/planche-model/src/catalogue-outils.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/planche-model/src/debit.ts": { textes: 2, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },

@@ -21,6 +21,9 @@ export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, le
 /** Ce qui sort vers le fournisseur quand un site privé est actif (texte arrêté avec la maquette). */
 export const TEXTE_CONFIDENTIALITE_OSM = "Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la position exacte ni le contour du site.";
 
+/** Ce que les comptes ont en commun, et ce qu'un compte peut donc apprendre des autres (règles de confidentialité). */
+export const TEXTE_PARTAGE_OSM = "Le quota du jour et l'attente après saturation du fournisseur sont communs à tous les comptes. Un compte peut apprendre que d'autres lisent des cartes, jamais où ni qui.";
+
 export const zoomSuffisant = (couche: CoucheOsm, zoom: number): boolean => zoom >= COUCHES_OSM_EMPRISE[couche].zoomMin;
 
 /** Rôle de Colorgram que chaque couche donne à la carte (GWS-556). */
@@ -176,7 +179,7 @@ export function detailOsm(l: LectureOsmRecue | null): string[] {
     `Objets écartés (géométrie illisible ou anneau ouvert, jamais réparés) : ${ecartes}.`,
     ...(lues.some((m) => m.perimee) ? ["Zones périmées servies : leur relecture a échoué."] : []),
     l.fournisseur?.etat === "refuse" ? `Fournisseur refusé par la configuration : ${l.fournisseur.motif ?? "motif non évalué"}.`
-      : l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Requêtes de votre espace aujourd'hui : ${l.budget.faites} (quota commun du fournisseur : ${l.budget.parJour} par jour).`,
+      : l.budget.parJour === null ? "Budget du jour : non réglé (aucun fournisseur configuré)." : `Requêtes de votre espace aujourd'hui : ${l.budget.faites} (quota commun du fournisseur : ${l.budget.parJour} par jour, remis à zéro à minuit, heure suisse).`,
   ];
 }
 
