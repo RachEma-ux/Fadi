@@ -59,10 +59,14 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse est dans la branche `claude/project-thread-mubwy4-couverture`, petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
   commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).
 
+- **Fabrication depuis le relief et les couches, G21-a et G21-b (25 décembre 2026)** : impression 3D du relief et découpe
+  laser des contours, calculées dans la Planche depuis le contexte de terrain ; GeoData n'en montre qu'un lien. Lots relus
+  le 22 décembre, reposés sur la garde et l'orientation du terrain. Prochaine action : recettes `planche-impression-relief`
+  et `planche-decoupe-laser` en CI, relecture de l'écart de report.
+
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
   main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
-  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de
-  bilan de fabrication), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
+  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
   d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
 
 - **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de

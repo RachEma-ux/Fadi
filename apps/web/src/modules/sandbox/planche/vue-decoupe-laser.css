@@ -1,0 +1,62 @@
+/* G21-b : aperçu de la découpe laser, légende lisible au téléphone, exports sur une ligne à 390 px. */
+.planche-decoupe-laser .planche-decoupe-apercu {
+  margin: 0.5rem 0;
+}
+
+.planche-decoupe-laser .planche-decoupe-apercu > svg {
+  display: block;
+  width: 100%;
+  max-height: 16rem;
+  background: var(--surface, Canvas);
+  border: 1px solid var(--atelier-ligne, currentColor);
+  border-radius: 6px;
+}
+
+.planche-decoupe-laser .planche-decoupe-commun {
+  stroke: rgba(178, 106, 0, 1);
+}
+
+.planche-decoupe-laser .planche-decoupe-bord {
+  stroke: rgba(70, 70, 70, 1);
+}
+
+.planche-decoupe-laser .planche-decoupe-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.planche-decoupe-laser .planche-decoupe-legende li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.planche-decoupe-laser .planche-decoupe-legende svg {
+  width: 1.5rem;
+  height: 0.5rem;
+  flex: none;
+}
+
+.planche-decoupe-laser .planche-decoupe-actions {
+  flex-wrap: wrap;
+}
+
+.planche-decoupe-laser .planche-decoupe-exports {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.planche-decoupe-laser .planche-decoupe-actions button {
+  min-height: 2.75rem;
+  flex: 1 1 auto;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+  white-space: nowrap;
+}

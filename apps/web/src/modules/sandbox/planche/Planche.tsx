@@ -874,7 +874,7 @@ import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
-import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireTerrainK1 } from "./terrain-geodata";
+import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
@@ -1099,7 +1099,7 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
-import { PanneauRelief, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
+import { decoupePourLaser, PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
@@ -1803,6 +1803,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  /** Change à chaque appel d'une commande de fabrication : sa section s'ouvre et vient en haut du panneau. */
+  const [ouvertureControle, setOuvertureControle] = useState(0);
+  const fabricationEnTete = vueControle === "impression" || vueControle === "decoupe-laser";
   const [contoursImpression, setContoursImpression] = useState<Parameters<PropsImpression["surligner"]>[0]>([]);
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
@@ -6164,6 +6167,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "controle-impression-3d") {
       setNoteControle(null);
       setVueControle("impression");
+      setOuvertureControle((n) => n + 1);
+      setPanneau("controle");
+      return;
+    }
+    if (id === "controle-decoupe-laser") {
+      setNoteControle(null);
+      setVueControle("decoupe-laser");
+      setOuvertureControle((n) => n + 1);
       setPanneau("controle");
       return;
     }
@@ -6322,7 +6333,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
     zero: plancheDe(indexPlanches).altitudeRef ?? null,
     systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
-  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
+  const { scene: terrainScene, commande: commandeK1, documentOuvert: documentK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
+  // G21-a : impression 3D du relief, proposée seulement quand le relief relu est posé sur le site du dessin.
+  const reliefImpression = reliefPourImpression(terrainScene, documentK1, repereK1, relireTerrainK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), "relief-du-site-mm.stl"));
+  // G21-b : découpe laser des contours d'une couche du contexte K1 (même document, mêmes droits relus au serveur).
+  const decoupeLaser = useMemo(() => decoupePourLaser(terrainScene, documentK1, repereK1, relireTerrainK1, relireContoursK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (e) => e instanceof ErreurTerrainGeoData && e.code === "trop-grand",
+    (nom, texte, type) => telechargerFichier(new Blob([texte], { type }), nom)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- le repère est recréé à chaque rendu : sa valeur fait foi.
+    [terrainScene, documentK1, JSON.stringify(repereK1)]);
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);
@@ -21232,7 +21252,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "controle" && rapportControle && (
               <>
-              <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
+              {/* Une vue de fabrication (impression, découpe) passe en tête du panneau, devant le chantier C3. */}
+              {!fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               <PanneauControle
                 rapport={rapportControle}
                 choix={choixNettoyage}
@@ -21250,7 +21271,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   montrer: montrerImpression,
                   surligner: setContoursImpression,
                   exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
+                  relief: reliefImpression,
                 } : null}
+                decoupe={vueControle === "decoupe-laser" ? decoupeLaser : null}
+                ouverture={ouvertureControle}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}
@@ -21290,6 +21314,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     : null
                 }
               />
+              {fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               </>
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} zero={zeroProjet} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}

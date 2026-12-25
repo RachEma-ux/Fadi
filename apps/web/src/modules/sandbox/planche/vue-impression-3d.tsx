@@ -3,6 +3,8 @@ import { BUDGET_IMPRESSION, exporterStlImpression, type CibleImpression, type Ma
 import { t } from "../messages";
 import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilImpression, supprimerProfilImpression, cleProfilImpression, type ProfilImpression } from "./profils-impression";
 import type { DemandeImpression, ReponseImpression } from "./impression-3d.worker";
+import { VueImpressionRelief, type PropsRelief } from "./vue-impression-relief";
+import { SectionPliable } from "./section-pliable";
 
 type Rapport = Extract<ReponseImpression, { genre: "fini" }>["rapport"];
 /** Refus que la personne peut lever après lecture du motif. */
@@ -47,11 +49,16 @@ export interface PropsImpression {
   readonly montrer: (mesh: MaillageImpression) => void;
   readonly surligner: (contours: readonly { readonly mesh: MaillageImpression; readonly ids: readonly string[] }[]) => void;
   readonly exporter: (texte: string) => void;
+  /** G21-a : relief du site posé et comparé au dessin ; `null` : la portée « Relief du site » n'est pas proposée. */
+  readonly relief?: PropsRelief | null;
 }
 
-export function VueImpression({ modele, selection, compte, montrer, surligner, exporter, sep }: PropsImpression & { sep: "." | "," }) {
+/** `ouverture` change à chaque appel de la commande : la section « Impression 3D » s'ouvre et vient en haut du panneau. */
+export function VueImpression({ modele, selection, compte, montrer, surligner, exporter, sep, relief = null, ouverture }: PropsImpression & { sep: "." | ","; ouverture?: number }) {
   const [champs, setChamps] = useState<Champs>({ x: "", y: "", z: "", echelle: "", seuil: "" });
   const [tout, setTout] = useState(false);
+  const [portee, setPortee] = useState<"selection" | "tout" | "relief">("selection");
+  const surRelief = portee === "relief" && relief !== null;
   const [nom, setNom] = useState("");
   const [profilsUi, setProfilsUi] = useState<{ compte: string; profils: readonly ProfilImpression[] } | null>(null);
   const [profilRefuse, setProfilRefuse] = useState(false);
@@ -153,14 +160,26 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const memeNom = (p: ProfilImpression) => cleProfilImpression(p.nom) === cleProfilImpression(nomPropre);
   const enregistre = profils.some(memeNom);
   const enregistrable = profilsLus && !profilEnCours && ok && nomPropre.length > 0 && !/[\x00-\x1f\x7f]/.test(nomPropre) && (enregistre || profils.length < MAX_PROFILS_IMPRESSION);
+  const porteeCourante = surRelief ? "relief" : tout ? "tout" : "selection";
   return (
+    <SectionPliable nom="impression-3d" titre={t("planche.impression.titre")} resultat={ouverture} defiler
+      resume={<span className="planche-impression-ligne">{t(`planche.impression.${porteeCourante}`)}
+        {!surRelief && <>{" · "}{bilan?.ok ? t("planche.impression.dimensions", { valeurs: bilan.dimensionsMm.map((d) => fmt(d, sep)).join(" x ") }) : t("planche.decoupe.bilan.non-evalue")}</>}</span>}>
     <section className="planche-controle" data-planche-impression-3d>
       <p className="inspecteur-aide">{t("planche.impression.aide")}</p>
       <label>{t("planche.impression.portee")}{" "}
-        <select data-impression-portee value={tout ? "tout" : "selection"} onChange={(e) => setTout(e.currentTarget.value === "tout")} onKeyDown={(e) => e.stopPropagation()}>
+        <select data-impression-portee value={surRelief ? "relief" : tout ? "tout" : "selection"} onChange={(e) => {
+          const v = e.currentTarget.value as "selection" | "tout" | "relief";
+          setPortee(v);
+          if (v !== "relief") setTout(v === "tout");
+        }} onKeyDown={(e) => e.stopPropagation()}>
           <option value="selection">{t("planche.impression.selection")}</option><option value="tout">{t("planche.impression.tout")}</option>
+          {relief && <option value="relief">{t("planche.impression.relief")}</option>}
         </select>
       </label>
+      {surRelief && <VueImpressionRelief relief={relief} champs={champs}
+        champSaisi={(k, v) => setChamps({ ...champs, [k]: v })} />}
+      {!surRelief && <>
       <fieldset>
         <legend>{t("planche.impression.parametres")}</legend>
         {CHAMPS.map((k) => <label key={k}>{t(TITRES[k])}{" "}<input data-impression-champ={k} inputMode="decimal" maxLength={18} value={champs[k]} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} /></label>)}
@@ -214,6 +233,8 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         {forcer && <><p role="alert">{t(forcer === "ouvert" ? "planche.impression.refus" : "planche.impression.refus-non-mesurable")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
         {refus && <p role="alert" data-impression-refus={refus}>{t(CLE_REFUS_STL[refus])}</p>}
       </>}
+      </>}
     </section>
+    </SectionPliable>
   );
 }

@@ -11,6 +11,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Fabrication depuis GeoData, G21-a et G21-b (25 décembre 2026)** — la Planche imprime en 3D le relief d'un site
+  (épaisseur de socle saisie, sans valeur par défaut ; un relief à lacunes est refusé avec leur nombre) et prépare la
+  découpe laser des contours d'une couche, en SVG et DXF avec attribution. Les droits d'export et de téléchargement sont
+  relus au serveur. **Vérifié localement** : essais du modèle, de la Planche et des contrats. **Non joué ici** : DB-3 (CI).
+
 - **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
   publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
   elle ne touche pas la couche, puis effet, motif écrit et confirmation ; la version est relue avant d'être publiée

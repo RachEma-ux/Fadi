@@ -10,12 +10,14 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
+import { resoudreContoursK1 } from "../../lib/geodata/terrain/contours-k1.js";
+import { OBJETS_MAX_EMPRISE } from "./objets-emprise.js";
 import { etatsDeVersions } from "./cartes.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
@@ -107,29 +109,37 @@ const relecturesK1 = rateLimit({
   message: { error: "too_many_requests", message: "Trop de relectures du document K1 : réessayez dans une minute." },
 });
 
+/** Le compte peut-il encore transmettre chaque version du site ? Même garde pour le relief et pour les contours. */
+const autoriserK1 = (compte: string) => async (site: EnveloppeSiteGeoData) => {
+  if (!site.sources.length) return;
+  const ids = [...new Set(site.sources.map(s => s.versionId))];
+  const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
+  const caps = capacitesPrixDe(await rolesDe(compte));
+  const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
+    `SELECT v.id, v.source_id, v.empreinte,
+      EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
+     FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
+     WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
+       AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
+       AND v.droits->>'export'='autorise'`,[ids]);
+  if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
+    rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
+      (s.sourceId === null || s.sourceId === v.source_id) &&
+      ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
+    throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
+  }
+};
+
 terrainRouter.post("/terrain/k1", relecturesK1, service(async (req,res) => {
   res.setHeader("Cache-Control","private, no-store");
-  const compte = req.user!.id;
-  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,async site => {
-    if (!site.sources.length) return;
-    const ids = [...new Set(site.sources.map(s => s.versionId))];
-    const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
-    const caps = capacitesPrixDe(await rolesDe(compte));
-    const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
-      `SELECT v.id, v.source_id, v.empreinte,
-        EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
-       FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
-       WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
-         AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
-         AND v.droits->>'export'='autorise'`,[ids]);
-    if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
-      rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
-        (s.sourceId === null || s.sourceId === v.source_id) &&
-        ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
-      throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
-    }
-  });
+  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,autoriserK1(req.user!.id));
   res.json(sortie);
+}));
+
+/** G21-b : contours d'une couche du contexte K1, à l'emprise du site, pour la découpe laser (six usages relus). */
+terrainRouter.post("/terrain/k1/contours", relecturesK1, service(async (req,res) => {
+  res.setHeader("Cache-Control","private, no-store");
+  res.json(await resoudreContoursK1(pool, req.body, autoriserK1(req.user!.id), OBJETS_MAX_EMPRISE));
 }));
 
 /**

@@ -880,3 +880,11 @@
 .geodata-page .gd-k1>summary{min-height:44px;padding:8px 0;box-sizing:border-box}
 .geodata-page .gd-k1 button{display:inline-flex;align-items:center;gap:6px}
 .geodata-page [data-gd-plan-echec]>summary{min-height:44px;align-items:center}
+/* G21-a : rubrique Fabrication numérique pliée, résumé d'une ligne, lien vers la Planche. */
+.geodata-page .gd-fabrication>summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;align-items:center;min-height:44px;cursor:pointer;list-style:none}
+.geodata-page .gd-fabrication>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-fabrication>summary>svg{grid-row:span 2}
+.geodata-page .gd-fabrication[open]>summary>svg{transform:rotate(90deg)}
+.geodata-page .gd-fabrication-titre{font-weight:600}
+.geodata-page .gd-fabrication-ligne{grid-column:2;opacity:.75;font-size:13px}
+.geodata-page .gd-fabrication .gd-bouton-lien{display:inline-flex;align-items:center;min-height:44px}
