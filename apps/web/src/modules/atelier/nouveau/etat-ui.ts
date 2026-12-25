@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { Point2 } from "@parcours/atelier-model";
-import { CLE_PREFS_PLANCHE, CLE_PREFS_ATELIER, ecrireNavigationCommune, lireNavigationAppareil, type ReglagesNavigation } from "../../../lib/moteur-3d/navigation";
+import { CLE_PREFS_PLANCHE, CLE_PREFS_ATELIER, abonnerNavigationCommune, ecrireNavigationCommune, lireNavigationAppareil, type ReglagesNavigation } from "../../../lib/moteur-3d/navigation";
 import { lirePosition } from "./panneaux/barre-actions-position";
 import { lireBarresOutils, type EtatBarresOutils } from "./planche/barres-outils-disposition";
 import { EVENEMENT_OUBLI_COMPTE } from "../../../lib/purge-stockage-compte";
@@ -213,6 +213,12 @@ export const etatUi = {
     etatUi.set((e) => ({ favoris: e.favoris.includes(outil) ? e.favoris.filter((f) => f !== outil) : [...e.favoris, outil] }));
   },
 };
+
+// Réglage de navigation commun (D-157) : un changement fait dans l'autre écran déjà ouvert, ou dans un autre onglet, vaut ici.
+abonnerNavigationCommune((n) => {
+  const e = etatUi.get().navigation;
+  if ((Object.keys(n) as (keyof typeof n)[]).some((k) => n[k] !== e[k])) etatUi.set({ navigation: n });
+});
 
 // BD-1.7 : à l'oubli de l'appareil (déconnexion, autre compte), les ensembles personnels du compte précédent quittent
 // aussi la mémoire, pour ne jamais être fusionnés puis envoyés au compte suivant (sync-ensembles.ts).
