@@ -18,13 +18,16 @@ export interface PassageImmersif {
   readonly source: string;
   readonly de: string;
   readonly vers: string;
-  readonly genre: "baie" | "escalier" | "rampe";
+  /** « libre » : deux sols contigus, sans mur ni porte entre eux. */
+  readonly genre: "baie" | "escalier" | "rampe" | "libre";
   readonly chemin: readonly PointImmersif[];
   readonly hauteur: number | null;
 }
 
 export interface MondeImmersif {
   readonly locaux: readonly LocalImmersif[];
+  /** Sols sans local (cage d'escalier, embrasure) : traversés, jamais proposés comme destination. */
+  readonly degagements?: readonly LocalImmersif[];
   readonly liaisons: readonly PassageImmersif[];
   contient(appui: string, point: PointImmersif): boolean;
   segmentPraticable(appuis: readonly string[], depart: PointImmersif, arrivee: PointImmersif): boolean;
@@ -62,7 +65,8 @@ const accepter = <T>(valeur: T): ResultatImmersif<T> => ({ ok: true, valeur });
 const oeil = (sol: PointImmersif, hauteur: number): PointImmersif => ({ ...sol, z: sol.z + hauteur });
 const hauteurPossible = (hauteur: number, plafond: number): boolean =>
   Number.isFinite(hauteur) && Number.isFinite(plafond) && hauteur > 0 && hauteur < plafond;
-const trouveLocal = (m: MondeImmersif, id: string): LocalImmersif | undefined => m.locaux.find((l) => l.id === id);
+const trouveLocal = (m: MondeImmersif, id: string): LocalImmersif | undefined =>
+  m.locaux.find((l) => l.id === id) ?? m.degagements?.find((l) => l.id === id);
 
 function controlerTrajet(m: MondeImmersif, points: readonly PointImmersif[], hauteur: number): Refus | null {
   for (let i = 1; i < points.length; i++) {
@@ -103,7 +107,7 @@ export function avancerVisite(m: MondeImmersif, etat: EtatImmersif, arrivee: Poi
   const direct = controle(etat.appui, [etat.appui]);
   if (direct) return direct;
   for (const l of m.liaisons) {
-    if (l.genre !== "baie" || (l.id !== etat.appui && !incident(l, etat.appui)) || !hauteurPassage(l, etat.hauteurOeil)) continue;
+    if ((l.genre !== "baie" && l.genre !== "libre") || (l.id !== etat.appui && !incident(l, etat.appui)) || !hauteurPassage(l, etat.hauteurOeil)) continue;
     const autres = etat.appui === l.id ? [l.de, l.vers] : [l.id, etat.appui === l.de ? l.vers : l.de];
     for (const cible of autres) {
       const local = trouveLocal(m, cible);

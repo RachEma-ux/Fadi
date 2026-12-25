@@ -448,7 +448,7 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
 }));
 
 // ---------------------------------------------------------------------------
-// Solides exacts (P2-1, D-177) : STEP AP242 par le noyau exact du serveur
+// Solides exacts (P2-1, D-177) : STEP (AP214) par le noyau exact du serveur
 // ---------------------------------------------------------------------------
 
 /** STEP d'un solide exact, posé (position, angle) comme dans le modèle. */
@@ -503,7 +503,7 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
       // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
       const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, lu.lecture[i]!); return e; };
-      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
+      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite: lu.lecture[i]!.unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
       const r = await appliquerCommandesInternes(tx, project.id, req.user!.id, commandes, `Import STEP ${source}`);
       return { revision: r.revision, reponse: r.reponse };
     }, (e) => e instanceof EchecLot);
