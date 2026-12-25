@@ -1,4 +1,5 @@
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { CAPACITE_DU_BESOIN, capaciteDansPortee, type AttributionPortee, type CiblePortee } from "@parcours/domain-model";
 import type { Request, Response } from "express";
 import { db } from "../db/client.js";
@@ -138,16 +139,36 @@ export function lockedMessage(lock: EditingLock): string {
  * `usage: "existence"` : l'appelant ne sert que l'existence, le rôle ou le nom contrôlé d'un autre projet, jamais son contenu.
  */
 export async function loadProjectAccess(projectId: string, userId: string, executor: Pick<typeof db, "select"> = db, usage: "contenu" | "existence" = "contenu"): Promise<AccessibleProject | null> {
-  const acces = await lireAcces(projectId, userId, executor), requete = requeteDeProjet.getStore();
-  // Depuis la requête d'un projet, le contenu d'un AUTRE projet du même compte demande l'export de cet autre projet.
-  if (acces && usage === "contenu" && requete && requete.compte === userId && requete.projet !== projectId && !accessAllows(acces, "export")) return null;
-  return acces;
+  return (await accesOuverts([projectId], userId, executor, usage)).get(projectId) ?? null;
+}
+
+/**
+ * Le même verdict que `loadProjectAccess` pour plusieurs projets, en une lecture (BD-4.4b) : seuls les projets accessibles
+ * sont rendus, dans l'ordre demandé. Une seconde lecture, unique elle aussi, cherche un accès support pour les projets que
+ * la vue n'ouvre pas.
+ */
+export async function loadProjectAccessMany(projectIds: Iterable<string>, userId: string, executor: Pick<typeof db, "select"> = db, usage: "contenu" | "existence" = "contenu"): Promise<Map<string, AccessibleProject>> {
+  return accesOuverts([...new Set(projectIds)], userId, executor, usage);
+}
+
+async function accesOuverts(ids: readonly string[], userId: string, executor: Pick<typeof db, "select">, usage: "contenu" | "existence"): Promise<Map<string, AccessibleProject>> {
+  const requete = requeteDeProjet.getStore();
+  const lus = ids.length ? await lireAcces(ids, userId, executor) : new Map<string, AccessibleProject>();
+  const out = new Map<string, AccessibleProject>();
+  for (const id of ids) {
+    const acces = lus.get(id);
+    if (!acces) continue;
+    // Depuis la requête d'un projet, le contenu d'un AUTRE projet du même compte demande l'export de cet autre projet.
+    if (usage === "contenu" && requete && requete.compte === userId && requete.projet !== id && !accessAllows(acces, "export")) continue;
+    out.set(id, acces);
+  }
+  return out;
 }
 
 /** Refus d'une opération qui ferait passer le contenu d'un projet dans un autre sans l'export de sa source. */
 export const EXPORT_DE_LA_SOURCE = { erreur: "export-requis", message: "Cette opération lit le contenu d’un autre projet : elle demande le droit d’export sur ce projet." } as const;
 
-async function lireAcces(projectId: string, userId: string, executor: Pick<typeof db, "select">): Promise<AccessibleProject | null> {
+async function lireAcces(ids: readonly string[], userId: string, executor: Pick<typeof db, "select">): Promise<Map<string, AccessibleProject>> {
   const rows = await executor
     .select({
       project: projects, role: projectEffectiveAccess.role, canExport: projectEffectiveAccess.canExport, canApprove: projectEffectiveAccess.canApprove, canPublish: projectEffectiveAccess.canPublish,
@@ -162,18 +183,21 @@ async function lireAcces(projectId: string, userId: string, executor: Pick<typeo
     })
     .from(projects)
     .leftJoin(projectEffectiveAccess, and(eq(projectEffectiveAccess.projectId, projects.id), eq(projectEffectiveAccess.userId, userId)))
-    .where(eq(projects.id, projectId))
-    .limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  if (row.role) {
-    return {
+    .where(parmi(projects.id, ids))
+    .limit(ids.length);
+  const out = new Map<string, AccessibleProject>(), fermes: (typeof rows)[number][] = [];
+  for (const row of rows) {
+    if (!row.role) { fermes.push(row); continue; }
+    out.set(row.project.id, {
       ...row.project, role: row.role, canExport: row.canExport ?? false, canApprove: row.canApprove ?? false, canPublish: row.canPublish ?? false,
       portees: row.role === "proprietaire" ? [] : row.portees ?? [],
-    };
+    });
   }
-  if (await activeSupportGrant(projectId, userId, executor)) return { ...row.project, role: "support", canExport: false, canApprove: false, canPublish: false };
-  return null;
+  if (fermes.length) {
+    const support = await accesSupportActifs(fermes.map((r) => r.project.id), userId, executor);
+    for (const { project } of fermes) if (support.has(project.id)) out.set(project.id, { ...project, role: "support", canExport: false, canApprove: false, canPublish: false });
+  }
+  return out;
 }
 
 /**
@@ -181,12 +205,16 @@ async function lireAcces(projectId: string, userId: string, executor: Pick<typeo
  * administrateur et actif, accès ni révoqué ni expiré (un accès expiré redevient un 404).
  */
 export async function activeSupportGrant(projectId: string, userId: string, executor: Pick<typeof db, "select"> = db): Promise<{ id: string; expiresAt: Date } | null> {
+  return (await accesSupportActifs([projectId], userId, executor)).get(projectId) ?? null;
+}
+
+async function accesSupportActifs(ids: readonly string[], userId: string, executor: Pick<typeof db, "select">): Promise<Map<string, { id: string; expiresAt: Date }>> {
   const rows = await executor
-    .select({ id: projectSupportGrants.id, expiresAt: projectSupportGrants.expiresAt })
+    .select({ projectId: projectSupportGrants.projectId, id: projectSupportGrants.id, expiresAt: projectSupportGrants.expiresAt })
     .from(projectSupportGrants)
     .innerJoin(users, eq(users.id, projectSupportGrants.adminId))
     .where(and(
-      eq(projectSupportGrants.projectId, projectId),
+      parmi(projectSupportGrants.projectId, ids),
       eq(projectSupportGrants.adminId, userId),
       isNull(projectSupportGrants.revokedAt),
       gt(projectSupportGrants.expiresAt, new Date()),
@@ -195,10 +223,14 @@ export async function activeSupportGrant(projectId: string, userId: string, exec
       // Un accès support n'est utilisable que par un administrateur dont la double authentification est active : un mot
       // de passe d'administrateur volé ne suffit pas à lire un projet client (revue Multi-Arena, faille 1).
       isNotNull(users.totpEnabledAt),
-    ))
-    .limit(1);
-  return rows[0] ?? null;
+    ));
+  const out = new Map<string, { id: string; expiresAt: Date }>();
+  for (const { projectId, id, expiresAt } of rows) if (!out.has(projectId)) out.set(projectId, { id, expiresAt });
+  return out;
 }
+
+/** Un seul identifiant garde l'égalité simple ; plusieurs passent en un seul paramètre, sans limite de nombre. */
+const parmi = (colonne: AnyPgColumn, ids: readonly string[]) => ids.length === 1 ? eq(colonne, ids[0]!) : sql`${colonne} = ANY(${sql.param([...ids])}::text[])`;
 
 /**
  * Charge le projet si l'utilisateur y a l'accès demandé (`owner` par

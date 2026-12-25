@@ -52,10 +52,10 @@ import {
   audiencePermise, COM_AUDIENCES, debutHistorique, empreinteApercu, empreinteEnvoi, extrait, libelleAudience, peutEcrire, peutGerer, peutLire, refusChangementAudience,
   trierMentions, type Lecteur,
 } from "../lib/com-audience.js";
-import { creerDemande, lireDemandes } from "../lib/demandes.js";
+import { creerDemande, demandesDeBoite } from "../lib/demandes.js";
 import { aujourdHui, enRetard } from "../lib/demandes-regles.js";
 import { newId } from "../lib/ids.js";
-import { loadProjectAccess, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { loadProjectAccessMany, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { readStudioContext, StudioRequestError } from "../lib/studio-commands.js";
 import { nettoyerPhoto, PhotoRefusee, positionValide } from "../lib/com-images.js";
 import { openStudioObservation } from "../lib/studio-observations-suivi.js";
@@ -920,9 +920,7 @@ export interface ElementBoite {
 /** Projets accessibles (vue `project_effective_access`, phase 2 de l'Issue #262 ; l'accès support n'a pas de boîte). */
 async function mesProjets(userId: string): Promise<AccessibleProject[]> {
   const ids = await db.execute<{ id: string }>(sql`SELECT project_id AS id FROM project_effective_access WHERE user_id = ${userId}`);
-  const out: AccessibleProject[] = [];
-  for (const r of ids.rows) { const a = await loadProjectAccess(r.id, userId); if (a && a.role !== "support") out.push(a); }
-  return out;
+  return [...(await loadProjectAccessMany(ids.rows.map((r) => r.id), userId)).values()].filter((a) => a.role !== "support");
 }
 
 export async function boiteDe(userId: string): Promise<ElementBoite[]> {
@@ -930,7 +928,8 @@ export async function boiteDe(userId: string): Promise<ElementBoite[]> {
   const jour = aujourdHui();
   // BD-4.4 (chantier base-donnees, constat Q4) : conversations, participants, dates de lecture et accusés de réception de
   // toute la boîte chargés en une requête chacun (avant : quatre requêtes par conversation, en série). Les messages
-  // restent lus par conversation (borne de 200, début d'historique propre à chaque lecteur). Résultat inchangé.
+  // (200 par conversation, début d'historique propre à chaque lecteur) et les demandes aussi (CPT-274) : le nombre de
+  // requêtes ne dépend ni du nombre de projets ni du nombre de conversations. Résultat inchangé.
   const acces = await mesProjets(userId);
   const projetIds = acces.map((a) => a.id);
   const toutesConvs = projetIds.length ? await db.select().from(comConversations).where(inArray(comConversations.projectId, projetIds)) : [];
@@ -956,25 +955,38 @@ export async function boiteDe(userId: string): Promise<ElementBoite[]> {
       const moi = lecteur(userId, access.role, participations.get(conv.id) ?? new Map());
       if (!peutLire(conv.audience, moi)) continue;
       const debut = debutHistorique(conv.audience, moi);
-      const msgs = await db.select({ m: comMessages, email: users.email }).from(comMessages).innerJoin(users, eq(users.id, comMessages.authorId))
-        .where(and(eq(comMessages.conversationId, conv.id), ne(comMessages.authorId, userId), isNull(comMessages.withdrawnAt), ...(debut ? [gt(comMessages.createdAt, new Date(debut.getTime() - 1))] : [])))
-        .orderBy(desc(comMessages.createdAt)).limit(200);
-      lus.push({ conv, access, debut, msgs });
+      lus.push({ conv, access, debut, msgs: [] });
     }
     parProjet.set(access.id, lus);
   }
-  const messageIds = [...parProjet.values()].flat().flatMap((l) => l.msgs.map((x) => x.m.id));
-  const recusTous = messageIds.length ? await db.select().from(comReceipts).where(and(inArray(comReceipts.messageId, messageIds), eq(comReceipts.userId, userId))) : [];
+  const lues = [...parProjet.values()].flat();
+  const parConv = new Map(lues.map((l) => [l.conv.id, l]));
+  if (lues.length) {
+    const bornes = lues.map((l) => l.debut ? new Date(l.debut.getTime() - 1).toISOString() : null);
+    const recents = sql`(SELECT x.id FROM unnest(${sql.param([...parConv.keys()])}::text[], ${sql.param(bornes)}::timestamptz[]) AS c(id, borne)
+      CROSS JOIN LATERAL (SELECT m.id FROM com_messages m
+        WHERE m.conversation_id = c.id AND m.author_id <> ${userId} AND m.withdrawn_at IS NULL AND (c.borne IS NULL OR m.created_at > c.borne)
+        ORDER BY m.created_at DESC LIMIT 200) x)`;
+    const rows = await db.select({ m: comMessages, email: users.email }).from(comMessages).innerJoin(users, eq(users.id, comMessages.authorId))
+      .where(sql`${comMessages.id} IN ${recents}`).orderBy(desc(comMessages.createdAt));
+    for (const r of rows) parConv.get(r.m.conversationId)!.msgs.push(r);
+  }
+  const messageIds = lues.flatMap((l) => l.msgs.map((x) => x.m.id));
+  const accuses = new Set<string>();
+  if (messageIds.length) {
+    for (const r of await db.select({ id: comReceipts.messageId, le: comReceipts.acknowledgedAt }).from(comReceipts)
+      .where(and(sql`${comReceipts.messageId} = ANY(${sql.param(messageIds)}::text[])`, eq(comReceipts.userId, userId)))) if (r.le) accuses.add(r.id);
+  }
+  const demandes = await demandesDeBoite(acces, userId);
   // Seconde passe : mêmes éléments, dans le même ordre qu'avant.
   for (const access of acces) {
     for (const { conv, debut, msgs } of parProjet.get(access.id) ?? []) {
       const lu = lectures.get(conv.id);
       const borne = [lu, debut].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
-      const recus = recusTous.filter((r) => msgs.some((x) => x.m.id === r.messageId));
       const nonLus = msgs.filter(({ m }) => !borne || m.createdAt > borne);
       for (const { m, email } of msgs) {
         const base = { at: m.createdAt.toISOString(), projectId: access.id, projectCode: access.code, conversationId: conv.id, demandeId: null, titre: conv.title, urgent: m.urgent, enRetard: false };
-        if (m.ackRequired && !recus.some((r) => r.messageId === m.id && r.acknowledgedAt)) items.push({ ...base, id: `accuse:${m.id}`, kind: "accuse", texte: `${email} demande un accusé de réception : « ${extrait(m.body)} »` });
+        if (m.ackRequired && !accuses.has(m.id)) items.push({ ...base, id: `accuse:${m.id}`, kind: "accuse", texte: `${email} demande un accusé de réception : « ${extrait(m.body)} »` });
         else if (m.mentions.includes(userId) && nonLus.some((x) => x.m.id === m.id)) items.push({ ...base, id: `mention:${m.id}`, kind: "mention", texte: `${email} vous a mentionné : « ${extrait(m.body)} »` });
       }
       // Messages directs et de groupe non lus : un élément par conversation.
@@ -985,9 +997,9 @@ export async function boiteDe(userId: string): Promise<ElementBoite[]> {
         }
       }
     }
-    for (const d of await lireDemandes(access.id, userId, access.role)) {
-      if (d.statut === "ouverte" && d.responder.id === userId) items.push({ id: `demande:${d.id}`, kind: "demande-a-repondre", at: d.updatedAt, projectId: access.id, projectCode: access.code, conversationId: null, demandeId: d.id, titre: `Demande de ${d.requester.email}`, texte: d.question, urgent: false, enRetard: enRetard(d, jour) });
-      if (d.statut === "repondue" && d.requester.id === userId) items.push({ id: `repondue:${d.id}`, kind: "demande-repondue", at: d.updatedAt, projectId: access.id, projectCode: access.code, conversationId: null, demandeId: d.id, titre: `Réponse de ${d.responder.email}`, texte: d.question, urgent: false, enRetard: false });
+    for (const d of demandes.get(access.id) ?? []) {
+      if (d.statut === "ouverte" && d.responderId === userId) items.push({ id: `demande:${d.id}`, kind: "demande-a-repondre", at: d.updatedAt.toISOString(), projectId: access.id, projectCode: access.code, conversationId: null, demandeId: d.id, titre: `Demande de ${d.de}`, texte: d.question, urgent: false, enRetard: enRetard(d, jour) });
+      if (d.statut === "repondue" && d.requesterId === userId) items.push({ id: `repondue:${d.id}`, kind: "demande-repondue", at: d.updatedAt.toISOString(), projectId: access.id, projectCode: access.code, conversationId: null, demandeId: d.id, titre: `Réponse de ${d.a}`, texte: d.question, urgent: false, enRetard: false });
     }
   }
   return items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || Number(b.enRetard) - Number(a.enRetard) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, 200);

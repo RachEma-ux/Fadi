@@ -7,7 +7,7 @@
  * Frontière : la garde de revue ne passe JAMAIS par `loadProjectAccess` ni par un rôle de projet ; un destinataire
  * externe n'a qu'une participation sans rôle (aucun accès au projet, vue `project_effective_access`) et des affectations.
  */
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "../db/client.js";
 import {
   invitations, people, projectParticipations, projects, reviewAssignments, reviewFindings, reviewPackages, studioComments, studioObservations, users,
@@ -58,30 +58,45 @@ export interface ReviewAccess {
  */
 export async function loadReviewAccess(packageId: string, userId: string, executor: Executor | Tx = db, forUpdate = false): Promise<ReviewAccess | null> {
   if (typeof packageId !== "string" || !packageId || packageId.length > 128) return null;
-  const query = executor.select({ a: reviewAssignments, pkg: reviewPackages, participationStatus: projectParticipations.status, accountStatus: users.status, deletion: users.deletionRequestedAt })
-    .from(reviewAssignments)
-    .innerJoin(reviewPackages, eq(reviewPackages.id, reviewAssignments.packageId))
-    .innerJoin(projectParticipations, eq(projectParticipations.id, reviewAssignments.participationId))
-    .innerJoin(users, eq(users.id, reviewAssignments.userId))
-    .where(and(eq(reviewAssignments.packageId, packageId), eq(reviewAssignments.userId, userId)));
+  const query = lignesDeRevue(executor, and(eq(reviewAssignments.packageId, packageId), eq(reviewAssignments.userId, userId)));
   const rows = forUpdate ? await query.for("update", { of: reviewAssignments }) : await query;
-  const now = new Date();
-  const valid = rows.filter((r) => !r.deletion && reviewAccessRefusal({ ...stateOfRow(r.a), accepted: r.a.userId === userId }, {
-    packageStatus: r.pkg.status, participationStatus: r.participationStatus, accountStatus: r.accountStatus, now,
-  }) === null);
-  if (!valid.length) return null;
-  const pkg = valid[0]!.pkg;
-  const [project] = await executor.select({ id: projects.id, code: projects.code, name: projects.name, editingLock: projects.editingLock }).from(projects).where(eq(projects.id, pkg.projectId)).limit(1);
-  if (!project) return null;
-  return { pkg, assignments: valid.map((r) => r.a), project };
+  return (await accesDeRevue(rows, userId, executor)).get(packageId) ?? null;
 }
 
-/** Paquets auxquels ce compte a aujourd'hui un accès de revue valide (identifiants). */
-export async function accessiblePackageIds(userId: string, executor: Executor = db): Promise<string[]> {
-  const rows = await executor.select({ id: reviewAssignments.packageId }).from(reviewAssignments).where(eq(reviewAssignments.userId, userId));
-  const out: string[] = [];
-  for (const id of [...new Set(rows.map((r) => r.id))]) if (await loadReviewAccess(id, userId, executor)) out.push(id);
+const lignesDeRevue = (executor: Executor | Tx, ou: SQL | undefined) => executor
+  .select({ a: reviewAssignments, pkg: reviewPackages, participationStatus: projectParticipations.status, accountStatus: users.status, deletion: users.deletionRequestedAt })
+  .from(reviewAssignments)
+  .innerJoin(reviewPackages, eq(reviewPackages.id, reviewAssignments.packageId))
+  .innerJoin(projectParticipations, eq(projectParticipations.id, reviewAssignments.participationId))
+  .innerJoin(users, eq(users.id, reviewAssignments.userId))
+  .where(ou);
+
+/** Verdict par paquet, dans l'ordre des lignes : les affectations valides, puis les projets, lus une seule fois. */
+async function accesDeRevue(rows: Awaited<ReturnType<typeof lignesDeRevue>>, userId: string, executor: Executor | Tx): Promise<Map<string, ReviewAccess>> {
+  const now = new Date();
+  const parPaquet = new Map<string, { pkg: PackageRow; assignments: AssignmentRow[] }>();
+  for (const r of rows) {
+    if (r.deletion || reviewAccessRefusal({ ...stateOfRow(r.a), accepted: r.a.userId === userId }, {
+      packageStatus: r.pkg.status, participationStatus: r.participationStatus, accountStatus: r.accountStatus, now,
+    }) !== null) continue;
+    const vu = parPaquet.get(r.pkg.id);
+    if (vu) vu.assignments.push(r.a); else parPaquet.set(r.pkg.id, { pkg: r.pkg, assignments: [r.a] });
+  }
+  const out = new Map<string, ReviewAccess>();
+  if (!parPaquet.size) return out;
+  const lus = await executor.select({ id: projects.id, code: projects.code, name: projects.name, editingLock: projects.editingLock }).from(projects)
+    .where(inArray(projects.id, [...new Set([...parPaquet.values()].map((v) => v.pkg.projectId))]));
+  const parId = new Map(lus.map((p) => [p.id, p]));
+  for (const [id, { pkg, assignments }] of parPaquet) {
+    const project = parId.get(pkg.projectId);
+    if (project) out.set(id, { pkg, assignments, project });
+  }
   return out;
+}
+
+/** Tous les accès de revue valides de ce compte aujourd'hui, par paquet, sans une lecture par paquet (BD-4.4b). */
+export async function loadReviewAccessMany(userId: string, executor: Executor = db): Promise<Map<string, ReviewAccess>> {
+  return accesDeRevue(await lignesDeRevue(executor, eq(reviewAssignments.userId, userId)), userId, executor);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
