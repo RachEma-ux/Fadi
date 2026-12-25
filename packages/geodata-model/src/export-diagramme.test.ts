@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { diagrammeZone } from "./diagramme-zone.js";
 import {
-  MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
-  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type PlanDiagramme,
+  COTE_PLAN_MIN_MM, MENTION_ALTITUDE, MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
+  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type FeuilleExport, type PlanDiagramme,
 } from "./export-diagramme.js";
 
 // Témoin synthétique étiqueté : aucune donnée réelle.
@@ -187,5 +187,78 @@ describe("GDE-L05 · encodeurs", () => {
     expect(new Set(calques).size).toBe(calques.length);
     expect(calques.filter((c) => c.startsWith("CALQUE_")).length).toBe(groupes.filter((g) => g.coucheId).length);
     expect(dxf).toContain("ligne 1 ligne 2 ligne 3");
+  });
+});
+
+describe("Feuille L04 exportée (PLA-514)", () => {
+  const relief: NonNullable<FeuilleExport["relief"]> = {
+    versionId: "terrain-t", equidistance: 5, titre: "Témoin / T03",
+    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai", "Pas du terrain 0,25 m / Équidistance 5 m", "Lacunes du terrain non évaluées"],
+    courbes: [500, 505, 510].map((altitude, i) => ({
+      altitude, maitresse: altitude === 500, geometrie: { type: "MultiLineString", coordinates: [[[6.6, 46.502 + i * 0.002], [6.605, 46.503 + i * 0.002], [6.61, 46.502 + i * 0.002]]] },
+    })),
+  };
+  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, annotations: 0, ...f });
+  const texte = (o: Uint8Array) => Buffer.from(o).toString("latin1");
+
+  it("le plan libre ne change pas : mêmes octets avec ou sans le champ", () => {
+    expect(svgDiagramme(plan({ feuille: undefined }))).toBe(svgDiagramme(plan()));
+    expect(plan().feuille).toBeUndefined();
+  });
+
+  it.each([["paysage", "droite"], ["paysage", "dessous"], ["portrait", "droite"], ["portrait", "dessous"]] as const)(
+    "A4 %s, légende %s : page aux bonnes dimensions, plan et textes dans les marges, sans recouvrement", (orientation, legende) => {
+      const p = plan({ feuille: feuille({ gabarit: "topographie", orientation, legende, relief }) });
+      const f = p.feuille!;
+      expect([f.largeurMm, f.hauteurMm]).toEqual(orientation === "paysage" ? [297, 210] : [210, 297]);
+      const mm = f.largeurMm / f.largeur;
+      expect(220 * mm).toBeGreaterThanOrEqual(COTE_PLAN_MIN_MM);
+      expect(-f.x * mm).toBeGreaterThanOrEqual(11.9);
+      expect((f.x + f.largeur - 220) * mm).toBeGreaterThanOrEqual(11.9);
+      for (const l of p.cartouche) {
+        expect((l.x! - f.x) * mm).toBeGreaterThanOrEqual(11.9);
+        expect((f.y + f.hauteur - l.y) * mm).toBeGreaterThanOrEqual(11.5);
+        // Titre au-dessus du plan, légende à droite ou dessous, jamais dessus.
+        if (l.nature === "titre") expect(l.y).toBeLessThan(0);
+        else if (legende === "droite") expect(l.x!).toBeGreaterThan(220);
+        else expect(l.y - l.taille).toBeGreaterThan(226);
+      }
+      // Deux lignes d'une même colonne ne se touchent pas.
+      const lignes = p.cartouche.filter((l) => l.nature !== "titre");
+      for (const [i, l] of lignes.entries()) for (const k of lignes.slice(i + 1)) if (k.x === l.x) expect(Math.abs(k.y - l.y)).toBeGreaterThan(l.taille);
+      const svg = svgDiagramme(p);
+      lireXml(svg);
+      expect(svg).toContain(`width="${f.largeurMm}mm" height="${f.hauteurMm}mm"`);
+      const media = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(texte(pdfDiagramme(p)))!;
+      expect(Number(media[1]) / 72 * 25.4).toBeCloseTo(f.largeurMm, 1);
+      expect(Number(media[2]) / 72 * 25.4).toBeCloseTo(f.hauteurMm, 1);
+    });
+
+  it("courbes sous les calques, maîtresses cotées, crédits et mentions écrits ; trois formats déterministes", () => {
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) });
+    expect(p.groupes.map((g) => g.id)).toEqual(["terrain-courbes", "terrain-maitresses", "calque-parcelles", "calque-eau", "zone-contour", "zone-sommets"]);
+    expect(p.groupes[0]!.elements).toHaveLength(2);
+    expect(p.groupes[1]!.elements.map((e) => e.genre)).toEqual(["ligne", "texte"]);
+    const svg = svgDiagramme(p), dxf = dxfDiagramme(p);
+    expect(svg).toContain(">500 m</text>");
+    const ecrit = p.cartouche.map((l) => l.texte).join(" ");
+    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, MENTION_ALTITUDE.en, "Annotations non incluses : 2", "Révision de la zone 3"]) expect(ecrit).toContain(t);
+    expect(dxf).toContain("\nTERRAIN_COURBES\n");
+    expect(dxf).toContain("\nFEUILLE\n");
+    for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) }), format).octets);
+  });
+
+  it("calque seul : la feuille reste, sans le terrain ni les traces", () => {
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief }), calqueSeul: "eau" });
+    expect(p.groupes.map((g) => g.id)).toEqual(["calque-eau"]);
+    expect(p.feuille).toBeDefined();
+    expect(p.cartouche.map((l) => l.texte).join(" ")).not.toMatch(/Courbes|altitude/);
+  });
+
+  it("légende trop longue : refus, rien n'est coupé ; terrain absent d'une topographie ou de trop : refus", () => {
+    const longue = { ...parcelles, legende: Array.from({ length: 90 }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) };
+    for (const legende of ["droite", "dessous"] as const) expect(composerPlanDiagramme(demande({ calques: [longue], feuille: feuille({ legende }) }))).toEqual({ ok: false, motif: "legende" });
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ gabarit: "topographie" }) }))).toEqual({ ok: false, motif: "entree" });
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ relief }) }))).toEqual({ ok: false, motif: "entree" });
   });
 });

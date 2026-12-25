@@ -18,13 +18,14 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import {
   classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
-  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme,
-  type GeometrieExport, type LectureAxonometrie,
+  lireDroits, POINTS_MAX_EXPORT, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme,
+  type FeuillePlan, type GeometrieExport, type LectureAxonometrie, type ReliefExport,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
 import { exporterGlbDiagramme, preparerSceneGlb, SurfaceGlbInrepresentable, type SourceGlbDiagramme } from "../../lib/geodata/glb-diagramme.js";
 import { lireGeometriesQualifiees, MOTIFS_GEOMETRIE } from "../../lib/geodata/lecture-axonometrie.js";
+import { sourcesPubliees, type SourceTerrain } from "../../lib/geodata/terrain/services.js";
 import { categoriesDeCouche } from "./consultation.js";
 import {
   charger, chargerAvecContexte, FeuilleIndisponible, MESSAGE_PREUVE_ALTEREE, PreuveInvalide, Refus, transactionDiagramme, type Portee,
@@ -48,7 +49,8 @@ const LEGENDE_MAX = 12;
 export const MOTIFS_EXPORT = {
   matriciel: "Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision.",
   volume: `Trop d'objets dans le cadre pour un export vectoriel (plus de ${OBJETS_MAX_EXPORT}).`,
-  feuille: "Cette mise en page ne peut pas être exportée. L’export ne reproduit pas l’orientation, la légende et les courbes du terrain.",
+  legende: "La légende ne tient pas sur la feuille : changez l’orientation ou la place de la légende, ou masquez des couches.",
+  volumeCourbes: "Trop de courbes de niveau dans le cadre pour un export vectoriel : choisissez une équidistance plus grande.",
   dessin: "Le dessin de ce diagramme ne peut pas être exporté (zone ou volume hors des bornes de l'export).",
   geometrie: MOTIFS_GEOMETRIE.preuve,
   precisionGlb: "Certaines faces ne peuvent pas être représentées à la précision du format GLB.",
@@ -93,11 +95,27 @@ function composer(e: Lecture): Verdict {
   }
   if (e.etat !== "entrees") return e;
   const plan = composerPlanDiagramme(e.demande);
-  if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: e.demande.calqueSeul, titre: e.nom, motif: MOTIFS_EXPORT.dessin }], attributions: e.attributions };
+  if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: e.demande.calqueSeul, titre: e.nom, motif: plan.motif === "legende" ? MOTIFS_EXPORT.legende : MOTIFS_EXPORT.dessin }], attributions: e.attributions };
   const fichier = encoderExportDiagramme(plan.plan, e.format);
   return {
     etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions: e.attributions, nom: e.nom,
     sources: e.calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
+  };
+}
+
+/** Crédits du terrain d'une feuille, comme à l'écran (`CreditsPlan`). */
+export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" | "niveau" | "etiquette" | "attribution" | "licence" | "pas" | "referenceVerticale">,
+  equidistance: number, courbes: ReliefExport["courbes"]): ReliefExport {
+  const nombre = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+  return {
+    versionId: s.id, equidistance, courbes, titre: `${s.produit} / ${s.niveau}`,
+    credits: [
+      ...(s.etiquette ? [s.etiquette] : []),
+      `${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
+      `Pas du terrain ${nombre(s.pas)} m / Équidistance ${nombre(equidistance)} m`,
+      ...(s.referenceVerticale.statut === "declaree" ? [s.referenceVerticale.libelle] : []),
+      "Lacunes du terrain non évaluées",
+    ],
   };
 }
 
@@ -121,9 +139,14 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   const { rows } = await db.query(`SELECT c.id, c.titre, c.version_id, v.droits, v.attribution, v.licence
     FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id WHERE c.id = ANY($1::text[])`, [cibles.map((k) => k.coucheId)]);
   const refus: RefusCalque[] = [];
-  // Le plan libre ne sait pas reproduire une feuille L04, même pour un seul calque.
-  // Ce contrôle commun à la demande et à la remise couvre aussi les reçus délivrés avant R4.
-  if (lu.feuille && requete.format !== "glb") refus.push({ coucheId: null, titre: lu.nom, motif: MOTIFS_EXPORT.feuille });
+  // Feuille L04 avec terrain : ses courbes partent avec tout le diagramme, sous le droit d'export du terrain.
+  const terrain = requete.format !== "glb" && calque === null ? lu.feuille?.terrain ?? null : null;
+  const source = terrain && (await sourcesPubliees(db)).find((s) => s.id === terrain.versionId);
+  if (terrain && !source) return { etat: "indisponible" };
+  if (source) {
+    const d = verifierUsage(source.droits, "export");
+    if (!d.ok) refus.push({ coucheId: null, titre: source.titre, motif: d.motif });
+  }
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId && x.version_id === k.versionId);
     if (!r) { refus.push({ coucheId: k.coucheId, titre: k.coucheId, motif: "Couche indisponible." }); continue; }
@@ -134,7 +157,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
     const d = verifierUsage(lireDroits(r.droits), "export");
     if (!d.ok) refus.push({ coucheId: k.coucheId, titre: r.titre, motif: d.motif });
   }
-  const attributions = [...new Set(rows.map((r) => attributionAvecMentions(String(r.attribution))))];
+  const attributions = [...new Set([...rows.map((r) => String(r.attribution)), ...(source ? [source.attribution] : [])].map(attributionAvecMentions))];
   if (refus.length) return { etat: "refuse", refus, attributions };
   if (requete.format === "glb") {
     if (!lectureGlb) return { etat: "indisponible" };
@@ -208,9 +231,23 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
       objets: objets.filter((o) => o.g).map((o) => ({ code: String(o.code), geometrie: JSON.parse(o.g as string) as GeometrieExport, couleur: couleur(String(o.code)) })),
     });
   }
+  let relief: ReliefExport | null = null;
+  if (terrain && source) {
+    const filtre = [source.id, terrain.equidistance, ouest, sud, est, nord];
+    const { rows: [volume] } = await db.query(`SELECT coalesce(sum(ST_NPoints(geom)), 0)::float8 AS n FROM geodata_terrain_courbes
+      WHERE terrain_version_id = $1 AND equidistance = $2 AND geom && ST_MakeEnvelope($3, $4, $5, $6, 4326)`, filtre);
+    if (Number(volume!.n) > POINTS_MAX_EXPORT) return { etat: "refuse", refus: [{ coucheId: null, titre: source.titre, motif: MOTIFS_EXPORT.volumeCourbes }], attributions };
+    const { rows: courbes } = await db.query(`SELECT altitude, maitresse, ST_AsGeoJSON(ST_ClipByBox2D(geom, ST_MakeEnvelope($3, $4, $5, $6, 4326)), 7) AS g
+      FROM geodata_terrain_courbes WHERE terrain_version_id = $1 AND equidistance = $2 AND geom && ST_MakeEnvelope($3, $4, $5, $6, 4326)
+      ORDER BY altitude, id`, filtre);
+    relief = reliefExport(source, terrain.equidistance, courbes.filter((c) => c.g)
+      .map((c) => ({ altitude: Number(c.altitude), maitresse: c.maitresse === true, geometrie: JSON.parse(c.g as string) as GeometrieExport })));
+  }
+  const feuille: FeuillePlan | undefined = lu.feuille;
   const demande: DemandePlanDiagramme = {
     diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
     cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
+    ...(feuille ? { feuille: { gabarit: feuille.gabarit, orientation: feuille.orientation, legende: feuille.legende, relief, annotations: lu.annotations?.length ?? 0 } } : {}),
   };
   return { etat: "entrees", format: requete.format, demande, calques, attributions, nom: lu.nom };
 }
