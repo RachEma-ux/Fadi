@@ -4232,9 +4232,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           }).modele,
         })),
       piloterCote: (id: string, valeur: number) => operer(nomOperation("planche.cote.pilote"), (m) => ({ modele: piloterCote(m, id, valeur).modele })),
-      // Cas 2, lot 2 : longueur d'une arête, coordonnées d'un sommet (racine), objet ou balise exclu de l'accrochage.
-      longueurArete: (id: string, longueur: number) => operer(nomOperation("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur).modele })),
-      placerSommet: (id: string, position: Vec3) => operer(nomOperation("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position).modele })),
+      // Cas 2, lot 2 : longueur d'une arête, coordonnées d'un sommet (contexte ouvert), objet ou balise exclu de l'accrochage.
+      longueurArete: (id: string, longueur: number) => operer(nomOperation("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur, cheminRef.current).modele })),
+      placerSommet: (id: string, position: Vec3) => operer(nomOperation("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position, cheminRef.current).modele })),
       exclureAccrochage: (id: string, exclu: boolean) => operer(nomOperation("planche.accrochage.titre"), (m) => ({ modele: exclureDeLAccrochage(m, [id], exclu, o()).modele })),
       exclureBalise: (id: string, exclue: boolean) =>
         operer(nomOperation("planche.accrochage.titre"), (m) => ({

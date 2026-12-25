@@ -1893,6 +1893,8 @@ export class VuePlanche {
     this.majAxes(modele);
     this.majAnnotations(modele, this.cleSelection ? this.cleSelection.split("|") : []);
     this.majCoupe(modele);
+    // Une opération peut changer ce qui est choisi : son trait bleu et ses poignées suivent la géométrie qui vient d'arriver.
+    if ((this.surcouche3D[0]?.selection ?? this.surcouche3D[1]).length) this.majSurcouche(...this.surcouche3D);
     this.rendre();
   }
 
