@@ -38,6 +38,7 @@ import {
   type AttributsReportFace,
 } from "./geometrie-libre.js";
 import type { ArchiveFichier, MotifRefusArchive } from "./fichiers-extensions.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { type Vec3, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
 // ————————————————————————————————————————————————————————————— Réglages du contrôle
@@ -173,9 +174,9 @@ function memesTrous(c: Contexte, f: Face, g: Face, seuil: number): boolean {
   return true;
 }
 
-/** Relevé de la racine (le contenu des objets n'est pas parcouru) : rien n'est modifié. */
+/** Relevé de la racine, base et variante active (le contenu des objets n'est pas parcouru) : rien n'est modifié. */
 export function releverDefauts(m: Modele, r: ReglagesControle = reglagesControle(m)): Defaut[] {
-  const c = m.racine;
+  const c = modeleCompte(m).racine;
   const defauts: Defaut[] = [];
   // Faces en double : même nombre de sommets, chacun à moins du seuil d'un sommet de l'autre face.
   const faces = Object.values(c.faces).filter((f) => !f.masquee);

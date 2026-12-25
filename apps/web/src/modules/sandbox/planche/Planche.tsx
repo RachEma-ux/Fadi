@@ -14188,7 +14188,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const viseeVolRef = useRef(0);
   const pauseVolRef = useRef(false);
   const cameraTravailVolRef = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
-  const planVol = brouillonVol?.plan ?? null;
+  /** Plan affiché ; la lecture saute les plans d'une autre variante, comme la présentation. Le brouillon les garde. */
+  const enLectureVol = lectureVol !== null;
+  const planVol = useMemo(() => {
+    const p = brouillonVol?.plan ?? null;
+    return p && enLectureVol ? { ...p, plans: p.plans.filter((x) => !planHorsVariante(hist.present.modele, x)) } : p;
+  }, [brouillonVol, enLectureVol, hist.present.modele]);
   const accepteVol = planDeVolDe(hist.present.modele);
   const proposerVol = (cle: string) => {
     const [mur, baie] = cle.split("|");
@@ -14255,10 +14260,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
     return t("planche.vol.sautes", { liste: liste.join(" ; ") });
   }, [brouillonVol, hist.present.modele]);
-  const accepteEgalVol = accepteVol !== null && planVol !== null && JSON.stringify(accepteVol) === JSON.stringify(planVol);
+  const accepteEgalVol = accepteVol !== null && brouillonVol !== null && JSON.stringify(accepteVol) === JSON.stringify(brouillonVol.plan);
   const disponibiliteCommandeVol = (id: IdCommandePlanDeVol) =>
     disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : !dessinVide ? 1 : 0, lecture: readOnly });
+  /** Rangs, dans le plan entier, des plans lus. */
+  const rangsLusRef = useRef<readonly number[]>([]);
   const arreterLectureVol = useCallback(() => {
+    setCourantVol((i) => (i === null ? null : rangsLusRef.current[i] ?? null));
     setLectureVol(null);
     setProgressionVol(null);
     const cam = cameraTravailVolRef.current;
@@ -14269,7 +14277,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, []);
   const lireVol = (b: PropositionPlanDeVol) => {
     const v = vueRef.current;
-    if (!v || b.plan.plans.length === 0) return;
+    const rangs = b.plan.plans.flatMap((p, i) => (planHorsVariante(histRef.current.present.modele, p) ? [] : [i]));
+    if (!v || rangs.length === 0) return;
+    rangsLusRef.current = rangs;
     if (!cameraTravailVolRef.current) cameraTravailVolRef.current = v.etatCamera();
     viseeVolRef.current = 0;
     pauseVolRef.current = false;
@@ -14335,7 +14345,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [panneau, planVol, lectureVol]);
   // Aperçu : progression lissée vers la visée ; lecture automatique (4 s par unité de durée) sauf en pause ; molette,
   // doigt, flèches et boutons déplacent la visée ; Échap arrête.
-  const enLectureVol = lectureVol !== null;
   useEffect(() => {
     if (!enLectureVol || !planVol) return;
     const v = vueRef.current;

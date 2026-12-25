@@ -21,7 +21,7 @@ const LANGUE = process.env.LANGUE ?? "fr-CH";
 const EN = LANGUE.startsWith("en");
 const TELEPHONE = LARGEUR < 800;
 const SUITE = `${LARGEUR}-${EN ? "en" : "fr"}`;
-const { activerVariante, ajouterNiveau, ajouterRectangle, creerLocal, creerVariante, modeleVide, mursDuModele, numeroSuivant, poserMurs, suivreVariante } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
+const { accepterPlanDeVol, activerVariante, ajouterNiveau, ajouterRectangle, creerLocal, creerVariante, modeleVide, mursDuModele, numeroSuivant, poserMurs, proposerPlanDeVol, suivreVariante } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
 const ok = (r) => { assert(r.ok, JSON.stringify(r)); return r; };
 /** Un mur et un local de `l` × `p` à l'abscisse donnée. */
 const piece = (m, x, l, p, nom) => {
@@ -132,6 +132,27 @@ try {
   assert.match(await total(page), EN ? /1 of 1 room evaluated/ : /1 local évalué sur 1/);
   await page.screenshot({ path: `${out}/5-locaux-base-${SUITE}.png` });
   await contexte.close();
+
+  // Plan de vol accepté dans B, relu dans A : l'arrêt de B est dit dans la liste et sauté à la lecture, le plan accepté reste entier.
+  const plan = proposerPlanDeVol(deux).plan;
+  const autre = await ouvrir("vol", ok(activerVariante(accepterPlanDeVol(deux, plan), a.id)).modele);
+  await autre.page.locator("[data-planche-vue]").focus();
+  await autre.page.keyboard.press("Control+Shift+Space");
+  await autre.page.keyboard.press("Shift+M");
+  await autre.page.locator("[data-planche-deux-temps-commande='plan-de-vol']").waitFor();
+  await autre.page.keyboard.press("f");
+  await autre.page.locator("[data-planche-plan-de-vol='edition']").waitFor();
+  assert.equal(await autre.page.locator("[data-planche-vol-plan]").count(), plan.plans.length);
+  assert((await autre.page.locator("[data-planche-plan-de-vol]").innerText()).includes(EN ? "in another variant" : "dans une autre variante"));
+  await autre.page.locator("[data-planche-commande='lire-plan-de-vol']").evaluate((e) => e.click());
+  await autre.page.locator("[data-planche-plan-de-vol='lecture']").waitFor();
+  assert.equal(await autre.page.locator("[data-planche-vol-plan]").count(), plan.plans.length - 1);
+  assert(!(await autre.page.locator("[data-planche-plan-de-vol]").innerText()).includes("Atelier"));
+  await autre.page.locator("[data-planche-vol-arreter]").evaluate((e) => e.click());
+  await autre.page.locator("[data-planche-plan-de-vol='edition']").waitFor();
+  assert.equal(await autre.page.locator("[data-planche-vol-plan]").count(), plan.plans.length);
+  assert.equal(await autre.page.evaluate(() => window.fadiPlanche.modele().annotations.planDeVol.plans.length), plan.plans.length);
+  await autre.contexte.close();
 
   const nue = await ouvrir("nue", seule);
   await panneau(nue.page, "locaux");
