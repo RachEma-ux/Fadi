@@ -21,7 +21,7 @@ import {
   safeFileName, type DecisionContext, type ReviewAction,
 } from "./review-rules.js";
 import {
-  accessiblePackageIds, accountLabels, findingsOf, lineageOf, loadReviewAccess, refuse, repliesOf, reviewNotFound, stateOfRow,
+  accountLabels, findingsOf, lineageOf, loadReviewAccess, loadReviewAccessMany, refuse, repliesOf, reviewNotFound, stateOfRow,
   type ReviewAccess,
 } from "./reviews-core.js";
 import { estAncetreOuEgale, statutApres } from "./studio-observations.js";
@@ -71,10 +71,8 @@ function need(actions: readonly ReviewAction[], action: ReviewAction, message: s
 
 /** Mes revues : paquets auxquels j'ai aujourd'hui un accès de revue valide. */
 export async function listMyReviews(userId: string) {
-  const ids = await accessiblePackageIds(userId);
   const out = [];
-  for (const id of ids) {
-    const access = (await loadReviewAccess(id, userId))!;
+  for (const [id, access] of await loadReviewAccessMany(userId)) {
     const decision = await decisionContext(access);
     out.push({
       id, title: access.pkg.title, version: access.pkg.version, status: access.pkg.status, dueOn: access.pkg.dueOn, projectLabel: `${access.project.code} — ${access.project.name}`,
@@ -358,13 +356,11 @@ export async function exportReviewReport(packageId: string, userId: string) {
 
 /** Accès de revue d'un compte, sans rien charger d'autre : sert aux notifications (`routes/notifications.ts`). */
 export async function reviewNotificationScope(userId: string): Promise<{ packageIds: string[]; lineageIds: string[]; packages: Map<string, { title: string; version: number; projectId: string; code: string; name: string; sharedAt: Date | null; lineageId: string }> }> {
-  const ids = await accessiblePackageIds(userId);
   const packages = new Map<string, { title: string; version: number; projectId: string; code: string; name: string; sharedAt: Date | null; lineageId: string }>();
-  for (const id of ids) {
-    const a = (await loadReviewAccess(id, userId))!;
+  for (const [id, a] of await loadReviewAccessMany(userId)) {
     packages.set(id, { title: a.pkg.title, version: a.pkg.version, projectId: a.project.id, code: a.project.code, name: a.project.name, sharedAt: a.pkg.sharedAt, lineageId: a.pkg.lineageId });
   }
-  return { packageIds: ids, lineageIds: [...new Set([...packages.values()].map((p) => p.lineageId))], packages };
+  return { packageIds: [...packages.keys()], lineageIds: [...new Set([...packages.values()].map((p) => p.lineageId))], packages };
 }
 
 

@@ -95,7 +95,15 @@ Services (TER-04, `docs/workstreams/geodata/terrain/TER-04.md`) sous `/geodata/a
 publiées sont servies. Publication et retour arrière : `sudo fadi-preprod terrain worker --publier <gdtv_…> --motif "…" --par <responsable-publication>` (ou
 `POST /geodata/api/terrain/versions/:id/publier`). Exports préparés par le travailleur : `sudo fadi-preprod terrain worker --exports`, ou
 `sudo fadi-preprod terrain worker --continu 30` (traitements et exports en boucle, conteneur détaché unique arrêté par
-`sudo fadi-preprod terrain worker --arreter`, TER-D20). Drapeau : `GEODATA_TERRAIN_ENABLED=false` ferme les services.
+`sudo fadi-preprod terrain worker --arreter`, TER-D20). À chaque changement d'image, à la montée comme au retour arrière,
+`migrate` et `up` arrêtent ce conteneur puis le relancent sur la nouvelle image avec la même pause ; si la relance échoue,
+le journal donne la commande à passer. Une exécution unique (`--exports`, `--traiter`) prend le verrou des autres commandes. Drapeau : `GEODATA_TERRAIN_ENABLED=false` ferme les services.
+
+Le travailleur valide `GEODATA_TERRAIN_EXPORT_DUREE_HEURES` au démarrage de `--exports` ou `--continu`. En préproduction,
+`PREPROD_GEODATA_TERRAIN_EXPORT_DUREE_HEURES` est transmis au seul `terrain-worker`. Le défaut est de 24 h si la variable
+est absente. Une valeur renseignée doit être un entier décimal positif dans la borne `integer` de PostgreSQL. Une valeur
+vide ou invalide arrête le démarrage. La durée commence à la publication du fichier et l’échéance `expireLe` est conservée
+en base. Un export déjà prêt garde son échéance.
 
 Fond mondial à la demande (TER-09, `docs/workstreams/geodata/terrain/TER-09.md`) : fiches **distantes**
 `gedtm30-v1-2-mondial` (MNT) et `copernicus-glo30-mondial` (MNS, dalles 1° × 1°), lues par plages HTTP dans l'emprise

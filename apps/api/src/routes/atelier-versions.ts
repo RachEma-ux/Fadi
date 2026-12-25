@@ -48,7 +48,7 @@ import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
-import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, loadProjectAccessMany, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
 import { nomSansPosition } from "../lib/position-projet.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
@@ -221,11 +221,12 @@ atelierVersionsRouter.get("/variantes", async (req, res) => {
     .orderBy(asc(atelierVariants.createdAt));
   // Seules les variantes que l'utilisateur peut lire sont listées.
   const lisibles = [];
+  const ouverts = await loadProjectAccessMany([...enfants.map((e) => e.id), ...(parent ? [parent.parentId] : [])], req.user!.id, db, "existence");
   for (const e of enfants) {
-    const acces = await loadProjectAccess(e.id, req.user!.id, db, "existence");
+    const acces = ouverts.get(e.id);
     if (acces) lisibles.push({ ...e, name: accessAllows(acces, "export") ? e.name : nomSansPosition(e.name), createdAt: e.createdAt.toISOString(), modifications: e.revision - e.baseRevision });
   }
-  const tronc = parent ? await loadProjectAccess(parent.parentId, req.user!.id, db, "existence") : null;
+  const tronc = parent ? ouverts.get(parent.parentId) : null;
   res.json({
     revision: project.modelRevision,
     tronc: parent ? { id: parent.parentId, name: tronc ? (accessAllows(tronc, "export") ? tronc.name : nomSansPosition(tronc.name)) : null, accessible: !!tronc, nom: parent.nom, forkRevision: parent.forkRevision, baseRevision: parent.baseRevision, statut: parent.statut, fusionRevision: parent.fusionRevision, syncRevision: parent.syncRevision ?? null } : null,

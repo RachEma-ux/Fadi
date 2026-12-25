@@ -1,8 +1,10 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
-import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, normalizeImportedProjects } from "@parcours/domain-model";
+import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, motifFichierIllisible, normalizeImportedProjects } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { projectEffectiveAccess, projects, projectSteps, projectSupportGrants, stepFiles, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -13,7 +15,8 @@ import { activeLock, projectOr404 } from "../lib/owned-project.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { FORMES } from "../lib/position-formes.js";
 import { positionReservee, sansPosition } from "../lib/position-projet.js";
-import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
+import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive, preparerArchiveProjet } from "../lib/project-archive.js";
+import { composerArchive } from "../lib/archive-flux.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
 import { parcoursStepsRouter } from "./parcours-steps.js";
@@ -158,13 +161,13 @@ projectsRouter.post("/", async (req, res) => {
 
 const archiveBody = express.json({ limit: ARCHIVE_IMPORT_LIMIT, type: () => true });
 const archiveBodyError: ErrorRequestHandler = (err, _req, res, next) => {
-  const e = err as { type?: string; status?: number } | null;
+  const e = err as { type?: string; status?: number; body?: unknown } | null;
   if (e?.type === "entity.too.large") {
     res.status(413).json({ error: "archive_rule", message: "Le fichier dépasse 32 Mo." });
     return;
   }
   if (e?.type === "entity.parse.failed" || e?.status === 400) {
-    res.status(422).json({ error: "archive_rule", message: "Format attendu : export Parcours V6 / V7 ou base projets V5." });
+    res.status(422).json({ error: "archive_rule", message: motifFichierIllisible(typeof e.body === "string" ? e.body : "") });
     return;
   }
   next(err);
@@ -211,12 +214,24 @@ projectsRouter.get("/:projectId/archive", async (req, res) => {
   const project = await projectOr404(req, res, "export");
   if (!project) return;
   const now = new Date();
-  const archive = await exportProjectArchive(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
-  await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: archiveHash(project, await loadStepContext(db, project)), stepNumber: null }, now);
+  const { archive, pieces } = await preparerArchiveProjet(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
+  const { taille, ecrire } = composerArchive(archive, pieces);
+  const empreinte = archiveHash(project, await loadStepContext(db, project));
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${archiveFileName(project.name)}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(JSON.stringify(archive, null, 2));
+  res.setHeader("Content-Length", taille);
+  if (req.method === "HEAD") return void res.end();
+  // Inscrite au registre des documents seulement si toutes ses pièces sont écrites.
+  const inscrire = async () => { await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: empreinte, stepNumber: null }, now); };
+  // En-têtes partis, un code d'erreur n'est plus possible : une pièce illisible coupe le téléchargement, que le navigateur
+  // dit échoué, au lieu de rendre une archive incomplète.
+  await pipeline(Readable.from(ecrire(inscrire)), res).catch((e: unknown) => {
+    // Lecteur parti avant la fin : rien à signaler.
+    if ((e as { code?: string }).code === "ERR_STREAM_PREMATURE_CLOSE") return;
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({ level: "error", code: "archive_projet_interrompue", message: (e as Error).message }));
+  });
 });
 
 const copySchema = z.object({ name: z.string().trim().min(1).max(200).optional() });

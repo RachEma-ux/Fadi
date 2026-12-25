@@ -244,8 +244,8 @@ await page.locator('[data-refext="position"]').fill("25;0");
 await page.locator('[data-refext="angle"]').fill("0");
 await axe("références externes", "details.refext");
 await page.locator('[data-refext="rattacher"]').click();
-await page.waitForFunction(() => /Référence rattachée|refus|inconnu/i.test(document.querySelector("details.refext")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
-await page.waitForSelector(".plan2d .plan-externes path", { timeout: 20000 }).catch(() => {});
+await page.waitForFunction(() => /Référence rattachée/.test(document.querySelector("details.refext")?.textContent ?? ""), null, { timeout: 30000 });
+await page.waitForSelector(".plan2d .plan-externes path", { timeout: 20000 });
 const apresRef = await modele(pid);
 check(
   "référence rattachée : superposition grise dessinée, rien copié dans le modèle",

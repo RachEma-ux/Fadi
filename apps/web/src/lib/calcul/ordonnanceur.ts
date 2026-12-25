@@ -238,7 +238,7 @@ export class Ordonnanceur {
 
   soumettre<C, R>(d: DemandeTache<C, R>): PoigneeTache<R> {
     const existante = this.courantes.get(d.cle);
-    if (existante && memeEmpreinte(existante.vue.empreinte, d.empreinte) && (existante.vue.etat === "queued" || existante.vue.etat === "running")) {
+    if (existante && memeEmpreinte(existante.vue.empreinte, d.empreinte) && (existante.vue.etat === "queued" || existante.vue.etat === "loading" || existante.vue.etat === "running")) {
       return existante.poignee as PoigneeTache<R>;
     }
     // Une tâche remplacée encore en file cède sa place à la nouvelle (même classe) : sans cela, une clé modifiée à

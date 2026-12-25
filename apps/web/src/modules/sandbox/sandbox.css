@@ -290,6 +290,15 @@
   border-radius: 8px;
   box-shadow: var(--flottant-ombre);
 }
+/* Place du navigateur pleine : ce qui l'occupe passe sous le message, sur toute la largeur. */
+.sandbox-planche .planche-sauvegarde-erreur [data-place-pleine] {
+  order: 1;
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-sauvegarde-erreur:has([data-place-pleine]) {
+  flex-wrap: wrap;
+  width: 34rem;
+}
 .sandbox-planche .planche-sauvegarde-erreur button {
   min-height: 36px;
   padding: 0 0.6rem;

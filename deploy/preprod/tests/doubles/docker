@@ -11,7 +11,12 @@ has() { [[ " ${MOCK_FAIL:-} " == *" $1 "* ]]; }
 fail() { echo "double docker : échec simulé ($1)" >&2; exit 3; }
 if [ "${1:-}" != compose ]; then
   case "${1:-}" in
-    inspect) echo "${MOCK_HEALTH:-healthy}" ;;
+    inspect)
+      case "$*" in
+        *.Config.Image*terrain-continu) echo "${MOCK_CONTINU_IMAGE:-fadi-preprod-app:000000000000-terrain}" ;;
+        *.Args*terrain-continu) echo "${MOCK_CONTINU_ARGS:-apps/api/dist/geodata-terrain.js --continu 45}" ;;
+        *) echo "${MOCK_HEALTH:-healthy}" ;;
+      esac ;;
     # Répertoire de Docker (place libre lue par df) ; MOCK_FAIL info : docker info en échec.
     info) has info && fail info; echo "${MOCK_DOCKER_ROOT:-/tmp}" ;;
     # Cache de construction : MOCK_FAIL prune-nouveau refuse --max-used-space (ancien buildx), prune refuse tout.
@@ -19,10 +24,12 @@ if [ "${1:-}" != compose ]; then
       [[ " $* " == *" --max-used-space "* ]] && has prune-nouveau && fail "--max-used-space inconnu"
       echo "Total: 0B" ;;
     buildx) has build && fail "buildx build"; echo "buildx ok" ;;
-    ps) if [[ " $* " == *terrain-continu* ]]; then [ -n "${MOCK_CONTINU:-}" ] && echo cont0001
+    # MOCK_CONTINU : travailleur terrain en marche ; un chemin = en marche tant que le fichier existe (retiré par stop).
+    ps) if [[ " $* " == *terrain-continu* ]]; then
+          case "${MOCK_CONTINU:-}" in "") ;; /*) [ -e "$MOCK_CONTINU" ] && echo cont0001 ;; *) echo cont0001 ;; esac
         elif [[ " $* " == *terrain-distant* ]]; then [ -n "${MOCK_DISTANT:-}" ] && echo dist0001
         else echo "prod0001  app-db-1  Up 3 days"; fi ;;
-    stop) : ;;
+    stop) [[ "$*" == *terrain-continu ]] && [[ ${MOCK_CONTINU:-} == /* ]] && rm -f -- "$MOCK_CONTINU"; : ;;
     # Service terrain-distant (TER-09) : journal de démarrage (MOCK_DISTANT_LOG le remplace) et état.
     logs) echo "${MOCK_DISTANT_LOG-terrain-distant : port 3002 ; sources copernicus-glo30-mondial, gedtm30-v1-2-mondial ; cache 0 / 10000000000 octets}" ;;
     exec) echo '{"ok":true,"sources":["copernicus-glo30-mondial","gedtm30-v1-2-mondial"]}' ;;

@@ -1,3 +1,4 @@
+import { ServicesPartages } from "./ServicesPartages";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -398,7 +399,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         <Link to={adresseAnalyse("cadrer")}>
           {cadre.nom || "Analyse de sites de projets"}
         </Link>
-        <Link to="/studio/console">Console</Link>
+        <Link to="/studio/console" translate="no">Console</Link>
       </header>
       <nav aria-label="Onglets de l’étude" onKeyDown={event => {
         if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -424,7 +425,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             to={adresseAnalyse(id as Onglet)}
           >
             <small>0{i}</small>
-            {label}
+            {id === "cadrer" ? <span translate="no">{label}</span> : label}
           </Link>
         ))}
       </nav>
@@ -432,6 +433,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
         <span>Brouillon de session · r{revision}</span>
       </div>
+      <ServicesPartages />
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
           globe?.catalogue

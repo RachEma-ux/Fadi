@@ -78,12 +78,12 @@ describe("lecture d'un autre projet", () => {
 });
 
 describe("requête d'un projet : contenu d'un autre projet du même compte", () => {
-  const executeur = (role: string, canExport: boolean) => {
-    const q = { from: () => q, leftJoin: () => q, where: () => q, limit: async () => [{ project: { id: "autre" }, role, canExport, canApprove: false, canPublish: false, portees: [] }] };
+  const executeur = (role: string, canExport: boolean, projet = "autre") => {
+    const q = { from: () => q, leftJoin: () => q, where: () => q, limit: async () => [{ project: { id: projet }, role, canExport, canApprove: false, canPublish: false, portees: [] }] };
     return { select: vi.fn(() => q) } as unknown as Parameters<typeof loadProjectAccess>[2];
   };
   const lire = (role: string, canExport: boolean, projet = "autre", compte = "u", usage?: "existence") =>
-    requeteDeProjet.run({ projet: "mien", compte: "u" }, () => loadProjectAccess(projet, compte, executeur(role, canExport), usage));
+    requeteDeProjet.run({ projet: "mien", compte: "u" }, () => loadProjectAccess(projet, compte, executeur(role, canExport, projet), usage));
 
   it("un lecteur sans export ne l'ouvre pas ; avec l'export, éditeur ou propriétaire, oui", async () => {
     expect(await lire("lecteur", false)).toBeNull();

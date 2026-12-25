@@ -978,7 +978,7 @@ const [synthesis] = await Promise.all([page.waitForEvent("download"), page.locat
 check("outils du projet : « Exporter la synthèse des choix Harmonie » → Harmonie_Choix_Parcours_V7.html", synthesis.suggestedFilename() === "Harmonie_Choix_Parcours_V7.html");
 
 // 6f. Archive de projet : « Sauvegarder projet JSON » puis « Importer projet JSON » → nouveau dossier « · import »
-const [archiveDl] = await Promise.all([page.waitForEvent("download"), page.locator('#parcours-project-tools a:has-text("Sauvegarder projet JSON")').click()]);
+const [archiveDl] = await Promise.all([page.waitForEvent("download"), page.locator('#parcours-project-tools button:has-text("Sauvegarder projet JSON")').click()]);
 const archivePath = await archiveDl.path();
 const archiveJson = JSON.parse(await (await import("node:fs/promises")).readFile(archivePath, "utf8"));
 check("outils du projet : « Sauvegarder projet JSON » → Parcours_V7_Escalier_B_et_mezzanine.json (archive v2 : 21 étapes, modèle typé de l'Atelier, cas de programme)", archiveDl.suggestedFilename() === "Parcours_V7_Escalier_B_et_mezzanine.json" && archiveJson.kind === "fadi-project-archive" && archiveJson.version === 2 && archiveJson.steps.length === 21 && Object.keys(archiveJson.modele?.etat?.objets ?? {}).length > 1000 && archiveJson.programmeCases.length === 1, `version ${archiveJson.version} · ${Object.keys(archiveJson.modele?.etat?.objets ?? {}).length} objets`);

@@ -49,7 +49,7 @@ import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, traiterUneExecution } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
-import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { expirerExports, lireDureeExportsTerrainHeures, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -160,6 +160,10 @@ async function principal(): Promise<void> {
     console.log(`Déposé : depot/${d.fichier.nom} (${r.taille} octets, SHA-256 ${r.empreinte}).`);
     return;
   }
+  const continu = process.argv.includes("--continu");
+  const optionsExports = continu || process.argv.includes("--exports")
+    ? { dureeHeures: lireDureeExportsTerrainHeures(process.env["GEODATA_TERRAIN_EXPORT_DUREE_HEURES"]) }
+    : null;
   // Pool réglé et surveillé (B0e) : une coupure de la base n'arrête plus le processus sur un « error » non écouté.
   const pool = surveillerPool(new Pool(optionsPoolTravailleur(process.env["DATABASE_URL"], "fadi-terrain")), "fadi-terrain");
   try {
@@ -267,9 +271,8 @@ async function principal(): Promise<void> {
       }
       return;
     }
-    if (process.argv.includes("--exports") || process.argv.includes("--continu")) {
+    if (optionsExports) {
       const pause = Number(argument("continu") ?? 30);
-      const continu = process.argv.includes("--continu");
       const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
       const battement = cheminBattement();
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
@@ -296,7 +299,7 @@ async function principal(): Promise<void> {
             console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
           }
           // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
-          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
+          while (await traiterUnExport(client, stockage(), { ...optionsExports, renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
         }),

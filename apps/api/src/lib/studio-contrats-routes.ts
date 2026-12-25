@@ -319,7 +319,8 @@ export const CONTRAT_PAQUETS_LISTER = contratRoute({
 });
 export const CONTRAT_PUBLICATIONS_LISTER = contratRoute({
   id: "studio-api-publications-lister/1", routes: ["GET /studies/:studyId/publications"], objet: "Publications de l'étude, tous statuts.",
-  entree: "Aucune.", statuts: [200], corps: "json", reponse: z.strictObject({ publications: z.array(publication) }),
+  entree: "Aucune : toute l'étude. `limite` (1 à 100) et `avant` (identifiant de publication) : une page, avec `suite` et `total` ; 400 `invalid_input`, 404 si `avant` n'est pas de l'étude.",
+  statuts: [200], corps: "json", reponse: z.strictObject({ publications: z.array(publication), suite: ident.nullable().optional(), total: z.number().int().optional() }),
 });
 export const CONTRAT_PUBLICATION_CREER = contratRoute({
   id: "studio-api-publication-creer/1", routes: ["POST /studies/:studyId/variants/:variantId/publications"], objet: "Nouvelle publication `travail` (rejeu par `requestId`).",

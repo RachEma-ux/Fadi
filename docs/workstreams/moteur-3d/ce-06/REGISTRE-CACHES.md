@@ -39,10 +39,10 @@ La table indexe les `Map` et `WeakMap` déclarés au niveau module dont l’iden
 | `packages/atelier-model/src/raccords.ts` | `cacheCroisements` | Croisements de murs par identité de la collection `etat.objets`, puis niveau. Une collection remplacée a une entrée distincte. |
 | `packages/planche-model/src/outils/selection.ts` | `caches` | Arêtes et faces en coordonnées monde par identité du `Modele`. Un nouvel objet modèle est recalculé. |
 | `packages/planche-model/src/outils/texte-3d.ts` | `cache` | Faces locales par tuple texte, hauteur, plein et extrusion sérialisé en JSON. Le placement du texte est calculé à part. Le cache entier est vidé si sa taille dépasse 32 avant insertion. |
-| `packages/planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. |
+| `packages/planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. Seul un caractère de la police intégrée est gardé : le cache ne dépasse pas la taille de cet alphabet. |
 | `packages/sandbox-planche-model/src/outils/selection.ts` | `caches` | Arêtes et faces en coordonnées monde par identité du `Modele`, puis état des travaux. Un nouvel objet modèle, ou un état absent des entrées, est recalculé. |
 | `packages/sandbox-planche-model/src/outils/texte-3d.ts` | `cache` | Faces locales par tuple texte, hauteur, plein et extrusion sérialisé en JSON. Le placement du texte est calculé à part. Le cache entier est vidé si sa taille dépasse 32 avant insertion. |
-| `packages/sandbox-planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. |
+| `packages/sandbox-planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. Seul un caractère de la police intégrée est gardé : le cache ne dépasse pas la taille de cet alphabet. |
 
 ## 4. Autres mécanismes de cache et artefacts
 
@@ -69,3 +69,33 @@ La table indexe les `Map` et `WeakMap` déclarés au niveau module dont l’iden
 | **Durable · Fichiers du pilote S3** | Pour les espaces déclarés par le pilote, la clé physique combine espace et empreinte du contenu. PostgreSQL conserve la référence, la taille et l’empreinte. Les exports et dérivés terrain restent sur `StockageTerrain` avec `FADI_STOCKAGE=s3`. | Les règles du compartiment et la restauration PostgreSQL/S3 relèvent de leur qualification. Les options éventuelles par famille sont dans B6e. [Pilote objet](../../../../apps/api/src/lib/stockage-objet/index.ts) · [Protection des objets](../../../sauvegarde-pitr.md#6-fichiers-dans-le-stockage-objet-bd-91-d-bd-8) · [Fiche B6e](B6E-ARTEFACTS-OBJET.md) |
 
 **TER-D22.** Le journal terrain entérine le quota de 10 Go par défaut pour `cache-distant/`, à l’intérieur du quota du volume terrain de 30 Go en préproduction. `QUOTA_CACHE_DEFAUT` vaut 10 Go décimaux. Le service borne le quota effectif par la place restante du volume après les autres fichiers. Le réglage du service est `GEODATA_TERRAIN_CACHE_QUOTA_GO`. Le réglage réellement déployé et les performances de restauration restent non évalués ici. [Décisions TER-D22 à TER-D28](../../geodata/terrain/DECISIONS.md#décisions-de-ter-09-fond-mondial-à-la-demande-soumises-le-3-novembre-2026-acceptées-le-4-novembre-2026) · [Défaut et éviction](../../../../apps/api/src/lib/geodata/terrain/distant.ts) · [Configuration du service](../../../../apps/api/src/db/geodata-terrain.ts)
+
+## Taux de réutilisation et coût des invalidations (25 décembre 2026)
+
+Mesure locale, non qualifiante : conteneur de 4 processeurs, Node 22, code de `a0ea9bf72`. Les taux dépendent des gestes ;
+ils valent pour ceux qui sont décrits ici, pas pour l'usage réel de l'application, qui n'est pas relevé.
+
+**Projections 3D de Studio.** Exemple P.118, six niveaux, 128 à 333 objets par niveau. Chaque geste part du même document ;
+le maillage obtenu par le cache est comparé au maillage complet, et il est identique dans les 301 essais.
+
+| Geste | Essais | Morceaux repris, médiane [minimum] | Avec le cache, médiane / p95 | Tout refaire, médiane / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Changer la hauteur d'un mur | 148 | 99,3 % [95,1 %] | 2,2 / 3,2 ms | 10,1 / 14,6 ms |
+| Changer la hauteur d'une baie | 135 | 99,2 % [98,4 %] | 2,2 / 3,9 ms | 10,1 / 14,1 ms |
+| Renommer un calque | 18 | 0 % | 10,4 / 14,6 ms | 10,6 / 16,4 ms |
+
+Un calque modifié, même seulement renommé, fait tout refaire : c'est la règle de `projectionsAInvalider`. Son coût reste
+sous 17 ms sur cet exemple ; elle n'est pas changée.
+
+**Tuiles terrain du serveur (`cacheTuiles`).** 60 tuiles d'altitude au zoom 13, dalles synthétiques des essais, blocs déjà sur
+le disque sauf au premier passage.
+
+| Passage | Médiane / p95 par tuile |
+| --- | ---: |
+| Première lecture | 25,4 / 30,1 ms |
+| Tuiles déjà rendues | moins de 0,01 ms |
+| Après une publication (caches vidés, blocs gardés sur le disque) | 16,8 / 29,9 ms |
+
+Une publication vide les tuiles de toutes les versions. Revoir une carte de 60 tuiles coûte alors environ une seconde de
+calcul au serveur, une seule fois. Non évalué : la part de tuiles réutilisées en usage réel, une source réelle et le serveur
+de préproduction.

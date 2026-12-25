@@ -78,3 +78,22 @@ Trois défauts de `traiterUnExport`, hors de la PR de robustesse (#751) :
 ## 6. Suites proposées (hors CE-00, à décider)
 
 Les deux arrêts sur coupure de la base et l'absence de compteur d'essais des exports sont des défauts de robustesse, pas des choix de contrat. Ils relèvent d'une correction ciblée (écouteur d'erreur sur les connexions prises, réglages du pool du travailleur, compteur d'essais des exports, politique de redémarrage du travailleur) à confier par le coordinateur, et non du contrat B1.
+
+## Mémoire des calculs à part (25 décembre 2026, conteneur local, 4 processeurs)
+
+Mesure locale, non qualifiante : programmes lancés seuls, sans trafic. Mémoire résidente relevée toutes les 0,05 à 0,5 s,
+chaque scénario une fois.
+
+| Travail | Mémoire au plus |
+| --- | ---: |
+| Import de toutes les fiches GeoData (`--fiche toutes --livraison`, base neuve, 42 s) | 321 Mo |
+| Un métré, Planche réelle de 3,4 Mo | 200 Mo |
+| Un contenu de projet lu avec sa copie, même Planche | 205 Mo |
+| Une lecture IFC de 1,3 Mo | 315 Mo |
+| Deux places ensemble : métré et contenu, ou deux contenus | 411 Mo |
+| Une lecture IFC, avec deux lecteurs de contenus restés ouverts | 765 Mo |
+
+- Un lecteur de contenus reste ouvert 60 s après sa dernière lecture et garde environ 200 Mo ; il ne compte pas dans les
+  deux places de calcul.
+- Les lecteurs s'arrêtent d'eux-mêmes au-delà de 1 536 Mo ensemble. L'import des fiches n'entre pas dans cette surveillance.
+- Non évalué : la mémoire de l'API elle-même sous charge, un fichier à la taille limite, et le serveur de préproduction.

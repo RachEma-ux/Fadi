@@ -928,6 +928,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-hors-ligne node apps/web/e2e/studio-hors-ligne.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la place du navigateur pleine — ce qui se relit est retiré, message qui dit ce qui l'occupe, rien de non envoyé effacé, FR et EN (apps/web/e2e/place-navigateur.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/place-navigateur node apps/web/e2e/place-navigateur.mjs 2>&1 | tee -a e2e.log
       - name: Recette du corpus S6 — étude à variantes et révisions créée par l'API, têtes, dossier et contrôles conformes à l'oracle (apps/web/e2e/studio-corpus-s6.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |

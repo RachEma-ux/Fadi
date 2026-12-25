@@ -581,3 +581,18 @@ export const MComparaison = {
     classement_indisponible: "Sensibilité non évaluée. Un classement est indisponible."
   }
 } as const;
+
+/**
+ * STU-169 (§5.8) : qui fait quoi derrière l'étude. Faits du produit seulement : `independance.test.ts` interdit au module
+ * son propre moteur 3D, `colorgram-etude` et `contextes-geodata` lisent des versions publiées par GeoData.
+ */
+export const MESSAGES_SERVICES = {
+  titre: "3D + Compute · GDE partagé",
+  resume: "Trois services communs à Fadi",
+  moteur3d: "Moteur 3D",
+  moteur3dTexte: "Dessine les vues en volume. Il montre les données de l’étude et ne calcule aucun résultat d’analyse.",
+  compute: "Moteur de calcul",
+  computeTexte: "Fait les calculs longs à part, pour que l’écran reste utilisable. Un calcul refusé ou interrompu reste «\u00a0non évalué\u00a0».",
+  gde: "Diagrammes GeoData (GDE)",
+  gdeTexte: "Fabriqués et publiés une seule fois dans GeoData, avec leurs sources. Studio 05 montre la version publiée et ne la refait pas.",
+} as const;

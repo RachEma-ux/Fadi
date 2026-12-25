@@ -15,7 +15,7 @@ export interface LectureRelevee {
 }
 
 /** Fonctions qui ouvrent un projet, ou en lisent le contenu entier, et la place de l'argument qui le désigne. */
-const LECTEURS: Readonly<Record<string, number>> = { loadProjectAccess: 0, loadOwnedProject: 0, chargerModele: 1, exportProjectArchive: 1, publicationAvecModele: 1, versionDe: 0, publicationDe: 0 };
+const LECTEURS: Readonly<Record<string, number>> = { loadProjectAccess: 0, loadProjectAccessMany: 0, loadOwnedProject: 0, chargerModele: 1, exportProjectArchive: 1, preparerArchiveProjet: 1, publicationAvecModele: 1, versionDe: 0, publicationDe: 0 };
 /** Projet de l'adresse, ou déjà ouvert par la route ; un paramètre reçu est jugé là où il est passé. */
 const DU_PROJET = /^(projectId|scope\.projectId|s\.projectId|dossier|(project|access)(\.id)?|projectIdOf\(req\.params\)|projet\(req\)|param\(req, "projectId"\)|String\(req\.params\["projectId"\] \?\? ""\))$/;
 const NOM_EN_BASE = /\bprojects\.name\b|\bprojectsTable\.name\b|\bpr?\.name\b(?= AS)|\bname FROM projects\b/;

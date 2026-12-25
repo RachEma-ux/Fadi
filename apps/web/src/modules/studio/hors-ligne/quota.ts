@@ -47,13 +47,7 @@ export function lireContrats(v: unknown): ContratsFileLocale | null {
   return { build: c.build as string | null, commandes: c.commandes, document: c.document, manifeste: c.manifeste };
 }
 
-/** Le dépassement de quota du stockage, éventuellement enveloppé (Dexie `inner`, `cause`). */
-export function estErreurQuota(e: unknown, profondeur = 0): boolean {
-  if (!e || typeof e !== "object" || profondeur > 4) return false;
-  const x = e as { name?: unknown; code?: unknown; inner?: unknown; cause?: unknown };
-  if (x.name === "QuotaExceededError" || x.code === 22) return true;
-  return estErreurQuota(x.inner, profondeur + 1) || estErreurQuota(x.cause, profondeur + 1);
-}
+export { estErreurQuota } from "../../../lib/place-locale";
 
 export interface EntreeEvincable { readonly cle: string; readonly luA: string }
 

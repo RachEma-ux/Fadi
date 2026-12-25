@@ -9,9 +9,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { etatPublication } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, studioPackageFileUrl, type StudioPublication, type StudioPublicationTransition, type StudioVariantSummary } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import {
   COMMENTAIRE_REQUIS, corpsTransition, court, empreinteCourte, LIBELLE_ACTION, LIBELLE_DIFFUSION, LIBELLE_EVENEMENT, LIBELLE_TRAVAIL,
   libelleActualite, libelleAutorite, libelleEcart, messageRefus, ORDRE_ACTIONS,
@@ -33,6 +33,8 @@ export interface PanneauPublicationsProps {
   canWrite: boolean;
 }
 
+/** Dossiers lus à la fois : au-delà, « Afficher plus ». Choix d'affichage de Fadi. */
+const PUBLICATIONS_PAR_PAGE = 50;
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const date = (iso: string | null) => { if (!iso) return "—"; const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }); };
 const ko = (n: number) => `${Math.max(1, Math.round(n / 1024))} Kio`;
@@ -43,9 +45,18 @@ const LIBELLE_EXECUTION: Readonly<Record<string, string>> = { "en-attente": "en 
 export function PanneauPublications({ projectId, studyId, variants, canWrite }: PanneauPublicationsProps) {
   const cle = ["studio-publications", projectId, studyId];
   const client = useQueryClient();
-  const liste = useQuery({ queryKey: cle, queryFn: () => api.studioPublications(projectId, studyId), retry: (n, e) => !refused(e) && n < 1 });
+  const liste = useInfiniteQuery({
+    queryKey: [...cle, "pages"],
+    queryFn: ({ pageParam }) => api.studioPublicationsPage(projectId, studyId, PUBLICATIONS_PAR_PAGE, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (derniere) => derniere.suite ?? undefined,
+    retry: (n, e) => !refused(e) && n < 1,
+  });
+  // Une publication préparée pendant la lecture décale les pages : la même n'est montrée qu'une fois.
+  const publications = [...new Map((liste.data?.pages ?? []).flatMap((x) => x.publications).map((p) => [p.id, p])).values()];
+  const total = liste.data?.pages.at(-1)?.total ?? publications.length;
   const relire = () => client.invalidateQueries({ queryKey: cle });
-  const nommer = useNomsRevisions(projectId, studyId, [...variants.map((v) => v.id), ...(liste.data?.publications ?? []).flatMap((p) => [p.variantId, ...(p.manifest?.sources ?? []).map((s) => s.variantId)])]);
+  const nommer = useNomsRevisions(projectId, studyId, [...variants.map((v) => v.id), ...publications.flatMap((p) => [p.variantId, ...(p.manifest?.sources ?? []).map((s) => s.variantId)])]);
   return (
     <NomsRevisions.Provider value={nommer}>
     <section className="studio-publications" aria-labelledby="studio-publications-titre" data-studio-publications>
@@ -53,13 +64,20 @@ export function PanneauPublications({ projectId, studyId, variants, canWrite }: 
       <p className="studio-publications-sub">Une publication porte sur une révision précise d’une variante, figée dans un manifeste. Propriétaire et éditeurs soumettent ; le propriétaire et les approbateurs désignés approuvent ou refusent ; le propriétaire et les diffuseurs désignés diffusent et retirent ; un lecteur consulte. Le journal dit au titre de quoi chaque étape a été permise. Une publication approuvée se diffuse tant que son manifeste n’a pas changé. Rien n’est supprimé : retrait et remplacement sont journalisés.</p>
       {canWrite && variants.length > 0 && <PreparerPublication projectId={projectId} studyId={studyId} variants={variants.filter((v) => !v.archived)} surCree={relire} />}
       {liste.isPending && <p role="status">Chargement des publications…</p>}
-      {liste.isError && <p role="alert">Publications indisponibles. <button type="button" onClick={() => void liste.refetch()}>Réessayer</button></p>}
-      {liste.data && liste.data.publications.length === 0 && <p data-studio-publications-vide>Aucune publication pour cette étude.</p>}
-      <PanneauDelegations projectId={projectId} studyId={studyId} variants={variants} publications={liste.data?.publications ?? []} />
-      {liste.data && liste.data.publications.length > 0 && (
+      {liste.isError && !liste.data && <p role="alert">Publications indisponibles. <button type="button" onClick={() => void liste.refetch()}>Réessayer</button></p>}
+      {liste.data && publications.length === 0 && <p data-studio-publications-vide>Aucune publication pour cette étude.</p>}
+      <PanneauDelegations projectId={projectId} studyId={studyId} variants={variants} />
+      {publications.length > 0 && (
         <ul className="studio-publications-liste">
-          {liste.data.publications.map((p) => <CartePublication key={p.id} projectId={projectId} studyId={studyId} publication={p} surChange={relire} />)}
+          {publications.map((p) => <CartePublication key={p.id} projectId={projectId} studyId={studyId} publication={p} surChange={relire} />)}
         </ul>
+      )}
+      {publications.length > 0 && (liste.hasNextPage || (liste.data?.pages.length ?? 0) > 1) && (
+        <div className="studio-publications-suite" data-studio-publications-suite>
+          <span role="status">{`${publications.length.toLocaleString(NOMBRES)} publications affichées sur ${total.toLocaleString(NOMBRES)}`}</span>
+          {liste.hasNextPage && <button type="button" disabled={liste.isFetchingNextPage} onClick={() => void liste.fetchNextPage()}>{liste.isFetchingNextPage ? "Chargement…" : "Afficher plus"}</button>}
+          {liste.isFetchNextPageError && <span role="alert">La suite n’a pas pu être lue. Réessayez.</span>}
+        </div>
       )}
     </section>
     </NomsRevisions.Provider>

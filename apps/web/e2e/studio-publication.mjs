@@ -218,6 +218,13 @@ await draw('l3', 8);
 check('actualité : périmée après une nouvelle révision', (await owner('GET', `${pubs}/${id4}`)).body?.freshness === 'perimee');
 const all = await reader('GET', pubs);
 check('lecteur : liste de l\'étude (4 publications, sans transition permise)', all.status === 200 && all.body.publications.length === 4 && all.body.publications.every((p) => p.allowed.length === 0), short(all.body));
+// F8-026 : la même liste lue par pages, sans trou ni doublon.
+const page1 = await reader('GET', `${pubs}?limite=3`);
+const page2 = await reader('GET', `${pubs}?limite=3&avant=${page1.body?.suite}`);
+check('liste par pages : 3 puis 1, dans le même ordre, avec le total et la fin annoncée', page1.body?.total === 4 && page2.body?.total === 4 && page2.body?.suite === null
+  && JSON.stringify([...page1.body.publications, ...page2.body.publications].map((p) => p.id)) === JSON.stringify(all.body.publications.map((p) => p.id)), short([page1.body, page2.body]));
+check('liste par pages : limite hors bornes refusée (400), repère inconnu introuvable (404)', (await reader('GET', `${pubs}?limite=0`)).status === 400 && (await reader('GET', `${pubs}?limite=101`)).status === 400
+  && (await reader('GET', `${pubs}?limite=3&avant=inconnu`)).status === 404);
 const single4 = (await reader('GET', `${pubs}/${id4}`)).body;
 check('lecture d\'un dossier : documents régénérés et comparés (contrôle exact)', single4?.documentsCheck === 'verifiee' || (single4?.freshness === 'perimee' && single4?.drift?.some((e) => e.type === 'source')), short([single4?.documentsCheck, single4?.freshness]));
 const single3 = (await reader('GET', `${pubs}/${id3}`)).body;

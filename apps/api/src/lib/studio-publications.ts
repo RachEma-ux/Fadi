@@ -32,7 +32,7 @@
  * diffusion), un dessin sans modèle 3D — SVG, DXF et feuille PDF, sans IFC ni variante coordonnée. Le manifeste porte
  * `contenu` (absent pour un dossier complet : empreintes historiques inchangées), le paquet aussi.
  */
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   composerFeuilleStudio, exportStudioDxf, exportStudioIfc, exportStudioSvg, STUDIO_PRESENTATIONS_PIECE, STUDIO_REGLES_METRE, studioSheetPdf, validateStudioDocument,
@@ -493,10 +493,36 @@ export async function projectHasIssuedStudioPublications(q: Querier, projectId: 
   return row !== undefined;
 }
 
-/** Publications d'une étude (tous statuts), plus récentes d'abord ; droit `read`. */
-export async function listStudyPublications(projectId: string, studyId: string, actorId: string): Promise<{ publications: StudioPublicationView[] }> {
+/** Page de publications : `limite` dossiers au plus, plus anciens que `avant` (identifiant de publication). */
+export const studioPublicationsPageSchema = z.strictObject({
+  limite: z.string().regex(/^[1-9]\d?$|^100$/).transform(Number),
+  avant: z.string().min(1).max(100).optional(),
+});
+export type StudioPublicationsPage = z.output<typeof studioPublicationsPageSchema>;
+
+/**
+ * Publications d'une étude (tous statuts), plus récentes d'abord ; droit `read`. Avec `page`, une page seulement :
+ * `suite` est l'identifiant à passer en `avant` pour la suivante (null à la fin) et `total` compte toute l'étude.
+ */
+export async function listStudyPublications(projectId: string, studyId: string, actorId: string, page?: StudioPublicationsPage): Promise<{ publications: StudioPublicationView[]; suite?: string | null; total?: number }> {
   const access = assertAccess(await loadProjectAccess(projectId, actorId), actorId, "read");
   const study = await studyOf(db, projectId, studyId);
+  if (page) {
+    const etude = and(eq(studioPublications.projectId, projectId), eq(studioPublications.studyId, study.id));
+    const [compte] = await db.select({ total: count() }).from(studioPublications).where(etude);
+    if (page.avant) {
+      const [borne] = await db.select({ id: studioPublications.id }).from(studioPublications).where(and(etude, eq(studioPublications.id, page.avant))).limit(1);
+      if (!borne) return notFound();
+    }
+    // Comparaison faite par la base : une date passée par JavaScript perd ses microsecondes et sauterait des dossiers.
+    const plusAnciennes = page.avant
+      ? sql`(${studioPublications.createdAt}, ${studioPublications.id}) < (SELECT b.created_at, b.id FROM studio_publications b WHERE b.id = ${page.avant})`
+      : undefined;
+    const lues = await db.select().from(studioPublications).where(and(etude, plusAnciennes))
+      .orderBy(desc(studioPublications.createdAt), desc(studioPublications.id)).limit(page.limite + 1);
+    const rendues = lues.slice(0, page.limite);
+    return { publications: await views(db, access, actorId, rendues), suite: lues.length > page.limite ? rendues.at(-1)!.id : null, total: compte?.total ?? 0 };
+  }
   const rows = await db.select().from(studioPublications).where(and(eq(studioPublications.projectId, projectId), eq(studioPublications.studyId, study.id)))
     .orderBy(desc(studioPublications.createdAt), desc(studioPublications.id));
   return { publications: await views(db, access, actorId, rows) };

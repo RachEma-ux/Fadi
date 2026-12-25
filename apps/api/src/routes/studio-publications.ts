@@ -21,7 +21,7 @@ import { StudioRequestError } from "../lib/studio-commands.js";
 import { clientIp } from "../lib/audit.js";
 import {
   controleApprobationStudio, createStudioPublication, listProjectStudioPackages, listStudyPublications, readStudioPackageFile, readStudioPublication,
-  STUDIO_PUBLICATION_ACTIONS, studioPublicationCreateSchema, studioPublicationTransitionSchema, transitionStudioPublication,
+  STUDIO_PUBLICATION_ACTIONS, studioPublicationCreateSchema, studioPublicationsPageSchema, studioPublicationTransitionSchema, transitionStudioPublication,
   verifierPaquet, type StudioPublicationTransition,
 } from "../lib/studio-publications.js";
 import { createStudioDelegation, listStudioDelegations, revokeStudioDelegation, studioDelegationCreateSchema, studioDelegationRevokeSchema } from "../lib/studio-delegations.js";
@@ -48,7 +48,10 @@ studioPublicationsRouter.get("/publications", avecContrat(CONTRAT_PAQUETS_LISTER
 }));
 studioPublicationsRouter.get("/studies/:studyId/publications", avecContrat(CONTRAT_PUBLICATIONS_LISTER), endpoint(async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(await listStudyPublications(param(req, "projectId"), param(req, "studyId"), req.user!.id));
+  // Sans paramètre : toute l'étude (approbation, observations, session). Avec `limite` : une page, pour la liste affichée.
+  const page = Object.keys(req.query).length ? studioPublicationsPageSchema.safeParse(req.query) : null;
+  if (page && !page.success) { res.status(400).json({ error: "invalid_input", details: page.error.flatten() }); return; }
+  res.json(await listStudyPublications(param(req, "projectId"), param(req, "studyId"), req.user!.id, page?.data));
 }));
 studioPublicationsRouter.post("/studies/:studyId/variants/:variantId/publications", avecContrat(CONTRAT_PUBLICATION_CREER), endpoint(async (req, res) => {
   const parsed = studioPublicationCreateSchema.safeParse(req.body ?? {});

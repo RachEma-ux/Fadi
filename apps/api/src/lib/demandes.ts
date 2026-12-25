@@ -3,7 +3,7 @@
  * `demandes-regles.ts`. Audience E1 (`equipe` | `projet`) filtrée par le serveur sur toute lecture ; le répondant doit
  * lire la demande ; question et réponses ne sont jamais réécrites (journal `collab_demande_events`, ajout seulement).
  */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
 import { collabDemandeEvents, collabDemandes, users, type ComRef, type CommentAudience } from "../db/schema.js";
@@ -146,6 +146,33 @@ export async function lireDemandes(projectId: string, userId: string, role: Proj
       v.journal = ev.map(({ e, email }) => ({ id: e.id, action: e.action, acteur: email, body: e.body, de: e.fromUser ? m2.get(e.fromUser) ?? null : null, vers: e.toUser ? m2.get(e.toUser) ?? null : null, at: e.at.toISOString() }));
     }
     out.push(v);
+  }
+  return out;
+}
+
+export type DemandeDeBoite = Pick<typeof collabDemandes.$inferSelect, "id" | "question" | "statut" | "echeance" | "updatedAt" | "requesterId" | "responderId"> & { de: string; a: string };
+
+/**
+ * Demandes de la boîte d'un compte dans tous ses projets, en une lecture (CPT-274) : par projet, les 200 dernières demandes
+ * lisibles (même audience et même borne que `lireDemandes`), dont celles qui l'attendent ou lui répondent.
+ */
+export async function demandesDeBoite(acces: readonly Pick<AccessibleProject, "id" | "role">[], userId: string): Promise<Map<string, DemandeDeBoite[]>> {
+  const out = new Map<string, DemandeDeBoite[]>();
+  if (!acces.length) return out;
+  const ids = sql.param(acces.map((a) => a.id)), equipe = sql.param(acces.map((a) => seesTeam(a.role)));
+  const recentes = sql`(SELECT x.id FROM unnest(${ids}::text[], ${equipe}::boolean[]) AS p(id, equipe)
+    CROSS JOIN LATERAL (SELECT d.id, d.statut, d.requester_id, d.responder_id FROM collab_demandes d
+      WHERE d.project_id = p.id AND (p.equipe OR d.audience = 'projet') ORDER BY d.created_at DESC LIMIT 200) x
+    WHERE (x.statut = 'ouverte' AND x.responder_id = ${userId}) OR (x.statut = 'repondue' AND x.requester_id = ${userId}))`;
+  const rows = await db.select().from(collabDemandes).where(sql`${collabDemandes.id} IN ${recentes}`).orderBy(desc(collabDemandes.createdAt));
+  const mails = await emails(rows.flatMap((r) => [r.requesterId, r.responderId]));
+  for (const r of rows) {
+    const d: DemandeDeBoite = {
+      id: r.id, question: r.question, statut: r.statut, echeance: r.echeance, updatedAt: r.updatedAt, requesterId: r.requesterId, responderId: r.responderId,
+      de: mails.get(r.requesterId) ?? "?", a: mails.get(r.responderId) ?? "?",
+    };
+    const vues = out.get(r.projectId);
+    if (vues) vues.push(d); else out.set(r.projectId, [d]);
   }
   return out;
 }

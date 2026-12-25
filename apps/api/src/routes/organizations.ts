@@ -52,7 +52,7 @@ import { audit, clientIp } from "../lib/audit.js";
 import { formatDate, mailLocale, PUBLIC_PATHS, publicLink, sendAccountMail } from "../lib/account.js";
 import { newId } from "../lib/ids.js";
 import { invitationView } from "../lib/invitations.js";
-import { loadProjectAccess } from "../lib/owned-project.js";
+import { loadProjectAccess, loadProjectAccessMany } from "../lib/owned-project.js";
 import {
   createOrRenewOrganizationInvitation, ensurePersonForUser, loadOrganizationAccess, lockActiveAdmins, type OrganizationAccess,
 } from "../lib/organizations.js";
@@ -105,10 +105,7 @@ function membershipSelf(m: typeof organizationMemberships.$inferSelect | null) {
 /** Noms des projets que le lecteur peut ouvrir ; les autres restent masqués (concept partie 5, vues transversales). */
 async function visibleProjectNames(userId: string, ids: readonly string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
-  for (const id of new Set(ids)) {
-    const access = await loadProjectAccess(id, userId);
-    if (access) names.set(id, `${access.code} — ${access.name}`);
-  }
+  for (const [id, access] of await loadProjectAccessMany(ids, userId)) names.set(id, `${access.code} — ${access.name}`);
   return names;
 }
 

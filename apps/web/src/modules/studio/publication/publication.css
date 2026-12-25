@@ -19,3 +19,4 @@
 .studio-publication-ecarts { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 0.9rem; }
 .studio-publication-coordonnees { display: grid; gap: 4px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px; padding: 6px 10px; min-width: 0; }
 .studio-publication-coordonnees label { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.studio-publications-suite { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }

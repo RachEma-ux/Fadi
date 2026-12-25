@@ -1513,6 +1513,9 @@ export const api = {
   studioStudiesOfStep: (p: string, step: number) => request<{ studies: { id: string; name: string }[] }>(`/projects/${encodeURIComponent(p)}/studio/steps/${step}/studies`),
   /** Publications d'une étude (tous statuts, plus récentes d'abord). */
   studioPublications: (p: string, s: string) => request<{ publications: StudioPublication[] }>(`${studioStudyPath(p, s)}/publications`),
+  /** Une page de publications, plus récentes d'abord ; `suite` se repasse en `avant` (null : fin de la liste). */
+  studioPublicationsPage: (p: string, s: string, limite: number, avant?: string) =>
+    request<{ publications: StudioPublication[]; suite: string | null; total: number }>(`${studioStudyPath(p, s)}/publications?limite=${limite}${avant ? `&avant=${encodeURIComponent(avant)}` : ""}`),
   /** Détail d'une publication avec son journal. */
   studioPublication: (p: string, s: string, id: string) => request<StudioPublication>(studioPublicationPath(p, s, id)),
   /** Nouvelle publication `travail` d'une révision (tête par défaut) ; `requestId` : renvoi sans doublon. */
@@ -1713,7 +1716,46 @@ export const api = {
   /** « Actualiser les propositions » : révision +1 sur les données courantes, choix conservés pour réexamen. */
   generateHarmonie: (projectId: string, stepNumber: number) => request<ParcoursStep>(`/projects/${projectId}/steps/${stepNumber}/harmonie/generate`, { method: "POST" }),
   /** « Sauvegarder projet JSON » (`Parcours_V7_<nom>.json`). */
-  projectArchiveUrl: (projectId: string) => `/projects/${projectId}/archive`,
+  getProjectArchive: async (projectId: string, avancement: (pourcent: number | null) => void = () => undefined): Promise<{ blob: Blob; nom: string }> => {
+    const res = await fetch(`/projects/${encodeURIComponent(projectId)}/archive`, { credentials: "include", cache: "no-store" });
+    if (!res.ok || !res.body) {
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      throw new ApiError(res.status, `http_${res.status}`, body?.message ?? null, body);
+    }
+    const m = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "");
+    // Longueur annoncée ; un relais qui compresse la retire ou annonce la sienne : aucun pourcentage alors.
+    const total = res.headers.get("content-encoding") ? 0 : Number(res.headers.get("content-length") ?? 0);
+    const lecteur = res.body.getReader();
+    // Rangée par blocs de 4 Mo hors de la mémoire de la page : un téléphone n'a jamais l'archive entière dans son script.
+    const blocs: Blob[] = [];
+    let morceaux: Uint8Array<ArrayBuffer>[] = [], enAttente = 0, recu = 0, coupee = false;
+    const appareil = () => new ApiError(res.status, "archive_appareil", "Cet appareil n’a pas assez de mémoire libre pour garder l’archive : aucun fichier n’a été enregistré. Fermez d’autres pages, ou lancez la sauvegarde depuis un ordinateur.", null);
+    const ranger = () => {
+      try { blocs.push(new Blob(morceaux)); } catch { throw appareil(); }
+      morceaux = [];
+      enAttente = 0;
+    };
+    for (;;) {
+      const lu = await lecteur.read().catch(() => null);
+      // Le serveur écrit l'archive au fur et à mesure : une réponse 200 peut encore être coupée.
+      if (!lu) { coupee = true; break; }
+      if (lu.done) break;
+      morceaux.push(lu.value);
+      enAttente += lu.value.byteLength;
+      recu += lu.value.byteLength;
+      if (enAttente >= 4 * 1024 * 1024) ranger();
+      avancement(total > 0 ? Math.min(100, Math.floor((100 * recu) / total)) : null);
+    }
+    const incomplete = () => new ApiError(res.status, "archive_incomplete", "L’archive est arrivée incomplète : aucun fichier n’a été enregistré. Relancez la sauvegarde.", null);
+    if (coupee) throw incomplete();
+    ranger();
+    const blob = new Blob(blocs, { type: "application/json" });
+    // Un navigateur à court de place rend un Blob illisible au lieu de refuser.
+    const fin = await blob.slice(-2).text().catch(() => { throw appareil(); });
+    // L'accolade qui ferme le fichier, seule en début de ligne, est sa marque de fin, même si un relais a masqué la coupure.
+    if (fin !== "\n}") throw incomplete();
+    return { blob, nom: m?.[1] ?? "projet.json" };
+  },
   /** « Importer projet JSON » : archive Fadi ou export du logiciel existant (Parcours V6 / V7, base V5) → nouveaux projets. */
   importProjectArchive: async (file: File): Promise<ImportedProjects> => {
     const res = await fetch("/projects/import", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: file });

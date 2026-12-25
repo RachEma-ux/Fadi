@@ -23,6 +23,13 @@ import { EMPTY_PARCOURS_STEP_CONTENT } from "./parcours.js";
 import { PROGRAMME_MODES, type ProgrammeMode } from "./programme.js";
 
 export const PROJECT_ARCHIVE_KIND = "fadi-project-archive";
+
+/** Motif de refus d'un fichier qui n'est pas du JSON : une archive Fadi reconnaissable a été coupée ou abîmée. */
+export function motifFichierIllisible(texte: string): string {
+  return /^\uFEFF?\s*\{\s*"kind"\s*:\s*"fadi-project-archive"/.test(texte.slice(0, 200))
+    ? "Cette archive de projet est incomplète ou abîmée : rien n'a été importé. Sauvegardez de nouveau le projet d'origine, puis importez le nouveau fichier."
+    : "Format attendu : export Parcours V6 / V7 ou base projets V5.";
+}
 export const PROJECT_ARCHIVE_VERSION = 2;
 /** Versions relues : 1 (magasin du moteur V14, modèle importé à sens unique) et 2 (modèle typé). */
 export const PROJECT_ARCHIVE_VERSIONS_LUES = [1, 2] as const;
