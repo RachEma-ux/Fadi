@@ -80,7 +80,7 @@ export const partager = (projet: string, c: APartager, compte: string) => apiReq
 export const retirerPartage = (projet: string, c: APartager, compte: string) => apiRequest<void>(`${partage(projet, compte)}?${demande(c)}`, { method: "DELETE" });
 
 export interface JeuPartage {
-  readonly nom: string; readonly coteM: number; readonly privees: number; readonly fragment: string | null;
+  readonly nom: string; /** Nul : jeu borné par une zone, dont rien n'est transmis. */ readonly coteM: number | null; readonly privees: number; readonly fragment: string | null;
   readonly couches: readonly { readonly titre: string; readonly plafond: number; readonly filtre: { readonly propriete: string; readonly valeurs: readonly string[]; readonly nombre: number } | null }[];
 }
 export interface CollectionPartagee { readonly nom: string; readonly cartes: readonly { readonly id: string; readonly nom: string }[]; readonly autres: number }

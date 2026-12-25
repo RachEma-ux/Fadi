@@ -19,12 +19,16 @@ describe("jeu de contexte lu par un membre", () => {
       couche("osm-emprise-voirie", { ...osm, filtre: { propriete: "highway", valeurs: ["primary", "residential"] } }),
       couche("osm-emprise-voirie", { ...osm, filtre: { propriete: "name", valeurs: ["Rue des Témoins"] } }),
       couche("osm-emprise-voirie", { ...osm, filtre: { propriete: "highway", valeurs: ["Rue des Témoins"] } }),
+      couche("osm-emprise-voirie", { ...osm, filtre: { propriete: "highway", valeurs: ["primary", "rue_du_puits"] } }),
+      couche("osm-emprise-bati", { version: "osm-emprise-bati-lecture", filtre: { propriete: "building", valeurs: ["yes", "house"] } }),
+      couche("osm-emprise-bati", { version: "osm-emprise-bati-lecture", filtre: { propriete: "building", valeurs: ["ferme_des_temoins"] } }),
     ], [publique("a")]);
     expect(j.couches.map((c) => c.filtre)).toEqual([
       { propriete: "nom", valeurs: [], nombre: 2 }, { propriete: "highway", valeurs: ["primary", "residential"], nombre: 2 },
       { propriete: "name", valeurs: [], nombre: 1 }, { propriete: "highway", valeurs: [], nombre: 1 },
+      { propriete: "highway", valeurs: [], nombre: 2 }, { propriete: "building", valeurs: [], nombre: 2 }, { propriete: "building", valeurs: [], nombre: 1 },
     ]);
-    expect(JSON.stringify(j)).not.toContain("Témoins");
+    expect(JSON.stringify(j)).not.toMatch(/Témoins|puits|temoins/);
   });
   it("signale une couche publique limitée aux abords d'un lieu ; sans couche du catalogue, aucune adresse", () => {
     expect(composerJeuMembre([couche("a")], [publique("a", { ouest: -7.1, est: -7, sud: 33, nord: 33.05 })]).situees).toHaveLength(1);

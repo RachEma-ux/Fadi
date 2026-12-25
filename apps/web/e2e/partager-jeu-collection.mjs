@@ -169,6 +169,20 @@ check("elle voit le jeu et la collection, sans leur identifiant ni commande d'au
 const jeuLu = await lecteur.appel("GET", `${C}/${lienJeu}/jeu`);
 check("jeu : côté, couches publiques et plafonds ; ni centre, ni couche privée, ni valeur qui nomme un lieu", jeuLu.status === 200 && jeuLu.body.coteM === 1200 && jeuLu.body.couches.length === 2 && jeuLu.body.privees === 1 && fuites(jeuLu).length === 0, jeuLu.texte);
 check("jeu : la balise commune d'OpenStreetMap se lit, l'autre filtre est seulement compté", JSON.stringify(jeuLu.body.couches.map((c) => [c.filtre.valeurs, c.filtre.nombre])) === JSON.stringify([[["primary", "residential"], 2], [[], 1]]), jeuLu.texte);
+// Le même jeu borné par une zone, avec un filtre écrit à la main : posés en base, puis remis.
+await sql.query("UPDATE geodata_jeux_contexte SET origine_centre = 'zone', contour = ST_Buffer(centre::geography, 300)::geometry WHERE id = $1", [jeu.id]);
+await sql.query(`UPDATE geodata_jeux_contexte_couches SET filtre = '{"propriete":"highway","valeurs":["primary","rue_du_puits"]}' WHERE jeu_id = $1 AND couche_id = 'osm-emprise-voirie'`, [jeu.id]);
+const zoneLue = await lecteur.appel("GET", `${C}/${lienJeu}/jeu`);
+check("jeu borné par une zone : ni côté, ni contour ; une valeur écrite à la main est comptée, jamais montrée", zoneLue.status === 200 && zoneLue.body.coteM === null && !/rue_du_puits|contour|1200/.test(zoneLue.texte) && fuites(zoneLue).length === 0 && zoneLue.body.couches.every((c) => c.filtre.valeurs.length === 0), zoneLue.texte);
+for (const [largeur, langue, texte] of [[390, "fr", "Zone dessinée, non montrée."], [1280, "en", "Drawn zone, not shown."]]) {
+  const page = await ouvrirPage(lecteur, `/projets/${projet}/contenus/${lienJeu}/jeu`, { largeur, langue });
+  await page.locator("[data-contenu-jeu-bornage]").filter({ hasText: texte }).waitFor();
+  check(`jeu borné par une zone, ${langue} ${largeur} : « ${texte} »`, await cadre(page));
+  await page.screenshot({ path: `${OUT}/6-jeu-zone-${langue}-${largeur}.png` });
+  await page.context().close();
+}
+await sql.query("UPDATE geodata_jeux_contexte SET origine_centre = 'vue', contour = NULL WHERE id = $1", [jeu.id]);
+await sql.query(`UPDATE geodata_jeux_contexte_couches SET filtre = '{"propriete":"highway","valeurs":["primary","residential"]}' WHERE jeu_id = $1 AND couche_id = 'osm-emprise-voirie'`, [jeu.id]);
 check("jeu : l'original reste introuvable, et rien ne s'écrit", (await lecteur.appel("GET", `/geodata/api/contexte/jeux/${jeu.id}`)).status === 404 && (await lecteur.appel("DELETE", `/geodata/api/contexte/jeux/${jeu.id}?revision=1`)).status !== 204);
 const colVide = await lecteur.appel("GET", `${C}/${lienCol}/collection`);
 check("collection : aucune carte partagée, aucune nommée", colVide.status === 200 && colVide.body.cartes.length === 0 && colVide.body.autres === 3 && fuites(colVide).length === 0 && !colVide.texte.includes("Accès et voirie"), colVide.texte);

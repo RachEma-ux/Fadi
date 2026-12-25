@@ -266,13 +266,13 @@ export async function lireComposition(auteur: string, cible: string): Promise<{ 
 }
 
 export interface CoucheDeJeu { readonly couche: string; readonly version: string; readonly plafond: number; readonly filtre: { readonly propriete: string; readonly valeurs: readonly string[] } | null }
-/** Jeu de contexte de l'auteur, sans son centre : la lecture ne le demande même pas. */
-export async function lireJeuDe(auteur: string, cible: string): Promise<{ nom: string; coteM: number; couches: CoucheDeJeu[] } | null> {
-  const [j] = await requete<{ nom: string; cote: number }>("SELECT nom, cote_m AS cote FROM geodata_jeux_contexte WHERE proprietaire_id = $1 AND id::text = $2", [auteur, cible]);
+/** Jeu de contexte de l'auteur, sans son centre ni son contour : la lecture ne les demande même pas. `coteM` nul : borné par une zone. */
+export async function lireJeuDe(auteur: string, cible: string): Promise<{ nom: string; coteM: number | null; couches: CoucheDeJeu[] } | null> {
+  const [j] = await requete<{ nom: string; cote: number | null }>("SELECT nom, CASE WHEN origine_centre <> 'zone' THEN cote_m END AS cote FROM geodata_jeux_contexte WHERE proprietaire_id = $1 AND id::text = $2", [auteur, cible]);
   if (!j) return null;
   const couches = await requete<CoucheDeJeu & QueryResultRow>(
     "SELECT couche_id AS couche, version_id AS version, plafond, filtre FROM geodata_jeux_contexte_couches WHERE jeu_id::text = $1 ORDER BY rang", [cible]);
-  return { nom: j.nom, coteM: Number(j.cote), couches };
+  return { nom: j.nom, coteM: j.cote === null ? null : Number(j.cote), couches };
 }
 
 /** Collection de l'auteur : titre et ses cartes actives, dans leur ordre. */

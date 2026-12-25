@@ -105,7 +105,7 @@ function JeuPartage({ projectId, contenuId }: Ids) {
     <main className="panel pc pc-lecture" data-contenu-page="jeu">
       <p className="pc-genre">Jeu de contexte, lecture seule</p>
       <h1 translate="no">{nom}</h1>
-      <p>{`Carré de ${nombre(coteM)} m de côté, autour d’un lieu qui n’est pas montré.`}</p>
+      <p data-contenu-jeu-bornage>{coteM === null ? "Zone dessinée, non montrée." : `Carré de ${nombre(coteM)} m de côté, autour d’un lieu qui n’est pas montré.`}</p>
       <h2>Couches</h2>
       <ul>
         {couches.map((c, i) => (

@@ -26553,7 +26553,6 @@
 "Accès fermé : {0} ne peut plus ouvrir la collection.": "Access closed: {0} can no longer open the collection.",
 "Vous n’avez aucun projet où partager ce jeu de contexte. Il ne se partage qu’avec les membres d’un projet.": "You have no project in which to share this context set. It can only be shared with members of a project.",
 "Vous n’avez aucun projet où partager cette collection. Elle ne se partage qu’avec les membres d’un projet.": "You have no project in which to share this collection. It can only be shared with members of a project.",
-"La personne voit le nom tel que vous l’avez écrit, même s’il cite un lieu, la taille du carré, les couches publiques, leurs plafonds et leurs filtres, en lecture seule.": "The person sees the name exactly as you wrote it, even if it mentions a place, the size of the square, the public layers, their limits and their filters, read-only.",
 "Jamais montrés : le centre du jeu, le site, les objets lus et vos couches privées.": "Never shown: the centre of the set, the site, the objects read and your private layers.",
 "Un accès retiré ferme le jeu de contexte à la prochaine lecture.": "A withdrawn access closes the context set at the next reading.",
 "La personne voit le titre tel que vous l’avez écrit, même s’il cite un lieu, et les cartes que vous lui avez déjà partagées dans ce projet, en lecture seule.": "The person sees the title exactly as you wrote it, even if it mentions a place, and the maps you have already shared with them in this project, read-only.",
@@ -26586,5 +26585,7 @@
 "Cette personne n’a pas accès au projet : un contenu ne se partage qu’avec ses membres.": "This person does not have access to the project: content can only be shared with its members.",
 "Ce contenu se partage avec des membres choisis, depuis GeoData.": "This content is shared with chosen members, from GeoData.",
 "Privé : visible de vous uniquement.": "Private: visible only to you.",
-"Aussi partagé dans": "Also shared in"
+"Aussi partagé dans": "Also shared in",
+"La personne voit le nom tel que vous l’avez écrit, même s’il cite un lieu, la taille du carré (une zone dessinée n’est pas montrée), les couches publiques, leurs plafonds et leurs filtres, en lecture seule.": "The person sees the name exactly as you wrote it, even if it mentions a place, the size of the square (a drawn zone is not shown), the public layers, their limits and their filters, read-only.",
+"Zone dessinée, non montrée.": "Drawn zone, not shown."
 }

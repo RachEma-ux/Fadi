@@ -32,7 +32,7 @@ const TEXTES: Record<GenrePartage, Textes> = {
   jeu: {
     fait: "Jeu de contexte partagé. Cette personne le trouve dans « Contenus du projet ».", ferme: (nom) => `Accès fermé : ${nom} ne peut plus ouvrir le jeu de contexte.`,
     sansProjet: "Vous n’avez aucun projet où partager ce jeu de contexte. Il ne se partage qu’avec les membres d’un projet.",
-    visible: "La personne voit le nom tel que vous l’avez écrit, même s’il cite un lieu, la taille du carré, les couches publiques, leurs plafonds et leurs filtres, en lecture seule.",
+    visible: "La personne voit le nom tel que vous l’avez écrit, même s’il cite un lieu, la taille du carré (une zone dessinée n’est pas montrée), les couches publiques, leurs plafonds et leurs filtres, en lecture seule.",
     cache: "Jamais montrés : le centre du jeu, le site, les objets lus et vos couches privées.",
     ensuite: "Un accès retiré ferme le jeu de contexte à la prochaine lecture.",
   },
