@@ -3,7 +3,7 @@
  *
  * Projet (rattachement immuable), Publier (révision liée, conclusion et limites de l'auteur), Publications (voir,
  * imprimer, exporter en HTML une publication figée relue par le serveur) et Destinataires (proposition au Parcours ;
- * mesures envoyées à Studio 06 ; 00 / 01 et 04 : « Pas encore disponible »). Aucun raccourci clavier propre : boutons seuls, chacun
+ * étude à consulter dans une Planche ou un dessin ; mesures envoyées à Studio 06 ; 04 : « Pas encore disponible »). Aucun raccourci clavier propre : boutons seuls, chacun
  * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
@@ -20,6 +20,7 @@ import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import { EnvoiStudio06 } from "./EnvoiStudio06";
+import { RemisesConsultation } from "./RemisesConsultation";
 import { lireEnvois, ouvrirEnvoi, resumeEnvoi, type EnvoisLus } from "./envoi-mesures";
 import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { remplir } from "./messages-recit";
@@ -470,14 +471,13 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               </p>
             )}
           </div>
+          {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} />}
+          <div className="as-destinataire">
+            <p><strong>{M.studio04}</strong> <span className="as-badge neutre">{M.pasEncoreDisponible}</span></p>
+            <p className="as-aide">{M.studio04Motif}</p>
+          </div>
           {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={attente}
             envoyer={(id) => void envoyerMesures(cible.id, id)} recharger={() => void relireEnvois(cible.id)} />}
-          {[[M.studio0001, M.studio0001Motif], [M.studio04, M.studio04Motif]].map(([nom, motif]) => (
-            <div className="as-destinataire" key={nom}>
-              <p><strong>{nom}</strong> <span className="as-badge neutre">{M.pasEncoreDisponible}</span></p>
-              <p className="as-aide">{motif}</p>
-            </div>
-          ))}
           {retour("destinataires")}
         </SectionPliee>
 

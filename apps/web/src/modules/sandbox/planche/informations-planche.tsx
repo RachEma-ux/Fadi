@@ -10,6 +10,7 @@ import { formaterDateJournal, type EntreeJournal } from "./journal-planche";
 import type { InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
 import type { EtatServeur } from "./synchro-serveur";
+import type { EtudeRecue } from "./planches-client";
 import { BORNES_PLANCHE_SERVEUR } from "@parcours/sandbox-planche-model";
 
 /** Date et heure locales d'un instant du serveur (« 29.11.2026 », « 05:12 ») ; `null` si illisible. */
@@ -82,16 +83,39 @@ interface Carte {
   readonly bouton: string;
   readonly titre: string;
   readonly corps: React.ReactNode;
-  readonly action: () => void;
+  /** Absente : le bouton est inactif, et le texte dit pourquoi. */
+  readonly action?: (() => void) | undefined;
   readonly danger?: boolean;
 }
 
-export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
+/** Adresse écrite en toutes lettres : le Sandbox n'importe rien du Studio. */
+const adresseEtude = (id: string) => `/studio/analyse-sites?${new URLSearchParams({ onglet: "cadrer", etude: id })}`;
+
+function CorpsEtudeRecue({ recue: r }: { recue: EtudeRecue }) {
+  const revision = String(r.revision);
+  const q = dateHeureServeur(r.recueLe);
+  const recu = q ? t("planche.sb.info.etude.recue", { revision, ...q }) : t("planche.sb.info.etude.revision", { revision });
+  return (
+    <>
+      <p>{t("planche.sb.info.etude.texte")}</p>
+      <ul data-planche-etude-recue={r.suspendue ? "suspendue" : "vivante"}>
+        <li>{r.nom !== null && <><strong translate="no">{r.nom}</strong>, </>}{recu}</li>
+        {r.question && <li>{t("planche.sb.info.etude.question")} <span translate="no">{r.question}</span></li>}
+        {r.revisionPubliee !== null && <li><strong>{t("planche.sb.info.etude.nouvelle", { revision: String(r.revisionPubliee) })}</strong></li>}
+        {r.etude === null && <li><strong>{t(`planche.sb.info.etude.${r.sansAcces ? "acces" : r.suspendue ? "suspendue" : "archivee"}`)}</strong></li>}
+      </ul>
+    </>
+  );
+}
+
+export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, recues = [], nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
   info: InfoPlanche;
   total: number;
   stats: InformationsPlanche;
   etat: EtatSauvegarde;
   serveur?: EtatServeur;
+  /** Études de site reçues pour consultation ; vide : aucune carte. */
+  recues?: readonly EtudeRecue[];
   nomAffiche: string;
   onFermer(): void;
   onRenommer(): void;
@@ -138,6 +162,10 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
         ),
       action: onHistorique,
     },
+    ...recues.map((r): Carte => ({
+      cle: `etude-${r.id}`, icone: "menuInformations", bouton: t("planche.sb.info.etude.bouton"), titre: t("planche.sb.info.etude.titre"),
+      corps: <CorpsEtudeRecue recue={r} />, action: r.etude === null ? undefined : () => window.location.assign(adresseEtude(r.etude!)),
+    })),
     { cle: "gerer", icone: "menuEnregistrer", bouton: t("planche.sb.info.gerer.bouton"), titre: t("planche.sb.info.gerer.titre"), corps: <p data-planche-info-enregistrement data-serveur={serveur.genre}>{texteEnregistrement(etat, serveur)}</p>, action: onEnregistrer },
     { cle: "partager", icone: "menuPartager", bouton: t("planche.sb.info.partager.bouton"), titre: t("planche.sb.info.partager.titre"), corps: <p>{t("planche.sb.info.partager.texte")}</p>, action: onPartager },
     { cle: "supprimer", icone: "menuSupprimer", bouton: t("planche.sb.info.supprimer.titre"), titre: t("planche.sb.info.supprimer.titre"), corps: <p>{t("planche.sb.info.supprimer.texte")}</p>, action: onSupprimer, danger: true },
@@ -155,7 +183,7 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
           <ul className="planche-info-cartes">
             {cartes.map((c) => (
               <li key={c.cle} className="planche-info-carte" data-planche-info-carte={c.cle}>
-                <button type="button" className={`planche-info-bouton${c.danger ? " est-danger" : ""}`} onClick={c.action} data-planche-info-action={c.cle}>
+                <button type="button" className={`planche-info-bouton${c.danger ? " est-danger" : ""}`} onClick={c.action} disabled={!c.action} data-planche-info-action={c.cle}>
                   <IconeSandbox nom={c.icone} className="planche-info-icone" />
                   <span>{c.bouton}</span>
                 </button>

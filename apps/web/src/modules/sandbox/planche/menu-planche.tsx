@@ -11,6 +11,7 @@ import type { Modele, Pictogramme as DescriptionPictogramme, QualiteAltitude } f
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecrirePositionMenu, lirePositionMenu, stockageLocal, type PositionMenu } from "./deplacement-menu";
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
+import { lireEtudesRecues, type EtudeRecue } from "./planches-client";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
 import type { EtatServeur } from "./synchro-serveur";
@@ -118,6 +119,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
+  const [recues, setRecues] = useState<{ readonly id: string; readonly etudes: readonly EtudeRecue[] } | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
   /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
   const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
@@ -297,6 +299,9 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     setVolet(null);
     setSection(null);
     setInfos(actions.informations());
+    // Seule une Planche connue du serveur a pu recevoir une étude de site.
+    setRecues({ id: courante.id, etudes: [] });
+    if (serveur?.genre === "enregistre") void lireEtudesRecues(courante.id).then((etudes) => setRecues({ id: courante.id, etudes }));
   };
   const validerVolet = (e: React.FormEvent) => {
     e.preventDefault();
@@ -565,6 +570,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
           stats={infos}
           etat={etat}
           {...(serveur ? { serveur } : {})}
+          recues={recues?.id === courante.id ? recues.etudes : []}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}

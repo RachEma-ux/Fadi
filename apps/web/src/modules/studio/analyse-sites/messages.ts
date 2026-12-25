@@ -292,9 +292,7 @@ export const MESSAGES_LIVRER = {
   suspendueSource: "Remise suspendue : une source n’autorise plus la consultation ou l’export. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.",
   suspendueRecit: "Remise suspendue : une carte du récit ne se relit plus. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.",
   pasEncoreDisponible: "Pas encore disponible",
-  studio0001: "00 / 01",
-  studio0001Motif: "Ces études ne savent pas encore recevoir une publication.",
-  studio04: "04",
+  studio04: "04 · Documentation, métrés et collaboration",
   studio04Motif: "Un dossier ne sait pas encore recevoir une étude de site.",
   choisirPublication: "Choisissez une publication pour la proposer.",
   publicationFigee: "Publication, révision",
@@ -338,7 +336,7 @@ export const MESSAGES_LIVRER = {
 
 /** QA-29 : envoyer les mesures d'une publication à une étude économique (Studio 06). Traduits dans en.json. */
 export const MESSAGES_ENVOI = {
-  titre: "06 Analyse économique",
+  titre: "06 · Analyse économique",
   nonEnvoyee: "Non envoyée",
   recue: "Reçue",
   revisionNonEnvoyee: "Révision {0} non envoyée",
@@ -380,6 +378,41 @@ export const MESSAGES_ENVOI = {
   resoudreExport: "Demandez le droit d’export au propriétaire du projet.",
   destinationPerdue: "L’étude économique choisie n’est plus une de vos études de ce projet.",
   envoyee: "Mesures envoyées à Studio 06.",
+} as const;
+
+/** Remises d'une publication à une Planche (00) ou à un dessin du projet (01), pour consultation. */
+export const MESSAGES_REMISES = {
+  titre00: "00 · Sandbox",
+  titre01: "01 · Dessin et modélisation",
+  suspendue: "Suspendue",
+  suspendueTexte: "Une source n’autorise plus la consultation ou l’export : le reçu reste, son lien est fermé.",
+  choix00: "Planche",
+  choix01: "Dessin du même projet",
+  dit00: "Le dessin ne change pas : la Planche garde un reçu à consulter.",
+  dit01: "Le dessin ne change pas : il garde un reçu à consulter. Les membres du projet qui peuvent exporter liront le nom et la question de l’étude ; le lien ne s’ouvre que pour vous.",
+  partent: "Partent : le nom de l’étude, sa question, la révision, la date et le lien. Aucune mesure, aucune forme, aucune position.",
+  envoyer00: "Envoyer à la Planche",
+  envoyer01: "Envoyer au dessin",
+  ouvrir00: "Ouvrir la Planche",
+  ouvrir01: "Ouvrir le dessin",
+  autre00: "Envoyer à une autre Planche",
+  autre01: "Envoyer à un autre dessin",
+  vide00: "Aucune Planche à choisir. Créez-en une dans Sandbox.",
+  vide01: "Aucun dessin modifiable dans ce projet.",
+  garde: "Le reçu précédent reste lisible.",
+  envoyee: "Étude envoyée.",
+  retirer: "Retirer la remise",
+  retirerTitre: "Retirer cette étude du dessin ?",
+  retirerTexte: "Les membres du projet ne liront plus son nom ni sa question. Le reçu garde la révision, la date et « Retirée par l’auteur ».",
+  retiree: "Remise retirée.",
+  retireeLe: "Retirée le",
+  refus: {
+    source_reference_unavailable: "Rien ne part : une source n’autorise plus la consultation ou l’export.",
+    recit_reference_unavailable: "Rien ne part : une carte de la publication ne se relit plus.",
+    export_not_allowed: "Rien ne part : votre compte ne peut pas exporter les données de ce projet.",
+    destination_not_accessible: "Rien n’est parti : ce destinataire n’est plus disponible.",
+    autre: "Le geste n’a pas abouti. Réessayez.",
+  },
 } as const;
 
 /** ASP-L16-7 : valeurs figées des mesures citées par le récit d'une publication. */

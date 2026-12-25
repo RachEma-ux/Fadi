@@ -28,6 +28,8 @@ import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } fro
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
 import { studio05EnvoisRouter } from "./routes/analyse-sites-envois.js";
+import { studio05RemisesRouter } from "./routes/analyse-sites-remises.js";
+import { etudesRecuesPlancheRouter } from "./routes/etudes-recues.js";
 import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
@@ -158,7 +160,7 @@ export function createApp() {
   app.use("/sandbox/presentations", apiLimiter, sandboxPresentationsRouter);
   app.use("/presentation/api", apiLimiter, presentationLectureRouter);
   // Planches du Sandbox enregistrées sur le serveur (écart 7) : privées au compte, versionnées, relues avant d'écrire.
-  app.use("/sandbox/planches", apiLimiter, sandboxPlanchesRouter);
+  app.use("/sandbox/planches", apiLimiter, etudesRecuesPlancheRouter, sandboxPlanchesRouter);
   // Agents de la Planche (F23, lot 1) : jetons d'agent de la personne et journal de ce que ses agents ont lu.
   app.use("/sandbox/agents", apiLimiter, sandboxAgentsRouter);
   // Originaux des fonds calés de la Planche (cas 4, lot C4) : l'image reçue archivée telle quelle.
@@ -181,7 +183,7 @@ export function createApp() {
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/catalogues", apiLimiter, studio05CataloguesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter, studio05EnvoisRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter, studio05EnvoisRouter, studio05RemisesRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
   app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);

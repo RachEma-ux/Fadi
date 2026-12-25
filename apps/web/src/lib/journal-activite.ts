@@ -168,6 +168,8 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "studio05.study.attached": "Étude de site rattachée au projet",
   "studio05.publication.created": "Révision d’une étude de site publiée pour le projet",
   "studio05.measures.sent": "Mesures d’une étude de site envoyées à une étude économique",
+  "studio05.study.sent": "Étude de site envoyée pour consultation à une Planche ou à un dessin",
+  "studio05.study.withdrawn": "Étude de site retirée d’un dessin du projet par son auteur",
   "studio05.transmission.proposed": "Remise d’une étude de site au Parcours proposée",
   "studio05.transmission.decided": "Remise d’une étude de site au Parcours décidée par l’administrateur",
   "studio05.limite.attested": "Limite d’emprise au sol d’une étude de site approuvée de nouveau par l’administrateur",

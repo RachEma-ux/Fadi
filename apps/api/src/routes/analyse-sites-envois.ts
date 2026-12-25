@@ -9,7 +9,7 @@
  * auteur). Envoyer demande le droit d'export sur le projet, relu dans la transaction. Règle des couches (coordinateur,
  * 22.12.2026) : une couche personnelle « export autorisé, partage refusé » se mesure et ses mesures partent, parce que
  * l'auteur les envoie lui-même et que la couche reste privée ; « export refusé » ou droit illisible est un refus.
- * Studio 04 et Sandbox (00 / 01) ne reçoivent encore rien.
+ * Studio 04 ne reçoit encore rien ; 00 et 01 reçoivent l'étude à consulter (`analyse-sites-remises.ts`).
  */
 import { Router } from "express";
 import { z } from "zod";
@@ -42,7 +42,7 @@ const recu = (l: LigneEnvoi, publication: string, revision: number) => ({
 });
 
 /** Publication de l'étude du compte, sur un projet qu'il lit encore ; `null` sinon. */
-async function publicationDuCompte(ex: Executeur | undefined, id: string, pid: string, utilisateur: string, verrou: boolean) {
+export async function publicationDuCompte(ex: Executeur | undefined, id: string, pid: string, utilisateur: string, verrou: boolean) {
   if (!idValide(id) || !idValide(pid)) return null;
   const [e] = await requete<{ projet_id: string | null }>(verrou
     ? "SELECT projet_id FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR SHARE"

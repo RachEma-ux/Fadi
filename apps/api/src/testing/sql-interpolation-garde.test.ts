@@ -44,6 +44,10 @@ const ACCEPTE: Record<string, number> = {
   // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
   "routes/analyse-sites-etudes.ts": 1,
   "routes/analyse-sites-publications.ts": 2,
+  // Migration 0159 (remises pour consultation) : fragment constant `REMISES`, et conditions de lecture écrites dans le code
+  // (`recues`) ; identifiants et compte en paramètres liés.
+  "routes/analyse-sites-remises.ts": 3,
+  "routes/etudes-recues.ts": 2,
   "routes/analyse-sites-resultats.ts": 4,
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,

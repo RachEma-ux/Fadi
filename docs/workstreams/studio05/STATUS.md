@@ -133,7 +133,7 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   que seules des mesures partent, jamais la couche. L'écran d'envoi le dit avant le geste. « Export refusé » ou droit
   illisible est un refus partout, relu à l'envoi, à chaque lecture et à chaque reprise.
 - Envoyer demande le droit d'export sur le projet. L'étude d'un collègue ne reçoit rien : les études des deux Studios ne sont
-  visibles que de leur auteur (suite hors lot). Studio 04 et 00 / 01 : « Pas encore disponible ».
+  visibles que de leur auteur (suite hors lot). Studio 04 : « Pas encore disponible ». 00 et 01 : voir « Remises pour consultation ».
 - Écran (lot 2) : Livrer, section « Destinataires », pliée sauf refus ou révision non envoyée après une première remise. Le
   bouton nomme la révision ; ce qui part et ce qui reste privé se lit au-dessus de lui. Un export refusé rend le bouton
   inactif, avec le motif et quoi faire.
@@ -176,3 +176,17 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Une copie, un duplicata ou une étude neuve ne reprend pas la limite.
 - Preuves : `studio05-limite-emprise.test.ts` (règles), `studio05-limite-emprise.mjs` (vrai serveur). DB-3 :
   `analyse-sites-publications.test.ts`, CI seulement.
+
+## Remises pour consultation (00 et 01, 25.12.2026)
+
+- Depuis Livrer, l'auteur remet sa dernière publication à une de ses Planches (00) ou à un dessin du même projet qu'il peut
+  modifier (01). Partent le nom, la question, la révision, la date et le lien : aucune mesure, forme ni position. Le dessin
+  ne change pas. Remettre demande le droit d'export sur le projet.
+- Une remise ne copie rien (`studio05_remises`, migration 0159) : nom et question sont relus dans la publication figée, avec
+  les droits courants. Un reçu est immuable ; il disparaît avec sa publication ou son destinataire.
+- Qui lit : sur la page du dessin, les membres qui peuvent exporter ; les autres lisent « Une étude de site a été reçue ». Le
+  filtre est dans la requête. Dans une Planche, son propriétaire, tant qu'il a accès au projet de l'étude. Le lien ne
+  s'ouvre que pour l'auteur, et se ferme si une source n'autorise plus la consultation ou l'export.
+- L'auteur peut retirer une remise vers un dessin : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
+  lui seul relit encore le nom et la question. Il peut la renvoyer : un second reçu s'ajoute.
+- Preuves : `remises.test.ts`, `studio05-remises.mjs` (vrai serveur). DB-3 : `analyse-sites-remises.test.ts`, CI seulement.

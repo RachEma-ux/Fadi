@@ -108,6 +108,8 @@ export type AuditAction =
   | "studio05.study.attached"
   | "studio05.publication.created"
   | "studio05.measures.sent"
+  | "studio05.study.sent"
+  | "studio05.study.withdrawn"
   | "studio05.transmission.proposed"
   | "studio05.transmission.decided"
   | "studio05.limite.attested"
