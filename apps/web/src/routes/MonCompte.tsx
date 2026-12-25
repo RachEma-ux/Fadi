@@ -13,7 +13,7 @@ import { useOnline } from "../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink, PasswordField } from "../components/comptes/ComptesUI";
 import { PASSWORD_MIN } from "../lib/password-strength";
 import { MonHistorique } from "./MonHistorique";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../lib/i18n/accord";
 
 const OFFLINE = "Hors connexion : cette action exige le réseau.";
 const when = (iso: string) => new Date(iso).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useDossierSync } from "../modules/accueil/use-dossier-sync";
 import { useProjectAccess } from "../lib/access";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../lib/i18n/accord";
 export { useOnline, useReachable, useSyncConflicts } from "../modules/accueil/use-dossier-sync";
 
 export function SyncIndicator({ projectId }: { projectId: string }) {

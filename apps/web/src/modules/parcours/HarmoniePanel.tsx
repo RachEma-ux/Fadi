@@ -10,7 +10,7 @@
  * s'exécutent côté serveur ; ses refus sont affichés tels quels sous la
  * proposition concernée.
  */
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../../lib/i18n/accord";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursStep } from "../../lib/api";
 import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
